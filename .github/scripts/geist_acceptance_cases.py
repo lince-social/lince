@@ -64,6 +64,26 @@ class SwingEvidence(unittest.TestCase):
         self.reject()
 
 
+class InterfaceIsolation(unittest.TestCase):
+    def test_only_the_matching_actions_interface_gets_worker_controllers(self):
+        path = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_product.py"
+        product = runpy.run_path(str(path))
+        command = product["stage_process"]
+        args = ["/bundle path/lince", "drive", "--host", "null", "--suite", "all"]
+        host = {"GITHUB_ACTIONS": "true", "LINCE_GEIST_SOURCE_AUDIT": "rev", "GH_TOKEN": "private"}
+        with tempfile.TemporaryDirectory() as root:
+            env = product["scratch"](Path(root))
+            for name, runner in (("geist", host), ("interface", {}),
+                                 ("interface", dict(host, LINCE_GEIST_SOURCE_AUDIT="other"))):
+                self.assertEqual(command(name, args, env, "rev", runner), (args, env))
+            wrapped, child = command("interface", args, env, "rev", host)
+            self.assertEqual(wrapped, ["bash", ".github/ailuros-workers.sh", "env", "-u",
+                                       "GITHUB_ACTIONS", *args])
+            self.assertEqual(child, dict(env, GITHUB_ACTIONS="true"))
+            self.assertNotIn("GH_TOKEN", child)
+            self.assertNotIn("GITHUB_ACTIONS", env)
+
+
 class MeasurementIsolation(unittest.TestCase):
     def test_run_one_reference_meter_at_a_time_and_keep_seed_comparison_in_actions(self):
         product = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_product.py"

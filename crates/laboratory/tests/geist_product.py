@@ -654,6 +654,17 @@ def scratch(directory):
     return env
 
 
+def stage_process(name, argv, env, revision, host):
+    """Give the full Actions interface suite the same limits as the Ailuros cases job."""
+    if (name != "interface" or host.get("GITHUB_ACTIONS") != "true"
+            or not revision or host.get("LINCE_GEIST_SOURCE_AUDIT") != revision):
+        return argv, env
+    # The helper checks the runner marker before requesting a delegated cgroup.
+    # Keep that marker and the rest of the Actions environment out of the desktop.
+    command = ["bash", ".github/ailuros-workers.sh", "env", "-u", "GITHUB_ACTIONS", *argv]
+    return command, dict(env, GITHUB_ACTIONS=host["GITHUB_ACTIONS"])
+
+
 def external_connection(send, job, schema):
     """Reopen the candidate after the independent trainer has exited."""
     artifact = job["artifact"]
@@ -1285,6 +1296,7 @@ def run_suite(handoff):
                         limit = 21600 if name == DISPATCH and name in meters else (
                             21600 if name == "test-laboratory-geist_timing" else
                             7200 if args.full or name in meters else 1800)
+                        argv, env = stage_process(name, argv, env, report["revision"], os.environ)
                         result = subprocess.run(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
                                                 timeout=limit)
                     status["exit_code"] = result.returncode

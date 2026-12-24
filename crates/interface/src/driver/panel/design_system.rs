@@ -4,7 +4,7 @@
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},
-    style::{LayoutStyle, Sizing, Visual},
+    style::{LayoutStyle, Sizing},
     vocab::{ItemId, PopupSide, layer},
     world::World,
 };

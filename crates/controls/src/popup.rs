@@ -87,6 +87,18 @@ pub fn open(
     build: Builder,
     on_close: Option<OnClose>,
 ) -> Option<ItemId> {
+    open_at(w, anchor, None, def, build, on_close)
+}
+
+/// Open against a point in the anchor's local coordinates, e.g. a context click.
+pub fn open_at(
+    w: &mut World,
+    anchor: NodeIdx,
+    point: Option<[f32; 2]>,
+    def: PopupDef,
+    build: Builder,
+    on_close: Option<OnClose>,
+) -> Option<ItemId> {
     listen(w);
     let anchor_item = w.rows.item[anchor as usize];
     let keep = OPEN.with(|o| {
@@ -111,7 +123,7 @@ pub fn open(
     );
     w.inherit_item_theme(popup, anchor_item);
     w.build_item(popup);
-    if !w.popup(popup, anchor, def.size, def.side, def.layer) {
+    if !w.popup_at(popup, anchor, point, def.size, def.side, def.layer) {
         w.remove_item(popup);
         w.close_popup(popup);
         FREE.with(|f| f.borrow_mut().push((popup, w.now_ns)));

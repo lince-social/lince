@@ -1,10 +1,9 @@
 //! The parts the settings pages are made of (Fiote.md "Parts" and "Look"): a page that scrolls,
 //! a section (a 16 px title, no box), a setting line (a 112 px caption column, the value beside
 //! it, or under it when the page is narrow), a row (one button at most), a switch, a picker, a
-//! download row and an empty state. Secondary ink is Ink mixed into the Surface; edges only on
-//! fields, popovers and the main button; the accent marks the chosen row's bar, keyboard focus
-//! (the World's focus ring) and the main button. These are Fiote's own: other Castles keep the
-//! shared look of `lince_controls`.
+//! download row and an empty state. Action buttons have a neutral fill and an edge at rest.
+//! The accent marks the chosen row's bar, keyboard focus and the primary action's edge.
+//! Other Castles keep the shared look of `lince_controls`.
 use crate::session::{MARKER, MARKER_GLYPH, PREFIX, Panel, Status, WATCH, Watch};
 use lince_content::{
     reactive::{Memo, RtExt, Signal},
@@ -85,7 +84,7 @@ const FIELD: Visual = Visual {
     shadow: None,
 };
 
-/// A secondary button or a row at rest: no edge, no fill.
+/// List rows stay flat at rest.
 const REST: Visual = Visual {
     fill: 0,
     border: 0.,
@@ -806,23 +805,35 @@ pub(in crate::session) fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
     }
 }
 
-/// A secondary button: no edge, a neutral fill under the pointer, the accent ring only on
-/// keyboard focus. Put it in [`buttons`] (a column would stretch it to its width).
+/// Distinguish actions from adjacent prose and status labels before hover.
+/// Both states use the same layout and follow the Castle's own colours.
+fn action_style(w: &mut World, n: NodeIdx, primary: bool) {
+    let rest = Visual {
+        fill: look::mixed(Token::SandBackground, Token::Ink, 2),
+        border_colour: if primary { look::ACCENT } else { EDGE },
+        ..look::button_visual()
+    };
+    w.set_visual(n, rest);
+    look::hover_visual(
+        w,
+        n,
+        rest,
+        Visual {
+            fill: look::mixed(Token::SandBackground, Token::Ink, 3),
+            ..rest
+        },
+    );
+}
+
+/// A secondary action on a settings page.
 pub(in crate::session) fn action(
     w: &mut World,
     parent: NodeIdx,
     label: &str,
     f: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
-    let n = w.label(
-        parent,
-        look::button_layout(),
-        look::text(look::BODY, look::INK),
-        label,
-    );
-    w.set_visual(n, REST);
-    look::hover_visual(w, n, REST, HOVERED);
-    look::make_button(w, n, Some(label.into()), f);
+    let n = look::button(w, parent, label, f);
+    action_style(w, n, false);
     n
 }
 
@@ -881,7 +892,9 @@ pub(in crate::session) fn primary(
     label: &str,
     f: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
-    look::button(w, parent, label, f)
+    let n = look::button(w, parent, label, f);
+    action_style(w, n, true);
+    n
 }
 
 /// A button pressed twice: the first press asks "Confirm …", the second acts.
@@ -925,12 +938,7 @@ fn confirm_as(
             }
         },
     );
-    if main {
-        w.set_visual(n, look::button_visual());
-    } else {
-        w.set_visual(n, REST);
-        look::hover_visual(w, n, REST, HOVERED);
-    }
+    action_style(w, n, main);
     look::make_button(w, n, None, move |w| {
         if w.peek(armed).unwrap_or_default() {
             w.set(armed, false);
@@ -1952,8 +1960,7 @@ pub(in crate::session) fn download_titled(
         look::text(look::BODY, look::INK),
         move |w| w.read(now).1.label().into(),
     );
-    w.set_visual(b, REST);
-    look::hover_visual(w, b, REST, HOVERED);
+    action_style(w, b, false);
     look::make_button(w, b, None, move |w| {
         let step = w.untrack(|w| w.read(now)).1;
         act(w, step);

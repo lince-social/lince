@@ -54,10 +54,8 @@ pub const PREVIEW: [f32; 2] = [72.0, 64.0];
 pub const MINIATURE: [f32; 2] = [68.0, 60.0];
 pub const ENTRY_TITLE: f32 = 16.0;
 pub const ENTRY_TEXT: f32 = 13.0;
-/// Between two tab buttons (the old tab row's gaps), and the height the row keeps while closed:
-/// one row of the old icon buttons.
+/// Space between edit tabs, including wrapped rows.
 pub const TAB_GAP: f32 = 8.0;
-pub const TAB_ROW: f32 = 40.0;
 /// A page's heading, a group's heading within it ("Sands", "Castles") and a field's caption.
 pub const PAGE_HEADING: f32 = 22.0;
 pub const GROUP_HEADING: f32 = 18.0;
@@ -353,27 +351,6 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
             });
             tabs.push((t, b));
         }
-        let pointed: Signal<u32> = w.signal(0);
-        for &(_, b) in &tabs {
-            w.on_hover(b, move |w, _n, on| {
-                let n = w.peek(pointed).unwrap_or(0);
-                w.set(pointed, if on { n + 1 } else { n.saturating_sub(1) });
-            });
-        }
-        let buttons: Vec<NodeIdx> = tabs.iter().map(|&(_, b)| b).collect();
-        w.effect(move |w| {
-            let open =
-                w.get(pointed) > 0 || w.focus_tracked().is_some_and(|f| buttons.contains(&f));
-            let l = LayoutStyle {
-                max: [f32::INFINITY, if open { f32::INFINITY } else { TAB_ROW }],
-                ..LayoutStyle::wrap()
-                    .w(Sizing::Fill(1.0))
-                    .gap(TAB_GAP)
-                    .align(Align::Start, Align::Centre)
-                    .clip()
-            };
-            w.untrack(|w| w.set_layout(strip, l));
-        });
         *st.tabs.borrow_mut() = tabs;
         let close = icon::icon_button(
             w,

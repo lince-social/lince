@@ -1596,6 +1596,16 @@ mod tests {
         let login = panel.settings.login;
         stage.w().set(login, Some(("design".into(), link.into())));
         stage.pump();
+        for label in ["Add", "Open again", "Copy link"] {
+            let n = stage.find(Role::Button, label).unwrap();
+            let w = &stage.c.w;
+            let visual = w.styles.v(w.rows.vstyle[n as usize]);
+            assert_ne!(
+                visual.fill, 0,
+                "{label} needs a visible background before hover"
+            );
+            assert_ne!(visual.border, 0., "{label} needs an edge");
+        }
         stage.click(Role::Button, "Open again").unwrap();
         stage.pump();
         assert_eq!(opened.borrow().as_slice(), [link]);

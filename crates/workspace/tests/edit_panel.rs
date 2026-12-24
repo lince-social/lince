@@ -1042,11 +1042,9 @@ fn em_group_buttons_run_the_stages_commands_and_say_why_one_was_refused() {
     );
 }
 
-/// The tab row's second line (Areas of influence, Licenses and credits) shows while a tab is
-/// pointed at; once the pointer leaves, the row collapses to one line and those tabs' glyphs are
-/// clipped away with it, never drawn over the page's heading under the row.
+/// Wrapped rows occupy their real height even when the pointer and focus leave.
 #[test]
-fn em_the_collapsed_tab_rows_hidden_glyphs_draw_nothing() {
+fn wrapped_tabs_stay_visible_and_stationary() {
     let (mut rig, _ws, _) = start([1280.0, 800.0], 1.0);
     rig.click(Role::Button, toolbar::EDIT_OFF);
     let general = rig.find(Role::Button, "General");
@@ -1086,22 +1084,17 @@ fn em_the_collapsed_tab_rows_hidden_glyphs_draw_nothing() {
             })
             .collect()
     };
-    assert_eq!(glyphs_show(&rig), [false, false], "at rest: one line");
-    hover(&mut rig, true);
-    assert_eq!(
-        glyphs_show(&rig),
-        [true, true],
-        "pointed at: the second line shows"
-    );
-    hover(&mut rig, false);
-    assert_eq!(
-        glyphs_show(&rig),
-        [false, false],
-        "left: its glyphs are clipped away"
-    );
-    hover(&mut rig, true);
-    hover(&mut rig, false);
-    assert_eq!(glyphs_show(&rig), [false, false], "and again");
+    let bounds = rect(&rig, Role::Group, "Edit panel tabs");
+    let last = rect(&rig, Role::Button, "Licenses and credits");
+    assert!(last[1] > rect(&rig, Role::Button, "General")[1]);
+    assert!(last[1] + last[3] <= bounds[1] + bounds[3] + 0.1);
+    assert_eq!(glyphs_show(&rig), [true, true]);
+    for on in [true, false] {
+        hover(&mut rig, on);
+        assert_eq!(glyphs_show(&rig), [true, true]);
+        assert_eq!(rect(&rig, Role::Group, "Edit panel tabs"), bounds);
+        assert_eq!(rect(&rig, Role::Button, "Licenses and credits"), last);
+    }
 }
 
 /// The toolbar's Focus control says "Unfocus" while anything holds the keyboard and "Focus"

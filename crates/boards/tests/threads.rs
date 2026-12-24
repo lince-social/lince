@@ -13,6 +13,7 @@ use lince_content::rows::Role;
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{FileGrant, FileMode, FileScope, Lod};
 use lince_content::world::ShellEvent;
+use lince_wire::{Mods, PointerKind, PointerSource, ShellRequest, UiEvent, button, hit_flags};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -853,7 +854,7 @@ fn a_message_shows_its_links_parts_plan_and_tool_transcript() {
         .unwrap();
     let entry = d.find(Role::Label, "first entry").unwrap();
     let hear = d.c.w.rows.handlers[&entry].held.clone().unwrap();
-    use lince_content::{held::Held, vocab::Mods};
+    use lince_content::held::Held;
     hear(d.w(), entry, Held::Begin { point: [0., 2.] });
     hear(d.w(), entry, Held::End { released: true });
     d.press_key(u32::from('c'), Mods(Mods::CTRL));
@@ -1107,23 +1108,83 @@ fn single_thread(body: &str) -> (StageDouble, Boards, Rc<std::cell::Cell<bool>>)
     (d, b, left)
 }
 
+fn message_menu(d: &mut StageDouble, label: &str) {
+    let n = d.find(Role::Label, label).unwrap();
+    let [x, y, ..] = d.node_rect(n).unwrap();
+    let (item, node, bind_gen, local, flags) = d.hit([x + 2., y + 2.]).unwrap();
+    assert_ne!(flags & hit_flags::CONTEXT, 0);
+    d.send(UiEvent::Pointer {
+        seq: 900,
+        source: PointerSource::Mouse,
+        item,
+        node,
+        bind_gen,
+        kind: PointerKind::Context,
+        local,
+        mods: Mods(0),
+        pen: None,
+        time: 0,
+    });
+    d.pump();
+    let (popup, size) = std::mem::take(&mut d.shell)
+        .into_iter()
+        .find_map(|r| {
+            if let ShellRequest::Popup {
+                popup, size, rect, ..
+            } = r
+            {
+                assert_eq!(&rect[2..], &[1., 1.]);
+                Some((popup, size))
+            } else {
+                None
+            }
+        })
+        .expect("context click should open a menu at the pointer");
+    d.place(popup, [250., 120.], size, Lod::Live);
+    d.w().hit_dirty.insert(popup);
+    d.pump();
+}
+
+#[test]
+fn message_actions_require_a_menu_and_delete_still_asks() {
+    let (mut d, _boards, _) = single_thread("A message");
+    let n = d.find(Role::Label, "A message").unwrap();
+    let [x, y, ..] = d.node_rect(n).unwrap();
+    d.hover(Some([x + 2., y + 2.]));
+    d.pump();
+    for name in ["Copy message", "Edit message", "Delete message"] {
+        assert!(d.find(Role::Button, name).is_none());
+    }
+    message_menu(&mut d, "A message");
+    d.press(keysym::ESCAPE);
+    assert!(d.find(Role::Button, "Delete message").is_none());
+    message_menu(&mut d, "A message");
+    d.click(Role::Button, "Delete message").unwrap();
+    assert!(d.find(Role::Button, "Delete Record").is_some());
+    assert!(d.find(Role::Button, "Copy message").is_none());
+    d.click(Role::Button, "Cancel").unwrap();
+    message_menu(&mut d, "A message");
+    d.click(Role::Button, "Edit message").unwrap();
+    assert!(d.find(Role::TextInput, "Message text").is_some());
+}
+
 #[test]
 fn copy_from_a_fiote_message_keeps_markdown_or_just_the_chosen_snippet() {
     let source = "Example\n\n```python\ndef add(a, b):\n    return a + b\n```";
     let (mut d, _boards, _) = single_thread(source);
-    let label = d.find(Role::Label, "Example").unwrap();
-    let [x, y, _, _] = d.node_rect(label).unwrap();
-    assert!(d.find(Role::Button, "Copy message").is_some());
-    d.hover(Some([x + 2., y + 2.]));
+    assert!(d.find(Role::Button, "Copy message").is_none());
+    message_menu(&mut d, "Example");
     d.click(Role::Button, "Copy code").unwrap();
     let selection = |d: &StageDouble| d.c.w.selections[&(d.c.w.next_selection - 1)].clone();
     assert_eq!(&*selection(&d), "def add(a, b):\n    return a + b");
+    message_menu(&mut d, "Example");
     d.click(Role::Button, "Copy message").unwrap();
     assert_eq!(&*selection(&d), source);
 
     let changed = format!("{source}\n\n```sh\necho café\n```");
     patch(&mut d, MESSAGES, 1, 1, 301, "body", t(&changed));
     d.pump();
+    message_menu(&mut d, "Example");
     d.click(Role::Button, "Copy code 2").unwrap();
     assert_eq!(&*selection(&d), "echo café");
     let mut row = d.find(Role::Label, "Example").unwrap();
@@ -1145,35 +1206,66 @@ fn copy_from_a_fiote_message_keeps_markdown_or_just_the_chosen_snippet() {
     );
     assert_eq!(&*selection(&d), changed);
     assert!(d.find(Role::TextInput, "Message text").is_none());
+
+    d.shell.clear();
+    d.press_key(0xffc7, Mods(Mods::SHIFT | Mods::NUM_LOCK)); // Shift+F10
+    assert!(
+        d.shell
+            .iter()
+            .any(|r| matches!(r, ShellRequest::Popup { .. }))
+    );
 }
 
 #[test]
 fn dragging_over_rendered_paragraphs_copies_the_selected_unicode_text() {
-    use lince_content::{held::Held, vocab::Mods};
     let source = "Alpha café ✅\n\nBravo 🚀\n\nCharlie";
     let (mut d, _boards, _) = single_thread(source);
     let a = d.find(Role::Label, "Alpha café ✅").unwrap();
     let b = d.find(Role::Label, "Bravo 🚀").unwrap();
     let [x, y, ..] = d.node_rect(a).unwrap();
     let [u, v, width, ..] = d.node_rect(b).unwrap();
-    let hear = d.c.w.rows.handlers[&a].held.clone().unwrap();
-    hear(d.w(), a, Held::Begin { point: [0., 3.] });
-    hear(
-        d.w(),
-        a,
-        Held::Move {
-            travel: [u + width - x, v - y],
-        },
-    );
-    hear(d.w(), a, Held::End { released: true });
-    d.pump();
-    d.press_key(u32::from('c'), Mods(Mods::CTRL));
-    assert_eq!(
-        &*d.c.w.selections[&(d.c.w.next_selection - 1)],
-        "Alpha café ✅\nBravo 🚀"
-    );
-    hear(d.w(), a, Held::Begin { point: [0., 3.] });
-    hear(d.w(), a, Held::End { released: true });
+    let (item, node, bind_gen, local, _) = d.hit([x + 0.1, y + 3.]).unwrap();
+    assert_eq!(node.0, a);
+    let pointer = |d: &mut StageDouble, kind, local| {
+        d.send(UiEvent::Pointer {
+            seq: 900,
+            source: PointerSource::Mouse,
+            item,
+            node,
+            bind_gen,
+            kind,
+            local,
+            mods: Mods(Mods::NUM_LOCK),
+            pen: None,
+            time: 0,
+        });
+        d.pump();
+    };
+    let press = PointerKind::Press {
+        button: button::LEFT,
+        clicks: 1,
+    };
+    let release = PointerKind::Release {
+        button: button::LEFT,
+    };
+    pointer(&mut d, press, local);
+    // Motion on a scrolled block is measured from the first item-space sample.
+    pointer(&mut d, PointerKind::Motion, [x, y + 3.]);
+    pointer(&mut d, PointerKind::Motion, [u + width, v + 3.]);
+    pointer(&mut d, release, [u + width, v + 3.]);
+    for mask in [
+        0,
+        Mods::NUM_LOCK,
+        Mods::CAPS_LOCK,
+        Mods::NUM_LOCK | Mods::CAPS_LOCK,
+    ] {
+        let before = d.c.w.next_selection;
+        d.press_key(u32::from('c'), Mods(Mods::CTRL | mask));
+        assert_eq!(d.c.w.next_selection, before + 1);
+        assert_eq!(&*d.c.w.selections[&before], "Alpha café ✅\nBravo 🚀");
+    }
+    pointer(&mut d, press, local);
+    pointer(&mut d, release, local);
     d.press_key(u32::from('c'), Mods(Mods::CTRL));
     assert_eq!(&*d.c.w.selections[&(d.c.w.next_selection - 1)], source);
 }
@@ -1183,7 +1275,7 @@ fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
     let (mut d, b, left) = single_thread("Hello");
     d.wait(Wait::Visible(Role::Label, "Hello".into()), 3)
         .unwrap();
-    // A message's actions wait for the pointer or the keyboard on it.
+    // A message's actions live in its menu.
     assert!(d.find(Role::Button, "Edit message").is_none());
     assert!(d.find(Role::Button, "Delete message").is_none());
     // The author line says when, as the agent words it.

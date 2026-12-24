@@ -1344,12 +1344,14 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         }
         crate::world::BodyHit::None => {}
     }
-    let mut stack: Vec<(NodeIdx, u16)> = vec![(root, NO_PARENT)];
-    while let Some((n, parent)) = stack.pop() {
+    let mut stack = vec![(root, NO_PARENT, false)];
+    while let Some((n, parent, inherited_menu)) = stack.pop() {
+        let context = w.rows.handlers.get(&n).is_some_and(|h| h.context.is_some())
+            || (inherited_menu && w.rows.kind[n as usize] != NodeKind::Editable);
         if n == root && !w.rows.handlers.get(&n).is_some_and(takes_pointer) {
             let kids: Vec<NodeIdx> = w.rows.children(n).collect();
             for c in kids.into_iter().rev() {
-                stack.push((c, parent));
+                stack.push((c, parent, context));
             }
             continue;
         }
@@ -1407,7 +1409,7 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             }
         }
         if let Some(h) = w.rows.handlers.get(&n) {
-            let mut flags = 0;
+            let mut flags = if context { hit_flags::CONTEXT } else { 0 };
             if h.click.is_some() || h.press.is_some() || h.held.is_some() {
                 flags |= hit_flags::CLICK;
             }
@@ -1467,7 +1469,7 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         }
         let kids: Vec<NodeIdx> = w.rows.children(n).collect();
         for c in kids.into_iter().rev() {
-            stack.push((c, child_parent));
+            stack.push((c, child_parent, context));
         }
     }
     if !values.is_empty() {
@@ -1479,7 +1481,8 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
 /// Whether a node's handlers make its region take the pointer (a root with key handlers only
 /// keeps the body's region, C-42).
 fn takes_pointer(h: &crate::rows::Handlers) -> bool {
-    h.click.is_some()
+    h.context.is_some()
+        || h.click.is_some()
         || h.press.is_some()
         || h.focusable
         || h.drag

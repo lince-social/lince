@@ -69,6 +69,8 @@ case "${1:-}" in
         run cargo test --locked -p lince-stage --lib -- \
             scene::table::tests::a_whole_flush_fills_the_buffer_past_the_shadow clipboard:: live_list_follows
         run cargo test --locked -p lince-stage --test clipboard_null
+        run cargo test --locked -p lince-stage --test input_null context_click_opens_a_menu
+        run cargo test --locked -p lince-workspace --test edit_panel
         ;;
     interface)
         run python3 -B .github/scripts/geist_inventory_cases.py PrivateButton

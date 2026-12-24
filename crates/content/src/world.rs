@@ -2402,11 +2402,29 @@ impl World {
         side: lince_wire::screen::PopupSide,
         layer: u8,
     ) -> bool {
-        let Some((item, slot, rect)) = self.region_of(anchor) else {
+        self.popup_at(popup, anchor, None, size, side, layer)
+    }
+
+    /// A point within an already displayed anchor keeps a menu next to the
+    /// pointer even when the text under it is taller than the viewport.
+    pub fn popup_at(
+        &mut self,
+        popup: ItemId,
+        anchor: NodeIdx,
+        point: Option<[f32; 2]>,
+        size: [f32; 2],
+        side: lince_wire::screen::PopupSide,
+        layer: u8,
+    ) -> bool {
+        let Some((item, slot, mut rect)) = self.region_of(anchor) else {
             return false;
         };
         self.immediate.insert(popup);
-        self.popup_anchors.push((self.shell.len(), anchor));
+        if let Some([x, y]) = point {
+            rect = [rect[0] + x, rect[1] + y, 1., 1.];
+        } else {
+            self.popup_anchors.push((self.shell.len(), anchor));
+        }
         self.shell.push(ShellRequest::Popup {
             popup,
             anchor: item,

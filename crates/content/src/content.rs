@@ -886,6 +886,15 @@ impl Content {
         repeat: bool,
     ) {
         let focus = self.w.focus.map(|f| f.1);
+        // Menu or Shift+F10 opens the same actions as a secondary click.
+        let chord = mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER);
+        if !repeat
+            && ((ks == 0xff67 && chord == 0) || (ks == 0xffc7 && chord == Mods::SHIFT))
+            && let Some(n) = focus
+            && self.context_menu(n, None)
+        {
+            return;
+        }
         if let Some(n) = focus
             && let Some(h) = self
                 .w
@@ -1087,6 +1096,28 @@ impl Content {
         self.edit_field(n, |f, sys| f.ime(sys, ev), self.covers_input);
     }
 
+    fn context_menu(&mut self, target: NodeIdx, point: Option<[f32; 2]>) -> bool {
+        let mut n = target;
+        while n != NIL && self.w.rows.is_live(n) {
+            if let Some(open) = self.w.rows.handlers.get(&n).and_then(|h| h.context.clone()) {
+                if !self.w.gate_lists(n) {
+                    return false;
+                }
+                open(&mut self.w, target, point);
+                return true;
+            }
+            if self.w.fields.contains_key(&n) {
+                break;
+            }
+            let parent = self.w.rows.parent[n as usize];
+            if parent == n {
+                break;
+            }
+            n = parent;
+        }
+        false
+    }
+
     /// A pointer event on a control (C12.3): a press acts only on the control that was displayed
     /// — the node must exist with the binding generation the Stage saw — or on nothing, and
     /// then its release is dropped with it.
@@ -1100,6 +1131,15 @@ impl Content {
         mods: Mods,
     ) {
         match kind {
+            PointerKind::Context => {
+                if self.w.rows.is_live(n)
+                    && self.w.rows.ver[n as usize] == bind_gen
+                    && self.w.rows.item[n as usize] == item
+                    && self.w.gate_allows(n)
+                {
+                    self.context_menu(n, Some(self.w.node_local(n, local)));
+                }
+            }
             PointerKind::Press { button, clicks } => {
                 let valid = self.w.rows.is_live(n)
                     && self.w.rows.ver[n as usize] == bind_gen

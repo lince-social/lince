@@ -370,6 +370,11 @@ pub(crate) enum RoutedEv {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Grab {
     None,
+    /// Only a click opens the menu. A drag keeps the original canvas gesture.
+    Context {
+        hit: Hit,
+        movable: bool,
+    },
     /// A press went to a native control: motion and the release follow it (implicit grab).
     Content {
         item: ItemId,
@@ -3338,7 +3343,31 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_motion(&mut self, o: usize, pos: [f64; 2], t_dev: Ns) {
+        if let Grab::Context { hit, movable } = self.seat.grab {
+            if self.released_as_click(pos) {
+                return;
+            }
+            self.seat.grab = Grab::None;
+            if !movable || !self.gate_allows(&hit, Gesture::Move) {
+                return;
+            }
+            if let Hit::Item {
+                item, row, view, ..
+            } = hit
+                && self.item_row(item) == Some(row)
+                && self.view_of_row(o, row) == Some(view)
+            {
+                self.press_selection(
+                    Gesture::Move,
+                    Some(row),
+                    self.shell.views[view as usize].is_overlay(),
+                    button::RIGHT,
+                );
+                self.begin_item_move(o, hit, button::RIGHT);
+            }
+        }
         match self.seat.grab {
+            Grab::Context { .. } => return,
             Grab::Look { view, last } => {
                 self.camera_look(view, [pos[0] - last[0], pos[1] - last[1]]);
                 self.seat.grab = Grab::Look { view, last: pos };
@@ -3660,14 +3689,13 @@ impl<H: Host> Stage<H> {
                 }
             }
         };
-        let g = gesture::decide(
-            self.seat.mode,
-            btn,
-            self.seat.mods,
-            under,
-            self.seat.bindings.drag(self.seat.mods, btn),
-        );
-        if !self.gate_allows(&hit, g) {
+        let drag = self.seat.bindings.drag(self.seat.mods, btn);
+        let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under, drag);
+        let menu = btn == button::RIGHT
+            && drag.is_none()
+            && self.seat.mods.0 & (Mods::CTRL | Mods::ALT | Mods::SHIFT | Mods::SUPER) == 0
+            && matches!(hit, Hit::Item {region: Some((_, _, flags, ..)), ..} if flags & hit_flags::CONTEXT != 0);
+        if !self.gate_allows(&hit, if menu { Gesture::Content } else { g }) {
             self.counters.inputs_dropped += 1;
             return;
         }
@@ -3702,6 +3730,14 @@ impl<H: Host> Stage<H> {
         }
         self.tooltips_pressed();
         self.seat.press_at = pos;
+        if menu {
+            self.input_seq += 1;
+            self.seat.grab = Grab::Context {
+                hit,
+                movable: g == Gesture::Move,
+            };
+            return;
+        }
         let pressed_row = match hit {
             Hit::Item { row, .. } | Hit::Window { row, .. } => Some(row),
             Hit::Background { .. } => None,
@@ -3827,33 +3863,7 @@ impl<H: Host> Stage<H> {
                     anchor: hit.world(),
                 };
             }
-            (Gesture::Move, Hit::Item { row, world, .. } | Hit::Window { row, world, .. }) => {
-                if btn == button::RIGHT || self.edit_grab(o, &hit) {
-                    self.set_focus(Target::None, false);
-                }
-                let p = self.shell.placements.resolved[row as usize].pos;
-                self.seat.grab = Grab::Move {
-                    row,
-                    view,
-                    offset: [world[0] - p[0], world[1] - p[1]],
-                    start: [p[0], p[1]],
-                };
-                self.seat.drag_button = btn;
-                self.seat.moving = self.companions(o, row);
-                if btn == button::LEFT {
-                    self.kanban_pressed(row, view, seq, pos);
-                }
-                self.lift_result_rows(row);
-                if self.is_graph_body(row) {
-                    self.hold_body(row);
-                }
-                for k in 0..self.seat.moving.len() {
-                    let r = self.seat.moving[k].0;
-                    if self.is_graph_body(r) {
-                        self.hold_body(r);
-                    }
-                }
-            }
+            (Gesture::Move, _) => self.begin_item_move(o, hit, btn),
             (
                 Gesture::Resize(edges),
                 Hit::Item { row, world, .. } | Hit::Window { row, world, .. },
@@ -3910,6 +3920,43 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    fn begin_item_move(&mut self, o: usize, hit: Hit, btn: u32) {
+        let (Hit::Item {
+            row, world, view, ..
+        }
+        | Hit::Window {
+            row, world, view, ..
+        }) = hit
+        else {
+            return;
+        };
+        if btn == button::RIGHT || self.edit_grab(o, &hit) {
+            self.set_focus(Target::None, false);
+        }
+        let p = self.shell.placements.resolved[row as usize].pos;
+        self.seat.grab = Grab::Move {
+            row,
+            view,
+            offset: [world[0] - p[0], world[1] - p[1]],
+            start: [p[0], p[1]],
+        };
+        self.seat.drag_button = btn;
+        self.seat.moving = self.companions(o, row);
+        if btn == button::LEFT {
+            self.kanban_pressed(row, view, self.input_seq, self.seat.press_at);
+        }
+        self.lift_result_rows(row);
+        if self.is_graph_body(row) {
+            self.hold_body(row);
+        }
+        for k in 0..self.seat.moving.len() {
+            let r = self.seat.moving[k].0;
+            if self.is_graph_body(r) {
+                self.hold_body(r);
+            }
+        }
+    }
+
     pub(crate) fn pointer_release(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
         if btn != 0
             && self.seat.drag_button != 0
@@ -3923,6 +3970,28 @@ impl<H: Host> Stage<H> {
         let seq = self.input_seq;
         let now = now_ns();
         match grab {
+            Grab::Context { hit, .. } if btn == button::RIGHT || btn == 0 => {
+                if btn == button::RIGHT
+                    && self.released_as_click(pos)
+                    && let Hit::Item {
+                        item,
+                        region: Some((node, generation, ..)),
+                        ..
+                    } = hit
+                    && let Some(
+                        current @ Hit::Item {
+                            item: owner,
+                            region: Some((target, bind_gen, flags, q, ..)),
+                            ..
+                        },
+                    ) = self.press_hit(o, pos)
+                    && (item, node, generation) == (owner, target, bind_gen)
+                    && flags & hit_flags::CONTEXT != 0
+                    && self.gate_allows(&current, Gesture::Content)
+                {
+                    self.send_pointer(item, node, bind_gen, PointerKind::Context, q, t_dev);
+                }
+            }
             Grab::Content {
                 item,
                 node,
@@ -6035,7 +6104,9 @@ impl<H: Host> Stage<H> {
                 self.seat.grab = Grab::None;
             }
             Grab::PreviewDrag { .. } => self.end_preview_drag(None),
-            Grab::Pan { .. } | Grab::Select { .. } | Grab::None => self.seat.grab = Grab::None,
+            Grab::Context { .. } | Grab::Pan { .. } | Grab::Select { .. } | Grab::None => {
+                self.seat.grab = Grab::None
+            }
         }
         if self.seat.program_drag {
             self.seat.program_drag = false;
@@ -6096,6 +6167,7 @@ impl<H: Host> Stage<H> {
             {
                 self.pointer_release(o, pos, 0, now)
             }
+            Grab::Context { hit, .. } if hit.view() == view => self.seat.grab = Grab::None,
             Grab::Pan { view: v, .. } if v == view => self.seat.grab = Grab::None,
             Grab::Look { view: v, .. } if v == view => {
                 self.camera_looking(v, false);

@@ -11,13 +11,12 @@ use super::mentions;
 use super::parts::{self, Part};
 use super::{Row, St, TRANSCRIPT, unsubscribe};
 use crate::kit;
-use lince_controls::look::copyable_output;
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
 use lince_content::markdown::{self, Block, BlockKind, MdLook};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
-use lince_content::vocab::{FileMode, FileScope, Mods};
+use lince_content::vocab::{FileMode, FileScope, Mods, PopupSide, layer};
 use lince_content::world::{FieldBinding, World};
 use serde_json::Value as J;
 use std::cell::{Cell, RefCell};
@@ -349,100 +348,29 @@ fn message(
             }
         });
     }
-    let bar = w.node(
-        row,
-        NodeKind::Box,
-        if st.single {
-            LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(8., 2.)
-        } else {
-            LayoutStyle::row().gap(8.)
-        },
-        Visual::NONE,
-    );
-    let action = || LayoutStyle {
-        padding: [0.0, 2.0, 0.0, 2.0],
-        ..LayoutStyle::row()
-    };
-    // Copy remains discoverable on touch screens and when a long answer
-    // spans more than one viewport. Only editing controls require hover.
-    if st.single && !in_steps {
-        let s = st.clone();
-        let shape = w.memo(move |w| w.with(blocks, |b| (b.is_empty(), code_blocks(b).count())));
-        w.effect(move |w| {
-            let (empty, code) = w.read(shape);
-            if empty {
-                return;
-            }
-            let thread = s.clone();
-            let copy = super::bare_control(w, bar, action(), 14., "Copy", move |w| {
-                copy_message(w, &thread, r);
-            });
-            w.semantics(
-                copy,
-                Semantics {
-                    role: Role::Button,
-                    name: Some("Copy message".into()),
-                    ..Default::default()
-                },
-            );
-
-            // The parser already knows where code fences end and preserves indentation.
-            // Read the current text at activation, even while a reply is streaming.
-            for i in 0..code {
-                let label = if code == 1 {
-                    "Copy code".to_owned()
-                } else {
-                    format!("Copy code {}", i + 1)
-                };
-                super::bare_control(w, bar, action(), 14., &label, move |w| {
-                    if let Some(text) = w.with(blocks, |all| code_blocks(all).nth(i).cloned()) {
-                        w.copy_text(&text);
-                    }
-                });
-            }
-        });
-    }
-    let s = st.clone();
-    let actions = move |w: &mut World| -> Vec<NodeIdx> {
-        let mut made = Vec::new();
-        if !private {
-            let s = s.clone();
-            let edit = kit::tr(kit::Tr::Edit);
-            let e = super::bare_control(w, bar, action(), 14.0, edit, move |w| {
-                let cur = w.peek(s.editing).flatten();
-                w.set(s.editing, if cur == Some(r) { None } else { Some(r) });
-            });
-            w.semantics(
-                e,
-                Semantics {
-                    role: Role::Button,
-                    name: Some("Edit message".into()),
-                    ..Default::default()
-                },
-            );
-            made.push(e);
-        }
-        let s = s.clone();
-        let delete = kit::tr(kit::Tr::Delete);
-        let d = super::bare_control(w, bar, action(), 14.0, delete, move |w| {
-            w.set(s.confirm_message, Some(r))
-        });
-        w.semantics(
-            d,
-            Semantics {
-                role: Role::Button,
-                name: Some("Delete message".into()),
-                ..Default::default()
-            },
-        );
-        made.push(d);
-        made
-    };
-    // A thread shown alone (Fiote) shows them on hover and keyboard focus; elsewhere they stay.
     if st.single {
-        reveal(w, item, actions);
+        message_menu(w, item, r, st, blocks, private, in_steps);
     } else {
-        actions(w);
+        // The Record thread has its own permanent action row.
+        let bar = w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.), Visual::NONE);
+        let action = || LayoutStyle {
+            padding: [0., 2., 0., 2.],
+            ..LayoutStyle::row()
+        };
+        for (name, label, edit) in message_changes(private) {
+            let s = st.clone();
+            let button = super::bare_control(w, bar, action(), 14., label, move |w| {
+                change_message(w, &s, r, edit)
+            });
+            w.semantics(
+                button,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(name.into()),
+                    ..Default::default()
+                },
+            );
+        }
     }
     let ask = w.node(
         row,
@@ -542,58 +470,168 @@ fn message(
     });
 }
 
-/// Builds a message's actions (`build`, which returns them) only while the pointer is over its
-/// row `item` or one of them, or the keyboard is in the row (Fiote.md, Transcript: message actions
-/// appear on hover and on keyboard focus). The pointer is over one hover region at a time, so
-/// moving from the row onto an action leaves one and enters the other in the same turn.
-fn reveal(w: &mut World, item: NodeIdx, build: impl Fn(&mut World) -> Vec<NodeIdx> + 'static) {
-    let over = w.signal(0i32);
-    let hover = move |w: &mut World, on: bool| {
-        let n = w.peek(over).unwrap_or(0) + if on { 1 } else { -1 };
-        w.set(over, n.max(0));
-    };
-    w.on_hover(item, move |w, _, on| hover(w, on));
-    w.on_cleanup(move |w| {
-        if let Some(h) = w.rows.handlers.get_mut(&item) {
-            h.hover = None;
-        }
-    });
-    let shown = w.memo(move |w| {
-        let focus = w.focus_tracked();
-        w.get(over) > 0 || focus.is_some_and(|n| inside(w, n, item))
-    });
-    w.effect(move |w| {
-        if !w.read(shown) {
-            return;
-        }
-        w.untrack(|w| {
-            for n in build(w) {
-                let old = w.rows.handlers.get_mut(&n).and_then(|h| h.hover.take());
-                w.on_hover(n, move |w, node, on| {
-                    if let Some(old) = &old {
-                        old(w, node, on);
-                    }
-                    hover(w, on);
-                });
-            }
-        });
-    });
+fn message_changes(private: bool) -> impl Iterator<Item = (&'static str, &'static str, bool)> {
+    [
+        ("Edit message", kit::tr(kit::Tr::Edit), true),
+        ("Delete message", kit::tr(kit::Tr::Delete), false),
+    ]
+    .into_iter()
+    .filter(move |(_, _, edit)| !private || !edit)
 }
 
-/// Whether node `n` is `root` or lies under it.
-fn inside(w: &World, mut n: NodeIdx, root: NodeIdx) -> bool {
-    loop {
-        if n == root {
-            return true;
-        }
-        let Some(&parent) = w.rows.parent.get(n as usize) else {
-            return false;
-        };
-        if parent == n || parent == lince_content::rows::NIL || !w.rows.is_live(parent) {
-            return false;
-        }
-        n = parent;
+fn change_message(w: &mut World, st: &St, id: RecordId, edit: bool) {
+    if edit {
+        let editing = w.peek(st.editing).flatten();
+        w.set(st.editing, (editing != Some(id)).then_some(id));
+    } else {
+        w.set(st.confirm_message, Some(id));
     }
+}
+
+fn message_menu(
+    w: &mut World,
+    row: NodeIdx,
+    id: RecordId,
+    st: &Rc<St>,
+    blocks: Signal<Arc<[Block]>>,
+    private: bool,
+    in_steps: bool,
+) {
+    let open = Rc::new(Cell::new(None));
+    let current = open.clone();
+    let st = st.clone();
+    w.rows.handlers.entry(row).or_default().context = Some(Rc::new(move |w, anchor, point| {
+        let (copy, count) = w.with(blocks, |all| {
+            (!in_steps && !all.is_empty(), code_blocks(all).count())
+        });
+        let lines = message_changes(private).count() + if copy { 1 + count } else { 0 };
+        let theme = w.theme_of(st.item);
+        let height = (look::BODY * theme.font() * look::LINE_HEIGHT
+            + 2. * look::BUTTON_PAD[1] * theme.padding())
+        .max(look::BUTTON_MIN_H);
+        let def = PopupDef {
+            title: "Message actions".into(),
+            size: [
+                180. * theme.font(),
+                height * lines.min(8) as f32 + 8. * theme.padding() + 2.,
+            ],
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        };
+        let thread = st.clone();
+        let closed = current.clone();
+        let menu = popup::open_at(
+            w,
+            anchor,
+            point,
+            def,
+            Rc::new(move |w, menu, root| {
+                w.set_layout(
+                    root,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.))
+                        .h(Sizing::Fill(1.))
+                        .pad(4.),
+                );
+                w.set_visual(root, look::floating_visual());
+                let list = w.node(
+                    root,
+                    NodeKind::Scroll,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.))
+                        .h(Sizing::Fill(1.))
+                        .scroll_y()
+                        .clip(),
+                    Visual::NONE,
+                );
+                let mut first = None;
+                let mut action =
+                    |w: &mut World, label: &str, name: &str, run: Rc<dyn Fn(&mut World)>| {
+                        let n = w.label(
+                            list,
+                            look::button_layout().w(Sizing::Fill(1.)),
+                            look::text(look::BODY, look::INK),
+                            label,
+                        );
+                        look::make_button(w, n, Some(name.into()), move |w| {
+                            popup::close(w, menu);
+                            run(w);
+                        });
+                        look::hover_visual(
+                            w,
+                            n,
+                            Visual::NONE,
+                            Visual {
+                                fill: look::SELECTED,
+                                ..Visual::NONE
+                            },
+                        );
+                        first.get_or_insert(n);
+                    };
+                if copy {
+                    let s = thread.clone();
+                    action(
+                        w,
+                        "Copy message",
+                        "Copy message",
+                        Rc::new(move |w| {
+                            copy_message(w, &s, id);
+                        }),
+                    );
+                    for i in 0..count {
+                        let label = if count == 1 {
+                            "Copy code".to_owned()
+                        } else {
+                            format!("Copy code {}", i + 1)
+                        };
+                        action(
+                            w,
+                            &label,
+                            &label,
+                            Rc::new(move |w| {
+                                if let Some(text) =
+                                    w.with(blocks, |all| code_blocks(all).nth(i).cloned())
+                                {
+                                    w.copy_text(&text);
+                                }
+                            }),
+                        );
+                    }
+                }
+                for (name, label, edit) in message_changes(private) {
+                    let s = thread.clone();
+                    action(
+                        w,
+                        label,
+                        name,
+                        Rc::new(move |w| change_message(w, &s, id, edit)),
+                    );
+                }
+                popup::escape_closes(
+                    w,
+                    root,
+                    Rc::new(move |w| {
+                        popup::close(w, menu);
+                        if w.rows.is_live(row) {
+                            w.set_focus(Some(row));
+                        }
+                    }),
+                );
+                w.set_focus(first);
+            }),
+            Some(Rc::new(move |_| closed.set(None))),
+        );
+        current.set(menu);
+    }));
+    // Virtual rows are rebound while scrolling. An old menu must never operate on a new message.
+    w.on_cleanup(move |w| {
+        if let Some(menu) = open.take() {
+            popup::close(w, menu);
+        }
+        if let Some(h) = w.rows.handlers.get_mut(&row) {
+            h.context = None;
+        }
+    });
 }
 
 fn code_blocks(blocks: &[Block]) -> impl Iterator<Item = &Arc<str>> {

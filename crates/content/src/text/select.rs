@@ -52,7 +52,11 @@ impl World {
     pub fn copyable_text(&mut self, group: NodeIdx, fallback: impl Fn(&mut World) + 'static) {
         self.rows.handlers.entry(group).or_default().key_mods =
             Some(Rc::new(move |w, _, key, mods, _| {
-                if !matches!(key, 0x63 | 0x43) || mods.0 != Mods::CTRL {
+                // Lock state travels with real keyboard events on the desktop.
+                if !matches!(key, 0x63 | 0x43)
+                    || !mods.has(Mods::CTRL)
+                    || mods.0 & (Mods::ALT | Mods::SHIFT | Mods::SUPER) != 0
+                {
                     return false;
                 }
                 let mut selected = String::new();

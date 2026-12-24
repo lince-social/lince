@@ -73,6 +73,8 @@ pub mod hit_flags {
     pub const KEEP_SELECTION: u32 = 1 << 18;
     /// A press operates on the current field, even across a popup item boundary.
     pub const KEEP_FOCUS: u32 = 1 << 19;
+    /// A secondary click opens a menu. Right-drag still moves the item.
+    pub const CONTEXT: u32 = 1 << 20;
 }
 
 /// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit

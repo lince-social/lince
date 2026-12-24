@@ -186,8 +186,6 @@ fn serve(channel: &UnixStream, methods: &[Method]) -> io::Result<()> {
     let ToWorker::Run(job) = second else {
         return Err(other("the second frame was not a job"));
     };
-    // An FMI session answers many calls instead of one job; its library is loaded only now, with
-    // the worker already confined, and never if the confinement did not hold.
     if let Job::Fmi(open) = &job {
         let archive = inputs.get(open.archive as usize).map(Mapped::bytes);
         return crate::fmi::serve(channel, open, archive, &confinement.staging, &report);
@@ -279,9 +277,6 @@ pub fn exec_tool() -> ExitCode {
         eprintln!("bounded-tool: started without its channel; only the worker launcher starts it");
         return ExitCode::from(64);
     };
-    // The two declared grants, read from this process's own argument list, which the launcher
-    // wrote. Each is absent for every tool whose adapter does not declare it, and for every
-    // worker — a worker is a different command and never reaches this function at all.
     let staging = if declared(EXECUTABLE_STAGING) {
         Access::ReadWriteExecute
     } else {
@@ -292,7 +287,6 @@ pub fn exec_tool() -> ExitCode {
     } else {
         Sockets::Refused
     };
-    // A successful exec never comes back here: this process becomes the tool.
     let why = shim(&channel, staging, sockets);
     let _ = frame::write(&channel, &FromWorker::Done(JobResult::Failed(why.clone())));
     eprintln!("bounded-tool: {why}");
@@ -347,8 +341,6 @@ fn shim(channel: &UnixStream, staging: Access, sockets: Sockets) -> String {
     if let Err(why) = job.check() {
         return why;
     }
-    // Before the rule set, so a program that is simply not installed says so, instead of coming
-    // back as a Landlock rule that could not be made.
     if !job.program.is_file() {
         return format!("{} is not a program on this host", job.program.display());
     }
@@ -378,7 +370,6 @@ fn shim(channel: &UnixStream, staging: Access, sockets: Sockets) -> String {
         );
     }
     if let Err(e) = capture(&job.work, &job.stdout, 1).and_then(|()| {
-        // After this line the error output is the capture file, which the launcher reads back.
         capture(&job.work, &job.stderr, 2)
     }) {
         return format!("its captures were not put in place: {e}");
@@ -466,7 +457,6 @@ fn cloexec(fd: RawFd) {
 fn exec(job: &ToolJob) -> Result<(), String> {
     let program = word(job.program.as_os_str().as_bytes())?;
     let mut argv: Vec<CString> = Vec::with_capacity(2 + job.argv.len());
-    // argv[0] is the program itself, as `std::process::Command` passes it.
     argv.push(program.clone());
     for arg in &job.argv {
         argv.push(word(arg.as_bytes())?);
@@ -606,19 +596,11 @@ fn run(job: Job, inputs: &[Mapped], staging: &Path, methods: &[Method]) -> JobRe
                 Err(why) => JobResult::Failed(format!("{name}: {why}")),
             }
         }
-        // A worker is not the shim. A tool job is read by [`exec_tool`], which is a different
-        // command (`bounded-tool`) confining itself differently before it `exec`s, and
-        // [`Launcher::run_tool`](crate::launcher::Launcher::run_tool) refuses to start anything
-        // else. One arriving here would mean a worker had been started for an external program,
-        // so it is refused by name instead of interpreted: this process has already dropped the
-        // ability to exec one, and running it as a method is not a thing it could mean.
         Job::Tool(_) => JobResult::Failed(
             "a tool job reached a worker: a reviewed external program is exec'd by bounded-tool \
              and never run here"
                 .to_string(),
         ),
-        // Served by `serve` as a session before this is reached; one arriving here was not opened
-        // as one, and running it once would leave its model without a caller.
         Job::Fmi(_) => JobResult::Failed(
             "an FMI co-simulation is a session opened by Launcher::open_fmi, not a job run once"
                 .to_string(),

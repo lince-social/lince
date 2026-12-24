@@ -144,7 +144,6 @@ fn runtimes(out:&mut Receipts) {
         assert_eq!(result,if name=="rule" {json!(true)}else{json!(6)});
         mapping.inputs.insert("unknown".into(),integer());
         let why=migrate(&original,mapping).unwrap_err();
-        // The rule runtime already has a direct slot assertion in typed.rs.
         if name!="rule" {keep(out,"runtimes",name,&result,&why);}
     }
 }

@@ -105,7 +105,6 @@ impl DeviceStage {
         if let Some(r) = self.raster_join.take() {
             let _ = r.join();
         }
-        // The thread can return a partial report after its Wayland parent disappears.
         super::check_stage(&self.status)?;
         Ok(report)
     }
@@ -274,7 +273,6 @@ fn spawn_device_with_grants<H: Host, R: Send + 'static>(
 mod tests {
     use super::*;
 
-    // Exercise the actual join and report path without a GPU or a desktop.
     fn finished_device() -> DeviceStage {
         let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
         let (stage, _grants, ()) =

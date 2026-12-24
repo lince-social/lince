@@ -72,7 +72,6 @@ impl SignalNets {
                 model: Model::Resistor { ohms: 100_000. },
             },
         ];
-        // The voltage source and ADC load always share the instrument return.
         let mut domains =
             groups(132, self.revision, &circuit, &[0]).map_err(|e| format!("{e:?}"))?;
         if domains.len() != 1 {
@@ -155,8 +154,6 @@ impl Sensor {
         };
         let switched = mode != self.mode;
         if switched {
-            // Both authorized input levels must have the same loaded transfer,
-            // even when the supply and representation change on the same tick.
             let previous = self.plan.nets(self.mode);
             for level in [1., 2.] {
                 if (previous.divider(level) - nets.divider(level)).abs() > 1e-8 {

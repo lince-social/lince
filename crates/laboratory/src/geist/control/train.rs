@@ -272,8 +272,6 @@ pub fn search(
     job.run(&mut simulation::Simulator(rollout), initial, resume, epochs)
 }
 
-// SplitMix64 indexed by independent streams. Reconstructing a permutation or
-// direction from its epoch is cheaper than serializing a whole training batch.
 struct Stream(u64);
 
 impl Stream {

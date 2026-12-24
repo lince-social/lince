@@ -70,7 +70,6 @@ fn a_measured_opening_is_a_hole_seen_from_both_sides() {
     let faces: Vec<u32> = s.faces().into_iter().map(|f| f.0).collect();
     assert_eq!(faces, vec![1, 2, 3, 4, 5, 6, 23, 24, 25, 26]);
     assert_eq!(s.name(face_id(id, Role::LeftJamb)), "Opening 1 left jamb");
-    // The front and back are the profile less the hole, each wound about its outward normal.
     let wall_face = |r: Role| face_id(FeatureId(0), r);
     for (role, sign) in [(Role::Front, 1.0), (Role::Back, -1.0)] {
         let (a, n) = area(&s, wall_face(role));
@@ -95,9 +94,6 @@ fn a_measured_opening_is_a_hole_seen_from_both_sides() {
         assert!(dot(n, normal) > 0.0, "{role:?} faces into the hole");
     }
 
-    // From the first room (in front) and from the second (behind): through the opening nothing
-    // of the wall is met; beside it, the front from the front and the back from behind; aimed
-    // at the opening's edge from in front, its left jamb.
     let through_front = hit(&s, [1.6, 1.5, 2.0], [0.0, 0.0, -1.0]);
     assert_eq!(through_front, None);
     assert_eq!(hit(&s, [1.6, 1.5, -2.0], [0.0, 0.0, 1.0]), None);
@@ -114,13 +110,11 @@ fn a_measured_opening_is_a_hole_seen_from_both_sides() {
     };
     let (_, face) = hit(&s, [1.6, 1.5, 2.0], dir).expect("the jamb");
     assert_eq!(face, face_id(id, Role::LeftJamb));
-    // Before the opening the same sight line meets the front.
     let plain = dividing().surface(1).expect("surface");
     assert_eq!(
         hit(&plain, [1.6, 1.5, 2.0], [0.0, 0.0, -1.0]).map(|h| h.1),
         Some(wall_face(FRONT))
     );
-    // Removing the opening gives the plain wall back, its next id kept.
     let back = wall.without_opening(id).expect("removed");
     assert!(back.openings.is_empty());
     assert_eq!(back.next, FeatureId(2));
@@ -147,7 +141,6 @@ fn lengthening_keeps_untouched_faces_and_retriangulates_inside_the_frame() {
             .values()
             .all(|f| *f == Fate::Unchanged)
     );
-    // The faces the edit did not touch keep their very triangles: the reveals and the start.
     for role in [Role::LeftJamb, Role::RightJamb, Role::Sill, Role::Head] {
         let f = face_id(id, role);
         assert_eq!(
@@ -161,7 +154,6 @@ fn lengthening_keeps_untouched_faces_and_retriangulates_inside_the_frame() {
         face_triangles(&after, start),
         face_triangles(&before, start)
     );
-    // The end moved with the length.
     let end = face_id(FeatureId(0), Role::End);
     assert!(
         face_triangles(&after, end)
@@ -169,8 +161,6 @@ fn lengthening_keeps_untouched_faces_and_retriangulates_inside_the_frame() {
             .flatten()
             .all(|p| (p[0] - 4.0).abs() < 1e-12)
     );
-    // The wall re-triangulated inside its frame: every vertex in the profile's box, the front
-    // the new profile less the hole, its chart unchanged, the new part on the front.
     for p in &after.vertices {
         assert!(
             (-1e-12..=4.0 + 1e-12).contains(&p[0])
@@ -190,7 +180,6 @@ fn lengthening_keeps_untouched_faces_and_retriangulates_inside_the_frame() {
     assert!(!before.contains(front, [3.8, 1.0, 0.15]));
     assert!(!after.contains(front, [1.6, 1.5, 0.15]), "the hole");
 
-    // A length that would cut the opening is refused; nothing changes.
     assert_eq!(
         wall.with_length(Length::mm(2_000)),
         Err(WallError::OutOfFrame(id))

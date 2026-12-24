@@ -20,8 +20,6 @@ struct Tail {
     node: u32,
     clip: u32,
     groups: u32,
-    // Last group first. Leftmost and topmost outline coordinates in label units,
-    // rounded down independently. Glyph order (including marks and RTL) is arbitrary.
     minima: [[i16; 2]; MAX / GROUP],
 }
 const _: () = assert!(size_of::<Tail>() <= 160);
@@ -41,8 +39,6 @@ impl SummaryTails {
         }
     }
 
-    // One bounded read of the immutable, transaction-published range. As with
-    // image slots, no primitive is read in the drawing loop.
     pub(crate) fn publish(
         &mut self,
         item: u32,
@@ -119,8 +115,6 @@ impl SummaryTails {
         }
     }
 
-    // Caller has verified a flat axis-aligned pan, an unscaled static row
-    // and the current Summary range. Recheck mutable transforms and the clip.
     pub(crate) fn kept(
         &self,
         item: u32,
@@ -164,9 +158,6 @@ impl SummaryTails {
         {
             return range.count;
         }
-        // Same snapped origin in both frames. prim.wgsl::glyph_outside_clip
-        // expands ink by 2 px and the clip by 0.5 px. Keep 4 px to cover
-        // both plus float rounding in the bounded device coordinates above.
         let mut count = range.count;
         for &[left, top] in &tail.minima[..tail.groups as usize] {
             if (f32::from(left) + label.xf[4]) * s > w * ppu + 4.0
@@ -205,7 +196,6 @@ mod tests {
             },
         )
         .unwrap();
-        // Ink reaches two logical pixels left of the pen and eight above.
         gw.write(
             0,
             &GlyphInfo {
@@ -243,7 +233,7 @@ mod tests {
         let mut view = View::new(0, 0, IRect::from_size(800, 600), 1.0);
         view.camera.zoom = 1.0;
         let mut prims = [Prim::glyph([5.0, 10.0], 0, 0, !0, 2, 1); 49];
-        prims[0] = Prim::zeroed(); // frame
+        prims[0] = Prim::zeroed();
         for p in &mut prims[17..33] {
             p.a[0] = 35.0;
         }
@@ -270,10 +260,10 @@ mod tests {
         assert_eq!(kept(&tables, &view), 49);
         view.camera.zoom = 1.0;
         let mut clip = tables.clips.get(1);
-        clip.rect[2] += 1.0; // exact guard contact on the right
+        clip.rect[2] += 1.0;
         tables.clips.write(1, clip);
         assert_eq!(kept(&tables, &view), 33);
-        clip.rect[3] += 1.0; // exact guard contact below
+        clip.rect[3] += 1.0;
         tables.clips.write(1, clip);
         assert_eq!(kept(&tables, &view), 49);
     }
@@ -310,7 +300,7 @@ mod tests {
         assert_eq!(cache.kept(7, 0, RANGE, &tables, &view), 17);
         cache.publish(7, RANGE, chunk_flags::HAS_TEXT, |_| false);
         assert_eq!(cache.kept(7, 0, RANGE, &tables, &view), 49);
-        prims[47].a[2] = f32::from_bits(1); // no such glyph
+        prims[47].a[2] = f32::from_bits(1);
         publish(&mut cache, &prims);
         assert_eq!(cache.kept(7, 0, RANGE, &tables, &view), 49);
     }

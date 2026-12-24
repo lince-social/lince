@@ -35,8 +35,6 @@ fn setup() -> (StageDouble, Components) {
 #[test]
 fn the_library_lists_adds_deletes_and_saves_the_selection() {
     let (mut d, components) = setup();
-    // Emulate the Program's review. A commit must name the same selection
-    // and carry the preview digest before the Program receives the save.
     let library = components.castles.clone();
     d.w().set_ext(Rc::new(selection::Host(Rc::new(move |w, request| {
         const DIGEST: [u8; 32] = [7; 32];

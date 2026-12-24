@@ -119,7 +119,6 @@ impl Session {
         let resumable = self.stopped.contains_key(target);
         let holds = current.as_ref().map(|result| match self.evidence.get(result) {
             Some(evidence) => self.evidence_is_current(evidence),
-            // A result delivered before evidence was kept: judged by the read set it froze.
             None => !self.stale_results().contains(target),
         });
         let state = if !pending.is_empty() {

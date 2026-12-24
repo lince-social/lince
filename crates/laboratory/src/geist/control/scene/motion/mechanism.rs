@@ -136,8 +136,6 @@ impl Setup {
             let at = &target.selection.occurrence;
             let placement = &scene.document.placements[&at.placement];
             if r.free {
-                // A free link's reference frame must remain fixed over the
-                // run. Existing revolute children use the moving base below.
                 for parent in roles.iter().filter(|other| other.selection != r.selection) {
                     let p = &scene.targets[parent.selection].selection.occurrence;
                     if at.placement == p.placement && at.path.starts_with(&p.path) {

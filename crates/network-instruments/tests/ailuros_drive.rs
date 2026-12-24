@@ -29,8 +29,6 @@ fn divider() -> Group {
             element(SUPPLY, 1, 0, Model::Voltage { volts: 5. }),
             element(R1, 1, 2, Model::Resistor { ohms: 1000. }),
             element(R2, 2, 0, Model::Resistor { ohms: 1000. }),
-            // A charged capacitor behind its own resistor: no control sets it, and the ideal
-            // supply holds node 1 whatever it draws.
             element(4, 1, 3, Model::Resistor { ohms: 1000. }),
             element(
                 STORE,
@@ -69,10 +67,8 @@ fn a_driven_input_lands_at_its_exact_stamp_on_the_common_clock() {
     let probe = bench.attach(Probe::ideal("SENSE", 2, 0)).unwrap();
     let knob = bench.drive(R2, "R2 knob").expect("R2 is a resistor");
     let setpoint = bench.drive(SUPPLY, "Supply setpoint").expect("a source");
-    // A probe keeps its id as its port; each control takes a place of its own.
     assert_eq!((probe, knob, setpoint), (0, 1, 2));
     assert_eq!(bench.driven(knob).map(|d| d.setting), Some(Setting::Ohms));
-    // Only an element with a value a control sets can be driven.
     assert_eq!(bench.drive(STORE, "C"), Err(Fault::Undrivable(STORE)));
     assert_eq!(bench.drive(99, "nothing"), Err(Fault::Undrivable(99)));
 
@@ -86,7 +82,6 @@ fn a_driven_input_lands_at_its_exact_stamp_on_the_common_clock() {
     let dropped = run
         .schedule(2_000_000, panel, d, setpoint, Value::Real(3.), "setpoint")
         .expect("setpoint");
-    // A probe is an output and the knob takes ohms, not a switch state.
     assert!(matches!(
         run.schedule(1_500_000, hand, d, probe as u16, Value::Real(1.), "probe"),
         Err(ClockError::Port {
@@ -120,7 +115,6 @@ fn a_driven_input_lands_at_its_exact_stamp_on_the_common_clock() {
     assert_eq!(journal[0].occurrence, "R2 knob turn");
     assert_eq!(journal[1].source, "supply panel");
 
-    // A resistance that is not positive is refused at its stamp and leaves the circuit as it was.
     run.schedule(2_500_000, hand, d, knob, Value::Real(-5.), "bad turn")
         .expect("a real for a real port");
     assert!(matches!(
@@ -132,7 +126,6 @@ fn a_driven_input_lands_at_its_exact_stamp_on_the_common_clock() {
         .expect("the refused turn is not tried again");
     close(sense(&run, d, 0), 2., 1e-6);
 
-    // Back to the start: the journal replays the same two controls to the same reading.
     run.restore(&before).expect("restore");
     run.advance_to(2_000_000).expect("replay");
     assert_eq!(run.journal().cloned().collect::<Vec<_>>(), journal);

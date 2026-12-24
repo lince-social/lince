@@ -700,7 +700,6 @@ pub(crate) fn inspect(
         None => None,
     };
 
-    // 3D models, as the footprint names them.
     if let Some(info) = &footprint_info {
         if info.models.len() > MODELS {
             notices.push(format!(
@@ -739,7 +738,6 @@ pub(crate) fn inspect(
         }
     }
 
-    // The simulation model the symbol declares, and its pins.
     let mut simulation = None;
     let mut model_map: Option<BTreeMap<String, String>> = None;
     let properties = symbol_info.as_ref().map(|s| &s.properties);
@@ -802,7 +800,6 @@ pub(crate) fn inspect(
         notices.push("no simulation model declared".into());
     }
 
-    // Terminals: their symbol pins, pads and model pins.
     let explicit = match entry.pin_map.as_deref().map(associations) {
         Some(Ok(list)) => Some(list),
         Some(Err(e)) => {
@@ -830,9 +827,6 @@ pub(crate) fn inspect(
             .map(|p| p.unit)
             .filter(|u| *u != 0)
             .collect();
-        // Each terminal's symbol pins and the pads it is stated to take. With a pin map the
-        // terminals are its entries, and a symbol pin it leaves out is a terminal with no pad;
-        // without one, each symbol pin takes the pad with its number.
         let mut terminals: Vec<(Vec<String>, Vec<String>)> = Vec::new();
         match &explicit {
             Some(list) => {
@@ -847,7 +841,6 @@ pub(crate) fn inspect(
                             ));
                         }
                     }
-                    // An entry whose every symbol pin is absent states no terminal.
                     if kept.is_empty() && !a.pins.is_empty() {
                         continue;
                     }
@@ -865,7 +858,6 @@ pub(crate) fn inspect(
                 }
             }
         }
-        // Natural order of the first symbol pin; unused contacts last, by their first pad.
         terminals.sort_by_key(|(numbers, stated)| match numbers.first() {
             Some(first) => (false, natural(first)),
             None => (true, natural(stated.first().map_or("", String::as_str))),
@@ -929,8 +921,6 @@ pub(crate) fn inspect(
                     "unused".to_string(),
                 ),
             };
-            // A split symbol's terminal is drawn in the unit of its first pin that is not common
-            // to every unit; a pin of the same terminal in another unit cannot be imported.
             let unit = drawn
                 .iter()
                 .map(|p| p.unit)
@@ -1116,7 +1106,6 @@ mod tests {
 
     #[test]
     fn the_pin_map_states_explicit_associations() {
-        // Today's one-to-one map still reads, one terminal per entry.
         assert_eq!(
             associations("1=1 2=2").unwrap(),
             [
@@ -1130,7 +1119,6 @@ mod tests {
                 },
             ]
         );
-        // Repeated grounds on three contacts, and a contact left unused.
         let split = associations(" 1=1\t3+5=3,5,EP  =4 ").unwrap();
         assert_eq!(split.len(), 3);
         assert_eq!(

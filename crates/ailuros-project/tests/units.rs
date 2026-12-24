@@ -107,7 +107,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
     }
     apply(&mut session, ops);
 
-    // One design, three placements of it in this configuration, and no physical stock yet.
     let scene = session.scene();
     assert_eq!(scene.definitions.len(), 1);
     assert!(
@@ -117,7 +116,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
                 && scene.placements[slot].installation.is_none())
     );
 
-    // Two serialized pods fitted at instant 100, each calibrated and worn on its own.
     observe(&mut session, left, 100, Fit("PD-0001".into()));
     observe(&mut session, right, 100, Fit("PD-0002".into()));
     let left_pose = at(dec(15, 4), dec(0, 0), dec(-3, 4));
@@ -155,7 +153,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
         vec![(right, 150, "running hours".to_owned(), dec(3, 0))]
     );
 
-    // A reading out of order, before its unit arrived, or where no unit stands is refused.
     let late = units::record_wear(session.scene(), left, "running hours", dec(1, 0), "h", 170);
     assert!(refusal(late).contains("the last one here was taken at 190"));
     let none = units::record_wear(session.scene(), spare, "running hours", dec(1, 0), "h", 195);
@@ -163,7 +160,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
     let early = units::record_wear(session.scene(), right, "running hours", dec(1, 0), "h", 99);
     assert!(refusal(early).contains("was taken before it arrived"));
 
-    // The document itself refuses PD-0001 active in a second place, whoever sends the op.
     let twice = vec![DocOp::Install {
         slot: spare,
         from: None,
@@ -180,8 +176,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
         "{why}"
     );
 
-    // Moving PD-0001 to the spare placement at 200 ends its interval on the left, keeps it with
-    // its calibration and wear, and starts it uncalibrated where it arrives.
     let moved = units::fit(session.scene(), spare, "PD-0001", 200).expect("the move");
     assert!(refused(&session, moved).contains("Physical units"));
     for action in [PowerDown, Remove] {
@@ -201,8 +195,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
     assert_eq!(session.scene().placements[&left].installation, None);
     assert_eq!(wear(&session, "PD-0001").len(), 2, "its wear stays its own");
 
-    // Fitting PD-0003 on the left at 250 keeps PD-0001's interval there; fitting it on the right
-    // at 300 ends PD-0002's interval and keeps that too.
     for action in [Fit("PD-0003".into()), Identify("PD-0003".into()), Return] {
         observe(&mut session, left, 250, action);
     }
@@ -228,8 +220,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
         "the left placement still keeps the first pod's interval"
     );
 
-    // Cloning the design creates no physical stock: a fourth placement of the same design, and
-    // a fork of the whole project, carry no unit and no history.
     let clone = SlotId::generate();
     apply(
         &mut session,
@@ -250,7 +240,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
         "no unit travels"
     );
 
-    // Save, then read the archive without the session: PD-0001's earlier interval on the left.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Rover.ailuros");
     assert!(matches!(
@@ -280,7 +269,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
     assert_eq!(left_json["wear"][1]["value"], "31.0");
     assert_eq!(left_json["installation"], serde_json::Value::Null);
 
-    // Reopened on its own, the design and every unit's history are exactly as saved.
     let saved = session.scene().clone();
     drop(session);
     let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
@@ -342,7 +330,6 @@ fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
     observe(&mut session, first, 10, Fit("R-0001".into()));
     observe(&mut session, second, 10, Fit("R-0002".into()));
 
-    // Each unit measured on its own: 10.02 Ω and 9.97 Ω, then the first one's tempco.
     let meter = "bench meter BM-2";
     for (slot, quantity, value, symbol, instant) in [
         (first, "resistance", dec(1002, 2), "Ω", 20),
@@ -380,7 +367,6 @@ fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
     assert_eq!((second_ratings[0].value, second_ratings[0].at), (dec(997, 2), 20));
     assert!(units::ratings_of(session.scene(), "R-0003").is_empty());
 
-    // Refused by name, before anything reaches the draft.
     let rate = |slot: SlotId, source: &str, instant: u64| {
         units::record_rating(session.scene(), slot, "resistance", dec(1, 0), "Ω", source, instant)
     };
@@ -396,7 +382,6 @@ fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
     let why = refused(&session, vec![DocOp::Service { slot: second, from, to: duplicate }]);
     assert!(why.contains("one reading per unit"), "{why}");
 
-    // The document itself refuses a rating whose unit did not stand there at that instant.
     let mut forged = session.scene().placements[&second].service.clone();
     forged.ratings.push(lince_scene::doc::mount::RatingReading {
         unit: Text::from("R-0001"),
@@ -417,13 +402,11 @@ fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
     );
     assert!(why.contains("while its unit was installed"), "{why}");
 
-    // Undo takes the last rating back; redo keeps it again.
     session.undo().expect("undo");
     assert_eq!(units::ratings_of(session.scene(), "R-0001"), expected_first[..1]);
     session.redo().expect("redo");
     assert_eq!(units::ratings_of(session.scene(), "R-0001"), expected_first);
 
-    // Saved: the archive's scene carries the ratings, read without the session.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Lamp.ailuros");
     assert!(matches!(
@@ -456,7 +439,6 @@ fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
         })
     );
 
-    // Reopened on its own, every rating reads back exactly, and the history names them.
     let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
     let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
     assert_eq!(units::ratings_of(reopened.scene(), "R-0001"), expected_first);

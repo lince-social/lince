@@ -271,8 +271,6 @@ impl Scorer {
         {
             let span = t - prev_t;
             let w = prev.rate / (prev.rate - m.rate);
-            // A plateau crossing the evaluation boundary cannot turn
-            // into multiple peaks. Use its midpoint, not a long parabola.
             let (at_s, angle) = if span > 0.0021 {
                 (prev_t + 0.5 * span, 0.5 * (prev.angle + m.angle))
             } else {

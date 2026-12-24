@@ -6,8 +6,6 @@ use super::{Experiment, Job, Model, Split, State, Stream, Totals};
 pub(super) struct Simulator<F>(pub F);
 
 fn start(seed: u64, split: Split, epoch: usize, index: usize) -> u64 {
-    // A bijection on distinct counters, so even a short run cannot accidentally
-    // reuse one of the frozen validation, final or stress starts for training.
     let generation = if split == Split::Train {
         epoch as u64
     } else {
@@ -62,8 +60,6 @@ where
                 state.cursor += 1;
             }
         }
-        // Regenerate each direction instead of retaining population × weights.
-        // Adam minimizes, so the difference has the sign of negative reward.
         params.fill(0.);
         for (pair, rewards) in state.returns.chunks_exact(2).enumerate() {
             let slope = (rewards[1] - rewards[0]) / (2. * config.noise);

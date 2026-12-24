@@ -170,7 +170,6 @@ pub(crate) fn local_copy(
         return Err(format!("a copy of {name} needs a name of its own"));
     }
 
-    // The body and the pins, exactly where the library draws them.
     let [start, end] = symbol
         .graphics
         .iter()
@@ -240,7 +239,6 @@ pub(crate) fn local_copy(
         });
     }
 
-    // Leads, limits, solid and model, from the symbol's own properties.
     if let Some(text) = stated(LEADS_PROPERTY) {
         draft.leads = parse_leads(&text, &format!("{LEADS_PROPERTY} of {name}"))?;
     }
@@ -250,7 +248,6 @@ pub(crate) fn local_copy(
         }
     }
 
-    // The land pattern, when the part has one.
     let footprint = footprint_of(symbol, &format!("{LIBRARY}:{name}"));
     let footprint_text = if footprint.is_empty() {
         None
@@ -340,8 +337,6 @@ pub(crate) fn local_copy(
             .ok_or_else(|| format!("{name}'s {MODEL_PROPERTY} {selected:?} is not file#revision"))?;
         let map = stated(MODEL_PINS_PROPERTY).unwrap_or_default();
         let ports = draft.variant_ports(&map)?;
-        // The copy keeps the digest the original pinned; a part linked before the pin copies
-        // with none, and the bench refuses it until Behavior links it again.
         draft.link_model(Some(ModelLink {
             file: file.to_owned(),
             revision: revision.to_owned(),
@@ -350,7 +345,6 @@ pub(crate) fn local_copy(
         }));
     }
 
-    // The copy is a copy only if it writes back what the library holds.
     let mut original = draft.clone();
     original.name = name.to_owned();
     if let Some(text) = &footprint_text {
@@ -447,7 +441,6 @@ fn pose(
             let Some(recorded) = recorded else {
                 return Ok(());
             };
-            // `x 0 y 2.54 z 0 mm, turn 90`
             let words: Vec<&str> = recorded
                 .split(|c: char| c.is_whitespace() || c == ',')
                 .filter(|w| !w.is_empty())
@@ -602,9 +595,6 @@ pub(crate) fn controls(
                         .map(|m| format!(", selecting {} revision {}", m.file, m.revision))
                         .unwrap_or_default()
                 );
-                // Opening a copy never re-runs a model. Bring its exact reviewed
-                // bytes into the editor when available, preserving unsupported
-                // links as inspectable parts even when graph editing is refused.
                 let selected = draft.model.as_ref().map(|pinned| {
                     let authored = family_model(&shared, &pinned.file, "", "")?;
                     if link(&authored, &draft, &pinned.map_text())? != *pinned {
@@ -746,7 +736,6 @@ mod tests {
         boxed.reserve_space("0.25", "6").expect("reserve");
         assert_eq!(boxed.findings(), Vec::<String>::new());
 
-        // A project with no library tables yet: the library lives where New component puts it.
         let mut files = BTreeMap::new();
         let library = LibraryFiles::resolve(None, None).expect("the default library");
         let mut symbols = SymbolLibrary::blank(&library.symbols).expect("a blank library");
@@ -770,7 +759,6 @@ mod tests {
             assert_eq!(&back, original, "{} comes back field for field", original.name);
         }
 
-        // A footprint edited outside New component is refused, not copied in part.
         let held = String::from_utf8(files[&library.footprint_file("U_Boxed")].clone())
             .expect("UTF-8");
         let measured = format!(

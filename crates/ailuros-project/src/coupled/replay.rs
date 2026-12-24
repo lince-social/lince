@@ -334,7 +334,6 @@ mod tests {
         let mut trace = Stimulus::default().input(&s).unwrap();
         trace.rows.insert(1, (250_000_000, vec![5., 1., 4.7]));
         let result = run(trace, "b").unwrap();
-        // Quarter second at 10 W, then three quarters at 5 W.
         assert!((result.budget.supplied[0].joules - 6.25).abs() < 1e-9);
         assert!((result.budget.losses[0].joules - 0.35).abs() < 1e-9);
         assert!(result.summary.contains("outside bound"));

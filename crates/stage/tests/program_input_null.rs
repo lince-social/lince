@@ -927,9 +927,6 @@ fn a_popup_past_its_windows_edge_takes_the_pointer_there() {
         s.set_camera(v, [0.0, 0.0], 1.0);
     })
     .expect("stage");
-    // A 400 × 300 window centred on the origin (device px = window-local px + (200, 90) on the
-    // 800 × 480 output), its root surface and a 200 × 120 popup at (300, 250): the popup's
-    // right 100 px and lower 70 px lie outside the window's box.
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::MapWindow {
         workspace: 0,
@@ -990,8 +987,6 @@ fn a_popup_past_its_windows_edge_takes_the_pointer_there() {
         "the press on the popup past the window's edge reaches the program: {got:?}"
     );
 
-    // A press on the canvas while the window has the keyboard: the program hears it, so the glue
-    // ends its popup grab (its menu closes, as a press on another window closes it).
     let left = lince_wire::button::LEFT;
     pointer(&mut stage, device([450.0, 100.0]), PointerCtl::Motion);
     pointer(

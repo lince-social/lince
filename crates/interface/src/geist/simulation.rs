@@ -149,8 +149,6 @@ pub(super) fn invoke(w: &mut World, call: &Call, binding: Option<Revision>) -> R
     let generation = slot.generation.get();
     let next = generation.checked_add(1).ok_or("Reopen this Castle")?;
     let Some(binding) = binding else {
-        // Pin the actual mounted draft even when the caller chose a short
-        // operation, and keep its contents out of the review receipt.
         let guard = nucleus::json::sha256_hex(&(call, &slot.instance, generation,
             w.cell_source(id).map(|cell| cell.as_ref()), panel.active(w), panel.snapshot(), &command))
             .map_err(|e| e.to_string())?;

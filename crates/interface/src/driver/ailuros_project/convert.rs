@@ -53,7 +53,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             pick(w, v.item, Ask::Schema1);
         });
     }
-    // The fields of the questions shown now, by reference.
     let fields: Rc<RefCell<BTreeMap<String, NodeIdx>>> = Rc::default();
     {
         let (v, fields) = (view.clone(), fields.clone());

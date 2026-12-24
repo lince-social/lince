@@ -34,9 +34,6 @@ async fn visibility_gate_is_the_one_read_boundary() {
     .await
     .unwrap();
 
-    // Since 989f5585b a Role holding record:read reads every local Record that no rule narrows
-    // or hides, so the private Record is hidden from both people explicitly (the pattern of
-    // 212b8ba3d); the public one is narrowed to its grant.
     for person in [&neighbor, &unknown] {
         store::sqlx::query(
             "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)

@@ -134,7 +134,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     engine.take_log();
     engine.take_stats();
 
-    // One placement moved: the short list of what ran.
     engine.set(
         Field::Pose(MOVED),
         Value::Pose(Pose::at([5_000.0, 0.0, 0.0])),
@@ -155,7 +154,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     ));
     let within = stats.ran <= EDIT_RUN_BOUND && stats.marked <= EDIT_RUN_BOUND;
 
-    // Moved back: recalled, nothing runs.
     engine.set(Field::Pose(MOVED), Value::Pose(spot(MOVED)));
     let back = views(&mut engine);
     let log = engine.take_log();
@@ -173,7 +171,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     ));
     let recalled = stats.ran == 0 && back == before;
 
-    // An inspector left unasked is only marked; closed, it is not even marked.
     engine.set(Field::Override(MOVED, COLOR), Value::Number(7.0));
     views(&mut engine);
     let log = engine.take_log();
@@ -204,7 +201,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     ));
     let quiet = log.is_empty() && stats.marked == 0 && engine.state(inspected).is_none();
 
-    // Operators that return their map: a named selection follows it.
     let mesh = grid();
     let faces = mesh.triangles.len();
     let chosen: Bitmap = [3u32, 17, 30].into_iter().collect();

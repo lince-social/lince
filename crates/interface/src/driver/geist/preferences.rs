@@ -70,8 +70,6 @@ impl Review {
             if candidates.iter().any(|prior| prior.policy == policy) {
                 return Err("Choose two distinct wind alternatives.".into());
             }
-            // Two controllers may produce identical motion. Preserve their
-            // distinct clip identities even in that case.
             let clip =
                 digest(&serde_json::to_vec(&(policy, trace)).map_err(|error| error.to_string())?);
             samples.push(SAMPLES.map(|i| {
@@ -87,8 +85,6 @@ impl Review {
             });
         }
 
-        // Start with admissible pairs when available. Repeat the round once
-        // so the comparison queue can reverse each pair and flag conflicts.
         let mut pairs = Vec::new();
         for a in 0..candidates.len() {
             for b in a + 1..candidates.len() {
@@ -200,8 +196,6 @@ impl Review {
             Some(policy) => {
                 let ranking = self.comparisons.rank(&self.candidates);
                 let &(best, score) = ranking.first().ok_or("No feasible wind alternative.")?;
-                // Avoid using digest order to break a tie against the current
-                // explicit choice, including a comparison with a failed run.
                 let preferred = if ranking.iter().any(|&(id, s)| id == policy && s == score) {
                     policy
                 } else {

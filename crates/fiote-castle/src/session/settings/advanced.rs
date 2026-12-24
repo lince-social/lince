@@ -17,7 +17,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let top = head(w, body);
     title(w, top, "Advanced");
     status(w, top, "Advanced status", p.settings.note);
-    // Stop everything first: the button says it, the line above says what it does.
     let s = look::column(w, body, 8.);
     note(
         w,
@@ -47,7 +46,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     diagnostics(p, w, body);
     appearance(w, body);
     let s = section(w, body, "Licenses and credits");
-    // One under another with no gap: each row is 30 high, so they are on a 30 px pitch.
     let s = look::column(w, s, 0.);
     for (name, author, notice) in credits::ENTRIES {
         closed_row(w, s, name, move |w, body| {
@@ -65,8 +63,6 @@ fn discover(p: &Rc<Panel>, w: &mut World, registry: bool) {
         w.set(programs, Arc::new(json!({"error":"Add a Fiote first."})));
         return;
     }
-    // Discovery can finish while someone is filling out a different form.
-    // Keep both progress and errors in the list that started it.
     w.set(programs, Arc::new(json!({"looking":true})));
     ask(
         p,
@@ -75,7 +71,6 @@ fn discover(p: &Rc<Panel>, w: &mut World, registry: bool) {
         json!({"record":record,"request":{"operation":"discover","refresh_registry":registry}}),
         move |w, reply| match reply {
             Ok(s) => {
-                // What discovery says about itself is for developers: the list says enough.
                 let found = s.visible["connections"]["discovery"].clone();
                 w.set(programs, Arc::new(found));
             }
@@ -144,7 +139,6 @@ pub(super) fn programs(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             }
             let absent: Vec<Value> = absent.into_iter().cloned().collect();
             let panel = panel.clone();
-            // Its own entry of the list, a group's space under the last program.
             let more = list_end(w, rows);
             closed_row(
                 w,
@@ -168,7 +162,6 @@ fn program(p: &Rc<Panel>, w: &mut World, rows: NodeIdx, c: &Value) {
         .as_str()
         .filter(|s| !s.starts_with("npm ") && !s.starts_with("npx "));
     let usable = c["config"].is_object() && c["availability"] != "runtime-unsupported";
-    // With a button the button is the next step; without one, the line says why not.
     let detail = if usable || steps.is_some() {
         match text(c, "registry_version") {
             "" => String::new(),

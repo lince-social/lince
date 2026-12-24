@@ -13,7 +13,6 @@ pub(crate) async fn exercise(out: &mut Receipts) {
         .env("HOME", home.path()).env("XDG_CONFIG_HOME", home.path().join("config"))
         .env("XDG_DATA_HOME", home.path().join("data")).env("XDG_STATE_HOME", home.path().join("state"))
         .env("XDG_CACHE_HOME", home.path().join("cache")).env("XDG_RUNTIME_DIR", home.path())
-        // Include the system stty on NixOS without inheriting user tools.
         .env("SHELL", "/bin/sh").env("PATH", "/run/current-system/sw/bin:/usr/bin:/bin")
         .env("LANG", "C").current_dir(home.path());
     if let Some(path) = std::env::var_os("LD_LIBRARY_PATH") {
@@ -30,8 +29,6 @@ pub(crate) async fn exercise(out: &mut Receipts) {
         "services.command/read","services.command/stop","services.command/history"] {
         assert!(replies.contains_key(member), "{member}");
     }
-    // The main service fixture owns the command envelope and history
-    // operation, including the direct/event response equivalence check.
     out.extend(replies.into_iter().filter(|(key,_)|
         !matches!(key.as_str(),"services/command"|"services.command/history")));
 }
@@ -41,8 +38,6 @@ async fn command(owner:&dyn Owner, out:&mut Receipts, payload:Value) -> Value {
     request(owner,out,"journal","command",args).await["result"].clone()
 }
 
-// Command journals end a page at the first output chunk. The PTY can echo
-// input and split program output across distinct chunks.
 async fn read_page(owner:&dyn Owner, out:&mut Receipts, request:&mut Value) -> Value {
     let page=command(owner,out,request.clone()).await;
     let offset=request["offset"].as_u64().unwrap();
@@ -59,8 +54,6 @@ async fn read_page(owner:&dyn Owner, out:&mut Receipts, request:&mut Value) -> V
     page
 }
 
-// Unlike a saved Karma command definition, a terminal run belongs to a
-// Command Record. Exercise each operation on that same isolated journal.
 async fn journal(engine:&Engine,owner:&dyn Owner,out:&mut Receipts) {
     let script=r#"IFS= read -r value
 printf 'journal-%s\n' "$value"

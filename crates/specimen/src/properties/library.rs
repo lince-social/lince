@@ -893,7 +893,6 @@ pub fn select(library: &Library, selection: &Selection) -> Found {
                 if let Answer::Unavailable { reason, .. } = &answer {
                     return Err(format!("{name} unavailable: {reason}"));
                 }
-                // A relation answers in its property's unit; the basis is that property's.
                 let basis = m
                     .properties
                     .get(name)
@@ -1203,19 +1202,15 @@ mod tests {
             .expect("assigned");
         assert_eq!(library.assigned(plate), Some(&steel_1));
 
-        // The 04 plate: (80 × 40 − 25π) × 8 mm³.
         let volume_m3 = (3200. - 25. * std::f64::consts::PI) * 8. * 1e-9;
         let substitute = Assigned::parse("coupon-polymer@1").expect("an identity");
         let e = effect(&library, plate, &substitute, volume_m3, 293.15).expect("an effect");
-        // By hand: 24,971.6815 mm³ × 7,850 kg/m³ = 196.0277 g ± 0.4994 g; × 2,500 = 62.4292 g
-        // ± 0.4994 g (0.02 g/cm³ is 20 kg/m³).
         let (old_kg, old_u) = e.old_mass.clone().expect("a mass").expect("a density");
         let (new_kg, new_u) = e.new_mass.clone().expect("a density");
         assert!((old_kg * 1e3 - 196.027700).abs() < 1e-3, "{old_kg}");
         assert!((new_kg * 1e3 - 62.429204).abs() < 1e-3, "{new_kg}");
         assert!((old_u * 1e3 - 0.499434).abs() < 1e-3, "{old_u}");
         assert!((new_u * 1e3 - 0.499434).abs() < 1e-3, "{new_u}");
-        // The substitute states no conductivity: it is named, not zero.
         let k = e
             .properties
             .iter()
@@ -1227,7 +1222,6 @@ mod tests {
         assert!(text.starts_with("mechanical/plate.json: steel@1 → coupon-polymer@1 at 293.15 K"));
         assert!(text.contains("mass 196.028 ± 0.499434 g → 62.4292 ± 0.499434 g"), "{text}");
 
-        // Nothing changed until it is accepted: the old assignment is kept.
         assert_eq!(library.assigned(plate), Some(&steel_1));
         library
             .apply(&Change::Assign {
@@ -1242,7 +1236,6 @@ mod tests {
     fn a_revision_is_added_never_rewritten_and_a_region_is_asked_by_property_direction_and_point() {
         let mut library = Library::default();
         library.apply(&Change::Start(steel())).expect("started");
-        // A second revision of steel with a lower density; the first stays as it was.
         let mut second = MaterialRevision::new("steel", "2").expect("an id");
         second
             .accept(
@@ -1273,7 +1266,6 @@ mod tests {
 
         let plate = "mechanical/plate.json";
         let at = OperatingPoint::at(293.15);
-        // No assignment: unavailable, with the reason, never zero.
         let none = property_of(&library, plate, "density", None, at);
         assert_eq!(none.assigned, None);
         assert_eq!(
@@ -1292,14 +1284,12 @@ mod tests {
             density.summary(),
             "mechanical/plate.json · steel@2 · 7800 ± 10 kg/m3"
         );
-        // Revision 2 states no conductivity; revision 1 did. The answer names the revision asked.
         let k = property_of(&library, plate, "thermal_conductivity", None, at);
         assert_eq!(
             k.summary(),
             "mechanical/plate.json · steel@2 · thermal_conductivity unavailable: steel@2 holds \
              no value, relation or measurement for thermal_conductivity"
         );
-        // Outside the valid range, and at an impossible pressure.
         let hot = property_of(&library, plate, "density", None, OperatingPoint::at(400.));
         assert!(hot.answer.reason().is_some_and(|r| r.contains("250–350 K")));
         let negative = property_of(
@@ -1313,11 +1303,8 @@ mod tests {
             },
         );
         assert!(negative.answer.value().is_none());
-        // The document keeps both revisions through a save.
         assert_eq!(Library::read(&library.write()).expect("reads"), library);
 
-        // Revision 1 without its conductivity, as revision 3: the density stays, revision 1 is
-        // untouched, and a missing property, an existing revision or an empty result is refused.
         let steel_1 = Assigned::parse("steel@1").expect("an identity");
         let third = library
             .without(&steel_1, "thermal_conductivity", "3")
@@ -1393,7 +1380,6 @@ mod tests {
         library
             .apply(&Change::Revise(sheet("2", "H-2302", assumed)))
             .expect("revised");
-        // The grade and its basis survive the document's own round trip.
         let reread = Library::read(&library.write()).expect("reads");
         assert_eq!(reread, library);
 
@@ -1413,7 +1399,6 @@ mod tests {
              over alloy@2: density is assumed, weaker than the estimated accepted | passed over \
              steel@1: no grade linked"
         );
-        // Accepting assumptions keeps the second lot too; naming it keeps it alone.
         let any = select(&reread, &ask("EN AW-6061", "", "bracket", Basis::Assumed));
         assert_eq!(any.kept.len(), 2);
         let lot = select(&reread, &ask("", "H-2302", "", Basis::Assumed));
@@ -1425,7 +1410,6 @@ mod tests {
             Assigned::parse("alloy@1").expect("an identity"),
             "lot H-2291, not H-2302".into()
         )));
-        // A use the grade does not permit, a property outside its range, and nothing asked.
         let vessel = select(&reread, &ask("", "", "pressure vessel", Basis::Assumed));
         assert!(vessel.kept.is_empty());
         assert!(
@@ -1466,7 +1450,6 @@ mod tests {
                 .contains("\"schema\": \"ailuros.materials/1\"")
         );
 
-        // An unknown revision, a region that is no part, a material started twice, an empty one.
         let mut refused = library.clone();
         let unknown = refused.apply(&Change::Assign {
             region: "mechanical/plate.json".into(),
@@ -1488,7 +1471,6 @@ mod tests {
         );
         assert_eq!(refused, library, "a refused change leaves the document as it was");
 
-        // A document assigning a revision it does not hold is refused on read.
         let text = String::from_utf8(bytes).expect("text");
         let broken = text.replace("\"revision\": \"1\"\n", "\"revision\": \"9\"\n");
         assert_ne!(broken, text);
@@ -1524,12 +1506,10 @@ mod tests {
         let none = library.friction(&steel, &polymer, 293.15).expect_err("none yet");
         assert!(none.contains("never of either material alone"), "{none}");
         library.apply(&Change::Friction(dry.clone())).expect("recorded");
-        // Either order, inside the range.
         assert_eq!(library.friction(&steel, &polymer, 293.15).unwrap(), vec![&dry]);
         assert_eq!(library.friction(&polymer, &steel, 293.15).unwrap(), vec![&dry]);
         let hot = library.friction(&steel, &polymer, 350.).expect_err("outside");
         assert!(hot.contains("outside every recorded range"), "{hot}");
-        // Never rewritten; other conditions are another record.
         let again = library.apply(&Change::Friction(Friction {
             static_mu: 0.4,
             first: steel.clone(),
@@ -1545,7 +1525,6 @@ mod tests {
         };
         library.apply(&Change::Friction(oiled.clone())).expect("other conditions");
         assert_eq!(library.friction(&steel, &polymer, 300.).unwrap().len(), 2);
-        // Refusals: numbers that cannot be friction, no conditions, an unheld revision.
         for bad in [
             Friction { kinetic_mu: 0.5, conditions: "a".into(), ..dry.clone() },
             Friction { static_mu: f64::NAN, conditions: "b".into(), ..dry.clone() },
@@ -1560,12 +1539,10 @@ mod tests {
             assert!(library.apply(&Change::Friction(bad)).is_err());
         }
         assert_eq!(library.friction.len(), 2, "a refusal leaves the document as it was");
-        // Saved and read back whole.
         let after = library.write();
         assert_eq!(Library::read(&after).expect("reads"), library);
         assert_eq!(Library::read(&after).unwrap().write(), after, "byte-identical");
 
-        // One material alone never states friction.
         let mut alone = MaterialRevision::new("pom", "1").unwrap();
         alone
             .accept(
@@ -1647,7 +1624,6 @@ mod tests {
         };
         assign(&mut library, "1");
         let at = OperatingPoint::at(293.15);
-        // The material alone answers the estimate; the part does not, without coupons.
         assert!(query(&first, "youngs_modulus", None, 293.15).value().is_some());
         let alone = property_of(&library, region, "youngs_modulus", None, at);
         assert!(alone.answer.value().is_none());
@@ -1679,7 +1655,6 @@ mod tests {
         assign(&mut library, "4");
         let unmeasured = property_of(&library, region, "youngs_modulus", None, at);
         assert!(unmeasured.summary().contains("not measured"), "{}", unmeasured.summary());
-        // A value that is not a specimen estimate passes as before.
         assert!(property_of(&library, region, "youngs_modulus.coupon", None, at)
             .answer
             .value()

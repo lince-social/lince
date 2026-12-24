@@ -107,9 +107,6 @@ impl FreeRoll {
                 "Review free-roll constants, current demand, duration and positive bounds.".into(),
             );
         }
-        // Bound the explicit reference step independently of the exchange
-        // rate. Refine until reference differences consume < 1% of each
-        // declared budget, including sampled extrema and absolute closure.
         let rate = (self.copper + self.lead + 2. * self.common * self.duty * self.duty)
             / self.winding_h
             + self.drag / self.effective_inertia
@@ -159,7 +156,6 @@ mod tests {
             capacity: 1.,
         };
         let a = r.resolve(2., [1e-6; 4]).unwrap();
-        // i=t exp(-t), w=1-(1+t) exp(-t). Each winding heats by integral 2 i².
         assert!((a.peak_a - (-1f64).exp()).abs() < 1e-9);
         assert!((a.speed_rad_s - (1. - 3. * (-2f64).exp())).abs() < 1e-9);
         assert!((a.rise_k - 0.5 * (1. - 13. * (-4f64).exp())).abs() < 1e-9);

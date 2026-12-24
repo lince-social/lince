@@ -303,8 +303,6 @@ pub fn solve(b: &Built, m: &MaterialRevision, p: &Problem) -> Result<Field, Stri
     if !energy_j.is_finite() || cell_stress_pa.iter().flatten().any(|v| !v.is_finite()) {
         return Err("Nonfinite energy or stress".into());
     }
-    // Invert the isotropic constitutive law at the same integration point
-    // as the stress. The last three components are engineering shear strain.
     let cell_strain = cell_stress_pa
         .iter()
         .map(|stress| {

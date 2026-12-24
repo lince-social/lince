@@ -237,8 +237,6 @@ impl Day {
             watts: u.watts,
         }));
         let mut total = settle::integrate(&assumed)?;
-        // Unserved propulsion invalidates the assumed trajectory. Re-evaluate
-        // without any braking credit instead of manufacturing motion.
         if total
             .tasks
             .get(&Task::Travel)

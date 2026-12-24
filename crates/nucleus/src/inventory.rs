@@ -176,7 +176,6 @@ impl Operation {
                 if loss > 0 {
                     post(stock, Bucket::Loss, loss);
                 }
-                // Assign the last indivisible unit by largest remainder; product wins a tie.
                 if rounding > 0 {
                     post(stock, Bucket::Rounding, 1);
                     post(stock, Bucket::Rounding, -1);

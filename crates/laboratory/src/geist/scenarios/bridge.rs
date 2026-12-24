@@ -65,8 +65,6 @@ impl Default for Stream {
 }
 
 impl Stream {
-    // Original named study. Earlier archives included only the outcomes.
-    // Preserve this definition if the editable defaults change.
     fn reference_v1() -> Self {
         let stones = (1..=30)
             .map(|id| {
@@ -242,8 +240,6 @@ fn plan_for(stream: &Stream, policy: Policy, offsets: &[f64]) -> Result<Arrangem
             .ok_or("unknown stone")?;
         let centre = claim.centre;
         let movement = distance(s.initial, centre);
-        // The synthetic mover pays sliding and a 0.2 m lift for rotation and
-        // clearance. Movements are serialized so loads do not pass through peers.
         work_j += s.kg() * G * (s.friction * movement + 0.2);
         elapsed += movement / 0.5 + 2.;
         placements.push(Placement {
@@ -405,7 +401,6 @@ fn traversal_times(stream: &Stream, spans: &[Span]) -> Result<Vec<(f64, f64)>, S
     }
     let regular = (0..=steps).map(|i| (i as f64 * STEP_S).min(duration));
     if extra.is_empty() {
-        // Preserve the fixed-step arithmetic used by saved reference trials.
         return Ok(regular
             .map(|t| (t, (duration - t).clamp(0., STEP_S)))
             .collect());
@@ -523,9 +518,6 @@ pub fn cross(
                 / stream.width_m;
             let left = total - right;
             trial.peak_reaction_n = trial.peak_reaction_n.max(left).max(right);
-            // Between point loads, the uniform self-weight makes moment
-            // quadratic. Check both bearings, each load and every admissible
-            // zero-shear point, including off-centre wheel positions.
             loads.sort_by(f64::total_cmp);
             let density = weight / s.length;
             let extrema = (0..=loads.len()).filter_map(|k| {
@@ -634,7 +626,6 @@ pub(super) fn replan(
         Policy::Central => Policy::Central,
     };
     let (source, arrangement) = if remaining.stones.is_empty() {
-        // Use only the original channel and cart to check the empty gap.
         (stream, None)
     } else {
         (&remaining, Some(plan_for(&remaining, policy, offsets)?))
@@ -746,8 +737,6 @@ pub fn compare() -> Result<Comparison, String> {
             }),
         });
     }
-    // Keep the original summary and matrix field without charging a second
-    // traversal for the same observation.
     let missing = trials[0]
         .removal
         .as_ref()
@@ -889,8 +878,6 @@ pub fn inspect_crossing(
         None => placements.ok_or("Missing placements")?,
     };
     if !removed.is_empty() {
-        // A disturbance must start from a valid arrangement. Removing a
-        // malformed, duplicate or overlapping placement cannot repair it.
         let original = spans(stream, &selected, false)?;
         let mut seen = BTreeSet::new();
         for &id in removed {

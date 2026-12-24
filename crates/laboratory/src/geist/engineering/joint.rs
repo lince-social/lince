@@ -39,8 +39,6 @@ impl Fold {
         {
             return Err("Invalid moving lug or folding interval".into());
         }
-        // At the interior minimum the rotated arm points back towards
-        // the bolt. Include both endpoints for shorter arcs and reversals.
         let gap = |theta: f64| {
             let (s, c) = theta.sin_cos();
             (x + c*a - s*b).hypot(y + s*a + c*b) - head_radius_mm - self.lug_radius_mm
@@ -124,9 +122,6 @@ impl Joint {
         {
             return Err("Choose two parts, a unit hole axis, a supported head and finite loads".into());
         }
-        // Through-bores and countersinks are disks in the part's z slices.
-        // Both centres and radii interpolate linearly. The norm of a linear
-        // offset is convex, so the two end sections bound the whole fit.
         let offset = |height:f64| (dx + height*x/z).hypot(dy + height*y/z);
         let mut hole = self.hole_radius_mm - bolt.radius_mm - offset(0.).max(offset(grip_mm));
         let top = bolt.radius_mm + (self.head_radius_mm-bolt.radius_mm)*depth/self.head_height_mm;
@@ -149,8 +144,6 @@ impl Joint {
         let spare = bolt.length_mm - grip_mm - stack;
         let pocket = pocket_mm - bolt.length_mm;
         let clears = [spare,pocket,clearance,hole,seat].into_iter().all(|v|v >= 0.);
-        // Single sliding interface under an assumed net preload. This is
-        // a static slip check, with no thread strength or fatigue claim.
         let clamp = (self.assumed_preload_n - self.separating_load_n).max(0.);
         let margin = self.friction_coefficient * clamp - self.shear_load_n;
         Ok(Fit {

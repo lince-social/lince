@@ -19,8 +19,6 @@ impl Study for Method {
         let duration = 2. * l / c * cycles;
         let pi = std::f64::consts::PI;
         let exact = (pi * pos).cos() * (2. * pi * cycles).cos();
-        // The discrete cosine mode advances by 2 asin(CFL sin(pi/2n)).
-        // Bound pressure error by phase lag plus linear interpolation error.
         let cfl = c * duration * n as f64 / (l * steps as f64);
         let phase = 2. * steps as f64 * (cfl * (pi / (2. * n as f64)).sin()).asin();
         let limit = (phase - 2. * pi * cycles).abs() + pi.powi(2) / (8. * (n * n) as f64) + 1e-10;

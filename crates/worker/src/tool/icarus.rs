@@ -94,7 +94,6 @@ pub fn helpers(program: &Path) -> Result<PathBuf, String> {
     Ok(directory)
 }
 
-// The modules loaded by the reviewed -g2012 target in Icarus 12 and 13.
 const MODULES: &[&str] = &[
     "system.vpi", "vhdl_sys.vpi", "vhdl_textio.vpi", "v2005_math.vpi", "va_math.vpi", "v2009.vpi",
 ];
@@ -103,7 +102,6 @@ const COMPILER: &[&str] = &["ivlpp", "ivl", "vvp.conf", "vvp.tgt"];
 /// The file set used both for the installation fingerprint and at launch.
 pub(super) fn installation(program: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
     let dir = helpers(program)?;
-    // iverilog interpolates this path into a system(3) command.
     if !dir.as_os_str().as_encoded_bytes().iter()
         .all(|b| b.is_ascii_alphanumeric() || b"/._+-".contains(b))
     {
@@ -141,8 +139,6 @@ pub(super) fn bind(
         files.extend(elf::loaded_modules(program, &dir, MODULES)?);
     } else {
         argv.splice(..0, [format!("-B{path}"), format!("-L{path}")]);
-        // On NixOS each of these executables can have a different loader
-        // and different dependencies. Grant only the files their ELFs name.
         files.extend(elf::loaded_by(Path::new("/bin/sh"))?);
         files.extend(elf::loaded_by(&dir.join("ivlpp"))?);
         files.extend(elf::loaded_modules(&dir.join("ivl"), &dir, &["vvp.tgt"])?);
@@ -241,7 +237,6 @@ pub const SIMULATE: Adapter = Adapter {
     arguments: &[Arg::Input("design.vvp")],
     inputs: &["design.vvp"],
     needs: &["the Icarus system task and VPI modules its own installation ships"],
-    // bind() grants the selected VPI files. The simulator needs no shell.
     runtime: &[],
     stdout: STDOUT,
     stderr: STDERR,

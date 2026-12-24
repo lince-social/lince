@@ -1477,8 +1477,6 @@ impl Connectors {
                 next.connectors
                     .retain(|c| !(c.design == connector.design && c.name == connector.name));
                 next.connectors.push(connector.clone());
-                // A redefinition that changes the gender leaves no mating of it that no longer
-                // mates.
                 let of = |slot: SlotId| doc.placements.get(&slot).map(|p| p.definition);
                 let mine = |m: &&Mating| {
                     of(m.occurrence) == Some(connector.design) && m.connector == connector.name
@@ -1915,7 +1913,6 @@ fn trial_with(
     };
     design(replaces)?;
     let candidate_design = design(candidate)?;
-    // The adapter: its placement, what its design states, and its two connectors.
     let adapter = match through {
         None => None,
         Some(slot) => {
@@ -1949,8 +1946,6 @@ fn trial_with(
     let offered = set.of(candidate_design);
     let mut conditions = Vec::new();
     let mut hosts: Vec<SlotId> = Vec::new();
-    // What the hosts see in the replaced occurrence's place: the candidate's connector, or the
-    // adapter's host side carrying it.
     let mut seen: Option<Connector> = None;
     for mating in &matings {
         if !hosts.contains(&mating.host) {
@@ -1979,8 +1974,6 @@ fn trial_with(
                     *slot,
                     &carried,
                 ));
-                // The output contacts carry the candidate's draw even if
-                // the host can also provide the adapter's own consumption.
                 for mut condition in matching::compare_connectors(
                     *slot,
                     &matching::mating_end(candidate_side),
@@ -2036,7 +2029,6 @@ fn trial_with(
             layer: Some(Layer::Physical),
         });
     }
-    // Every occupant plugged into the replaced placement, with the candidate as its new host.
     for mating in set.matings.iter().filter(|m| m.host == replaces) {
         if mating.occurrence == candidate || Some(mating.occurrence) == through {
             continue;
@@ -2089,8 +2081,6 @@ fn trial_with(
             }),
         }
     }
-    // Every budget the hosts share, with the candidate (or the adapter carrying it) in the
-    // replaced occurrence's place.
     let mut skip = vec![candidate];
     skip.extend(through);
     let swap = matching::Swap {
@@ -2705,7 +2695,6 @@ fn check_connector(connector: &Connector) -> Result<(), Error> {
             }
         }
     }
-    // The mating order: every contact or none, from 1 without a gap.
     let stated = connector.contacts.iter().filter(|c| c.order.is_some()).count();
     if stated > 0 {
         if stated < connector.contacts.len() {

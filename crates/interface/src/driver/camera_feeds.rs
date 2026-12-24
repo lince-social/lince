@@ -124,7 +124,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     let mut out = Vec::new();
     let mut outside: Vec<&str> = Vec::new();
 
-    // The place: a room on the one store, the doorway camera posed in its frame.
     let doorway = fixture::doorway();
     let camera_pose = doorway
         .pose
@@ -149,7 +148,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     let place_dir = dir.path().join("place");
     let mut store = ModelStore::create_dir(&place_dir, doc).map_err(e)?;
 
-    // Both providers through one interface; nothing is acquired by attaching.
     let (mut feeds, link, room_control): (Feeds, _, _) =
         fixture::feeds().ok_or("the fixture's cameras were refused")?;
     if feeds.acquiring(DOORWAY) || feeds.acquiring(TABLE) {
@@ -166,7 +164,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     grant(&mut feeds, TABLE, OWNER, Access::Pixels)?;
     grant(&mut feeds, TABLE, OBSERVER, Access::Metadata)?;
 
-    // 1080p on the video path, into one shared surface.
     fixture::send_doorway(&link, FULL_HD, 1, 1);
     feeds.pump(T0);
     let owner = feeds.view(DOORWAY, OWNER, T0).map_err(|e| e.to_string())?;
@@ -200,11 +197,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     ));
     drop((owner, visitor));
 
-    // One observation of each camera (Ailuros 16): the sensor occurrence, its calibration
-    // revision, the capture mapped into this process's clock with its bound, the sequence and
-    // the window a consumer admits it in. The doorway declares a 20 ms clock uncertainty, so its
-    // whole age interval fits a 100 ms limit; the table producer declares none, so nothing says
-    // its reading is fresh and it is withheld from control rather than assumed usable.
     const FRESH_NS: u64 = 100_000_000;
     let doorway_seen = feeds
         .observe(
@@ -249,17 +241,10 @@ fn run() -> Result<(String, Vec<String>), String> {
         "Observed · Room ▸ Table camera · {}",
         table_verdict.reason()
     ));
-    // Stale once the doorway stops: the whole age interval is compared, not its midpoint.
     let stale_verdict = doorway_seen.usable(T0 + 3_000_000_000, FRESH_NS);
     if stale_verdict.admitted() {
         outside.push("the stale verdict");
     }
-    // A moved mount invalidates the camera-to-base pose; no spatial observation is supplied
-    // until independent reference points are checked against the new one.
-    //
-    // The camera hangs 2.5 m above the base, looking straight down its own −z: its pose carries a
-    // camera-frame point to the base by adding 2.5 m of height. Three surveyed floor points,
-    // seen by the camera, are carried through it and must land within 5 mm of their survey.
     let mut pose = MountPose::unchecked(
         "room",
         [
@@ -290,8 +275,6 @@ fn run() -> Result<(String, Vec<String>), String> {
          checked again",
         invalidated.join(", ")
     ));
-    // The frame references these observations hold go back before the revocation below, so the
-    // surface counts stay what the acquisition says they are.
     if let observation::Reading::Frame(r) = &doorway_seen.value {
         feeds.release_ref(r);
     }
@@ -300,7 +283,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     }
     drop((doorway_seen, table_seen));
 
-    // Move the room by an accepted edit: the frustum follows, the descriptor does not change.
     let saved = feeds.descriptor(DOORWAY).map(Descriptor::encode);
     let room_pose = |s: &ModelStore| s.document().placements.get(&room).map(|p| p.pose);
     let before_pose = room_pose(&store).ok_or("the room is not placed")?;
@@ -343,7 +325,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         point(after.apex)
     ));
 
-    // The producer changes its format: a new generation and the delivered size.
     let generation = feeds.generation(TABLE).unwrap_or(0);
     let old_size = feeds
         .descriptor(TABLE)
@@ -365,7 +346,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         size_text(new_size)
     ));
 
-    // The doorway stalls; the producer keeps going.
     let later = T0 + 3_000_000_000;
     feeds.pump(later);
     let stale = feeds
@@ -382,7 +362,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     ));
     drop(stale);
 
-    // A restricted observer: metadata, never pixels.
     let observed = feeds
         .view(TABLE, OBSERVER, later)
         .map_err(|e| e.to_string())?;
@@ -397,7 +376,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     ));
     drop(observed);
 
-    // Revoke the visitor (its lease goes), then the owner (the camera is released).
     let held = feeds.pool().held();
     feeds.revoke(DOORWAY, VISITOR).map_err(|e| e.to_string())?;
     let still = feeds.acquiring(DOORWAY);
@@ -412,14 +390,12 @@ fn run() -> Result<(String, Vec<String>), String> {
          surfaces held {held} → {left} of {SURFACES}"
     ));
 
-    // Metadata-only access holds no surface and must not keep the table provider open.
     feeds.revoke(TABLE, OWNER).map_err(|e| e.to_string())?;
     if feeds.acquiring(TABLE) || feeds.pool().held() != 0 {
         outside.push("the last table viewer");
     }
     feeds.revoke(TABLE, OBSERVER).map_err(|e| e.to_string())?;
 
-    // Save the descriptors beside the place, reopen both and audit every file.
     let cameras = dir.path().join("cameras");
     std::fs::create_dir_all(&cameras).map_err(e)?;
     let mut descriptors = Vec::new();

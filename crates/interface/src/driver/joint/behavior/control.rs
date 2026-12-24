@@ -86,8 +86,6 @@ impl Joint {
             .and_then(|s| s.trim().parse::<f64>().ok())
             .ok_or("Enter a target angle")?
             .to_radians();
-        // Only the same reviewed policy can replace an unexpired command.
-        // Below, it must still match the exact previous state and grant.
         let continuing =
             action == DRIVE_MOTION && live.attachment.as_ref().is_some_and(|a| a.policy.is_some());
         let mut snap = snapshot(p, target, continuing)?;
@@ -277,7 +275,6 @@ mod tests {
         assert_eq!(recording.rows[0].episode, 14);
         let model = Model::rule("0.25", 4, 1).unwrap();
         let mut d = Deployment::direct(recording.snapshot.schema.clone(), model, 20 * MS).unwrap();
-        // A following run may renew only this controller's own pending hold.
         d.binding.hold_ns = 40 * MS;
         let first = First::run(&d, &recording.snapshot).unwrap();
         store::keep(&lab, None, &d, &first, "trained simulator", || false).unwrap();

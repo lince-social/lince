@@ -152,8 +152,6 @@ fn a_public_assembly_delivers_no_restricted_part_inside_it() {
     let editor = server.query(EDITOR, &modules).expect("answered").reply;
     assert_eq!(editor.total, fixture::CASES as u64);
     assert!(editor.items.iter().all(|i| i.key.path.len() == 1));
-    // A name the visitor may not see answers exactly as a name nothing has: nothing tells the
-    // module exists.
     let nothing = Query {
         name: Some(Text::from("no such definition")),
         limit: 16,
@@ -200,7 +198,6 @@ fn nothing_posed_in_a_restricted_frame_is_delivered() {
     assert!(sees(&server, HOST));
     assert!(!sees(&server, EDITOR), "its frame is the host's");
     assert!(!sees(&server, VISITOR), "its frame is the host's");
-    // Moving the restricted frame moves its child for the host alone.
     let from = doc.placements[&annotation].pose;
     let to = from.moved_to([
         lince_scene::doc::Coordinate::binary(3.0),
@@ -256,7 +253,6 @@ fn a_grant_narrowed_during_paging_discloses_nothing_it_no_longer_gives() {
         assert_eq!(second.epoch, 2);
         assert_eq!(second.fields, narrowed.fields);
 
-        // What a principal that only ever held the narrowed grant gets after the same key.
         let mut only = Server::new(fixture::EDGE);
         only.grant(&doc, "narrow", narrowed.clone());
         let fresh = only
@@ -285,7 +281,6 @@ fn a_grant_narrowed_during_paging_discloses_nothing_it_no_longer_gives() {
                 assert!(narrowed.sources.contains(&source), "{who}: {source:?}");
             }
         }
-        // The rest of the pages under the narrowed grant still deliver nothing it withholds.
         let rest = all_pages(
             &server,
             who,
@@ -542,7 +537,6 @@ fn a_captured_selection_tells_current_changed_and_unavailable_members() {
     assert_eq!(server.confirm(EDITOR, &captured), Ok(members));
     let revision = captured.revision();
 
-    // One public member moved, one removed: changed and unavailable.
     let moved = publics[0].placement;
     let from = doc.placements[&moved].pose;
     let to = from.moved_to([
@@ -581,7 +575,6 @@ fn a_captured_selection_tells_current_changed_and_unavailable_members() {
         "a stale selection is never retargeted"
     );
 
-    // The interior revoked: its members are unavailable, as the removed one is.
     server.grant(
         &doc,
         EDITOR,
@@ -655,7 +648,6 @@ fn subscriptions_hear_only_changes_their_principal_may_see() {
     all.sort();
     assert_eq!(told, all, "a public move tells everyone subscribed");
 
-    // Outside the visitor's interest, nothing tells it.
     server
         .subscribe(
             VISITOR,
@@ -743,7 +735,6 @@ fn the_grid_finds_what_a_linear_scan_finds() {
             grid.insert(key.clone(), p);
             points.push((key, p));
         }
-        // Some move and some leave, as edits make them.
         for (key, p) in points.iter_mut().take(count / 10) {
             *p = [rng.range(-10.0, 10.0), 0.0, rng.range(-10.0, 10.0)];
             grid.insert(key.clone(), *p);

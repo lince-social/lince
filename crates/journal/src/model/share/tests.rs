@@ -158,7 +158,6 @@ fn an_editor_changes_the_allowed_object_and_revoked_requests_expose_and_change_n
     let mut host = hosted(doc, policy);
     let mut wire = Wire::default();
 
-    // The editor: an identified person, invited by name.
     let person = Pid::generate();
     let editor = Principal::Identified(person);
     let token = host
@@ -173,7 +172,6 @@ fn an_editor_changes_the_allowed_object_and_revoked_requests_expose_and_change_n
     assert_eq!(editing.role(), Some(Role::Editor));
     assert_eq!(editing.document(), Some(host.store().document()));
 
-    // Restricted visitors only once the host turns them on.
     assert_eq!(
         host.invite(Role::Visitor, None, NOW, HOUR, 1),
         Err(Refused::VisitorsOff)
@@ -188,7 +186,6 @@ fn an_editor_changes_the_allowed_object_and_revoked_requests_expose_and_change_n
     send(&mut host, &visitor, &mut visiting, ask, &mut wire).expect("the visitor joined");
     assert_eq!(visiting.role(), Some(Role::Visitor));
 
-    // The editor binds a private Record to the allowed object, then moves it.
     let record = RecordId::generate();
     let bind = DocOp::Bind {
         slot: ids.first,
@@ -229,7 +226,6 @@ fn an_editor_changes_the_allowed_object_and_revoked_requests_expose_and_change_n
         "no chunk the visitor holds names the Record"
     );
 
-    // The editor cannot change another object; the visitor cannot change anything.
     let before = (host.store().seen(), host.store().revision());
     let other = moved(editing.document().expect("a replica"), ids.second, 900);
     let ask = editing.edit("outside", vec![other]).expect("a session");
@@ -243,7 +239,6 @@ fn an_editor_changes_the_allowed_object_and_revoked_requests_expose_and_change_n
         refused(send(&mut host, &visitor, &mut visiting, ask, &mut wire)),
         Refused::ReadOnly
     );
-    // Nor fetch a chunk of the private projection, which was never offered to it.
     let private = encode(&Ask::Fetch {
         session: visiting.session().expect("a session"),
         hashes: vec![host.store().revision().0],
@@ -254,7 +249,6 @@ fn an_editor_changes_the_allowed_object_and_revoked_requests_expose_and_change_n
     );
     assert_eq!((host.store().seen(), host.store().revision()), before);
 
-    // Requests sent before the revocation arrive after it.
     let late_edit = editing
         .edit(
             "late",
@@ -283,7 +277,6 @@ fn an_editor_changes_the_allowed_object_and_revoked_requests_expose_and_change_n
     assert_eq!((host.store().seen(), host.store().revision()), before);
     assert!(host.participants().is_empty());
 
-    // Coming back does not work either: not admitted, the token cancelled, the pass used.
     let mut again = Peer::new(Interest::all());
     let ask = again.join(None);
     assert_eq!(
@@ -301,8 +294,6 @@ fn an_editor_changes_the_allowed_object_and_revoked_requests_expose_and_change_n
         Refused::Used
     );
 
-    // Every edit a session made carries its own actor: none reached the trusted local
-    // authority.
     assert_eq!(host.store().seen(), 2);
     for seq in 1..=host.store().seen() {
         let receipt = host.store().receipt_at(seq).expect("a receipt");
@@ -327,7 +318,6 @@ fn failed_or_expired_invitations_never_widen_access() {
     let epoch = host.policy().epoch;
     let mut peer = Peer::new(Interest::all());
 
-    // Someone else holding Alice's token, as a person or as a visitor.
     let ask = peer.join(Some(&token));
     assert_eq!(
         refused(send(
@@ -350,7 +340,6 @@ fn failed_or_expired_invitations_never_widen_access() {
         )),
         Refused::VisitorsOff
     );
-    // A token no one issued.
     let ask = peer.join(Some(&Token([7; 32])));
     assert_eq!(
         refused(send(
@@ -362,7 +351,6 @@ fn failed_or_expired_invitations_never_widen_access() {
         )),
         Refused::Unknown
     );
-    // Alice, too late.
     let late = host.serve(
         &Principal::Identified(alice),
         &peer.join(Some(&token)),
@@ -378,7 +366,6 @@ fn failed_or_expired_invitations_never_widen_access() {
     assert!(host.participants().is_empty());
 
     host.set_visitors(true);
-    // Expiry discarded the old token. A fresh named invitation still excludes visitors.
     let named = host
         .invite(Role::Editor, Some(alice), NOW, HOUR, 1)
         .unwrap();
@@ -393,7 +380,6 @@ fn failed_or_expired_invitations_never_widen_access() {
         )),
         Refused::NotYours
     );
-    // A visitor's invitation made while visitors were on admits no one once they are off.
     let pass = host
         .invite(Role::Visitor, None, NOW, HOUR, 2)
         .expect("a visitor invited");
@@ -411,7 +397,6 @@ fn failed_or_expired_invitations_never_widen_access() {
     );
     assert!(host.policy().admitted.is_empty());
 
-    // Another version, and bytes that are no request.
     let ask = encode(&Ask::Join {
         token: None,
         held: None,
@@ -493,7 +478,6 @@ fn come_back_after(edits: usize, window: usize) -> (usize, usize, Received) {
 /// chunks; the bytes follow the difference, not the document.
 #[test]
 fn a_visitor_coming_back_after_ten_edits_is_sent_only_the_difference() {
-    // The host still has the ten edits: their ops, and no chunk.
     let (whole, back, received) = come_back_after(10, WINDOW);
     assert_eq!(received.ops, 10);
     assert_eq!(received.chunks, 0, "the peer made the chunks from the ops");
@@ -503,8 +487,6 @@ fn a_visitor_coming_back_after_ten_edits_is_sent_only_the_difference() {
         "coming back moved {back} bytes; the whole document {whole}"
     );
 
-    // The host kept the ops of four edits only: the peer fetches the missing chunks by hash,
-    // at most one leaf and its branch for each edit beside the two roots.
     let (whole, ten, received) = come_back_after(10, 4);
     assert_eq!(received.ops, 0);
     assert!(received.chunks > 0 && received.chunks <= 2 + 2 * 10);
@@ -542,7 +524,6 @@ fn a_grant_compiles_once_per_principal_schema_and_epoch() {
     send(&mut host, &who, &mut peer, ask, &mut wire).expect("synced");
     assert_eq!(host.compiled(), once + 1, "a new epoch compiles it again");
 
-    // A viewer reads everything and writes nothing.
     assert_eq!(peer.document(), Some(host.store().document()));
     let op = moved(peer.document().expect("a replica"), ids.first, 10);
     let ask = peer.edit("viewer", vec![op]).expect("a session");

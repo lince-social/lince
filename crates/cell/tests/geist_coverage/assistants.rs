@@ -180,8 +180,6 @@ pub(super) async fn exercise(runtime:&cell::CellRuntime, dir:&std::path::Path, o
         )
         .await;
     }
-    // The two shapes share one operation in the inventory. Compare both
-    // wire deliveries and count that operation exactly once.
     let preferences = json!({"ThreadProject":{"record":"agent","thread":"thread",
         "directory":"","access":"policy","policy":{"goal":"investigate","budget":"short"}}});
     let mut invalid = preferences.clone();

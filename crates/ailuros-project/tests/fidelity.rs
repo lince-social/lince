@@ -108,7 +108,6 @@ fn unfamiliar_entry_survives_reopen() {
     assert_eq!(again, policy);
     assert_eq!(kept.len(), 1, "and survives a second round trip");
 
-    // An alternative this installation does not admit is explained, never replaced.
     let admitted: BTreeSet<String> = BTreeSet::from(["schmitt-rc".to_string()]);
     let unavailable = policy.unavailable(&admitted);
     assert_eq!(unavailable.len(), 1);
@@ -127,7 +126,6 @@ fn unfamiliar_entry_survives_reopen() {
 fn detail_scope() {
     let scene_default = policy(&[], "timed-light", Selection::Automatic, &["light"]);
 
-    // 256 placements, none of them carrying a descriptor of its own.
     let mut chain: Vec<(Vec<String>, Policy)> = Vec::new();
     let paths: Vec<Vec<String>> = (0..256)
         .map(|index| scope(&["home", "hall", &format!("lamp-{index:03}")]))
@@ -139,7 +137,6 @@ fn detail_scope() {
         assert_eq!(effective.policy.alternative, "timed-light");
     }
 
-    // One explicit exception on lamp-007.
     chain.push((
         paths[7].clone(),
         policy(&paths_as_str(&paths[7]), "schmitt-rc", Selection::Pin, &["light", "current"]),
@@ -149,12 +146,10 @@ fn detail_scope() {
     assert_eq!(exception.source, paths[7], "the source of the setting is shown");
     assert!(!exception.inherited, "it is a local choice");
 
-    // Another copy keeps its setting.
     let other = resolve(&scene_default, &chain, &paths[8], Domain::Electrical);
     assert_eq!(other.policy.alternative, "timed-light");
     assert!(other.inherited);
 
-    // An unrelated domain keeps its setting: the exception is electrical only.
     let thermal_default = Policy {
         domain: Domain::Thermal,
         alternative: "lumped-heat".to_string(),
@@ -164,8 +159,6 @@ fn detail_scope() {
     assert_eq!(thermal.policy.alternative, "lumped-heat");
     assert!(thermal.inherited, "no electrical override reaches it");
 
-    // The most specific explicit setting wins, and Inherit removes an override rather than
-    // asserting one.
     let fixture = scope(&["home", "hall"]);
     chain.push((
         fixture.clone(),
@@ -196,8 +189,6 @@ fn detail_scope() {
         "Inherit removes the override and the fixture's choice stands"
     );
 
-    // A pinned study whose required outputs the winner does not supply is a conflict, reported
-    // before anything changes.
     let conflicted = resolve(&scene_default, &chain, &paths[7], Domain::Electrical);
     assert!(
         conflicted.conflicts.is_empty(),
@@ -221,8 +212,6 @@ fn detail_scope() {
     assert_eq!(shown.conflicts[0].required_outputs, vec!["current"]);
     assert_eq!(shown.conflicts[0].source_study, "blink-circuit");
 
-    // One placement holds at most 64 selections. The 64th is accepted; the 65th is refused by
-    // name and every existing choice is preserved.
     let mut placement = Placement::new(scope(&["home", "hall", "lamp-007"]));
     for index in 0..MAX_SELECTIONS {
         placement
@@ -255,7 +244,6 @@ fn detail_scope() {
         "including the first one"
     );
 
-    // Replacing an existing choice does not grow the set.
     placement
         .select(
             "child-000",
@@ -325,11 +313,9 @@ fn replaceable_refuses_a_missing_output() {
         "a timed blink by itself reveals neither battery charge nor capacitor voltage"
     );
 
-    // A room that needs only light may take the timer.
     let light_only = BTreeSet::from(["light".to_string()]);
     assert!(replaceable(&timer, &light_only).is_ok());
 
-    // An output nothing supplies is logged as unavailable, never as zero.
     let mut history = History::default();
     history
         .answer("light", (0, 1_000_000_000), "timed-light", Answer::Assumed)
@@ -388,7 +374,6 @@ fn a_changed_source_expires_the_comparison() {
     );
 }
 
-// --- nested_detail ------------------------------------------------------------------------------
 
 /// `nested_detail`: a room, two identical fixtures and a lamp in each, inexpensive light behavior
 /// in both, and a current requested inside just one lamp.
@@ -407,8 +392,6 @@ fn nested_detail() {
     let lamp_a = scope(&["home", "room", "fixture-a", "lamp"]);
     let lamp_b = scope(&["home", "room", "fixture-b", "lamp"]);
 
-    // Inexpensive light behavior in both fixtures, set once on the room. The two fixtures are
-    // identical: neither carries a choice of its own.
     let scene_default = policy(&[], "timed-light", Selection::Automatic, &["light"]);
     let mut chain: Vec<(Vec<String>, Policy)> = vec![(
         room.clone(),
@@ -439,8 +422,6 @@ fn nested_detail() {
         );
     }
 
-    // "Request a current inside just one lamp." An offscreen room sensor still wants the light;
-    // the open meter inside lamp-a wants the current.
     let consumers = vec![
         Consumer::Sensor {
             id: "room-light".to_string(),
@@ -466,8 +447,6 @@ fn nested_detail() {
         "the current is unavailable from the inexpensive behavior, not zero"
     );
 
-    // "Expand only its necessary parents and coupled electrical group": one explicit choice, made
-    // on the lamp that was asked, binding the output object that lamp's group produces.
     let detailed = Policy {
         outputs: BTreeMap::from([
             ("light".to_string(), "lens-emission".to_string()),
@@ -484,8 +463,6 @@ fn nested_detail() {
         replaceable(&detailed, &required).is_ok(),
         "the detailed model supplies everything crossing the boundary"
     );
-    // Dispatch the same two copies before any explicit choice. A load is
-    // a solver element with an owner, independently of any output labels.
     {
         use lince_ailuros_project::fidelity::{Dependencies, nested::{Branch, dispatch}};
         use lince_network_solver::{Element,Model};
@@ -497,9 +474,6 @@ fn nested_detail() {
                 path:path.to_vec(),
                 circuit,
                 group:group.into(),
-                // The on interval of the synthetic Schmitt lamp. At DC
-                // the timing capacitor draws no current. 2 V at the LED
-                // leaves 3 V across its 300 Ω ballast.
                 elements:vec![
                     Element{id:1,a:1,b:0,model:Model::Voltage{volts:5.}},
                     Element{id:2,a:1,b:2,model:Model::Resistor{ohms:72_134.752}},
@@ -575,7 +549,6 @@ fn nested_detail() {
         expanded.conflicts.first().map(|c| c.reason.clone())
     );
 
-    // The identical second fixture, its lamp, and the expanded lamp's own parent are untouched.
     for at in [&fixture_b, &lamp_b, &fixture_a] {
         let other = resolve(&scene_default, &chain, at, Domain::Electrical);
         assert_eq!(
@@ -586,7 +559,6 @@ fn nested_detail() {
         assert_eq!(other.source, room, "{} still reads from the room", at.join("/"));
     }
 
-    // "Check that no parent still supplies the same output or duplicates the load."
     let parent = resolve(&scene_default, &chain, &fixture_a, Domain::Electrical);
     assert!(
         !parent.policy.required_outputs.contains(&"current".to_string()),
@@ -617,8 +589,6 @@ fn nested_detail() {
         "and exactly one binds its output object: nothing duplicates the load"
     );
 
-    // "With nesting, walk from the requested output toward its dependencies. Stop at the first
-    // selected model that can satisfy them."
     let mut walked: Vec<Vec<String>> = Vec::new();
     let mut stopped: Option<Vec<String>> = None;
     let mut at: &[String] = &lamp_a;
@@ -642,8 +612,6 @@ fn nested_detail() {
         "and never climbs to the fixture or the room"
     );
 
-    // "Release the request and restore the inherited choice." Inherit removes the override; it
-    // does not assert a cheaper one.
     chain.retain(|(at, _)| at != &lamp_a);
     chain.push((
         lamp_a.clone(),
@@ -679,8 +647,6 @@ fn nested_detail() {
         "the other lamp never moved at either step"
     );
 
-    // "The original child models and their evidence remain available when a builder enters the
-    // assembly": a parent running a substitute evicts no child selection.
     let mut placement = Placement::new(fixture_a.clone());
     placement
         .select("lamp", detailed.clone())
@@ -744,8 +710,6 @@ fn demand_resolves_through_dependencies_coupled_groups_and_a_reverse_index() {
     use lince_ailuros_project::fidelity::{Consumer, Dependencies, resolve_demand};
     let need = |o: &str, x: &str| (o.to_owned(), x.to_owned());
     let mut deps = Dependencies::default();
-    // The battery study's current at the lamp is read from the supply rail, which reads the
-    // regulator's output; the lamp and its trigger form one coupled terminal group.
     deps.reads.insert(need("lamp-01", "current"), vec![need("rail", "voltage")]);
     deps.reads.insert(need("rail", "voltage"), vec![need("regulator", "output")]);
     deps.groups.push(BTreeSet::from(["lamp-01".to_owned(), "trigger-01".to_owned()]));
@@ -783,7 +747,6 @@ fn demand_resolves_through_dependencies_coupled_groups_and_a_reverse_index() {
         BTreeSet::from(["battery study".to_owned()])
     );
     assert!(resolved.rounds >= 3);
-    // Copies of one definition are separate objects: nothing required of one reaches the other.
     assert!(!resolved.required["lamp-02"].contains("current"));
 
     deps.owners.insert(
@@ -835,8 +798,6 @@ fn mixed_terminal_and_signal_replacements_share_a_rail_and_respect_every_study()
     assert!((readings["lamp"].current_a-0.010).abs()<1e-9);
     assert!((group.watts(1).unwrap()+readings["lamp"].power_w).abs()<1e-9);
     assert!((readings["lamp"].power_w-0.050).abs()<1e-9);
-    // The same terminal branch is no proof that the companion rail is
-    // unchanged or the old load gone.
     let mut stale = active.clone();
     stale.loads.get_mut("supply").unwrap().get_mut(&1).unwrap().1.model = Model::Voltage { volts: 12. };
     assert!(active.terminal_readings(&stale.solve(13, 2, &refs).unwrap()).is_err());

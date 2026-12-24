@@ -591,8 +591,6 @@ fn saturated_skill_queue_retires_the_whole_chain_without_refunding_its_budget() 
         revision: 1,
         until_ns: 100,
     };
-    // Four nested requests, sixty independent requests, then exactly four
-    // more admissions. Refused requests must not spend the shared budget.
     let mut queue = skills::Calls::new(68);
     let welcome = br#"{"skill":"welcome","target":5,"version":1}"#;
     let follow = br#"{"skill":"follow","target":5,"version":1}"#;
@@ -603,7 +601,6 @@ fn saturated_skill_queue_retires_the_whole_chain_without_refunding_its_budget() 
     let child = queue.invoke(Some(parent.id), offer, follow, 1).unwrap();
     let third = queue.invoke(Some(child.id), offer, brace, 2).unwrap();
     let fourth = queue.invoke(Some(third.id), offer, hover, 3).unwrap();
-    // A fifth distinct skill has enough rights and time, but exceeds depth.
     assert!(queue.invoke(Some(fourth.id), offer, wait, 4).is_err());
     let other = queue.invoke(None, offer, wait, 5).unwrap();
     for _ in 1..60 {
@@ -619,7 +616,6 @@ fn saturated_skill_queue_retires_the_whole_chain_without_refunding_its_budget() 
     }
     let unrelated = queue.complete(other.id, offer, 9).unwrap();
     assert_eq!(unrelated.receipt().id, other.id);
-    // One slot is now free. Cancellation freed space, never spent work.
     assert!(queue.invoke(None, offer, wait, 10).is_err());
 }
 
@@ -827,7 +823,6 @@ fn final_comparisons_are_matched_and_disjoint_from_earlier_trials() {
             assert_eq!(s.split, Split::Final);
             assert_ne!(s.motion, Motion::default());
             assert!(occupied.insert((s.motion.angle.to_bits(), s.motion.rate.to_bits())));
-            // All earlier published starts are multiples of a quarter grid step.
             for x in [
                 (s.motion.angle.to_degrees() + 5.) / 10.,
                 (s.motion.rate + 0.1) / 0.2,

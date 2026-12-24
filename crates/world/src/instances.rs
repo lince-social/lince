@@ -314,7 +314,6 @@ impl InstanceTable {
         let s = inst.pose.scale.abs().max_element();
         let c = (inst.pose.apply(self.bounds.centre) - self.origin).as_vec3();
         let r = self.bounds.radius * s;
-        // Grown by the rounding of the relative centre, as the object columns are.
         let r = r + (c.length() * 1.0e-6) + 1.0e-3;
         Item {
             c: c.to_array(),
@@ -709,16 +708,12 @@ pub fn cull(
         out.tables += 1;
         let n_levels = (mesh.n_levels as usize).clamp(1, MAX_LEVELS);
         let errors: [f32; MAX_LEVELS] = std::array::from_fn(|k| mesh.levels[k].error);
-        // Once even the first tier reaches the last level, every subsequent tier keeps it.
-        // A single comparison suffices only if it implies every intervening comparison.
         let last = n_levels - 1;
         let last_bounds_all = errors[1..n_levels].iter().all(|&e| e <= errors[last]);
         let all_last = (0..TIERS).fold(0u16, |packed, _| (packed << 2) | last as u16);
         let mut coarsest = 0u32;
         let tris: [u64; MAX_LEVELS] =
             std::array::from_fn(|k| (mesh.levels[k].index_count / 3) as u64);
-        // The planes relative to the table's origin (in double precision, then rounded), and the
-        // camera there.
         let shift = view.origin - t.origin;
         let mut planes = [[0.0f32, 0.0, 0.0, f32::MAX]; 6];
         for (p, q) in planes
@@ -742,7 +737,6 @@ pub fn cull(
             let node = b.nodes[k as usize];
             let mut all_in = true;
             for p in &planes {
-                // The box's corner farthest along the plane's normal, and the nearest.
                 let far = [
                     if p[0] >= 0.0 { node.hi[0] } else { node.lo[0] },
                     if p[1] >= 0.0 { node.hi[1] } else { node.lo[1] },
@@ -760,8 +754,6 @@ pub fn cull(
                     all_in = false;
                 }
             }
-            // A box wholly inside the frustum contributes its entire span in traversal
-            // order. Only a straddling box needs its children or a leaf's sphere tests.
             let (s, e) = (entries.start, entries.end);
             if !all_in && node.count == 0 {
                 let mid = s + (e - s) / 2;

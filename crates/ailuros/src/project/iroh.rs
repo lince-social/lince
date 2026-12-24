@@ -217,10 +217,6 @@ fn compile(
         .current_dir(&frontend)
         .env_remove("CC")
         .env_remove("CXX")
-        // Both the libclang bindgen loads and the `clang` esp-idf-sys and clang-sys look up come
-        // from the ESP toolchain espup installed. esp-idf-sys searches PATH for `clang` and, when
-        // that clang has a `lib/` with libclang beside it, replaces LIBCLANG_PATH with it, so a
-        // host clang earlier on PATH would win over LIBCLANG_PATH alone.
         .env("PATH", &prepared.path)
         .env("CLANG_PATH", &prepared.clang)
         .env("LIBCLANG_PATH", &prepared.libclang)
@@ -429,8 +425,6 @@ pub fn prepare(directory: &Path, cancellation: &Cancellation) -> Result<Prepared
             RUST_TOOLCHAIN,
             "--toolchain-version",
             RUST_VERSION,
-            // The whole ESP LLVM, not only its libraries: the build needs the ESP toolchain's own
-            // `clang` first on PATH (see `hermetic_clang`).
             "--extended-llvm",
             "--export-file",
         ])
@@ -582,12 +576,10 @@ mod tests {
         fs::create_dir_all(root.join("bin")).unwrap();
         let library = root.join("lib/libclang.so");
         fs::write(&library, b"").unwrap();
-        // A host clang with its own libclang, first on the inherited PATH.
         let host = tempfile::tempdir().unwrap();
         fs::create_dir_all(host.path().join("bin")).unwrap();
         fs::write(host.path().join("bin/clang"), b"").unwrap();
         let inherited = std::env::join_paths([host.path().join("bin"), "/usr/bin".into()]).unwrap();
-        // The two lines espup 0.17.1 writes with `--extended-llvm`.
         let export = format!(
             "export LIBCLANG_PATH=\"{}\"\nexport CLANG_PATH=\"{}\"\n",
             root.join("lib").display(),
@@ -595,7 +587,6 @@ mod tests {
         );
         let libraries_only = format!("export LIBCLANG_PATH=\"{}\"\n", root.join("lib").display());
 
-        // Without the ESP toolchain's own clang the build is refused, never handed the host's.
         assert!(
             hermetic_clang(&libraries_only, &library, Some(inherited.clone()))
                 .unwrap_err()
@@ -607,7 +598,6 @@ mod tests {
                 .contains("not the clang beside")
         );
         fs::write(root.join("bin/clang"), b"").unwrap();
-        // A CLANG_PATH naming the host's clang is refused too.
         let host_clang = format!(
             "export LIBCLANG_PATH=\"{}\"\nexport CLANG_PATH=\"{}\"\n",
             root.join("lib").display(),
@@ -627,7 +617,6 @@ mod tests {
             order,
             [root.join("bin"), host.path().join("bin"), "/usr/bin".into()]
         );
-        // The first clang on the build's PATH is the ESP one, whose `../lib` holds its libclang.
         let first = order
             .iter()
             .map(|directory| directory.join("clang"))
@@ -636,7 +625,6 @@ mod tests {
         assert!(first.parent().unwrap().parent().unwrap().join("lib/libclang.so").is_file());
         assert_eq!(first, clang);
 
-        // An export that names any other libclang, or none, is refused.
         let host_export = format!("export LIBCLANG_PATH=\"{}\"\n", host.path().display());
         assert!(
             hermetic_clang(&host_export, &library, Some(inherited.clone()))

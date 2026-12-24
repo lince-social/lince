@@ -192,7 +192,6 @@ impl Sheet {
             };
             let theta = bend.angle_deg.to_radians();
             let r = bend.inside_radius;
-            // Turning left, the centre lies beyond the left face; turning right, beyond the right.
             let (centre, start, r_right, r_left) = if theta > 0. {
                 (
                     [p[0] + (r + t) * l[0], p[1] + (r + t) * l[1]],

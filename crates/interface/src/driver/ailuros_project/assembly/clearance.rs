@@ -482,9 +482,6 @@ pub(crate) fn terminals_of(board: &BoardFile) -> Result<String, String> {
 }
 
 pub(crate) fn terminals_text(session: &Session) -> String {
-    // Copper exists before a builder adds an enclosure or binds a plug.
-    // Retain the assembly's focus where available. Otherwise name each
-    // board independently so identical pad names never merge across boards.
     let focus = opening_of(session).and_then(|o| plug_of(session, &o)).ok();
     let mut lines = Vec::new();
     for path in session.sources().keys() {
@@ -670,8 +667,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                 frame: look::field_text(w, frame),
                 port: look::field_text(w, port),
             };
-            // The occurrence is stored by its key: a reference or, for a new opening, the
-            // selection is resolved to it once, here.
             let resolved = {
                 let session = shared.session.borrow();
                 let selected = shared.selected().map(|object| object.key);

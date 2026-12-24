@@ -561,7 +561,6 @@ pub(super) fn check_selection(
             return Err(DocError::Invalid("a parameter is within its model's range"));
         }
     }
-    // A parameter with no default is required: the absence stays unresolved, never zero.
     if model.required().into_iter().any(|spec| {
         !behavior
             .parameters
@@ -763,7 +762,6 @@ mod tests {
         );
         assert_eq!(doc.validate(), Ok(()));
 
-        // The first occurrence switched to the other model, then both edits undone.
         let timed = Behavior {
             model: ids.timed_model,
             revision: ids.timed,
@@ -779,7 +777,6 @@ mod tests {
         apply_all(&mut doc, &undo).expect("undone");
         assert_eq!(doc, before);
 
-        // A move of the same placement touches another field.
         let mv = DocOp::Move {
             slot: ids.first,
             from: doc.placements[&ids.first].pose,
@@ -869,7 +866,6 @@ mod tests {
             assert_eq!(doc, before);
         }
 
-        // A part that is no device selects nothing.
         let slot = SlotId::generate();
         DocOp::Place {
             slot,
@@ -884,8 +880,6 @@ mod tests {
             ))
         );
 
-        // A selected model cannot be removed, and a selection that read another state is
-        // refused.
         let was = doc.definitions[&ids.presence].clone();
         assert_eq!(
             DocOp::Undefine {

@@ -1265,7 +1265,6 @@ mod tests {
     fn compatible_b42_ports_connect() {
         let mut bench = wired();
         assert_eq!(bench.connections().count(), 3);
-        // Picked reader first, the connection still goes from the writer.
         let id = join(&mut bench, ("Sensor B", "supply"), ("Supply", "available"))
             .expect("an output fans out");
         let (_, c) = bench
@@ -1274,7 +1273,6 @@ mod tests {
             .expect("accepted");
         assert_eq!(bench.name(c.from), "Supply.available");
         assert_eq!(bench.name(c.to), "Sensor B.supply");
-        // Metres into a port that accepts scaling: ×1000 to millimetres.
         let (from, to) = (
             end(&bench, "Sensor A", "distance"),
             end(&bench, "Actuator", "target"),
@@ -1314,7 +1312,6 @@ mod tests {
             "Unsupported conversion: Sensor A.distance (m) → Camera.focus (mm): Camera.focus takes mm only"
         );
         assert_eq!(refused.endpoints(), ["Sensor A.distance", "Camera.focus"]);
-        // A truth value is never guessed into a length.
         let detected = end(&bench, "Sensor B", "detected");
         let target = end(&bench, "Actuator", "target");
         let refused = bench.check(detected, target, 0).expect_err("no guess");
@@ -1385,7 +1382,6 @@ mod tests {
             refused.endpoints(),
             ["Gate.out", "Sensor A.enable", "Sensor A.detected", "Gate.a"]
         );
-        // The same feedback with a delay is not a loop at one instant.
         let proposal = bench
             .check(out, enable, 1_000_000)
             .expect("delayed feedback");
@@ -1394,7 +1390,6 @@ mod tests {
             "Gate.out → Sensor A.enable · truth value, no conversion · after 1 ms"
         );
         bench.accept(&proposal).expect("accepted");
-        // The delayed connection is in no loop at one instant; the gate's own feedback still is.
         assert!(matches!(
             bench.check(out, end(&bench, "Gate", "b"), 0),
             Err(Refused::Cycle { .. })
@@ -1432,7 +1427,6 @@ mod tests {
             bench.node_line(&nodes[0]),
             "Electrical node: Supply.+, Lamp.+, Light.+"
         );
-        // The supply drives 0.75 A into the node: its through value, into the supply, is −0.75.
         let values = BTreeMap::from([
             (plus, (12.0, -0.75)),
             (lamp, (12.0, 0.5)),
@@ -1451,7 +1445,6 @@ mod tests {
             (light, (12.0, 0.25)),
         ]);
         assert!(!nodes[0].holds(&unequal, 1e-12));
-        // A loop of terminals is the solver's business, not a forbidden cycle.
         bench
             .connect(light, plus, 0)
             .expect("terminal loops are allowed");
@@ -1479,7 +1472,6 @@ mod tests {
             bench.check(carriage, plus, 0),
             Err(Refused::Domains { .. })
         ));
-        // A truth value does not become an electrical source.
         let available = end(&bench, "Supply", "available");
         let refused = bench
             .check(available, end(&bench, "Lamp", "+"), 0)
@@ -1528,7 +1520,6 @@ mod tests {
             proposal.convention,
             "Signal: across Signal value (truth value), no through quantity; the value goes from Gate.out to Lamp.on"
         );
-        // The query path sees what the editor sees.
         assert_eq!(bench.query(&Select::Device("Sensor B".into())).len(), 4);
         assert_eq!(bench.query(&Select::Domain(Domain::Electrical)).len(), 6);
         assert_eq!(bench.query(&Select::Domain(Domain::Thermal)).len(), 1);

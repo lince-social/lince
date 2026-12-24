@@ -100,8 +100,6 @@ fn unit(live: &Live, name: &str) -> Result<String, String> {
 
 fn sample(live: &Live) -> Result<(f64, f64), String> {
     let v = live.meter().ok_or("Attach the meter first")??;
-    // The solver's probe is positive into the source. A bench replay
-    // records current delivered to the circuit, in amperes.
     let a = -live.supply_amps()?;
     if !v.is_finite() || !a.is_finite() {
         return Err("The meter or supply has no finite reading".into());
@@ -175,8 +173,6 @@ impl Replay {
             return Err("Use the current bench solver, a positive meter load and at most 4096 events over one hour.".into());
         }
         let mut previous = 0;
-        // Each bench edit settles before the next one, including edits
-        // to different controls at the same simulated nanosecond.
         let mut next = 0u32;
         for e in &self.timeline {
             if e.ns != previous {
@@ -408,7 +404,6 @@ mod tests {
             run.apply("R2 resistance", Value::Real(r), TYPED).unwrap();
         }
         let wanted = Replay::capture(&live, &run, "", 5., Some(1000.)).unwrap();
-        // 2 kΩ in parallel with the 1 kΩ meter, fed through 1 kΩ.
         assert!((wanted.expected_volts - 2.).abs() < 1e-9);
         assert!((wanted.expected_amps - 0.003).abs() < 1e-9);
         assert_eq!(wanted.timeline[1].ns, 100_000);

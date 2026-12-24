@@ -131,8 +131,6 @@ fn b43_lines(out: &mut Vec<String>) -> Result<bool, String> {
         saved.wires.len()
     ));
 
-    // Every net of the saved graph against the independent circuit, through the moved-out
-    // partition builder.
     let partition = graph::sheet_partition(&reopened);
     let mut matching = 0;
     let mut terminals = 0;
@@ -180,7 +178,6 @@ fn b43_lines(out: &mut Vec<String>) -> Result<bool, String> {
         CIRCUIT.len()
     ));
 
-    // Displayed wires that cross without a junction join nothing.
     let crossings = wire_crossings(saved);
     let apart = crossings.iter().filter(|c| !c.joined).count();
     for c in &crossings {
@@ -206,7 +203,6 @@ fn b43_lines(out: &mut Vec<String>) -> Result<bool, String> {
         ));
     }
 
-    // A selected terminal followed through the reopen.
     let net_name = |d: &Design, net: Option<lince_ecad::Id>| {
         net.and_then(|n| d.nets.get(&n))
             .map_or("no net".to_string(), |n| n.name.clone())
@@ -231,7 +227,6 @@ fn b43_lines(out: &mut Vec<String>) -> Result<bool, String> {
         ));
     }
 
-    // Disconnected, a stale edit refused, the disconnection undone as a new revision.
     let revision = doc.revision();
     let mut undone = false;
     match doc.edit(revision, |d| {
@@ -295,7 +290,6 @@ fn divider_lines(out: &mut Vec<String>) -> Result<bool, String> {
         }
     ));
 
-    // The deliberate wrong row, on the bench alone.
     let wrong = divider_bound_wrong_row()?;
     let moved = wrong.realized()?;
     let differences = graph::compare(&intended, &moved);
@@ -426,8 +420,6 @@ pub(crate) fn view(
     let groups = w.signal(Arc::<str>::from("no implementation resolved"));
     let findings = w.signal(Arc::<str>::from("not compared"));
 
-    // The groups of the selected implementation of the session's own design, recomputed when the
-    // implementation changes or the session moves.
     let sh = shared.clone();
     w.effect(move |w| {
         let which = w.get(which);
@@ -436,8 +428,6 @@ pub(crate) fn view(
         w.set(groups, Arc::from(text));
     });
 
-    // The comparison at one contact of the session's own design: what `Selected object` and
-    // `Check findings` say of it.
     let sh = shared.clone();
     let compare = Rc::new(move |w: &mut World, hole: &str| {
         let hole = hole.to_owned();
@@ -484,8 +474,6 @@ pub(crate) fn view(
         }
     });
 
-    // A contact selected anywhere in the session is compared here, once per contact and session
-    // turn: an edit of the sheet or the bench compares it again.
     {
         let (follow, sh) = (compare.clone(), shared.clone());
         let last = Rc::new(std::cell::RefCell::new((String::new(), u64::MAX)));
@@ -518,11 +506,9 @@ pub(crate) fn view(
         look::button(w, row, "Compare wiring", move |w| {
             let hole = look::field_text(w, contact);
             go(w, &hole);
-            // The compared contact is the session's one selection.
             sh.select(w, Some(graph::contact_ref(&sh.project, &hole)));
         });
     }
-    // Selectable text: each takes the focus and copies with Ctrl+C, readable without the drawing.
     use crate::driver::ailuros_project::value;
     value(w, body, "Selected object", move |w| w.get(selected));
     value(w, body, "Terminal groups", move |w| w.get(groups));
@@ -585,8 +571,6 @@ mod tests {
         let moved = wrong.realized().expect("the moved bench resolves");
         let differences = compare(&intended, &moved);
 
-        // W1's C6 end on E3 joins row 2 to row 3, so SENSE and RET share one conductor and R1.2
-        // is left alone on row 6. VIN is a row away and is untouched.
         assert_eq!(differences.len(), 5);
         let at = |pin| {
             differences
@@ -615,7 +599,6 @@ mod tests {
         );
 
         let comparison = wrong.comparison().expect("the comparison reads");
-        // The short and the missing connection are both reported, and never merged.
         let short = comparison
             .findings
             .iter()
@@ -627,7 +610,6 @@ mod tests {
             .find(|f| f.kind == Fault::Open)
             .expect("a missing connection is found");
 
-        // Both sockets of the short: the SENSE terminals and the RET terminals on one conductor.
         let ends = graph::traced_endpoints(&comparison, short);
         assert_eq!(
             ends,
@@ -640,7 +622,6 @@ mod tests {
             "every end of this short sits in a named hole"
         );
 
-        // The missing connection traces to the stranded lead and the terminals it left.
         assert!(graph::traced_endpoints(&comparison, open).contains(&fixture::R1_2));
     }
 
@@ -680,8 +661,6 @@ mod tests {
 
     #[test]
     fn the_routed_partition_comes_from_copper_alone_and_is_refused_without_it() {
-        // The Commodity sheet has no board: there is nothing to extract, and that is said rather
-        // than shown as an empty partition beside the other two.
         let bench = divider_bound().expect("the divider builds");
         let why = bench.routed().expect_err("there is no copper");
         assert!(why.contains("no copper is authored"), "{why}");
@@ -694,7 +673,6 @@ mod tests {
             "the reader itself says there is no routed graph"
         );
 
-        // The Custom card is routed, so the third graph exists and comes from copper alone.
         let document = fixture::divider_board().expect("the card builds");
         let prototype = fixture::unseated(&document);
         let board = Bound::new(document, prototype);
@@ -702,18 +680,15 @@ mod tests {
         assert!(!routed.groups.is_empty());
         assert!(routed.groups.iter().all(|g| !g.is_empty()));
         assert_eq!(routed.source, "As routed");
-        // It is a third, independent graph: it is not the sheet's partition wearing a new label.
         assert_ne!(routed.names, board.intended().names);
     }
 
     #[test]
     fn one_reader_builds_the_realized_graph_the_driver_shows() {
-        // `strip_partition` presents what `wiring::partitions` built; it must not drift from it.
         let bound = divider_bound().expect("the divider builds");
         let from_reader = bound.partitions().expect("the reader runs").realized;
         let shown = bound.realized().expect("the bench resolves");
         assert_eq!(shown.groups, from_reader);
-        // The intended graph the document-only path builds agrees with the reader's.
         assert_eq!(
             bound.intended().groups,
             bound.partitions().expect("the reader runs").intended

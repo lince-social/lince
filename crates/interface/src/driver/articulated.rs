@@ -345,7 +345,6 @@ impl Bench for Articulated {
                 Err(e) => e,
             },
             HAND_UNREACHABLE => match self.goal(hand, HAND, &[0.0, 0.0]) {
-                // Straight out, a metre beyond the arm's reach.
                 Ok(at) => self.move_to(hand, HAND, [at[0] + 1.0, at[1], at[2]], "hand"),
                 Err(e) => e,
             },

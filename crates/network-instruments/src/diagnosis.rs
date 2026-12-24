@@ -847,7 +847,6 @@ pub fn check(circuit: &Circuit) -> Vec<Finding> {
         }
     }
 
-    // A voltage source with no other path between its terminals drives no current.
     for (i, p) in parts.iter().enumerate() {
         if !matches!(p.native_model(), Some(Model::Voltage { .. })) || p.a == p.b {
             continue;
@@ -869,7 +868,6 @@ pub fn check(circuit: &Circuit) -> Vec<Finding> {
         }
     }
 
-    // Loops of ideal voltage constraints: sources and capacitors' initial voltages.
     let mut sets = Sets::new(index.len());
     let mut accepted: Vec<(usize, Node, Node)> = Vec::new();
     for (i, p) in parts.iter().enumerate() {
@@ -912,7 +910,6 @@ pub fn check(circuit: &Circuit) -> Vec<Finding> {
         out.push(Finding::new(kind, ids, terminals).says(text));
     }
 
-    // Cut sets of current constraints: current sources and inductors.
     let mut sets = Sets::new(index.len());
     for p in parts.iter().filter(|p| !imposes_current(p)) {
         sets.join(index[&p.a], index[&p.b]);
@@ -1087,7 +1084,6 @@ fn episodes(
                 open = Some(Episode {
                     onset_ns: s.time_ns,
                     cleared_ns: None,
-                    // A dwell of zero is out at the onset.
                     fault_ns: (rating.dwell_ns == 0).then_some(s.time_ns),
                     peak: magnitude,
                 });
@@ -1108,7 +1104,6 @@ fn episodes(
             .is_some_and(|e| e.cleared_ns.is_some() || e.fault_ns.is_some());
         if done {
             let episode = open.take().expect("an open excursion");
-            // A tripped rating is latched: a record cannot reset one, so it ends the walk.
             let latched = episode.fault_ns.is_some();
             out.push(episode);
             if latched {

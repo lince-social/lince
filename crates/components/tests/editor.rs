@@ -812,7 +812,6 @@ fn a_project_granted_to_the_editor_is_offered_elsewhere_first_and_text_is_read_a
     d.pump();
     assert!(fetched(&d, notes), "ordinary text is read at once");
     assert_eq!(kept.borrow().len(), 1, "and is offered nothing");
-    // "Open as text": the kept opener reads the project in this editor, through its grant.
     let (_, as_text) = kept.borrow_mut().remove(0);
     as_text(d.w());
     d.pump();

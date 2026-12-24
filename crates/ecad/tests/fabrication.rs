@@ -21,7 +21,6 @@ fn pcb_export_roundtrip() {
             );
         }
     }
-    // The drill file states y up, as KiCad's does: the hole at (2, 2) mm is drilled at Y-2.
     assert!(f["plated.xnc"].contains("X2.000000Y-2.000000"));
     assert!(f["top.gbr"].contains("%TO.N,VCC*%"));
     assert!(export(&d, 0).is_err());
@@ -58,7 +57,6 @@ fn b43_carries_no_mirrored_placement_so_its_delivery_is_unchanged() {
         }
     }
     let files = export(&doc, doc.revision()).unwrap();
-    // The flash is found by label and pin, so neither key is needed here.
     for i in d.instances.values() {
         for t in d.parts[&i.part].terminals.values() {
             let flash = format!("%TO.P,{},{}*%", i.label, t.pin);
@@ -89,8 +87,6 @@ fn b43_copper_drills_and_assembly_are_independent_of_net_labels() {
         (13, 6, 12, 5)
     );
 
-    // Cut either copper layer without changing TO.N or IPC. Then separately
-    // corrupt provenance, via plating, tool size and assembly instructions.
     for (name, from, to, reason) in [
         (
             "top.gbr",
@@ -206,8 +202,6 @@ fn a_test_point_is_rounded_to_the_micrometre_unless_that_changes_what_it_tests()
     use lince_ecad::Land;
     let rect = |w: i64, h: i64| Land::Rect { size: [w, h] };
 
-    // 3 mm out along a part turned 30°: (34 + 3 cos 30°, 18 + 3 sin 30°) = (36.598076, 19.5) mm,
-    // stated y up at the nearest micrometre.
     let doc = with_lands(30_000, &[([3_000_000, 0], rect(2_000_000, 1_000_000), 0)]);
     let files = export(&doc, doc.revision()).expect("a turned land is delivered");
     let record = files["netlist.d356"]
@@ -220,19 +214,15 @@ fn a_test_point_is_rounded_to_the_micrometre_unless_that_changes_what_it_tests()
         "36.598076 mm rounds to 36598 µm: {record}"
     );
 
-    // A land 1 µm wide turned 45°, its centre 0.45 µm off the grid on both axes the wrong way:
-    // the nearest micrometre lies 0.64 µm across a land only 0.5 µm either side of its centre.
     let doc = with_lands(0, &[([450, -450], rect(3_000, 1_000), 45_000)]);
     let why = export(&doc, doc.revision()).expect_err("a probe rounded off its land");
     assert!(
         why.contains("U4.1") && why.contains("off its land"),
         "the refusal names the pad: {why}"
     );
-    // The same land on the grid's other side of its centre rounds onto it, and is delivered.
     let doc = with_lands(0, &[([450, 450], rect(3_000, 1_000), 45_000)]);
     export(&doc, doc.revision()).expect("rounding along the land keeps the probe on it");
 
-    // Two lands 0.4 µm apart both round to (34, -18) mm: one point cannot test two pads.
     let dot = Land::Circle { diameter: 1_000 };
     let doc = with_lands(
         0,
@@ -243,7 +233,6 @@ fn a_test_point_is_rounded_to_the_micrometre_unless_that_changes_what_it_tests()
         why.contains("U4.1") && why.contains("U4.2") && why.contains("same"),
         "the refusal names both pads: {why}"
     );
-    // Apart by a whole micrometre they stay two points.
     let doc = with_lands(0, &[([100, 0], dot.clone(), 0), ([-900, 0], dot, 0)]);
     export(&doc, doc.revision()).expect("two points a micrometre apart stay two");
 }
@@ -276,8 +265,6 @@ fn a_terminal_with_a_second_contact_is_delivered_by_every_format() {
     })
     .expect("the exposed pad joins terminal 1");
     let files = export(&doc, doc.revision()).expect("both lands are delivered");
-    // U4 sits unturned at (34, 18) mm: its own land there, the exposed pad 3 mm further down the
-    // board's y at (34, 21) mm, both written y up and both unconnected.
     for (pin, at) in [
         ("1", "X34000000Y-18000000D03*"),
         ("EP", "X34000000Y-21000000D03*"),
@@ -293,7 +280,6 @@ fn a_terminal_with_a_second_contact_is_delivered_by_every_format() {
             "the front mask opens over U4.{pin}"
         );
     }
-    // The second contact's own test record: a 2 by 1 mm surface land probed from the front.
     let netlist = &files["netlist.d356"];
     let record = "327N/C              U4    -EP         A01X+034000Y-021000X2000Y1000R000 S0";
     assert!(
@@ -432,8 +418,6 @@ fn an_exposed_pad_and_a_repeated_ground_reach_every_output() {
     let doc = with_grounded_part();
     let files = export(&doc, doc.revision()).expect("every contact is delivered");
 
-    // Copper. EP at (34, 18) mm is flashed on the front with its own 1.6 by 2 mm rectangle and
-    // the ground's net; pads 3 and 5 at (35.5, 19) and (35.5, 17) mm beside it.
     let top = &files["top.gbr"];
     let ep = tool(top, "R,1.600000X2.000000");
     let flash = format!("{ep}*\n%TO.N,GND*%\n%TO.P,U4,EP*%\nX34000000Y-18000000D03*\n");
@@ -445,7 +429,6 @@ fn an_exposed_pad_and_a_repeated_ground_reach_every_output() {
         let flash = format!("%TO.N,GND*%\n%TO.P,U4,{pin}*%\n{at}\n");
         assert!(top.contains(&flash), "{flash} on the front");
     }
-    // A surface land is front copper only; the lugs at (31, 18) and (31, 21) mm pass through.
     for pin in ["3", "5", "EP"] {
         assert!(
             !files["bottom.gbr"].contains(&format!("%TO.P,U4,{pin}*%")),
@@ -462,8 +445,6 @@ fn an_exposed_pad_and_a_repeated_ground_reach_every_output() {
         }
     }
 
-    // Mask. EP states F.Mask, so the front mask opens over it with the same rectangle, and the
-    // back mask does not.
     let mask = &files["mask-top.gbr"];
     let opening = format!(
         "{}*\nX34000000Y-18000000D03*\n",
@@ -471,16 +452,12 @@ fn an_exposed_pad_and_a_repeated_ground_reach_every_output() {
     );
     assert!(mask.contains(&opening), "{opening} in\n{mask}");
     assert!(!files["mask-bottom.gbr"].contains("X34000000Y-18000000D03*"));
-    // Paste. EP states none, and this profile writes no paste artwork for any land.
     assert!(
         files.keys().all(|name| !name.contains("paste")),
         "{:?}",
         files.keys()
     );
 
-    // IPC-D-356A. One record per contact, every ground contact on GND: surface lands (327)
-    // probed from the front (A01) at their own centres, sized by their own lands; the lugs as
-    // 1 mm plated holes (317, D1000P) probed from either face (A00), sized 1.7 mm round.
     let netlist = &files["netlist.d356"];
     for record in [
         "327GND              U4    -3          A01X+035500Y-019000X0600Y0400R000 S0",
@@ -505,7 +482,6 @@ fn an_exposed_pad_and_a_repeated_ground_reach_every_output() {
         assert_eq!(nets[&("U4".to_string(), pin.to_string())], net, "U4.{pin}");
     }
 
-    // Drill. The repeated lug is drilled with the 1 mm tool beside the first.
     let drill = &files["plated.xnc"];
     let header = drill
         .lines()
@@ -519,9 +495,6 @@ fn an_exposed_pad_and_a_repeated_ground_reach_every_output() {
         assert!(hits.contains(hit), "{hit} in\n{drill}");
     }
 
-    // The independent review finds every land, hole and mask opening it expects: the divider's
-    // three packages, four holes, seven terminals and three nets, plus U4, its two lugs, its two
-    // terminals and GND and SHIELD; ten mask openings plus five on the front and two on the back.
     let review = compare(&doc, &files).expect("the delivery reviews with every contact");
     assert_eq!(
         (review.packages, review.holes, review.terminals, review.nets),
@@ -529,8 +502,6 @@ fn an_exposed_pad_and_a_repeated_ground_reach_every_output() {
     );
     assert_eq!(review.mask_openings, 17);
 
-    // IPC-2581. Each contact is a pad of its own with its own name, the lug's hole a hole of its
-    // own, and the release review neither misses a pad nor finds the ground split.
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided())
         .expect("the IPC-2581C delivery");
     assert!(

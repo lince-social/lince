@@ -126,8 +126,6 @@ fn conversions(out:&mut Receipts) {
             assert!(conversion.apply(&invalid).is_err());
             "invalid input for named conversion"
         } else {
-            // Identity and JSON encoding are total over JSON. Their
-            // destination still has to accept the result.
             let value=Expr::Literal(result.clone());
             assert_eq!(slot(&value,&Domain::Choice(vec![expected])).unwrap(),result);
             assert!(slot(&value,&Domain::Boolean).is_err());

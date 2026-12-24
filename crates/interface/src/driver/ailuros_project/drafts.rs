@@ -325,7 +325,6 @@ mod tests {
                 .expect("a project in its own home");
             drop(session);
         }
-        // The session is gone and its home is not: the state file names the project.
         let kept = kept_in(dir.path());
         assert_eq!(kept.len(), 1);
         assert_eq!((kept[0].display.as_str(), kept[0].home.as_path()), ("Head", home.as_path()));
@@ -335,18 +334,14 @@ mod tests {
         let text = described(&session, &recovered);
         assert!(text.starts_with("Recovered the draft of Head · "), "{text}");
         assert!(text.contains("no save was in progress"), "{text}");
-        // Nothing is beyond the archives only when nothing was edited and nothing is pending.
         assert_eq!(
             worth(&session, &recovered).is_some(),
             !session.head().unsaved.is_empty()
         );
-        // A folder without a readable state file is not a draft.
         std::fs::create_dir_all(dir.path().join("stray")).expect("a folder");
         assert_eq!(kept_in(dir.path()).len(), 1);
         assert_eq!(root(), None, "unit tests keep scratch homes");
 
-        // An opened example is a fork: its draft is kept in a home of its own too, and comes
-        // back from it with the copy's own identity and the example's sources.
         use super::super::{EXAMPLE, EXAMPLE_NAME, validated};
         let example =
             validated(EXAMPLE.to_vec(), EXAMPLE_NAME).expect("the embedded example opens");
@@ -372,7 +367,6 @@ mod tests {
             copy.sources().keys().any(|p| p.ends_with(".kicad_sch")),
             "the example's sheet is in the recovered copy"
         );
-        // A home made by this very process is never taken for another program's.
         let ours = dir.path().join(format!("Head.1.{}", std::process::id()));
         assert_eq!(running_elsewhere(&ours), None);
     }

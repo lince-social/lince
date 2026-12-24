@@ -262,7 +262,6 @@ pub fn remap(
         return Err(Unresolved::NotOnFace);
     }
     let (at, _) = chart.coordinates(point);
-    // The new chart's `u` is the old one's turned by `delta` about the normal.
     let delta = dot(cross(mount.chart.u, chart.u), new_n)
         .atan2(dot(mount.chart.u, chart.u))
         .to_degrees();

@@ -362,7 +362,6 @@ impl Motion {
         if rate != o.rate {
             o.rate = rate;
             o.next = match rate {
-                // Approached: back at the full rate at once.
                 Rate::Full => now,
                 Rate::Reduced => REDUCED
                     .next_after(o.last.unwrap_or(now))

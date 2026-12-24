@@ -36,7 +36,6 @@ fn group() -> (Master, u32, u32) {
     let mut m = Master::new();
     let detailed = m.add(Box::new(counter("detailed circuit")));
     let timed = m.add(Box::new(counter("timed light")));
-    // The accepted time is where the clock stands: an input settled there is settled at it.
     m.advance_to(SECOND);
     (m, detailed, timed)
 }
@@ -101,7 +100,6 @@ fn a_late_result_from_the_retired_owner_is_rejected_by_generation() {
     switch.handover(Stamp::new(SECOND, 0, 0), timed, None);
     assert_eq!(switch.generation(), 1);
 
-    // The model the switch replaced finishes its work and offers the answer anyway.
     assert_eq!(
         switch.offer(detailed, 1, result),
         Err(Refusal::Retired {
@@ -109,7 +107,6 @@ fn a_late_result_from_the_retired_owner_is_rejected_by_generation() {
             generation: 1
         })
     );
-    // So does a result of the current owner's own retired generation.
     assert_eq!(
         switch.offer(timed, 0, result),
         Err(Refusal::Retired {
@@ -119,12 +116,10 @@ fn a_late_result_from_the_retired_owner_is_rejected_by_generation() {
     );
     assert_eq!(switch.rejected(), 2, "both counted as late");
 
-    // The current owner at the current generation is taken.
     switch.offer(timed, 1, result).expect("the owner's own result");
     assert_eq!(switch.rejected(), 2);
     drop(switch);
 
-    // An offered result is an input: it reaches the domain at the next communication point.
     m.advance_to(SECOND);
     assert_eq!(
         total(&m, timed),
@@ -137,7 +132,6 @@ fn a_late_result_from_the_retired_owner_is_rejected_by_generation() {
 fn a_cancelled_switch_keeps_the_previous_owner_or_pauses_the_group() {
     let (mut m, detailed, timed) = group();
 
-    // With a last valid owner: it stays, running, and nothing was settled.
     let mut switch = m
         .begin_handover(vec![detailed, timed], Some(detailed))
         .expect("group");
@@ -160,7 +154,6 @@ fn a_cancelled_switch_keeps_the_previous_owner_or_pauses_the_group() {
     assert_eq!(m.mode(detailed), Some(Mode::Running));
     assert_eq!(total(&m, timed), Some(Value::Int(0)), "nothing settled");
 
-    // A refused target and an instant already settled keep the previous owner too.
     let mut switch = m
         .begin_handover(vec![detailed, timed], Some(detailed))
         .expect("group");
@@ -179,7 +172,6 @@ fn a_cancelled_switch_keeps_the_previous_owner_or_pauses_the_group() {
     assert_eq!(switch.owner(), Some(detailed));
     drop(switch);
 
-    // With no valid owner left, the whole affected group pauses instead.
     let mut switch = m.begin_handover(vec![detailed, timed], None).expect("group");
     let paused = switch.cancel();
     assert!(matches!(paused, Handover::Paused { .. }), "{paused:?}");
@@ -236,12 +228,10 @@ fn the_state_map_crosses_the_switch_and_the_kernel_never_reads_it() {
         .expect("group");
     assert_eq!(switch.state(), None, "no map before the first switch");
 
-    // Opaque bytes: the kernel has no schema for them and never looks.
     let map = StateMap(vec![0x00, 0xff, b'p', b'h', b'a', b's', b'e', 0x7f]);
     switch.handover(Stamp::new(SECOND, 0, 0), timed, Some(map.clone()));
     assert_eq!(switch.state(), Some(&map), "byte for byte");
 
-    // Switching back with no map carries none: an unmapped return is not a silent reuse.
     let back = switch.handover(Stamp::new(2 * SECOND, 0, 0), detailed, None);
     assert_eq!(
         back,

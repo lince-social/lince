@@ -85,7 +85,6 @@ fn model_value(model: &Model) -> Option<f64> {
 /// builder sees what the values would have been.
 pub(crate) fn spice_preview(source: &str) -> Vec<String> {
     let mut ports: Vec<&str> = Vec::new();
-    // Each element line as written: its label, its unit and its value text.
     let mut written: Vec<(&str, &str, &str)> = Vec::new();
     for raw in source.lines() {
         let words: Vec<&str> = raw.split_ascii_whitespace().collect();
@@ -100,8 +99,6 @@ pub(crate) fn spice_preview(source: &str) -> Vec<String> {
             written.push((label, unit, value));
         }
     }
-    // The reader is asked to admit the subcircuit only; the preview keeps nothing, so its
-    // provenance says exactly that.
     let admitted = PassiveModel::parse(
         Profile::PassiveSpiceV1,
         source,
@@ -112,7 +109,6 @@ pub(crate) fn spice_preview(source: &str) -> Vec<String> {
             reuse_terms: "not stated: nothing is kept".to_owned(),
         },
     );
-    // What the reader took each label for, when it admitted the subcircuit.
     let taken: Option<Vec<(String, f64)>> = admitted.as_ref().ok().and_then(|model| {
         let external: Vec<u64> = (0..model.ports().len() as u64).collect();
         let elements = model
@@ -285,7 +281,6 @@ mod tests {
         );
         assert_eq!(interpretations("10k", "Ω"), None);
         assert_eq!(interpretations("4.7u", "F"), None);
-        // Text the SPICE reader does not take is not an import question.
         assert_eq!(interpretations("1 MΩ", "Ω"), None);
     }
 

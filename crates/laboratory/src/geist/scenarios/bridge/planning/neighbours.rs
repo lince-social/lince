@@ -146,8 +146,6 @@ mod tests {
     fn mutual_radios_use_distance_then_id_and_wait_for_actual_delivery() {
         let mut stream = Stream::default();
         stream.stones.truncate(7);
-        // Five simultaneous contacts exactly 2.5 m from the first radio,
-        // then an isolated transmitter. No tie depends on vector order.
         for (s, point) in stream.stones.iter_mut().zip([
             [-8., 0.],
             [-5.5, 0.],
@@ -185,11 +183,8 @@ mod tests {
         assert_eq!((messages, lost, ticks), (6, 0, 1));
         let (_, messages, lost, ticks) = coordinate(&stream, brief, 2, None);
         assert_eq!((messages, lost, ticks), (18, 0, 3));
-        // Duplicated widths from two senders cannot fill three slots.
         let (_, messages, lost, ticks) = coordinate(&stream, brief, 0, Some(1));
         assert_eq!((messages, lost, ticks), (34, 16, 8));
-        // Delivery at tick 9 is beyond the horizon. Three independent
-        // partial proposals compete for one place, even though all sent.
         let (claims, messages, lost, ticks) = coordinate(&stream, brief, 8, None);
         assert_eq!((messages, lost, ticks), (48, 0, 8));
         assert_eq!(claims.len(), 3);

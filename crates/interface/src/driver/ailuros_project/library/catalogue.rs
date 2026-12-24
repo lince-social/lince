@@ -421,7 +421,6 @@ fn round(w: &mut World, view: &Rc<Castle>, making: Rc<Making>) {
                     if current(&shared, making.generation).is_none() {
                         return;
                     }
-                    // A file the folder lacks stays absent: the inspection names it missing.
                     if let Ok(bytes) = got {
                         let path = making.dir.path().join(&rel);
                         let written = path
@@ -602,7 +601,6 @@ fn query(cat: &catalogue::Catalogue, texts: &[String; 5]) -> Result<Query, Strin
 
 /// The Parts library controls and what they show.
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
-    // Open a library through a folder grant.
     let row = look::wrap_row(w, section);
     let file = field(w, row, "Library file", "parts.kicad_dbl", 160.);
     {
@@ -642,7 +640,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Search it.
     let row = look::wrap_row(w, section);
     let fields = [
         field(w, row, "Catalogue text", "", 110.),
@@ -651,7 +648,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         field(w, row, "Parameter to", "", 70.),
         field(w, row, "Catalogue package", "", 110.),
     ];
-    // Enter in a range end shows the range both ends give.
     for end in [fields[2], fields[3]] {
         let v = view.clone();
         look::on_submit(w, end, move |w| {
@@ -673,7 +669,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open a parts library first.");
             };
             let texts = fields.map(|f| look::field_text(w, f));
-            // A range is searched with only once it has been shown for the text typed now.
             let ends = (texts[2].trim().to_owned(), texts[3].trim().to_owned());
             let parts = &shared.work.library.parts;
             let seen = parts.range.borrow().as_ref().map(|(shown, _)| shown) == Some(&ends);
@@ -767,7 +762,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Inspect a part and keep it.
     let row = look::wrap_row(w, section);
     let named = field(w, row, "Library part", "", 160.);
     {
@@ -845,8 +839,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     ),
                 );
             }
-            // Its symbol and footprint land in the project's own library, where a sheet and the
-            // bench place it from; a footprint another kept row already brought is shared.
             let library_edits = super::library_files(&shared).and_then(|files| {
                 let footprint = package
                     .entry
@@ -926,7 +918,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Every placed part whose model a study cannot use, said as the study says it.
         let v = view.clone();
         look::status(w, section, "Model gaps", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -946,7 +937,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Edit the local layer of a kept part.
     let row = look::wrap_row(w, section);
     let pin = field(w, row, "Kept pin", "1", 50.);
     let model_pin = field(w, row, "Kept model pin", "", 60.);
@@ -993,7 +983,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
 
     corrections(w, section, view, named);
 
-    // Review a newer release.
     let row = look::wrap_row(w, section);
     let review_field = field(w, row, "Review field", "", 160.);
     {
@@ -1183,8 +1172,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     fork.accept(pending.review.clone(), &mut doc)
                         .map_err(|why| format!("not accepted: {why}"))
                         .and_then(|_| {
-                            // The offline copy follows the accepted fork: the kept symbol and
-                            // footprint in the project's own library become the newer release.
                             let library =
                                 library_update(&shared, pending.fork.pinned(), fork.pinned())?;
                             Ok((fork.save()?, library))
@@ -1568,7 +1555,6 @@ mod tests {
                  its unit"),
             "{bare}"
         );
-        // The dialect still reads the library's own values, untouched by the typed convention.
         let dialect = catalogue::Quantity::parse("4k7", ohm).expect("the dialect reads 4k7");
         assert!((dialect.value - 4700.0).abs() < 1e-9, "{}", dialect.value);
     }
@@ -1602,7 +1588,6 @@ mod tests {
         let pinned = fetch(&older);
         let upstream = fetch(&newer);
         drop(older);
-        // Kept, and edited locally, with the library gone.
         let mut fork = Fork::reopen(&Fork::new(pinned).unwrap().save().unwrap()).unwrap();
         let mut doc = held(&fork).unwrap();
         fork.edit(
@@ -1692,7 +1677,6 @@ mod tests {
         };
         let fork_path = format!("{}Diodes/LED-RED-0603/{}", kept::DIRECTORY, kept::FORK);
 
-        // Kept at revision 1, and placed on the blank sheet from the project library.
         let keep = pinned.library_edits(&library, None).unwrap();
         run(
             &mut session,
@@ -1734,7 +1718,6 @@ mod tests {
             |session: &Session| differing_definitions(&circuit_files(session), &lib_ids);
         assert!(pending(&session).is_empty());
 
-        // Accepted: the fork and the library copy move together.
         let fork = Fork::reopen(session.bytes_of(&fork_path).unwrap()).unwrap();
         let doc = held(&fork).unwrap();
         let review = fork.review(&upstream, &doc, PART).unwrap();
@@ -1768,14 +1751,12 @@ mod tests {
             "the sheet keeps its copy until it is updated from the library"
         );
 
-        // The kept copy as it was is the guard: a second update over it is refused.
         let again = fork
             .pinned()
             .library_update(accepted.pinned(), &files(&session), None)
             .unwrap();
         assert!(session.preview(&Edit::Batch(again.into_iter().map(Edit::Sheet).collect())).is_err());
 
-        // Undo restores revision 1 in the fork and in the library at once.
         session.undo().unwrap();
         assert_eq!(pins(&session), ["1 K", "2 A"]);
         assert_eq!(

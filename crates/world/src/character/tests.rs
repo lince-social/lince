@@ -67,7 +67,6 @@ fn a_low_detail_walker_while_its_anatomy_is_inspected_then_released_and_recovere
     assert_eq!(high, 44 * 152 + 16 * 3 + 64 * 5);
     assert!(anatomy > 0);
 
-    // The walker's own low-detail view, and its walk.
     let walking = c.open(WALKER, LOW_WALK, 3.0).expect("the walker's view");
     assert_eq!(c.slabs.resident_bytes(), low);
     assert!(!c.reference.shown(), "no anatomy is resident yet");
@@ -77,7 +76,6 @@ fn a_low_detail_walker_while_its_anatomy_is_inspected_then_released_and_recovere
         Err(Refusal::Denied(_))
     ));
 
-    // Another viewer inspects the anatomy in full detail; a visitor may not, but shares the proxy.
     let inspecting = c
         .open(INSPECTOR, ANATOMY, 1.0)
         .expect("the inspector's view");
@@ -121,7 +119,6 @@ fn a_low_detail_walker_while_its_anatomy_is_inspected_then_released_and_recovere
         Err(Refusal::Denied(_))
     ));
 
-    // The owner edits a pose and annotates it privately; the inspector's context withholds it.
     let mut held = Pose::rest(c.rig.len());
     held.set_bend(usize::from(ELBOW), BEND_AXIS, 60.0);
     let note = c
@@ -152,7 +149,6 @@ fn a_low_detail_walker_while_its_anatomy_is_inspected_then_released_and_recovere
             .any(|l| l.ends_with("ache at 60 degrees"))
     );
 
-    // The detailed view closes: the skinned surface and the anatomy go, the proxy stays.
     let updates = c.updates();
     let released = c.close(inspecting).expect("closed");
     assert_eq!(
@@ -172,7 +168,6 @@ fn a_low_detail_walker_while_its_anatomy_is_inspected_then_released_and_recovere
     let annotation_place = c.reference.place(&c.rig, &held, &note).expect("placed");
     assert!(annotation_place.is_finite());
 
-    // Saved and reopened: the edited pose and the annotation.
     let dir = tempfile::tempdir().expect("temp dir");
     let pose_file = dir.path().join("pose");
     let notes_file = dir.path().join("annotations");
@@ -262,7 +257,6 @@ fn budgets_slab_admission_and_independent_choices() {
         }
     }
 
-    // A pool too small for the anatomy view refuses it whole.
     let mut small = character();
     small.slabs = Slabs::new(1, SLOT_BYTES);
     assert!(matches!(

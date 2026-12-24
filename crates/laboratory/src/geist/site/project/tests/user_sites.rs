@@ -64,8 +64,6 @@ fn measured_selection_becomes_a_cut_with_a_mask_and_a_bidirectional_audit() {
     walls.last_mut().unwrap().at_m[2] = 2.;
     denied(ground(walls, false));
     let survey = ground(points, false);
-    // Disconnected returns and one unselected background point. The
-    // operation derives extents directly from the selected memberships.
     let source = rack_capture();
     let mut overlap = source.clone();
     if let Source::Masked { masks, .. } = &mut overlap {
@@ -128,7 +126,6 @@ fn measured_selection_becomes_a_cut_with_a_mask_and_a_bidirectional_audit() {
         }),
         Operation::SurveyInventory(Box::new(stock)),
     ]));
-    // Naming the stock alone never authorizes demolition.
     assert!(
         execute(
             opening.next(vec![Operation::Plan(Box::new(frame_brief(&opening.world)))]),
@@ -138,8 +135,6 @@ fn measured_selection_becomes_a_cut_with_a_mask_and_a_bidirectional_audit() {
     );
     let mut brief = harvest(&opening.world);
     choose(&opening, &mut brief);
-    // A repeated image may have identical bytes but a new clock ticket.
-    // Its inventory cannot be counted twice or silently change mass.
     let recaptured = execute_ok(&opening.next(vec![later]));
     assert!(
         execute(
@@ -346,7 +341,6 @@ fn native_model_weighing_recovery_and_undo_share_one_publication() {
         tools: &[], images: &[], cap: 32768, token_limit: 32768, reply_tokens: 0,
     };
     let task = question.task;
-    // Native metres use Y up and Z south. Only the near rack is in scope.
     let capture = Host::new(principal).capture_store(
         &server, &store,
         Bounds { min: [0., -1., -2.], max: [5., 1., 0.] },
@@ -458,8 +452,6 @@ fn experiment_uses_site_material_and_only_keeps_authorized_commands() {
             ))),
         ],
     ));
-    // An independent environmental estimate deliberately differs from the
-    // held stock. Reading order also differs from selection order.
     let drawing = rack_drawing();
     let mut study = SiteExperiment {
         program: SiteProgram::Drawing(drawing),

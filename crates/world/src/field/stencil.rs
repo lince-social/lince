@@ -208,7 +208,6 @@ impl TypedField {
                 near([0, 0, -1]),
                 near([0, 0, 1]),
             ];
-            // The bricks across the edges of the x–y plane, for the diagonal rows.
             let edges = if R::DIAGONALS {
                 [
                     near([-1, -1, 0]),
@@ -253,7 +252,6 @@ fn step_plane<R: Rule>(
     let lane = |f: usize, row: usize, l: usize| faces[f].map_or(background[l], |p| p[row][l]);
     let edge = |e: usize, row: usize, l: usize| edges[e].map_or(background[l], |p| p[row][l]);
     let depth = if R::PLANAR {
-        // The planes above z = 0 keep what they hold.
         outs[SIDE..].copy_from_slice(&plane[SIDE..]);
         1
     } else {
@@ -299,8 +297,6 @@ fn step_plane<R: Rule>(
             );
             let mut diagonals = [*background; 4];
             if R::DIAGONALS {
-                // The samples just beyond x = −1 and x = 8 on the rows below (y − 1) and above
-                // (y + 1): in the brick across the x face, or across an x–y edge.
                 let below = j.checked_sub(1).map(|jj| jj + SIDE * k);
                 let above = (j + 1 < SIDE).then_some(r + 1);
                 let edge_below = (SIDE - 1) + SIDE * k;

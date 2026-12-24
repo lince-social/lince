@@ -265,8 +265,6 @@ impl Private {
     pub fn folder(&self, id: &str) -> PathBuf {
         self.0.join("bindings").join(file_key(id))
     }
-    // Publish the sequence and history trees and the reusable dispatch
-    // slot before the first capture, including on upgrades of live bindings.
     pub(super) fn prepare_events(&self, id: &Revision) -> Result<(), String> {
         let binding = self.folder(&id.uid);
         let sequence = binding.join("sequence");
@@ -306,8 +304,6 @@ impl Private {
     pub(super) fn before_reservation(&self, id: &Revision) -> Result<Head, String> {
         let (head, current) = self.get_for_adoption(id)?;
         if !current && head.pending.is_none() {
-            // A rename may have been visible to a second client just before
-            // the first one died during the directory barrier.
             if matches!(&head.draft.runtime, Runtime::Graph(g) if !g.retain && g.trigger.is_some()) {
                 self.prepare_events(id)?;
             }
@@ -321,10 +317,6 @@ impl Private {
             Runtime::Graph(g) if !g.retain && g.trigger.is_some() => self.event_intent(&id)?,
             _ => None,
         };
-        // A client can see its predecessor's head rename before the directory
-        // barrier finishes. After a second interruption, follow contiguous
-        // receipts in order until the first outstanding attempt. Never issue
-        // an owner request during recovery.
         loop {
             let t = if let Some(ticket) = &head.pending {
                 let Some(t) = self.trace(&id, ticket)? else { break };
@@ -337,8 +329,6 @@ impl Private {
                 let ticket = if let Some(t) = intent.as_ref()
                     && t.sequence == n && t.epoch == head.epoch
                 {
-                    // An abandoned older reservation may use this number.
-                    // The sealed attempt identifies the actual ticket.
                     t.ticket.clone()
                 } else {
                     let Some((revision, ticket)) = self.entry(&head, n)? else { break };
@@ -416,9 +406,6 @@ impl Private {
         if captured.is_none() && ticket.starts_with("event:") {
             return Ok(self.event_intent(id)?.filter(|t| t.ticket == ticket));
         }
-        // No effect can precede a prepared decision. If the evaluator died
-        // or its future was dropped, close that ticket without contacting
-        // the provider again. Re-read after taking its cross-process lease.
         if captured.as_ref().is_some_and(|t| t.status == "evaluating")
             && let Ok(_lease) = self.lock(&format!("evaluation/{}", id.uid))
         {
@@ -446,9 +433,6 @@ impl Private {
         write(&path, &(&t.binding, &t.ticket))
     }
     pub fn record(&self, t: &Trace) -> Result<(), String> {
-        // An unreviewed local event can start with only a dispatch intent.
-        // Checkpoint its index before the first regular receipt, including
-        // on preflight refusal or reconciliation after an interrupted call.
         if t.ephemeral && t.ticket.starts_with("event:")
             && !self.event(&t.binding, &t.ticket).try_exists().map_err(error)?
         {
@@ -464,8 +448,6 @@ impl Private {
     }
 
     fn redacted(t: &Trace) -> Trace {
-        // The receipt is sufficient for deduplication and reconciliation. Do
-        // not serialize private payloads, model state, arguments or diagnostics.
         let mut redacted = t.clone();
         redacted.event = Value::Null;
         redacted.reads.clear();

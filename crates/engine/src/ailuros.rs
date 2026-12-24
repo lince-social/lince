@@ -183,8 +183,6 @@ impl Engine {
         };
         let payload: serde_json::Value = serde_json::from_str(&payload)
             .map_err(|_| invalid("A device reading's record does not read"))?;
-        // The capture is read only on the run of the receiver's clock that placed it; a record
-        // of an earlier run, or one with no whole timing, places none and says why.
         let receiver = payload.get("receiver");
         let placed = receiver.map(|record| self.ailuros_receiver.placed(record));
         let control = receiver

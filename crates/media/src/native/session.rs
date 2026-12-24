@@ -437,7 +437,6 @@ impl Worker {
             for pair in pcm.chunks_exact_mut(2) {
                 pair.fill(self.spoken.pop_front().unwrap_or_default());
             }
-            // Pace the extra Opus track independently of microphone ownership.
             self.next_voice = self
                 .next_voice
                 .max(Instant::now() - Duration::from_millis(8))

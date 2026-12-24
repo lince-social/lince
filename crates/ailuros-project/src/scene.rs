@@ -348,7 +348,6 @@ fn placement_json(slot: SlotId, p: &Placement) -> Result<Value, Error> {
         "wear": wear,
         "ratings": ratings,
     });
-    // Written only when held, so a scene with neither reads back byte for byte as before 05.
     if let Some(o) = out.as_object_mut() {
         if !p.mates.is_empty() {
             o.insert(
@@ -359,7 +358,6 @@ fn placement_json(slot: SlotId, p: &Placement) -> Result<Value, Error> {
         if let Some(harness) = &p.harness {
             o.insert("harness".to_owned(), harness_json(harness));
         }
-        // Written only when held, so a scene with no key reads back byte for byte as before 02.
         if let Some(key) = &p.key {
             o.insert("key".to_owned(), Value::from(&**key));
         }
@@ -738,7 +736,6 @@ fn read_placement(value: &Value, at: &str) -> Result<(SlotId, Placement), Error>
             source: text(field(r, "source")?, &format!("{r_at}.source"))?,
         });
     }
-    // A placement written before 05 holds neither: absent reads as none.
     if let Some(mates) = o.get("mates") {
         let mates_at = format!("{at}.mates");
         for (i, one) in list(mates, &mates_at)?.iter().enumerate() {
@@ -750,7 +747,6 @@ fn read_placement(value: &Value, at: &str) -> Result<(SlotId, Placement), Error>
     if let Some(harness) = o.get("harness") {
         placement.harness = optional(harness, |v| read_harness(v, &format!("{at}.harness")))?;
     }
-    // A placement written before 02 holds no key: absent reads as none.
     if let Some(key) = o.get("key") {
         placement.key = Some(text(key, &format!("{at}.key"))?);
     }

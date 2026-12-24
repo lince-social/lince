@@ -13,7 +13,6 @@ struct Review {
 impl Review {
     fn open(reply:&Value,question:String,first:String,second:String)->Result<Self,String>{
         let value=reply["result"]["Campaign"].as_object().ok_or("Run Compare alternatives first")?;
-        // Do not duplicate the frozen weights in the presentation.
         let mut summary=serde_json::Map::new();
         for (name,v) in value {
             if name!="package" && name!="withheld" {summary.insert(name.clone(),v.clone());}

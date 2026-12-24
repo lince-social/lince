@@ -513,7 +513,6 @@ mod tests {
             failure("The model or provider address was not found. (HTTP 404)").repair,
             Repair::ChooseModel
         );
-        // The wire spells the repair as the Castle reads it.
         assert_eq!(
             serde_json::to_value(&expired).unwrap(),
             serde_json::json!({"reason":"Its sign-in expired.","repair":"sign-in"})

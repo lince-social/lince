@@ -346,8 +346,6 @@ impl Engine {
         condition: Option<&store::recurrence::RuleCondition>,
         actor: Option<&str>,
     ) -> Result<(), EngineError> {
-        // Check the resolved rule, including references to shared fields,
-        // edits to their readers and resuming a previously paused rule.
         if let Some(client) = crate::operation_origin::external_agent() {
             use nucleus::karma::Consequence;
             if let Some(condition) = condition {
@@ -368,8 +366,6 @@ impl Engine {
                     Consequence::SetQuantity { .. } | Consequence::AddQuantity { .. }
                         if client.write => {}
                     Consequence::Notify { .. } => {}
-                    // A serialized Action, another assistant or a behavior
-                    // would dispatch as the operator after this call ends.
                     _ => return Err(invalid("This agent cannot schedule that consequence.")),
                 }
             }
@@ -381,9 +377,6 @@ impl Engine {
                         crate::karma_geist::require_operator()?;
                     }
                     nucleus::karma::Consequence::RunAction { action } => {
-                        // Deferred actions run under the Rule owner. An
-                        // assistant cannot queue a privileged operation or a
-                        // second rule to outlive its own authorization.
                         let action: crate::actions::Action = serde_json::from_str(action)?;
                         if action.requires_behavior_review() {
                             crate::karma_geist::require_operator()?;
@@ -397,8 +390,6 @@ impl Engine {
             .await
     }
 
-    // Runtime reactions keep the operator's original grant, including when
-    // a normal, permitted Fiote edit caused the observed change.
     pub(crate) async fn validate_saved_rule(
         &self,
         target: &str,
@@ -605,8 +596,6 @@ impl Engine {
                 break;
             };
             let (activation_hash, schedule_occurrence_hash) = match &occurrence.envelope.source {
-                // Native Rule reactions have already been handled at commit.
-                // Only Programs consume these rows through their own cursor.
                 KarmaOccurrenceSource::Event { .. } => {
                     store::sqlx::query("UPDATE karma_rule_progress SET next_sequence = ? WHERE singleton = 1 AND next_sequence = ?")
                         .bind(sequence + 1).bind(sequence).execute(&self.store.pool).await?;
@@ -688,8 +677,6 @@ impl Engine {
                     }
                 }
                 if let Some(readers) = index.signals.get(uid) {
-                    // The whole due set and its cursor share one commit. The
-                    // worker cannot observe a half-queued sampling boundary.
                     let signals = store::misc::list_signals(&self.store.pool).await?;
                     let mut tx = store::write_tx(&self.store.pool).await?;
                     for row in signals

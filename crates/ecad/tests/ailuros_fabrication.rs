@@ -62,9 +62,6 @@ fn workshop_delivery() {
     assert_eq!(back.vias[0].0, [16_000_000, -7_540_000]);
     assert_eq!(back.groups.len(), 3, "three connected groups");
 
-    // Which copper layer each delivered pad stands on. R1 and R2 are mirrored onto the back, so
-    // their surface lands are features of the back layer alone; J1's plated holes stand on both.
-    // Copper this document put on the front would leave each of those lands its own group.
     let layers_of = |pin: &str| -> Vec<usize> {
         back.pads
             .iter()
@@ -83,18 +80,14 @@ fn workshop_delivery() {
         );
     }
 
-    // The net attributes the file declares, each component pin counted once per net even though
-    // both faces report the same plated contact.
     assert_eq!(back.nets.len(), 3);
     assert_eq!(back.nets["VIN"], names(&["J1.1", "R1.1"]));
     assert_eq!(back.nets["SENSE"], names(&["J1.2", "R1.2", "R2.1"]));
     assert_eq!(back.nets["RET"], names(&["J1.3", "R2.2"]));
-    // And the groups reconstructed from the copper itself agree with them.
     let physical: BTreeSet<BTreeSet<String>> = back.groups.iter().cloned().collect();
     let declared: BTreeSet<BTreeSet<String>> = back.nets.values().cloned().collect();
     assert_eq!(physical, declared);
 
-    // Two BOM groups, of one and two populated references.
     let mut quantities: Vec<&str> = xml
         .match_indices("quantity=\"")
         .map(|(at, _)| {
@@ -118,7 +111,6 @@ fn workshop_delivery() {
 fn a_reflected_part_and_a_broken_path_both_block() {
     let (mut doc, xml) = delivery();
 
-    // R1 reflected across the horizontal axis through its unchanged origin.
     let reflected = xml.replace("x=\"21\" y=\"-7.54\"", "x=\"21\" y=\"-2.46\"");
     assert_ne!(reflected, xml, "the reflection rewrote one pad");
     let back = read(&reflected);
@@ -139,7 +131,6 @@ fn a_reflected_part_and_a_broken_path_both_block() {
         "the transformed pad centre disagrees: {blocked:?}"
     );
 
-    // A copper path broken with no change to any net attribute.
     let broken = xml.replace(
         "<Features><Line startX=\"21\" startY=\"-7.54\" endX=\"30\" endY=\"-7.54\"><LineDesc lineEnd=\"ROUND\" lineWidth=\"0.25\"/></Line></Features>",
         "",
@@ -160,7 +151,6 @@ fn a_reflected_part_and_a_broken_path_both_block() {
         "{blocked:?}"
     );
 
-    // Editing the source is still available throughout.
     let revision = doc.revision();
     doc.edit(revision, |d| {
         d.nets.get_mut(&2).ok_or("SENSE")?.name = "SENSE".into();
@@ -295,7 +285,6 @@ fn the_bounded_reader_refuses_what_it_will_not_implement() {
         ReadLimits::default(),
         "unclosed element",
     );
-    // An external entity declaration travels inside a doctype, so the doctype refusal covers it.
     refuse(
         &xml.replace(
             "<IPC-2581",
@@ -304,7 +293,6 @@ fn the_bounded_reader_refuses_what_it_will_not_implement() {
         ReadLimits::default(),
         "doctype declaration or DTD refused",
     );
-    // One attribute value past the per-value bound.
     refuse(
         &xml,
         ReadLimits {
@@ -313,7 +301,6 @@ fn the_bounded_reader_refuses_what_it_will_not_implement() {
         },
         "past the 2 byte limit",
     );
-    // A close tag that does not match the open one is an error, not silence.
     refuse(
         &xml.replace("</IPC-2581>", "</Gerber>"),
         ReadLimits::default(),
@@ -371,7 +358,6 @@ fn the_delivered_files_review_on_two_layers_and_extend_beyond_them() {
         "the legacy file set is unchanged"
     );
     assert!(
-        // y up and the turn reversed with it, as KiCad's own position file states a placement.
         files["placement.csv"].contains("\"R1\",\"R_Test\",21.000000,-5.000000,270,Bottom"),
         "{}",
         files["placement.csv"]
@@ -381,9 +367,6 @@ fn the_delivered_files_review_on_two_layers_and_extend_beyond_them() {
             || files["top.gbr"].contains("R,1.800000X1.800000"),
         "the square first pad is a rectangular aperture"
     );
-    // The reviewer is the independent reader: it takes the faces from the document and the
-    // delivery from the files, so a mirrored land written onto the wrong artwork is a missing
-    // flash to it. A clean review of this card is the proof that both agree about R1 and R2.
     let review = compare(&doc, &files).expect("the delivery reviews");
     assert_eq!(
         (review.packages, review.holes, review.terminals, review.nets),
@@ -395,7 +378,6 @@ fn the_delivered_files_review_on_two_layers_and_extend_beyond_them() {
         "and the two masks are read as well: three lands opened on both faces, four on one"
     );
 
-    // Beyond two layers: one artwork per copper layer, plus the Gerber X2 job file.
     let four = Layers::stack(
         ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
             .into_iter()
@@ -477,7 +459,6 @@ fn a_mirrored_surface_land_is_delivered_on_the_back_face() {
     let files = export(&doc, doc.revision()).expect("the two-layer delivery");
     let d = doc.design();
 
-    // What the packages themselves state, which is the front: the flip is the placement's.
     for label in ["R1", "R2"] {
         let i = d
             .instances
@@ -493,7 +474,6 @@ fn a_mirrored_surface_land_is_delivered_on_the_back_face() {
         }
     }
 
-    // Their copper is delivered on the back artwork, and none of it on the front.
     for pin in ["R1,1", "R1,2", "R2,1", "R2,2"] {
         let flash = format!("%TO.P,{pin}*%");
         assert!(
@@ -507,8 +487,6 @@ fn a_mirrored_surface_land_is_delivered_on_the_back_face() {
             files["top.gbr"]
         );
     }
-    // Including the aperture that states the 1.2 mm square land, on the back copper and the back
-    // mask alone. An unmirrored land is untouched: J1's own apertures stay on the front.
     const MIRRORED_LAND: &str = "R,1.200000X1.200000";
     for name in ["bottom.gbr", "mask-bottom.gbr"] {
         assert!(
@@ -532,8 +510,6 @@ fn a_mirrored_surface_land_is_delivered_on_the_back_face() {
         );
     }
 
-    // The mask follows the copper: three through-hole lands opened on both faces, and the four
-    // mirrored surface lands opened on the back only.
     assert_eq!(
         openings(&files["mask-top.gbr"]),
         3,
@@ -547,8 +523,6 @@ fn a_mirrored_surface_land_is_delivered_on_the_back_face() {
         files["mask-bottom.gbr"]
     );
 
-    // This profile writes no paste artwork at all, and says so in the revision note; the face a
-    // mirrored land's paste belongs to is the back, with its copper and its mask.
     assert!(
         files.keys().all(|name| !name.contains("paste")),
         "the profile carries no paste stencil: {:?}",
@@ -556,8 +530,6 @@ fn a_mirrored_surface_land_is_delivered_on_the_back_face() {
     );
     assert!(files["revision.txt"].contains("No paste"));
 
-    // The placement list states the face the body sits on, and the test records the face a probe
-    // reaches. Both agree with the artworks above.
     for label in ["R1", "R2"] {
         assert!(
             files["placement.csv"]
@@ -590,8 +562,6 @@ fn a_mirrored_surface_land_is_delivered_on_the_back_face() {
         );
     }
 
-    // And the independent reader agrees, which is the whole claim: it takes each land's face from
-    // the document and finds the delivered flash on that artwork.
     compare(&doc, &files).expect("the mirrored card reviews clean");
 }
 
@@ -767,8 +737,6 @@ fn oriented_card(land_mdeg: i32, placement_mdeg: i32, mirrored: bool) -> lince_e
 /// file names and every aperture the writer already emitted are untouched.
 #[test]
 fn every_land_and_every_region_is_written_as_gerber() {
-    // Nothing about the accepted card changes: the same ten files, the same apertures, and no
-    // macro or region anywhere in them.
     let card = divider_board().unwrap();
     let plain = export(&card, card.revision()).expect("the two-layer delivery");
     assert_eq!(
@@ -804,8 +772,6 @@ fn every_land_and_every_region_is_written_as_gerber() {
         "the apertures that already existed are unchanged"
     );
 
-    // The rounded rectangle: one shared macro, instantiated with width, height, corner radius
-    // and board orientation.
     let rounded = aperture_macro(top, "LINCERNDRECT");
     let primitives: Vec<&str> = rounded.lines().collect();
     assert_eq!(primitives.len(), 6, "two centre lines and four corners: {rounded}");
@@ -827,8 +793,6 @@ fn every_land_and_every_region_is_written_as_gerber() {
         "2 mm by 1 mm, a 0.25 mm corner, unturned on the board"
     );
 
-    // The outlined land: its own macro, an outline primitive, and a vertex list that closes
-    // on the extent the land actually has.
     let name = aperture_definition(top, "LINCEOUT");
     let outlined = aperture_macro(top, &name);
     let fields: Vec<&str> = outlined
@@ -852,7 +816,6 @@ fn every_land_and_every_region_is_written_as_gerber() {
     };
     assert_eq!([span(0), span(1)], [1_200_000, 1_500_000], "the land's own extent");
 
-    // The filled region: a contour between G36 and G37, with no aperture of its own.
     let bottom = &files["bottom.gbr"];
     let start = bottom.find("G36*\n").expect("a region opens");
     let end = bottom.find("G37*\n").expect("a region closes");
@@ -947,14 +910,11 @@ fn the_shaped_delivery_reads_back_and_reviews() {
         "the two shaped lands are opened over as well, by the very same macros"
     );
 
-    // Both shaped lands are flashed at their own pad centres, as macro apertures.
     let top = &files["top.gbr"];
     assert!(
         top.contains("X35000000Y-20000000D03*") && top.contains("X35000000Y-22000000D03*"),
         "the two shaped pads are flashed where the occurrence puts them, y up"
     );
-    // The rounded land keeps the extent it was authored with: the reconstruction is compared
-    // against the document itself, so moving the flash or changing any macro argument is caught.
     for (from, to) in [
         (
             "LINCERNDRECT,2.000000X1.000000X0.250000X0",
@@ -1026,8 +986,6 @@ fn an_outlined_land_round_trips_even_when_it_is_not_convex() {
         let files = export(&doc, doc.revision()).expect("the outlined delivery");
         let top = &files["top.gbr"];
         let vertices = outline_vertices(top, &aperture_definition(top, "LINCEOUT"));
-        // The artwork states y up, so each vertex is the authored one reflected, which reverses
-        // the ring's turning sense but never its size.
         let up: Vec<[i64; 2]> = outline.iter().map(|&[x, y]| [x, -y]).collect();
         assert_eq!(
             vertices, up,
@@ -1048,7 +1006,6 @@ fn an_outlined_land_round_trips_even_when_it_is_not_convex() {
 /// before regions were read at all.
 #[test]
 fn a_region_round_trips_with_its_net_and_a_pour_over_another_net_is_a_short() {
-    // A pour on RET that reaches the RET track.
     let doc = card(rounded(), outlined(), [20_000_000, 9_000_000], 3);
     let files = export(&doc, doc.revision()).expect("the poured delivery");
     assert!(
@@ -1063,7 +1020,6 @@ fn a_region_round_trips_with_its_net_and_a_pour_over_another_net_is_a_short() {
         "the pour joins the net it declares and the three groups stand"
     );
 
-    // The same pour laid over R1's VIN pad, still declaring RET.
     let doc = card(rounded(), outlined(), [20_000_000, 4_000_000], 3);
     let files = export(&doc, doc.revision()).expect("the shorted delivery");
     let why = compare(&doc, &files)
@@ -1096,7 +1052,6 @@ fn the_gerber_reader_refuses_what_it_will_not_read() {
     };
     let with_macro = |body: String| top.replacen(HEADER, &format!("{HEADER}{body}"), 1);
 
-    // A contour that never returns to where it started, and a flash where only draws belong.
     refuse(
         "bottom.gbr",
         bottom.replacen("X34000000Y-2000000D01*", "X34000000Y-2500000D01*", 1),
@@ -1107,8 +1062,6 @@ fn the_gerber_reader_refuses_what_it_will_not_read() {
         bottom.replacen("G36*\n", "G36*\nX35000000Y3000000D03*\n", 1),
         "inside a G36 region",
     );
-    // A primitive this reader does not implement, and an unexposed one, are refused by name
-    // rather than guessed at; so is an %ADD of a macro the artwork never defines.
     refuse(
         "top.gbr",
         top.replacen("21,1,", "22,1,", 1),
@@ -1121,7 +1074,6 @@ fn the_gerber_reader_refuses_what_it_will_not_read() {
         "no aperture macro of this artwork defines",
     );
 
-    // Each bound, named by what was exceeded.
     let mut fills = String::new();
     for i in 0..MAX_MACROS {
         write!(fills, "%AMLINCEFILL{i}*\n1,1,1.000000,0,0,0*\n%\n").unwrap();
@@ -1194,8 +1146,6 @@ fn restate(artwork: &str, at: &str, name: &str, body: &str) -> String {
 /// the stated width or the stated rotation by one step is caught.
 #[test]
 fn a_turned_land_reads_back_from_its_centre_line_macro() {
-    // The artwork states y up, so the land turned 30 degrees on the board is flashed at
-    // (35, -20) mm and turned 330 degrees there, as KiCad writes a land it stores at -30.
     const FLASH: &str = "X35000000Y-20000000D03*";
     for (land, name, body) in [
         (
@@ -1220,8 +1170,6 @@ fn a_turned_land_reads_back_from_its_centre_line_macro() {
     ] {
         let doc = turned_card(land, outlined(), [34_000_000, 2_000_000], 3, 30_000);
         let plain = export(&doc, doc.revision()).expect("the turned delivery");
-        // The copper and the mask both state the land, so both are restated: an axis-aligned
-        // opening would not cover a land turned thirty degrees, and the review says so.
         let stated = |files: &lince_ecad::fabrication::Files, body: &str| {
             let mut out = files.clone();
             for artwork in ["top.gbr", "mask-top.gbr"] {
@@ -1239,7 +1187,6 @@ fn a_turned_land_reads_back_from_its_centre_line_macro() {
             "the turned land reviews with its own mask opening over it"
         );
 
-        // One step of extent and one step of orientation are both caught.
         for (from, to) in [
             ("2.000000,1.000000,0,0,330*", "2.100000,1.000000,0,0,330*"),
             ("1.000000,1.000000,0,0,330*", "1.100000,1.000000,0,0,330*"),
@@ -1252,8 +1199,6 @@ fn a_turned_land_reads_back_from_its_centre_line_macro() {
             let why = compare(&doc, &altered)
                 .err()
                 .unwrap_or_else(|| panic!("{name}: {from} became {to} unnoticed"));
-            // Either the reconstruction no longer matches the land, or the altered primitives no
-            // longer make a union this reader will prove convex. Both name the defect.
             assert!(
                 why.contains("incorrect TO.P or land") || why.contains(name),
                 "{name}: {from} became {to}: {why}"
@@ -1290,8 +1235,6 @@ fn a_macro_whose_union_is_not_convex_is_refused_by_name() {
         "the refusal names the macro and the reason: {why}"
     );
 
-    // The rounded land of the same delivery is the one union this reader does prove, so it is
-    // still read exactly rather than refused with it.
     assert!(
         compare(&doc, &files).is_ok(),
         "the rounded-rectangle construction is still proved"
@@ -1318,9 +1261,6 @@ fn the_solder_mask_is_read_back_and_measured_against_the_copper() {
     };
     let top = files["mask-top.gbr"].clone();
     let bottom = files["mask-bottom.gbr"].clone();
-    // J1 pad 1 sits at (10, 5) mm, (10, -5) in the y-up artwork, and has a hole through the
-    // board: it needs an opening on both faces, and losing either one is reported against the
-    // face that lost it.
     const PAD: &str = "X10000000Y-5000000D03*\n";
     let why = reviewed("mask-top.gbr", top.replacen(PAD, "", 1))
         .err()
@@ -1331,7 +1271,6 @@ fn the_solder_mask_is_read_back_and_measured_against_the_copper() {
         .expect("a through-hole land needs the back opening too");
     assert!(why.contains("the bottom mask has no opening over"), "{why}");
 
-    // An opening inside its own land is a defect; the larger opening an expansion leaves is not.
     let why = reviewed("mask-top.gbr", top.replacen("C,1.800000", "C,1.600000", 1))
         .err()
         .expect("an opening smaller than the land it exposes");
@@ -1340,7 +1279,6 @@ fn the_solder_mask_is_read_back_and_measured_against_the_copper() {
         .expect("an opening larger than its land is the expansion a shop applies");
     assert_eq!(wider.mask_openings, 10);
 
-    // An opening over nothing bares copper nobody asked to bare.
     let why = reviewed(
         "mask-top.gbr",
         top.replacen("M02*\n", "X5000000Y-20000000D03*\nM02*\n", 1),
@@ -1426,8 +1364,6 @@ fn stated_pad_rotation(xml: &str, reference: &str, pin: &str) -> String {
 /// because the pad's `Xform` is what turns it (IPC-2581C: `Pad` is `Xform`, `Location`, feature).
 #[test]
 fn a_placed_land_states_its_board_orientation() {
-    // A 2 by 1 mm land on an occurrence turned a quarter turn, unmirrored: 0 + 90 = 90 on the
-    // board, stated as -90 = 270 in the y-reversed document.
     let doc = oriented_card(0, 90_000, false);
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("the delivery");
     assert_eq!(
@@ -1442,8 +1378,6 @@ fn a_placed_land_states_its_board_orientation() {
         "the land's own extent: {xml}"
     );
 
-    // The same land turned thirty degrees inside its package, on that same quarter turn: 120 on
-    // the board, 240 in the document.
     let doc = oriented_card(30_000, 90_000, false);
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("the delivery");
     assert_eq!(
@@ -1452,12 +1386,8 @@ fn a_placed_land_states_its_board_orientation() {
         "90 and 30 compose on the front: {xml}"
     );
 
-    // Mirrored onto the back, the land's own turn runs the other way: 90 - 30 = 60 on the
-    // board, 300 in the document.
     let doc = oriented_card(30_000, 90_000, true);
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("the delivery");
-    // One angle on every layer, so it is neither the unmirrored 240 nor the board angle
-    // unreversed, 60, which turns the land the wrong way.
     assert_eq!(
         stated_pad_rotation(&xml, "U4", "1"),
         "300",
@@ -1474,8 +1404,6 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
     let (doc, xml) = delivery();
     let back = read(&xml);
 
-    // R1 and R2 are mirrored quarter turns, so their lands point ninety degrees round on the
-    // board, which the y-reversed document states as 270; J1 is neither mirrored nor turned.
     let stated: BTreeSet<(String, i32)> = back.pad_rotations.iter().cloned().collect();
     for pin in ["J1.1", "J1.2", "J1.3"] {
         assert!(stated.contains(&(pin.to_string(), 0)), "{pin}: {stated:?}");
@@ -1493,10 +1421,6 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
         "the delivery states every land's board orientation, so it publishes"
     );
 
-    // The same rule in the Gerber set's IPC-D-356 test records, whose `R` field is the same
-    // quantity: the land's extent is stated unturned and `R` turns it. Those records state y up
-    // as this document does, but `R` turns clockwise there, as KiCad writes it (`R330` for a land
-    // turned 30 degrees counter-clockwise), so the land that is 270 here is 90 there.
     let files = export(&doc, doc.revision()).expect("the two-layer delivery");
     let netlist = &files["netlist.d356"];
     for (reference, pin) in [("R1", "1"), ("R1", "2"), ("R2", "1"), ("R2", "2")] {
@@ -1514,11 +1438,6 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
         );
     }
 
-    // The defect, written as a mutation of that correct export: R1 pad 1 restated with the angle
-    // the land has inside its own footprint, which is what an exporter that forgets the placement
-    // writes. R1's land is square, so the copper our reconstruction turns by the attribute is the
-    // same square either way, and only the comparison against the document can see it.
-    // An unturned pad carries no `Xform`, so the land's footprint angle, 0, is its absence.
     assert_eq!(stated_pad_rotation(&xml, "R1", "1"), "270");
     let mut altered = xml.clone();
     for pad in ipc2581_pads(&xml, "R1", "1") {
@@ -1582,12 +1501,10 @@ fn the_circle_approximation_holds_half_a_micrometre_at_every_radius() {
         );
     }
 
-    // The bound still holds at the radius the ceiling is documented to reach.
     let (chords, bound) = circle_chords(MAX_SAGITTA_RADIUS_NM);
     assert_eq!(bound, ChordBound::Sagitta);
     assert!(sagitta(MAX_SAGITTA_RADIUS_NM, chords) <= MAX_SAGITTA_NM as f64);
 
-    // Past it the ceiling binds, and the reader reports that rather than growing without end.
     let wide = MAX_SAGITTA_RADIUS_NM * 4;
     let (chords, bound) = circle_chords(wide);
     assert_eq!(chords, MAX_CIRCLE_CHORDS, "the count stops at the ceiling");

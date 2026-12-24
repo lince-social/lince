@@ -243,7 +243,6 @@ mod tests {
         let a = fixture();
         let s = State::default();
         let dx = a.step(s, 1000, [1.; 2], [0.; 2]).unwrap();
-        // The initial derivative is V/L = 125 A/s.
         assert!((dx.state.amps[0] - 0.000125).abs() < 1e-8);
         assert!(dx.rail_v < a.step(s, 1000, [1., 0.], [0.; 2]).unwrap().rail_v);
         let b = a.boundary(s, 1_000_000, [1.; 2]).unwrap();

@@ -85,7 +85,6 @@ fn contact_table_groups_and_proposal() {
         "the three connected groups, independent of how the wires look"
     );
 
-    // Seven component terminals across the three groups; no W1 or W2 among them.
     let terminals: BTreeSet<&String> = found.iter().flatten().collect();
     assert_eq!(terminals.len(), 7);
     assert!(
@@ -93,7 +92,6 @@ fn contact_table_groups_and_proposal() {
         "a jumper is a conductor, not a terminal of the circuit"
     );
 
-    // The sheet can be proposed from the board, and nothing is written until it is accepted.
     let proposal = propose_sheet(&layout, &contacts);
     assert_eq!(proposal.groups, found);
     assert!(proposal.open.is_empty(), "every lead is on a strip");
@@ -103,8 +101,6 @@ fn contact_table_groups_and_proposal() {
         "three symbols are staged, the two jumpers are not"
     );
 
-    // The bridge to the KiCad writer converts exactly the constructs the codec can write: a wire
-    // between two pin anchors, and a symbol placement no library symbol was chosen for.
     let staged = vec![
         SheetEdit::Wire {
             file: SHEET.to_string(),
@@ -128,7 +124,6 @@ fn contact_table_groups_and_proposal() {
     let mut identities =
         lince_ecad::kicad::Identities::seeded("contact_table_groups_and_proposal");
 
-    // A wire and a junction convert, each taking a fresh UUID from the codec's one generator.
     let wires: Vec<&SheetEdit> = staged
         .iter()
         .filter(|e| matches!(e, SheetEdit::Wire { .. }))
@@ -147,8 +142,6 @@ fn contact_table_groups_and_proposal() {
         assert!(uuids.insert(uuid.clone()), "every fresh object gets its own UUID");
     }
 
-    // A symbol no library symbol was chosen for is refused naming the part and the resolver that
-    // has to supply the choice. The codec writes new symbols; what is absent is the choice.
     let place = staged
         .iter()
         .find(|e| matches!(e, SheetEdit::PlaceSymbol { .. }))
@@ -165,8 +158,6 @@ fn contact_table_groups_and_proposal() {
         other => panic!("expected the missing choice to be explained, found {other:?}"),
     }
 
-    // Bound to an existing instance it converts to a move, and a rotation that is not a quarter
-    // turn is refused by name rather than rounded.
     let bound = SheetEdit::PlaceSymbol {
         file: "electronics/divider.kicad_sch".to_string(),
         part: "R1".to_string(),
@@ -199,7 +190,6 @@ fn contact_table_groups_and_proposal() {
         other => panic!("expected a refusal, found {other:?}"),
     }
 
-    // A board file cannot be addressed from here, so no change of side can be implied.
     let misdirected = SheetEdit::Junction {
         file: "electronics/divider.kicad_pcb".to_string(),
         at: [0, 0],
@@ -211,7 +201,6 @@ fn contact_table_groups_and_proposal() {
         other => panic!("expected the file to be refused, found {other:?}"),
     }
 
-    // All or nothing: one unwritable edit returns no edits at all.
     assert!(
         to_kicad(&staged, &mut identities).is_err(),
         "a proposal that is partly writable is never half written"
@@ -410,8 +399,6 @@ fn accepted_proposal_writes_symbols_wires_and_labels() {
         "terminals the sheet already joins are skipped, so a second acceptance draws nothing"
     );
 
-    // The card's own sheet joins the groups through its wires and labels: nothing is drawn and
-    // nothing of the builder's is touched.
     let card = card_sheet();
     assert_eq!(drawn_groups(&card), groups(&layout, &contacts));
     assert!(
@@ -422,7 +409,6 @@ fn accepted_proposal_writes_symbols_wires_and_labels() {
         "labels already join what the board joins"
     );
 
-    // A part seated on the board and absent from the sheet is refused by name.
     let mut seated = contacts.clone();
     seated
         .occupy("R9", "1", "E1")
@@ -471,8 +457,6 @@ fn a_bound_symbol_moves_and_a_bound_label_is_renamed() {
 
     let mut identities = lince_ecad::kicad::Identities::seeded("bound");
     let (_, choice) = chosen()[1].clone();
-    // A choice beside an existing instance does not re-place it: moving a part never re-chooses
-    // its library symbol.
     let moved = SheetEdit::PlaceSymbol {
         file: SHEET.to_string(),
         part: "R1".to_string(),
@@ -589,7 +573,6 @@ fn an_acceptance_is_undone_as_one_batch() {
         );
     }
 
-    // The last object written is the first one removed.
     let last = written
         .last()
         .and_then(|e| e.change.mints())
@@ -599,7 +582,6 @@ fn an_acceptance_is_undone_as_one_batch() {
         "the undo batch runs in reverse"
     );
 
-    // The batch itself is written, removes only, mints nothing, and restores the groups.
     let mut back = lince_ecad::kicad::Identities::seeded("undoable-acceptance-undo");
     let reversed =
         to_kicad(&undo, &mut back).expect("every removal is a construct the codec writes");
@@ -620,8 +602,6 @@ fn an_acceptance_is_undone_as_one_batch() {
         "undo takes the sheet back to joining nothing"
     );
 
-    // A move is not inverted here: the position and rotation the instance had are the sheet's,
-    // and the proposal never read them.
     let moved = SheetEdit::PlaceSymbol {
         file: SHEET.to_string(),
         part: "R1".to_string(),
@@ -670,7 +650,6 @@ fn removing_w1_isolates_r1_2() {
         "the open connection is shown and left unresolved"
     );
 
-    // Accepted on the unwired sheet, R1.2 stays unwired.
     let before = unwired_sheet();
     let edits = proposal
         .accept(SHEET, &before)
@@ -690,7 +669,6 @@ fn removing_w1_isolates_r1_2() {
         "SENSE is J1.2 and R2.1 only; R1.2 joins nothing"
     );
 
-    // The card's sheet still joins R1.2 to SENSE, which the board now keeps apart.
     match proposal.accept(SHEET, &card_sheet()) {
         Err(lince_ailuros_project::Error::Refused(text)) => {
             assert!(text.contains("R1.2"), "the stranded terminal is named: {text}");
@@ -726,8 +704,6 @@ fn bench_wrong_row() {
         "SENSE is joined to RET and R1.2 is stranded"
     );
 
-    // Both ends of the discrepancy are named, and the mismatch shows even though the numbers
-    // are still computable.
     let build = Virtual {
         verified_by_continuity: false,
     };
@@ -748,8 +724,6 @@ fn bench_wrong_row() {
         "a virtual layout is marked apart from a build verified by continuity"
     );
 
-    // J1.2 and J1.3 touch the same conductor, so they share a node: their ideal potential
-    // difference is zero whatever the solver says.
     let values: BTreeMap<String, Quantity> = ["R1", "R2"]
         .into_iter()
         .map(|part| {
@@ -796,8 +770,6 @@ fn bench_wrong_row() {
         "the trace is labelled with its assumptions"
     );
 
-    // The unedited sheet still gives 2.500 V: As drawn uses the sheet's own partitions, and the
-    // bench run never substitutes them for its own.
     let as_drawn = compile(
         Which::AsDrawn,
         &layout,
@@ -828,7 +800,6 @@ fn bench_wrong_row() {
         "the failed bench run is never made to look successful by using the intended netlist"
     );
 
-    // As routed needs an extraction model; without one the operation is unavailable.
     let routed = compile(
         Which::AsRouted,
         &layout,
@@ -855,7 +826,6 @@ fn bench_wrong_row() {
         "As routed is unavailable rather than approximated"
     );
 
-    // Undo restores the independent partitions.
     contacts.reconnect("W1", "2", &was).expect("C6 is free again");
     assert_eq!(groups(&layout, &contacts), drawn, "undo restores the three nets");
 }
@@ -921,12 +891,10 @@ fn loaded_meter_changes_the_circuit_once() {
         "an ideal meter adds nothing to the topology"
     );
 
-    // Closing the display keeps the connections and the load until it is disconnected.
     let retained = meter.retained_when_closed();
     assert_eq!(retained.connections, vec!["J1.2", "J1.3"]);
     assert!(retained.load.is_some());
 
-    // A vanished terminal leaves the probe unbound rather than silently dropped.
     let present: BTreeSet<String> = set(&["J1.2"]);
     let unbound = meter.unbound(&present);
     assert_eq!(unbound.len(), 1);
@@ -939,8 +907,6 @@ fn loaded_meter_changes_the_circuit_once() {
 fn bench_portability() {
     let (mut layout, contacts) = fixture();
 
-    // A split rail: two halves of a printed supply rail that do not touch. The colour says
-    // nothing; the conductive group does.
     layout
         .define_hole("plus-upper", "rail.plus.upper", [-2 * PITCH_NM, 0], Surface::Breadboard)
         .expect("the hole is new");
@@ -952,7 +918,6 @@ fn bench_portability() {
         "one printed rail, two conductors: the break is in the layout, not in the colour"
     );
 
-    // A wire crossing: W2's bend passes over another strip and touches nothing.
     assert_eq!(
         layout.jumpers[&2].bends.len(),
         1,
@@ -976,7 +941,6 @@ fn bench_portability() {
     let reread = Contacts::read(&csv).expect("the table reopens");
     assert_eq!(reread, contacts);
 
-    // A misplaced lead survives the round trip: R1.2 on the wrong row is still on the wrong row.
     let mut misplaced = contacts.clone();
     misplaced.reconnect("R1", "2", "B5").expect("B5 is free");
     let bytes = misplaced.write(&|_| "R1".to_string());
@@ -991,7 +955,6 @@ fn bench_portability() {
         "and it is still visibly stranded"
     );
 
-    // Ambiguity is refused rather than resolved.
     assert!(
         Contacts::read(b"part,pin,socket\nJ1,1,A1\nR1,1,A1\n").is_err(),
         "two leads cannot share one socket"
@@ -1044,7 +1007,6 @@ fn both_quantity_parsers() {
         1e6
     );
 
-    // Nine orders of magnitude apart on the same three characters, so the preview shows both.
     let preview = import_preview("1M", "Ω");
     assert_eq!(preview.len(), 2, "both interpretations are shown");
     assert_eq!(preview[0].value, 1e6);
@@ -1052,7 +1014,6 @@ fn both_quantity_parsers() {
     assert_eq!(preview[0].value / preview[1].value, 1e9);
 }
 
-// --- shaft_binding ------------------------------------------------------------------------------
 
 /// The Record's `experiments/models/linear-track.json`, quoted from Potentiometer.lingua.
 const LINEAR_TRACK: &str = r#"{
@@ -1175,8 +1136,6 @@ fn knob_circuit(
     )
     .expect("the knob's wired graph compiles");
 
-    // J1 is a three-contact header, not a two-terminal passive: it is reported rather than
-    // guessed at, and it contributes no element.
     assert_eq!(
         compiled.unresolved.len(),
         1,
@@ -1227,17 +1186,9 @@ fn shaft_binding() {
         "as wired agrees with as drawn before anything is reversed"
     );
 
-    // "Map 0° at RET to a fraction of 0 and 270° at VIN to 1." Both ends of the travel are
-    // exactly representable, so the mapping is asserted exactly.
     assert_eq!(fraction_at(0.0), 0.0, "0° at RET is a fraction of 0");
     assert_eq!(fraction_at(TRAVEL_DEG), 1.0, "270° at VIN is a fraction of 1");
 
-    // "Test 67.5°, 135° and 202.5° against the table."
-    //
-    // | Position | Ideal voltage | Loaded voltage | Loaded supply current |
-    // | 25 %     | 1.250000 V    | 1.052632 V     | 0.526316 mA           |
-    // | 50 %     | 2.500000 V    | 2.000000 V     | 0.600000 mA           |
-    // | 75 %     | 3.750000 V    | 3.157895 V     | 0.736842 mA           |
     let table = [
         (67.5, 0.25, 7_500.0, 2_500.0, 1.250_000, 1.052_632, 0.000_526_316),
         (135.0, 0.50, 5_000.0, 5_000.0, 2.500_000, 2.000_000, 0.000_600_000),
@@ -1250,7 +1201,6 @@ fn shaft_binding() {
             "{degrees}° of 270° is a fraction of {fraction}"
         );
 
-        // One accepted control time, two resistances, from one input revision.
         let models = definition
             .evaluate(&bound_shaft(&definition, fraction_at(degrees)))
             .unwrap_or_else(|e| panic!("the knob evaluates at {degrees}°: {e:?}"));
@@ -1269,7 +1219,6 @@ fn shaft_binding() {
             "{degrees}°: the sum stays 10 kΩ"
         );
 
-        // An ideal probe: 1 mV of the Record's own figure.
         let (ideal_bench, _, sense) = knob_circuit(&layout, &contacts, upper, lower, None);
         let solved = lince_network_solver::groups(91, 1, &ideal_bench.elements, &[0])
             .expect("the ideal knob is one group with one reference")
@@ -1280,8 +1229,6 @@ fn shaft_binding() {
             "{degrees}° with an ideal probe reads {ideal:.6} V, found {volts} V"
         );
 
-        // The 10 kΩ meter is one element of the circuit, and its own presence pulls the reading
-        // down: 1 mV on the voltage and 1 µA on the delivered current.
         let (loaded_bench, supply, sense) =
             knob_circuit(&layout, &contacts, upper, lower, Some(METER_OHMS));
         let solved = lince_network_solver::groups(91, 1, &loaded_bench.elements, &[0])
@@ -1292,7 +1239,6 @@ fn shaft_binding() {
             (volts - loaded).abs() <= 1e-3,
             "{degrees}° with the 10 kΩ meter reads {loaded:.6} V, found {volts} V"
         );
-        // A solver report defined into the source's positive terminal is reversed.
         let delivered = -solved.amps(supply).expect("the supply is a branch element");
         assert!(
             (delivered - amps).abs() <= 1e-6,
@@ -1302,12 +1248,6 @@ fn shaft_binding() {
         );
     }
 
-    // "Reverse the mating orientation and require an explicit review of the direction."
-    //
-    // Reversing the mate swaps which end of the track sits on VIN. The mapping is NOT inverted to
-    // compensate: 67.5° is still a fraction of 0.25, the reading moves from 1.250000 V to
-    // 3.750000 V, and the disagreement with the sheet is shown at both ends of every net it
-    // touches, which is the review the direction requires.
     let (layout, mut reversed) = knob_fixture();
     assert_eq!(
         reversed.vacate("RU", "1").expect("RU.1 is placed"),
@@ -1378,12 +1318,6 @@ fn shaft_binding() {
         "67.5° reversed reads 3.750000 V where the table says 1.250000 V, found {volts} V"
     );
 
-    // "The mechanical stops are reachable even when the ideal electrical model cannot solve the
-    // endpoints. Show that missing coverage."
-    //
-    // Both stops are reachable: the mapping is defined at 0° and at 270°. The electrical model's
-    // admitted interval is 0.01..=0.99, so each endpoint is refused by name, carrying the request
-    // itself — 0 % was not quietly made 1 %.
     assert_eq!(
         definition.controls["position"],
         lince_mixed_signal::behavior::ControlSpec::Numeric {
@@ -1419,12 +1353,6 @@ fn shaft_binding() {
         }
     }
 
-    // "Rotate the cosmetic knob body alone and verify no electrical change until an explicit
-    // shaft binding exists."
-    //
-    // With no binding the body angle is not an input of this model at all: supplying one is
-    // refused by name rather than quietly accepted, and the electrical state stays at the
-    // control's declared initial value.
     use lince_mixed_signal::behavior::{Analysis, Inputs, Origin, Supplied};
     let unbound = Inputs::new(&definition, 1, Analysis::Dc)
         .with("track", Supplied::number(TRACK_OHMS, Origin::Component));
@@ -1458,7 +1386,6 @@ fn shaft_binding() {
         "the electrical state is untouched: nothing changed until a shaft binding exists"
     );
 
-    // With the binding in place the same angle does change both resistances, together.
     let turned = definition
         .evaluate(&bound_shaft(&definition, fraction_at(202.5)))
         .expect("an explicit shaft binding supplies the control");

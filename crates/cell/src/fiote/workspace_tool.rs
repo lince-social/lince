@@ -11,8 +11,6 @@ pub(super) struct Desktop {
     pub thread: String,
 }
 
-// Give the provider real fields. Asking a model to escape an entire JSON
-// document inside another string made a valid three-piece card fail to parse.
 fn schema() -> Value {
     json!({
         "type":"object", "additionalProperties":false, "required":["op"],
@@ -63,8 +61,6 @@ const OPERATION_FIELDS: &[&str] = &[
 /// Keep the provider's retry instructions in the expandable transcript.
 /// Leave ordinary desktop errors and permission decisions alone.
 pub(super) fn failure_preview(reason: &str) -> Option<&str> {
-    // Only display field names from the public schema. Never surface a
-    // provider's free-form keys, values or error text as a correction.
     for (op, hint) in [("inspect", INSPECT), ("place", PLACE)] {
         if let Some(summary) = reason.strip_suffix(hint).and_then(|s| s.strip_suffix(' '))
             && let Some(keys) = summary
@@ -136,9 +132,6 @@ fn request(arguments: &Value) -> Result<Value, String> {
     }
     let op = arguments["op"].as_str();
     let mut value = arguments.clone();
-    // Some providers populate every optional property. Only discard known,
-    // empty placeholders for these operations. Never turn a mixed request
-    // carrying actual edits into a read or a different kind of write.
     let fields = value
         .as_object_mut()
         .ok_or("Send one workspace operation")?;
@@ -176,8 +169,6 @@ fn request(arguments: &Value) -> Result<Value, String> {
             return Err(format!("Remove {fields} from {operation}. {hint}"));
         }
     }
-    // A model can ignore the advertised schema. In particular, an edit
-    // sent to "add" must never insert an existing Castle of the same name.
     let supplied = |key: &str| {
         fields
             .get(key)
@@ -197,8 +188,6 @@ fn request(arguments: &Value) -> Result<Value, String> {
             ));
         }
         Some("save") => {
-            // A provider sent the pieces from its previous edit after the
-            // person had typed into the note. Never suggest rewriting them.
             if !supplied("revision") || !supplied("group") || !supplied("name") {
                 return Err(SAVE.into());
             }
@@ -228,8 +217,6 @@ fn request(arguments: &Value) -> Result<Value, String> {
         return Err(format!("Send only the fields for one operation. {BUILD}"));
     }
     if write && value.get("request_id").is_none() {
-        // Exact retries address the same receipt. The desktop checks the
-        // revision against the live sketch before performing any write.
         value["request_id"] = fingerprint(value.to_string().as_bytes()).into();
         if value.to_string().len() > LIMIT {
             return Err(SIZE.into());
@@ -378,8 +365,6 @@ Edits stay on the canvas automatically. Only if the person asks to save a reusab
             };
             if let Some(controls) = outcome {
                 answer["on_canvas"] = controls.into();
-                // Keep the revision available to the next tool, including
-                // an explicitly requested copy after a successful save.
                 answer["reply_guidance"] = "The changes are already on the canvas. Save a Custom Castle or add a copy only if the person explicitly asked. Once the requested work is done, stop using tools and tell the person what they can use in one short sentence. Leave out revisions, IDs, coordinates and receipts.".into();
             }
         }

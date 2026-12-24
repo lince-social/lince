@@ -161,8 +161,6 @@ impl ChatGpt {
                         "type":"function", "name":tool.name,
                         "description":tool.description, "parameters":tool.schema
                     });
-                    // Each workspace operation uses only a subset of the arguments.
-                    // Leave optional fields optional in the Responses request.
                     if tool.name == "lince_workspace" {
                         function["strict"] = Value::Bool(false);
                     }

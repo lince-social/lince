@@ -149,7 +149,6 @@ pub(super) fn controls(
     let serial = serial.clone();
     look::button(w, p, "Cancel delegated lamp action", move |w| {
         cancel.borrow_mut().take();
-        // Leave a newer controller and its own expiry deadline intact.
         if newest.take() == Some(serial.get()) {
             w.set(status, "Delegated action canceled.".into());
         }

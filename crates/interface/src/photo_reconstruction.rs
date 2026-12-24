@@ -285,7 +285,6 @@ fn geometry(input: &[u8], _: &[u8]) -> Result<Vec<u8>, String> {
             if cost[i] + 3. >= alternative * 0.88 {
                 continue;
             }
-            // Subsample the maximum of a Gaussian depth likelihood. Log likelihood is quadratic.
             let curvature = cost[i + 1] + cost[i - 1] - 2. * cost[i];
             let delta = if curvature > 1e-9 && curvature.is_finite() {
                 ((cost[i - 1] - cost[i + 1]) / (2. * curvature)).clamp(-0.5, 0.5)
@@ -376,7 +375,6 @@ mod tests {
         let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         let report = &v["extras"]["report"];
         eprintln!("CPU reconstruction in {:?}, {report}", started.elapsed());
-        // This high-water mark belongs to the process. Run this test alone for a baseline.
         if let Ok(status) = std::fs::read_to_string("/proc/self/status")
             && let Some(peak) = status.lines().find(|line| line.starts_with("VmHWM:"))
         {

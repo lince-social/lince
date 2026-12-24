@@ -185,8 +185,6 @@ fn estimate(library: &Library, area: f64, fields: &Fields) -> Result<Estimate, S
             angle_deg: number(a)? + turn,
         });
     }
-    // Only fibre axes and z boundaries are taken from generate. Consumption uses
-    // the actual net planar area, with infill applied to the core, never to skins.
     let stack = laminate::generate([1., 1.], 1, &pattern)?;
     let thickness = stack.last().ok_or("No layers")?.corners[4][2];
     let [radius, angle, k] = triple(bend)?;
@@ -698,7 +696,6 @@ mod tests {
         ]
         .map(str::to_owned);
         let report = estimate(&library, 1000., &fields).unwrap().text;
-        // One square decimetre divided by ten, at 0.5 + 0.2 + 0.1 mm.
         assert!(report.contains("1.300 mm thick"));
         assert!(report.contains("bend allowance 4.163 mm"));
         assert!(report.contains("axis (0.000, 1.000, 0)"));

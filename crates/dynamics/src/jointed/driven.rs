@@ -46,8 +46,6 @@ pub struct Driven {
 
 impl Clone for Driven {
     fn clone(&self) -> Self {
-        // Preserve the constraint impulses and active contacts on branching.
-        // Pipelines and CCD workspace are transient. A Rig has no soft bodies.
         let w = &self.rig.world;
         let world = PhysicsWorld {
             gravity: w.gravity,
@@ -351,8 +349,6 @@ mod tests {
 
     #[test]
     fn offset_rotated_hinges_measure_and_drive_the_same_world_axis() {
-        // Each body's local Z points from its centre to the origin. The
-        // different moment arms must affect neither motor direction nor gain.
         let mass = Mass::solid_box([0.2; 3], 125., "uniform cube".into());
         let body = |source, at| BodyDef {
             source,
@@ -401,8 +397,6 @@ mod tests {
         for (measured, expected) in pin.axis.into_iter().zip([0., 0., 1.]) {
             assert!((measured - expected).abs() < tol);
         }
-        // Read back the applied impulse before the solver redistributes
-        // momentum to enforce the shared anchor on the next step.
         world.motor(0, 0., 0.2 * mass.inertia[2]).unwrap();
         for (index, sign) in [(0, -1.), (1, 1.)] {
             let [x, y, z] = world.state(index).unwrap().spin;

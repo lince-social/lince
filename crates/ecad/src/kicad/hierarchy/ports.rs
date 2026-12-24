@@ -1,7 +1,6 @@
 //! Parent connections and independent changes to an existing sheet symbol.
 use super::*;
 
-// Match the full printed name. Both parts of a name may themselves contain dots.
 pub(super) fn parent(p: &ProjectSheet, label: &str) -> Result<Option<(PinId, Point)>> {
     let root = p.at("/").ok_or("Missing root sheet")?;
     let mut found = None;

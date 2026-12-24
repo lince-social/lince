@@ -428,8 +428,6 @@ fn focus_domains(w: &mut World, workspace: Pid) {
         adder.show(workspace, Some(sand.item));
         return;
     }
-    // Anchor the upgrade to a real Showoff item. The Stage verifies its
-    // workspace before adding, including if the visitor switched away.
     let Some((owner, stage)) = here.next().map(|s| (s.item, s.ws)) else {
         w.notices.push(Arc::from(
             "Open the Showoff workspace before opening Domains.",
@@ -648,8 +646,6 @@ mod tests {
             },
         );
         let mut out = Outbox::default();
-        // Elevations refer to slab centres. The canvas is the stationary slab
-        // centred at zero, so its upper face and the note's lower face meet at 5.
         world.apply(
             WorldCmd::SetStatic {
                 id: 1,

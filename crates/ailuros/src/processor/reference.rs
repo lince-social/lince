@@ -166,8 +166,6 @@ impl Interpreter {
             } else {
                 mcu::i_immediate(w)
             });
-            // The lab controller has MMIO above PERIPHERALS. The proposed
-            // platform never forwards requests into that address space.
             if address >= mcu::PERIPHERALS {
                 let code = if write { 6 } else { 4 };
                 let aligned = address % u32::from(bytes) == 0;

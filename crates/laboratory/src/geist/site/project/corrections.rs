@@ -59,9 +59,6 @@ impl World {
         {
             return Err("Reconcile current stock against the original receipt and independent evidence".into());
         }
-        // A smaller measured beam must locate the missing fraction, a
-        // larger beam draws from additional permitted stock. Normal holds,
-        // destination capacity and geometry checks still apply.
         self.lease(c.expected_ledger, c.at_s, c.change.clone())?;
         self.post(c.at_s, &c.change, c.edit)?;
         let receipt = self.stock()?.postings().last()

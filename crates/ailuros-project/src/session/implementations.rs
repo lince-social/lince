@@ -77,7 +77,6 @@ impl Session {
             differences,
         };
 
-        // The protoboard: the sheet's groups by terminal label, against what the contacts join.
         if let (Some(layout), Some(contacts)) = (self.staged.get(LAYOUT), self.staged.get(CONTACTS))
         {
             let layout = LayoutDoc::read(&layout.bytes)?;
@@ -86,9 +85,6 @@ impl Session {
                 .map(|pins| pins.iter().filter_map(|pin| sheet.label(pin)).collect())
                 .collect();
             let wired = groups(&layout, &contacts);
-            // An unwired pin has no graph group. When it is present on
-            // the bench it must stay isolated there too. Otherwise even
-            // a completely unwired schematic would agree with a short.
             let mut named: BTreeSet<_> = drawn.iter().flatten().cloned().collect();
             for lead in wired.iter().flatten() {
                 if named.insert(lead.clone()) && sheet.terminal(lead).is_ok() {
@@ -100,7 +96,6 @@ impl Session {
             out.push(answer("protoboard", CONTACTS, differences));
         }
 
-        // Each board: copper against the sheet by persistent pad identity.
         let boards: Vec<&String> = self
             .staged
             .keys()

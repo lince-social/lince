@@ -139,7 +139,6 @@ impl Sim {
         let id = master.add(Box::new(Field::new(TITLE, rule.clone(), seed)));
         master.pause(id);
         if let Some(s) = state.filter(|s| s.generation > 0 && s.pattern.width() == seed.width()) {
-            // A state of another shape is refused; the seed stays.
             let _ = master.restore(&[s.snapshot(&rule)]);
         }
         Sim { master, id, rule }
@@ -560,7 +559,6 @@ fn settle(w: &mut World, plot: &Rc<Plot>, done: Done) {
         *plot.seed_text.borrow_mut() = text;
         plot.seed_hash.set(h);
     }
-    // Cells painted while the job ran.
     let pending = std::mem::take(&mut *plot.pending.borrow_mut());
     let mut state = done.state;
     let mut pixels = done.pixels;
@@ -713,7 +711,6 @@ fn state_now(plot: &Plot) -> Option<GardenState> {
 
 struct Checkpoint {
     state: GardenState,
-    // Only Clear can cross a seed boundary at a nonzero generation.
     seed: Option<Pattern>,
 }
 
@@ -917,7 +914,6 @@ fn paint(w: &mut World, plot: &Rc<Plot>, f: [f32; 2], phase: ValuePhase) {
     };
     if painted {
         show_now(w, plot);
-        // A field at rest that a cell woke goes on running.
         let due = plot
             .sim
             .borrow()
@@ -929,7 +925,6 @@ fn paint(w: &mut World, plot: &Rc<Plot>, f: [f32; 2], phase: ValuePhase) {
     }
     if phase == ValuePhase::End {
         plot.last.set(None);
-        // Painted at generation 0: the cells are the new seed, what Reset goes back to.
         if let Some(s) = state_now(plot) {
             if s.generation == 0 && !plot.busy.get() {
                 build(w, plot, s.pattern, None);
@@ -991,7 +986,6 @@ fn builder(plot: Rc<Plot>) -> Builder {
             "Press or drag through the field to paint cells. Run steps a generation at the speed set; Step steps one; Reset goes back to the seed, the cells painted at generation 0.",
         );
 
-        // The field, drawn as one picture, and the brush's track over it.
         let pad = w.node(
             frame,
             NodeKind::Box,
@@ -1037,7 +1031,6 @@ fn builder(plot: Rc<Plot>) -> Builder {
                         ..Default::default()
                     },
                 );
-                // Once the picture is decoded and has its slot, the latest cells go to it.
                 let natural = w.image_natural(n);
                 let p = shown.clone();
                 let key = *key;
@@ -1071,7 +1064,6 @@ fn builder(plot: Rc<Plot>) -> Builder {
         let pad_item = w.rows.item[pad as usize];
         w.hit_dirty.insert(pad_item);
 
-        // The master's shared controls.
         let line = look::row(w, frame, 6.0);
         let p = plot.clone();
         look::button(w, line, "Run", move |w| run(w, &p));
@@ -1084,7 +1076,6 @@ fn builder(plot: Rc<Plot>) -> Builder {
         let p = plot.clone();
         look::button(w, line, "Undo", move |w| undo(w, &p));
 
-        // The rule, the brush, the region and the speed.
         let line = look::row(w, frame, 6.0);
         let (preset, p) = (plot.preset, plot.clone());
         look::bound_button(
@@ -1169,7 +1160,6 @@ fn builder(plot: Rc<Plot>) -> Builder {
             },
         );
 
-        // New seeds, and the rule the checker refuses.
         let line = look::row(w, frame, 6.0);
         let p = plot.clone();
         look::button(w, line, "Scatter seed", move |w| {
@@ -1273,8 +1263,6 @@ mod tests {
         let timer = plot.timer.get().unwrap();
         run(stage.w(), &plot);
         assert_eq!(plot.timer.get(), Some(timer));
-        // Advance the timer without sleeping. Pause while the job is in flight
-        // so that exactly this generation reaches the image.
         assert!(stage.w().run_timers(u64::MAX));
         assert!(plot.busy.get());
         pause(stage.w(), &plot);
@@ -1318,7 +1306,6 @@ mod tests {
         };
         let px = pixels(&state, 2);
         assert_eq!(px.len(), (PICTURE * PICTURE * 4) as usize);
-        // Cell (5, 4) of the glider is live: pixel (5, 4) at one pixel a cell.
         let at = (4 * PICTURE as usize + 5) * 4;
         assert_eq!(&px[at..at + 4], &palette(2)[1]);
         assert_eq!(&px[0..4], &palette(2)[0]);

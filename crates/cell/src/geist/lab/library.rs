@@ -223,9 +223,6 @@ pub(super) fn page(store: &Private, q: Query) -> Result<Value, String> {
     }
     let dir = store.0.join("policies");
     let limit = q.limit.unwrap_or(16).clamp(1, 64);
-    // Page the native artifact list, including weights saved before policy
-    // cards existed. Only read mappings on the requested page. The cursor
-    // participates in comparisons only and never becomes a filesystem path.
     let mut keys = std::collections::BTreeSet::new();
     let mut select = |artifact: &str| -> Result<(), String> {
         let folder = dir.join(artifact);

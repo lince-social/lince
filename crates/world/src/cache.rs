@@ -216,7 +216,6 @@ impl<K: Copy + Eq + Hash, V> S3Fifo<K, V> {
     }
 
     fn evict_main(&mut self) -> bool {
-        // Each pass lowers a count, so this ends within MAX_FREQ + 1 rounds of main.
         while let Some(key) = self.main.pop_front() {
             let Some(e) = self.entries.get_mut(&key) else {
                 continue;
@@ -256,7 +255,6 @@ mod tests {
 
     #[test]
     fn a_fly_through_does_not_evict_the_home_region() {
-        // The home region: 50 tiles of 10 units read often. Capacity 1000 units.
         let mut c: S3Fifo<u32, ()> = S3Fifo::new(1000);
         for round in 0..4 {
             for k in 0..50 {
@@ -266,7 +264,6 @@ mod tests {
             }
         }
         assert!((0..50).all(|k| c.contains(&k)));
-        // A fly-through: 2,000 new tiles, each read once.
         for k in 1000..3000 {
             if c.get(&k).is_none() {
                 c.insert(k, (), 10);
@@ -280,8 +277,6 @@ mod tests {
 
     #[test]
     fn plain_recency_would_have_evicted_it() {
-        // The same trace through a FIFO of the same capacity keeps none of the home region: what
-        // S3-FIFO's frequency admission buys.
         let mut fifo: VecDeque<u32> = VecDeque::new();
         let mut held: HashSet<u32> = HashSet::new();
         let mut put = |k: u32| {

@@ -138,9 +138,6 @@ pub(in crate::geist) fn project(store: &Private, mut operation: Value) -> Result
     if use_masks {
         config["masks"] = json!(masks)
     }
-    // This is a receipt for a local projection, not an assertion that a
-    // remote fit used it. Separate identical rows with different notes or
-    // labels without disclosing either the ledger or its key to the worker.
     if !sources.is_empty() {
         let key = digest(&rows)?;
         let mut ledger = json!({"version":1,"rows":key,"config":digest(&config)?});

@@ -66,8 +66,6 @@ impl Selector {
                 if terms.is_empty() { return Err("Choose at least one selector".into()); }
                 let all = matches!(self, Self::Every(_));
                 let mut result = all;
-                // Resolve every operand. A true first term must never hide
-                // a cycle or a missing nested subscription on a later term.
                 for term in terms {
                     let v = test(term)?;
                     result = if all { result && v } else { result || v };
@@ -216,8 +214,6 @@ pub(super) fn resolve<B: Bench>(
         if doc.hidden(at) { continue; }
         let placement = &doc.placements[&at.placement];
         let record = placement.record.map(|id| format!("r_{}", id.pid().ulid()));
-        // A subscription is an upper bound on eligibility even for a
-        // spatial union or a captured snapshot.
         if q.records.as_ref().is_some_and(|ids| record.as_ref().is_none_or(|r| !ids.contains(r))) {
             continue;
         }
@@ -291,8 +287,6 @@ pub(super) fn resolve<B: Bench>(
         let operation = q.effect.ok_or("Choose a group action")?;
         let mut settings = q.settings;
         if let Some(area) = &mut settings.area {
-            // Membership was resolved per occurrence above. Continue to
-            // enforce the spatial part in the solver for each selected role.
             area.scope = match area.scope {
                 Scope::Listed => Scope::Listed,
                 Scope::Both | Scope::Inside => Scope::Inside,

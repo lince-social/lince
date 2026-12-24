@@ -34,7 +34,6 @@ fn the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back(
     assert_eq!(prepared.delivery.kind, DeliveryKind::Board);
     assert_eq!(prepared.delivery.revision, revision(&session));
 
-    // Readback: the Record's counts, and agreement with the accepted layout in one frame.
     let observed = prepared.delivery.readback.clone().expect("read back");
     assert_eq!(
         (
@@ -69,22 +68,18 @@ fn the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back(
         ]
     );
 
-    // Parts from the three placements; materials through the 06 seam; the opening's fit.
     let parts = &prepared.delivery.parts;
     assert_eq!(parts.iter().map(|l| l.quantity).sum::<u32>(), 3);
     assert!(parts.iter().any(|l| l.reference.starts_with("Ailuros:J1_Test") && l.quantity == 1));
-    // A bare board is no 04 region: it lists no 06 material and is not blocked for one.
     assert!(prepared.materials.is_empty(), "{:?}", prepared.materials);
     let fit = &prepared.delivery.tolerances;
     assert_eq!(fit.len(), 1, "the plug within the opening");
     assert_eq!((fit[0].nominal.value, fit[0].limits.1.value), (5.0, 6.0));
 
-    // Inspection steps, none observed yet.
     let steps: Vec<&str> = prepared.delivery.inspection.iter().map(|s| s.id.as_str()).collect();
     assert_eq!(steps, vec!["continuity", "faces", "drills"]);
     assert!(prepared.delivery.inspection.iter().all(|s| s.evidence.is_none()));
 
-    // The recipient preview, before anything is written.
     let preview = prepared.delivery.preview();
     assert_eq!(preview.files.len(), 1);
     assert_eq!(preview.files[0].0.as_str(), "release/divider.xml");
@@ -306,7 +301,6 @@ fn an_inspection_entry_is_judged_against_its_acceptance() {
     assert!(fails("faces", "J1 top, R2 bottom"), "R1 not seen");
     assert!(judge("faces", "J1 sideways", &expected).is_err());
 
-    // Within ±0.08 mm each, in any order.
     assert!(meets("drills", "0.45, 1.05, 0.98, 1 mm"));
     assert!(fails("drills", "1, 1, 1, 0.5"), "0.1 mm over the via");
     assert!(fails("drills", "1, 1, 1"), "a drill missing");
@@ -422,7 +416,6 @@ fn workshop_delivery() {
             .expect("the board reads")
     };
 
-    // Review: Prepare handoff on the board, read back from its own IPC-2581C bytes.
     let prepared = prepare(&session, "board", None, "m").expect("the board delivery");
     keep(&project, prepared.clone());
     let observed = prepared.delivery.readback.clone().expect("read back");
@@ -476,9 +469,6 @@ fn workshop_delivery() {
     );
     assert!(prepared.findings.is_empty(), "{:?}", prepared.findings);
 
-    // The two deliberate faults fail while the script's summaries still match: R1 reflected across
-    // the horizontal axis through its unchanged origin (y = −5 in the export), and the SENSE copper
-    // cut between R1.2 and R2.1 with no net attribute changed.
     let accepted_layout = accepted(&board(&session)).expect("the accepted layout");
     let mut reflected = observed.clone();
     let r1_2 = reflected.geometry.pads.get_mut("R1.2").expect("R1.2");
@@ -505,13 +495,11 @@ fn workshop_delivery() {
         "the broken path fails"
     );
 
-    // Uninspected, the reviewed delivery is not published and nothing is written.
     let refused = accepted::publish(&mut session, &project).expect_err("uninspected");
     assert!(refused.contains("continuity has no recorded observation"), "{refused}");
     assert!(refused.contains("No delivery has been accepted"), "{refused}");
     assert!(!session.sources().keys().any(|p| p.starts_with(release::DIRECTORY)));
 
-    // Every output states what its numbers mean, and an exception needs who approved it and why.
     let said = lines(&session, &prepared);
     assert_eq!(said[5].0, "Delivery basis");
     assert!(said[5].1.contains("release/divider.xml: mm"), "{}", said[5].1);
@@ -531,7 +519,6 @@ fn workshop_delivery() {
     let held = last(&project).expect("still prepared");
     assert!(lines(&session, &held)[6].1.contains("approved by builder"));
 
-    // Inspected, it is published: the exported bytes and the record, under release/.
     inspect(&mut session, &prepared);
     assert_eq!(blocking(&session, &prepared), Vec::<String>::new());
     let said = accepted::publish(&mut session, &project).expect("published");
@@ -562,12 +549,10 @@ fn workshop_delivery() {
             && session.bytes_of(accepted::RECORD) == Some(record_bytes.as_slice())
     };
 
-    // The same delivery again is refused: it is already the accepted one.
     keep(&project, prepare(&session, "board", None, "m").expect("reviewed again"));
     let again = accepted::publish(&mut session, &project).expect_err("already accepted");
     assert!(again.contains("already the accepted one"), "{again}");
 
-    // Mirror the bottom placement after review: Flip part turns R1 onto the front.
     let (_, flip) = flip_part(&board(&session), "divider.kicad_pcb", "R1").expect("R1 flips");
     edit(&mut session, Edit::Sheet(flip));
     let refused = accepted::publish(&mut session, &project).expect_err("R1 is mirrored");
@@ -579,7 +564,6 @@ fn workshop_delivery() {
     assert!(refused.contains("editing stays available"), "{refused}");
     assert!(unchanged(&session), "a blocked publication writes nothing");
 
-    // Restore the last accepted delivery: intact, and the edit is named.
     let restored = accepted::restore(&session, &project).expect("restored");
     assert!(
         restored.starts_with(&format!(
@@ -598,7 +582,6 @@ fn workshop_delivery() {
     assert!(shown[0].1.starts_with("accepted "), "{}", shown[0].1);
     assert!(shown[11].1.starts_with("published: the recipient holds this delivery"));
 
-    // Change the source after review: Undo the flip, review again, then turn R2 where it stands.
     session.undo().expect("the flip is undone");
     keep(&project, prepare(&session, "board", None, "m").expect("reviewed again"));
     let turned = pose_part(
@@ -769,7 +752,6 @@ fn dimensioned_views_from_the_accepted_parts() {
     assert_eq!(sheet.drawing.sheet, "carrier");
     assert_eq!(sheet.drawing.views, vec!["front", "plan", "section A-A"]);
 
-    // (label, view, nominal, low, high, endpoints), by hand.
     type Want = (&'static str, &'static str, f64, f64, f64, Option<[f64; 4]>);
     let want: [Want; 7] = [
         ("feature 2 sketch depth", "plan", 40., 39.7, 40.3, Some([40., -20., 40., 20.])),
@@ -798,11 +780,9 @@ fn dimensioned_views_from_the_accepted_parts() {
     }
     assert_eq!(sheet.drawing.dimensions.len(), 7);
 
-    // The callouts, the drill table, an inspection point per dimension and the cut list.
     let notes = &sheet.drawing.notes;
     assert!(notes.contains(&"general tolerances ISO 2768-m unless stated".to_owned()));
     assert!(notes.contains(&"material: steel at revision 1 (06)".to_owned()), "{notes:#?}");
-    // steel@1 links no grade, so its finish is said to be unstated, not left out (06 line 12).
     assert!(
         notes.contains(
             &"finish: not stated: the material's revision links no grade (06)".to_owned()
@@ -827,7 +807,6 @@ fn dimensioned_views_from_the_accepted_parts() {
         format!("{CARRIER} ×1: steel at revision 1 · stock 80 × 40 × 8 mm (its extent)")
     );
 
-    // The section is shown with every other, and the example's plate blocks release by name.
     let said = lines(&session, &mount);
     let (name, text) = &said[9];
     assert_eq!(*name, "Delivery drawing");
@@ -846,7 +825,6 @@ fn dimensioned_views_from_the_accepted_parts() {
     );
     assert!(!reasons.iter().any(|r| r.contains(CARRIER)), "{reasons:?}");
 
-    // Another class is another set of limits; a class that is none is refused by name.
     let coarse = prepare(&session, "mount", None, "ISO 2768-c").expect("class c");
     let width = coarse
         .drawings
@@ -859,7 +837,6 @@ fn dimensioned_views_from_the_accepted_parts() {
     let why = prepare(&session, "mount", None, "h7").expect_err("no ISO 2768-1 class");
     assert!(why.contains("is no ISO 2768-1 class"), "{why}");
 
-    // A bare board carries no part: its drawings are its fabrication files.
     let board = prepare(&session, "board", None, "m").expect("the board");
     assert!(board.drawings.sheets.is_empty());
     assert_eq!(
@@ -915,7 +892,6 @@ fn general_tolerances_follow_iso_2768_1() {
     }
     assert!(Medium.radius(0.3).is_err());
 
-    // Degrees: 1° = 60′.
     for (class, leg, minutes) in [
         (Medium, Some(10.), 60.),
         (Medium, Some(20.), 30.),
@@ -1071,7 +1047,6 @@ fn the_delivery_drawings_are_staged_under_release() {
         *role == Role::Derived && producer == drawing::SVG_PRODUCER
     }));
 
-    // Every drawn line is the canonical dimension of its own source, read back by shop_drawing.
     let registry = lince_ailuros_project::sources::Registry::standard();
     let read = |path: &str| -> Vec<(String, [f64; 4], f64, f64, f64)> {
         let out = lince_ailuros_package::path::PackagePath::new(path).expect("a path");
@@ -1092,7 +1067,6 @@ fn the_delivery_drawings_are_staged_under_release() {
     };
     let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let carrier = read("release/carrier.svg");
-    // Six lengths have endpoints on their views; none is drawn twice.
     assert_eq!(carrier.len(), 6, "{carrier:?}");
     let width = carrier
         .iter()
@@ -1113,7 +1087,6 @@ fn the_delivery_drawings_are_staged_under_release() {
     assert!(feature.starts_with("opening.plug_width_mm@"), "{feature}");
     assert_eq!(*edge, [7.5, 0., 12.5, 0.]);
     assert!(close(*length, 5.) && close(*minus, 5.) && close(*plus, 1.));
-    // The notes travel as text: the callouts and every inspection point.
     let text = String::from_utf8(
         mount.delivery.files[&lince_ailuros_package::path::PackagePath::new("release/carrier.svg")
             .expect("a path")]
@@ -1128,7 +1101,6 @@ fn the_delivery_drawings_are_staged_under_release() {
     assert_eq!(text.matches(">inspection point ").count(), 6, "{text}");
     assert!(text.contains("feature 3 extrude height 8 mm within 7.8 mm to 8.2 mm on front, by "));
 
-    // Accepting the delivery stages both beside their inputs, with the producer that made them.
     let record = accepted::accept(&mut session, &mount, "2026-12-18T12:00:00Z")
         .expect("the reviewed set is staged");
     let staged = &session.sources()["release/carrier.svg"];
@@ -1318,7 +1290,6 @@ fn handoff_tracks_the_current_connector_after_move_and_undo() {
             .find(|c| c.path.as_str() == BOARD)
             .unwrap();
         assert_eq!(board.inspected, s.sources()[BOARD].digest);
-        // Check every inspected member independently of the staging index.
         for check in &prepared.delivery.sources {
             let bytes = s.bytes_of(check.path.as_str()).unwrap();
             assert_eq!(check.inspected, release::digest(bytes));

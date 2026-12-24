@@ -73,9 +73,7 @@ fn check(reading: Reading, row: &Row) {
     close(reading.winding_watts, row.winding_watts, 1e-3);
     close(reading.mechanical_watts, row.mechanical_watts, 1e-3);
     close(reading.source_watts, row.source_watts, 1e-3);
-    // The stand absorbs the shaft work and no stored energy changes, so the balance closes.
     close(reading.residual_watts, 0., 1e-3);
-    // The torque constant is the back-EMF constant in SI: 0.020 N·m/A.
     close(reading.torque_nm, 0.020 * row.amps, 1e-3);
 }
 
@@ -96,17 +94,14 @@ fn drive_rail() {
             },
         )
         .unwrap();
-    // The winding and its supply path are one group: the rail and the load settle together.
     assert!(stand.group().unknowns() > 0);
 
     for row in &ROWS {
         stand.set_speed(row.radians_per_s).unwrap();
         let reading = stand.reading().unwrap();
         check(reading, row);
-        // `I = (5 − EMF) / (0.20 + 1.80)` computed independently.
         close(reading.amps, (5. - row.back_emf_v) / 2., 1e-3);
         close(reading.rail_volts, 5. - 0.20 * reading.amps, 1e-3);
-        // An ideal observer at the terminals draws no current.
         let before = stand.reading().unwrap().amps;
         let (availability, warning) = stand.observe(THRESHOLD).unwrap();
         assert_eq!(availability, row.available);
@@ -114,7 +109,6 @@ fn drive_rail() {
         match (row.available, warning) {
             (Availability::Available, None) => {}
             (Availability::Unavailable, Some(warning)) => {
-                // The warning leads to its waveform, current, loop resistance and shaft state.
                 close(warning.rail_volts, row.rail_volts, 1e-3);
                 close(warning.threshold_volts, THRESHOLD, 0.);
                 close(warning.amps, row.amps, 1e-3);
@@ -130,7 +124,6 @@ fn drive_rail() {
             }
             (expected, got) => panic!("{expected:?} came with {got:?}"),
         }
-        // Each loss goes to its own location, exactly once, so nothing is double-counted.
         let losses = stand.losses();
         assert_eq!(losses.len(), 2);
         assert_eq!(losses[0].0, Location::SupplyLoop);
@@ -144,8 +137,6 @@ fn drive_rail() {
         );
     }
 
-    // The replacement conductor at the slower speed: 0.10 Ω gives `4 / 1.90` A and about
-    // 4.78947 V, and availability is restored.
     stand.set_speed(50.).unwrap();
     let constant_prediction = stand.reading().unwrap().amps;
     close(constant_prediction, 2.0, 1e-3);
@@ -156,7 +147,6 @@ fn drive_rail() {
     close(after.rail_volts, 5. - 0.10 * after.amps, 1e-3);
     close(after.residual_watts, 0., 1e-3);
     assert_eq!(stand.observe(THRESHOLD).unwrap().0, Availability::Available);
-    // Reusing the constant 2 A prediction would give 4.80 V and miss the motor's response.
     assert!(
         (after.amps - constant_prediction).abs() > 1e-3,
         "the current must be recomputed, not reused: {} A",
@@ -164,8 +154,6 @@ fn drive_rail() {
     );
     assert!((after.rail_volts - 4.80).abs() > 1e-3);
 
-    // An instantaneous directed loop between two activities is refused, and the shared group is
-    // admitted. A hidden one-tick delay would change the experiment.
     assert_eq!(Coupling::SharedGroup.admit(), Ok(()));
     assert_eq!(Coupling::ExchangeInterval { ns: 25 }.admit(), Ok(()));
     assert!(matches!(
@@ -182,7 +170,6 @@ fn drive_rail() {
 fn drive_detail() {
     let drive = Drive::default();
     for row in &ROWS {
-        // The resolved drive first, for the reference.
         let resolved = drive
             .on_stand(
                 Wiring::bench(),
@@ -196,30 +183,23 @@ fn drive_detail() {
         assert_eq!(resolved.observe(THRESHOLD).unwrap().0, row.available);
         let resolved_unknowns = resolved.group().unknowns();
         assert!(resolved_unknowns > 0);
-        // The winding solver is genuinely unloaded, not merely ignored: it is dropped here and
-        // the reduced model that answers below owns no group at all.
         drop(resolved);
 
         let reduced = drive.reduced(row.radians_per_s).unwrap();
         assert_eq!(reduced.solver_unknowns(), 0);
 
-        // The actual terminal voltage is the input; the current, torque and separate heat
-        // contributions come back.
         let draw = reduced.at_terminal(row.rail_volts).unwrap();
         close(draw.amps, row.amps, 1e-3);
         close(draw.torque_nm, 0.020 * row.amps, 1e-3);
         close(draw.winding_watts, row.winding_watts, 1e-3);
         close(draw.mechanical_watts, row.mechanical_watts, 1e-3);
 
-        // It reproduces the rail, the observer state and the power balance within the same
-        // bounds as the resolved drive.
         let substitute = reduced.on_supply(5., 0.20).unwrap();
         check(substitute, row);
         close(substitute.rail_volts, reference.rail_volts, 1e-3);
         close(substitute.amps, reference.amps, 1e-3);
         close(substitute.source_watts, reference.source_watts, 1e-3);
         assert_eq!(reduced.observe(5., 0.20, THRESHOLD).unwrap(), row.available);
-        // Each loss once, at its own location.
         let losses = reduced.losses(5., 0.20).unwrap();
         assert_eq!(
             losses.iter().map(|(l, _)| *l).collect::<Vec<_>>(),
@@ -229,7 +209,6 @@ fn drive_detail() {
         close(losses[1].1, row.winding_watts, 1e-3);
     }
 
-    // The 0.10 Ω conductor change, repeated on the reduced model.
     let reduced = drive.reduced(50.).unwrap();
     let changed = reduced.on_supply(5., 0.10).unwrap();
     let amps = 4. / 1.90;
@@ -245,8 +224,6 @@ fn drive_detail() {
         Availability::Available
     );
 
-    // The steady substitute answers the steady questions and refuses a startup transient with
-    // its reason; the resolved stand, also steady, refuses it for the same reason.
     for question in [Question::SteadyRail, Question::Torque, Question::Losses] {
         assert_eq!(reduced.admits(question), Ok(()));
     }
@@ -263,9 +240,6 @@ fn drive_detail() {
         .unwrap();
     assert!(stand.admits(Question::Startup).is_err());
 
-    // The refusal is routed through the same policy the rest of simulation detail uses: the
-    // demanded transient is a required output, so detail is required immediately. A pin to the
-    // reduced model is a conflict the caller must resolve, never a silent downgrade.
     let mut policy = Policy::prepared(0);
     for at in [0, 1_000_000, 5_000_000] {
         policy.observe(at, 90);

@@ -14,8 +14,6 @@ fn camera_decoder() {
         build.includes(lib.include_paths);
     }
     build.file("camera/vaapi.c").compile("lince-camera-vaapi");
-    // Load matching shared libraries on camera open. The desktop also runs
-    // on distributions with different FFmpeg majors or no VA driver.
     println!("cargo:rustc-link-lib=dl");
     println!("cargo:rustc-link-lib=pthread");
     println!("cargo:rustc-cfg=lince_vaapi");

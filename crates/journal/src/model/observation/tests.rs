@@ -81,7 +81,6 @@ fn an_observed_layer_is_adopted_an_old_generation_refused_and_the_target_reopens
         1
     );
 
-    // Inspect: the region, its capture time, the proxy, its uncertainty and the coverage.
     let window = fixture::window();
     let row = window[1].luma[30 * 64..31 * 64].to_vec();
     let old = once(&f, &window).expect("observed");
@@ -115,7 +114,6 @@ fn an_observed_layer_is_adopted_an_old_generation_refused_and_the_target_reopens
         "the rest of the floor is unknown"
     );
 
-    // The calibration changes: the old result is rejected and nothing changes.
     assert_eq!(
         f.camera
             .recalibrate(Some(fixture::moved_calibration()))
@@ -135,7 +133,6 @@ fn an_observed_layer_is_adopted_an_old_generation_refused_and_the_target_reopens
     ));
     assert_eq!(f.store.revision(), before);
 
-    // Observed again under the new generation, and adopted.
     let observed = once(&f, &fixture::window()).expect("observed again");
     assert_eq!(observed.calibration, Some(2));
     assert_eq!(observed.proxies[0].at.map(|c| c.metres), [3.1, 0.0, 3.1]);
@@ -161,7 +158,6 @@ fn an_observed_layer_is_adopted_an_old_generation_refused_and_the_target_reopens
         "the authored table is kept"
     );
 
-    // Native continuation on the adopted proxy.
     f.desk
         .native(
             &mut f.store,
@@ -172,7 +168,6 @@ fn an_observed_layer_is_adopted_an_old_generation_refused_and_the_target_reopens
         )
         .expect("moved by hand");
 
-    // Saved and reopened with the attribution, and no frame anywhere.
     let layer_file = f.dir.path().join("observed-layer");
     let desk_file = f.dir.path().join("delegations");
     layer.save(&layer_file).expect("attribution saved");

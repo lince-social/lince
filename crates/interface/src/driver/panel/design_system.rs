@@ -18,8 +18,6 @@ use std::{rc::Rc, sync::Arc};
 mod examples;
 
 const TITLE: &str = "Design system";
-// Workspace theme classes are consecutive from 1. Only one Laboratory popup
-// can own this private class, and its menus inherit it while open.
 const PREVIEW_CLASS: u64 = u64::MAX;
 
 pub(super) fn button(w: &mut World, header: NodeIdx) {
@@ -340,7 +338,6 @@ fn show(w: &mut World, item: ItemId, body: NodeIdx) {
 fn catalogue(w: &mut World, body: NodeIdx, page: Signal<usize>) -> NodeIdx {
     let search = look::field(w, body, "Find a control or task", "", 128);
     let row = look::wrap_row(w, body);
-    // Keep the same buttons and focus while the set of matches stays the same.
     let filter = look::filter_text(w, search);
     let matches = w.memo(move |w| {
         let query = w.read(filter);

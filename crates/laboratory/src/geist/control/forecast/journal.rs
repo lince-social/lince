@@ -269,8 +269,6 @@ impl Journal {
                         offset += levels.len();
                     }
                 }
-                // Additional requests and private masks are retained only in
-                // the journal. The training coordinates are always applied.
                 let proposed = first.proposed.as_ref().map(|request| {
                     let mut full = data.ordinary.clone();
                     full[..request.len()].copy_from_slice(request);

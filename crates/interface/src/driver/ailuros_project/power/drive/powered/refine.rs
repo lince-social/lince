@@ -220,8 +220,6 @@ fn compare(
         }
         let rise = [0, 1].map(|i| Slab::mean(&profiles[i]) - heat[i].start);
         let mut b = trace.budget;
-        // Bring translation inside the comparison boundary. Do not
-        // subtract traction work in addition to the resulting kinetic energy.
         b.work.retain(|term| term.name == "other loads");
         b.stored_change.push(Term::new(
             "chassis motion",

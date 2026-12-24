@@ -1133,7 +1133,6 @@ mod tests {
             refused.describe(&doc),
             "Incompatible relation: Hinge 2 on Arm: its lower limit is above its upper."
         );
-        // The store's own check refuses the same edits made by hand.
         let mut held = doc.placements[&ids.carriage].relations.clone();
         held.push(tie);
         let by_hand = DocOp::Relate {
@@ -1172,7 +1171,6 @@ mod tests {
             refused.describe(&doc),
             "Over-constrained: Rail, Pin on Carriage repeat 2 equations; the smallest conflicting set of its 4 relations."
         );
-        // A weld on the arm beside its shoulder: the two of them.
         let weld = relation(
             "Weld",
             ids.base,
@@ -1190,12 +1188,10 @@ mod tests {
     #[test]
     fn mates_leave_their_free_motions_and_solve_from_afar() {
         let (mut doc, ids) = arm_mechanism();
-        // Only the rail: the carriage may slide along it and turn about it.
         let rail = doc.placements[&ids.carriage].relations[0].clone();
         let ops = edit(&doc, ids.carriage, vec![rail.clone()], None).expect("relates");
         apply_all(&mut doc, &ops).expect("applies");
         assert_eq!(freedom(&doc, ids.carriage), 2);
-        // Moved off the rail by hand, the stop and key solve it back.
         let off = DocOp::Move {
             slot: ids.carriage,
             from: doc.placements[&ids.carriage].pose,

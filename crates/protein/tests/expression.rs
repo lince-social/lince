@@ -178,7 +178,6 @@ async fn decision_queue_protein_and_decide_action() {
     .await
     .unwrap();
     e.append_user(&apples, -1.0).await.unwrap();
-    // The question is a deferred effect of the rule firing.
     let outcomes = e.run_due_effects().await.unwrap();
     assert!(outcomes.iter().all(|outcome| outcome.ok), "{outcomes:?}");
 

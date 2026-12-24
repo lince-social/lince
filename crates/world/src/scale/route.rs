@@ -467,8 +467,6 @@ impl ScaleRoute {
                 report.limits += 1;
                 continue;
             };
-            // The previous leg's target in this leg's frame: a step is measured against the
-            // nearer of the two, so leaving a small thing too fast shows as a break.
             let before = previous.and_then(|p| {
                 self.frames
                     .rel(p.frame, leg.target.frame)
@@ -535,7 +533,6 @@ impl ScaleRoute {
             );
             a.times.push(t0.elapsed().as_nanos() as u64);
             if root != v.root {
-                // The same frame with the old root: what both draw must land on the same pixels.
                 view::draw(
                     &self.frames,
                     &v.cam,
@@ -562,7 +559,6 @@ impl ScaleRoute {
             a.report.max_bytes = a.report.max_bytes.max(s.bytes);
             a.report.max_far = a.report.max_far.max(s.far);
             a.report.per_frame.push((s, v.pic.digest()));
-            // The selection: the same elements, drawn at their own size.
             for &key in &self.selection {
                 let Some((fid, e)) = self.frames.element(key) else {
                     a.report.selection_wrong += 1;
@@ -578,7 +574,6 @@ impl ScaleRoute {
                     a.report.selection_wrong += 1;
                 }
             }
-            // M3.R5: every probe within a thousandth of the feature's size.
             for &key in &tracked {
                 if let (Some(err), Some((fid, e))) = (
                     view::probe_error(&self.frames, &v.pic, key),
@@ -619,7 +614,6 @@ impl ScaleRoute {
             .iter()
             .zip(both.views[0].per_frame.iter())
             .all(|(a, b)| a.1 == b.1);
-        // View 2 drawn again alone: the same list.
         let last2 = both.views[1].per_frame.last().map(|p| p.1);
         let v1_open = self.views[0].open;
         self.views[0].open = false;

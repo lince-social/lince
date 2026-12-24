@@ -75,8 +75,6 @@ pub fn cards(
                 .unwrap_or_else(|| format!("N{node}"))
         };
         let (a, b) = (name_of(e.a), name_of(e.b));
-        // A card is named for its element's id, never for its position in the list: the printed
-        // vector `i(v4)` must keep meaning the same source when another element is added.
         let card = match e.model {
             Model::Resistor { ohms } => format!("R{} {a} {b} {ohms}", e.id),
             Model::Voltage { volts } => format!("V{} {a} {b} DC {volts}", e.id),

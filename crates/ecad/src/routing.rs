@@ -103,8 +103,6 @@ pub fn place_rotated(
         for c in t.contacts() {
             let centre = contact_at(&moved, c.offset).ok_or("invalid pad position")?;
             let land = if c.pad == t.pad { land.clone() } else { c.land.clone() };
-            // Both bounds span the two axes of a [`Point`]; neither arm pins the length on its
-            // own, and the `inside` check below indexes at run time, so the width is stated here.
             let (low, high): ([Option<i64>; 2], [Option<i64>; 2]) = match &land {
                 Land::Circle { diameter } => {
                     let r = diameter / 2;
@@ -163,7 +161,6 @@ fn start_faces(design: &Design, net: Id, at: Point) -> Option<Side> {
     for pin in &n.pins {
         let inst = design.instances.get(&pin.instance)?;
         let t = design.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
-        // Any contact of the terminal starts a route: a repeated ground or an exposed pad too.
         for c in t.resolved_contacts() {
             if contact_at(inst, c.offset) == Some(at) {
                 return Some(if c.hole.through() {
@@ -243,8 +240,6 @@ pub fn route(design: &mut Design, route: &Route) -> Result<Vec<Id>> {
                 }
             }
         };
-        // A newly authored object takes a fresh identity; an edit of an existing object keeps
-        // the one it already carries.
         let mut seed = Vec::new();
         seed.extend(route.net.to_be_bytes());
         seed.extend(next.to_be_bytes());
@@ -391,7 +386,6 @@ fn contact_piece(
                 points: contact_outline(inst, &c, &land),
             },
         };
-        // A hole through the board carries copper on every layer it passes.
         let through = if c.pad == t.pad {
             t.hole().through()
         } else {
@@ -525,7 +519,6 @@ fn net_lands(design: &Design, net: Id) -> Result<Vec<crate::geometry::Land>> {
             .get(&inst.part)
             .and_then(|p| p.terminals.get(&pin.terminal))
             .ok_or("unknown terminal")?;
-        // One land per package contact: the series path may run through any of them.
         for c in t.resolved_contacts() {
             let at = contact_at(inst, c.offset).ok_or("invalid pad position")?;
             lands.push(crate::geometry::Land {
@@ -734,12 +727,7 @@ pub fn pick(design: &Design, view: &View, tolerance: i64) -> Option<Pin> {
         for (&terminal, t) in &part.terminals {
             let pin = Pin { instance, terminal };
             let distance = match view {
-                // The sheet pose, not the board pose: `symbol_at` turns the pin anchor by the
-                // occurrence's own `symbol_rotation_mdeg`, so a turned symbol is picked where
-                // the sheet draws it and a turned package does not move it.
                 View::Schematic(at) => gap(symbol_at(inst, t)?, *at),
-                // Every contact on the face is a place to pick the terminal: an exposed pad
-                // or a repeated ground picks the same terminal as its first pad.
                 View::Board { at, side } => {
                     let mut nearest: Option<f64> = None;
                     for c in t.resolved_contacts() {
@@ -959,7 +947,6 @@ impl Conductor {
             resistivity_ohm_m: rho,
             source: self.source.clone(),
             dimensions: {
-                // To the micrometre or nanometre: a reader's figure, not the float's last bit.
                 let tidy = |v: f64| (v * 1e3).round() / 1e3;
                 format!(
                     "{} mm long, {} mm wide, {} µm thick, at {} °C",
@@ -1294,8 +1281,6 @@ pub fn elements(segments: &[PathSegment], nodes: &dyn Fn(Id) -> (u64, u64)) -> V
                 id: s.id,
                 a,
                 b,
-                // The solver takes a positive resistance; a measured short becomes the
-                // smallest resistance the model can carry rather than a refused element.
                 model: Model::Resistor {
                     ohms: if s.ohms.is_finite() && s.ohms > 1e-9 {
                         s.ohms
@@ -1332,7 +1317,6 @@ impl AssemblyFrame {
 pub fn to_assembly(frame: &AssemblyFrame, at: Point, side: Side) -> [i64; 3] {
     let x = at[0].saturating_sub(frame.origin_nm[0]);
     let y = at[1].saturating_sub(frame.origin_nm[1]);
-    // A through-hole land reaches both faces; its nominal position is the top face.
     let z = match side {
         Side::Top | Side::Both => 0,
         Side::Bottom => -frame.stack_nm,

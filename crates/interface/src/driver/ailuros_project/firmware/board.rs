@@ -187,8 +187,6 @@ fn follow(
         "Record the sheet symbol that stands for this board, so its pins can be followed on the \
          project's sheet",
     )?;
-    // The project's sheet, flattened through every sub-sheet: the bound symbol's pin by its
-    // designator, wherever it is placed.
     let sheet = super::super::circuit::sheet(session)?;
     let terminal = sheet
         .terminal(&format!("{symbol}.{package_pin}"))
@@ -197,8 +195,6 @@ fn follow(
         })?
         .clone();
     let mut conflicts = Vec::new();
-    // Match both qualified identifiers, including the footprint the
-    // occurrence actually uses. A library default can differ from it.
     let pads: Vec<String> = match fitted_part(session, symbol).and_then(|(lib, footprint)| {
         local_part(
             &super::super::circuit::kicad_files(session),
@@ -223,7 +219,6 @@ fn follow(
             symbol
         ));
     }
-    // The net, from the project's own sheet.
     let net = sheet.graph().name_of(&terminal).map(str::to_owned);
     match (&net, &pin.net) {
         (Some(on), Some(mapped)) if on != mapped => conflicts.push(format!(
@@ -236,7 +231,6 @@ fn follow(
         )),
         _ => {}
     }
-    // The connector contact, from the controller design's connectors.
     let doc = session.scene();
     let set = Connectors::read_or_empty(session.bytes_of(connectors::PATH))
         .map_err(|e| e.to_string())?;
@@ -250,8 +244,6 @@ fn follow(
         .into_iter()
         .filter(|c| bound.connector.as_ref().is_none_or(|name| *name == c.name))
         .collect();
-    // Stacked pins share a logical terminal, but its first pad need
-    // not be the contact of the selected package pin.
     let landed = pads
         .iter()
         .find(|name| name.as_str() == package_pin.as_str());
@@ -427,8 +419,6 @@ pub(super) fn ready_for_target(session: &Session, controller: &Controller) -> Re
     let main = super::member(session, controller, "src/main.rs")?;
     lince_ailuros::project::c3::pins::check(&main, &pins)?;
     if pins.nets().is_empty() && revision_of(session, controller)?.is_none() {
-        // The unbound starter is still useful for a bench build. The
-        // resulting artifact has no board revision and cannot be installed.
         return Ok(());
     }
     if target.transport == "wired" {
@@ -779,7 +769,6 @@ mod tests {
         define(&mut session, design, "1 IO4 gpio; 2 IO3 gpio; 3 IO8 gpio");
         let controller = super::super::add_in(&mut session, slot, &slot.to_string(), "Monitor").unwrap();
         let mut pins = lince_ailuros::project::c3::starter_bindings();
-        // Use the example only for the pin, pad and net identities. No hardware is connected.
         let sheet = Sheet::of(&session).unwrap();
         for (signal, number) in [("sensor", 2), ("sensor_present", 1), ("indicator", 3)] {
             let terminal = sheet.resolve(&format!("J1.{number}")).unwrap();
@@ -821,8 +810,6 @@ mod tests {
         stage_in(&mut session, vec![(other.into(), unrelated)], "R1 package").unwrap();
         assert_eq!(build::target_digest(&session, &controller, &source), frozen);
 
-        // The pads still connect. A change to their size alone must retire
-        // the prior board evidence, even with byte-identical Rust sources.
         let before = std::str::from_utf8(session.bytes_of(pads).unwrap()).unwrap();
         let resized = before.replacen("(size 1.8 1.8)", "(size 1.9 1.9)", 1);
         assert_ne!(resized, before);
@@ -842,8 +829,6 @@ mod tests {
                 .all(|p| p.starts_with("firmware/"))
         );
 
-        // The symbol library still suggests J1_Test. The actual occurrence
-        // now chooses a resistor footprint, with no pad for the third pin.
         let sheet = "electronics/divider.kicad_sch";
         let before = std::str::from_utf8(session.bytes_of(sheet).unwrap()).unwrap();
         let replaced = before.replacen(
@@ -915,8 +900,6 @@ mod tests {
         }
         before.ensure(&session).unwrap();
 
-        // The GPIO, net name, direction and controller source all still
-        // match, but the fitted connector can no longer take that drive.
         define(
             &mut session,
             design,
@@ -948,7 +931,6 @@ mod tests {
         assert!(accepted.read.keys().all(|p| p.starts_with("firmware/")));
         let source = super::super::sources_now(&session, &controller);
         let frozen = build::target_digest(&session, &controller, &source);
-        // The compiler files have not changed, but the installed contact no longer qualifies.
         define(&mut session, design, "1 IO4 gpio; 2 IO3 gpio voltage=1.8 V range=0..1.8; 3 IO8 gpio");
         assert_eq!(source, super::super::sources_now(&session, &controller));
         assert_ne!(frozen, build::target_digest(&session, &controller, &source));
@@ -957,7 +939,6 @@ mod tests {
         build::host_tests_spec(&session, &controller).unwrap();
         define(&mut session, design, "1 IO4 gpio; 2 IO3 gpio; 3 IO8 gpio");
         build::spec(&session, &controller).unwrap();
-        // An existing name on a different pad and an absent name are distinct errors.
         for (name, why) in [("VIN", "but J1 pin 2 is on SENSE"), ("MISSED", "which the sheet does not have")] {
             pins.by_signal.get_mut("sensor").unwrap().net = Some(name.into());
             stage_test_pins(&mut session, &controller, &pins);
@@ -1034,7 +1015,6 @@ mod tests {
         assert_eq!(sheet.selected(&hop.pin), Some(sheet.resolve("J1.2").unwrap()));
         assert_eq!(explain(&session, &project, slot, &controller), Ok(Vec::new()));
 
-        // GPIO3 on the J1 pin that carries VIN, as the sheet itself says.
         let vin = ["1", "3"]
             .into_iter()
             .map(|n| sheet.resolve(&format!("J1.{n}")).unwrap())
@@ -1059,7 +1039,6 @@ mod tests {
         );
         assert_eq!(found.len(), 2, "{found:?}");
 
-        // The record names another connector pin than the one the sheet's pad reaches.
         bind_in(&mut session, &controller, &typed("3 2 GPIO3 VDD3P3_CPU J1.3")).unwrap();
         let found = explain(&session, &project, slot, &controller).unwrap();
         assert_eq!(
@@ -1070,7 +1049,6 @@ mod tests {
             ]
         );
 
-        // A contact rated below the domain.
         bind_in(&mut session, &controller, &typed(sense)).unwrap();
         define(
             &mut session,
@@ -1083,8 +1061,6 @@ mod tests {
             ["sensor drives 3.3 V from domain VDD3P3_CPU into contact 2 of J1, rated 1.8 V"]
         );
 
-        // A GPIO the record lists no pad for cannot be followed; it is the conflict itself,
-        // explained once.
         bind_in(&mut session, &controller, &typed("4 2 GPIO4 VDD3P3_CPU J1.2")).unwrap();
         let found = explain(&session, &project, slot, &controller).unwrap();
         assert_eq!(
@@ -1092,7 +1068,6 @@ mod tests {
             ["Signal `sensor` uses GPIO3, which `esp32-c3-devkitm-1 1.0` lists no pad for"]
         );
 
-        // The Cargo project opens manifest first, then its Rust sources.
         let files = cargo_files(&session, &controller);
         assert_eq!(files[0].1, "Cargo.toml");
         assert!(files.iter().any(|(_, name)| name == "src/main.rs"), "{files:?}");

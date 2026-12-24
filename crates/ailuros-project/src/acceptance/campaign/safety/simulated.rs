@@ -63,8 +63,6 @@ impl Outcome {
         let [probe] = requests.as_slice() else {
             return Err("Require one fresh request at recovery.".into());
         };
-        // The controller can intentionally miss updates. Validate that exact
-        // schedule, including both edges of the interval, without filling gaps.
         if !self.complete
             || self.end_ns != end
             || period == 0

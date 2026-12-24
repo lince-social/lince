@@ -444,7 +444,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
         });
     }
 
-    // One owner per inertia, before dispatch.
     let mut inertia_owners: BTreeMap<String, DeviceId> = BTreeMap::new();
     for node in &graph.nodes {
         for inertia in &node.owns_inertia {
@@ -462,7 +461,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
     }
 
     let mut frames = BTreeMap::new();
-    // Only directed edges may wait.
     for edge in &graph.edges {
         let kind = names
             .get(&edge.from.device)
@@ -506,8 +504,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
         }
     }
 
-    // The port check: kinds, domains, directions, units, writers and zero-delay signal cycles.
-    // Terminal loops stay legal there; a signal cycle does not.
     let mut bench = Bench::new();
     let mut assigned: BTreeMap<DeviceId, DeviceId> = BTreeMap::new();
     for node in &graph.nodes {
@@ -585,10 +581,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
         }
     }
 
-    // Terminal groups: at a physical node the across value is shared and the signed through
-    // values sum to zero, which only holds when the circuit closes. A device whose supply
-    // terminal is joined and whose required return is not is an open return, and it is rejected
-    // here rather than discovered as a non-converging solve.
     let mut nodes = bench.nodes();
     let connected: BTreeSet<End> = nodes.iter().flat_map(|n| n.ends.iter().copied()).collect();
     for node in &graph.nodes {
@@ -605,8 +597,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
             .iter()
             .any(|p| connected.contains(&End { device, port: p.id }))
         {
-            // Nothing of this device is wired at all: that is an unused device, not a half
-            // circuit, and the clock simply never calls it.
             continue;
         }
         for port in terminals.iter().filter(|p| p.required) {
@@ -629,14 +619,11 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
     if !refusals.is_empty() {
         return Err(refusals);
     }
-    // Bench::add numbers from one. The graph may be sparse or zero based.
     let identities: BTreeMap<_,_> = assigned.iter().map(|(local,kernel)| (*kernel,*local)).collect();
     for node in &mut nodes {
         for end in &mut node.ends {end.device = identities[&end.device];}
     }
     let groups = solver_groups(names.keys().copied(),&nodes);
-    // Causal order: a writer before every reader it reaches with no delay. The port check already
-    // refused a zero-delay cycle, so this terminates.
     let order = causal_order(graph, &names);
     let mut marks: BTreeMap<Marked, Vec<String>> = BTreeMap::new();
     for edge in &graph.edges {
@@ -719,8 +706,6 @@ fn causal_order(graph: &Graph, names: &BTreeMap<DeviceId, &NodeSpec>) -> Vec<Dev
             .map(|(device, _)| *device)
             .collect();
         if ready.is_empty() {
-            // Unreachable while the port check refuses zero-delay cycles; placing the rest in
-            // device order keeps the result total rather than panicking.
             order.extend(incoming.keys().filter(|d| !placed.contains(d)).copied());
             break;
         }
@@ -745,8 +730,6 @@ fn assembly_digest(graph: &Graph) -> String {
         parts.push(format!("{:?} {:?} {:?} {:?} {}", node.device, node.name, node.interface,
             node.owns_inertia, node.prescribed));
     }
-    // End IDs are unambiguous even when dotted device and port names
-    // happen to produce the same human-readable label.
     parts.extend(graph.edges.iter().map(|edge| format!("{edge:?}")));
     digest(parts.iter().map(String::as_str))
 }
@@ -901,7 +884,6 @@ impl Compiled {
                                 .to_string(),
                         )
                     } else {
-                        // Inside one solver: the solver closes the node itself.
                         None
                     }
                 }
@@ -931,8 +913,6 @@ fn digest<'a>(parts: impl Iterator<Item = &'a str>) -> String {
         hasher.update((part.len() as u64).to_be_bytes());
         hasher.update(part.as_bytes());
     }
-    // Byte by byte: the digest crate's output array states no hex formatting of its own, and the
-    // two-digit form is what every other digest in this workspace is written as.
     hasher
         .finalize()
         .iter()

@@ -26,8 +26,6 @@ pub enum InvalidMonthDayPolicy {
     Pause,
 }
 
-// Keep the civil rule's original wire spelling while sharing the active
-// cadence evaluator's handling of months that lack the requested day.
 impl From<InvalidMonthDayPolicy> for crate::InvalidDay {
     fn from(policy: InvalidMonthDayPolicy) -> Self {
         match policy {

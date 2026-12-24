@@ -60,12 +60,6 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     let length = ((end[0] - c.at[0]) as f64).hypot((end[1] - c.at[1]) as f64);
     let ohms = 1.724e-8 * (length * 1e-9) / (*width as f64 * 1e-9 * t * 1e-6);
     let current = supply / (ohms + load);
-    // B43's independent drawing dimensions are in mm. Only its named reference track
-    // has a separate measurement, other top tracks still have the ideal-series comparison.
-    // The reference shares neither the routed geometry nor the authored resistivity: the
-    // drawing's 5 mm × 0.30 mm and the International Annealed Copper Standard, a
-    // conductivity of 58.0 MS/m at 20 °C (100 % IACS, IEC 60028). The authored 1.724e-8 Ω·m
-    // is that standard to four figures, so the two must agree within 0.01 %.
     let reference = if id == 4 {
         let expected = 5e-3 / (58.0e6 * 0.30e-3 * t * 1e-6);
         let residual = ohms - expected;

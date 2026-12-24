@@ -218,13 +218,9 @@ impl Stepping for Lamp {
         let invalid = StepError::WrongType { port, expected };
         let s = &mut self.signal;
         match (port, value) {
-            // An unplug retires only the policy's pending edges. Independent
-            // edits to firmware, lens appearance and manual control survive.
             (CONTROL, Value::Int(RELEASE)) => s.pattern = None,
             (CONTROL, Value::Int(QUIET)) => s.quiet = true,
             (MANUAL_HIGH | MANUAL_LOW, Value::Int(end)) if end > s.at as i64 => {
-                // Manual takeover cancels the sequence, it cannot resume stale
-                // flashes when the higher-priority hold ends.
                 s.pattern = None;
                 s.manual = Some((port == MANUAL_HIGH, end as u64));
             }

@@ -307,7 +307,6 @@ impl<H: Host> Stage<H> {
                 }
             }
             ClipboardEvent::Send { id, mime, fd } => {
-                // A late request for a previous copy must never receive a newer secret.
                 if let Owner::Native { id: current, mimes } = owner
                     && *current == id
                     && let Some(offered) = desktop_mime(mimes, &mime)

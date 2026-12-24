@@ -110,7 +110,6 @@ async fn private_bindings_follow_the_authenticated_person_across_browser_session
     assert_eq!(saved["status"], "inert");
     let id = &saved["binding"];
     let change = |op: &str| json!({"do":"change","change":op,"binding":id});
-    // This valid event also exercises the larger route-specific JSON limit.
     let reading = "private measurement".repeat(512);
     let invoke = json!({"do":"invoke","binding":id,"ticket":"sample",
         "event":{"reading":reading}});

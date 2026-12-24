@@ -173,7 +173,6 @@ async fn near_predicate_uses_the_place_instinct() {
 
 #[tokio::test]
 async fn nested_record_filters_cover_text_dates_relations_and_assignee() {
-    // `part-of` and `assigned-to` are built-in meanings.
     let e = engine().await;
     let root = make(&e, "root", RecordKind::Plain, 0.0).await;
     let middle = make(&e, "middle", RecordKind::Plain, 0.0).await;

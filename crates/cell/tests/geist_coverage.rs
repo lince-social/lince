@@ -77,15 +77,11 @@ async fn send(engine: &Engine, value: Value) -> Result<Value,String> {
     engine.geist(None, request).await.map_err(|e| e.to_string())
 }
 
-// Never report a receipt from a partially run group. A panic is terminal
-// for that group and for this test, but its siblings still get exercised.
 async fn isolate<T>(
     failures:&mut Vec<String>, name:&str, work:impl std::future::Future<Output=T>,
 )->Option<T> {
     use futures::FutureExt;
     use std::time::{Duration, Instant};
-    // Each named group gets a separate deadline. Per-declaration checks
-    // share this protection but are only logged on failure or a slow call.
     let started = Instant::now();
     let group = !name.contains('/');
     if group { eprintln!("Owner group {name} started"); }
@@ -109,11 +105,7 @@ async fn isolate<T>(
     None
 }
 
-// Keep the private service path runnable without the larger physics,
-// collaboration and knowledge fixtures, particularly after a host change.
 async fn reviewed_service_forms_reach_local_hosts_only() {
-    // Cell's data root is fixed for the lifetime of the process. Give
-    // this independent test a separate process, just like the PTY case.
     let result = std::process::Command::new(std::env::current_exe().unwrap())
         .arg("--private-service-forms").status().unwrap();
     assert!(result.success(), "Private service exercise failed: {result}");
@@ -150,7 +142,6 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     let out = OpenOptions::new().write(true).create_new(true).open(&path).unwrap();
     let mut output = std::io::BufWriter::new(out);
     let report = send(&engine,json!({"do":"coverage"})).await.unwrap();
-    // Keep contract diagnostics even if a subsequent owner fixture fails.
     let contracts=OpenOptions::new().write(true).create_new(true)
         .open(path.with_extension("contracts.json")).unwrap();
     serde_json::to_writer(contracts,&report["families"]).unwrap();
@@ -325,8 +316,6 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
                     (json!({"positive":true,"refusal":true,"evidence":evidence}), Value::Null)
                 }
                 Err(why) => {
-                    // Prototype commands run entirely in the engineering worker.
-                    // A missing receipt here cannot be supplied by the desktop.
                     if (cfg!(target_os = "linux") && family == "ecad-prototype")
                         || why.starts_with("fixture failed")
                     {
@@ -487,8 +476,6 @@ async fn extension_receipts() -> management::Receipts {
     ])
 }
 
-// Launcher::this_program starts this same binary as a bounded worker.
-// Enter the child protocol before creating a runtime, just as Lince does.
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
     if std::env::args().nth(1).as_deref() == Some("--private-service-forms") {

@@ -71,7 +71,6 @@ impl Runtime {
         explicit_approval: bool,
     ) -> Result<(), EngineError> {
         source.renew(lease, started, explicit_approval)?;
-        // A reply can arrive after the previous lease fell out of the live set.
         if source.device_ready() {
             self.device_ready.notify_waiters();
         }
@@ -1518,8 +1517,6 @@ impl Engine {
     /// since a stop or handover may follow the wake.
     pub async fn wait_for_device_location(&self) {
         loop {
-            // notify_waiters reaches every future created before the broadcast,
-            // including one still waiting for the lock or yet to be polled.
             let ready = self.location.device_ready.notified();
             if self
                 .location

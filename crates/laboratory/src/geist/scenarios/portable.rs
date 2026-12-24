@@ -598,8 +598,6 @@ fn episode(
     for actor in &mut actors {
         actor.release()?;
     }
-    // Every transition above was computed and range checked by the owner.
-    // Imported traces go through score(), including an independent replay.
     let verdicts = verdicts(e, &frames)?;
     let feasible = verdicts.iter().all(|v| v.first_failure.is_none());
     Ok(Branch {

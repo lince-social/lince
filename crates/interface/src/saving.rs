@@ -250,8 +250,6 @@ mod tests {
             Turn::Save(diff(pid, &[], &published))
         );
         assert_eq!(x.saved, published);
-        // Removed (its own Remove button, no forget): its signals are gone and its reader would
-        // read nothing; the saved settings are not cleared, so an undo brings them back.
         assert_eq!(turn(&mut x, false, Vec::new), Turn::Gone);
         assert_eq!(x.saved, published);
     }

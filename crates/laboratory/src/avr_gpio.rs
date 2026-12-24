@@ -64,8 +64,6 @@ fn assemble(source: &str) -> Result<Vec<u16>, String> {
     Ok(code)
 }
 
-// ELF32 AVR, little endian, one flash PT_LOAD at physical address zero. Executable
-// segment only: the selected subset has no initialized SRAM or interrupt vectors.
 fn elf_words(file: &[u8]) -> Result<Vec<u16>, String> {
     fn read16(b: &[u8], i: usize) -> Result<u16, String> {
         Ok(u16::from_le_bytes(

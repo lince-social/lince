@@ -15,7 +15,6 @@ use lince_laboratory::geist::control::{
 use lince_worker::{CHILD_COMMAND, Cancel, Launcher};
 use std::sync::Arc;
 
-// Isolate pressure and release measurements from the other child tests.
 static WORKER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 struct Owner {
@@ -571,8 +570,6 @@ fn measured_forecast_reopens_with_the_same_fixed_inputs_in_candidate_world_and_e
     assert_eq!(report.invariant_inputs, [2]);
     assert_eq!(report.horizons[3].test.as_ref().unwrap().rmse[2], 0.);
 
-    // Candidate resolution, the learned world, Offer and Export must all
-    // agree with the model evaluated by the confined forecasting worker.
     let candidate = queue.candidate(&id, &launcher, &cancel).unwrap();
     assert!(candidate.session.is_none() && candidate.binding().actions.is_empty());
     let executable = candidate.deployment().unwrap();

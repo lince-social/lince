@@ -39,8 +39,6 @@ struct Grant {
     editable: bool,
     live: Arc<AtomicBool>,
     images: Arc<AtomicBool>,
-    // Stop and workspace changes invalidate queued work without losing the
-    // approved pieces or the receipts the next turn needs.
     generation: Arc<AtomicU64>,
 }
 impl Grant {
@@ -174,8 +172,6 @@ fn matches_subject(p: &lince_scene::Placement, query: &str) -> bool {
 }
 
 fn selected_subjects(scene: &Scene, mut turn: access::TurnContext) -> BTreeSet<Pid> {
-    // A Fiote Castle consists of the chat and its enclosing Area. Neither
-    // is a sketch subject just because the person selected the conversation.
     if let Some(id) = turn.conversation {
         turn.selected.remove(&id);
         if let Some(group) = scene.placements.get(&id).and_then(|p| p.group) {
@@ -226,9 +222,6 @@ fn candidates(
     if choices.iter().any(|c| view.selected.contains(&c.pid)) {
         choices.retain(|c| view.selected.contains(&c.pid));
     }
-    // On a later visit the person can select their saved sketch as a unit.
-    // Only offer a group if every member is selected and eligible. Never
-    // infer permission for another piece from just its group membership.
     if q.is_empty()
         && (2..=128).contains(&choices.len())
         && choices.len() == view.selected.len()
@@ -286,8 +279,6 @@ impl Desk {
                 grant: s.grant.clone(),
                 generation: s.grant.generation.load(Ordering::Acquire),
             };
-            // Exact retries go through the normal receipt check without
-            // another approval or a second placement.
             let replay = work.call.request["request_id"]
                 .as_str()
                 .is_some_and(|id| s.receipts.contains_key(id));

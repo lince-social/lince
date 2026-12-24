@@ -12,8 +12,6 @@ async fn cancelling_checkout_preserves_the_initialized_cell() {
         .await
         .unwrap();
     for _ in 0..32 {
-        // Drop the first checkout after one poll, including any pending
-        // handoff. A new connection would lose the schema and the marker.
         tokio::select! {
             biased;
             connection = pool.acquire() => drop(connection.unwrap()),

@@ -165,7 +165,6 @@ fn take(
     let seen = match &taken {
         Some((measured, observation)) => {
             let mut seen = seen.taken(measured, observation);
-            // A reason the receiver gave stands; otherwise this consumer's memory decides.
             if reading.unusable.is_none() {
                 let usable = admission.admit(
                     observation,
@@ -228,14 +227,11 @@ pub(super) fn readings(
     std::thread::Builder::new()
         .name("bench-readings".into())
         .spawn(move || {
-            // This session's memory as the readings' consumer, for the bench's control limit.
             let mut admission = Admission::new(Scope::Control);
             let ended = loop {
                 if !post.current() || stopped(&mut rx) {
                     break "Capture stopped".to_owned();
                 }
-                // The binding resolves on this Cell every turn: a disabled, expired or moved
-                // device ends the session.
                 let found = match handle.block_on(engine.ailuros_enrolled(&device)) {
                     Ok(found) => found.map(|e| Enrolled {
                         device: e.device,
@@ -361,12 +357,10 @@ pub(super) fn inertial(
                     );
                 }
             };
-            // Held for the session: a stream keeps its newest sample only while it has demand.
             let _demand = match channel.subscribe() {
                 Ok(subscription) => subscription,
                 Err(e) => return post.say(format!("The stream refused this view: {e}"), None),
             };
-            // This session's memory as the samples' consumer, for the bench's control limit.
             let mut admission = Admission::new(Scope::Control);
             let ended = loop {
                 if !post.current() || stopped(&mut rx) {
@@ -513,8 +507,6 @@ pub(super) fn usb(
         ));
     };
     let (tx, rx) = mpsc::channel(1);
-    // Held until the camera answers; dropped with a reason when it does not, which ends the
-    // session for the view.
     let waiting = Rc::new(RefCell::new(Some(rx)));
     w.set(panel.status, Arc::from("Looking for the bound camera on this computer…"));
     w.set(observed, None);
@@ -631,7 +623,6 @@ impl HandReader {
         }
         let grant = (input.item, input.token);
         if self.grant != Some(grant) {
-            // A buffered tap, tracking history and pointer belong to one grant.
             *self = Self { grant: Some(grant), ..Self::default() };
         }
         if self.tap.is_none() {
@@ -663,13 +654,10 @@ impl HandReader {
             }
             return;
         };
-        // The spacing of two decoded frames says nothing about the time they
-        // spent in the driver queue. Only the acquisition can supply a bound.
         let captured = control_capture(&mut self.previous, &frame);
         self.last = captured.unbounded_because().is_none().then(|| captured.earliest_ns());
         let pixels = std::mem::take(&mut frame.rgb);
         if let Some(rgb) = image::RgbImage::from_raw(frame.size[0], frame.size[1], pixels) {
-            // A frame the model cannot read shows no usable hand: the gate cancels on it.
             let (hands, confidence) = tracker.scored_hands(&rgb).unwrap_or_default();
             frame.rgb = rgb.into_raw();
             self.pointer = input.offer(first.saturating_add(frame.index), &captured, &hands, confidence);
@@ -696,7 +684,6 @@ fn frames(
         Ok(taps) => taps,
         Err(e) => return post.say(format!("The camera could not be opened: {e}"), None),
     };
-    // The frame `Keep sample` keeps, at the size the camera is asked to open at.
     let whole = match camera.frames(WANT_SIZE, None) {
         Ok(whole) => whole,
         Err(e) => return post.say(format!("The camera could not be opened: {e}"), None),
@@ -733,7 +720,6 @@ fn frames(
                 .flat_map(|p| [p[0], p[1], p[2], 255])
                 .collect();
             if let Some([u,v]) = reader.pointer {
-                // Draw on the display copy alone. Never modify a retained frame.
                 let [width,height] = frame.size.map(|v|v as i32);
                 let (x,y) = ((u*width as f32) as i32,(v*height as f32) as i32);
                 for dy in -6_i32..=6 { for dx in -6_i32..=6 {
@@ -883,7 +869,6 @@ mod tests {
         };
         let held = Slot::default();
         let mut admission = Admission::new(Scope::Control);
-        // A reading as the Cell keeps it: the receiver's timing and its reason, if any.
         let kept = |sequence: i64, received: &Received| LatestReading {
             device: "e_t".into(),
             signal: "r_t".into(),
@@ -895,8 +880,6 @@ mod tests {
             timing: Some(received.timing),
             unusable: received.unusable_for_control().map(str::to_owned),
         };
-        // One turn of the session at `now_ns` on the receiver's clock and `now_ms` on the wall:
-        // the line's freshness, and the verdict and age the reading is held with.
         let mut turn = |reading: &LatestReading, now_ns: u64, now_ms: i64| {
             let seen = observed::from_reading(reading, &binding, &interface, now_ms, now_ns, "-");
             let received_ns = u64::try_from(now_ms - reading.received_at_ms).unwrap_or(0) * MS;
@@ -926,7 +909,6 @@ mod tests {
         clock.with(|| {
             let receiver = Receiver::default();
 
-            // Captured at T0 (offset 250 ms, bound 500 ms), judged 1500 ms later.
             let first = receiver.receive("e_t", 1, 41, T0_S);
             assert_eq!(
                 (first.timing.monotonic_ns, first.timing.offset_ns, first.timing.error_ns),
@@ -943,8 +925,6 @@ mod tests {
                 )
             );
 
-            // Sent again 1600 ms after its capture: the repeat keeps the capture time, so the
-            // reading is 1600 ± 500 ms old, and its oldest end is past the limit.
             clock.set_time(T0_MS + 1_600).expect("the clock moves");
             let again = receiver.receive("e_t", 1, 41, T0_S);
             assert_eq!(again.timing, first.timing, "a repeat keeps its capture time");
@@ -958,8 +938,6 @@ mod tests {
                 )
             );
 
-            // The next reading, stamped two seconds on and arriving 250 ms after its stamp.
-            // T0_MS already includes the 250 ms receiver offset.
             clock.set_time(T0_MS + 2_000).expect("the clock moves");
             let next = receiver.receive("e_t", 1, 42, T0_S + 2);
             assert_eq!(next.timing.offset_ns, 250_000_000);
@@ -968,8 +946,6 @@ mod tests {
             assert!(line.starts_with("100 ms old ± 500 ms"), "{line}");
             assert!(line.ends_with("fresh: the whole age interval lies within 2000 ms"), "{line}");
 
-            // A lower sequence after a higher one: named by the receiver when it saw it arrive,
-            // and by this session when only the session saw it.
             clock.set_time(T0_MS + 2_350).expect("the clock moves");
             let lower = receiver.receive("e_t", 1, 40, T0_S + 1);
             let (line, _) = turn(&kept(40, &lower), receiver.now_ns(), 0);
@@ -989,8 +965,6 @@ mod tests {
                 "{line}"
             );
 
-            // The head's clock jumps ten seconds back: the receiver restarts its mapping and says
-            // so; a capture behind one this session already took is a reset here too.
             clock.set_time(T0_MS + 4_250).expect("the clock moves");
             let back = receiver.receive("e_t", 1, 43, T0_S - 10);
             assert!(back.clock_reset);
@@ -1016,8 +990,6 @@ mod tests {
                 "{line}"
             );
 
-            // A reading the receiver did not time: its age is counted from the Cell's receipt,
-            // with no bound, and nothing says it is fresh.
             let untimed = LatestReading {
                 timing: None,
                 unusable: None,

@@ -82,8 +82,6 @@ pub(super) struct Jobs {
     scopes: RefCell<BTreeMap<MutationId, lince_content::reactive::ScopeId>>,
 }
 
-// Keep the effect of a recording on its own completion handler. Forgetting
-// a cancelled run drops that handler along with the operation.
 #[derive(Clone, Copy)]
 enum VoiceJob {
     Input,
@@ -282,7 +280,6 @@ impl Panel {
                 return;
             }
             slot.set(None);
-            // Recorded examples, 0 of 3: one more after a recording, none after Save or Discard.
             if matches!(kind, VoiceJob::RecordExample | VoiceJob::ClearExamples)
                 && matches!(state, RunState::Done(_))
             {
@@ -316,7 +313,6 @@ impl Panel {
                         }
                     } else if let Some(s) = r.get::<Arc<Value>>() {
                         p.voice.borrow_mut().summary = (**s).clone();
-                        // Opening a page asks quietly: only what a person asked for is said.
                         if !matches!(kind, VoiceJob::Inspect) {
                             w.set(p.voice_status, text(s, "detail").into());
                         }
@@ -480,7 +476,6 @@ pub(super) fn picks(p: &Rc<Panel>, w: &mut World) {
                     w,
                     json!({"Voice":{"request":{"Install":{"job":"","source":source}}}}),
                 ),
-                // Dictation's local model is a folder too: the page that asked says which.
                 Some(assistant::Pick::Decision)
                     if std::mem::take(&mut panel.voice.borrow_mut().speech_import) =>
                 {
@@ -661,8 +656,6 @@ fn dictation(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         move |w| Some(usize::from(w.read(endpoint))),
         move |w, i| dictate_setting(&panel, w, said, dictating::Operation::Mode(i == 1)),
     );
-    // On this computer: which model, and its one download row; or the saved endpoint. Only the
-    // one in use is drawn.
     let local = look::column(w, s, 8.);
     only_when(w, local, move |w| !w.read(endpoint));
     let panel = p.clone();
@@ -760,7 +753,6 @@ fn saved_endpoint(
     let key = secret(w, value, "Transcription endpoint key");
     let cloud = w.signal(false);
     let keyed = w.signal(false);
-    // What is saved fills the form whenever it changes.
     w.effect(move |w| {
         let now = w.read(saved);
         w.untrack(|w| {
@@ -831,8 +823,6 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         s,
         "Record the same short phrase three times, then save it. Try “Hey Fiote” or “banana split”.",
     );
-    // Each value: its words on the caption's line, its buttons under them, so the buttons of
-    // both lines start at one edge.
     let value = line(w, s, "Examples");
     let row = on_caption_line(w, value);
     let panel = p.clone();
@@ -857,7 +847,6 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         let b = action_named(w, acts, label, name, move |w| {
             panel.voice_job(w, op.clone())
         });
-        // Save and Discard once something is recorded.
         if saving {
             only_when(w, b, move |w| w.read(recorded));
         }

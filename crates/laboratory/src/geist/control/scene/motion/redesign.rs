@@ -80,7 +80,7 @@ impl Plant {
         if self.settings.redesigns.is_empty() && self.settings.solid_density_kg_m3.is_empty() {
             0
         } else if self.rig.is_some() {
-            7 // Mass, three principal moments and three proxy half lengths.
+            7
         } else {
             2
         }
@@ -315,8 +315,6 @@ impl Scene {
                 continue;
             }
             candidate.apply(&change.native(self)?)?;
-            // A different anchor, parent scale or frame needs a new state
-            // transfer map. Refuse before dispatching an invalid experiment.
             let derived = candidate.physical(settings.clone())?;
             if fingerprint(&(&derived.roles, &derived.rig), 4 << 20)?.0 != axes {
                 return Err(

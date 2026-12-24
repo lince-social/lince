@@ -126,7 +126,6 @@ impl Host {
         if references.is_empty() {
             return Ok(());
         }
-        // Laboratory, task and delegated threads keep the Fiotes they were made for.
         for namespace in [
             laboratory::NAMESPACE,
             "lince.fiote-task",

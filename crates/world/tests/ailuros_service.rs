@@ -67,7 +67,6 @@ impl Base {
     fn obstacles(&self, bracket_y: f64) -> Vec<Shape> {
         vec![
             Base::shape(vec![self.chassis], [0., 0., -2.5], [200., 200., 5.]),
-            // The bay walls touch the pod's faces at x = ±15: contact, not interference.
             Base::shape(
                 vec![self.chassis, SlotId(lince_scene::pid::Pid(1))],
                 [-17., 60., 20.],
@@ -117,8 +116,6 @@ impl Base {
             mover: Mover::Tool {
                 name: "PH1 driver".into(),
             },
-            // A 3 mm shaft from z = 60 up to 140 over S1 at (10, 70), coming down 20 mm onto the
-            // screw head at z = 40.
             shape: Base::shape(vec![self.driver], [10., 70., 100.], [3., 3., 80.]),
             travel_mm: [0., 0., -20.],
         }
@@ -249,8 +246,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
     let base = Base::new();
     let connection = base.connection();
 
-    // A keyed reversal: the pod offered turned half round is refused by name; at its key's
-    // turn it enters.
     assert_eq!(
         connection.admits(180.),
         Err(Error::Keyed {
@@ -265,7 +260,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
     );
     assert_eq!(connection.admits(360.), Ok(()));
 
-    // Out of order: pulled while S1 holds it, or S1 turned with the wrong tool.
     let early = base.plan(90., vec![base.withdraw()]);
     assert_eq!(
         early.check(0),
@@ -286,7 +280,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
         wrong_tool.check(0),
         Err(Blocked::Order { step: 0, ref why }) if why.starts_with("S1 needs the PH1 driver")
     ));
-    // Pulled with the latch still shut, or the latch pressed only 2 of its 3 mm.
     let latched = base.plan(90., vec![base.unscrew(), base.unplug(), base.withdraw()]);
     assert_eq!(
         latched.check(0),
@@ -308,7 +301,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
             why: "the latch needs 3 mm, the step moves 2 mm".into()
         })
     );
-    // Pulled sideways instead of against its insertion.
     let mut sideways = base.withdraw();
     sideways.travel_mm = [0., 60., 0.];
     let pulled = base.plan(
@@ -320,8 +312,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
         Err(Blocked::Order { step: 3, .. })
     ));
 
-    // A blocked screw: the bracket over S1 spans z = 48 to 52, so the driver coming down from
-    // z = 60 meets it after 8 mm, on the bracket's occurrence.
     let blocked = base.plan(
         70.,
         vec![base.unscrew(), base.press(), base.unplug(), base.withdraw()],
@@ -342,9 +332,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
         vec![base.chassis, base.bracket]
     );
 
-    // Moved clear of the screw (y = 85 to 95), the bracket no longer blocks the driver. Without
-    // unplugging, the pod rising from its top at z = 40 is caught by the cable at z = 70: 30 mm
-    // into a 60 mm withdrawal.
     let caught = base.plan(90., vec![base.unscrew(), base.press(), base.withdraw()]);
     let Err(Blocked::Path {
         step,
@@ -359,8 +346,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
     assert_eq!(contact.witness[0].occurrence, vec![base.left]);
     assert_eq!(contact.witness[1].occurrence, vec![base.cable]);
 
-    // Resolved: the bracket moved, the cable unplugged and carried 100 mm aside first. The pod
-    // slides out along the bay walls it touches, which is contact, not a collision.
     let resolved = base.plan(
         90.,
         vec![base.unscrew(), base.press(), base.unplug(), base.withdraw()],
@@ -378,7 +363,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
         kept[3].gap_mm
     );
 
-    // For 19: the sequence, its tools and the replaceable unit.
     assert_eq!(
         resolved.sequence(0),
         vec![
@@ -394,7 +378,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
     );
     assert_eq!(resolved.replaceable_units(), vec![vec![base.left]]);
 
-    // Saved under assembly/ and reopened from the file: the same plan, checked the same way.
     let root = tempfile::tempdir().expect("a scratch package");
     let root = root.path();
     let path = resolved.save(root, "drive-base").expect("saved");
@@ -413,8 +396,6 @@ fn the_left_pod_is_released_in_order_past_a_blocked_screw_and_a_caught_cable() {
         Err(Error::Malformed(_))
     ));
 
-    // Swap the left pod twice in the journal and reopen: the untouched right pod keeps its
-    // identity, its position and its unit's interval.
     journal(root, &base);
     let right_before = {
         let (store, _) = ModelStore::open_dir(&root.join("model")).expect("the store");

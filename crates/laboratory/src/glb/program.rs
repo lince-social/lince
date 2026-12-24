@@ -23,12 +23,11 @@ struct Code(Vec<u8>);
 impl Code {
     fn new() -> Self {
         Self(vec![1, 4, 0x7f])
-    } // four i32 locals
+    }
     fn bytes(&mut self, bytes: &[u8]) {
         self.0.extend_from_slice(bytes);
     }
     fn constant(&mut self, n: u32) {
-        // Positive signed LEB128, including a final sign bit.
         self.0.push(0x41);
         let mut n = n;
         while n >= 64 {
@@ -39,12 +38,12 @@ impl Code {
     }
     fn word(&mut self, at: u32) {
         self.constant(at);
-        self.bytes(&[0x28, 2, 0]); // i32.load
+        self.bytes(&[0x28, 2, 0]);
     }
     fn require(&mut self, condition: impl FnOnce(&mut Self)) {
-        self.bytes(&[0x02, 0x40]); // block
+        self.bytes(&[0x02, 0x40]);
         condition(self);
-        self.bytes(&[0x0d, 0, 0x00, 0x0b]); // br_if 0 / unreachable / end
+        self.bytes(&[0x0d, 0, 0x00, 0x0b]);
     }
     fn module(mut self, size: usize) -> Vec<u8> {
         let mut module = b"\0asm\x01\0\0\0".to_vec();
@@ -79,7 +78,7 @@ pub fn container(size: usize) -> Vec<u8> {
         b.bytes(&[0x46]);
     });
     c.word(INPUT + 12);
-    c.bytes(&[0x21, 0]); // JSON length
+    c.bytes(&[0x21, 0]);
     c.require(|b| {
         b.bytes(&[0x20, 0]);
         b.constant(1_048_577);
@@ -91,13 +90,13 @@ pub fn container(size: usize) -> Vec<u8> {
         b.bytes(&[0x71, 0x45]);
     });
     c.constant(INPUT + 20);
-    c.bytes(&[0x20, 0, 0x6a, 0x21, 1]); // BIN header
+    c.bytes(&[0x20, 0, 0x6a, 0x21, 1]);
     c.require(|b| {
         b.bytes(&[0x20, 1, 0x28, 2, 4]);
         b.constant(0x004e4942);
         b.bytes(&[0x46]);
     });
-    c.bytes(&[0x20, 1, 0x28, 2, 0, 0x21, 2]); // BIN length
+    c.bytes(&[0x20, 1, 0x28, 2, 0, 0x21, 2]);
     c.require(|b| {
         b.bytes(&[0x20, 2]);
         b.word(0);
@@ -124,7 +123,7 @@ pub fn container(size: usize) -> Vec<u8> {
 /// index, rejects non-finite positions, and emits packed triangle corners.
 pub fn triangles(size: usize, index_width: u32) -> Vec<u8> {
     let mut c = Code::new();
-    c.bytes(&[0x02, 0x40, 0x03, 0x40]); // block / loop
+    c.bytes(&[0x02, 0x40, 0x03, 0x40]);
     c.bytes(&[0x20, 0]);
     c.word(16);
     c.bytes(&[0x46, 0x0d, 1]);
@@ -150,11 +149,11 @@ pub fn triangles(size: usize, index_width: u32) -> Vec<u8> {
         b.bytes(&[0x20, 1]);
         b.word(12);
         b.bytes(&[0x49]);
-    }); // index < positions
+    });
     c.word(4);
     c.bytes(&[0x20, 1]);
     c.word(8);
-    c.bytes(&[0x6c, 0x6a, 0x21, 2]); // source
+    c.bytes(&[0x6c, 0x6a, 0x21, 2]);
     for channel in [0, 4, 8] {
         c.bytes(&[0x20, 2, 0x28, 0, channel, 0x21, 3]);
         c.require(|b| {

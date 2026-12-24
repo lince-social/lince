@@ -36,7 +36,6 @@ fn criterion(id: &str) -> Criterion {
         id: id.to_string(),
         quantity: "registration error".to_string(),
         unit: "m".to_string(),
-        // A synthetic 2.0 mm maximum.
         limit: Limit::AtMost(0.002),
         conditions: "indoor course, nominal payload, matched surface".to_string(),
         method: Method::Test,
@@ -57,13 +56,9 @@ fn acceptance_intervals() {
         criterion("registration-projection"),
     ];
     let observations = [
-        // 1.6 ± 0.2 mm → [1.4, 1.8] mm, entirely at or below 2.0 mm.
         reading("registration-desk@pod-left-0007", 1.6, 0.2),
-        // 2.3 ± 0.2 mm → [2.1, 2.5] mm, its lower endpoint above 2.0 mm.
         reading("registration-mobile@pod-left-0007", 2.3, 0.2),
-        // 1.9 ± 0.2 mm → [1.7, 2.1] mm, straddling 2.0 mm.
         reading("registration-repaired@pod-right-0011", 1.9, 0.2),
-        // and nothing at all for the projection branch.
     ];
 
     let verdicts = evaluate(&project, &revision, &criteria, &observations);
@@ -81,7 +76,6 @@ fn acceptance_intervals() {
         "a missing sample leaves the claim open"
     );
 
-    // Prediction, observation and verdict stay distinct, and each verdict names its unit.
     assert!(
         verdicts.iter().all(|v| v.prediction.is_none()),
         "no prediction is invented from an observation"
@@ -103,7 +97,6 @@ fn acceptance_intervals() {
     assert!(verdicts[3].unit_under_test.is_none());
     assert_eq!(verdicts[0].revision, revision);
 
-    // A reading in another unit blocks the comparison instead of converting it silently.
     let wrong_unit = Observation {
         value: Quantity {
             value: 1.6,
@@ -117,8 +110,6 @@ fn acceptance_intervals() {
         Status::Blocked
     );
 
-    // Changing the limit in a new revision retains the original verdict and identifies the new
-    // comparison.
     let relaxed = Criterion {
         limit: Limit::AtMost(0.0025),
         ..criterion("registration-mobile")
@@ -145,7 +136,6 @@ fn acceptance_intervals() {
         "a limit set on another criterion asks nothing of this verdict"
     );
 
-    // The typed changes are exhaustive for what this module supports.
     let change = Change::SetLimit {
         criterion: "registration-mobile".to_string(),
         from: Limit::AtMost(0.002),
@@ -154,7 +144,6 @@ fn acceptance_intervals() {
     };
     assert!(matches!(change, Change::SetLimit { .. }));
 
-    // A lower limit reverses the inequalities.
     let floor = Limit::AtLeast(0.002);
     assert_eq!(floor.decide((0.0021, 0.0025)), Status::Passed);
     assert_eq!(floor.decide((0.0015, 0.0019)), Status::Failed);
@@ -167,11 +156,9 @@ fn acceptance_intervals() {
 fn storage_schedule() {
     const NOON: u64 = 12 * 3600;
     const CLOSE: u64 = 24 * 3600;
-    // 1 Wh initially, a 5 Wh capacity, zero losses, no other loads.
     let bounds = (0.0, 5.0);
     let opening = 1.0;
 
-    // Morning dock: the offer arrives before the demand.
     let morning = Ledger {
         intervals: vec![
             Interval::offer(0, NOON, 4.0),
@@ -190,7 +177,6 @@ fn storage_schedule() {
         "opening plus input equals closing plus served plus losses plus unused"
     );
 
-    // Evening dock: the same 4 Wh arrives after the demand. Unserved work expires at noon.
     let evening = Ledger {
         intervals: vec![
             Interval::demand(NOON, NOON + 1, 4.0),
@@ -209,13 +195,11 @@ fn storage_schedule() {
         "this row balances too"
     );
 
-    // The same energy, offered in a different order, leaves a different state.
     assert_ne!(
         morning.settle(opening, bounds).closing_wh,
         evening.settle(opening, bounds).closing_wh
     );
 
-    // 6 Wh in the morning: the capacity is reached, so 2 Wh cannot be stored.
     let generous = Ledger {
         intervals: vec![
             Interval::offer(0, NOON, 6.0),
@@ -232,10 +216,8 @@ fn storage_schedule() {
         "unused energy is reconciled, not dropped"
     );
 
-    // Intervals split at state changes and at the storage bounds.
     assert_eq!(settled.splits, vec![0, 8 * 3600, NOON]);
 
-    // Losses are accounted once, on the offered side.
     let lossy = Ledger {
         intervals: vec![Interval {
             from_s: 0,
@@ -252,7 +234,6 @@ fn storage_schedule() {
         "1 Wh plus 4 Wh offered less 0.5 Wh lost"
     );
 
-    // Simulation leaves stock unchanged: only confirmed movements are ever acted on.
     let study = Ledger {
         movements: vec![
             Movement {
@@ -285,7 +266,6 @@ fn storage_schedule() {
 /// 2.530 V is outside and 2.525 V straddles 2.475..=2.525 V.
 #[test]
 fn agreement_has_three_outcomes() {
-    // 2.5 V nominal with a ±0.025 V component spread and no numerical error worth naming.
     let prediction = Prediction {
         nominal: Quantity {
             value: 2.5,
@@ -329,7 +309,6 @@ fn agreement_has_three_outcomes() {
         "[2.523, 2.527] overlaps without containment, so the decision stays open"
     );
 
-    // The three error sources stay separate: a looser solver widens the interval on its own.
     let numerical = Prediction {
         numerical_error: 0.005,
         ..prediction.clone()
@@ -345,13 +324,11 @@ fn agreement_has_three_outcomes() {
 /// A double-counted thermal input produces an explicit balance failure.
 #[test]
 fn balance_rejects_a_double_counted_thermal_input() {
-    // The synthetic one-second run: 5 V and 2 A at the source, 4.6 V at the load, a 0.2 Ω loop.
     assert!(
         balance(10.0, 9.2, 0.8, 0.001).is_ok(),
         "10 J supplied, 9.2 J delivered, 0.8 J dissipated, residual within 0.001 J"
     );
 
-    // The loop loss entered once as a loss and again as a heat input.
     let imbalance = balance(10.0, 9.2, 1.6, 0.001)
         .expect_err("a double count must surface, not disappear into the residual");
     assert!((imbalance.residual_j + 0.8).abs() <= 1e-9);
@@ -365,7 +342,6 @@ fn balance_rejects_a_double_counted_thermal_input() {
         imbalance.reason()
     );
 
-    // A shortfall is a failure too, and is not called a double count.
     let short = balance(10.0, 9.2, 0.0, 0.001).expect_err("0.8 J is unaccounted");
     assert!(!short.double_counted);
     assert!((short.residual_j - 0.8).abs() <= 1e-9);
@@ -397,7 +373,6 @@ fn divider_check_round_trips() {
         "the canonical write reproduces the Record's bytes"
     );
 
-    // The ideal probe row agrees; the 1 kΩ meter row does not, because it is a different run.
     let ideal = std::collections::BTreeMap::from([
         ("sense_V".to_string(), 2.5),
         ("source_A".to_string(), -0.0025),
@@ -447,8 +422,6 @@ fn invalidation_and_withheld_passes() {
         ..circuit.clone()
     };
 
-    // A purely mechanical cutout change leaves an ideal electrical result current, while the
-    // physical model that read the geometry needs a new run.
     let cutout = invalidates(&StudyChange::Geometry {
         at: at.clone(),
         mechanical_only: true,
@@ -459,7 +432,6 @@ fn invalidation_and_withheld_passes() {
     assert_eq!(cutout.needs_run, vec![thermal.clone()]);
     assert!(cutout.stale.is_empty());
 
-    // A resistance edit invalidates the generated circuit result.
     let resistance = invalidates(&StudyChange::Value {
         at: at.clone(),
         from: Quantity {
@@ -477,7 +449,6 @@ fn invalidation_and_withheld_passes() {
     assert_eq!(resistance.stale, vec![circuit.clone()]);
     assert!(resistance.current.is_empty());
 
-    // A topology edit does the same.
     assert_eq!(
         invalidates(&StudyChange::Topology {
             at: at.clone(),
@@ -487,7 +458,6 @@ fn invalidation_and_withheld_passes() {
         vec![circuit.clone()]
     );
 
-    // A pass is withheld in three different ways, and none of them is a failure.
     assert_eq!(
         withhold(Withheld::WorkerFailed("ngspice exited 1".to_string())),
         Status::Inconclusive

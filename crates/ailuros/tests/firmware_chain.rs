@@ -101,7 +101,6 @@ fn refused_before_any_device(root: &Path, artifact: &Artifact, chip: &str) -> St
 /// The plan's two scratch commands with `rustc`: the host test, built and run, and the same source
 /// as a library for the C3's target. Neither starts a device. Says what the host test reported.
 fn host_test_and_risc_v_library(rustc: &Path, scratch: &Path) -> String {
-    // The plan's sample.rs: the C3 project's own file, under `#![no_std]`.
     let generated = c3::controller_source()
         .into_iter()
         .find(|(name, _)| *name == "src/sample.rs")
@@ -137,7 +136,6 @@ fn host_test_and_risc_v_library(rustc: &Path, scratch: &Path) -> String {
         "riscv32imc-unknown-none-elf",
         "sample.rs",
     ]);
-    // The library holds a RISC-V ELF32 object.
     let library = fs::read(scratch.join("libsample.rlib")).expect("the RISC-V library");
     let object = library
         .windows(7)
@@ -239,7 +237,6 @@ fn firmware_target() {
     let root = scratch.path().join("firmware/head");
     let jobs = scratch.path().join("jobs");
 
-    // A fresh project, exactly as Lince generates it.
     c3::export(&root, profile::C3_BOARD).expect("the C3 project");
     let pin = fs::read_to_string(root.join("rust-toolchain.toml")).expect("the pin");
     assert!(
@@ -248,7 +245,6 @@ fn firmware_target() {
     );
     let lock_before = fs::read(root.join("Cargo.lock")).expect("the lockfile");
 
-    // The builder's selections: the pinned toolchain's own `cargo`, and espflash.
     let toolchain = toolchain_root();
     let cargo_program = toolchain.join("bin/cargo");
     assert!(
@@ -262,7 +258,6 @@ fn firmware_target() {
         cargo_version, PINNED,
         "the selected cargo is the pinned one"
     );
-    // The compiler the build job is given is the one beside the selected `cargo`; its own words.
     let compiler = cargo::toolchain(&cargo_program).expect("a whole toolchain beside cargo");
     let rustc_line = version_line(&compiler.rustc, "-V");
     eprintln!("compiler: {rustc_line} ({})", compiler.rustc.display());
@@ -274,7 +269,6 @@ fn firmware_target() {
             .is_dir(),
         "the pinned toolchain carries the C3 target's standard library"
     );
-    // Results 1 and 2: the host test and the RISC-V library, from the same source.
     let mut results = firmware::Results::default();
     let sources_at_export = project::source_sha384(&root).expect("the sources");
     let report = host_test_and_risc_v_library(&compiler.rustc, &scratch.path().join("sample"));
@@ -292,7 +286,6 @@ fn firmware_target() {
         },
     );
     assert!(results.line(Stage::HostTests, &sources_at_export).contains("1 passed"));
-    // A passing host test and a RISC-V library cannot stand in for a linked board image.
     assert!(results.of(Stage::TargetBuild).is_none());
     let espflash_path = espflash_program();
     let espflash_version = second_word(&version_line(&espflash_path, "--version"));
@@ -319,7 +312,6 @@ fn firmware_target() {
     fs::create_dir_all(&jobs).expect("the jobs folder");
     let shim = shim();
 
-    // The chain, in the order `c3::steps` gives it, each step its own isolated job.
     let steps = c3::chain::plan(&root, &tools).expect("every step can run");
     let capabilities: Vec<&str> = steps.iter().map(c3::Step::capability).collect();
     assert_eq!(
@@ -373,9 +365,6 @@ fn firmware_target() {
         "the vendored registry holds the board layer the manifest names"
     );
 
-    // Ailuros 14, host tests as their own confined job: the controller's portable sources, as the
-    // project folder keeps them, compiled for this host and run offline with no dependency. The
-    // known sequence (`01 00 55 05`, `02 00 aa 0a`) is the driver test, and it passes.
     let (tests, tested) = c3::chain::host_tests(
         &root,
         c3::chain::Jobs {
@@ -401,15 +390,12 @@ fn firmware_target() {
     assert!(tests.iter().all(|(_, passed)| *passed), "{tests:?}");
     assert_eq!(budget.free(), free, "every lease came back");
 
-    // `--locked`: the build changed nothing about the dependency set.
     assert_eq!(
         fs::read(root.join("Cargo.lock")).expect("the lockfile"),
         lock_before,
         "Cargo.lock is unchanged after the locked build"
     );
 
-    // The debug ELF: a 32-bit little-endian RISC-V object with its debug sections, compiled by the
-    // pinned compiler, which records itself in `.comment`.
     let elf = fs::read(root.join("build").join(c3::DEBUG_ELF)).expect("the kept debug ELF");
     assert_eq!(&elf[..4], b"\x7fELF");
     assert_eq!(elf[4], 1, "ELFCLASS32");
@@ -425,7 +411,6 @@ fn firmware_target() {
         "a debug ELF keeps its debug sections"
     );
 
-    // The image espflash wrote, read at the three offsets the boot ROM reads.
     let merged = fs::read(root.join("build").join(c3::MERGED)).expect("the kept merged image");
     assert_eq!(merged[0], ESP_IMAGE_MAGIC, "the boot loader begins the map");
     assert_eq!(
@@ -435,8 +420,6 @@ fn firmware_target() {
     );
     assert_eq!(merged[0x10000], ESP_IMAGE_MAGIC, "the application image");
 
-    // Adopted by the chain: three images at three offsets, verified against the project and the
-    // board.
     let placed: Vec<(&str, u32)> = artifact
         .images
         .iter()
@@ -465,7 +448,6 @@ fn firmware_target() {
     );
     assert_eq!(artifact.chip, "esp32c3");
     assert_eq!(artifact.target, "riscv32imc-unknown-none-elf");
-    // The build record: the compiler the ELF names, the locked features and the debug ELF itself.
     let built = artifact.build.as_ref().expect("a C3 artifact records its build");
     assert!(
         built.compiler.starts_with("rustc version 1.93.0 ("),
@@ -485,7 +467,6 @@ fn firmware_target() {
     let bindings = c3::bindings(&root).expect("the pin map");
     let source = project::source_sha384(&root).expect("the sources");
     assert_eq!(source, sources_at_export, "building changed no source");
-    // Result 3: the separately linked board image, kept apart from the first two.
     results.record(
         Stage::TargetBuild,
         Record {
@@ -503,13 +484,9 @@ fn firmware_target() {
     project::admits(&artifact, &c3_profile, &bindings, &source, &fingerprint)
         .expect("the fresh image is admitted");
 
-    // A bench image binds no verified board revision, so even the fresh image never reaches a
-    // device.
     let unbound = refused_before_any_device(&root, &artifact, "esp32c3");
     assert!(unbound.contains("verified board revision"), "{unbound}");
 
-    // An S3 artifact fed to the C3 selection is refused before any device write: by `admits`,
-    // and by the installation path itself before it reaches a device.
     let s3 = Artifact {
         version: 1,
         mode: FirmwareMode::Workflow,
@@ -532,11 +509,9 @@ fn firmware_target() {
     );
     let refused = refused_before_any_device(&root, &s3, "esp32c3");
     assert!(refused.contains("built for another controller"), "{refused}");
-    // Authorized for the S3 itself, it is still refused against the C3 board.
     let refused = refused_before_any_device(&root, &s3, "esp32s3");
     assert!(refused.contains("built for another controller"), "{refused}");
 
-    // A pin moved after compilation: the image is stale and refused, naming the pin bindings.
     let mut moved = bindings.clone();
     moved
         .by_signal
@@ -556,7 +531,6 @@ fn firmware_target() {
     .expect_err("a pin change after compilation is refused");
     assert!(matches!(stale, Stale::PinsChanged { .. }), "{stale}");
     assert_eq!(stale.field(), "pin bindings");
-    // The installation path refuses it too, before any device, and the target build shows stale.
     let refused = refused_before_any_device(&root, &artifact, "esp32c3");
     assert!(refused.contains("pin bindings"), "{refused}");
     let moved_sources = project::source_sha384(&root).expect("the sources");
@@ -568,9 +542,6 @@ fn firmware_target() {
         results.line(Stage::TargetBuild, &moved_sources)
     );
 
-    // Editing just the document cannot produce an image with the old
-    // Rust peripheral and the new map. Apply the Inspector's source edit
-    // and rebuild against the already locked registry, without a fetch.
     let conflict = c3::tree(&root, Chip::Esp32C3).expect_err("the firmware still uses GPIO8");
     assert!(conflict.contains("pin_indicator") && conflict.contains("GPIO9"), "{conflict}");
     let main_path = root.join("src/main.rs");
@@ -578,8 +549,6 @@ fn firmware_target() {
     let edited = c3::pins::remap(&main, &bindings, &reread).unwrap();
     assert!(std::str::from_utf8(&edited).unwrap().contains("pin_indicator = peripherals.GPIO9;"));
     fs::write(&main_path, &edited).unwrap();
-    // Another build may already own the local Cargo output. It must
-    // survive the confined rebuild and cannot supply its linked program.
     let prior_target = root.join("target");
     assert!(!prior_target.exists(), "the earlier worker leaked its target tree");
     fs::create_dir(&prior_target).unwrap();
@@ -614,8 +583,6 @@ fn firmware_target() {
     assert_eq!(images[1], next[1], "unchanged partition table");
     assert_ne!(images[2], next[2], "the application must drive the moved pin");
     assert!(rebuilt.build.as_ref().unwrap().revision.is_none());
-    // A partially available registry must name the missing package
-    // even if a network-capable vendor job was explicitly selected.
     let hal = root.join(c3::VENDOR).join("esp-hal-1.0.0");
     let saved = scratch.path().join("detached-board-layer");
     fs::rename(&hal, &saved).unwrap();

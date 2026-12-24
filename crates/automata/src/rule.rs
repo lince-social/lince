@@ -197,7 +197,6 @@ pub fn compile(def: &RuleDef) -> Result<CellRule, RuleError> {
     let most = def.neighbourhood.size();
     let digits = most + 1;
     let mut table = vec![0u8; states * stride];
-    // The ports' values: the inputs, then the output.
     let mut ports = vec![Value::Int(0); inputs.len() + 1];
     let mut out = Vec::new();
     let mut counts = vec![0u8; counted];

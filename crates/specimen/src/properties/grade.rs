@@ -272,7 +272,6 @@ fn check_composition(grade: &str, constituents: &[Constituent]) -> Result<()> {
         names.push(c.name.trim());
         sum += c.percent;
     }
-    // The shares as entered may round; more than a hundredth of a percent over is an error.
     if sum > 100. + 1e-2 {
         return Err(format!(
             "{grade}: the composition adds up to {sum} {}, above 100",
@@ -350,7 +349,6 @@ mod tests {
         refused(Grade { date: "30.11.2026".into(), ..sheet() }, "no date");
         refused(Grade { permitted_uses: vec![], ..sheet() }, "permitted use");
         refused(Grade { permitted_uses: list("bracket; bracket"), ..sheet() }, "twice");
-        // 2024 is a leap year; 2100 is not.
         assert_eq!(check_date("2024-02-29"), Ok(()));
         assert!(check_date("2100-02-29").is_err());
     }
@@ -365,7 +363,6 @@ mod tests {
         let unknown = composition("Al 98 ppm").expect("reads");
         assert!(check_composition("g", &unknown).expect_err("ppm").contains("wt%"));
         assert!(composition("Al ninety wt%").is_err());
-        // 97.9 + 1.0 + 0.6 + 0.25 = 99.75 %: the rest unstated, which is allowed.
         assert_eq!(check_composition("g", &sheet().composition), Ok(()));
     }
 

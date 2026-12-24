@@ -756,7 +756,6 @@ fn builder(stone: Rc<Stone>) -> Builder {
             "A stone asleep on a block 40 cm wide. Each change publishes the bricks' render and collision products apart; the stone's world takes a new collision proxy only at a step.",
         );
 
-        // The side view: the block's top along the stone's row, and the stone.
         let view = w.node(
             frame,
             NodeKind::Box,
@@ -829,7 +828,6 @@ fn builder(stone: Rc<Stone>) -> Builder {
             });
         });
 
-        // The controls.
         let line = look::row(w, frame, 6.0);
         let s = stone.clone();
         look::button(w, line, CARVE, move |w| run(w, &s, Act::Carve));
@@ -895,10 +893,8 @@ mod tests {
             "on the hollow's floor: {after:?}"
         );
         assert!(b.said.starts_with("Edit 2: "), "{}", b.said);
-        // The render products show the floor under the stone.
         let top = b.support_top(after.pos[0], after.pos[1]).expect("a floor");
         assert!((top - 15.0).abs() < 0.01, "{top}");
-        // The proxies the carve replaced, sent late, are refused.
         let late = b.late();
         assert!(
             late.starts_with("Late proxies refused · none became active · the stone did not move"),

@@ -17,9 +17,6 @@ use sha2::{Digest as _, Sha256};
 const FIXTURE: &[u8] = include_bytes!("fixtures/geist/v1/manifest.json");
 const FIXTURE_SHA256: &str = "a84d01a02dbaeb0bd0d0a989b78cfd0d178a36c916c0c074b05c0bd085e46a08";
 
-// Exercise the same resolved JSON features in the standalone optimized
-// harness and the desktop dependency graph. A reordered nested map or a
-// differently rounded section property changes the stored evidence digest.
 #[test]
 fn standalone_and_desktop_workers_share_the_evidence_encoding() {
     use lince_laboratory::geist::engineering::cantilever_deflection;
@@ -449,8 +446,6 @@ fn integrated_studies_one_worker_binary() {
             "{}",
             c.report.summary
         );
-        // Keep the exact capture measured by the final matrix row. Repeated
-        // evidence may be identical while elapsed time and enforcement differ.
         let c = fresh;
         if let Subject::Learn(Study::Swing { seed, epochs, reinforcement }) = &c.input.subject {
             let Evidence::Learning(report) = &c.report.evidence else {
@@ -505,8 +500,6 @@ fn integrated_studies_one_worker_binary() {
         parent = Some(root);
     }
     println!("{}", String::from_utf8(matrix.bytes().unwrap()).unwrap());
-    // A trial can legitimately lose to the human baseline. Record those outcomes
-    // separately from a broken protocol, missing study or unreplayable trace.
     println!("unmet goals {}", serde_json::to_string(&failures).unwrap());
     assert!(matrix.trials.len() >= 50);
     for stage in &matrix.coverage {
@@ -552,7 +545,6 @@ fn authored_pair_survives_codec_and_exports_the_exact_controller() {
         assert_eq!(change.before, change.after);
         assert!(m.free && m.feasible);
     }
-    // Editing just the winner after scoring used to leave its checks intact.
     open.design.pivot_m = [0.11, 0.];
     assert!(capture.prepare(&subject, selection()).is_err());
 }

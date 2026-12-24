@@ -1,7 +1,6 @@
 //! Compare real bench connectivity and a pinned local catalogue against
 //! worker candidates, including invalid requests at every command boundary.
 use super::{Engine, Receipts, json, pair, record, run};
-// The Lince parts sample is regression input, not shipped: lince-ecad's tests build it.
 #[path = "../../../ecad/tests/support/parts.rs"]
 mod fixture;
 use lince_ecad::{
@@ -98,8 +97,6 @@ async fn bench(engine: &Engine, out: &mut Receipts) {
             request[field] = result[field].clone();
         }
     }
-    // A separate parent-operation receipt checks continuation on a real child
-    // candidate, including the stale source, prototype revision and digest.
     request["command"] = json!({"Solder":{"ends":["perf.A1","perf.B1"],"connected":false}});
     for field in ["revision", "prototype_revision", "prototype_id", "source_digest", "prototype_digest"] {
         let mut stale = request.clone();
@@ -121,8 +118,6 @@ async fn catalogue(engine: &Engine, out: &mut Receipts) {
     library.close().await.unwrap();
     let fork = Fork::new(fetched.package()).unwrap();
     let part = fork.part().unwrap();
-    // The KiCad LED symbol declares a passive cathode. It may be the
-    // reference point in a local circuit but cannot become a logic input.
     assert_eq!(part.terminals[&1].role, Role::Passive);
     let role = Role::ReferenceSource;
     let instance =

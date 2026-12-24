@@ -89,7 +89,6 @@ impl SolidKernel for Brepkit {
                 });
             }
         }
-        // Each watched face: the faces of its final body that descend from it.
         let mut faces = Vec::with_capacity(program.faces.len());
         for w in &program.faces {
             let at = |e: String| format!("watched face {}: {e}", w.reference);
@@ -194,8 +193,6 @@ impl Brepkit {
                 let solid = live(bodies, body)?;
                 let length = match depth_mm {
                     Some(depth) => depth + LEAD_MM,
-                    // Through every material: past the far side of the body's box from wherever
-                    // the hole starts.
                     None => {
                         let b = measure::solid_bounding_box(m, solid)?;
                         let (lo, hi) = (b.min, b.max);
@@ -275,8 +272,6 @@ pub(crate) fn section_area(
     origin: [f64; 3],
     normal: [f64; 3],
 ) -> Attempt<f64> {
-    // A plane through another body can still intersect a supporting cylinder
-    // or plane outside this body's trims. Test the whole placed solid first.
     let length = dot(normal, normal).sqrt();
     if !length.is_finite() || length == 0. || origin.iter().any(|x| !x.is_finite()) {
         return Err("invalid section plane".into());
@@ -304,10 +299,6 @@ pub(crate) fn section_area(
         Err(ops::OperationsError::InvalidInput { reason })
             if reason == "no closed cross-section could be assembled" =>
         {
-            // An axial cut of a bored or shelled cylinder meets two trimmed
-            // generators per wall. The analytic intersector returns the
-            // generators of the supporting surfaces, which may extend past
-            // both caps. The solid tessellator respects each face's trims.
             let mesh = ops::tessellate::tessellate_solid(m, solid, 0.00001)?;
             trimmed_section(&mesh, origin, n)
         }
@@ -337,7 +328,6 @@ fn trimmed_section(
             let v = array(mesh.positions[triangle[i] as usize]);
             std::array::from_fn(|k| v[k] - origin[k])
         });
-        // A plane through a seam or vertex belongs to just one side.
         let d = p.map(|v| dot(v, n)).map(|x| if x.abs() <= TOL { 0. } else { x });
         let mut hits = [None, None];
         for i in 0..3 {
@@ -488,8 +478,6 @@ fn wire_of(
         let wire = Wire::new(vec![OrientedEdge::new(edge, *sweep_rad > 0.)], true)?;
         return Ok(m.add_wire(wire));
     }
-    // A vertex where each segment starts; its tolerance covers the gap to where the segment
-    // before it ends (at most the drawing's 0.001 mm snap).
     let mut vertices = Vec::with_capacity(n);
     for i in 0..n {
         let at = outline.segments[i].start();
@@ -519,7 +507,6 @@ fn wire_of(
                     radius,
                     vector(frame.x),
                 )?;
-                // brepkit runs an open arc counter-clockwise about its circle's normal.
                 if sweep_rad > 0. {
                     let e = m.add_edge(Edge::new(from, to, EdgeCurve::Circle(circle)));
                     OrientedEdge::new(e, true)
@@ -595,14 +582,12 @@ fn face_at(m: &Topology, solid: SolidId, p: [f64; 3], normal: [f64; 3]) -> Attem
         let FaceSurface::Plane { normal: n, d } = face.surface() else {
             continue;
         };
-        // The plane's own normal, turned outward when the face runs against it.
         let plane = [n.x(), n.y(), n.z()];
         let sign = if face.is_reversed() { -1. } else { 1. };
         let outward = plane.map(|v| v * sign);
         if dot(outward, normal) < 1. - 1e-9 || (dot(plane, p) - d).abs() > PICK_MM {
             continue;
         }
-        // The outline projected on two axes across the normal, and a crossing count.
         let mut outline = Vec::new();
         for oe in m.wire(face.outer_wire())?.edges() {
             let mut s = edge_samples(m, oe.edge(), 64)?;
@@ -720,7 +705,6 @@ pub(crate) fn ring(m: &Topology, wire: brepkit_topology::wire::WireId) -> Attemp
         if !oe.is_forward() {
             s.reverse();
         }
-        // Each edge starts where the last ended.
         let skip = usize::from(!points.is_empty());
         points.extend(s.into_iter().skip(skip));
     }

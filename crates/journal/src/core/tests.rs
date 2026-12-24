@@ -383,7 +383,6 @@ fn failed_segment_rotation_keeps_the_old_segment_due_for_sync() {
         let (mut core, _) = JournalCore::open(storage, config(), 0).expect("open");
         let mut live = Scene::new();
         core.push(0, 0, &first_batch(&mut live)).1.expect("append");
-        // Explicit rotation may run while an earlier task is genuinely in flight.
         let previous = if autosave {
             None
         } else {
@@ -414,8 +413,6 @@ fn failed_segment_rotation_keeps_the_old_segment_due_for_sync() {
         let retry = at + ns(RETRY);
         assert_eq!(core.due(), Some(retry));
         assert!(core.begin_due_sync(retry - 1).expect("backoff").is_none());
-        // The sync helper must still be able to flush the old segment even
-        // while the next segment cannot be opened.
         let task = core
             .begin_due_sync(retry)
             .expect("retry")
@@ -531,7 +528,6 @@ fn handing_off_a_due_sync_preserves_the_age_of_the_rest_of_the_drain() {
         .1
         .expect("first");
     let first = sim.core.begin_due_sync(25 * MS).unwrap().unwrap();
-    // Both batches arrived together. Preparing the first took the full delay.
     sim.core
         .push(drain, 0, &first_batch(&mut live))
         .1

@@ -815,8 +815,6 @@ fn token_row(
                     return;
                 }
                 if let TokenValue::Number(n) = resolved(&t, scope, token).0 {
-                    // A change of another token must not replace a partial
-                    // number or clear this field's selection.
                     if n == previous {
                         return;
                     }

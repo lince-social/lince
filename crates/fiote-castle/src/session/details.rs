@@ -32,9 +32,7 @@ const SHOWN: [&str; 16] = [
 /// details). A thread no Fiote answers shows who answers and its use, and none of a Fiote's.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let page = scroll_page(w, body);
-    // The way back on its own line above the title, as on Settings' pages.
     let panel = p.clone();
-    // Its words on the text column, as Settings' buttons.
     let back = settings::parts::buttons(w, page);
     plain(w, back, "← Conversation", move |w| {
         panel.open_page(w, Page::Conversation)
@@ -46,7 +44,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         return;
     }
     p.ask_accounts(w);
-    // Each Fiote's own model, for those this thread has no choice for.
     new_thread::dashboards(p, w);
     let panel = p.clone();
     let id = thread.clone();
@@ -76,13 +73,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         LayoutStyle::column().w(Sizing::Fill(1.)).gap(24.),
         Visual::NONE,
     );
-    // Under the sections: an empty status line keeps no room between the title and them.
     let note = p.status;
     look::status(w, page, "Fiote conversation status", move |w| w.get(note));
     let pick: FolderPick = Rc::default();
     folder_granted(p, w, &pick);
-    // A dashboard or usage update can arrive between press and release. Only
-    // rebuild the model controls when the choices they display actually change.
     let part = section(w, content, "Who answers");
     let controls = look::column(w, part, 0.);
     let accounts = p.accounts;
@@ -124,8 +118,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             let v = &s.visible;
             let has_record = !text(v, "record").is_empty();
             usage::doing(w, part, v, &thread);
-            // A model choice belongs to a speaker in the thread. Folders,
-            // instructions and outside access require a specific Record.
             if has_record {
                 if !v["agent"].is_null() {
                     agent::session(&panel, w, part, v);
@@ -575,8 +567,6 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
     );
     let record = text(s, "record").to_owned();
     if !record.is_empty() {
-        // Its own line under the answer, so the answer sits where the other sections' do.
-        // The section's last row when no error follows: drawn back to its words' line.
         let row = if text(wd, "error").is_empty() {
             settings::parts::last_buttons(w, part)
         } else {
@@ -586,7 +576,6 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
         p.operator_button(w, row, "Browse", move |p, w| {
             choose_folder(p, w, &pick, &fiote, None);
         });
-        // The Fiote's own folder (not one it takes from an ancestor) can go from here.
         if !text(wd, "configured").is_empty() {
             p.operator_button(w, row, "Remove", move |p, w| {
                 p.quiet(
@@ -687,8 +676,6 @@ fn choices(
             look::text(look::BODY, look::INK),
             name,
         );
-        // A Fiote that can't answer says what it lacks, in Settings' words, not settings it
-        // doesn't have (its repairs follow under it).
         let summary = match lacks {
             Some(lacks) => lacks.state(),
             None => format!("{shown_model} · {thinking} thinking · {speed}"),
@@ -712,7 +699,6 @@ fn choices(
         let has_models =
             !offered.is_empty() || array(accounts).iter().any(|a| text(a, "route") == "model");
         let has_actions = selected.overridden || can_choose_chat || has_models;
-        // Its repair on the text column, as Browse's.
         if let Some(lacks) = lacks {
             let row = if !has_actions {
                 settings::parts::last_buttons(w, one)
@@ -721,7 +707,6 @@ fn choices(
             };
             lacks.repairs(p, w, row, fiote, name, false);
         }
-        // Only when it holds something: an empty line would still take the column's gap.
         if !has_actions {
             continue;
         }
@@ -734,7 +719,6 @@ fn choices(
                 .align(Align::Start, Align::Centre),
             Visual::NONE,
         );
-        // Changing models must never implicitly give a speaker tools.
         if selected.overridden {
             let (q, thread_id, fiote) = (p.clone(), thread.to_owned(), fiote.to_owned());
             plain(w, line, "Use Fiote's settings again", move |w| {
@@ -771,8 +755,6 @@ fn choices(
         if !has_models {
             continue;
         }
-        // Only an explicit change to model, thinking or speed keeps these
-        // settings in the thread. Reopening this page follows the account.
         let choice = json!({
             "fiote":fiote, "account":selected.account, "model":selected.model,
             "reasoning":selected.reasoning, "fast":selected.fast, "chat_only":chat_only
@@ -787,7 +769,6 @@ fn choices(
             if !offer.fast {
                 choice["fast"] = false.into();
             }
-            // Keep the thinking when the new model offers it; otherwise say so.
             let keep = choice["reasoning"]
                 .as_str()
                 .is_some_and(|r| offer.levels.iter().any(|l| l == r));

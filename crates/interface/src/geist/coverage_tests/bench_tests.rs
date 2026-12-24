@@ -31,8 +31,6 @@ impl Bench {
         let engine = &self.engine;
         let work = async {
             match intent {
-                // Membership projection belongs to Cell. No direct injection of a
-                // permitted Record set into the mounted owner, even in the test.
                 Intent::Read(call) => engine.geist(None, Request::Read {call})
                     .await.map_err(|e| e.to_string()),
                 other => engine.behaviors.owner("desktop").unwrap().handle(None, other).await,
@@ -61,7 +59,6 @@ impl Bench {
         let mut invalid = offer["guard"].clone();
         invalid["instance"] = json!("replaced");
         assert!(self.send(apply(&call, invalid)).await.is_err());
-        // A refused attempt cannot advance the journal or replace the candidate.
         assert_eq!(self.send(check).await.unwrap(), offer);
         let result = self.send(apply(&call, offer["guard"].clone())).await
             .unwrap_or_else(|e| panic!("{member} apply failed: {e}"));
@@ -139,7 +136,6 @@ async fn groups(b: &mut Bench, record: &str, base: &str, cases: &mut Cases) {
 
     let mut action = json!({"group":{"id":"moving","listed":"all"},"periods":10,
         "effect":{"add_momentum":{"impulse_ns":[0.1,0,0]}}});
-    // Arm and Carriage have joints. A mixed group must not move even its free Base.
     assert!(b.send(Intent::Check(b.call("bench/group", action.clone()))).await.is_err());
     action["group"]["listed"] = json!({"named":"Base"});
     let group = b.publish("bench/group", action).await;

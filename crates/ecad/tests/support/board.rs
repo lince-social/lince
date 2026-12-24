@@ -25,7 +25,6 @@ pub fn placed(
 ) -> Result<(String, BoardFile), String> {
     let sheet = ProjectSheet::read(files)?;
     let file = format!("{}.kicad_pcb", sheet.root().trim_end_matches(".kicad_sch"));
-    // Every symbol pin of a terminal takes the net the projection names, as the writer does.
     let projection = sheet.project(files, 1)?;
     let mut net_of = BTreeMap::new();
     for net in projection.document.design().nets.values() {
@@ -33,7 +32,6 @@ pub fn placed(
             net_of.insert(*pin, net.name.clone());
         }
     }
-    // KiCad 10 numbers F.Cu 0, B.Cu 2 and In<n>.Cu 2 + 2n.
     let mut layers = Vec::new();
     for name in copper {
         let id = match *name {

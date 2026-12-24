@@ -101,7 +101,6 @@ fn appearing_inside_or_drawing_an_area_over_cards_is_not_a_crossing() {
         s.record = Some(7);
         apply(&mut w, WorldCmd::AddBody { row: 10, spec: s })
     };
-    // Not a crossing and nothing written: only its membership, for what keeps membership.
     assert!(
         area_changes(&out).is_empty() && out.content.is_empty(),
         "a card appearing inside an Area does not enter it: {out:?}"

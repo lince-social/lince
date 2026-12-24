@@ -142,7 +142,6 @@ fn completion_check_sweep_compare_adopt_reopen_and_reproduce() {
     let circuit = rc(BASE_OHMS);
     let mut e = experiment(&circuit);
 
-    // Preview: four candidates of 411 samples each on a group of four unknowns.
     let plan = e.check(&circuit).unwrap();
     assert_eq!(
         plan.candidates,
@@ -154,7 +153,6 @@ fn completion_check_sweep_compare_adopt_reopen_and_reproduce() {
 
     let first = e.run(&circuit).unwrap();
     assert_eq!(first.runs.len(), 4);
-    // Trial effects stay in the trial: the revision keeps its supply and resistor.
     assert_eq!(circuit, rc(BASE_OHMS));
 
     for (run, (&ohms, expected)) in first.runs.iter().zip(SWEEP.iter().zip(EXPECTED)) {
@@ -172,7 +170,6 @@ fn completion_check_sweep_compare_adopt_reopen_and_reproduce() {
             );
         }
         assert_eq!(words(&run.verdicts), expected, "{ohms} Ω");
-        // The crossing is the first sample at or past the level: within a period of the analytic.
         match run.verdicts[0] {
             Verdict::Pass(t) | Verdict::Fail(t) => {
                 let reference = analytic_crossing_ns(ohms, 2.5);
@@ -192,17 +189,14 @@ fn completion_check_sweep_compare_adopt_reopen_and_reproduce() {
     let passing: Vec<usize> = (0..4).filter(|&i| first.runs[i].passed()).collect();
     assert_eq!(passing, [1]);
 
-    // Compare: 1 kΩ against 2.2 kΩ differs on every assertion and by more than a volt.
     let d = first.compare(1, 2).unwrap();
     assert_eq!(d.changed, [0, 1, 2]);
     let (at, dv) = d.largest[0].unwrap();
     assert!(dv < -1., "{dv} V at {at} ns");
     let expected = analytic(2200., at) - analytic(1000., at);
     assert!((dv - expected).abs() < 2e-3);
-    // 470 Ω against 1 kΩ: the settling band agrees, the crossing and the value do not.
     assert_eq!(first.compare(0, 1).unwrap().changed, [0, 1]);
 
-    // Adopt: only the passing run, explicitly, as the next revision.
     assert_eq!(e.adopt(&circuit, &first, 0), Err(Refusal::NotPassed(0)));
     assert_eq!(e.adopt(&circuit, &first, 9), Err(Refusal::NoSuchRun(9)));
     let adopted = e.adopt(&circuit, &first, 1).unwrap();
@@ -213,7 +207,6 @@ fn completion_check_sweep_compare_adopt_reopen_and_reproduce() {
     let mut want = rc(1000.);
     want.revision = 2;
     assert_eq!(adopted.circuit, want, "only the resistor changes");
-    // The overridden supply stays the revision's 5 V.
     assert_eq!(
         adopted.circuit.element(0).map(|e| e.model),
         Some(Model::Voltage { volts: SUPPLY })
@@ -223,7 +216,6 @@ fn completion_check_sweep_compare_adopt_reopen_and_reproduce() {
     assert_eq!(undone.elements, circuit.elements);
     assert_eq!(undone.id().fingerprint, circuit.id().fingerprint);
 
-    // Reopen: the saved experiment reads back equal and runs to the same samples and verdicts.
     e.record(&first);
     let text = e.save();
     let reopened = Experiment::open(&text).unwrap();
@@ -238,7 +230,6 @@ fn completion_check_sweep_compare_adopt_reopen_and_reproduce() {
         assert_eq!(words(&run.verdicts), expected);
     }
 
-    // The experiment belongs to revision 1: on revision 2 it is stale until saved there.
     assert!(matches!(
         reopened.check(&adopted.circuit),
         Err(Refusal::Stale { .. })
@@ -264,7 +255,6 @@ fn incomplete_records_and_unsupported_observations_are_reported() {
     let circuit = rc(1000.);
     let mut e = experiment(&circuit);
     e.sweep = None;
-    // A probe on a net the circuit does not have, and an assertion past the record's end.
     e.probes.push(Probe::ideal("Nowhere", 9, 0));
     e.assertions.push(Assertion::At {
         probe: 1,
@@ -308,7 +298,6 @@ fn incomplete_records_and_unsupported_observations_are_reported() {
         run.samples[110].values.first().copied()
     );
 
-    // A falling crossing that the record covers and never sees is missing, not incomplete.
     e.assertions.truncate(3);
     e.assertions.push(Assertion::Crosses {
         probe: 0,
@@ -324,8 +313,6 @@ fn incomplete_records_and_unsupported_observations_are_reported() {
 fn a_run_stops_at_its_step_limit_and_reports_what_it_could_not_check() {
     let circuit = rc(BASE_OHMS);
     let mut e = experiment(&circuit);
-    // Dense sampling reuses accepted steps. Set a budget small enough to
-    // stop even the fastest candidate before the first timed assertion.
     e.limits.steps = 8;
     let results = e.run(&circuit).unwrap();
     for run in &results.runs {
@@ -336,14 +323,9 @@ fn a_run_stops_at_its_step_limit_and_reports_what_it_could_not_check() {
         assert_eq!(run.verdicts[2], Verdict::Incomplete);
         assert!(!run.passed());
     }
-    // 1 kΩ crosses half the step at 0.793 ms, after the record ends.
     assert_eq!(results.runs[1].verdicts[0], Verdict::Incomplete);
-    // The same limit stops the same runs at the same place.
     assert_eq!(e.run(&circuit).unwrap().runs, results.runs);
 
-    // The limit counts the solver's own steps, and the end of a sample never cuts one: recorded
-    // half as often, every run stops within one sample period of the same instant. Were each
-    // sample to cost a step, the sparser record would run about twice as far.
     let mut sparse = e.clone();
     sparse.period_ns = 2 * PERIOD;
     let halved = sparse.run(&circuit).unwrap();
@@ -463,7 +445,6 @@ fn an_experiment_past_its_limits_or_off_its_revision_is_refused_before_it_runs()
     empty.probes.clear();
     assert!(matches!(empty.check(&circuit), Err(Refusal::Invalid(_))));
 
-    // A refused experiment ran nothing: there are no results to adopt from.
     assert!(matches!(
         fine.run(&circuit),
         Err(Refusal::BelowResolution { .. })
@@ -506,7 +487,6 @@ fn a_saved_experiment_with_every_kind_of_line_reads_back_exactly() {
     let broken = text.replace("sample 10000 4100000", "sample ten 4100000");
     assert!(Experiment::open(&broken).is_err());
 
-    // A meter's loading is part of its candidate's circuit, and a refusal is not a panic.
     let results = e.run(&circuit).unwrap();
     for run in &results.runs {
         assert_eq!(run.slots, [Some(0), Some(1), Some(2)]);
@@ -535,15 +515,11 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
     let design = circuit.clone();
     let words_of = |e: &Experiment| words(&e.run(&circuit).unwrap().runs[0].verdicts);
 
-    // The working design passes; an open, a short and a 10 % drift of its resistor each fail,
-    // for the reason the fault gives.
     assert_eq!(words_of(&trial(&circuit, None)), ["pass", "pass", "pass"]);
-    // Open: the capacitor never charges, so the crossing the record covers never comes.
     assert_eq!(
         words_of(&trial(&circuit, Some(1e9))),
         ["missing", "fail", "fail"]
     );
-    // Short, as 1 Ω: the output follows the step within microseconds, long before τ·ln 2.
     let short = trial(&circuit, Some(1.)).run(&circuit).unwrap();
     let Verdict::Fail(at) = short.runs[0].verdicts[0] else {
         panic!(
@@ -552,14 +528,10 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
         );
     };
     assert!(at < (STEP_NS + PERIOD) as f64 + 1., "crossed at {at} ns");
-    // With internal refinement τ = 1 ns resolves within the first sample.
     let fast = trial(&circuit, Some(1e-3)).run(&circuit).unwrap();
     assert_eq!(fast.runs[0].stop, None);
     assert!(matches!(fast.runs[0].verdicts[0], Verdict::Fail(at)
         if at >= STEP_NS as f64 && at <= (STEP_NS + PERIOD) as f64));
-    // At 125 µΩ, τ = 0.125 ns. Even 512 internal stages leave the
-    // current's relative error above the bound for the first tick.
-    // The trial must stop and leave every observation incomplete.
     let diverged = trial(&circuit, Some(125e-6)).run(&circuit).unwrap();
     assert_eq!(
         diverged.runs[0].stop,
@@ -570,7 +542,6 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
         words(&diverged.runs[0].verdicts),
         ["incomplete", "incomplete", "incomplete"]
     );
-    // Drift to 1.1 kΩ: the crossing moves to 1.1 ms·ln 2 after the step, outside ± 20 µs.
     let drift = trial(&circuit, Some(1100.)).run(&circuit).unwrap();
     let Verdict::Fail(at) = drift.runs[0].verdicts[0] else {
         panic!(
@@ -582,11 +553,9 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
         (at - analytic_crossing_ns(1100., 2.5)).abs() <= PERIOD as f64,
         "crossed at {at} ns"
     );
-    // Every fault was the trial's own: the design is exactly what it was.
     assert_eq!(circuit, design);
     assert_eq!(circuit.id(), design.id());
 
-    // Cancellation: stopped at 0.5 ms, before the crossing could be judged.
     let nominal = trial(&circuit, None);
     let cancelled = nominal
         .run_cancellable(&circuit, &|t| t >= 500_000)
@@ -600,13 +569,11 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
     );
     assert!(!run.passed());
 
-    // An incomplete capture: the step limit ends the record early.
     let mut limited = trial(&circuit, None);
     limited.limits.steps = 50;
     let budget = limited.run(&circuit).unwrap();
     assert_eq!(budget.runs[0].stop, Some(Stop::Budget));
 
-    // An unsupported observation: a probe on a net the circuit does not have.
     let mut unsupported = trial(&circuit, None);
     unsupported.probes.push(Probe::ideal("Nowhere", 9, 0));
     unsupported.assertions = vec![Assertion::At {
@@ -618,7 +585,6 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
     assert_eq!(unanswered.runs[0].verdicts, [Verdict::Unsupported]);
     assert_eq!(unanswered.runs[0].stop, None);
 
-    // Four different marks, none of them a failure of the design.
     let marks = [
         (cancelled.runs[0].stop, cancelled.runs[0].verdicts[1]),
         (budget.runs[0].stop, budget.runs[0].verdicts[1]),
@@ -633,8 +599,6 @@ fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
     }
     assert_ne!(cancelled.digest(), nominal.run(&circuit).unwrap().digest());
 
-    // An accepted component change only on its base revision: a cancelled run is never adopted,
-    // a passed one is, and not once the base has moved on.
     let swept = experiment(&rc(BASE_OHMS));
     let base = rc(BASE_OHMS);
     let stopped = swept.run_cancellable(&base, &|t| t >= 500_000).unwrap();

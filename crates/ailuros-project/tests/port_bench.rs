@@ -174,7 +174,6 @@ fn project_occurrences_stand_on_the_bench_and_a_mating_is_checked_contact_by_con
 
     let built = session.port_bench().expect("the project's bench builds");
 
-    // The project's occurrences, by key, are the bench's devices; the unkeyed one is named.
     let names: Vec<String> = built.bench.devices().map(|(_, d)| d.name.clone()).collect();
     assert_eq!(names, vec!["head-test".to_owned(), "host".to_owned()]);
     assert_eq!(built.devices["host"], host);
@@ -183,7 +182,6 @@ fn project_occurrences_stand_on_the_bench_and_a_mating_is_checked_contact_by_con
     assert_eq!(built.unkeyed[0].slot, spare);
     assert_eq!(built.unkeyed[0].definition, "Spare head");
 
-    // One mating, five contacts, each on its own.
     assert_eq!(built.matings.len(), 1);
     let pairs = &built.matings[0].contacts;
     assert_eq!(
@@ -194,7 +192,6 @@ fn project_occurrences_stand_on_the_bench_and_a_mating_is_checked_contact_by_con
     assert_eq!(side(0), (Some("head-test.V5"), Some("host.V5")));
     assert_eq!(side(4), (Some("head-test.TEMP"), None));
 
-    // 1 and 2: two electrical terminals share a node; no direction is asked of them.
     for n in [0, 1] {
         match &pairs[n].check {
             Check::Joins { summary, .. } => {
@@ -203,7 +200,6 @@ fn project_occurrences_stand_on_the_bench_and_a_mating_is_checked_contact_by_con
             other => panic!("contact {} joins: {other:?}", pairs[n].number),
         }
     }
-    // 3: the head writes SENSE, the host reads it, volts to volts.
     match &pairs[2].check {
         Check::Joins { summary, .. } => assert!(
             summary.starts_with("head-test.SENSE → host.SENSE"),
@@ -211,7 +207,6 @@ fn project_occurrences_stand_on_the_bench_and_a_mating_is_checked_contact_by_con
         ),
         other => panic!("contact 3 joins: {other:?}"),
     }
-    // 4: two inputs; the kernel refuses and names both ends.
     match &pairs[3].check {
         Check::Refused { endpoints, .. } => {
             let mut endpoints = endpoints.clone();
@@ -223,17 +218,14 @@ fn project_occurrences_stand_on_the_bench_and_a_mating_is_checked_contact_by_con
         }
         other => panic!("contact 4 is refused: {other:?}"),
     }
-    // 5: no partner, nothing checked or accepted.
     match &pairs[4].check {
         Check::Unchecked(why) => assert!(why.contains("J1 has no contact 5"), "{why}"),
         other => panic!("contact 5 is unchecked: {other:?}"),
     }
     assert!(!built.matings[0].joins());
 
-    // Only the three allowed contacts are connected on the bench.
     assert_eq!(built.bench.connections().count(), 3);
 
-    // Saved and reopened, the same occurrences and contacts stand on the bench.
     let scratch = tempdir().expect("a scratch directory");
     let destination = scratch.path().join("Rig.ailuros");
     session

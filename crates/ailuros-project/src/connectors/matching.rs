@@ -265,7 +265,6 @@ fn judge(quantity: &str, offer: &Limit, need: &Limit) -> (Verdict, String) {
         Some(Rule::Demand) => {
             let draw = candidate.highest();
             if compare(draw, host.value) == Ordering::Greater {
-                // The excess in the unit both typed, or in the base when they typed two.
                 let typed_highest = need
                     .range
                     .map_or(need.value.0, |range| larger(range.max.0, need.value.0));
@@ -287,8 +286,6 @@ fn judge(quantity: &str, offer: &Limit, need: &Limit) -> (Verdict, String) {
             }
         }
         Some(Rule::Window) => {
-            // Everything the host applies, against what the candidate allows. A candidate
-            // limit written before ranges allows up to its value.
             let (low, high) = (host.min.unwrap_or(host.value), host.max.unwrap_or(host.value));
             let allowed_high = candidate.max.unwrap_or(candidate.value);
             if let Some(allowed_low) = candidate.min
@@ -369,7 +366,6 @@ pub(super) fn compare_connectors(
         })
     };
     let physical = Layer::Physical;
-    // The two halves.
     if host.gender == plug.gender {
         push(
             "gender".to_owned(),
@@ -389,7 +385,6 @@ pub(super) fn compare_connectors(
             format!("a {} into a {}", plug.gender.word(), host.gender.word()),
         );
     }
-    // The key.
     let keyed = |c: &Connector| if c.keyed { "keyed" } else { "not keyed" };
     push(
         "keying".to_owned(),
@@ -403,7 +398,6 @@ pub(super) fn compare_connectors(
         None,
         format!("the host is {} and the candidate {}", keyed(host), keyed(plug)),
     );
-    // The return, judged apart from the contact order.
     if let Some(supply) = plug.contacts.iter().find(|c| c.role == Role::Supply) {
         let host_return = host.contacts.iter().find(|c| c.role == Role::Return);
         let plug_return = plug.contacts.iter().find(|c| c.role == Role::Return);
@@ -444,7 +438,6 @@ pub(super) fn compare_connectors(
             ),
         }
     }
-    // The contact order: on every side that states it, a return makes no later than a supply.
     if states_order(host) || states_order(plug) {
         let early = |c: &Connector| states_order(c).then(|| supply_before_return(c)).flatten();
         let words = |side: &str, (n, order, first): (u32, u32, Option<u32>)| match first {
@@ -496,7 +489,6 @@ pub(super) fn compare_connectors(
             ),
         }
     }
-    // The contacts, one by one.
     let n = host.contacts.len();
     if n != plug.contacts.len() {
         push(
@@ -546,8 +538,6 @@ pub(super) fn compare_connectors(
         } else {
             Verdict::Violated
         };
-        // A signal's or stream's direction is a message; what a supply, return, terminal or
-        // shield meets is a physical connection.
         let layer = if carries_messages(h.role)
             && (carries_messages(c.role) || c.role == Role::Unused)
         {
@@ -575,11 +565,6 @@ pub(super) fn compare_connectors(
             ),
         );
     }
-    // What a powered-down swap must also rule out (12, "Check each proposed powered-down swap
-    // against polarity, shared reference, voltage ranges, current budgets, isolation and startup
-    // order. Identify backfeeding through a signal pin and competing sources"). A candidate that
-    // drives a contact from its own source states `source` there; a host states `unpowered`, the
-    // most a contact tolerates while its own side is off, and `isolation`, the most it withstands.
     let mut own_source = false;
     for (h, c) in &pairs {
         let Some(drives) = stated(c, "source") else {
@@ -633,7 +618,6 @@ pub(super) fn compare_connectors(
         }
     }
     if own_source {
-        // A candidate with its own source shares the host's reference, or every signal floats.
         let shared = pairs
             .iter()
             .find(|(h, c)| h.role == Role::Return && c.role == Role::Return);
@@ -687,7 +671,6 @@ pub(super) fn compare_connectors(
             detail,
         );
     }
-    // The limits and protocol of every contact pair that mates.
     for (h, c) in pairs.iter().filter(|(h, c)| h.role.takes(c.role)) {
         let at = (Some(h.number), Some(c.number));
         if c.role == Role::Supply && !c.limits.iter().any(|l| l.quantity == "current") {
@@ -704,7 +687,6 @@ pub(super) fn compare_connectors(
                 ),
             );
         }
-        // The swap's own quantities were judged above.
         for need in c.limits.iter().filter(|l| !SWAP_QUANTITIES.contains(&l.quantity.as_str())) {
             let what = format!("{} on contact {}", need.quantity, h.number);
             let layer = layer_of(&need.quantity);
@@ -725,7 +707,6 @@ pub(super) fn compare_connectors(
             let (verdict, detail) = judge(&need.quantity, offer, need);
             push(what, verdict, layer, at.0, at.1, detail);
         }
-        // A window the host applies that the candidate says nothing about is unknown.
         for offer in h.limits.iter().filter(|l| {
             rule(&l.quantity) == Some(Rule::Window)
                 && !c.limits.iter().any(|need| need.quantity == l.quantity)
@@ -743,7 +724,6 @@ pub(super) fn compare_connectors(
                 ),
             );
         }
-        // The protocol and its revisions.
         let what = format!("protocol on contact {}", h.number);
         match (&h.protocol, &c.protocol) {
             (None, None) => {}
@@ -807,7 +787,6 @@ pub(super) fn compare_connectors(
             }
         }
     }
-    // The conditions of the whole connector: the temperature at the slot, and the rest.
     for need in &plug.terms.limits {
         let what = format!("{} at the connector", need.quantity);
         let layer = layer_of(&need.quantity);
@@ -845,7 +824,6 @@ pub(super) fn compare_connectors(
             ),
         );
     }
-    // The capabilities the candidate requires.
     if !plug.terms.requires.is_empty() {
         let missing: Vec<&str> = plug
             .terms
@@ -1073,9 +1051,6 @@ pub(super) fn lost(
             .find(|l| l.occurrence == occurrence && l.connector == connector && l.port == port)
         {
             Some(found) => {
-                // An unknown limit cannot explain a proven loss. Keep every
-                // unverified row in the comparison, but cite only conditions
-                // with the same verdict as the function they explain.
                 if found.verdict != verdict && verdict == Verdict::Violated {
                     found.verdict = verdict;
                     found.because.clear();
@@ -1120,8 +1095,6 @@ pub(super) fn lost(
             add(share.occupant, &share.connector, None, check.verdict, &because);
         }
     }
-    // A connector lost whole takes its contacts' functions with it: one entry, where it was
-    // first found.
     let wholes: Vec<(SlotId, String)> = out
         .iter()
         .filter(|l| l.port.is_none())
@@ -1404,8 +1377,6 @@ pub(super) fn budgets_with(
                 });
             }
         }
-        // In the order of the host's connectors, then contacts: the matings are kept by
-        // occurrence identity, which says nothing to a builder.
         shares.sort_by(|a, b| {
             (&a.host_connector, a.host_contact).cmp(&(&b.host_connector, b.host_contact))
         });
@@ -1428,7 +1399,6 @@ pub(super) fn budgets_with(
         } else {
             parts.join(" + ")
         };
-        // `0.80 A + 0.90 A = 1.70 A`, or `nothing draws on it: 0 A`.
         let equals = if parts.is_empty() { ":" } else { " =" };
         let (verdict, detail) = match (total, capacity) {
             (Some(total), Some(capacity)) => {
@@ -1572,7 +1542,6 @@ mod swap {
             compare_connectors(at.0, &host, at.1, &side(Gender::Plug, contacts))
         };
 
-        // A plain candidate: no source of its own, so no swap hazard is raised.
         let plain = try_with("1 V5 supply current=0.2 A range=0..0.2; 2 GND return; 3 EN signal-out");
         assert_eq!(verdict(&plain, "shared reference"), None);
         assert_eq!(verdict(&plain, "backfeed on contact 3"), None);
@@ -1582,7 +1551,6 @@ mod swap {
             "the host's isolation is never assumed met"
         );
 
-        // It drives EN at 3.3 V while the host may be off, which tolerates 0.3 V.
         let backfeeds = try_with(
             "1 V5 supply current=0.2 A range=0..0.2; 2 GND return; \
              3 EN signal-out source=3.3 V range=0..3.3",
@@ -1591,7 +1559,6 @@ mod swap {
         assert_eq!(verdict(&backfeeds, "shared reference"), Some(Verdict::Met));
         assert_eq!(verdict(&backfeeds, "source on contact 3"), None, "judged once, above");
 
-        // It drives the 5 V rail itself, and at 24 V over the host's 12 V isolation.
         let competes = try_with(
             "1 V5 supply current=0.2 A range=0..0.2 source=24 V range=0..24; 2 GND return; \
              3 EN signal-out",
@@ -1602,7 +1569,6 @@ mod swap {
         );
         assert_eq!(verdict(&competes, "isolation on contact 1"), Some(Verdict::Violated));
 
-        // Its own source and no shared return: every signal floats.
         let floats = try_with(
             "1 V5 supply current=0.2 A range=0..0.2; 2 GND unused; \
              3 EN signal-out source=0.2 V range=0..0.2",

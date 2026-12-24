@@ -322,7 +322,6 @@ impl Bench for Finish {
         } else {
             "the joint does not hold"
         };
-        // The arm's top above the base: the shoulder's height and the bar's, each toleranced.
         let stack = stack_up(&[(relation::SHOULDER_HEIGHT, 0.0002), (0.03, 0.0001)]);
         vec![
             part,

@@ -4,8 +4,6 @@ use lince_content::{reactive::Signal, rows::NodeIdx};
 use lince_laboratory::bracket::kernels::{Comparison, DRIVERS, Repair};
 use std::collections::BTreeMap;
 
-// The worker may have finished before the user clicked Cancel. The reply
-// still has to pass this check on the Content thread before publication.
 pub(super) fn publish(
     token: &lince_worker::Cancel,
     report: Result<String, String>,

@@ -259,7 +259,6 @@ fn analyse(m: &mut Topology, solid: SolidId, request: &ImportRequest) -> Attempt
                 let axis = unit(c.axis())?;
                 let origin = array(c.origin());
                 let radius = c.radius();
-                // A point on the face: the middle of its boundary, put back on the surface.
                 let boundary = ring(m, face.outer_wire())?;
                 let count = boundary.len().max(1) as f64;
                 let mean: [f64; 3] = std::array::from_fn(|k| {
@@ -294,8 +293,6 @@ fn analyse(m: &mut Topology, solid: SolidId, request: &ImportRequest) -> Attempt
             point_mm: array(*middle),
         });
     }
-    // Ordered on a micrometre grid, so read-back noise in the last digits never reorders two
-    // faces that stand at the same x (the top and the side faces of a centred plate).
     let grid = |p: &[f64; 3]| p.map(|v| (v * 1e3).round());
     let by = |a: &[f64; 3], b: &[f64; 3]| {
         grid(a)
@@ -484,7 +481,6 @@ fn build_export(
             .chunks_exact(3)
             .map(|t| [t[0], t[1], t[2]])
             .collect();
-        // Wound outward: a mesh enclosing negative volume is turned inside out.
         if x::mesh_volume(&vertices, &triangles) < 0. {
             for t in &mut triangles {
                 t.swap(1, 2);
@@ -499,8 +495,6 @@ fn build_export(
     let model = x::model_xml(&request.part, &request.revision, settings, &transform, &meshes);
     let bytes = package(&model)?;
 
-    // Read back from the bytes alone: the model's facts, and brepkit's own 3MF reader for the
-    // triangles, each placed by the transform its build item states.
     let facts = x::model_facts(&model_of(&bytes)?)?;
     let read = read_threemf(&bytes)?;
     if read.len() != meshes.len() || facts.items.len() != read.len() {
@@ -540,7 +534,6 @@ fn build_export(
         .sum::<f64>()
         + 1e-6;
 
-    // Three slices of the build against the precise solid cut by the same planes.
     let up = x::unturn(&transform, [0., 0., 1.]);
     let floor = expected_extent[2][0];
     let mut layers = Vec::with_capacity(3);

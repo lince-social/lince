@@ -137,7 +137,6 @@ pub fn solve(
     }
     let start = resolved(doc, placement, ground)?;
 
-    // Breadth first from the ground: each occurrence keeps the mate it was reached by.
     let mut poses: BTreeMap<SlotPath, Pose> = BTreeMap::from([(ground.clone(), start)]);
     let mut chain_freedoms = BTreeMap::from([(ground.clone(), 0u32)]);
     let mut via: BTreeMap<SlotPath, (SlotPath, usize)> = BTreeMap::new();
@@ -156,14 +155,12 @@ pub fn solve(
                 .unwrap_or(0.0);
             let carried = across(&poses[&here], mate, value, forward);
             if let Some(known) = poses.get(there) {
-                // The mate a chain came across is no loop; a loop is checked from one side.
                 if via.get(there).is_some_and(|(_, m)| *m == i)
                     || via.get(&here).is_some_and(|(_, m)| *m == i)
                     || !closed.insert(i)
                 {
                     continue;
                 }
-                // The loop may open by the play of every mate around it, and no more.
                 let (distance_m, angle_deg) = apart(known, &carried);
                 let around = loop_of(&via, &here, there, i);
                 let linear: f64 = around

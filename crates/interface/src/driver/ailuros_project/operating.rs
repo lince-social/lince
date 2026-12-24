@@ -229,8 +229,6 @@ impl Prediction {
         let unchanged = |(path, digest): (&String, &String)| {
             session.require_current(path).is_ok_and(|s| &s.digest == digest)
         };
-        // Only the hierarchy members the solver actually read count as sheet inputs.
-        // A meter edit is a separate dependency even if the circuit has not changed.
         let sheet_changed = !trace.inputs.iter().filter(|(p, _)| *p != &recipe).all(unchanged);
         now.sheet = if sheet_changed { String::new() } else { trace.sheet_digest.clone() };
         let read = Digests {

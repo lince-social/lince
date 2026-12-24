@@ -2455,7 +2455,6 @@ fn a_frozen_simulation_does_not_freeze_returning_controls() {
     let since = d.c.w.items[&1].live_at.unwrap();
     assert!((start..=real_ns()).contains(&since));
     assert!(!d.c.w.items[&1].is_live());
-    // Advance the camera dwell independently, without a wall-clock sleep.
     d.c.sched.promote_dwell_ns = real_ns() - since;
     assert!(d.c.deferred_due());
     d.pump();

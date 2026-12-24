@@ -47,8 +47,6 @@ impl Key {
 }
 
 struct Program {
-    // Every lane owns a scratch arena. Prepared::fork shares read-only code,
-    // weights and graphs. Committed memory lives in the binding, never here.
     lanes: Mutex<Vec<Prepared>>,
     requirements: Requirements,
     shape: (usize, usize),
@@ -57,8 +55,6 @@ struct Program {
 }
 
 impl Program {
-    // Charge shared immutable code and tensors once. Every lane needs its
-    // own scratch, current and rollback state, and component allocations.
     fn bytes(r: Requirements, file_bytes: usize) -> Result<usize, String> {
         let lane = r.scratch_bytes
             .saturating_add(r.registers.saturating_mul(16))
@@ -120,12 +116,7 @@ impl Program {
 }
 
 struct Slot {
-    // None reserves a cold load. Compatible waiters share this load and have
-    // separate cancellation/deadline checks. Only one cold load at a time
-    // reserves transient file, serialization and verification buffers.
     program: Option<Arc<Program>>,
-    // A cold reservation becomes the resident charge on publication.
-    // Never charge a second copy while promoting the reserved slot.
     bytes: usize,
     last: Instant,
     retired: bool,
@@ -161,13 +152,9 @@ impl Pool {
         self.entries.retain(|_, slot| {
             !slot.idle() || (!slot.retired && slot.last.elapsed() < IDLE)
         });
-        // A cache hit or retirement only removes idle slots. Only a new
-        // reservation or growth of an existing one needs a capacity scan.
         if additional_bytes == 0 && count == 0 {
             return Ok(());
         }
-        // Leave idle entries intact when active leases alone make admission
-        // impossible. A pending load holds its reservation until it unwinds.
         let pinned = self.entries.values().filter(|s| !s.idle()).map(|s| s.bytes).sum::<usize>();
         if pinned.saturating_add(additional_bytes) > self.limit {
             return Err("Insufficient memory for the prepared program alongside active leases".into());
@@ -191,8 +178,6 @@ pub(super) struct Cache {
     ready: Condvar,
 }
 
-// Declared before any host model or lanes. On failure their allocations
-// drop before this guard frees the reservation and wakes another loader.
 struct Reservation<'a> {
     cache: &'a Cache,
     key: &'a Key,
@@ -290,8 +275,6 @@ impl Cache {
         }
         drop(pool);
         let mut reservation = Reservation { cache: self, key, pending: true };
-        // Worker verification has separate process and transfer limits. Its
-        // typed report lets us admit both host lanes before compiling either.
         let (model, requirements) = verify()?;
         available(cancel, deadline)?;
         if !key.current() {
@@ -457,7 +440,6 @@ mod tests {
         let lane = r.scratch_bytes + 16 * r.registers + 4096 * r.components;
         let total = file + 4096 + 8 * r.parameters + 24 * r.work + 2 * lane;
 
-        // No worker traffic when even the file does not fit.
         cache.inner.lock().unwrap().limit = file - 1;
         assert!(cache.acquire(&a, &token, deadline, || panic!("unreserved read"), Model::prepare).is_err());
         cache.inner.lock().unwrap().limit = total;
@@ -477,8 +459,6 @@ mod tests {
         let (shared, hit) = cache.acquire(&a, &token, deadline, || panic!("reverified"), Model::prepare).unwrap();
         assert!(hit && Arc::ptr_eq(&first, &shared));
         drop(shared);
-        // The second mapping falls one byte short. A single-lane charge
-        // would incorrectly allow it and an eager load would compile it.
         cache.inner.lock().unwrap().limit = 2 * total - 1;
         assert!(cache.acquire(&b, &token, deadline, check, |_| panic!("unreserved lane")).is_err());
         assert_eq!(cache.inner.lock().unwrap().entries.len(), 1);
@@ -486,8 +466,6 @@ mod tests {
         assert!(hit && Arc::ptr_eq(&first, &again));
         assert_eq!(first.infer(&[3.], &[]).unwrap().0, [3.]);
         drop((first, again));
-        // Exactly one idle program can now be replaced. The file and slot
-        // were already charged, and must not be counted again on publication.
         cache.inner.lock().unwrap().limit = total;
         let (second, hit) = cache.acquire(&b, &token, deadline, check, Model::prepare).unwrap();
         assert!(!hit);

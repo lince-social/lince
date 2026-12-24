@@ -24,8 +24,6 @@ pub(crate) const TARGET_NS: u64 = 100_000_000;
 /// The changes the target is measured over.
 pub(crate) const CHANGES: usize = 100;
 
-// Preserve every sample in a normal trial, including bursts. Keep the
-// desktop bounded even if a hidden bench never flips or runs indefinitely.
 const MAX_IN_FLIGHT: usize = 32;
 const MAX_OBSERVATIONS: usize = 4096;
 
@@ -200,8 +198,6 @@ mod tests {
         let mut latency = Latency::default();
         assert!(latency.verdict().unwrap_err().starts_with("open: no change"));
 
-        // A pacing vblank before the write cannot predict whether a
-        // frame makes its deadline. Only the confirmed flip at 23 ms counts.
         latency.accepted(0);
         let first = latency.drawn(10 * MS).unwrap();
         latency.presented(first, 5 * MS);
@@ -218,7 +214,6 @@ mod tests {
         latency.presented(second, 41 * MS);
         assert_eq!(latency.samples().len(), 2, "an input not drawn is not measured");
 
-        // 100 changes: 1 ms to 100 ms. Rank ceil(0.95 × 100) = 95: 95 ms, below the target.
         let mut latency = Latency::default();
         for k in 1..=100u64 {
             latency.accepted(k * 1000 * MS);
@@ -230,7 +225,6 @@ mod tests {
         assert!(within.contains("p95 95.000 ms (rank 95 of 100)"), "{within}");
         assert!(within.contains("worst 100.000 ms"), "{within}");
 
-        // Six more at 200 ms: n = 106, rank ceil(100.7) = 101, the sorted 101st is 200 ms.
         for k in 0..6u64 {
             let at = 500_000 * MS + k * 1000 * MS;
             latency.accepted(at);
@@ -241,7 +235,6 @@ mod tests {
         let refused = latency.verdict().expect_err("200 ms is over the target");
         assert!(refused.ends_with("refused: over the 100.000 ms target"), "{refused}");
 
-        // Fewer than 100 changes, all fast: still open.
         let mut few = Latency::default();
         few.accepted(0);
         let stamp = few.drawn(MS).unwrap();

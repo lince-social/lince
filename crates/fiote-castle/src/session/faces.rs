@@ -239,7 +239,6 @@ fn draw(
     } else {
         (initials.to_owned(), tint)
     };
-    // A known Fiote's tint is its own among the Fiotes ([`FioteTints`]).
     let known = w.ext::<FioteTints>().filter(|_| fiote);
     let tint = known
         .and_then(|known| {
@@ -318,7 +317,6 @@ fn draw(
                 ImageFit::Fill,
             ))
         };
-        // The face is the image others hear of; the picture inside it is not another.
         if let Some(image) = image {
             w.rows.semantics.remove(&image);
         }
@@ -393,8 +391,6 @@ pub(super) fn stack(
             Visual::NONE,
         );
         let face = of(w, square, person, size);
-        // The face's only handler is its tooltip. Even an empty handler
-        // adds a hit region over the parent button. Keep the image semantics.
         w.rows.handlers.remove(&face);
         mark(p, w, square, &person.activity, person.fiote(), size);
     }
@@ -552,7 +548,6 @@ fn working(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
         w.untrack(|w| w.set_strokes(arc, Rc::from(strokes)));
     });
     if take_motion(p, w) {
-        // It turns only while the Castle is shown: hidden, it asks for no frame.
         let item = p.item;
         w.effect(move |w| {
             let (level, scale) = w.item_demand(item);
@@ -607,8 +602,6 @@ fn writing(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
     if !take_motion(p, w) {
         return;
     }
-    // They light only while the Castle is shown: hidden, they ask for no frame; shown again, a
-    // new round starts and the old one has ended.
     let dots: Rc<[NodeIdx]> = Rc::from(dots);
     let shown = p.shown(w);
     w.effect(move |w| {
@@ -656,9 +649,6 @@ pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, 
     );
     let panel = p.clone();
     let name = name.to_owned();
-    // One's own messages have no face, in shared threads too: the participant the Cell names as
-    // the local person (`me`) wrote them. Before it names one, a thread whose only person is the
-    // local one has their messages as those no Fiote wrote.
     let person = w.memo(move |w| {
         w.get(panel.redraw);
         let me = w.get(panel.me);
@@ -822,7 +812,6 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(i, tint)| (format!("initials on tint {i}"), look::INK, *tint, 4.5));
-            // A 20 px face (To, Who answers): its lighter ground keeps the thin initials apart.
             let small = SMALL_TINTS.iter().enumerate().map(|(i, tint)| {
                 (
                     format!("initials on a 20 px face's tint {i}"),
@@ -849,7 +838,6 @@ mod tests {
     /// the same id: the first byte of its SHA-256.
     #[test]
     fn local_faces_hash_as_the_cell_does() {
-        // SHA-256("abc") = ba7816bf…, SHA-256("") = e3b0c442…, and a message past one block.
         assert_eq!(super::sha256_first(b"abc"), 0xba);
         assert_eq!(super::sha256_first(b""), 0xe3);
         assert_eq!(

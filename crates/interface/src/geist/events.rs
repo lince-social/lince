@@ -71,8 +71,6 @@ struct Channel {
     emitter: Emitter,
     mailboxes: RefCell<BTreeMap<Key,Mailbox>>,
     limit: Arc<Semaphore>,
-    // Content has a single pressed target. Reserve its release or
-    // cancellation before allowing its opening edge into the queue.
     release: RefCell<Option<(Key,Slot)>>,
     press: RefCell<Option<Press>>,
     latest: RefCell<Value>,
@@ -99,8 +97,6 @@ impl Channel {
                 self.release.borrow_mut().take();
             }
             let mut lanes=self.mailboxes.borrow_mut();
-            // A message keeps an extra reference until delivery finishes.
-            // Only retire empty channels, even during a long-running call.
             if lanes.len() >= 64 && !lanes.contains_key(&key) {
                 lanes.retain(|_,lane|Arc::strong_count(&lane.active)>1);
                 if lanes.len() >= 64 { return Err("All native event sources are busy"); }
@@ -197,8 +193,6 @@ pub(super) fn emit_timed(w:&World, call:Call, guard:Value, event:&str, payload:V
 pub(super) fn gesture(w:&World, n:NodeIdx, gesture:Gesture) {
     let Some(channel) = w.ext::<Channel>() else { return };
     if matches!(gesture,Gesture::Released|Gesture::Cancelled) {
-        // This release is local and synchronous, even when the owner is
-        // gone or the event mailbox is full. Do not renew a stale press.
         if channel.press.borrow_mut().take_if(|p|p.node==n).is_none() {return;}
     } else if matches!(gesture,Gesture::Pressed) {
         channel.press.borrow_mut().take();

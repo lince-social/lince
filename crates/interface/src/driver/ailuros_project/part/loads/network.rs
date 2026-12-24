@@ -606,8 +606,6 @@ mod tests {
         third.record(&mut fresh).unwrap();
         assert!(review(&fresh,"bar_hot").unwrap().contains("failed"));
         let trace=key.result::<Trace>(&fresh).unwrap().data;
-        // 100 x 8 x 5 mm at 2500 kg/m³ and 10 kJ/(kg K). The bar has
-        // 100 J/K of heat capacity. With insulated faces, 120 J adds 1.2 K.
         assert!((trace.frames[60].stored_j["bar"]-120.).abs()<1e-5);
         for t in &trace.frames[60].temperatures_k["bar"] {
             assert!((t-294.35).abs()<1e-6);

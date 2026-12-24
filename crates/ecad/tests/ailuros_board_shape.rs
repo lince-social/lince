@@ -269,7 +269,6 @@ fn a_part_turns_to_any_angle_on_either_face_with_its_pads() {
         assert_eq!(pad.rotation_mdeg, 30_000, "pad {} turns with J1", pad.number);
     }
     let two = j1.pad_at(j1.footprint.pad("2").expect("pad 2"));
-    // (0, 2.54) turned 30° in KiCad's sense: x = 2.54·sin 30°, y = 2.54·cos 30°.
     assert_eq!(two, [mm("10") + 1_270_000, mm("5") + 2_199_705]);
     layout::copper(&board).unwrap_or_else(|why| panic!("{why}"));
 

@@ -24,11 +24,6 @@ fn prism(face: &Face, height: f64) -> Solid {
 }
 
 fn bore(stock: &Solid, diameter: f64, height: f64) -> Cut {
-    // Extruding the rational circle gives a NURBS wall. Its generic tessellator
-    // refines both axes for a circumferential chord error, even along the
-    // straight axis. Revolve a line so the kernel divides the axes separately.
-    // Downward line × positive rotation gives the outward normal. Both caps
-    // lie beyond the stock, with the same clearance as the extruded disk.
     let top = builder::vertex(Point3::new(diameter / 2., 0., height + 1.));
     let bottom = builder::vertex(Point3::new(diameter / 2., 0., -1.));
     let line: Edge = builder::line(&top, &bottom);
@@ -72,8 +67,6 @@ fn sew_bore(stock: &Solid, diameter: f64, bottom: f64, top: f64) -> Result<Solid
             shell.push(face.clone());
             continue;
         };
-        // The transverse cut can leave a second region of the upper
-        // lid wholly to one side of the cutter. Retain that face.
         if face.vertex_iter().all(|v| v.point().x > diameter / 2. + TOL_MM) {
             shell.push(face.clone());
             continue;
@@ -93,8 +86,6 @@ fn sew_bore(stock: &Solid, diameter: f64, bottom: f64, top: f64) -> Result<Solid
                     .all(|v| (v.point().z - z).abs() <= TOL_MM)
             })
             .ok_or("missing a matching bore rim")?;
-        // Reverse the wall into a cavity. The wire on the cap therefore
-        // keeps the original cylinder's direction.
         wires.push(ends.swap_remove(position));
         shell.push(
             Face::try_new(wires, face.oriented_surface())
@@ -148,8 +139,6 @@ fn open_shell(stock: &Solid, s: Sketch, wall: f64) -> Result<Solid, String> {
     for face in inside.iter() {
         skin.push(face.inverse());
     }
-    // The outer loop reaches a corner. The other loop bounds the bore.
-    // Keep the oriented wires, so all rim edges have an opposing half-edge.
     let rims = |lid: &Face, w: f64| {
         let mut loops = lid.boundaries();
         if !loops[0]
@@ -282,8 +271,6 @@ impl KernelAdapter for Adapter {
                 if solid.face_iter().count() <= 6 {
                     return Err("no generated bore wall".into());
                 }
-                // Two independent tessellations estimate discretization error.
-                // No analytic bracket value is used to construct the evidence.
                 match volume(&solid, 4. * TOL_MM).and_then(|coarse| {
                     volume(&solid, TOL_MM).map(|fine| (fine, (fine - coarse).abs()))
                 }) {
@@ -315,9 +302,6 @@ impl KernelAdapter for Adapter {
             }
             Operation::Section => {
                 let z = t.section_z_mm;
-                // This section is perpendicular to the common straight
-                // generators. Carry the Boolean result's actual trimmed
-                // cap to the section plane, including its generated hole.
                 let (_, lid) = open_top(bracket()?, s.height)?;
                 let cap = builder::translated(&lid, Vector3::new(0., 0., z - s.height));
                 if !(0. < z && z < s.height)
@@ -367,10 +351,6 @@ impl KernelAdapter for Adapter {
                 let wider = self.wider.as_ref().ok_or("no resized bracket")?;
                 let disjoint = super::DIRECT_BORE && t.resize_mm / 4. - 0.5 > s.bore / 2. + TOL_MM;
                 let (body, history) = if disjoint {
-                    // Disjoint cuts commute. Apply the kernel's general
-                    // Boolean to the unperforated stock from Resize, then
-                    // trim the new left lid. The intermediate face history
-                    // cannot describe this final shape, so do not reuse it.
                     let blank = self.wide_blank.as_ref().ok_or("missing resize stock")?;
                     let (grooved, _) = subtract(blank, slot, TOL_MM)?;
                     (sew_bore(&grooved, s.bore, 0., s.height)?, None)
@@ -405,7 +385,6 @@ impl KernelAdapter for Adapter {
 
 pub(super) fn run() -> std::process::ExitCode {
     fn compare(step: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
-        // Respect the admitted single-core job even on a large host.
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .build()

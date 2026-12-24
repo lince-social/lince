@@ -268,8 +268,6 @@ impl Inputs {
             range(name, value, spec.min, spec.max).map_err(|e| format!("{field} · {e}"))?;
             fields.insert(name.clone(), value);
         }
-        // A new reading replaces only the fields it resolved. A measured
-        // override stays above that reading until its study is disabled.
         for (name, value) in fields {
             if self.values.get(&name).is_some_and(|v| matches!(v.origin, Origin::Component)) {
                 self.values.remove(&name);
@@ -875,7 +873,6 @@ pub fn aggregate_check_with(
         tally.elements += 1;
         tally.branches += usize::from(branch(&e.model));
     }
-    // One reference per group, plus one unknown for each branch current.
     let unknowns = counts
         .values()
         .map(|tally| tally.nodes.saturating_sub(1) + tally.branches)

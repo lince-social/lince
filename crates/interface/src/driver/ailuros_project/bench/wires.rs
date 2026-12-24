@@ -260,7 +260,6 @@ pub(super) fn append_wire(
             n => format!(" through {n} bend(s)"),
         }
     )];
-    // Declared, then attached through the prototype guard, which writes its two end rows.
     let attach = Command::Attach {
         id,
         ends: [start.to_owned(), end.to_owned()],
@@ -347,8 +346,6 @@ pub(crate) fn plan_move(
     after.occupy(part, pin, to).map_err(|e| e.to_string())?;
     let mut lines = vec![format!("{part} end {pin}: {from} → {to}")];
     lines.extend(affected((layout, contacts), (layout, &after)));
-    // A jumper's end moves through the prototype guard (Reconnect); a part's lead bent to another
-    // hole is no rigid seat, so its row moves in the contact table.
     let jumper = layout
         .jumpers
         .iter()
@@ -475,7 +472,6 @@ fn pose_of(
         .socket_of(reference, &first_pin)
         .ok_or_else(|| format!("{reference}.{first_pin} is not on the bench"))?
         .to_owned();
-    // Its own holes are free for the trial: the part is posed where it stands.
     let mut without = Contacts::new();
     for row in contacts.rows().iter().filter(|r| r.part != reference) {
         without
@@ -548,7 +544,6 @@ pub(crate) fn plan_duplicate(
             .map(|h| (*h).to_owned())
             .ok_or_else(|| format!("the board has no hole where {hole} would be duplicated to"))
     };
-    // The members: every part with a row inside, refused when one of its rows is outside.
     let mut members: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for row in contacts.rows() {
         members
@@ -578,7 +573,6 @@ pub(crate) fn plan_duplicate(
     let mut contacts_now = contacts.clone();
     let mut edits = Vec::new();
     let mut lines = Vec::new();
-    // Wires first: they carry no symbol.
     for part in chosen.iter().filter(|p| jumpers.contains(**p)) {
         let doc = layout
             .jumpers
@@ -612,7 +606,6 @@ pub(crate) fn plan_duplicate(
         lines.push(format!("{part} → {copy}: {start} → {end}"));
         flatten(planned.edit, &mut edits);
     }
-    // Parts: each placed again from its own library symbol, with its own value, in the same pose.
     let parts: Vec<&str> = chosen
         .iter()
         .copied()
@@ -716,7 +709,6 @@ fn staged_plan(shared: &Shared) -> Result<Planned, String> {
         .ok_or("no wire is staged: press Start wire or Pick up wire end")?;
     let session = shared.session.borrow();
     let (layout, contacts) = bench(&session)?;
-    // Until a destination is selected, the preview says what is staged.
     let to = selected_hole(shared).map_err(|why| match &stage {
         Stage::New { start, bends } => {
             format!("wire from {start} with {} bend(s): {why}", bends.len())
@@ -952,7 +944,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 })
             };
             match planned {
-                // The guarded edit has said what it wrote, or why nothing.
                 Ok(planned) => {
                     let _ = commit(w, &v, &shared, "Duplicate", planned);
                 }
@@ -991,7 +982,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let said = bench(&session).and_then(|(layout, contacts)| {
                 let (part, _) = wire_at(&layout, &contacts, &hole)
                     .ok_or_else(|| format!("{hole} holds no wire end"))?;
-                // From straight above: what covers each end, read from the assembly's bodies.
                 let assembly = assembly_of(&shared.project.0, turn, &session).ok();
                 let overhead = Camera::overhead();
                 let hidden =
@@ -1058,8 +1048,6 @@ mod tests {
         assert_eq!(conductors(&session), divider_nets());
         let (layout, contacts) = now(&session);
 
-        // J1.1's socket A1: B1 holds R1.1, so C1, two pitches down the strip, is the nearest
-        // free hole of strip 1.
         let at_socket = ObjectKey::Contact {
             hole: "A1".to_owned(),
         };
@@ -1067,7 +1055,6 @@ mod tests {
             start_of(&session, &layout, &contacts, &at_socket).as_deref(),
             Ok("C1")
         );
-        // J1 pin 3 selected on the sheet: its lead is in A7, and B7 is free next to it.
         let part = ProjectSheet::read(&crate::driver::ailuros_project::circuit::kicad_files(
             &session,
         ))
@@ -1088,7 +1075,6 @@ mod tests {
             Ok("B7")
         );
 
-        // C1 → D7 joins VIN's strip to RET's: the preview says exactly that, and writes nothing.
         let planned = plan_new(&layout, &contacts, "C1", &[], "D7").expect("planned");
         assert_eq!(
             planned.lines,
@@ -1111,7 +1097,6 @@ mod tests {
         let (layout, contacts) = now(&session);
         assert_eq!(contacts.ends_of("W1").expect("two ends"), ["C1", "D7"]);
 
-        // Its D7 end moved to D9, an empty strip, separates them again.
         let (part, pin) = wire_at(&layout, &contacts, "D7").expect("a wire end");
         assert_eq!((part.as_str(), pin.as_str()), ("W1", "2"));
         let moved = plan_move(&layout, &contacts, &part, &pin, "D9").expect("planned");
@@ -1119,7 +1104,6 @@ mod tests {
         apply(&mut session, &moved.edit);
         assert_eq!(conductors(&session), divider_nets());
 
-        // Removed: both rows and its route, as one edit; Undo puts the whole wire back.
         let (layout, contacts) = now(&session);
         let removed = plan_remove(&layout, &contacts, "W1").expect("planned");
         apply(&mut session, &removed.edit);
@@ -1131,7 +1115,6 @@ mod tests {
         assert!(layout.jumper_parts().contains("W1"));
         assert_eq!(contacts.ends_of("W1").expect("two ends"), ["C1", "D9"]);
 
-        // A held hole is refused as a destination, by what holds it.
         assert_eq!(
             plan_new(&layout, &contacts, "E1", &[], "A4").map(|p| p.lines),
             Err("A4 already holds J1.2".to_owned())
@@ -1145,7 +1128,6 @@ mod tests {
         let built = |bent: bool| {
             let (mut session, _) = seated();
             let (layout, contacts) = now(&session);
-            // A wire whose route runs along row D between two empty strips, under the next one.
             let other = plan_new(&layout, &contacts, "D2", &[], "D6").expect("planned");
             apply(&mut session, &other.edit);
             let (layout, contacts) = now(&session);
@@ -1207,16 +1189,13 @@ mod tests {
             camera.px_per_mm = zoom;
             camera.target = f30;
             let (x, y, _) = camera.project(f30);
-            // 6 px off picks it, 9 px off does not, whatever a pixel is on the board.
             assert_eq!(
                 pick(&a, &camera, [x + 6.0, y], false).as_deref(),
                 Some("F30")
             );
             assert_eq!(pick(&a, &camera, [x + 9.0, y], false), None);
-            // The pointer's board point snaps to the hole's own grid point at either zoom.
             let point = camera.board_point(x + 3.0, y - 2.0).expect("overhead");
             assert_eq!(snap(&layout, point), layout.holes["F30"].at);
-            // The obscured contact.
             camera.target = b2;
             let (x, y, _) = camera.project(b2);
             assert_eq!(
@@ -1248,8 +1227,6 @@ mod tests {
             ends_text(&contacts, "W1", &|end| hidden_by(&a, &overhead, end)).expect("two ends");
         assert_eq!(said, "W1 · end 1 at B2, hidden under R1 · end 2 at E10");
 
-        // Selecting the visible end E10 rings B2 too, over R1's body: 8 px/mm puts the ring
-        // 7 px from B2's centre, inside the body.
         let b2 = a.hole("B2").expect("B2");
         let mut camera = Camera::overhead();
         camera.px_per_mm = 8.0;
@@ -1298,7 +1275,6 @@ mod tests {
         }
         assert!(layout.jumper_parts().contains("W2"));
         assert_eq!(contacts.ends_of("W2").expect("two ends"), ["E11", "E15"]);
-        // The copy is a circuit of its own, read off the table by hand.
         assert_eq!(
             conductors(&session),
             BTreeSet::from([
@@ -1310,7 +1286,6 @@ mod tests {
                 set(&["R4.2"]),
             ])
         );
-        // Each copy is a symbol of the same library part and value, with a model selection.
         let file = format!("electronics/{}", crate::driver::ailuros_project::circuit::sheet(&session).unwrap().root());
         let sheet = lince_ecad::kicad::sheet::SheetFile::parse(
             &file,
@@ -1331,7 +1306,6 @@ mod tests {
         let (_, chosen) =
             crate::driver::experiment::view::live::selections(&session).expect("reads");
         assert_eq!(chosen.len(), 4, "R1, R2, R3 and R4");
-        // Undo takes the whole duplicate back.
         session.undo().expect("undoes");
         assert_eq!(
             conductors(&session),

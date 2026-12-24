@@ -550,8 +550,6 @@ impl Panel {
                         return;
                     };
                     if matches!(page, Page::Fiote | Page::Map) { return; }
-                    // Protect only the native configuration form. Mounted
-                    // extensions keep their own control and review policies.
                     let body = look::column(w, body, 8.);
                     w.part_key(body, "geist-authority");
                     match page {

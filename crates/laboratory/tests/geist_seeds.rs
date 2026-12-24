@@ -24,8 +24,6 @@ fn successes(result: &Value) -> u64 {
     counts.iter().map(|v| v.as_u64().unwrap()).sum()
 }
 
-// Every comparison below is a separate, post-selection simulation budget.
-// Retain all outcomes so both the cohort and its actual cost are auditable.
 fn score_replay(
     starts: &[Start],
     condition: Conditions,
@@ -59,8 +57,6 @@ fn score_replay(
 fn deployment_replay(policy: &Prepared, imported: &Prepared, starts: &[Start]) -> Value {
     let mut matched = 0_u64;
     let mut result = score_replay(starts, Conditions::Nominal, |o| {
-        // One trajectory per start. Drive it from the imported deployment and
-        // independently verify the native choice at every decision.
         let expected = policy.choose(o)?;
         let actual = imported.choose(o)?;
         assert_eq!(actual, expected, "decision {matched} at {o:?}");
@@ -236,8 +232,6 @@ fn across_seeds(runs: &[Value]) -> Value {
     })
 }
 
-// Score the same frozen, untrained model used by the release timing and
-// allocation meters. This reference never participates in model selection.
 fn untrained(cohort: &[Start]) -> Value {
     let policy = measurement::policy();
     let mut per_target = [0_u32; 3];
@@ -305,8 +299,6 @@ fn matched_swing_policies_across_seeds() {
         assert_eq!(run["passive"], runs[0]["passive"]);
     }
     let baselines = stress_baselines(&stress, &runs);
-    // A failed physical target is an experimental result. Preserve each
-    // verdict, including the individual regressions and stress cohorts.
     measurement::record(&json!({
         "schema":1, "profile":"release", "fixture":"swing", "seeds":SEEDS, "epochs":EPOCHS,
         "targets_deg":swing::TARGETS, "period_ns":swing::PERIOD_NS, "solver_step_ns":1_000_000,

@@ -75,9 +75,6 @@ impl Element {
         } else {
             offset
         };
-        // Skip only the obstructed prefix. Material skipped before the
-        // first clean interval and the extra separation cut are posted
-        // separately, including when defects overlap or arrive unsorted.
         let limit = b.length_mm.checked_sub(b.allowance_mm)?;
         loop {
             let end = start.checked_add(self.size_mm[self.axis])?;
@@ -320,8 +317,6 @@ fn stock(
         let e = &brief.elements[i];
         (std::cmp::Reverse(e.size_mm[e.axis]), e.id)
     });
-    // Each billet is consumed in full. Any live hold excludes it, so read
-    // outstanding reservations once, independent of drawing size.
     let held: BTreeSet<_> = ledger
         .pending()
         .flat_map(|c| c.inputs.iter().map(|p| p.lot))
@@ -778,14 +773,11 @@ impl World {
                 {
                     return Err("reconcile the recaptured donor before cutting".into());
                 }
-                // A private translation cannot release a protected source.
                 for at in [weighing.centre_m, centre] {
                     if !centres.contains(&at) {
                         centres.push(at);
                     }
                 }
-                // The proxy retains its original dimensions. Account for
-                // any smaller reconfirmed length in the cutting allowance.
                 let loss = (part.extent_m[d.axis] - extent[d.axis]).max(0.);
                 sigma.max(weighing.sigma_m) + loss / 6.
             } else {
@@ -863,17 +855,12 @@ impl World {
             }
             return Ok(result);
         }
-        // Only dismantle accepted donors. An unused offer remains visible
-        // to both collision and shading, including when loose stock wins.
         let remove: BTreeMap<_, _> = cuts
             .iter()
             .filter_map(|c| donors.get(&c.from).copied())
             .collect();
         let mut occupied = terrain.protected.clone();
         occupied.extend(&terrain.drainage);
-        // Rasterize the roof envelope once. Receivers on a roof are already
-        // excluded by occupancy. This bounds sunlight cost by samples times
-        // grid size regardless of the number of overlapping observations.
         let mut roofs = brief.bed.as_ref().map(|_| terrain.heights_m.clone());
         let mut cells = 0usize;
         let mut occupy = |part: &Part| -> Result<(), String> {

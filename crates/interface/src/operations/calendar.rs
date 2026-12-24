@@ -131,12 +131,10 @@ mod tests {
         assert_eq!(c.date(0), "Mon 7 Dec");
         assert_eq!(c.date(18), "Fri 25 Dec");
         assert!(!c.works(5) && !c.works(6) && !c.works(18));
-        // A Saturday arrival counts from Monday.
         assert_eq!(c.working_index(5), Some(5));
         assert_eq!(c.working_index(7), Some(5));
         assert_eq!(c.working_index(9), Some(7));
         assert_eq!(c.day_of(13), Some(17));
-        // Thursday 24 December is followed by Monday 28 December.
         assert_eq!(c.day_of(14), Some(21));
         assert_eq!(c.when(Q::int(10)), "Mon 21 Dec");
         assert_eq!(c.when(Q::new(171, 13).unwrap()), "Thu 24 Dec +0.15 d");

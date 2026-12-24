@@ -18,9 +18,6 @@ fn deliver(stage:&mut StageDouble,cases:&mut Cases,family:&str,member:&str,subje
     let observed=stage.shell.iter().filter(|event|
         std::mem::discriminant(*event)==std::mem::discriminant(&expected)).collect::<Vec<_>>();
     assert_eq!(observed.len(),1,"{member}: {:?}",stage.shell);
-    // ShellRequest contains opaque callbacks in other variants, so it does
-    // not implement Serialize or PartialEq. Compare the full variant and
-    // scalar fields for the strictly data-only requests exercised here.
     let wire=format!("{:?}",observed[0]);
     assert_eq!(wire,format!("{expected:?}"));
     cases.save(family,member,json!({"kind":"Content to Stage","queued":true,

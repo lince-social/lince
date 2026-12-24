@@ -540,7 +540,6 @@ fn builder(grotto: Rc<Grotto>) -> Builder {
             "A cave carved in a field of bricks, seen from the side along the figure's line: open ground, an overhang over the floor, a chamber, a protected passage through the cliff. The figure walks on the collision products in use.",
         );
 
-        // The side view: the support's surfaces along the figure's line, and the figure's path.
         let view = w.node(
             frame,
             NodeKind::Box,
@@ -592,7 +591,6 @@ fn builder(grotto: Rc<Grotto>) -> Builder {
                 }
                 let side = FIGURE.radius * 2.0 * PX;
                 for (n, f) in p.feet.iter().enumerate() {
-                    // The figure drawn whole at its last place, a dot at the others.
                     let (wide, tall) = if n + 1 == p.feet.len() {
                         (side, FIGURE.height * PX)
                     } else {
@@ -616,7 +614,6 @@ fn builder(grotto: Rc<Grotto>) -> Builder {
             });
         });
 
-        // The controls.
         let line = look::row(w, frame, 6.0);
         let g = grotto.clone();
         look::button(w, line, WALK_BUTTON, move |w| run(w, &g, Act::Walk));

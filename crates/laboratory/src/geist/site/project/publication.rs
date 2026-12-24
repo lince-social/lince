@@ -524,8 +524,6 @@ impl Reply {
         let document = store.document();
         let mut ops = match selection {
             Some(s) => {
-                // Only an accepted cutting schedule can retire a native
-                // donor. An ordinary edit or a preview has no such grant.
                 let mut donors = BTreeMap::new();
                 for receipt in &self.receipts {
                     let super::Outcome::Plan(options) = &receipt.outcome else {
@@ -600,8 +598,6 @@ impl Reply {
                 put.push(p);
             }
         }
-        // Rebuild children when their parent's frame was replaced, so no
-        // dangling frame is observable even inside the native journal edit.
         let mut changed: std::collections::BTreeSet<_> = remove.iter().map(|p| p.id).collect();
         if joined {
             let mut items: Vec<_> = old.parts.values().collect();
@@ -642,8 +638,6 @@ impl Reply {
     }
 }
 
-// Order by actual frame dependencies. Definition nesting and frame parents
-// are separate, so sorting by occurrence path length alone is insufficient.
 fn frame_depth(doc: &Document, key: &Occurrence) -> Result<usize, String> {
     let mut depth = 0;
     let mut parent = Some(key.placement);
@@ -775,8 +769,6 @@ impl Selection {
                         "Detach the donor from its constraints and bindings before cutting".into(),
                     );
                 }
-                // The inverse journal edit restores this placement and all
-                // its authoring history. Never delete a shared definition.
                 retire.push(if key.path.is_empty() {
                     DocOp::Remove {
                         slot: key.placement,
@@ -802,8 +794,6 @@ impl Selection {
                     .get(&reference.lot)
                     .is_some_and(|w| w.reading.part == part.id)
             {
-                // An independent weighing attaches to the project ledger.
-                // The selected document's shape and history stay native.
                 allowed.stock = Some(reference);
             }
             if digest(&allowed)? != digest(next)? {
@@ -811,8 +801,6 @@ impl Selection {
                     "use the native shape or relation owner for non-translation edits".into(),
                 );
             }
-            // An exact part's site projection is centred on its enclosing
-            // box. The native pivot can be on a face or outside that box.
             let shift = to_room(
                 [0, 1, 2].map(|i| next.centre_m[i] - part.centre_m[i]),
                 [0.; 3],
@@ -840,8 +828,6 @@ impl Selection {
             if key.path.is_empty() && (top.mount.is_some() || !top.relations.is_empty()) {
                 return Err("translate constrained parts through their mount or relation".into());
             }
-            // Rotate the desired displacement into the parent frame, then
-            // divide by the parent scale and its declared coordinate unit.
             let mut basis = resolved.pose;
             basis.rotation = basis
                 .compose(&doc::relation::inverted(&resolved.own))

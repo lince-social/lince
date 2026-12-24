@@ -17,7 +17,6 @@ pub(super) struct Review {
     part: String,
     option: String,
     design: String,
-    // Whole cents for the complete batch, excluding the part amount.
     tooling: u64,
     setup: u64,
     labor: u64,
@@ -25,7 +24,6 @@ pub(super) struct Review {
     minutes: u64,
     workshop: String,
     evidence: String,
-    // Built, inspected, account-free, open export and no consent required.
     findings: [Option<bool>; 5],
 }
 fn key(id: &str, part: &str, offer: &str) -> Result<Key, String> {
@@ -251,8 +249,6 @@ fn listing(s: &Session, j: &Job) -> Result<(Inputs, Vec<u8>), String> {
         let pick = selected(s, j, part).map_err(|e| format!("{part} · {e}"))?;
         read.include(&pick.inputs)?;
         let o = pick.offer;
-        // Quote, labor availability, internal notes and access terms
-        // are deliberately excluded from the recipient-facing file.
         parts.push(serde_json::json!({"part":part,"quantity":line.count,"occurrences":line.uses,
             "order":o.sku,"process":o.process,"origin":o.origin,"option":pick.name,
             "inputs_at_stated_yield":o.estimate(line.count)?.gross,"yield_basis_points":o.yield_bp}));

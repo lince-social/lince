@@ -425,8 +425,6 @@ fn rehearse(
     if stop() {
         return Err("Chair trial cancelled".into());
     }
-    // Compare a private repair branch against unchanged furniture. The chair's transfer
-    // function assumes a mass-neutral swap. Spare counts are derived from received lots.
     let chair = chair::with_stock(chair::Spares {
         outriggers: (mass("Outriggers")? / 300)
             .try_into()
@@ -505,9 +503,6 @@ impl Household {
                 "Clock, chair, paired visit or checkpoint differs from owner replay".into(),
             );
         }
-        // Fork before the first entry, remove only the controller and
-        // continue the original external event stream. A restart in the
-        // middle of a greeting would retain an already delivered impulse.
         let trace = &fresh.visit.actual.visit;
         let mut before = VisitTrial::with_plan(Will::Welcome, trace.plan.clone())?;
         before.advance_to(2_699_000_000)?;

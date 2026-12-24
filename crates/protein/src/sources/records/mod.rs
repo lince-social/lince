@@ -287,8 +287,6 @@ pub(crate) fn resolve_at(value: &str) -> Option<String> {
         let delta = TimeDelta::try_seconds(parse_duration(duration)?)?;
         return Some(Utc::now().checked_add_signed(delta)?.to_rfc3339());
     }
-    // An instant is echoed as the caller wrote it, as before e5d34d64e, which re-serialized it
-    // (`Z` came back as `+00:00`) with no consumer asking for that.
     DateTime::parse_from_rfc3339(value)
         .ok()
         .map(|_| value.to_owned())

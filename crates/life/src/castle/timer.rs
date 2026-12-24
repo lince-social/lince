@@ -514,8 +514,6 @@ fn intervals(
                     } else {
                         interval.start
                     };
-                    // A remounted row belongs to a different entry. For the
-                    // same entry, don't overwrite a draft when its peer changes.
                     if !prior.as_ref().is_some_and(|(id, old)| {
                         *id == interval.id && w.field_text(f) != Some(old.as_ref())
                     }) {
@@ -568,7 +566,6 @@ fn intervals(
         Visual::NONE,
         lince_content::list::ListDef {
             count: 0,
-            // Two captioned timestamps and a wrapping action line.
             row_h: 2.0 * (look::SMALL * look::LINE_HEIGHT + look::BUTTON_MIN_H)
                 + look::BUTTON_MIN_H
                 + 6.0 * look::CASTLE_GAP,

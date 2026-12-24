@@ -185,15 +185,12 @@ pub fn dispatch_with(
                     )));
                 }
             } else {
-                // Retain the supply and every other selected terminal peer.
                 detailed.insert(b.group.as_str());
             }
         } else if current.policy.alternative == b.circuit.alternative
             || missing
             || releases(&result.demand, &id, &studies, &BTreeSet::new()).is_err()
             || consumers.iter().any(|(owner,c)|owner==&id && matches!(c,Consumer::Experiment{..}))
-            // Only the built-in light signal is implicit. An authored
-            // boundary has to declare the source of every retained value.
             || current.policy.outputs.keys().any(|key|key!="light")
         {
             detailed.insert(b.group.as_str());
@@ -220,7 +217,6 @@ pub fn dispatch_with(
             if b.elements.is_empty() {
                 return Err(Error::Refused(format!("No circuit for {id}")));
             }
-            // The enclosing configuration stays where it was saved.
             for depth in current.source.len().max(1)..b.path.len() {
                 result.opened.insert(b.path[..depth].to_vec());
             }

@@ -214,15 +214,12 @@ mod tests {
 
     #[test]
     fn two_nodes_have_one_stretching_mode_of_twice_the_stiffness() {
-        // The third node is out of every spring's reach: free, its three translations add to the
-        // pair's five zero modes, and the network is not rigid.
         let analysis =
             analyse(&[[0.0; 3], [1.0, 2.0, 2.0], [40.0, 0.0, 0.0]], 5.0, 3).expect("analysed");
         assert_eq!(analysis.contacts, 1);
         assert!(!analysis.rigid());
         assert_eq!(analysis.zero_modes, 8);
         assert!((analysis.modes[0].eigenvalue - 2.0).abs() < 1e-12);
-        // Its vector is (r̂, −r̂)/√2 with r̂ = (1, 2, 2)/3, up to sign.
         let u = analysis.mode_vector(1).expect("the mode");
         let s = 1.0 / (3.0 * 2f64.sqrt());
         let want = [-s, -2.0 * s, -2.0 * s, s, 2.0 * s, 2.0 * s, 0.0, 0.0, 0.0];
@@ -230,7 +227,6 @@ mod tests {
         for (x, y) in u.iter().zip(want) {
             assert!((x * sign - y).abs() < 1e-12);
         }
-        // Two of three nodes share it equally: exp(ln 2) / 3.
         assert!((analysis.modes[0].collectivity - 2.0 / 3.0).abs() < 1e-12);
     }
 
@@ -249,17 +245,13 @@ mod tests {
         for (v, want) in values.iter().zip([1.5, 1.5, 3.0]) {
             assert!((v - want).abs() < 1e-12, "{values:?}");
         }
-        // The breathing mode moves the three corners alike.
         assert!((analysis.modes[2].collectivity - 1.0).abs() < 1e-12);
-        // By symmetry every corner fluctuates alike.
         let f = &analysis.fluctuations;
         assert!((f[0] - f[1]).abs() < 1e-12 && (f[1] - f[2]).abs() < 1e-12);
     }
 
     #[test]
     fn a_straight_chain_of_nearest_neighbours_has_the_longitudinal_spectrum() {
-        // Four nodes on a line, springs to nearest neighbours only: the stretching modes are
-        // 2 − 2 cos(kπ/4), k = 1, 2, 3; every transverse motion is free.
         let chain: Vec<[f64; 3]> = (0..4).map(|i| [3.8 * i as f64, 0.0, 0.0]).collect();
         let analysis = analyse(&chain, 4.0, 3).expect("analysed");
         assert_eq!(analysis.contacts, 3);

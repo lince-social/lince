@@ -96,7 +96,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     feeds
         .grant(DOORWAY, VISITOR, Access::Pixels)
         .map_err(|e| e.to_string())?;
-    // The visitor can inspect doorway pixels, but sees the second feed's metadata only.
     feeds
         .grant(TABLE, OWNER, Access::Pixels)
         .map_err(|e| e.to_string())?;
@@ -108,7 +107,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         Budget { per_second: 2 },
     );
 
-    // Fiote, then the native control, as the visible input changes.
     let mut seen = Vec::new();
     for (k, seq) in [1u64, 31, 61].into_iter().enumerate() {
         let now = T0 + (k as u64) * SECOND;
@@ -170,7 +168,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         outside.push("the light sequence");
     }
 
-    // The visitor's access revoked between the ask and the run.
     let now = T0 + 3 * SECOND;
     fixture::send_doorway(&link, FULL_HD, 62, 62);
     feeds.pump(now);
@@ -217,8 +214,6 @@ fn run() -> Result<(String, Vec<String>), String> {
             .map_or("answered".to_string(), |r| r.to_string())
     ));
 
-    // The owner, still permitted, is answered; a second inspection right after is over the
-    // budget and refused before any frame is held.
     let answered = now + SECOND / 30;
     let pending = ins
         .native(&mut feeds, DOORWAY, OWNER, LightAndObject::NAME, answered)
@@ -241,7 +236,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         over.err().map_or("answered".to_string(), |r| r.to_string())
     ));
 
-    // Both sources still have an owner until the last request has been checked.
     feeds.revoke(TABLE, VISITOR).map_err(|e| e.to_string())?;
     for source in [DOORWAY, TABLE] {
         feeds.revoke(source, OWNER).map_err(|e| e.to_string())?;

@@ -73,8 +73,6 @@ pub(super) fn decimal(
             if let Some(i) = n.as_i64() { DecimalValue::from_integer(i.into()) }
             else if let Some(i) = n.as_u64() { DecimalValue::from_integer(i.into()) }
             else {
-                // The shortest round-trip decimal spelling, expanded before
-                // conversion. Rust Display writes the leading fractional zeros.
                 let text = numeric(v)?.to_string();
                 let Ok(n) = DecimalValue::parse_inferred(&text) else {
                     return wide(&text,numerator,denominator,scale,rounding);

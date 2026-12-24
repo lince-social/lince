@@ -120,7 +120,6 @@ pub fn admits(geometry: SlabGeometry) -> Result<(), Violation> {
     if !geometry.area_m2.is_finite() || geometry.area_m2 <= 0. {
         return Err(Violation::NotPositive("the conducting area"));
     }
-    // Four sides of the equivalent square section against the two end faces.
     let ratio = 2. * geometry.length_m / geometry.area_m2.sqrt();
     if !ratio.is_finite() || ratio > SIDE_AREA_LIMIT {
         return Err(Violation::SideArea {

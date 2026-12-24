@@ -7,7 +7,6 @@ use super::{Candidate, Change, Revisions, Selection, Slot, Status, Subject, Trac
 use std::collections::{BTreeMap, BTreeSet};
 
 fn key(x: f64) -> u64 {
-    // Order every finite coordinate numerically and coalesce signed zeros.
     if x < 0.0 {
         !x.to_bits()
     } else {
@@ -139,9 +138,6 @@ impl Index {
             .filter_map(|id| self.by_id.get(&id).copied())
             .collect();
 
-        // A point may have started outside the previous query, or the
-        // boundary may have moved over a stationary point. Recover its
-        // previous relative position unless this is a new incarnation.
         let mut seeded = Vec::new();
         for &point in &candidates {
             let id = point.subject;

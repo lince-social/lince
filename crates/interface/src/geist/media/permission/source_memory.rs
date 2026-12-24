@@ -108,7 +108,6 @@ fn generate(dir: &Path, size: Size) -> Value {
                     Delay::from_numer_denom_ms(HOLD_MS, 1),
                 ))
                 .unwrap();
-            // The oracle is independent of file decoding and the processor.
             let output = RgbaImage::from_fn(width, height, |x, y| {
                 if x < pw && y < ph {
                     size.patch(x, y)
@@ -143,8 +142,6 @@ fn generate(dir: &Path, size: Size) -> Value {
     }
     writer.finalize().unwrap();
 
-    // Freeze the real source layouts. Count every distinct GIF canvas once,
-    // even though it contributes to six 60 Hz output windows on every open.
     let video = lince_av::gif::Gif::open(File::open(&gif).unwrap()).unwrap();
     let timeline = video.timeline();
     assert_eq!(timeline.size, size.video);
@@ -199,8 +196,6 @@ struct Cycle {
     peak_kib: u64,
 }
 
-// A later VmHWM can be smaller than an earlier observed VmRSS. Keep
-// both at every sample, including transient peaks between decoder calls.
 fn observe(peak: &mut u64, rss: u64, hwm: u64) -> u64 {
     *peak = (*peak).max(rss).max(hwm);
     rss
@@ -409,8 +404,6 @@ async fn decode_and_drain_private_recording_child() {
     );
     assert!(env::var_os("DISPLAY").is_none() && env::var_os("WAYLAND_DISPLAY").is_none());
     let mut cycles = Vec::with_capacity(OPENS);
-    // Do not decode or preload any of the sources before sampling baseline.
-    // Preserve the kernel high-water mark, including any startup overhang.
     let mut peak_kib = 0;
     let baseline_kib = resident(&mut peak_kib);
     let startup_peak_kib = peak_kib;

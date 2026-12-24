@@ -186,7 +186,6 @@ fn act_with(
             *state = State::Opening;
             drop(state);
             show(w, OPENING, Vec::new());
-            // A removed Laboratory must neither retain its store nor publish a late result.
             let owner = Rc::downgrade(s);
             let report = show.clone();
             let queued = w.try_job((), move |()| open(), move |w, result| {
@@ -272,7 +271,6 @@ fn undo(s: &mut Session) -> Result<String, String> {
 }
 
 fn reopen_store(s: &mut Session) -> Result<String, String> {
-    // The store holds its folder's lock: closed before it is opened again.
     s.store = None;
     s.store = Some(
         reopen(&s.path)

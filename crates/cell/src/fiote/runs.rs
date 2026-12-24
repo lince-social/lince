@@ -136,7 +136,6 @@ impl Host {
         waiting.retain(|entry| entry.thread != thread || entry.fiote != fiote);
         let cleared = waiting.len() != before;
         drop(waiting);
-        // Fiotes answering each other stop here too, until a person writes.
         self.end_talk(thread).await;
         drop(running);
         self.changes.bump();
@@ -319,8 +318,6 @@ impl Host {
         if !config.settings.enabled {
             return Err("Turn this Fiote on before asking it again.".into());
         }
-        // Serialize the lookup with dispatch. A double click during a
-        // provider repair must never enqueue the running prompt a second time.
         let mut running = self.running.lock().await;
         let key = (thread.to_owned(), fiote.to_owned());
         if running.get(&key).is_some_and(|run| !*run.stop.borrow()) {
@@ -383,7 +380,6 @@ impl Host {
         .fetch_optional(pool)
         .await
         .map_err(|error| error.to_string())?;
-        // Messages by people: their author is no Fiote, and they are no tool step.
         let people = "FROM record_assertion a
                JOIN record m ON m.uid = a.subject_uid AND m.kind = 'message' AND m.deleted_at IS NULL
                JOIN record_extension e ON e.record_uid = m.uid AND e.namespace = 'lince.message'
@@ -502,8 +498,6 @@ impl Host {
         if !choice.model.is_empty() {
             config.settings.model = choice.model;
         }
-        // An explicit model choice keeps Automatic as well as a named level.
-        // Following the Fiote's own settings returned above.
         config.settings.reasoning = choice.reasoning;
         config.settings.fast = choice.fast;
         self.catalog.validate(&mut config.settings)?;

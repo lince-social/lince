@@ -86,8 +86,6 @@ impl Replica {
                     next = self.peer.receive(&answer).map_err(message)?;
                 }
                 Next::Receipt { .. } => {
-                    // The corresponding live push may still be in flight. Read
-                    // the accepted state before issuing a dependent edit.
                     next = Next::Ask(self.peer.sync().ok_or("Session closed")?);
                 }
                 Next::Left | Next::Described(_) => return Err("Unexpected host response".into()),
@@ -158,8 +156,6 @@ impl Replica {
                     let Ok(Answer::Update(update)) = decode(&bytes) else {
                         return Err("Invalid document push".into());
                     };
-                    // A synchronous edit acknowledgement may already have
-                    // caught up with this push. Never rewind a newer replica.
                     if update.seq > self.peer.seen() {
                         let next = self.peer.receive(&bytes).map_err(message)?;
                         self.exchange(next).await?;

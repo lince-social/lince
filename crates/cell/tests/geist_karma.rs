@@ -139,7 +139,6 @@ async fn engine_selectors_stay_fixed_while_the_record_value_can_change() {
     let other = record(&engine, "other").await;
     let args = json!({"target":stock,"amount":"0"});
     refuse_selector(&engine, "set-quantity-exact", &args, "/target", json!(other)).await;
-    // A malformed child must fail the same slot policy before native decoding.
     refuse_selector(&engine, "set-quantity-exact", &json!({"target":{"uid":stock},"amount":"0"}),
         "/target/uid", json!(other)).await;
     refuse_selector(&engine, "transition-record", &json!({"subject":stock,"quantity":2}),
@@ -168,8 +167,6 @@ async fn engine_selectors_stay_fixed_while_the_record_value_can_change() {
         assert!(reason.contains("Record UID"), "{reason}");
     }
 
-    // Moving a slug to another Record must not move the saved grant.
-    // Neither the target nor the approved map key needs a duplicate call.subject.
     let binding = enable(&engine, set(&args)).await;
     for (target, slug) in [(&stock, "original"), (&other, "inventory")] {
         engine.act(Action::SetSlug { target: target.clone(), slug: Some(slug.into()) }, None)
@@ -184,7 +181,6 @@ async fn engine_selectors_stay_fixed_while_the_record_value_can_change() {
     request(&engine, json!({"do":"install","draft":draft})).await.unwrap();
     assert_eq!(level(&engine, &other).await, DecimalValue::from_integer(0));
 
-    // Direct actions still resolve the current slug through the native owner.
     engine.act(Action::SetQuantityExact { target: "@inventory".into(), amount: "4".into() }, None)
         .await.unwrap();
     assert_eq!(level(&engine, &other).await, DecimalValue::from_integer(4));
@@ -248,7 +244,6 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
     let reply = request(&engine, json!({"do":"invoke","binding":binding,"ticket":"move",
         "event":{"value":75.0,"placement":other}})).await.unwrap();
     assert_eq!(reply["status"], "committed", "{reply}");
-    // Passive inspection can still use the only live Canvas.
     let snapshot = request(&engine, json!({"do":"read","call":{"owner":"engine","member":"canvas",
         "version":1,"args":{"request":Query::Inspect {
             workspace: None, selected_only: false, offset: 0, limit: 10,
@@ -267,8 +262,6 @@ async fn saved_rule_carries_exact_input_into_signal_and_second_rule_once() {
     let (engine, _root) = host().await;
     let stock = record(&engine, "inventory").await;
     let plan = record(&engine, "plan").await;
-    // Install the local grant for a stable Rule UID, then choose the producer
-    // and attach the checked revision through the same fields an editor saves.
     let rule = save(&engine, None, "@inventory", "@plan = 0").await;
     let binding = enable(
         &engine,
@@ -465,7 +458,6 @@ async fn conversation_invokes_the_real_owner_but_cannot_rewrite_a_karma_grant() 
     assert_eq!(reply["result"]["status"], "committed", "{reply}");
     assert_eq!(tool(&first, invoke.clone()).await, reply);
     assert_eq!(level(&engine, &stock).await, DecimalValue::from_integer(3));
-    // An ordinary permitted edit still activates the owner's saved policy.
     let receipt = outcome(&engine).await;
     for command in [
         json!({"do":"change","binding":delegated,"change":"disable"}),

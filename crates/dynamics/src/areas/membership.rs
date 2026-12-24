@@ -249,9 +249,6 @@ impl Tracker {
                 return Err("geometry clock reversed");
             }
             if (rev, old, mode) == (revisions, area, selection) {
-                // A direct caller supplies a full candidate slice. Refuse
-                // stale edits without letting a cached grant survive one.
-                // Index::update enforces the same rule from its dirty set.
                 let mut ids = BTreeSet::new();
                 if candidates.len() != self.slots.len()
                     || candidates.iter().any(|c| {
@@ -294,8 +291,6 @@ impl Tracker {
             let previous = self.slots.get(&subject);
             let was = previous.is_some_and(|p| p.status == Status::Included);
             let mut inside = area.inside(c.point_m, previous.is_some_and(|p| p.inside));
-            // A point can pass all the way through the entry surface and
-            // stop in the exit deadband before the next observation.
             if !inside
                 && can_sweep
                 && then < now
@@ -352,9 +347,6 @@ impl Tracker {
                     exit = stamp(end);
                 }
             }
-            // A stationary member can keep its label and location while the
-            // delegated role is replaced. Retire its old grant before issuing
-            // a new generation, including at the same simulated timestamp.
             if renewed && was && eligible {
                 changes.push(Change {
                     subject,

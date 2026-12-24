@@ -240,10 +240,6 @@ impl LeadEstimator {
         } else {
             let c = class as usize;
             let mut tail = self.gpu_tail[c].max(self.late_hold(class));
-            // Under sustained pressure, misses on a full redraw can be more
-            // than one window apart. Allow the same clock swing as in a
-            // spatial frame while safety is saturated, still capped at half
-            // the period. Keep the queue estimate and partial updates intact.
             if self.full_redraw_pressure(class) {
                 let p95 = self.gpu_p95[c];
                 tail = tail.max(p95.saturating_add(p95 / 2));
@@ -351,12 +347,8 @@ pub struct FrameClock {
     /// Time from a frame's target vblank to the moment the host shows it (zero for a display
     /// plane; one host period for a nested host whose compositor latches at its own vblank).
     pub present_latency_ns: u64,
-    // A parent compositor can take a commit before the vblank to which the nested
-    // host snaps its callback. Learn that handoff interval independently of GPU work.
     parent_advance: Window,
     parent_advance_p95: u32,
-    // Slack for an occasional missed handoff even when presentation was
-    // on time. Shift only the child latch, never its target or GPU budget.
     parent_extra_ns: Ns,
     parent_recovery: u32,
     /// The host shows a frame as soon as it is given one while the output is idle (a window in
@@ -503,10 +495,6 @@ impl FrameClock {
             return TimerAction::Set(ctx.now);
         }
         let (latch, target) = self.pick(ctx, not_before);
-        // All cameras are ready. Give the GPU a stable start even when the
-        // previous angle was cheap. Preserve the chosen vblank and queue
-        // estimate. If that start catches a slot about to expire, wait for
-        // the next camera instead of submitting the previous one twice.
         let latch = if let Some(phase) = ctx.orbit_phase
             && self.period_ns > 2 * NS_PER_MS
             && !self.unpaced
@@ -525,8 +513,6 @@ impl FrameClock {
             && ctx.class != FrameClass::Spatial
             && !self.unpaced
         {
-            // pick() already chose this target. Do not force a later target
-            // when little time remains or the normal lead is at its cap.
             let available = self
                 .period_ns
                 .saturating_sub(NS_PER_MS)
@@ -549,12 +535,6 @@ impl FrameClock {
     fn arm_from_idle(&mut self, ctx: &ArmCtx, repeat: bool, button_until: Option<Ns>) -> TimerAction {
         if self.at_once_when_idle && self.phase_known && ctx.now >= ctx.paced_until {
             let (latest, target) = self.pick(ctx, 0);
-            // A nested window can have only one commit awaiting its parent's callback.
-            // A repaint of the turn already on screen, just across a refresh boundary,
-            // can take that slot for a whole period while a button reply is in flight.
-            // A repeated turn can coalesce only near a known flip. A fresh
-            // button is timed from dispatch, even after a long idle gap.
-            // Neither can move the target or restart an armed timer.
             let recent = repeat && ctx.now.saturating_sub(self.last_vblank) <= self.period_ns * 2;
             let latch = if (recent || button_until.is_some_and(|until| until > ctx.now))
                 && !self.unpaced
@@ -687,9 +667,6 @@ impl FrameClock {
         {
             return action;
         }
-        // Until Content answers, allow a short interval to coalesce
-        // related repaints. Once the first reply is ready, use the
-        // remaining window for building it and handing it to the host.
         let lead = if answered {
             self.period_ns - NS_PER_MS
         } else {
@@ -1267,12 +1244,9 @@ mod tests {
         let t = c.last_vblank;
         let next = t + P;
         let mut input = ctx(t - 4 * MS, FrameClass::FullFlat);
-        // A 4 ms early callback leaves the child 8.06 ms before its
-        // target for composition, GPU execution, safety and handoff.
         assert_eq!(c.on_flip(t, &input), TimerAction::Set(next - 8_060_000));
         assert_eq!(c.target(), Some(next));
         assert_eq!(c.lead.gpu_estimate(input.class, 0), 2_600_000);
-        // The queue can be released exactly at the submit deadline.
         input.gpu_free_at = next - 7_600_000;
         assert!(c.fits_now(&input, next));
         assert_eq!(c.pick(&input, t + 1).1, next);
@@ -1593,14 +1567,10 @@ mod tests {
         let TimerAction::Set(late) = c.arm(&input, ts + 1) else {
             panic!("missing ordinary flat latch");
         };
-        // A target started on the memory worker. Even when its GPU
-        // estimate is still zero it could be ready at composition.
         let early = ts + P / 4;
         assert!(late > early);
         assert_eq!(c.on_damage(&input), TimerAction::Keep);
         assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Set(early));
-        // The worker returns in time for this same frame. Account for
-        // the new estimate, including when it is larger than the reserve.
         input.now = ts + 2 * MS;
         input.governor_predicted = 12_000_000;
         let earlier = ts + P - c.lead_for(&input);

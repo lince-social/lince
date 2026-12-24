@@ -414,7 +414,6 @@ impl BodyPose {
         let mut hi = [i64::MIN; 2];
         for corner in [[x[0], y[0]], [x[0], y[1]], [x[1], y[0]], [x[1], y[1]]] {
             let [tx, ty] = turn(corner, self.quarter_turns);
-            // The body frame's y points away in plan; the footprint's y grows downwards.
             let p = [tx + self.offset[0], self.offset[1] - ty];
             lo = [lo[0].min(p[0]), lo[1].min(p[1])];
             hi = [hi[0].max(p[0]), hi[1].max(p[1])];
@@ -1130,7 +1129,6 @@ impl ComponentDraft {
     /// an exposed thermal pad to one function.
     pub fn join(&mut self, pad: &str, pin: &str) -> Result<String> {
         let pad = pad.trim();
-        // A leaded part lands a further lead the same way a land pattern lands a further pad.
         match self.pads.iter().find(|p| p.number == pad) {
             Some(sketched) if sketched.unused => {
                 return Err(format!(
@@ -1322,9 +1320,6 @@ impl ComponentDraft {
         let radius = pad.shape.corner_radius(pad.size)
             .map_err(|why| format!("pad {}: {why}", pad.number))?;
         for other in &self.pads {
-            // Each supported land is an axis-aligned rectangle expanded by a
-            // disc. Compare the inset rectangles in doubled nanometres to keep
-            // odd dimensions exact even where just the cut corners overlap.
             let reach = 2 * (radius + other.shape.corner_radius(other.size)?);
             let gap = |i: usize| {
                 let centres = 2 * (pad.at[i] - other.at[i]).abs();
@@ -1460,7 +1455,6 @@ impl ComponentDraft {
                  mechanical/<name>.json in this project"
             )
         })?;
-        // A pose belongs to the body it was entered for: another solid starts unaligned.
         if self.solid.as_deref() != Some(path) {
             self.pose = None;
         }
@@ -1855,7 +1849,6 @@ impl ComponentDraft {
     pub fn map(&mut self, pin: &str, pad: &str) -> Result<String> {
         let (pin, pad) = (pin.trim(), pad.trim());
         match self.pads.iter().find(|p| p.number == pad) {
-            // A leaded part's pin lands on a measured lead the same way.
             None if self.leads.iter().any(|l| l.number == pad) => {}
             None => return Err(format!("no pad {pad} is sketched and no lead {pad} is measured")),
             Some(p) if p.unused => {
@@ -1879,7 +1872,6 @@ impl ComponentDraft {
                 other.number, other.name
             ));
         }
-        // The pins stacked under this one follow it to its new number.
         for p in &mut self.pins {
             if p.stacked_on.as_deref() == Some(pin) {
                 p.stacked_on = Some(pad.to_string());
@@ -1979,7 +1971,6 @@ impl ComponentDraft {
     /// The symbol as the library will hold it.
     pub fn symbol_draft(&self) -> SymbolDraft {
         let [hw, hh] = [self.body[0] / 2, self.body[1] / 2];
-        // A leaded part with no land pattern names no footprint; its leads are its contacts.
         let mut properties = vec![DraftProperty {
             key: "Footprint".to_string(),
             value: if self.pads.is_empty() {
@@ -2104,8 +2095,6 @@ impl ComponentDraft {
             self.name,
             mm(bottom + 2_000_000)
         ));
-        // Hidden properties: a 04 body's pose, which KiCad's `model` cannot carry, and the height
-        // kept free above the courtyard.
         let hidden = |key: &str, value: String| {
             format!(
                 "  (property \"{key}\" \"{value}\" (at 0 0 0) (layer \"F.Fab\") (hide yes)\n    (effects (font (size 1 1) (thickness 0.15))))\n"
@@ -2181,11 +2170,9 @@ impl ComponentDraft {
             }
             out.push_str(")\n");
         }
-        // Only a STEP solid becomes KiCad's 3D model; a 04 part is named on the symbol alone.
         if let Some(solid) = &self.solid
             && solid_kind(solid) == Some(SolidKind::Step)
         {
-            // KiCad's model frame has y up, the footprint's y down.
             let pose = self.pose.unwrap_or(BodyPose {
                 offset: [0, 0, 0],
                 quarter_turns: 0,
@@ -2199,7 +2186,6 @@ impl ComponentDraft {
                 pose.degrees()
             ));
         }
-        // Close the footprint on the last line, as the Record writes it.
         let trimmed = out.trim_end_matches('\n').to_string();
         format!("{trimmed})\n")
     }
@@ -2248,7 +2234,6 @@ impl ComponentDraft {
                     .to_string(),
             );
         }
-        // The outline is what a land pattern is checked against; leads alone need no footprint.
         if !self.pads.is_empty() && self.outline.is_none() {
             out.push(
                 "the package body is not measured: enter its measured outline before its pads \
@@ -2270,7 +2255,6 @@ impl ComponentDraft {
             }
         };
         if self.pads.is_empty() {
-            // A leaded part with no footprint: read it back exactly as the bench will.
             self.model_findings(&mut out);
             if out.is_empty() {
                 let file = format!("{LIBRARY}.kicad_sym");
@@ -2400,7 +2384,6 @@ impl ComponentDraft {
                 uuid: ids.next(),
             },
         }];
-        // A leaded part with no land pattern is accepted with no footprint at all.
         let footprint = !self.pads.is_empty();
         if footprint {
             edits.push(Edit {
@@ -2446,8 +2429,6 @@ impl ComponentDraft {
         );
         let mut files = BTreeMap::from([(file.clone(), Source::parse(&file, text.as_bytes())?)]);
         let reference = format!("{}1", self.reference);
-        // Every unit of a split symbol under the one reference, side by side, a body and four
-        // pin lengths apart, so each stays on the connection grid.
         let units: BTreeSet<u8> = self.pins.iter().map(|p| p.unit).collect();
         let step = self.body[0] + 4 * PIN_LENGTH;
         let placements: Vec<Edit> = units
@@ -2497,7 +2478,6 @@ impl ComponentDraft {
                 let local = transform.apply(p);
                 [instance.at[0] + local[0], instance.at[1] + local[1]]
             };
-            // One body rectangle is drawn in every unit; each placement shows its own.
             if let Some([start, end]) = definition.graphics.iter().find_map(|g| match g {
                 crate::kicad::symbol::Graphic::Rectangle { start, end } => Some([*start, *end]),
                 _ => None,
@@ -2519,7 +2499,6 @@ impl ComponentDraft {
         }
         let terminals = self.terminals();
         let graph = sheet.graph()?;
-        // Pins joined with no wire are a short, unless they are one terminal's stacked pins.
         let shorted = graph
             .groups
             .iter()
@@ -2916,11 +2895,9 @@ pub fn symbol_terminals(
                 .collect()
         })
         .unwrap_or_default();
-    // Group by unit and connection point, in the order the first pin of each appears.
     let mut groups: Vec<((u32, Point), Vec<&crate::kicad::symbol::SymbolPin>)> = Vec::new();
     let mut seen = BTreeSet::new();
     for pin in &symbol.pins {
-        // A pin repeated in another body style is the same pin.
         if !seen.insert(pin.number.as_str()) {
             continue;
         }
@@ -2932,7 +2909,6 @@ pub fn symbol_terminals(
     }
     let mut out = Vec::new();
     for (_, mut pins) in groups {
-        // The visible pin names the function; a group with none takes its first pin.
         if let Some(visible) = pins.iter().position(|p| !p.hidden) {
             let host = pins.remove(visible);
             pins.insert(0, host);

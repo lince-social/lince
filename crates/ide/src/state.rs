@@ -284,7 +284,6 @@ pub(crate) fn activate(w: &mut World, k: &Rc<Kept>, source: Arc<str>) {
     w.set(k.closing, None);
     w.set(k.active, Some(source.clone()));
     say(w, k, "");
-    // The workspace hears which tab shows (a project member's tab selects it in its project).
     if let Some(shown) = w.ext::<crate::TabShown>() {
         (shown.0)(w, k.item, &*source);
     }
@@ -577,8 +576,6 @@ pub(crate) fn close_answer(w: &mut World, k: &Rc<Kept>, save: Option<bool>) {
         Some(true) => {
             if let Some(doc) = k.docs.doc(&source) {
                 if editor::is_project_member(&source) {
-                    // Its project answers on the status line, after this turn: cleared now so
-                    // the answer read is this save's.
                     editor::set_status(w, &k.docs, &source, None);
                 }
                 editor::save(w, &doc);
@@ -714,9 +711,6 @@ fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
                 Err(why) => say(w, &k2, &format!("Not saved: {why}")),
             });
         } else {
-            // A project file is offered its own opener first (the workspace's
-            // [`editor::GrantedFile`]); opening it in a tab here is the choice kept for later,
-            // and only while this IDE still exists.
             let k2 = k.clone();
             let as_text: editor::AsText = Rc::new(move |w: &mut World| {
                 if w.items.contains_key(&k2.item) {
@@ -920,7 +914,6 @@ fn arm(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, want: bool, revision: u64
     k.timers.borrow_mut().insert(source.clone(), (revision, id));
 }
 
-// The worker refuses an entire watch containing even one source outside a grant.
 fn watched_files(tabs: &[Tab]) -> Vec<Arc<str>> {
     tabs.iter()
         .filter(|t| place::is_place(&t.source))
@@ -970,8 +963,6 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
             let d = doc.borrow();
             (d.dirty(), d.saving(), d.conflict(), d.status_signal())
         };
-        // A project member's save is answered by its project through the status line (no file
-        // save is in flight to wait on): until it answers, the tab waits.
         let answered = !editor::is_project_member(&source)
             || status.is_some_and(|s| w.get(s).is_some());
         let k2 = k1.clone();

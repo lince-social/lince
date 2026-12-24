@@ -771,7 +771,6 @@ impl Rules for CountRules {
                     Count::AtLeast(multiplicity.count)
                 };
                 let unknown = Quantity::Unknown;
-                // An exact history wins over a mesh, and a row that has one reads no mesh.
                 let (length, area, volume, provenance) = match cx.input(Field::Exact(definition)) {
                     Some(Value::Exact(exact)) => match exact {
                         _ if !complete => (

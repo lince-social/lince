@@ -494,7 +494,6 @@ pub(crate) fn read_art(
             }
         }
     }
-    // Apply the actual expanded geometry, including local overrides, per face.
     if p.min_mask_web > 0 {
         for (i, a) in masks.iter().enumerate() {
             for b in &masks[..i] {
@@ -564,8 +563,6 @@ pub(crate) fn checked(
     blocks.extend(checked.unsupported.into_iter().map(|u| u.what));
     blocks.extend(constraints.unread.iter().cloned());
     for f in checked.report.findings {
-        // Native web tests above supersede the global-margin approximation.
-        // Circuit completeness is checked separately on the reconstructed islands.
         use crate::rules::Rule;
         if f.waiver.is_none()
             && !matches!(

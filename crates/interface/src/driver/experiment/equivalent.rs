@@ -310,9 +310,6 @@ pub fn compare(
     let thevenin = equivalent::extract(&original, [circuit.observed, 0]).map_err(solver)?;
     let (mut substitute, inner) = circuit.substituted(&thevenin)?;
 
-    // At open circuit, before anything is attached: the original's battery still delivers its
-    // current through the divider, while the substitute's own source delivers none, and the
-    // terminal carries nothing in either.
     let open_source_amps = -original.amps(circuit.source).map_err(solver)?;
     let own_source = substitute
         .elements()
@@ -320,7 +317,6 @@ pub fn compare(
         .find(|e| matches!(e.model, Model::Voltage { .. }))
         .ok_or("the substitute holds no source of its own")?;
     let substitute_source_amps = -substitute.amps(own_source.id).map_err(solver)?;
-    // Work is read from both as they stand, before any probe or load is attached.
     let measured = Measured::of(&original, &substitute);
 
     Ok(Comparison {
@@ -448,7 +444,6 @@ mod tests {
             .0;
         let (id, _) = new_experiment(&mut session, "J1.2", None).expect("typed J1.2");
 
-        // Without a reference and a source there is nothing to reduce.
         assert!(compare(&session, &id, 1000., 2000.).is_err());
 
         let sheet = Sheet::of(&session).expect("the root sheet");
@@ -479,12 +474,10 @@ mod tests {
             assert!(r.metered < r.ideal, "{name} reacts to connecting the meter");
         }
         assert!(c.departures().is_empty(), "{:?}", c.departures());
-        // R1, R2 and the virtual source left the circuit; one source and one resistor took over.
         assert_eq!((c.internal, c.kept), (3, 2));
         assert!(c.line().starts_with("2.500000 V behind 500.000000 Ω at "), "{}", c.line());
         assert!(c.line().ends_with("reacts to connecting and removing the meter"), "{}", c.line());
 
-        // A substitute that ignored the meter is reported, never passed.
         let mut deaf = c.clone();
         deaf.substitute.metered = deaf.substitute.ideal;
         assert!(
@@ -494,7 +487,6 @@ mod tests {
             "{:?}",
             deaf.departures()
         );
-        // So is one that stayed loaded after the meter was removed.
         let mut stuck = c.clone();
         stuck.substitute.recovered = stuck.substitute.metered;
         assert!(stuck.departures().iter().any(|d| d.contains("removing the meter")));
@@ -525,7 +517,6 @@ mod tests {
         close(c.open_source_amps, 2.5e-3, AMP_TOLERANCE, "the battery at open circuit");
         close(c.substitute_source_amps, 0., AMP_TOLERANCE, "the substitute's own source");
 
-        // Battery current: only the original holds it.
         assert_eq!(
             c.thevenin.missing(&[Output::TerminalVoltage, Output::SourceCurrent]),
             [Output::SourceCurrent],
@@ -541,7 +532,6 @@ mod tests {
         assert!(line.starts_with("battery current 2.500000 mA"), "{line}");
         assert!(still_current(&session, &id, &c).is_ok());
 
-        // R2 to 2 kΩ: the old evidence is about a circuit that no longer exists.
         let edit = part_value_edit(&session, "R2", "2k").expect("R2 is on the sheet");
         let preview = session.preview(&edit).expect("the edit previews");
         session.apply(preview).expect("the edit applies");
@@ -600,7 +590,6 @@ mod tests {
         assert_eq!((m.substitute.unknowns, m.substitute.elements), (3, 2));
         assert_eq!(m.switch, m.original, "one solve of the original's size");
         assert_eq!(m.saving(), None);
-        // Still a correct substitute: the correctness checks pass where no saving does.
         assert!(c.departures().is_empty(), "{:?}", c.departures());
 
         let line = c.coverage_line();

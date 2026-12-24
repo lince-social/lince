@@ -12,8 +12,6 @@ fn defining<'a>(schema: &'a Value, mut shape: &'a Value) -> Option<&'a Value> {
     None
 }
 
-// Build *this* nested variant under the declared parent. Checking a
-// parent's first possible sample cannot attest to any of its siblings.
 fn nested(schema:&Value, args:&mut Value, path:&str, selectors:&Value, tag:&str, member:&str) -> Option<()> {
     let mut shape = &schema["schema"];
     let mut slot = args;
@@ -173,7 +171,6 @@ pub(super) async fn run_action(engine:&Engine,name:&str,action:Action,args:Value
     if !action.requires_behavior_review() {
         return Err("Direct Action requires an isolated apply and readback fixture".into());
     }
-    // Denied through the engine policy with the same native arguments.
     assert!(engine.authorize_action(&action,Some("absent-login")).await.is_err());
     let offer = send(engine,json!({"do":"offer","write":true,"call":call})).await?;
     assert_eq!(offer["mode"], "action");
@@ -211,8 +208,6 @@ pub(super) async fn run_action(engine:&Engine,name:&str,action:Action,args:Value
         "payload":nucleus::json::sha256_hex(&call).unwrap()}))
 }
 
-// Only owner-defined observations are eligible for this comparison. The
-// native reference must return a payload without creating a new subject.
 pub(super) async fn read(engine:&Engine, action:Action, call:Value) -> Result<Value,String> {
     let native = engine.act(action,None).await.map_err(|e|format!("Read fixture: {e}"))?;
     let reference = json!(native.data);

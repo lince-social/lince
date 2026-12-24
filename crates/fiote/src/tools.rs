@@ -51,8 +51,6 @@ impl Entry {
 impl Registry {
     /// Freeze the effective grant and the turn policy together before dispatch.
     pub fn for_thread_project(project: &crate::config::Project) -> Result<Self, String> {
-        // Build from an empty registry so a narrower grant cannot inherit
-        // another folder's commands or write tools.
         let access = project.effective_access();
         let mut active = Self::default();
         active.register_project(

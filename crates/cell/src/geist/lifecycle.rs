@@ -202,8 +202,6 @@ impl Context<'_> {
             if h.grant.as_ref() != Some(&self.grant_key(&h.draft)?) {
                 return Err("Provider changed while starting this schedule".into());
             }
-            // The new cursor is dormant until its epoch becomes current. Stop
-            // retires the old cursor by committing the next generation.
             self.arm(&next, &reads)?;
         }
         Ok(next)

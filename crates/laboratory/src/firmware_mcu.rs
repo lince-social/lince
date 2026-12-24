@@ -45,15 +45,15 @@ pub fn fixture() -> Vec<u8> {
 /// Its ebreak lets reset and power-cycle be compared on the same flash.
 pub fn state_fixture() -> Vec<u8> {
     let mut image = elf(&[
-        0x3fc80137,    // lui x2, 0x3fc80
-        0x00012183,    // lw x3, 0(x2)
-        0x00118193,    // addi x3, x3, 1
-        0x00312023,    // sw x3, 0(x2)
-        LAB_IO | 0xb7, // lui x1, LAB_IO
-        0x0000a203,    // lw x4, 0(x1)
-        0x00412223,    // sw x4, 4(x2)
-        0x0040a823,    // sw x4, 16(x1)
-        0x00100073,    // ebreak
+        0x3fc80137,
+        0x00012183,
+        0x00118193,
+        0x00312023,
+        LAB_IO | 0xb7,
+        0x0000a203,
+        0x00412223,
+        0x0040a823,
+        0x00100073,
     ]);
     image[44] = 2;
     image[56..60].copy_from_slice(&116u32.to_le_bytes());
@@ -142,8 +142,6 @@ struct Cpu {
 }
 impl Cpu {
     fn boot(image: &[u8], pin3: bool, occurrence: u64) -> Result<Self, String> {
-        // The Laboratory never read the ELF flags: an RVC-flagged image boots, and faults at
-        // its first compressed instruction.
         let mut core = Mcu::boot_ignoring_flags(image).map_err(words)?;
         let State {
             pc,
@@ -178,7 +176,6 @@ impl Cpu {
             adc: [0; 2],
             bus: None,
         };
-        // The converter reads zero counts until the first sample.
         cpu.sample([0.; 2])?;
         Ok(cpu)
     }
@@ -186,7 +183,6 @@ impl Cpu {
         self.lend(|core| {
             let stop = core.step().map_err(|fault| retire_words(core, fault))?;
             if stop == Some(Stop::Wait) {
-                // The Laboratory's wfi waits on the timer compare.
                 core.wake_at_alarm().map_err(words)?;
             }
             Ok(stop == Some(Stop::Halt))
@@ -223,7 +219,6 @@ impl Cpu {
         let mut value = (u32::from(self.pin3) << 3) | (u32::from(self.pad >= 2.) << 2);
         if let Some(bus) = &self.bus {
             let (clock, data) = bus.levels();
-            // A floating or unknown SDA cannot acknowledge a write.
             value |= u32::from(clock == Logic::High) << 4;
             value |= u32::from(data != Logic::Low) << 5;
         }
@@ -339,7 +334,6 @@ fn access_words(fault: Fault, attempt: Attempt) -> String {
         (Fault::Unaligned { .. }, Next) => "compressed or unaligned next instruction".into(),
         (Fault::Unaligned { .. }, Store { .. }) => "unaligned store".into(),
         (Fault::Unaligned { .. }, Read) => "unaligned read".into(),
-        // A word store inside the GPIO block that is not one of its six registers.
         (Fault::Peripheral { address }, Store { width: 4 })
             if (GPIO..GPIO + 0x30).contains(&address) =>
         {
@@ -489,25 +483,18 @@ mod tests {
     #[test]
     fn faults_read_in_the_laboratory_words() {
         for (program, expected) in [
-            // sw x2, 16(x1): inside the GPIO block, but not one of its registers.
             (&[0x0020_a823][..], "unsupported GPIO register"),
-            // sw x2, 1(x1) and lw x3, 1(x1).
             (&[0x0020_a0a3], "unaligned store"),
             (&[0x0010_a183], "unaligned read"),
-            // lw x3, 8(x1): GPIO_OUT_W1TS is write-only. lw x3, 0(x0): nothing is mapped there.
             (&[0x0080_a183], "unmapped instruction or data read"),
             (&[0x0000_2183], "unmapped instruction or data read"),
-            // sw x2, 0(x0).
             (&[0x0020_2023], "unmapped or read-only store"),
-            // jalr x0, 2(x0).
             (&[0x0020_0067], "compressed or unaligned next instruction"),
             (&[0x1050_0073], "WFI requires a configured timer"),
-            // mul x1, x1, x1 is M, not RV32I.
             (
                 &[0x0210_80b3],
                 "unsupported instruction 0x021080b3 at 0x42000004",
             ),
-            // addi x0, x0, 0, then the fetch past the end of flash.
             (&[0x0000_0013], "unmapped instruction or data read"),
         ] {
             assert_eq!(first_fault(program), expected, "{program:08x?}");
@@ -525,7 +512,6 @@ mod tests {
             cpu.write(LAB_IO + 8, 4, 4_000_001).unwrap_err(),
             "timer interval exceeds 100 ms"
         );
-        // The Laboratory never read the ELF flags: an RVC-flagged image of RV32I words runs.
         let mut flagged = fixture();
         flagged[36] = 1;
         let q = Request {

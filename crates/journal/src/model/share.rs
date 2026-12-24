@@ -491,27 +491,13 @@ impl Kinds {
             Field::Calibration => Kinds::CALIBRATION,
             Field::Hidden(..) => Kinds::HIDDEN,
             Field::Support(_) => Kinds::SUPPORT,
-            // A mount says where the placement stands: a pose, like a move.
             Field::Mount(_) => Kinds::POSE,
-            // Relations to the frame parent (stage 034) hold the part in its parent's frame: the
-            // frame structure, read and written with the parent.
             Field::Relations(_) => Kinds::PARENT,
-            // An exact part's history (stage 062) is the part's own source geometry, read and
-            // written as a support is.
             Field::Shape(_) => Kinds::SUPPORT,
-            // An analytic wall (stage 028) is the placement's own source geometry, read and
-            // written as a support is.
             Field::Wall(_) => Kinds::SUPPORT,
-            // A mate (stage 05) holds two occurrences together in one frame: the frame
-            // structure, read and written with the parent, as relations are.
             Field::Mate(_) => Kinds::PARENT,
-            // A harness (stage 05) is the placement's own content, read and written as a
-            // support is.
             Field::Harness(_) => Kinds::SUPPORT,
-            // Which physical unit is fitted is evidence about real hardware, of its own kind; so
-            // is the history of the units that stood there and their wear.
             Field::Installation(_) | Field::Service(_) => Kinds::INSTALLATION,
-            // A placement's local key (stage 02) names it for other editors, as its Record does.
             Field::Key(_) => Kinds::RECORD,
         }
     }
@@ -639,23 +625,13 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Calibrate { .. } => readable(Kinds::CALIBRATION),
         DocOp::Hide { .. } => readable(Kinds::HIDDEN),
         DocOp::Support { .. } => readable(Kinds::SUPPORT),
-        // Mounting moves the placement onto its support's face: sent where moves are.
         DocOp::Mount { .. } => readable(Kinds::POSE),
-        // Shaping a wall (stage 028): sent where support edits are.
         DocOp::Wall { .. } => readable(Kinds::SUPPORT),
-        // Relating a part to its frame parent (stage 034): sent where reparenting is.
         DocOp::Relate { .. } => readable(Kinds::PARENT),
-        // Editing an exact part's history (stage 062): sent where support edits are.
         DocOp::Shape { .. } => readable(Kinds::SUPPORT),
-        // Mating two occurrences (stage 05): sent where reparenting is.
         DocOp::Mate { .. } => readable(Kinds::PARENT),
-        // Editing a harness (stage 05): sent where support edits are.
         DocOp::Harness { .. } => readable(Kinds::SUPPORT),
-        // Fitting a physical unit, and keeping the history of the units that stood there
-        // (stage 01): sent only where installations are read.
         DocOp::Install { .. } | DocOp::Service { .. } => readable(Kinds::INSTALLATION),
-        // Naming a placement (stage 02): sent where Record bindings are, the other name other
-        // editors bind it by.
         DocOp::Key { .. } => readable(Kinds::RECORD),
     }
 }

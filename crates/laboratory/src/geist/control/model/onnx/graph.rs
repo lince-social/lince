@@ -29,7 +29,6 @@ impl Value {
         match &self.data {
             Data::Buffer(range) => &arena[range.clone()],
             Data::Floats(values) => values,
-            // Shape constants are consumed only during lowering.
             Data::Dimensions(_) => &[],
         }
     }

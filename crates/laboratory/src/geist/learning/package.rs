@@ -16,7 +16,6 @@ use std::sync::{
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
 thread_local! {
-    // Cold-path counter only. Decisions and forks never touch this cell.
     static PACKAGE_LOADS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 pub(super) fn package_loads() -> usize { PACKAGE_LOADS.get() }
@@ -443,8 +442,6 @@ impl Prepared {
             Weights::Dense(n) => n.scores(x)?,
             Weights::External(g) => g.run(x)?,
         };
-        // Resolve availability and ties in the declared model order. Swapping
-        // logits before decoding would break a tie in the opposite direction.
         let model = decode(scores, model_mask(o.mask, self.reverse))?;
         Ok(match (self.reverse, model) {
             (true, Pulse::Negative) => Pulse::Positive,
@@ -517,7 +514,6 @@ impl Instance {
         {
             return Err("inactive or stale sampling boundary");
         }
-        // A missed decision cannot shift all subsequent boundaries.
         if self
             .next_ns
             .is_some_and(|t| ns < t || !(ns - t).is_multiple_of(self.policy.period_ns))

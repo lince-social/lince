@@ -108,8 +108,6 @@ mod counting {
 
     static BLOCKS: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
 
-    // One total across threads. Adding each thread's separate maximum would
-    // count blocks that never coexisted. The allocator path cannot allocate.
     static TOTAL: AtomicUsize = AtomicUsize::new(0);
     static PEAK: AtomicUsize = AtomicUsize::new(0);
 

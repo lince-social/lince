@@ -300,8 +300,6 @@ fn verify(s: &Session, key: &Key) -> Result<(Prepared, String), String> {
     }
     let inspected = revision_except(s.project(), s.entry(), s.sources(), Some(&output));
     field.data.check(s, &inspected.0)?;
-    // Rebuild from the editable inputs, independently of every path, count,
-    // check and digest declared by the producer in the review member.
     let prepared = key.read::<Scope>(s)?.prepare(s)?;
     let (read, rebuilt) = Preview::collect(s, key, &prepared, &inspected.0)?;
     if read != field.inputs || rebuilt != field.data {

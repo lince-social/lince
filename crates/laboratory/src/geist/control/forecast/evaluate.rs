@@ -107,8 +107,6 @@ pub(super) fn measure(
                 *n += 1;
             }
         }
-        // Recreate actual history once at each root. The open-loop branch
-        // below never consumes later measurements as observations.
         machine.reset();
         let mut prior = machine.state().to_vec();
         for (start, root) in rows.iter().enumerate() {
@@ -134,8 +132,6 @@ pub(super) fn measure(
                 if let Some(model) = &linear {
                     input[..n].copy_from_slice(&reference);
                     model.step(&input, &mut reference);
-                    // Compare like for like. The ridge comparator receives
-                    // the same fixed task inputs as the learned model.
                     for &i in &data.invariant_inputs {
                         reference[i] = input[i];
                     }

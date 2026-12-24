@@ -52,7 +52,6 @@ impl Geometry {
         if !(100.0..=4000.).contains(&width) {
             return Err("opening width exceeds shared CAD and actuator range 100–4000 mm".into());
         }
-        // Left and right jambs, sill and head; boxes carry x,y,width,height and 40 mm depth.
         let h = 800.;
         let rail = 40.;
         Ok(Self {

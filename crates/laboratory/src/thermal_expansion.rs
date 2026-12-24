@@ -36,8 +36,6 @@ impl Study for Method {
             expansion += alpha * (temp - t0) * target / n as f64;
         }
         let exact = alpha * l * ((tl + tr) / 2. - t0);
-        // Linear interpolation and midpoint integration are exact for this
-        // profile. Allow roundoff and the admitted 1e-12 relative axis mismatch.
         let comparison = [
             crate::study_input::comparison("Transfer", interp, 1e-9, "K"),
             crate::study_input::comparison("Displacement", expansion - exact, 1e-11 * l, "m"),
@@ -78,7 +76,6 @@ pub fn transfer_mm(length_mm:f64, field_k:&[f64], reference_k:f64, alpha_per_k:[
 mod transfer_tests{
     #[test]
     fn gradient_and_systematic_uncertainty(){
-        // 50 K mean rise on 100 mm at 12 ppm/K.
         let (travel,u)=super::transfer_mm(100.,&[300.,325.,350.,375.,400.],300.,[12e-6,1e-6],1.).unwrap();
         assert!((travel-0.060).abs()<1e-10);
         assert!((u-0.0063).abs()<1e-10);

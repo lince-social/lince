@@ -65,8 +65,6 @@ impl Series {
     }
 }
 
-// Compare each repetition separately. A fast call cannot compensate for a
-// missed scheduled boundary, or for a call that never reached the owner.
 pub(super) fn summarize(reports:&[Value],route:Route)->Value {
     let path=format!("{route:?}");
     let rows=reports.iter().filter(|r|r["path"]==path).collect::<Vec<_>>();
@@ -96,8 +94,6 @@ pub(super) fn prepared_budget_met(echo:&Value,affine:&Value)->bool {
     }))
 }
 
-// The dispatch executable uses its own harness. Exercise the report gate
-// during ordinary equivalence checks without sleeping or measuring a host.
 pub(super) fn check_summary() {
     let mut rows=(1..=REPETITIONS).map(|rep|json!({
         "path":"Prepared", "repetition":rep, "warmup_calls":WARMUP,
@@ -181,8 +177,6 @@ pub(super) fn load(path:&Path)->Stats {
 pub(super) type Stats=std::collections::BTreeMap<String,u64>;
 pub(super) fn add(total:&mut Stats,stats:Stats) {
     for (key,n) in stats {
-        // Sequential one-shot workers never coexist. Summing their peaks
-        // would look like growth proportional to the number of invocations.
         let peak = key == "worker_peak_rss_bytes";
         let slot = total.entry(key).or_default();
         if peak { *slot = (*slot).max(n); } else { *slot += n; }

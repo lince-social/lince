@@ -94,8 +94,6 @@ pub fn regulator(
             b: ground,
             model: regulated,
         },
-        // The output branch carries its current from output to ground inside, so the current
-        // delivered is minus it; drawn from input to ground here.
         Element {
             id: ids[2],
             a: input,
@@ -172,7 +170,6 @@ impl Bipolar {
         };
         let [forward, reverse, transport_f, transport_r] = at.ids;
         let (b, c, e) = (at.base, at.collector, at.emitter);
-        // NPN: junctions from the base, sources into the base. PNP: everything reversed.
         let orient = |x: Node, y: Node| match polarity {
             Polarity::Npn => (x, y),
             Polarity::Pnp => (y, x),

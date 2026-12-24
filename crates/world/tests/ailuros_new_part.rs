@@ -50,7 +50,6 @@ fn close(a: [f64; 3], b: [f64; 3]) -> bool {
 
 #[test]
 fn new_part() {
-    // A new part is its name and its base plane: valid, in progress, with no body yet.
     let mut part = edit::new_part("carrier").expect("a new part");
     assert_eq!(part.name.as_deref(), Some("carrier"));
     let base = part.features[0].id;
@@ -61,7 +60,6 @@ fn new_part() {
         "a consumer that needs a solid is told there is none yet"
     );
 
-    // A second datum plane, 5 mm above the base: its offset is from the base, not from a plane.
     accept(&mut part, Change::Plane { offset: mm("5 mm") });
     let raised = part.features[1].id;
     let planes = cad::evaluate(&part).expect("two planes");
@@ -70,7 +68,6 @@ fn new_part() {
         Some([0., 0., 5.])
     );
 
-    // Choose the base plane and constrain the sketch 80 × 40 mm.
     let sketched = accept(
         &mut part,
         Change::Sketch {
@@ -82,13 +79,11 @@ fn new_part() {
     assert!(sketched.mounts.is_empty(), "a sketch fastens nothing");
     let sketch = feature(&part, FeatureKind::Sketch);
 
-    // Extrude it 8 mm: 80 × 40 × 8 = 25,600 mm³.
     let extruded = accept(&mut part, Change::Extrude { height: mm("8") });
     let block = extruded.volume_after_mm3().expect("a body");
     assert!((block - 25_600.).abs() <= VOLUME_MM3, "{block}");
     let body = feature(&part, FeatureKind::Extrude);
 
-    // Cut a Ø10 mm hole at the centre of the top face: (3200 − 25π) × 8 mm³.
     let drilled = accept(
         &mut part,
         Change::Hole {
@@ -109,7 +104,6 @@ fn new_part() {
     let hole = feature(&part, FeatureKind::Hole);
     let bore = Reference::new(hole, "face", "bore");
 
-    // Hold the left face at x = 0 in the assembly frame: the bore is then at assembly x = 40.
     accept(
         &mut part,
         Change::Hold {
@@ -126,8 +120,6 @@ fn new_part() {
         Some([-40., 0., 0.])
     );
 
-    // Edit a dimension in the feature list: 8 mm cannot hold the 10 mm hole. The preview names
-    // the failed feature and the mount that hangs on it; nothing is accepted.
     let accepted = part.clone();
     let narrow = edit::preview(
         &part,
@@ -154,7 +146,6 @@ fn new_part() {
     assert!(narrow.to_string().starts_with("Not acceptable"));
     assert_eq!(part, accepted, "a preview never changes the accepted part");
 
-    // A zero width fails the sketch itself, and every dependent feature and mount with it.
     let zero = edit::preview(
         &part,
         &Change::Parameter {
@@ -169,8 +160,6 @@ fn new_part() {
     assert!(zero.failures()[0].dependents.contains(&hole));
     assert_eq!(zero.lost().len(), 2, "{zero}");
 
-    // Widen to 100 mm: acceptable, 6,400 mm³ more, and the bore moves from assembly x = 40 to 50
-    // while its local x stays 0. The held face stays at x = 0 in the assembly.
     let wide = accept(
         &mut part,
         Change::Parameter {
@@ -204,8 +193,6 @@ fn new_part() {
         .expect("the held face's local point moves with the widened profile");
     assert!(close(held.assembly_mm, [0., 0., 0.]));
 
-    // A named dimension drives the sketch: setting it moves the part, and the sketch can be
-    // followed back to it.
     accept(
         &mut part,
         Change::Dimension {
@@ -232,7 +219,6 @@ fn new_part() {
     );
     let restored = back.volume_after_mm3().expect("the carrier at 80 mm");
     assert!((restored - analytic).abs() <= VOLUME_MM3, "{restored}");
-    // A parameter naming a dimension the part does not have fails on reading, before acceptance.
     let unknown = edit::preview(
         &part,
         &Change::Parameter {
@@ -245,7 +231,6 @@ fn new_part() {
     assert_eq!(unknown.failures()[0].feature, sketch);
     assert!(unknown.failures()[0].reason.contains("plate_depth"));
 
-    // Refusals by name, each leaving the part as it was.
     assert!(matches!(
         Parameter::typed("8 cm", "mm"),
         Err(Error::Unit { .. })
@@ -289,7 +274,6 @@ fn new_part() {
         Err(Error::Refused { .. })
     ));
 
-    // Choosing the raised plane instead: the body starts 5 mm up and ends 8 mm above that.
     let mut spacer = edit::new_part("spacer").expect("a second part");
     accept(&mut spacer, Change::Plane { offset: mm("5") });
     let up = spacer.features[1].id;
@@ -314,8 +298,6 @@ fn new_part() {
     assert!((solid.extent_mm[2][1] - 13.).abs() <= LENGTH_MM);
     assert!((solid.volume_mm3 - 20. * 10. * 8.).abs() <= VOLUME_MM3);
 
-    // The blank part a project seeds reads as an empty part and is written back under the schema
-    // the project registers, so its next edit stays writable.
     let seed = br#"{"schema":"ailuros.features/1","name":"head","features":[]}"#;
     let blank = cad::from_json(seed).expect("the seeded blank part");
     assert_eq!(blank.name.as_deref(), Some("head"));

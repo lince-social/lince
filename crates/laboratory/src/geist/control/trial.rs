@@ -48,9 +48,6 @@ impl Default for World {
         }
     }
 }
-// Dynamics belong to the sampled schema. Position, speed, target and wind
-// are measured channels and may change within that same generation. Keep
-// revision 1 for the original fixtures and stay exact in JSON consumers.
 fn physics_revision<const N: usize>(actual: [f64;N], original: [f64;N]) -> u64 {
     if actual == original { return 1; }
     let mut h = blake3::Hasher::new();
@@ -292,7 +289,6 @@ impl Problem {
         let steps = episodes
             .checked_mul(self.goal.horizon as u64)
             .and_then(|n| n.checked_mul(substeps))
-            // A prepared boundary can split one integration step per episode.
             .and_then(|n| match &self.world {
                 World::Physical(plant) => n.checked_add(episodes.checked_mul(plant.splits())?),
                 _ => Some(n),
@@ -412,8 +408,6 @@ impl Simulation {
         }
         if let Some((seed, split)) = variation {
             let unit = ((seed >> 11) as f64) * (1. / 9007199254740992.);
-            // Stress starts are 1.5 to 2 times the declared nominal jitter.
-            // Setting jitter to zero deliberately requests a fixed start.
             let noise = if split == Split::Stress {
                 if unit < 0.5 { -1.5 - unit } else { 1. + unit }
             } else {
@@ -536,7 +530,6 @@ impl Simulation {
                     &self.schema.inputs,
                     stop,
                 )?;
-                // An average of bounded levels can round just outside the interval.
                 for (x, limit) in applied.iter_mut().zip(&self.schema.outputs) {
                     *x = x.clamp(limit.min, limit.max);
                 }
@@ -647,7 +640,6 @@ pub(super) fn penalty(
     if let Some(measure) = &mut sim.measure {
         let x = &mut measure.input;
         x.clear();
-        // The integration step swaps state and next only on success.
         x.extend_from_slice(&sim.next);
         x.extend_from_slice(&sim.scratch[sim.state.len()..]);
         x.extend_from_slice(&sim.state);
@@ -660,8 +652,6 @@ pub(super) fn penalty(
                 "Objective must return a loss in 0..=1 and a Boolean feasibility flag".into(),
             );
         }
-        // Every failed check costs more than an entire feasible trajectory.
-        // The caller also reports these separately from the numerical score.
         let failure = y[1] == 0.;
         let cost = if failure {
             f64::from(g.horizon) + 1.
@@ -846,8 +836,6 @@ fn run_episode<D: drive::Driver>(
         }
         Ok(())
     })();
-    // Release after a decoder failure, a failed observation callback or a
-    // cancellation too. Partial episodes cannot become training labels.
     c.withdraw(sim)?;
     outcome?;
     if compare && let System::Physical(s) = &sim.system {
@@ -927,8 +915,6 @@ fn capture(
             |_, _, _| Ok(()),
             |c, sim| {
                 let (input, target) = if dynamics {
-                    // advance() swaps buffers. next is the preceding settled
-                    // state while levels remain the actual applied action.
                     let mut input = Vec::with_capacity(sim.scratch.len());
                     input.extend_from_slice(&sim.next);
                     input.extend_from_slice(sim.levels());

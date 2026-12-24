@@ -80,7 +80,6 @@ fn screen_pin(p: Pin) -> ScreenPin {
 pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
     use lince_workspace::toolbar::{CONTROL_H, GAP, PAD, SIZE};
 
-    // The default toolbar width and bell x-offset were saved together when a workspace was seeded.
     const OLD_DEFAULTS: [(f32, f32); 3] = [(760.0, 746.0), (505.0, 507.0), (551.0, 553.0)];
     let toolbar_kind = kind_name(Kind::Toolbar);
     let bell_pin = crate::boards::bell_pin();
@@ -106,7 +105,6 @@ pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
         {
             continue;
         }
-        // The two elements may have been seeded in different releases.
         let default_width = toolbar.natural == SIZE
             || OLD_DEFAULTS
                 .iter()
@@ -128,8 +126,6 @@ pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
                 value: PlacementValue::Natural(SIZE),
             });
         }
-        // Keep the button on the inside of the screen, accounting for the
-        // badge space to its right. A dragged left pin retains its anchor.
         let before = pin.anchor[0] > 0.5 || pin.offset[0] >= (CONTROL_H + GAP) * pin.scale;
         let x = if before {
             PAD - GAP - CONTROL_H

@@ -78,7 +78,6 @@ pub fn bench() -> (String, Vec<String>) {
 fn run(out: &mut Vec<String>) -> Result<Option<u64>, Error> {
     let mut ok = true;
 
-    // The RC timer, switched during its pulse, against the uninterrupted reference.
     let mut reference = timer()?;
     let mut a = timer()?;
     let mut work = a.advance(300_000)?;
@@ -141,7 +140,6 @@ fn run(out: &mut Vec<String>) -> Result<Option<u64>, Error> {
             .to_string(),
     );
 
-    // The PWM drive on an RL load against its cycle-averaged model.
     let rl = Load::Inductor { henries: 0.01 };
     let mut fine = pwm(1.0, rl)?;
     let mut averaged = pwm(1.0, rl)?;
@@ -161,7 +159,6 @@ fn run(out: &mut Vec<String>) -> Result<Option<u64>, Error> {
         fine.boundary().storage
     ));
 
-    // A carrier too slow for the averaged model: refused, the detailed model kept.
     let mut slow = pwm(1e3, Load::Capacitor { farads: 1e-7 })?;
     slow.advance(20_000)?;
     let refused = slow.transfer(slow.boundary(), Fidelity::Reduced, 1);

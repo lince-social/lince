@@ -81,7 +81,6 @@ impl StreamSource {
         if feedback.last.is_some_and(|p| p.epoch == epoch && p.sequence >= picture.sequence) {
             return;
         }
-        // Count each stream sample once, at the first confirmed display.
         feedback.last = Some(picture);
         let event = Presentation { picture, output, serial, at_ns };
         if feedback.receipts.push(event).is_err() {

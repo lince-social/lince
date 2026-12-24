@@ -110,8 +110,6 @@ pub(crate) struct Prepared {
     population_notes: Vec<String>,
     layouts: Vec<String>,
     fabrication: Vec<String>,
-    // Files which could change automatic selection by appearing after
-    // preparation, such as a second layout, omitted profile or new kit.
     candidates: BTreeSet<String>,
     /// What each inspection step's observation is judged against, from the accepted layout.
     pub(crate) expected: inspection::Expected,
@@ -447,7 +445,6 @@ fn include_board(
         } else {
             expected.faces.insert((placement.reference.clone(), placement.side));
         }
-        // The footprint still participates in copper and orientation checks.
         delivery.placements.push(placement);
     }
     if prefix.is_empty() {
@@ -615,8 +612,6 @@ pub(crate) fn prepare(
     process_inputs.retain(|p| !sheets.contains(p));
 
     for (index, path) in with_boards.iter().enumerate() {
-        // Placement, copper and the independent IPC export refer to the same
-        // immutable reading. A staged replacement invalidates it in Session.
         let file = session
             .board_file(path)
             .map_err(|e| format!("{path} does not read: {e}"))?;
@@ -641,8 +636,6 @@ pub(crate) fn prepare(
             }
             let part = orders.board(placement)?;
             let Some(pad) = placement.footprint.pads.iter().find(|p| !p.number.trim().is_empty()) else {
-                // Mechanical footprints may have mounting holes but no
-                // terminal identity. Their kit position is the footprint UUID.
                 population_notes.push(format!("{part} ×{} · {reference} on {path} · no numbered pads",copies.len()));
                 continue;
             };
@@ -677,7 +670,6 @@ pub(crate) fn prepare(
                 for sheet in sheets.iter().chain(&process_inputs).filter(|input| *input != path) {
                     inputs.push(source(sheet.as_str())?);
                 }
-                // What the export's numbers mean, as `lince_ecad::fabrication` writes them.
                 let basis = release::Basis::new(
                     "mm (IPC-2581 CadHeader MILLIMETER)",
                     "board top view, y up (the board's y reversed), origin at the source origin",
@@ -709,7 +701,6 @@ pub(crate) fn prepare(
             inspected.insert(design.clone());
         }
     }
-    // A mount with no assembly is the project's parts themselves.
     if kind != DeliveryKind::Board && members.is_empty() {
         for path in session.sources().keys().filter(|path| is_part(path)) {
             regions.push(path.clone());
@@ -719,7 +710,6 @@ pub(crate) fn prepare(
     let of = |object: &ObjectRef| parts_of.get(object).cloned();
     delivery.parts = release::resolve_quantities(&occurrences, &of);
 
-    // Materials, through the one seam to 06.
     regions.sort();
     regions.dedup();
     let materials: Vec<(String, Option<MaterialUse>)> = regions
@@ -731,7 +721,6 @@ pub(crate) fn prepare(
         .collect();
     delivery.materials = materials.iter().filter_map(|(_, m)| m.clone()).collect();
 
-    // Tolerances: the housing opening's fit and every mate's play.
     if let Some(bytes) = session.bytes_of(OPENING)
         && let Ok(opening) = lince_ailuros_project::opening::read(bytes)
     {
@@ -773,7 +762,6 @@ pub(crate) fn prepare(
         }
     }
 
-    // Inspection steps the recipient performs.
     if !with_boards.is_empty() {
         delivery.inspection.push(step(
             "continuity",
@@ -834,7 +822,6 @@ pub(crate) fn prepare(
         ));
     }
 
-    // The dimensioned drawings of every part, from the accepted histories, and of the assembly.
     let mut drawings = drawing::draw(session, &materials, &quantities, class);
     for sheet in &drawings.sheets {
         if let Some(record) = lince_world::cad::exchange::part_of(&sheet.part)
@@ -863,9 +850,6 @@ pub(crate) fn prepare(
         }
     }
 
-    // Each drawing as the recipient opens it, under release/ beside the sources it was drawn
-    // from: a part's sheet, and for a mount, kit or programmed unit the assembly's sheet with the
-    // plug drawn within its opening (19, line 7).
     let library = lince_specimen::properties::library::PATH;
     let present = |path: &str| session.bytes_of(path).is_some();
     let mut drawn: Vec<(String, Vec<u8>, Vec<ObjectRef>)> = Vec::new();
@@ -923,7 +907,6 @@ pub(crate) fn prepare(
                     inputs.push(source(path)?);
                 }
             }
-            // Both the occurrence transforms and the shapes that they place are drawing inputs.
             let mut designs = BTreeSet::new();
             designs.extend(members.iter().map(|member| member.design.as_str()).filter(|path| present(path)));
             designs.extend(materials.iter().map(|(path, _)| path.as_str()));
@@ -959,7 +942,6 @@ pub(crate) fn prepare(
         );
     }
 
-    // A programmed unit carries its firmware and the record of its installation (14).
     if kind == DeliveryKind::ProgrammedUnit {
         delivery.firmware = firmware(session, &project)?;
         if delivery.firmware.is_some() {
@@ -977,8 +959,6 @@ pub(crate) fn prepare(
             unread.push(format!("{} · {e}",sheet.part))
         }
     }
-    // Trace the inputs of each output, including drawings derived from another
-    // generated file. A permission to share a project does not cover this act.
     let review = session.verified_review();
     let mut bindings = review.bindings(session);
     for (path, file) in &delivery.files {
@@ -1001,9 +981,6 @@ pub(crate) fn prepare(
     delivery.sources = inspected
         .iter()
         .filter_map(|path| {
-            // The immutable staged member already carries the digest checked
-            // on import or calculated on edit. current() independently reads
-            // the live bytes before this delivery can be released.
             let digest = session.sources().get(path)?.digest.clone();
             Some(SourceCheck {
                 path: lince_ailuros_package::path::PackagePath::new(path).ok()?,
@@ -1012,7 +989,6 @@ pub(crate) fn prepare(
             })
         })
         .collect();
-    // Each step holds only on an observation recorded against these very sources.
     for step in &mut delivery.inspection {
         step.evidence = inspection::held(session, &step.id, &delivery.sources, &expected).ok();
     }
@@ -1143,8 +1119,6 @@ pub(crate) fn blocking(session: &Session, prepared: &Prepared) -> Vec<String> {
             reasons.push(format!("{region}: no material assigned"));
         }
     }
-    // Keep the findings of the exact exported population. A changed board
-    // also gets a new explanation, without silently replacing that review.
     reasons.extend(prepared.fabrication.iter().cloned());
     for check in &delivery.sources {
         let path = check.path.as_str();
@@ -1164,7 +1138,6 @@ pub(crate) fn blocking(session: &Session, prepared: &Prepared) -> Vec<String> {
             .iter()
             .map(|why| format!("drawing: {why}")),
     );
-    // An observation that is recorded and does not hold says why, beside its missing check.
     for step in delivery.inspection.iter().filter(|s| s.evidence.is_none()) {
         if let Err(why) = inspection::held(
             session,
@@ -1460,7 +1433,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // What a step observed, kept as evidence and judged against its acceptance.
     let row = look::wrap_row(w, section);
     let step = field(w, row, "Inspection step", 90.);
     let observed = field(w, row, "Inspection observed", 220.);
@@ -1512,7 +1484,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // An approved exception, travelling with the delivery and its record (19).
     let row = look::wrap_row(w, section);
     let departs = field(w, row, "Exception", 200.);
     let approver = field(w, row, "Approved by", 110.);

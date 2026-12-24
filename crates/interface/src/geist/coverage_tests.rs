@@ -87,8 +87,6 @@ fn shortcuts(w:&mut World, cases:&mut Cases) {
         let id=action.id();
         assert_eq!(crate::desktop::Action::of_command(id),Some(action));
         assert_eq!(table.iter().filter(|c|c.id.as_ref()==id).count(),1);
-        // These are session actions. Never execute the user's configured
-        // program on the runner, even when a command passes its guard.
         let request=desktop(&format!("command/{id}"),Value::Null);
         assert!(handle(w,Intent::Check(request),false).is_err());
     }
@@ -112,9 +110,6 @@ fn shortcuts(w:&mut World, cases:&mut Cases) {
             assert_eq!(approved["review"],true);
         }
         if commands::held(id) || commands::dragged(id) {
-            // These controls are physical chords, never one-shot commands.
-            // Check the real keyboard/pointer registration and its removal
-            // through the authorized Workspace binding editor.
             let wire = commands::stage_command(id).unwrap();
             assert!(defaults.iter().any(|row|row.2==wire));
             let mut unbound = Bindings::default();
@@ -215,8 +210,6 @@ fn install_store(w:&mut World,dir:&std::path::Path) {
     install(w);
 }
 
-// Match source slots only after resolving the actual runtime kind. A slot is
-// not a capability. The native queue, declaration and withdrawal are separate.
 fn store_cases(w:&mut World, cases:&mut Cases, names:&Value) {
     use crate::adding::{NewItem,new_placement};
     use lince_scene::{Content,Text};
@@ -280,9 +273,6 @@ fn store_cases(w:&mut World, cases:&mut Cases, names:&Value) {
     }
 }
 
-// Three components are not offered as standalone gallery items. A call
-// panel is seeded on a workspace. An effect editor needs a Record and a
-// source view is created for a reference. Restore their actual placements.
 fn restored_builder(w: &mut World, slot: usize, family: &store::ComponentKinds) -> Option<Value> {
     use crate::{adding::{NewItem, new_placement}, boards, effect_editor, insight};
     use lince_scene::{Content, SceneOp, Text, Value as SettingValue};
@@ -334,8 +324,6 @@ fn restored_builder(w: &mut World, slot: usize, family: &store::ComponentKinds) 
 async fn run_group(name: &str, work: impl std::future::Future<Output = Cases>) -> Result<Cases, String> {
     use futures::FutureExt;
     use std::time::{Duration, Instant};
-    // Keep group diagnostics in libtest's capture. Writing directly to
-    // stderr splits the named verdict in the merged integration log.
     let started = Instant::now();
     eprintln!("Attached owner group {name} started");
     let task = std::panic::AssertUnwindSafe(Box::pin(work)).catch_unwind();
@@ -395,8 +383,6 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
                 owner["status"],owner["field_comparison"],owner["invalid"]));
         }
     }
-    // A broken fixture must fail the test. Keep its partial answers out
-    // of the report and still exercise every other attached owner.
     macro_rules! group {
         ($name:ident, $out:ident, $work:expr) => {{
             let task=async {

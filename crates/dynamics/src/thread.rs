@@ -664,7 +664,6 @@ fn run(config: Config, mut links: Links) -> Report {
                     out.stage.insert(0, DynEvent::Awake);
                 }
                 if entering_rest {
-                    // After the settled snapshot is published: the Stage that hears this finds it.
                     out.stage.push(DynEvent::Settled);
                 }
             }

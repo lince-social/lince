@@ -807,8 +807,6 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         offline: false,
         providers: Vec::new(),
     };
-    // Expand a bounded workload at parse time, retaining the source line
-    // of every action. The driver still accounts and reports every step.
     let mut repeated: Option<(usize, usize, usize)> = None;
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -906,7 +904,6 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.patience = r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0);
                 None
             }
-            // Every case goes on after a failed step now; the word stays valid in a head.
             "continue" => {
                 head(&case).map_err(at)?;
                 None
@@ -1504,8 +1501,6 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     if case.offline && (!case.recipient || case.scripted_provider || !case.providers.is_empty()) {
         return Err(format!("{path}: offline requires a clean recipient without providers"));
     }
-    // One case is one process: a `relaunch` after the program has been driven would check a
-    // reopen in the very process that saved, which proves nothing about a relaunch.
     if let Some(late) = case
         .steps
         .iter()
@@ -1801,19 +1796,16 @@ mod tests {
         }
         assert!(parse("d.case", "digest \"/etc/passwd\"\n").is_err());
         assert!(parse("d.case", "digest \"../x\"\n").is_err());
-        // `revoke` names a place inside HOME, never a path of the machine.
         let revoked = parse("r.case", "revoke \"ailuros-blank-site\"\n").expect("a revoke");
         assert_eq!(revoked.steps[0].step, Step::Revoke("ailuros-blank-site".into()));
         assert!(parse("r.case", "revoke \"/etc\"\n").is_err());
         assert!(parse("r.case", "revoke \"../x\"\n").is_err());
-        // Visible focus is its own state: the keyboard is there and its ring is drawn.
         let ringed = parse("f.case", "expect button \"Inspector\" ringed\n").expect("ringed");
         assert!(
             matches!(&ringed.steps[0].step, Step::Expect(_, State::Ringed)),
             "{:?}",
             ringed.steps[0].step
         );
-        // `archive` reads one archive, and may name one member's text.
         let read = parse("z.case", "archive \"site/Head.ailuros\"\n").expect("an archive");
         assert_eq!(read.steps[0].step, Step::Archive("site/Head.ailuros".into(), None));
         let held = parse(
@@ -1831,7 +1823,6 @@ mod tests {
         assert!(parse("z.case", "archive \"a\" holds \"b\"\n").is_err());
         assert!(parse("z.case", "archive \"a\" omits \"../b\"\n").is_err());
         assert!(parse("z.case", "archive \"/etc/x\"\n").is_err());
-        // `alter` and `detach` name places inside HOME too.
         let altered = parse("a.case", "alter \"site/Head.ailuros\"\n").expect("an alter");
         assert_eq!(altered.steps[0].step, Step::Alter("site/Head.ailuros".into()));
         let repeat = parse("keys.case", "repeat 25\nkey Tab\nkey Enter\nend-repeat").unwrap();
@@ -1846,7 +1837,6 @@ mod tests {
             assert!(parse("keys.case", invalid).is_err(), "{invalid}");
         }
 
-        // An Ailuros workload's two boundaries, and nothing else after `workload`.
         let bounded = parse("w.case", "workload begin \"ailuros.room\"\nworkload end \"ailuros.room\"\n")
             .expect("a workload");
         assert_eq!(bounded.steps[0].step, Step::Workload("ailuros.room".into(), true));
@@ -1868,7 +1858,6 @@ mod tests {
         for bad in ["alter \"/etc/passwd\"\n", "alter \"../x\"\n", "detach \"/mnt\"\n"] {
             assert!(parse("x.case", bad).is_err(), "{bad}");
         }
-        // A provider is a head line: it comes before the steps.
         assert!(parse("l.case", "key Tab\nprovider \"ngspice\"\n").is_err());
     }
 
@@ -1916,13 +1905,11 @@ mod tests {
             steps[5],
             &Step::Expect(label("Meter reading"), State::Number(2.5, 0.001))
         );
-        // A relaunch after the program was driven would reopen in the process that saved.
         let e = parse("late.case", "relaunch\nkey Tab\nrelaunch\n").expect_err("a late relaunch");
         assert!(
             e.starts_with("late.case:3: relaunch comes before every other step"),
             "{e}"
         );
-        // A real clock is the default, and a case is no recipient unless it says so.
         let plain = parse("p.case", "key Tab\n").expect("a case");
         assert_eq!((plain.clock, plain.recipient), (Clock::Real, false));
         assert!(plain.grants.is_empty());
@@ -1958,7 +1945,6 @@ mod tests {
         ] {
             assert!(parse("x.case", invalid).is_err(), "{invalid}");
         }
-        // Each of the writer's four points is named, and only those.
         for point in INTERRUPTIONS {
             let case = parse("i.case", &format!("interrupt \"{point}\"\n")).expect("a point");
             assert_eq!(case.steps[0].step, Step::Interrupt(point.into()));

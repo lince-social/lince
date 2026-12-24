@@ -386,8 +386,6 @@ impl Trace {
         cancelled: impl Fn() -> bool,
     ) -> Result<Self, String> {
         self.audit()?;
-        // The electrical recording is frozen. Initialize a fresh native capacity
-        // beside the initialized worker, then take each step on both clocks.
         let mut native = thermal_model::project(
             &[self.settings.initial_k; 3],
             self.settings.capacity_j_k,

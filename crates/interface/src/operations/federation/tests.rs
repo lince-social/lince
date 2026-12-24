@@ -21,13 +21,11 @@ fn a_late_event_inside_the_window_is_merged_once_and_old_ones_are_dropped() {
     assert_eq!(w.contiguous, 3);
     assert_eq!(w.admit(2), Admit::Duplicate);
     assert_eq!(w.admit(20), Admit::New);
-    // 4 to 12 left the window unseen: counted as lost, not waited for.
     assert_eq!((w.lost, w.contiguous), (9, 12));
     assert_eq!(w.admit(5), Admit::Stale);
     assert!(w.remembered() <= WINDOW as usize);
     assert_eq!((w.late, w.duplicates, w.stale), (1, 1, 1));
 
-    // In a session: the late revision of a key does not replace a newer one.
     let f = fixture().unwrap();
     let mut s = Session::open(f.ana_home.clone());
     let a = event(Organ::Home, 10, "home/furniture/sofa");
@@ -93,7 +91,6 @@ fn credentials_are_per_organ_and_delegation_never_widens() {
     assert!(fiote.fields.is_subset(&ana.fields));
     assert!(!fiote.fields.contains("reporter"));
     assert!(fiote.propose.is_empty());
-    // The city's rows never carry its private fields to Ana or Fiote.
     for c in [&f.ana_city, &f.fiote_city] {
         for e in f.city.read(c, 0).unwrap() {
             assert!(
@@ -102,7 +99,6 @@ fn credentials_are_per_organ_and_delegation_never_widens() {
             );
         }
     }
-    // A mutation is routed to its own Organ only.
     let mut s = Session::open(f.ana_home.clone());
     let m = mutation("x", "city/request/ramp", &[]);
     assert_eq!(s.submit(&mut f.city, m), Err(Refusal::NoOrgan));
@@ -121,7 +117,6 @@ fn a_disconnected_source_keeps_drafts_unsent_and_a_retry_gets_the_same_receipt()
     );
     assert!(city.sync(&f.city).is_err());
     assert!(!city.reachable);
-    // The other source is untouched.
     assert!(
         home.submit(
             &mut f.home,

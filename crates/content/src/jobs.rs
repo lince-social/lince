@@ -282,9 +282,6 @@ pub(crate) fn next_work<J, R>(
     }
     tx.flush();
     if tx.spilled() > 0 {
-        // The other worker can hold the input mutex indefinitely in recv().
-        // A timeout on recv_timeout would only start *after* taking that lock.
-        // Drain our own output first, even if no further job ever arrives.
         std::thread::sleep(std::time::Duration::from_millis(2));
         return Ok(None);
     }
@@ -314,8 +311,6 @@ mod tests {
 
         let (work, input) = mpsc::channel::<u32>();
         let shared = Arc::new(Mutex::new(input));
-        // The idle worker is waiting in recv(). Keep its lock across both
-        // the full ring and the consumer's first read, with no new input.
         let idle = shared.lock().unwrap();
         let receiver = shared.clone();
         let (mut output, mut results) = lince_wire::mailbox(1, None);
@@ -328,7 +323,6 @@ mod tests {
             let first = next_work(&receiver, &mut output);
             report.send(first).unwrap();
             if first == Ok(None) && room.recv().is_ok() {
-                // The next iteration must flush before it too waits for work.
                 let _ = next_work(&receiver, &mut output);
             }
         });

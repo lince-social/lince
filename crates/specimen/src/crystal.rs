@@ -340,7 +340,6 @@ impl Crystal<'_> {
         self.cell_population().map(|(counts, _)| counts)
     }
 
-    // Both density and its occupancy derivative use this same validated orbit.
     pub(crate) fn cell_population(&self) -> Result<(BTreeMap<u8, f64>, Vec<usize>)> {
         let mut counts = BTreeMap::new();
         let mut multiplicities = vec![0; self.sites.len()];

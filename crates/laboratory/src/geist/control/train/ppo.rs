@@ -180,7 +180,6 @@ impl Settings {
         }
         let mut sim = Simulation::new(p, None)?;
         let schema = sim.schema()?;
-        // Prove every choice goes through the ordinary owner decoder.
         for choice in &self.choices {
             let mut r = Router::new(schema.clone(), b.clone(), &sim, Mode::Shadow)?;
             if r.begin(&mut sim, 0)?.is_some() {
@@ -203,8 +202,6 @@ impl Settings {
             .collect()
     }
 
-    // Compile the greedy masked decoder as a normal portable composition.
-    // No dependency on a trainer or environment at inference.
     fn policy(&self, actor: &Layout, weights: &[f64]) -> Result<Model, String> {
         let mut net = actor.export(weights, &identity(actor))?;
         let (inputs, n) = actor.dimensions();
@@ -404,9 +401,6 @@ impl Request {
                 }
                 let decision = router.finish(&mut sim, time_ns, &settings.choices[chosen])?;
                 sim.advance_until(stop)?;
-                // Integration resolves the shared force limit, masks an
-                // out-of-scope role and consumes each impulse only once.
-                // Preserve the sampled index separately for the surrogate.
                 let applied = sim.levels().to_vec();
                 let horizon = i + 1 == p.goal.horizon;
                 let (cost, violation) = trial::penalty(&mut sim, &p.goal, horizon)?;
@@ -432,8 +426,6 @@ impl Request {
                     advantage: 0.,
                 });
             }
-            // A segment end bootstraps the next value but never carries the
-            // next segment's advantage. A scored endpoint has no continuation.
             let (mut next, mut trace) = (0., 0.);
             for row in rows[begin..].iter_mut().rev() {
                 if row.segment_end {

@@ -788,10 +788,6 @@ impl Setup {
         }
         let mut added: BTreeMap<ElementId, String> = BTreeMap::new();
 
-        // The source's two leads. With no path selected from 12 they are ideal wires: the source
-        // sits directly on its terminal and the reference. A selected path puts each of its
-        // segments in series, one element per segment, supply on the positive lead and return on
-        // the negative, so the reference stays the terminal the builder chose.
         let (lead_plus, lead_minus) = match &self.parasitics {
             None => (plus, 0),
             Some(path) => {
@@ -843,8 +839,6 @@ impl Setup {
             }
         };
 
-        // Solve the part of the circuit the reference reaches. A part nothing connects to it
-        // carries no current; it is named rather than silently dropped.
         let mut reached: BTreeSet<Node> = BTreeSet::from([0]);
         loop {
             let before = reached.len();
@@ -858,8 +852,6 @@ impl Setup {
                 break;
             }
         }
-        // A part with no model that touches the solved circuit, or the observed terminal, blocks
-        // the run at its own pins; one elsewhere on the sheet is only named.
         let touches = |at: &[Terminal]| {
             at.iter()
                 .filter_map(|t| c.node(t))
@@ -897,7 +889,6 @@ impl Setup {
                 .map(|u| format!("{} (no model)", u.part)),
         );
 
-        // The design check on exactly what is solved, the meter's load included.
         let mut solved = elements.clone();
         solved.extend(meter_probe.loading_element());
         let findings = checked::check(sheet, &c.map, &solved, &added);
@@ -905,7 +896,6 @@ impl Setup {
             return Err(findings.refusals.join("; "));
         }
 
-        // The same parts, and only the parts, to lince-mixed-signal.
         let parts: Vec<Element> = elements
             .iter()
             .copied()
@@ -1452,7 +1442,6 @@ pub fn land_native(
     }
     let mut trace = read?;
     let digest = |path: &str| session.sources().get(path).map(|staged| staged.digest.clone());
-    // The design as it stands now: its root and every sheet and parameter it is read from.
     let now = Sheet::of(session).ok();
     if digest(&recipe_path(&id)).as_deref() != Some(recipe.as_str())
         || now.as_ref().map(|s| (s.path.as_str(), s.digest.as_str()))
@@ -1472,7 +1461,6 @@ pub fn land_native(
         .map_err(|e| format!("the traces could not be written: {e}"))?;
     let mut inputs = vec![recipe_path(&id)];
     inputs.extend(now.map_or_else(|| vec![sheet.clone()], |s| s.members()));
-    // The generated subcircuit is its own derived member, apart from the recipe and the traces.
     if let Fed::Same(feed) = fed {
         session
             .stage_derived(
@@ -1974,23 +1962,16 @@ pub(crate) fn view(
     runner: fn(&mut World) -> Box<dyn Jobs>,
 ) -> NodeIdx {
     let body = look::column(w, parent, look::CASTLE_GAP);
-    // The experiment this view shows: the last one the project carries until the builder starts
-    // another. The recipe and traces themselves live in the session, so every view agrees.
     let opened = experiments(&shared.session.borrow()).pop();
     let current: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(opened));
     let notice = w.signal(Arc::<str>::from(
         "Select a sheet terminal, or type one, and press New experiment.",
     ));
     let reference: Rc<RefCell<ReferenceResult>> = Rc::new(RefCell::new(ReferenceResult::NotRun));
-    // The last terminal-equivalent comparison, kept with the sheet it was taken from.
     let compared: Rc<RefCell<Option<Comparison>>> = Rc::new(RefCell::new(None));
-    // The design last compiled into solve groups, and the lines of its last run.
     let compiled: Rc<RefCell<Option<Compiled>>> = Rc::new(RefCell::new(None));
     let last_run: Rc<RefCell<Option<(String, Vec<String>)>>> = Rc::new(RefCell::new(None));
-    // The last circuit study and its comparison with ngspice.
     let studied: Rc<super::study::Kept> = Rc::default();
-    // The instruments the view shows: the last the project carries until the builder starts
-    // another.
     let instruments = Rc::new(super::instruments::Held::opened(&shared.session.borrow()));
 
     if !w.is_inert(item) {
@@ -2103,9 +2084,6 @@ pub(crate) fn view(
             });
         }
 
-        // Physical parasitics only when selected from 12: a kept supply and return path enters
-        // the circuit, one element per segment; Ideal wires takes it out again. Earlier traces
-        // stay, marked as asking another question.
         let row = look::wrap_row(w, body);
         let path_field = field(w, row, "Parasitics path", "", 110.);
         {
@@ -2137,13 +2115,6 @@ pub(crate) fn view(
             });
         }
 
-        // A part of the sheet changed from the experiment: one guarded edit of the project's own
-        // sheet, through the Castle like every other editor's. Earlier traces stay, stale.
-        //
-        // The value is typed as the Lince value field reads it, SI with its unit (`2 kΩ`). Enter
-        // or `Change part value` first shows the quantity and the sheet `Value` it would write;
-        // the next press, with the same part, text and draft, commits only what was shown, and
-        // the written `Value` is read back from the sheet.
         let row = look::wrap_row(w, body);
         let part_field = field(w, row, "Experiment part", "R2", 70.);
         let value_field = field(w, row, "Part value", "", 80.);
@@ -2229,7 +2200,6 @@ pub(crate) fn view(
         }
 
         let row = look::wrap_row(w, body);
-        // The native runs this view started: `Cancel run` drops the one going.
         let runs = Rc::new(NativeRuns::default());
         held(w);
         {
@@ -2252,7 +2222,6 @@ pub(crate) fn view(
                 let run = match started {
                     Ok(NativeStart::Started(run)) => run,
                     Ok(NativeStart::Reused { result, trace }) => {
-                        // The same recipe and sheet: nothing is solved, the kept answer stands.
                         let said = match trace {
                             Some(t) => {
                                 if let Err(why) = adopt_reading(&shared, &id, &t) {
@@ -2288,9 +2257,7 @@ pub(crate) fn view(
                         solver()
                     },
                     move |w, results| {
-                        // A run cancelled, or replaced by a newer one, is read and dropped.
                         if !ran.lands(serial) {
-                            // Its claim is released, so its reply adopts nothing.
                             let _ = landing.session.borrow_mut().stop(run.running());
                             w.set(
                                 notice,
@@ -2319,7 +2286,6 @@ pub(crate) fn view(
                                 ))
                             }
                             Ok(NativeLanded::Superseded(result)) => {
-                                // Kept for Inspect; the line tells the builder to press it.
                                 crate::driver::ailuros_project::superseded::kept(
                                     w, &landing, &result,
                                 );
@@ -2379,8 +2345,6 @@ pub(crate) fn view(
                             };
                             *reference.borrow_mut() = result;
                             if let Some((job, asked)) = pending {
-                                // The reply comes back on the Content thread in a later turn,
-                                // to this landing, registered before that turn can run.
                                 let (shared, reference) = (shared.clone(), reference.clone());
                                 super::worker::on_reply(w, job, move |w, reply| {
                                     let jobs = runner(w);
@@ -2389,8 +2353,6 @@ pub(crate) fn view(
                                         receive(&mut session, &id, &asked, reply, &*jobs)
                                     };
                                     if let ReferenceResult::Superseded { result } = &landed {
-                                        // Kept for Inspect; the line tells the builder to press
-                                        // it.
                                         crate::driver::ailuros_project::superseded::kept(
                                             w, &shared, result,
                                         );
@@ -2407,8 +2369,6 @@ pub(crate) fn view(
             });
         }
 
-        // `divider_equivalent`: the selected circuit reduced at its terminal and reference, then
-        // the original and the substitute asked the same three questions.
         let row = look::wrap_row(w, body);
         let meter_field = field(w, row, "Equivalent meter", "1 kΩ", 80.);
         let held_field = field(w, row, "Held-out load", "2 kΩ", 80.);
@@ -2440,8 +2400,6 @@ pub(crate) fn view(
             });
         }
 
-        // A request for the battery's current: from a lamp copy when one is typed, else from the
-        // divider and its equivalent. Each model answers only what it holds.
         let row = look::wrap_row(w, body);
         let copy_field = field(w, row, "Lamp copy", "", 70.);
         {
@@ -2479,10 +2437,7 @@ pub(crate) fn view(
             });
         }
 
-        // The design compiled into solve groups at the typed reference, and run: any drawn
-        // network, Small circuit's divider, the filter and the powered lamp among them.
         let row = look::wrap_row(w, body);
-        // Every characterized part is evaluated at this temperature; nothing defaults to one.
         let temperature_field = field(w, row, "Temperature", "27 °C", 80.);
         {
             let (shared, compiled) = (shared.clone(), compiled.clone());
@@ -2506,12 +2461,7 @@ pub(crate) fn view(
         let span_field = field(w, row, "Run span", "5 ms", 80.);
         let watch_field = field(w, row, "Watch terminal", "", 110.);
         let crossing_field = field(w, row, "Crossing volts", "", 80.);
-        // The rate a display reads the run at: empty reads it once, at its end. A trigger's
-        // edges are located by the solver, so no frame moves one.
         let frame_field = field(w, row, "Display frame", "", 80.);
-        // A synthetic continuous power limit watched through the run (`Blink.lingua`): the part as
-        // Compiled run reads it, the limit and how long the power must stay above it. Each run
-        // with a limit is kept with the project beside the ones before.
         let limit_part_field = field(w, row, "Limit part", "", 70.);
         let limit_watts_field = field(w, row, "Limit watts", "", 80.);
         let limit_for_field = field(w, row, "Limit for", "", 80.);
@@ -2601,8 +2551,6 @@ pub(crate) fn view(
             });
         }
 
-        // Operating point, transient, frequency response and noise at the typed temperature,
-        // and the operating point compared with ngspice.
         let fields = super::study::Fields {
             reference: reference_field,
             temperature: temperature_field,
@@ -2612,14 +2560,11 @@ pub(crate) fn view(
         };
         super::study::controls(w, body, &shared, fields, notice, runner, &studied);
 
-        // Probes, scope, spectrum, triggers, sweeps and assertions on the same design, at the
-        // same reference and temperature.
         let fields = super::instruments::Fields {
             reference: reference_field,
             temperature: temperature_field,
         };
         super::instruments::controls(w, body, &shared, fields, notice, &instruments);
-        // An open, a short or a drift injected into a trial of those instruments.
         super::trial::controls(w, body, item, &shared, notice, &instruments);
     }
 
@@ -2650,7 +2595,6 @@ pub(crate) fn view(
             let session = shared.session.borrow();
             Arc::from(match traces(&session, &id) {
                 Ok(kept) => match kept.last() {
-                    // The reading first, so it is the figure the value states.
                     Some(t) => format!(
                         "{:.6} V at {} against {} · source draws {:.6} mA · run {} · {} · {} · \
                          lince-mixed-signal {}",
@@ -2670,8 +2614,6 @@ pub(crate) fn view(
         });
     }
     {
-        // One named value per signal of each kept trace, so each reads, copies and focuses on
-        // its own: the observed volts and the source's milliamperes.
         let (shared, current) = (shared.clone(), current.clone());
         let host = look::column(w, body, 2.);
         look::keyed(
@@ -2749,7 +2691,6 @@ pub(crate) fn view(
         });
     }
     {
-        // What the substitution covers and what it costs, beside the comparison.
         let (shared, compared) = (shared.clone(), compared.clone());
         crate::driver::ailuros_project::value(w, body, "Equivalent coverage", move |w| {
             let _ = w.get(shared.turn);
@@ -2760,7 +2701,6 @@ pub(crate) fn view(
         });
     }
     {
-        // The compiled design's solve groups and findings, said stale once the design changed.
         let stale = |shared: &Rc<Shared>, digest: &str| {
             !Sheet::of(&shared.session.borrow()).is_ok_and(|sheet| sheet.digest == digest)
         };
@@ -2799,8 +2739,6 @@ pub(crate) fn view(
         });
     }
     {
-        // Every rating check the project keeps, read from the project itself, so a reopened
-        // project shows each one; a check of another design is said stale.
         let shared = shared.clone();
         crate::driver::ailuros_project::value(w, body, "Rating checks", move |w| {
             let _ = w.get(shared.turn);
@@ -3041,7 +2979,6 @@ fn engineering(value: f64) -> String {
     };
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
     let all = format!("{whole}{fraction}");
-    // Where the decimal point falls in `all` once the exponent is the scaled one.
     let point = whole.len() as i32 + exponent - scaled;
     let mantissa = if point <= 0 {
         format!("0.{}{all}", "0".repeat(point.unsigned_abs() as usize))
@@ -3184,7 +3121,6 @@ pub fn part_property_edit(
         .occurrence(&path, &uuid)
         .map(|o| o.file.clone())
         .ok_or_else(|| format!("{part} is not placed on {}", sheet.path))?;
-    // A sheet placed more than once draws its parts once: their Value is every placement's.
     let placements = sheet.hierarchy.placements(&drawn);
     if placements > 1 {
         return Err(format!(
@@ -3374,7 +3310,6 @@ pub(super) mod tests {
         reading.attach(&mut session, &pin).unwrap();
         assert!(attached(&session).contains("J1.2 (SENSE) reads 2.500000 V"));
 
-        // Change a cutout, then copper. The ideal sheet solve reads neither.
         let cutout = |s: &mut Session, mm: u32| {
             s.stage_source(
                 "mechanical/panel.json",
@@ -3397,9 +3332,6 @@ pub(super) mod tests {
         copper(&mut session, 10);
         assert!(attached(&session).contains("current after a board geometry edit"));
 
-        // Now 12 derives the selected path from this board. A real path segment
-        // on each lead affects the native solve. A retrace or stale extraction
-        // cannot be certified by choosing Attach again.
         let at = |hole: &str| ObjectRef::new(
             pin.project.clone(),
             Vec::new(),
@@ -3434,8 +3366,6 @@ pub(super) mod tests {
         assert!(session.require_current(&path).is_err());
         assert!(select_parasitics(&session, "R2").is_err());
         assert!(attached(&session).contains("needs a new run"));
-        // Re-extract the same resistance over the edited board. Re-selecting
-        // its measured value alone cannot validate the previous solve.
         keep(&mut session, 0.1);
         assert!(select_parasitics(&session, "R2").is_ok());
         assert!(attached(&session).contains("needs a new run"));
@@ -3454,7 +3384,6 @@ pub(super) mod tests {
             .expect("the published sheet")
             .to_vec();
 
-        // New experiment on the selected terminal.
         let selection = j1_2(&session);
         let (id, _) =
             new_experiment(&mut session, "", Some(&selection)).expect("an experiment on J1.2");
@@ -3462,10 +3391,8 @@ pub(super) mod tests {
         let mut setup = open(&session, &id).expect("the recipe is staged");
         assert_eq!(sheet.display(&setup.observed), "J1.2 (SENSE)");
 
-        // Nothing runs before the reference, the source and the meter are chosen.
         assert!(setup.run(&sheet, 1).is_err(), "no reference yet");
 
-        // RET by net name resolves to the connector's own pin.
         let ret = sheet.resolve("RET").expect("RET is a net of the sheet");
         assert_eq!(sheet.display(&ret), "J1.3 (RET)");
         setup.reference = Some(ret);
@@ -3477,7 +3404,6 @@ pub(super) mod tests {
         setup.meter = Some(MeterSpec { load_ohms: None });
         save(&mut session, &setup).expect("the recipe stages");
 
-        // A reference on the observed net, or a source on the reference, is refused.
         let mut wrong = setup.clone();
         wrong.source = Some(SourceSpec {
             plus: sheet.resolve("J1.3").expect("J1.3"),
@@ -3485,7 +3411,6 @@ pub(super) mod tests {
         });
         assert!(wrong.run(&sheet, 1).is_err(), "a source shorted by the reference");
 
-        // Ideal wires: two resistors, the source, no load, no parasitic.
         let circuit = setup.instrumented(&sheet).expect("it instruments");
         assert_eq!(circuit.solved().len(), 3, "R1, R2 and the source only");
 
@@ -3496,7 +3421,6 @@ pub(super) mod tests {
         close(ideal.source_amps, i, AMP_TOLERANCE, "ideal source current");
         close(ideal.source_amps, -2.5e-3, AMP_TOLERANCE, "the 13 table's −2.5 mA");
 
-        // Vary the probe loading: a 1 kΩ meter.
         setup.meter = Some(MeterSpec {
             load_ohms: Some(1000.),
         });
@@ -3516,7 +3440,6 @@ pub(super) mod tests {
             "the load belongs to the meter's probe, not to the circuit revision"
         );
 
-        // Compare traces: both current, the loaded one against the ideal one.
         let kept = traces(&session, &id).expect("the traces read back");
         assert_eq!(kept.len(), 2);
         let rows = compare(&kept, &sheet.digest, &setup.conditions());
@@ -3526,7 +3449,6 @@ pub(super) mod tests {
             "the meter's own effect is shown: {rows:?}"
         );
 
-        // A path selected from 12: 0.1 Ω out and 0.1 Ω back, each its own element.
         let at = |hole: &str| {
             ObjectRef::new(
                 ProjectId("ailuros-divider".to_owned()),
@@ -3543,8 +3465,6 @@ pub(super) mod tests {
         path.push_return(Segment::measured(at("A3"), RevisionId("r1".to_owned()), 0.1));
         setup.meter = Some(MeterSpec { load_ohms: None });
         save(&mut session, &setup).expect("the recipe stages");
-        // Nothing kept by 12 yet: Include parasitics has nothing to select, and the recipe stays
-        // on ideal wires.
         assert!(select_parasitics(&session, "").is_err());
         assert!(
             parasitics_status(&session, &setup)
@@ -3552,8 +3472,6 @@ pub(super) mod tests {
             "{}",
             parasitics_status(&session, &setup)
         );
-        // 12 keeps R2's closed round trip as a derived member, as Trace supply and return does;
-        // Include parasitics selects it by its load, exactly as the button does.
         let keep = |session: &mut Session, path: &PathGraph| {
             let bytes = SavedPath::of("R2", &at("A2"), path)
                 .and_then(|kept| kept.bytes())
@@ -3597,27 +3515,20 @@ pub(super) mod tests {
         );
         let lossy = run_native(&mut session, &id).expect("the run with parasitics");
         let (v, i) = by_hand(5., None, 0.2);
-        // 0.2 Ω moves SENSE by 0.25 mV and the current by 0.25 µA: both tolerances are far
-        // tighter, so a run that ignored the selected path would fail here.
         close(lossy.volts, v, 1e-6, "SENSE with 0.2 Ω of path");
         close(lossy.source_amps, i, 1e-9, "source current with 0.2 Ω of path");
         assert!(lossy.volts < ideal.volts, "the path drops some volts");
-        // The earlier traces asked another question: they stay, marked stale.
         let kept = traces(&session, &id).expect("the traces read back");
         let rows = compare(&kept, &sheet.digest, &setup.conditions());
         assert_eq!(rows.len(), 3);
         assert!(rows[0].ends_with("kept with its own") && rows[2].ends_with("current"));
-        // One named value per signal: each trace's volts, then its source's milliamperes.
         let named = signals(&kept, &sheet.digest, &setup.conditions());
         assert_eq!(named.len(), 6);
         assert!(named[4].starts_with(&format!("{:.6} V at {} · run ", kept[2].volts, kept[2].observed)), "{}", named[4]);
         assert!(named[5].contains(" mA drawn from source ") && named[5].contains(" · run "), "{}", named[5]);
-        // A path with no return is refused.
         let mut open_path = path.clone();
         open_path.open_return();
         assert!(Parasitics::from_path("open", &open_path).is_err());
-        // 12 traces R2 again with a worse supply lead: the selected path is said to be old, and
-        // the recipe keeps the one it selected until the builder includes the new one.
         let mut retraced = PathGraph::new(5.);
         retraced.push_supply(Segment::measured(at("A1"), RevisionId("r2".to_owned()), 0.3));
         retraced.push_return(Segment::measured(at("A3"), RevisionId("r1".to_owned()), 0.1));
@@ -3632,8 +3543,6 @@ pub(super) mod tests {
             setup.parasitics
         );
 
-        // The reference run with no worker: its own availability and an unverified result, and
-        // the native traces exactly as they were.
         let before = traces(&session, &id).expect("the traces");
         assert!(reference_availability(&NoJobs).starts_with("unavailable"));
         let offered = offer_reference(&mut session, &id, &NoJobs).expect("it is offered");
@@ -3643,7 +3552,6 @@ pub(super) mod tests {
         );
         assert_eq!(traces(&session, &id).expect("the traces"), before);
         let (deck, vectors) = setup.reference_deck(&sheet).expect("a deck");
-        // Five cards (R1, R2, two path segments, the source) and only the commands written here.
         assert_eq!(
             deck.lines()
                 .filter(|l| l.starts_with('R') || l.starts_with('V'))
@@ -3658,7 +3566,6 @@ pub(super) mod tests {
             )),
             "{deck}"
         );
-        // A reply printing the hand values agrees; one off by 2 mV disagrees.
         let reply = |volts: f64| Outcome::Completed {
             outputs: BTreeMap::from([(
                 "print.txt".to_owned(),
@@ -3680,13 +3587,11 @@ pub(super) mod tests {
             ReferenceResult::Unverified { .. }
         ));
 
-        // The sheet was never edited by any of it.
         assert_eq!(
             session.bytes_of("electronics/divider.kicad_sch"),
             Some(sheet_bytes.as_slice())
         );
 
-        // Save, reopen: the recipe and every trace come back.
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let to = scratch.path().join("Divider.ailuros");
         let outcome = session
@@ -3756,23 +3661,19 @@ pub(super) mod tests {
         save(&mut session, &setup).expect("the recipe stages");
 
         let circuit = setup.instrumented(&sheet).expect("it instruments");
-        // The experiment is on exactly this revision, with the meter and the source current.
         assert_eq!(circuit.experiment.circuit, circuit.circuit.id());
         assert_eq!(circuit.experiment.probes.len(), 2);
         assert!(circuit.experiment.check(&circuit.circuit).is_ok());
         assert_eq!(circuit.experiment.model_choices.len(), 2, "R1 and R2");
-        // The observed terminal to its node and back.
         assert_eq!(circuit.map.node_of(&setup.observed), Some(circuit.observed));
         assert!(circuit.map.terminals_on(circuit.observed).contains(&setup.observed));
         assert!(circuit.map.terminals_on(0).contains(setup.reference.as_ref().expect("RET")));
-        // The same two parts, read back by lince-mixed-signal.
         let Fed::Same(feed) = &circuit.fed else {
             panic!("the divider's parts are passive: {:?}", circuit.fed);
         };
         assert_eq!(feed.text.lines().filter(|l| l.starts_with('R')).count(), 2);
         assert!(circuit.warnings.is_empty(), "{:?}", circuit.warnings);
 
-        // A run: the experiment through the solver, 5/3 V under a 1 kΩ meter.
         let recipe_before = session.bytes_of(&recipe_path(&id)).expect("recipe").to_vec();
         let trace = run_native(&mut session, &id).expect("it runs");
         close(trace.volts, 5. / 3., VOLT_TOLERANCE, "SENSE under a 1 kΩ meter");
@@ -3781,7 +3682,6 @@ pub(super) mod tests {
         assert_eq!(trace.experiment.len(), 16);
         offer_reference(&mut session, &id, &NoJobs).expect("it is offered");
 
-        // Four members, each with its own role: the recipe is untouched by the run.
         assert_eq!(
             session.bytes_of(&recipe_path(&id)),
             Some(recipe_before.as_slice()),
@@ -3800,14 +3700,12 @@ pub(super) mod tests {
         let staged = session.sources().get(&deck_path(&id)).expect("the deck");
         assert_eq!(staged.inputs, vec![recipe_path(&id), sheet.path.clone()]);
 
-        // The reference deck names the observed node by its terminal, so its vector reads back.
         let (_, vectors) = setup.reference_deck(&sheet).expect("a deck");
         assert!(
             vectors[0].starts_with(&format!("v(n{}_j1_2", circuit.observed)),
             "{vectors:?}"
         );
 
-        // The checked circuit is said in the Castle's words.
         let line = checked_line(&session, &id);
         assert!(line.contains("J1.3 (RET)") && line.contains("lince-mixed-signal · fed"), "{line}");
     }
@@ -3949,7 +3847,6 @@ pub(super) mod tests {
         });
         save(&mut session, &setup).expect("the recipe stages");
         let native = run_native(&mut session, &id).expect("it runs");
-        // By hand: R1 1k over R2 1k ∥ 1k meter, 5 V: 5/3 V and -10/3 mA.
         let (volts, amps) = (5. / 3., -10e-3 / 3.);
 
         let worker = Asking::default();
@@ -3982,8 +3879,6 @@ pub(super) mod tests {
         let text = String::from_utf8(kept.bytes.clone()).expect("text");
         assert!(text.contains("ngspice 44.2"), "{text}");
 
-        // Asked again with nothing changed: the current result is reused, its comparison said
-        // again, and the worker is not asked.
         let dispatched = worker.asked.borrow().len();
         let again = offer_reference(&mut session, &id, &worker).expect("offered again");
         let ReferenceResult::Reused { said, .. } = &again else {
@@ -3993,7 +3888,6 @@ pub(super) mod tests {
         assert!(again.line().starts_with("reused, inputs unchanged · "), "{}", again.line());
         assert_eq!(worker.asked.borrow().len(), dispatched, "nothing was run");
 
-        // A 2 kΩ meter is a new question. By hand: 1k over 1k ∥ 2k, 5 V: 2 V and -3 mA.
         setup.meter = Some(MeterSpec {
             load_ohms: Some(2000.),
         });
@@ -4001,7 +3895,6 @@ pub(super) mod tests {
         run_native(&mut session, &id).expect("it runs at 2 kΩ");
         let (volts, amps) = (2., -3e-3);
 
-        // The worker withdrawn before the reply lands: nothing adopted, unverified.
         let offered = offer_reference(&mut session, &id, &worker).expect("offered again");
         let ReferenceResult::Running { asked, .. } = &offered else {
             panic!("dispatched: {offered:?}");
@@ -4012,7 +3905,6 @@ pub(super) mod tests {
             ReferenceResult::Unverified { .. }
         ));
 
-        // Nothing was adopted, so the same question runs again; 2 mV off disagrees.
         let offered = offer_reference(&mut session, &id, &worker).expect("offered again");
         let ReferenceResult::Running { asked, .. } = &offered else {
             panic!("dispatched, the revoked reply adopted nothing: {offered:?}");
@@ -4023,8 +3915,6 @@ pub(super) mod tests {
             ReferenceResult::Disagrees { .. }
         ));
 
-        // Back to the 1 kΩ meter, then the recipe edited while it ran: the reply answers
-        // another question, is kept superseded for Inspect, and is never compared.
         setup.meter = Some(MeterSpec {
             load_ohms: Some(1000.),
         });
@@ -4073,8 +3963,6 @@ pub(super) mod tests {
         setup.meter = Some(MeterSpec { load_ohms: None });
         save(&mut session, &setup).expect("the recipe stages");
 
-        // Each run as `Run native solver` makes it: the native kinds offered, started, solved
-        // apart, then landed through the session.
         let runs = NativeRuns::default();
         let started = |session: &mut Session| -> Result<NativeRun, String> {
             session.offer(&Native);
@@ -4094,7 +3982,6 @@ pub(super) mod tests {
             }
         };
 
-        // The ideal probe and the 1 kΩ meter: the 13 table.
         let ideal = run(&mut session).expect("the ideal run");
         close(ideal.volts, 2.5, VOLT_TOLERANCE, "ideal J1.2");
         close(ideal.source_amps, -2.5e-3, AMP_TOLERANCE, "ideal source current");
@@ -4105,8 +3992,6 @@ pub(super) mod tests {
         let loaded = run(&mut session).expect("the loaded run");
         close(loaded.volts, 5. / 3., VOLT_TOLERANCE, "J1.2 under a 1 kΩ meter");
         close(loaded.source_amps, -10e-3 / 3., AMP_TOLERANCE, "loaded source current");
-        // Its result carries the recipe and sheet it read, and the same inputs reuse it: nothing
-        // is solved again and no trace is added.
         session.offer(&Native);
         let NativeStart::Reused { result, trace } =
             start_native(&mut session, &id).expect("asked again")
@@ -4124,12 +4009,8 @@ pub(super) mod tests {
             "no run changed the sheet"
         );
 
-        // Change R2. A value the experiment cannot read, or a part that is not placed, is refused
-        // before anything is written.
         assert!(part_value_edit(&session, "R2", "two").is_err());
         assert!(part_value_edit(&session, "R9", "2k").is_err());
-        // A run of the same inputs would be reused, so this one asks the ideal probe again — not
-        // the current result's question — and the 1 kΩ meter is put back while it runs.
         setup.meter = Some(MeterSpec { load_ohms: None });
         save(&mut session, &setup).expect("the recipe stages");
         let before_edit = started(&mut session).expect("a run started before the edit");
@@ -4143,8 +4024,6 @@ pub(super) mod tests {
         let changed = Sheet::of(&session).expect("the changed sheet");
         assert_ne!(changed.digest, sheet.digest, "R2 is a different sheet now");
 
-        // The run started before the edit answers the old R2: it is kept superseded for Inspect,
-        // against its own inputs, and is no trace.
         let results = (before_edit.solver())();
         let NativeLanded::Superseded(late) =
             land_native(&mut session, before_edit, results).expect("it lands")
@@ -4155,7 +4034,6 @@ pub(super) mod tests {
             session.inspect_result(&late).is_ok_and(|i| !i.current),
             "kept against its own inputs"
         );
-        // A new run, cancelled: its claim is released and its reply dropped, so nothing is kept.
         let cancelled = started(&mut session).expect("a new run starts");
         let serial = runs.begin();
         let _dropped = (cancelled.solver())();
@@ -4165,7 +4043,6 @@ pub(super) mod tests {
         assert!(!runs.cancel(), "nothing is going any more");
         assert_eq!(traces(&session, &id).expect("the traces").len(), 2);
 
-        // Save and reopen.
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let to = scratch.path().join("Divider.ailuros");
         let outcome = session
@@ -4180,7 +4057,6 @@ pub(super) mod tests {
         let reopened_sheet = Sheet::of(&reopened).expect("the reopened sheet");
         assert_eq!(reopened_sheet.digest, changed.digest, "R2 stays changed");
 
-        // The earlier results are kept and identified as stale for the new input.
         let kept = traces(&reopened, &id).expect("the traces reopen");
         assert_eq!(kept, vec![ideal.clone(), loaded.clone()]);
         assert_ne!(ideal.inputs[&recipe_path(&id)], loaded.inputs[&recipe_path(&id)]);
@@ -4195,7 +4071,6 @@ pub(super) mod tests {
             assert!(row.ends_with("stale for the present inputs, kept with its own"), "{row}");
         }
 
-        // A run on the reopened project answers the new R2: 2k ∥ 1k = 666.7 Ω under 1k.
         let fresh = run(&mut reopened).expect("the run after reopening");
         close(fresh.volts, 2.0, VOLT_TOLERANCE, "J1.2 with R2 = 2 kΩ under a 1 kΩ meter");
         close(fresh.source_amps, -3e-3, AMP_TOLERANCE, "source current with R2 = 2 kΩ");
@@ -4208,7 +4083,6 @@ pub(super) mod tests {
         assert!(rows[0].ends_with("kept with its own") && rows[1].ends_with("kept with its own"));
         assert!(rows[2].ends_with("current"), "{}", rows[2]);
 
-        // ngspice absent: its own availability, an unverified comparison, the traces untouched.
         let before = traces(&reopened, &id).expect("the traces");
         assert!(reference_availability(&NoJobs).starts_with("unavailable"));
         let offered = offer_reference(&mut reopened, &id, &NoJobs).expect("it is offered");
@@ -4377,7 +4251,6 @@ pub(super) mod tests {
             assert_eq!(quantity, ohms);
             assert_eq!(super::super::circuit::value(&written), Some(ohms));
         }
-        // Every digit typed is kept: the scaled form carries them all.
         assert_eq!(
             sheet_value("1.0000000001 kΩ", "Ω"),
             Ok((1000.0000001, "1.0000000001k".to_owned()))

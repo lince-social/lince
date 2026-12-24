@@ -281,7 +281,6 @@ pub(crate) mod tests {
             .expect("revision 1");
         let revision_1 = session.base().expect("saved").to_string();
 
-        // Export: the controller's sources, the origin last, nothing of `build/`.
         let files = export_files(&session, &controller).expect("an export");
         assert_eq!(files.last().map(|(p, _)| p.as_str()), Some(origin::FILE));
         assert!(files.iter().any(|(p, _)| p == "Cargo.toml"));
@@ -289,7 +288,6 @@ pub(crate) mod tests {
         let folder = tempfile::tempdir().unwrap();
         write(folder.path(), &files);
 
-        // The project moves on: a new source, saved as revision 2.
         super::super::stage_in(
             &mut session,
             vec![(controller.path("src/extra.rs"), b"// later\n".to_vec())],
@@ -301,7 +299,6 @@ pub(crate) mod tests {
             .expect("revision 2");
         assert_ne!(session.base().unwrap().to_string(), revision_1);
 
-        // Karma: the folder's origin, read from disk, and the records its adapter makes.
         let found = origin::read_folder(folder.path()).unwrap().expect("an origin");
         assert_eq!(found.project, session.project().to_string());
         assert_eq!(found.placement, controller.placement);
@@ -312,7 +309,6 @@ pub(crate) mod tests {
                 "record": String::from_utf8(record.bytes().unwrap()).unwrap(),
             })
         };
-        // What a verified installation answers: read back unchanged and seen starting.
         let verified = lince_ailuros::project::Installation {
             chip: "esp32c3".to_owned(),
             mac: "12:34:56:78:9a:bc".to_owned(),
@@ -343,8 +339,6 @@ pub(crate) mod tests {
             },
         );
 
-        // Staged, undoable, naming the revision the folder was exported at. A device record is
-        // no firmware source: every result stays as current as it was.
         let before = super::super::sources_now(&session, &controller);
         let path = record_in(&mut session, &answer(installed.clone())).expect("staged");
         assert_eq!(path, controller.path(origin::INSTALLATION_FILE));
@@ -372,7 +366,6 @@ pub(crate) mod tests {
         session.undo().expect("the installation record undoes");
         assert!(session.bytes_of(&path).is_none());
 
-        // Another project, another placement, an access state: nothing is staged.
         let mut elsewhere = answer(installed.clone());
         elsewhere["origin"]["project"] = json!("another-project");
         assert!(record_in(&mut session, &elsewhere).unwrap_err().contains("not the open one"));

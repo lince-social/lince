@@ -105,7 +105,6 @@ fn interrupted_predictor_training_keeps_teacher_mapping_and_original_data() {
     assert!(p.model.is_none() && p.binding().actions.is_empty());
     assert_eq!(p.config.loss, Loss::Mse);
     assert!(p.config.splits.is_empty() && p.config.masks.is_empty());
-    // A known exact linear transition is retained on ties.
     let transition = Model::dense(vec![2, 1], vec![vec![1., 1.]], vec![vec![0.]]).unwrap();
     let first = train::fit(&p.rows, &p.config, Some(&transition), None, 1, || false).unwrap();
     p.accept(Method::Demonstrations, first, [1; 32], "local".into())

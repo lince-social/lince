@@ -106,7 +106,6 @@ fn culling_over_the_hierarchy_keeps_the_occurrences_a_sphere_test_keeps() {
         "{}",
         out.visible
     );
-    // The hierarchy skipped most of the population without testing its spheres.
     assert!((out.tested as usize) < t.len(), "{} tested", out.tested);
 }
 
@@ -188,8 +187,6 @@ fn occurrences_have_no_object_record_slot_or_column() {
         .objects
         .get(world.instances().row_of(table, 1234).unwrap())
         .unwrap();
-    // Objects added afterwards take slots below the region; when they reach it, it moves above
-    // them with its rows.
     let unit = Object {
         kind: ObjectKind::Model,
         pose: Pose::IDENTITY,
@@ -221,7 +218,6 @@ fn editing_one_occurrence_dirties_one_row_and_a_new_product_none() {
     let (mut world, mut meshes, mesh, _, table) = setup(5000);
     let _ = world.objects.take_dirty();
     let cam = camera();
-    // Move one occurrence in front of the camera.
     let ahead = cam.pos + (cam.forward() * 200.0).as_dvec3();
     let mut inst = *world.instances().get(table).unwrap().instance(42).unwrap();
     inst.pose.pos = ahead;
@@ -242,7 +238,6 @@ fn editing_one_occurrence_dirties_one_row_and_a_new_product_none() {
         "the moved occurrence is found where it went"
     );
     let _ = world.objects.take_dirty();
-    // A new product of the same definition (same bounds): the draws change, no row does.
     let b = unit_box();
     let new_mesh = meshes.add(&MeshData::single(b.vertices, b.indices));
     let _ = meshes.take_uploads(usize::MAX);
@@ -345,7 +340,6 @@ fn removed_tables_free_their_rows_after_the_fence() {
         &mut out,
     );
     assert_eq!(out.visible, 0, "a removed table is drawn no more");
-    // Before its frame completed its rows are not reused.
     let early = world.add_instances(mesh, material, scattered(100, 3), &meshes);
     assert_ne!(world.instances().rows_of(early).unwrap(), first);
     world.frames_completed(10);

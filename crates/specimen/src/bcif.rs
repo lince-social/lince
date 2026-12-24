@@ -6,8 +6,6 @@ use std::collections::HashMap;
 
 const MAX_DICTIONARY_BYTES: usize = 32 * 1024 * 1024;
 
-// MessagePack primitives for the fixed BinaryCIF schema. Its container lengths
-// use big endian. Numeric column payloads use little endian per BinaryCIF.
 struct Pack(Vec<u8>);
 
 impl Pack {
@@ -64,7 +62,7 @@ impl Pack {
     }
 
     fn byte_array_encoding(&mut self, kind: u8) {
-        self.0.extend([0x91, 0x82]); // one encoding, two fields
+        self.0.extend([0x91, 0x82]);
         self.pair("kind", "ByteArray");
         self.text("type");
         self.0.push(kind);
@@ -101,7 +99,7 @@ impl Pack {
     ) -> Result<(), &'static str> {
         let mut index = HashMap::new();
         let mut dictionary = String::new();
-        let mut offsets = vec![0; 4]; // initial Int32 offset
+        let mut offsets = vec![0; 4];
         let mut chars = 0_i32;
         let mut indices = Vec::new();
         for value in values {
@@ -119,7 +117,6 @@ impl Pack {
                         return Err("BinaryCIF dictionary limit exceeded");
                     }
                     dictionary.push_str(value);
-                    // StringArray offsets count UTF-16 code units (Mol* substring).
                     chars += value.encode_utf16().count() as i32;
                     offsets.extend(chars.to_le_bytes());
                     *e.insert(next)
@@ -131,7 +128,7 @@ impl Pack {
         self.0.extend([0x91, 0x85]);
         self.pair("kind", "StringArray");
         self.text("dataEncoding");
-        self.byte_array_encoding(3); // Int32
+        self.byte_array_encoding(3);
         self.pair("stringData", &dictionary);
         self.text("offsetEncoding");
         self.byte_array_encoding(3);
@@ -202,10 +199,10 @@ pub fn write_atoms(block: &str, atoms: &Atoms, ids: &[&str]) -> Result<Vec<u8>, 
             .iter()
             .flat_map(|p| p[axis].to_le_bytes())
             .collect();
-        out.numeric_column(name, 32, &bytes, mask.as_deref()); // Float32
+        out.numeric_column(name, 32, &bytes, mask.as_deref());
     }
     out.category("_lince_atom", rows, 1);
-    out.numeric_column("flags", 4, &atoms.flags, None); // Uint8
+    out.numeric_column("flags", 4, &atoms.flags, None);
     Ok(out.0)
 }
 
@@ -220,8 +217,6 @@ mod tests {
             positions: vec![[1.0, -2.0, 3.0], [4.0, 5.0, 6.0]],
             flags: vec![1, 0],
         };
-        // Pinned MessagePack/BinaryCIF fixture: one repeated element, two
-        // distinct IDs, UTF-16 string offsets and signed fractional-type columns.
         let bytes = write_atoms("test", &atoms, &["🔹", "B"]).unwrap();
         assert_eq!(
             bytes.as_slice(),

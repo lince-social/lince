@@ -206,8 +206,6 @@ impl Chassis {
         let mut tipping = false;
         let mut separation = [false; 3];
         let mut converged = prior.is_none();
-        // Resolve traction and load transfer together. With chattering
-        // supports require a shorter step instead of accepting negative load.
         for _ in 0..48 {
             let gx = grav[0] - accel[0];
             let gy = grav[1] - accel[1];
@@ -232,8 +230,6 @@ impl Chassis {
                 let effective = -grav[2] + normal_accel;
                 let normal = share[i].max(0.) * m * effective.max(0.);
                 separation[i] = normal <= 0.;
-                // Resistance opposes actual rolling and cannot reverse a
-                // resting wheel by more than its current momentum.
                 let speed = sx.hypot(sy);
                 let drag = (road.rolling * normal).min(share[i].max(0.) * m * speed / dt);
                 let scale = if speed > 1e-12 { drag / speed } else { 0. };
@@ -249,8 +245,6 @@ impl Chassis {
                 break;
             }
             let mut impulses = [[0.; 2]; 2];
-            // Projected Gauss-Seidel on the contact velocities. Each
-            // constraint uses the exact inverse effective mass of its point.
             for _ in 0..24 {
                 for i in 0..2 {
                     let [x, y] = arms[i];

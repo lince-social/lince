@@ -12,7 +12,6 @@ fn sweep(
     time: f64,
     steps: u32,
 ) -> Result<(f64, f64, f64, u64, f64), Error> {
-    // The thermal across variable is T minus ambient [K]. Thermal R = 2 K/W, C = 1 J/K.
     let elements = [
         Element {
             id: 1,
@@ -95,8 +94,6 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
         sweep(v, r, alpha, t, n).map_err(|e| format!("M6 feedback: {e:?}"))?;
     let eq = 4. * v * v / r / (1. + (1. + 8. * alpha * v * v / r).sqrt());
     let exact = 2. * v * v / r * (-(-t / 2.).exp_m1());
-    // The root comparison is absolute near zero. The energy check is a
-    // quadrature target relative to the energy supplied over this run.
     let root = comparison("Steady rise", dc - eq, 1e-6, "K");
     let energy = comparison(
         "Energy balance (1% of input, 1 nJ floor)",

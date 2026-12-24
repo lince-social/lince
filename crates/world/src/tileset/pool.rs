@@ -230,7 +230,6 @@ impl Pool {
             return Submitted::Refused;
         }
         if let Some(r) = self.running.get_mut(&ticket.key) {
-            // Asked again while it runs: one job serves both, even one cancelled a moment ago.
             r.cancelled = false;
             self.stats.coalesced += 1;
             return Submitted::Coalesced;
@@ -242,7 +241,6 @@ impl Pool {
                 return Submitted::Coalesced;
             };
             if ticket.class < class {
-                // Move it to the more urgent class, keeping its age.
                 let mut e = q.swap_remove(at);
                 e.ticket.class = ticket.class;
                 e.ticket.priority = e.ticket.priority.max(ticket.priority);
@@ -751,7 +749,6 @@ mod tests {
         p.submit(ticket(3, Class::Science, Kind::Other, 9.0));
         let first = p.admit().unwrap();
         assert_eq!(first.class, Class::Coarse);
-        // One worker left: only an edit or support job may take it.
         assert!(p.admit().is_none());
         p.submit(ticket(4, Class::Edit, Kind::Other, 0.0));
         assert_eq!(p.admit().unwrap().class, Class::Edit);
@@ -777,8 +774,6 @@ mod tests {
             order.push(a.key.tile);
             p.finish(&a.key);
         }
-        // Mesh comes first in kind order, then texture by priority and age, mesh again would
-        // follow if queued.
         assert_eq!(order, vec![4, 2, 3, 1]);
     }
 
@@ -840,7 +835,6 @@ mod tests {
         }
         assert!(p.admit().is_some());
         assert!(p.admit().is_some());
-        // A third 1000-byte job would pass the 2500-byte cap.
         assert!(p.admit().is_none());
         for _ in 0..16 {
             p.submit(ticket(
@@ -875,7 +869,6 @@ mod tests {
         drop(tx);
         let got: Vec<(u64, Option<String>)> = rx.iter().collect();
         assert_eq!(got.len(), 20);
-        // A job's sender goes with its work, a moment before the pool counts it finished.
         for _ in 0..2000 {
             if w.idle() {
                 break;

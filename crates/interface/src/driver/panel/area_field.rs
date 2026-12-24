@@ -31,7 +31,6 @@ pub(super) struct Bench {
 
 impl Default for Bench {
     fn default() -> Self {
-        // No drag, so the field's effect reads directly from the velocities.
         let settings = WorldSettings {
             damping: 0.0,
             ..WorldSettings::default()
@@ -94,7 +93,6 @@ impl Bench {
             }
             _ => *self = Self::default(),
         }
-        // Only the readout is kept of what the world reports.
         self.out = Outbox::default();
     }
 }

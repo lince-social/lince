@@ -13,8 +13,6 @@ const EPS: f64 = 1e-9;
 struct Brief {
     track_m: f64,
     cart_n: f64,
-    // Cover a continuous strip centred on the approaches. This permits
-    // every lateral displacement up to the largest one requested.
     cover_m: f64,
 }
 
@@ -86,7 +84,6 @@ impl Offer {
         let advance = (bank.far_contact_m + bank.near_contact_m) * 0.5;
         let centre_x = stone.initial[0] + bank.toward_bank * advance;
         let weight = stone.kg() * G;
-        // Prefer the broader usable face, then the original orientation.
         [(false, b, a), (true, a, b)]
             .into_iter()
             .filter_map(|(turn, length, width)| {
@@ -94,8 +91,6 @@ impl Offer {
                 if bearing < 0.15 {
                     return None;
                 }
-                // If the tread is narrower than the track, at most one wheel
-                // per axle can load it. Demand enough friction even at this load.
                 let cart = if width < brief.track_m {
                     brief.cart_n * 0.5
                 } else {
@@ -104,9 +99,6 @@ impl Offer {
                 if stone.friction * (weight + cart) < 0.025 * cart {
                     return None;
                 }
-                // Symmetric overhangs. Under self-weight the moment extrema
-                // occur at a bearing or at midspan. Each wheel can add at most
-                // P*opening/4. This bounds stress without sampling the scorer.
                 let end = bearing * bearing / 2.;
                 let mid = opening * opening / 8. - end;
                 let moment = weight / length * end.max(mid.abs()) + cart * opening / 4.;
@@ -183,8 +175,6 @@ fn cover(widths: impl Iterator<Item = f64>, target: f64) -> (usize, f64) {
 }
 
 fn cost(order: &[Offer], target: f64) -> f64 {
-    // Avoid repeated allocation in the bounded exchange search. A strip's
-    // centre is (width on its left - width on its right)/2.
     let mut right = [0.; 64];
     let mut width = 0.;
     for (i, o) in order.iter().enumerate().rev() {
@@ -273,8 +263,6 @@ pub(super) fn assign(stream: &Stream, policy: Policy, offsets: &[f64]) -> Result
         }
     };
 
-    // Only the owner sees all the proposals. Admit no overlapping bodies,
-    // even when two isolated neighbourhoods disagree on strip widths.
     claims.sort_by(|a, b| a.centre[1].total_cmp(&b.centre[1]).then(a.id.cmp(&b.id)));
     let mut edge = f64::NEG_INFINITY;
     let mut collisions = 0;
@@ -286,7 +274,6 @@ pub(super) fn assign(stream: &Stream, policy: Policy, offsets: &[f64]) -> Result
         edge = c.centre[1] + c.width_m * 0.5;
         true
     });
-    // Count independent gaps in the required continuous approach.
     let half = brief.cover_m * 0.5;
     let mut edge = -half;
     let mut unresolved = 0;

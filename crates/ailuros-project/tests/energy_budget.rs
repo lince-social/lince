@@ -24,13 +24,11 @@ fn budget() -> Budget {
 
 #[test]
 fn a_budget_closes_counts_a_loss_once_and_reads_its_residual_against_tolerance_and_uncertainty() {
-    // Supplied, work and losses over one boundary and interval.
     let checked = budget().check().expect("a budget");
     assert_eq!(checked.closure, Closure::Numerical, "{}", checked.text());
     assert!(checked.residual_j.abs() < 1e-12);
     assert!((checked.uncertainty_j - (0.0006f64).sqrt()).abs() < 1e-12);
 
-    // The winding's heat enters the thermal model: counted there, not again as a loss.
     let thermal = Budget {
         stored_change: vec![Term::new("housing temperature rise", 0.5, 0.02)],
         losses: vec![
@@ -46,7 +44,6 @@ fn a_budget_closes_counts_a_loss_once_and_reads_its_residual_against_tolerance_a
     assert_eq!(checked.carried, ["winding"]);
     assert!(checked.text().contains("not counted again"), "{}", checked.text());
 
-    // Counted as a loss and given to the thermal model: refused by name, not absorbed.
     let twice = Budget {
         into_thermal: Vec::new(),
         ..thermal.clone()
@@ -59,7 +56,6 @@ fn a_budget_closes_counts_a_loss_once_and_reads_its_residual_against_tolerance_a
     };
     assert!(phantom.check().is_err(), "a loss the thermal model never received");
 
-    // Past the tolerance but inside twice the uncertainty, then past both.
     let near = Budget {
         work: vec![Term::new("shaft", 9.17, 0.01)],
         ..budget()
@@ -74,7 +70,6 @@ fn a_budget_closes_counts_a_loss_once_and_reads_its_residual_against_tolerance_a
     assert_eq!(checked.closure, Closure::Open, "{}", checked.text());
     assert!(checked.text().contains("unaccounted"), "{}", checked.text());
 
-    // The same interval or none.
     assert!(Budget { interval_s: (2., 2.), ..budget() }.check().is_err());
     assert!(
         Budget { supplied: vec![Term::new("battery", f64::NAN, 0.)], ..budget() }

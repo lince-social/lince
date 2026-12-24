@@ -240,7 +240,6 @@ fn main() {
                     send(json!({"jsonrpc":"2.0","id":id,"result":{"stopReason":"end_turn"}}));
                     continue;
                 }
-                // Let the UI settle before asking. It must wake for the request itself.
                 if std::env::var_os("TEST_DELAY_PERMISSION").is_some() {
                     std::thread::sleep(std::time::Duration::from_millis(650));
                 }

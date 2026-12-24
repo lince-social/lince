@@ -337,8 +337,6 @@ impl Ctx {
     ) {
         let v = p - self.pos;
         let k = far_factor(v.length());
-        // Near content keeps its own place, independent of the camera: views rooted at the same
-        // frame draw it bit for bit the same (D03.3).
         let q = if k < 1.0 { self.pos + v * k } else { p };
         let (cell, off) = coords::split3(q);
         out.drawn.push(Drawn {
@@ -397,7 +395,6 @@ pub fn draw(
             ortho_px: None,
         },
         Projection::Orthographic { half_height, depth } => {
-            // The camera frame's units into the root's.
             let half = half_height * to_root.scale;
             let depth = depth * to_root.scale;
             let ortho = OrthoCamera {
@@ -652,7 +649,6 @@ pub fn shift_px(a: &Picture, b: &Picture, lens: Lens) -> (f32, u32) {
     let (mut worst, mut common) = (0.0f32, 0u32);
     for d in &b.drawn {
         if let (Some(p), Some(q)) = (b.pixel(d, lens), at.get(&(d.element, d.patch))) {
-            // Only what is on the target or near it.
             if p[0].abs() > 4.0 * lens.height_px || p[1].abs() > 4.0 * lens.height_px {
                 continue;
             }

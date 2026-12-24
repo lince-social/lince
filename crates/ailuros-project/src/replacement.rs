@@ -279,7 +279,6 @@ pub fn preview(
         )));
     }
 
-    // The ports, their contacts and their bindings.
     let all = bindings::of_project(session.sources())?;
     let bound: BTreeMap<String, Binding> = key
         .as_ref()
@@ -294,7 +293,6 @@ pub fn preview(
     let label = key.clone().unwrap_or_else(|| name(replaces));
     collisions(&label, &ports)?;
 
-    // The matings it made, the record and the set it leaves.
     let mut made = Vec::new();
     let mut empty_hosts = Vec::new();
     for m in &host_matings {
@@ -360,7 +358,6 @@ pub fn preview(
     let mut after = set.clone();
     after.apply(&Change::Replace(record.clone()), doc)?;
 
-    // The one edit: the key and the mount move, the matings change and the bindings follow.
     let mut ops = Vec::new();
     if head.key.is_some() {
         ops.push(DocOp::Key {
@@ -596,8 +593,6 @@ fn fates(
     let mut out = Vec::new();
     for port in ports {
         let mut before = Vec::new();
-        // Where the candidate would carry it if nothing moved: the same numbers and roles, on the
-        // connectors that take the replaced ones' place. `None` when one has no such connector.
         let mut expected: Option<Vec<(String, u32, Role)>> = Some(Vec::new());
         let mut displaced: Vec<Seat> = Vec::new();
         for c in replaced {
@@ -628,7 +623,6 @@ fn fates(
                 }
             }
         }
-        // Every contact of the candidate that carries it, on any of its connectors.
         let after: Vec<Seat> = offered
             .iter()
             .flat_map(|c| {
@@ -645,7 +639,6 @@ fn fates(
                 Fate::Reassigned
             }
         } else if before.is_empty() {
-            // Bound under the key but carried by no contact of the replaced design.
             Fate::Kept
         } else if after.len() > before.len() {
             Fate::Split
@@ -842,7 +835,6 @@ fn sequence(first: Option<&Connector>, second: Option<&Connector>, making: bool)
     if !making {
         order.reverse();
     }
-    // Contacts of one order make together; each group after the one before.
     let mut groups: Vec<(u32, Vec<String>)> = Vec::new();
     for (at, number) in order {
         match groups.last_mut() {
@@ -946,8 +938,6 @@ impl Around<'_> {
                 name(mount.support)
             ));
         }
-        // Every budget the hosts share, before and after; and those of the replaced placement,
-        // which its occupants leave for the candidate's.
         let mut hosts: Vec<SlotId> = Vec::new();
         for m in host_matings {
             if !hosts.contains(&m.host) {
@@ -1264,8 +1254,6 @@ impl Around<'_> {
                 )),
             },
         }
-        // Every neighbour keeps its ports and its calibration: each host, each occupant, the
-        // adapter, and whatever else is plugged into the same hosts.
         let mut neighbours: Vec<SlotId> = Vec::new();
         let hosts: Vec<SlotId> = host_matings.iter().map(|m| m.host).collect();
         let sharing = self

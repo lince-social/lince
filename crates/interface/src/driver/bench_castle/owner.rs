@@ -539,9 +539,6 @@ mod tests {
     use super::*;
     use crate::driver::joint::Joint;
 
-    // These independent fixtures each require an immediately available native
-    // preview. Keep one of the two process-wide Laboratory slots available to
-    // other mounted owners. The normal admission and refusal paths still run.
     static PREVIEW: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn request(member: &str, args: Value, operation: Operation) -> Request {
@@ -730,8 +727,6 @@ mod tests {
         assert_eq!(session.owner.model().unwrap().document(), &doc);
         session.controller.reset();
 
-        // Replace the old distance, key and concentric mates with a single
-        // prismatic joint. The occurrence and its current position are the same.
         let mut replacement = relation::relation("Travel", ids.arm, relation::Motion::Prismatic,
             Pose::IDENTITY, relation::rail_frame());
         replacement.value = 0.2;

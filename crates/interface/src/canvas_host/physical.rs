@@ -114,15 +114,11 @@ fn projected_ids(scene: &Scene, workspace: Pid) -> BTreeSet<String> {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        // Closing the panel, switching workspaces and losing the host also
-        // have to acknowledge the blank before releasing the installation.
         stationary::close(self);
     }
 }
 
 impl Session {
-    // Assignments may outlive capture consent. Check before refreshing pictures,
-    // starting an inspection or accepting input, even for restored settings.
     fn restrict(&mut self, allowed: &BTreeSet<String>) {
         let old = self.bindings.len();
         self.bindings.retain(|b| allowed.contains(&b.placement));

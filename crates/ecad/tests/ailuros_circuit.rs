@@ -52,14 +52,12 @@ fn the_sheet_and_the_bench_are_compared_by_pin_identity() {
         "the sheet's actual net names are its three labels"
     );
 
-    // Every terminal answers to the name a builder reads it by, and back.
     for name in ["J1.1", "J1.2", "J1.3", "R1.1", "R1.2", "R2.1", "R2.2"] {
         let pin = sheet.terminal(name).expect("a terminal of the sheet");
         assert_eq!(sheet.label(pin).as_deref(), Some(name));
     }
     assert!(sheet.terminal("R3.1").is_err());
 
-    // Wired as drawn: no divergence at all.
     let right = [
         labels(&["J1.1", "R1.1"]),
         labels(&["J1.2", "R1.2", "R2.1"]),
@@ -69,8 +67,6 @@ fn the_sheet_and_the_bench_are_compared_by_pin_identity() {
     assert!(realized.unknown.is_empty());
     assert_eq!(compare(&sheet.intended(), &realized.groups), vec![]);
 
-    // W1 moved: SENSE and RET share one strip, R1.2 sits in no hole, and a lead the sheet does
-    // not have is named rather than dropped.
     let wrong = [
         labels(&["J1.1", "R1.1"]),
         labels(&["J1.2", "R2.1", "J1.3", "R2.2", "W9.1"]),
@@ -190,7 +186,6 @@ fn the_sheet_projects_as_a_document_and_follows_a_kicad_edit() {
     assert_eq!(design.instances.len(), 3, "J1, R1 and R2");
     assert_eq!(design.parts.len(), 2, "J1_Test and R_Test, R1 and R2 share theirs");
 
-    // Every sheet terminal has exactly one projected pin and back, and the labels agree.
     let terminals: BTreeSet<String> = projection
         .pins
         .keys()
@@ -211,7 +206,6 @@ fn the_sheet_projects_as_a_document_and_follows_a_kicad_edit() {
         );
     }
 
-    // The same footprint pads the project library states: J1's first pad square, all 1.8 mm.
     let j1 = design
         .instances
         .values()
@@ -225,7 +219,6 @@ fn the_sheet_projects_as_a_document_and_follows_a_kicad_edit() {
     assert_eq!(first.pad, "1");
     assert_eq!(first.diameter(), 1_800_000);
 
-    // An edit through the KiCad writer: the SENSE wire from J1.2 goes.
     let mut sources = BTreeMap::from([(
         "divider.kicad_sch".to_string(),
         Source::parse("divider.kicad_sch", &files["divider.kicad_sch"])

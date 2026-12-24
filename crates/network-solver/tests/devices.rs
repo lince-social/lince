@@ -88,7 +88,6 @@ fn the_transistor_follows_the_transport_equations_in_every_region() {
         let (expected_ic, expected_ib) = gummel_poon(vbe, vce);
         relative(ic, expected_ic, 1e-9);
         relative(ib, expected_ib, 1e-9);
-        // A PNP transistor is the mirror image.
         let (pc, pb) = biased(Polarity::Pnp, -vbe, -vce);
         relative(-pc, expected_ic, 1e-9);
         relative(-pb, expected_ib, 1e-9);
@@ -96,16 +95,12 @@ fn the_transistor_follows_the_transport_equations_in_every_region() {
             relative(ic / ib, 100., 1e-6);
         }
     }
-    // Forward active at 0.65 V: 0.82 mA, as the datasheet-style figure IS·e^(VBE/VT) says.
     let (ic, _) = biased(Polarity::Npn, 0.65, 5.);
     relative(ic, 8.2047e-4, 1e-4);
 }
 
 #[test]
 fn a_transistor_current_sink_discharges_a_capacitor_in_a_straight_line() {
-    // 5 V across 1 µF into the collector; the base held at 0.65 V. Without an Early effect the
-    // collector current does not depend on the collector voltage, so the collector falls at
-    // IC/C until the transistor nears saturation.
     let mut parts = transistor(Polarity::Npn);
     parts.push(element(VBE, BASE, EMITTER, Model::Voltage { volts: 0.65 }));
     parts.push(element(20, 5, 0, Model::Voltage { volts: 5. }));
@@ -129,7 +124,6 @@ fn a_transistor_current_sink_discharges_a_capacitor_in_a_straight_line() {
 
 #[test]
 fn a_controlled_source_carries_a_gain_times_its_controller() {
-    // 5 V across 1 kΩ: 5 mA. Twice that, carried from RET into X, across 100 Ω: 1 V.
     let parts = [
         element(1, 1, 0, Model::Voltage { volts: 5. }),
         element(2, 1, 0, Model::Resistor { ohms: 1000. }),
@@ -143,7 +137,6 @@ fn a_controlled_source_carries_a_gain_times_its_controller() {
             },
         ),
         element(4, 7, 0, Model::Resistor { ohms: 100. }),
-        // A voltage source controls too: its branch current, 1/100 of the 5 V source's.
         element(
             5,
             0,
@@ -158,10 +151,8 @@ fn a_controlled_source_carries_a_gain_times_its_controller() {
     let mut g = group(&parts);
     relative(g.volts(7).unwrap(), 1., 1e-12);
     relative(g.amps(3).unwrap(), 0.01, 1e-12);
-    // The source delivers 5 mA, so its branch current from a to b is −5 mA.
     relative(g.volts(8).unwrap(), -0.05, 1e-12);
 
-    // The gain may change; the controller may not.
     g.edit(
         g.revision(),
         3,
@@ -199,7 +190,6 @@ fn a_controlled_source_carries_a_gain_times_its_controller() {
     ));
     assert_eq!(g.fingerprint(), fingerprint);
 
-    // What cannot control: a heat element, another controlled source, an absent element.
     for source in [3, 99] {
         let mut chained = parts.to_vec();
         chained.push(element(9, 0, 7, Model::Controlled { source, gain: 1. }));
@@ -226,8 +216,6 @@ fn a_controlled_source_carries_a_gain_times_its_controller() {
         Some(Error::InvalidModel)
     );
 
-    // Its small-signal response is the same gain about the operating point: 1 V AC on the
-    // 5 V source is 1 mA in R2, three times that into X across 100 Ω, 0.3 V in phase.
     let v = g.ac(1000., 1, &[7]).unwrap()[0];
     relative(v.real, 0.3, 1e-12);
     assert!(v.imag.abs() <= 1e-15, "{}", v.imag);
@@ -238,17 +226,14 @@ fn a_zener_conducts_forward_and_past_its_breakdown_voltage() {
     let vt = thermal();
     let is = 1e-12;
     let current = |volts: f64| {
-        // From the cathode to the anode: the breakdown junction minus the forward junction.
         let mut parts = zener([1, 2, 3], 0, 1, 9, 5.1, is, ROOM).unwrap().to_vec();
         parts.push(element(10, 1, 0, Model::Voltage { volts }));
-        // The source's branch current runs from its a to its b: into it at the cathode.
         -group(&parts).amps(10).unwrap()
     };
     for volts in [-0.6, 0., 3., 5.6, 5.8] {
         let expected = is * ((volts - 5.1) / vt).exp_m1() - is * (-volts / vt).exp_m1();
         relative(current(volts), expected, 1e-9);
     }
-    // Below the knee it blocks; past it the current rises e-fold every VT.
     assert!(current(3.).abs() < 1e-11);
     relative(current(5.8) / current(5.8 - vt), std::f64::consts::E, 1e-3);
     assert_eq!(
@@ -284,14 +269,11 @@ fn a_zener_and_a_follower_regulate_against_line_and_load() {
     let low = regulator(8., 1000.).volts(3).unwrap();
     let high = regulator(12., 1000.).volts(3).unwrap();
     let loaded = regulator(10., 500.).volts(3).unwrap();
-    // The output sits a base–emitter drop below the zener's knee.
     for volts in [low, high, loaded] {
         assert!((4.8..5.1).contains(&volts), "{volts} V");
     }
-    // A 4 V line change moves the output by under 1 %; a divider would move by half of it.
     assert!((high - low).abs() < 0.01 * low, "{low} V to {high} V");
     assert!(high > low);
-    // Doubling the load current costs under 2 %.
     let nominal = regulator(10., 1000.).volts(3).unwrap();
     assert!(loaded < nominal && nominal - loaded < 0.02 * nominal);
 }
@@ -308,7 +290,6 @@ fn a_thermistor_follows_its_b_parameter_and_refuses_impossible_temperatures() {
         other => panic!("{other:?}"),
     };
     relative(ohms(298.15), 10_000., 1e-12);
-    // A 10 kΩ, B = 3950 K part's published curve: about 3.588 kΩ at 50 °C, 33.62 kΩ at 0 °C.
     relative(ohms(323.15), 3588., 2e-4);
     relative(ohms(273.15), 33_620., 2e-3);
     for kelvin in [0., -1., f64::NAN] {

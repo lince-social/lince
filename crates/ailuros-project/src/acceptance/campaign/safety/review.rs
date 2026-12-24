@@ -24,7 +24,6 @@ struct Field<T> {
     data: T,
 }
 
-// Only the columns used to bind the accepted policy and its operating window.
 #[derive(Deserialize)]
 struct Operating {
     adopted: String,

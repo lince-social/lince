@@ -261,9 +261,6 @@ impl World {
     /// checked again by the owner separately from this geometry comparison.
     fn pin(&self, change: &Change) -> Result<Digest, String> {
         let stock = self.ledger.as_ref().ok_or("missing inventory")?;
-        // A second hold on a different portion of the same loose lot may
-        // settle first. The ledger tracks those quantities. Only re-pin the
-        // specific custody, materials and installed geometry used here.
         let inputs: BTreeSet<_> = change.inputs.iter().map(|p| p.lot).collect();
         let mut places = BTreeMap::new();
         for at in inputs
@@ -296,8 +293,6 @@ impl World {
         }
         let mut geometry = BTreeMap::new();
         let mut evidence = BTreeMap::new();
-        // A cut, move or reassembly can outlive the original proxy. Bind
-        // every contributing weighing, including those behind loose stock.
         let mut measurements = BTreeMap::new();
         let mut model_measurements = BTreeMap::new();
         if !self.measured.is_empty() || !self.weighed_models.is_empty() {

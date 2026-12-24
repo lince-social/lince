@@ -251,7 +251,6 @@ mod tests {
             &[("1", "0"), ("2", "7.62"), ("3", "15.24")],
             ["2.54", "15.24", "0", "7.62"],
         );
-        // Local correction to the package, independent of the supplier's law.
         part.measure_outline("3.20", "16.00", "0", "7.62").unwrap();
         let binding = link(&base, &part, "1=VIN,2=SENSE,3=RET").unwrap();
         part.link_model(Some(binding));
@@ -347,7 +346,6 @@ mod tests {
         let reject = review(&s, left, &candidates[0]).unwrap();
         assert!(reject.detail.contains(right) && reject.detail.contains("0.75"));
         assert_eq!(reject.generated, [results[0]]);
-        // Dropping a review rejects it. Changing its destination cannot apply it either.
         assert!(reject.adopt(&mut s, right, &candidates[0]).is_err());
         assert_eq!(live::selections(&s).unwrap(), original);
         assert!(s.stale_derivations().is_empty());

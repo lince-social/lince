@@ -65,8 +65,6 @@ impl Gate {
             .then_some(())
             .ok_or_else(|| "Revoked before inference".into())
     }
-    // A queued completion can arrive after the operator has clicked Revoke.
-    // Resolve it once on the UI thread before accepting another selection.
     fn finish(&self, message: String) -> Option<String> {
         match self.phase.swap(DONE, Ordering::AcqRel) {
             DONE => None,

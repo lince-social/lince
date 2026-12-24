@@ -219,8 +219,6 @@ fn job(session: &Session, controller: &Controller, purpose: Purpose) -> Result<J
         serde_json::json!({
             "experiment": format!("firmware-{}:{}", purpose.word(), controller.folder),
             "purpose": purpose.word(),
-            // The firmware folder is one tree input: every path of `read` is a member of it,
-            // staged together into the job's own folder, never one launcher handle each.
             "tree": controller.path(""),
             "placement": controller.placement,
             "folder": controller.folder,
@@ -229,7 +227,6 @@ fn job(session: &Session, controller: &Controller, purpose: Purpose) -> Result<J
             "files": texts,
         }),
     );
-    // Host tests leave no image: their one adopted output is the record.
     if purpose == Purpose::HostTests {
         spec.expect = vec!["build.json"];
     }
@@ -681,7 +678,6 @@ fn landed(w: &mut World, reply: Reply) {
         session.offer(runner.as_ref());
         session.deliver(reply)
     };
-    // A result that landed superseded is kept against the inputs it read; Inspect shows it.
     if let Ok(Landed::Superseded { result, .. }) = &delivered {
         crate::driver::ailuros_project::superseded::kept(w, &shared, result);
     }
@@ -892,8 +888,6 @@ fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose, fetch: Fetch) {
         Ok(found) => found,
         Err(why) => return v.say(w, why),
     };
-    // A missing emulator closes emulation only: host tests, the target build and the IDE never
-    // ask it.
     if purpose == Purpose::Emulation
         && let Err(why) = emulation::emulator_for(emulation::EMULATED)
     {
@@ -923,7 +917,6 @@ fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose, fetch: Fetch) {
             source
         }
     };
-    // Access is rechecked now, at execution: the runner's report is offered again first.
     let runner = super::super::tools::runner_with_fetch(w, fetch);
     let started = {
         let mut session = shared.session.borrow_mut();
@@ -1224,7 +1217,6 @@ mod tests {
             serde_json::json!("fn main() {}");
         assert!(frozen(&altered).unwrap_err().contains("nothing was run"));
 
-        // The reply lands: the members of `build/`, derived from the frozen sources.
         let before = super::super::sources_now(&session, &controller);
         let outputs = reply(&job, &controller);
         let (record, members) =
@@ -1250,7 +1242,6 @@ mod tests {
         assert_eq!(kept.project, session.project().to_string());
         assert_eq!(kept.sources, job.read);
         assert!(kept.line().contains("head.bin at 0x10000"), "{}", kept.line());
-        // The outputs are not sources: the result stays current and a rebuild reads the same.
         assert_eq!(super::super::sources_now(&session, &controller), before);
         assert_eq!(spec(&session, &controller).unwrap().read, job.read);
 
@@ -1355,7 +1346,6 @@ mod tests {
         let (frozen_controller, files) = frozen(&job).expect("frozen");
         assert_eq!(frozen_controller, controller);
 
-        // The harness's own words for the controller's three tests, one of them failing.
         let report = b"running 3 tests\n\
                        test control::tests::stops_when_stale ... ok\n\
                        test driver::tests::the_same_logic_runs_on_a_recorded_board ... ok\n\
@@ -1398,13 +1388,11 @@ mod tests {
         );
         assert!(!read_back.passed());
         assert!(read_back.line().starts_with("2 passed, 1 failed"), "{}", read_back.line());
-        // Nothing of a build is made or replaced, and the sources read the same.
         for absent in ["build/head.elf", "build/build.json", "build/emulation.elf"] {
             assert!(session.bytes_of(&controller.path(absent)).is_none(), "{absent}");
         }
         assert_eq!(super::super::sources_now(&session, &controller), before);
         assert_eq!(host_tests_spec(&session, &controller).unwrap().read, job.read);
-        // Another controller's record is never staged here.
         let other = Controller {
             placement: "elsewhere".to_owned(),
             folder: controller.folder.clone(),

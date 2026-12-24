@@ -649,7 +649,6 @@ mod tests {
             f.key(&mut sys, keysym::TAB, Mods(Mods::SHIFT), None),
             Edit::FocusNext(true)
         );
-        // Shift+Tab as XKB sends it: ISO_Left_Tab, backwards.
         assert_eq!(
             f.key(&mut sys, keysym::ISO_LEFT_TAB, Mods(Mods::SHIFT), None),
             Edit::FocusNext(true)

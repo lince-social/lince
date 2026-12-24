@@ -27,14 +27,14 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 #[main]
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default());
-    let pin_bridge_gate = peripherals.GPIO3; // output
-    let pin_watchdog = peripherals.GPIO1; // output
-    let pin_local_enable = peripherals.GPIO5; // input
-    let pin_stop_chain = peripherals.GPIO4; // input
-    let pin_serial_rx = peripherals.GPIO6; // input
-    let pin_serial_tx = peripherals.GPIO7; // output
-    let pin_pod_rx = peripherals.GPIO0; // input
-    let pin_pod_tx = peripherals.GPIO10; // output
+    let pin_bridge_gate = peripherals.GPIO3;
+    let pin_watchdog = peripherals.GPIO1;
+    let pin_local_enable = peripherals.GPIO5;
+    let pin_stop_chain = peripherals.GPIO4;
+    let pin_serial_rx = peripherals.GPIO6;
+    let pin_serial_tx = peripherals.GPIO7;
+    let pin_pod_rx = peripherals.GPIO0;
+    let pin_pod_tx = peripherals.GPIO10;
     let mut gate = Output::new(pin_bridge_gate, Level::Low, OutputConfig::default());
     let mut alive = Output::new(pin_watchdog, Level::Low, OutputConfig::default());
     let enable = Input::new(pin_local_enable, InputConfig::default().with_pull(Pull::Up));

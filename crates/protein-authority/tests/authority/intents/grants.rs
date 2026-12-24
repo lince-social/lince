@@ -208,9 +208,6 @@ fn assertion_intent_quantity_round_trip_keeps_intermediate_attempts() {
     );
 }
 
-// Matching grants add up (989f5585b): a Record change, its footprint and its
-// assertion intents may draw on every grant whose operation and selectors
-// match, but never on a grant that does not match the Record.
 #[test]
 fn assertion_intent_matching_grants_add_scalar_actual_and_noop_assertion() {
     let before = graph();

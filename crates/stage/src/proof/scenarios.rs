@@ -513,15 +513,10 @@ pub fn deadline_counts(frames: &[FrameRec], t0: Ns, t1: Ns, period: Ns) -> (u64,
     let (Some((&first, _)), Some((&last, _))) =
         (targets.first_key_value(), targets.last_key_value())
     else {
-        // No observed phase. Keep the nominal duration estimate.
         return (0, periods(t1 - t0), 0);
     };
     let targeted = targets.len() as u64;
-    // Both endpoints count. Preserve every distinct observed opportunity
-    // even when the host runs a little faster than the nominal period.
     let span = (1 + periods(last - first)).max(targeted);
-    // Only complete missing periods fit before the first or after the last
-    // target. The right boundary itself belongs to the next window.
     let due = (first - t0) / period + span + (t1 - 1 - last) / period;
     let on_time = targets.values().filter(|&&met| met).count() as u64;
     (targeted, due, on_time)
@@ -577,8 +572,6 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
     let intervals: Vec<u64> = shown.windows(2).map(|w| w[1] - w[0]).collect();
     let window_s = (t1 - t0) as f64 * 1e-9;
     let full = f.iter().filter(|r| r.class == 1).count();
-    // A median just above the Workspace limit can round to 1.0000 ms.
-    // Retain the exact nearest rank for comparisons, with no value for missing data.
     let mut cpu_ns: Vec<_> = f.iter().map(|r| u64::from(r.cpu_ns)).collect();
     let cpu_p50_ns =
         (!cpu_ns.is_empty() && !cpu_ns.contains(&0)).then(|| quantile(&mut cpu_ns, 0.5));
@@ -857,8 +850,6 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
 /// output. A failed arena allocation can leave it out of an otherwise valid
 /// frame. Check the list itself before accepting a timing sample.
 fn check_edges(frames: &[FrameRec], t0: Ns, t1: Ns, expected: u32) -> Result<(), String> {
-    // Stage counts the complete list before damage filtering, even for a
-    // partial redraw. Cursor-only and direct scan-out frames have no pass.
     let mut saw_draw = false;
     for r in frames.iter().filter(|r| (t0..t1).contains(&r.t_latch)) {
         if r.n.passes == 0 && r.class != 1 {
@@ -2037,8 +2028,6 @@ pub fn program(opts: &Options) -> Result<Value, String> {
     } else {
         15.0
     };
-    // At the card overview zoom, windows show snapshots and receive no frame callbacks.
-    // Measure live producers by default. Keep explicit overview runs available.
     let mut config = rig_config(opts);
     config.scene.zoom = opts.zoom.unwrap_or(1.0);
     let mut rig = Rig::start(config)?;
@@ -2299,8 +2288,6 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
         unpaced: opts.unpaced,
         ..Default::default()
     };
-    // Multiplying the full scene's splats and triangles can take longer than a minute.
-    // The warm-up and measured flight below start only after the scene is ready.
     let setup_timeout = Duration::from_secs(if !opts.small_scene && opts.h2_scale > 1 {
         240
     } else {
@@ -2497,8 +2484,6 @@ mod deadline_tests {
 
     #[test]
     fn both_ends_of_a_nested_flight_can_have_a_target() {
-        // The first and last targets span just under 1,200 periods, in a
-        // window whose duration rounds to 1,200. Both endpoints count.
         let frames: Vec<_> = (0..=1200)
             .map(|i| frame(10_000 + i * 1000 - i / 50))
             .collect();
@@ -2517,8 +2502,6 @@ mod deadline_tests {
             frame(1200),
             frame(1300),
         ];
-        // First included latch predates the window. The last latch in the
-        // window targets the next one. Neither shifts the scoring boundary.
         frames[1].late = true;
         frames[1].t_presented = 1100;
         assert_eq!(deadline_counts(&frames, 1000, 1300, 100), (3, 3, 2));
@@ -2531,7 +2514,6 @@ mod deadline_tests {
         frames[2].late = true;
         frames[2].t_presented = 1400;
         frames[3].t_presented = 0;
-        // Missing head, middle and tail slots. One successful target.
         assert_eq!(deadline_counts(&frames, 1000, 1600, 100), (3, 6, 1));
         assert_eq!(deadline_counts(&[], 1000, 1600, 100), (0, 6, 0));
     }

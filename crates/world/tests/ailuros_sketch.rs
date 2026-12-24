@@ -69,7 +69,6 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
         .find(|f| f.kind == FeatureKind::Drawing)
         .expect("the drawing")
         .id;
-    // A rough rectangle, drawn end to end.
     for command in [
         "line 0,0 75,2",
         "line 75,2 78,37",
@@ -98,7 +97,6 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
         draw(&mut part, drawing, command);
     }
     let (d, a) = solved(&part, drawing);
-    // The height is still free: p3 and p4 can move, and e2, e3 and e4 with them.
     assert_eq!(a.freedoms, 1);
     assert!(a.free_points.contains(&2) && a.free_points.contains(&3));
     assert!(!a.free_points.contains(&0) && !a.free_points.contains(&1));
@@ -109,7 +107,6 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
     for (point, want) in [[0., 0.], [80., 0.], [80., 40.], [0., 40.]].into_iter().enumerate() {
         at(&a, point, want);
     }
-    // The named width drives the drawing: renamed to 100 mm, the far side follows.
     accept(
         &mut part,
         Change::Dimension {
@@ -123,7 +120,6 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
     let built = cad::evaluate(&part).unwrap();
     assert!(built.driven["width_mm"].contains(&drawing));
 
-    // A second width contradicts the first: not acceptable, the set named, repairs offered.
     let conflicting = Change::Draw {
         drawing,
         op: sketch::parse_op("distance p4 p3 = 98 mm").unwrap(),
@@ -132,9 +128,7 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
     let preview = edit::preview(&part, &conflicting).unwrap();
     assert!(!preview.acceptable());
     assert!(preview.to_string().contains("contradict one another"), "{preview}");
-    // k6 is the named width, k8 the new one.
     assert!(preview.sketch_repairs.contains(&5) && preview.sketch_repairs.contains(&7));
-    // Repaired by suppressing the named width: acceptable, the width now 98 mm.
     accept(
         &mut part,
         Change::Draw {
@@ -145,7 +139,6 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
     );
     let (_, a) = solved(&part, drawing);
     at(&a, 2, [98., 40.]);
-    // The repair is reversible: restoring k6 brings the conflict back, so it is not accepted…
     let restore = edit::preview(
         &part,
         &Change::Draw {
@@ -156,7 +149,6 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
     )
     .unwrap();
     assert!(!restore.acceptable());
-    // …and restoring it while suppressing the new width returns the drawing to 100 mm.
     accept(
         &mut part,
         Change::Draw {
@@ -168,7 +160,6 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
     let (_, a) = solved(&part, drawing);
     at(&a, 2, [100., 40.]);
 
-    // A circle tangent to the top side, its centre on the vertical axis of symmetry.
     draw(&mut part, drawing, "line 50,-5 50,45");
     draw(&mut part, drawing, "circle 47,30 r 4");
     for command in [
@@ -186,8 +177,6 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
     };
     at(&a, centre, [50., 35.]);
 
-    // A circle trimmed against a line through it: the upper piece goes, the lower arc stays,
-    // its new ends held on the line.
     draw(&mut part, drawing, "line 10,20 30,20");
     draw(&mut part, drawing, "circle 20,20 r 5");
     let round = part.drawings[&drawing].curves.len() - 1;
@@ -201,7 +190,6 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
         other => panic!("{other:?}"),
     }
 
-    // An angle on a line of its own.
     draw(&mut part, drawing, "line 0,0 30,40");
     let line = part.drawings[&drawing].curves.len();
     for command in [
@@ -213,11 +201,9 @@ fn a_drawing_is_constrained_trimmed_and_repaired_on_a_chosen_plane() {
     let (d, a) = solved(&part, drawing);
     at(&a, d.points.len() - 1, [25., 25. * 3f64.sqrt()]);
 
-    // Saved and reopened, the drawing is the same, every constraint with its authored text.
     let reopened = cad::from_json(&part.to_json()).expect("the saved part");
     assert_eq!(reopened.drawings, part.drawings);
     assert_eq!(reopened.to_json(), part.to_json());
-    // The drawing publishes each curve as an edge of the plane's height.
     let built = cad::evaluate(&reopened).unwrap();
     assert!(built.references.contains(&cad::Reference::new(drawing, "edge", "e1")));
 }

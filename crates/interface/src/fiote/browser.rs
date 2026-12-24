@@ -52,7 +52,6 @@ async fn portal(connection: &Connection, url: &str) -> Option<Outcome> {
     )
     .await
     .ok()?;
-    // Subscribe before calling. With a default browser the response can be immediate.
     let mut responses = request.receive_signal("Response").await.ok()?;
     let open = Proxy::new(connection, DESKTOP, PATH, "org.freedesktop.portal.OpenURI")
         .await
@@ -66,10 +65,8 @@ async fn portal(connection: &Connection, url: &str) -> Option<Outcome> {
     .ok()?
     .ok()?;
     if handle.as_str() != path {
-        // The request was accepted, but we have no matching response subscription.
         return Some(Outcome::Unconfirmed);
     }
-    // Once a chooser is up, timing out must not launch a second browser.
     let Ok(Some(response)) = tokio::time::timeout(Duration::from_secs(30), responses.next()).await
     else {
         return Some(Outcome::Unconfirmed);
@@ -77,7 +74,6 @@ async fn portal(connection: &Connection, url: &str) -> Option<Outcome> {
     let (status, _): (u32, HashMap<String, OwnedValue>) = response.body().deserialize().ok()?;
     match status {
         0 => Some(Outcome::Opened),
-        // Don't override a cancelled chooser by opening a different browser.
         1 => Some(Outcome::Cancelled),
         _ => None,
     }
@@ -88,8 +84,6 @@ pub(super) fn open(
     in_park: bool,
     mut launch: impl FnMut(&str, &[String]) -> std::io::Result<Child>,
 ) -> Outcome {
-    // In Park the enclosing session may have a different display. Launch directly
-    // with Park's Wayland socket instead. The windowed host can use its desktop bus.
     if !in_park
         && let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -111,8 +105,6 @@ pub(super) fn open(
         let Ok(mut child) = launch(program, &args) else {
             continue;
         };
-        // A launcher can exec a browser and stay alive for the whole session.
-        // Detect prompt errors, then reap it separately without opening another tab.
         let (tx, rx) = std::sync::mpsc::channel();
         let _ = std::thread::Builder::new()
             .name("fiote-launcher".into())
@@ -163,7 +155,6 @@ mod tests {
                 .parse()
                 .unwrap();
             let results = HashMap::<String, OwnedValue>::new();
-            // Deliberately respond before returning the handle.
             connection
                 .emit_signal(
                     Some(sender.as_str()),
@@ -180,7 +171,6 @@ mod tests {
 
     #[tokio::test]
     async fn private_portal_reports_open_cancel_and_failure_before_the_call_returns() {
-        // Never register a mock service on the user's session bus.
         struct Bus(Child);
         impl Drop for Bus {
             fn drop(&mut self) {

@@ -80,8 +80,6 @@ impl Proposal {
                     return 0.;
                 };
                 let moment = shape.force(u) * a.cos() * shape.model.length_m;
-                // The same prepared decimal law is exported at adoption. An invalid
-                // observation fails the trial instead of becoming a zero command.
                 controller.torque(a, v, Some(moment)).unwrap_or(f64::NAN)
             },
             gust == Gust::Reference,
@@ -120,7 +118,6 @@ fn designs(mode: Mode) -> Vec<Design> {
     shorter.area_m2 = 0.004;
     choices.push(shorter);
     if mode == Mode::Design {
-        // Changing the fixed support or importing a different mass is a cold start.
         let mut dense = original;
         dense.model.mass_kg = 2.;
         dense.area_m2 = 0.005;
@@ -241,7 +238,6 @@ impl Campaign {
         if branches.len() == 1 && (needs_control || needs_design || method == Method::Tune) {
             return Err("the requested output cannot be produced within the wind grant".into());
         }
-        // Budget and permissions affect admission, not reference-frame physics.
         let offer = task.offer();
         let observer = digest(&encode(&(
             Design::default(),
@@ -332,7 +328,6 @@ impl Campaign {
             }
             let (pair, index, reference) = best.ok_or("empty wind search")?;
             let mut results = vec![reference];
-            // Never alter the frozen pair based on either held case.
             for gust in [Gust::Reversed, Gust::Shifted] {
                 if stop() {
                     return Err("wind validation cancelled".into());

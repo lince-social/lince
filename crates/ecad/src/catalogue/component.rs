@@ -80,8 +80,6 @@ impl Rating {
             ("K", 1., 1., 273.15)
         } else {
             let mut resolved = None;
-            // Divide by an integer for submultiples. A pre-rounded reciprocal makes
-            // a 3300 mV limit larger than the same 3.3 V declaration.
             for (prefix, factor, divisor) in [
                 ("", 1., 1.),
                 ("p", 1., 1e12),

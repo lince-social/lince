@@ -12,8 +12,6 @@ const STEP_NS: u64 = 1_000_000;
 const EPOCHS: usize = 8;
 const FINAL: usize = 5;
 const BATCH: usize = 128;
-// Two takes, two fits with validation, two autonomous training-start replays,
-// four policies on five fresh starts and rest, four stress cases, one 0.5 ms replay.
 pub const MAX_STEPS: u64 = (2 + 2 * EPOCHS + 2 + 4 * (FINAL + 1) + 4 + 2) as u64
     * swing::DECISIONS as u64
     * (swing::PERIOD_NS / STEP_NS);
@@ -22,8 +20,6 @@ pub const MAX_STEPS: u64 = (2 + 2 * EPOCHS + 2 + 4 * (FINAL + 1) + 4 + 2) as u64
 #[serde(deny_unknown_fields)]
 struct Previous {
     actions: Vec<Pulse>,
-    // None means the author edited their own demonstration. A takeover
-    // replays the original pupil up to this decision before recording.
     takeover: Option<u16>,
 }
 
@@ -68,8 +64,6 @@ pub struct Lesson {
     pub target_degrees: u8,
     actions: Vec<Pulse>,
     previous: Option<Previous>,
-    // A native button press normally advances just the requested hold.
-    // Stored lessons and the worker always start from the pinned fixture.
     #[serde(skip)]
     cursor: Option<Cursor>,
 }
@@ -306,13 +300,9 @@ struct Fit {
     histogram: [u32; 3],
     selected_epoch: usize,
     validation: Start,
-    // Mean cross entropy and independent closed-loop measurements.
     curve: Vec<(f64, Score)>,
 }
 
-// Unlike full-episode training, a hand lesson can end at any decision.
-// Gather only real hand labels. Neither unforced coasting after release nor
-// a pupil's autonomous lead-in is evidence of the demonstrator's intent.
 fn fit(
     trials: &mut Trials<'_>,
     clips: &[&[Frame]],
@@ -362,8 +352,6 @@ fn fit(
             optimizer.apply(&mut actor, &mut grad, batch.len())?;
         }
         let score = trials.pilot(validation, &actor, false)?.score;
-        // Until any epoch succeeds retain the latest fit. Never promote a
-        // failure over a passing epoch or trade a success for lower loss.
         if best.as_ref().is_none_or(|(_, previous, _)| {
             !previous.feasible
                 || (score.feasible
@@ -415,9 +403,6 @@ fn compare(
     })
 }
 
-// A new correction changes the comparison suite. Both versions run on
-// identical fresh starts. A disjoint angle stratum for each case guarantees
-// distinct starts. Half-bin speed offsets avoid the 24-bit training grid.
 fn comparison_starts(id: Digest, target_degrees: u8) -> Vec<Start> {
     let mut rng = Random(u64::from_le_bytes(std::array::from_fn(|i| id[i])));
     let mut out = Vec::with_capacity(FINAL);

@@ -61,7 +61,6 @@ async fn ask(host: &Host, record: &str, thread: &str, prompt: &str) -> String {
             }
             for step in host.agents.activity(record).await {
                 if let Some(permission) = step.permission {
-                    // A model request can never authorize an interactive grant.
                     let _ = host
                         .agents
                         .answer(record, thread, &permission.id, None)

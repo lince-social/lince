@@ -730,7 +730,6 @@ mod tests {
         e.moving = true;
         let mut twin = physics(true);
         let mut twin_ticks = 0u64;
-        // The held card wakes and moves for a second before the walk.
         for _ in 0..60 {
             both(&mut e, &mut twin, &mut twin_ticks, 0);
         }

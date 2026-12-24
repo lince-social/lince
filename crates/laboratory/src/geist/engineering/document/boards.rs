@@ -62,8 +62,6 @@ impl Source {
         {
             return Err("Reopened bench differs from its connection preview".into());
         }
-        // Pin is a compound identity. Preserve its two coordinates as data
-        // instead of constructing a lossy string key in the JSON result.
         let contacts = topology.pin_hole.into_iter().collect::<Vec<_>>();
         Ok(json!({
             "revision":self.doc.revision(),"source_digest":self.hash,

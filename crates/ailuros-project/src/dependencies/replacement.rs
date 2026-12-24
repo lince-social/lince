@@ -322,8 +322,6 @@ impl Trial {
                 return Err("The evidence member is already occupied by another result.".into());
             }
         }
-        // Repeating the same calculation may produce identical bytes even
-        // after the declarations for its inputs were revised.
         s.stage_derived(&path, bytes, reads, PRODUCER.into())
             .map_err(|e| e.to_string())?;
         Ok((path, trial))
@@ -357,7 +355,6 @@ impl Trial {
                 "The sheet, method, service or local model changed. Repeat the replacement.".into(),
             );
         }
-        // Independent readback uses the passive divider law. No provider or solver runs on open.
         let [a, b] = trial.arms_ohm;
         for (lower, v) in [b, 1. / (1. / b + 1. / model.meter_ohm)]
             .into_iter()

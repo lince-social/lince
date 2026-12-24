@@ -75,7 +75,6 @@ fn a_cargo_document_is_built_by_the_program_and_never_assembled_here() {
         lince_ide::firmware::compile_form(source, "main.rs"),
         serde_json::json!({ "op": "compile", "source": source, "name": "main.rs" })
     );
-    // An RV32I assembler source stays the in-process assembler's.
     let sent = compile("blink.s", "file:fedcba9876543210fedcba9876543210");
     assert!(sent.is_empty(), "{sent:?}");
 }

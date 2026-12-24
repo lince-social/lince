@@ -21,7 +21,6 @@ const SEARCH_FROM: usize = 10;
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     dashboard(p, w);
-    // The accounts, so a Fiote without a model says Choose a model, not Needs a provider.
     super::refresh(p, w);
     let host = w.node(
         page,
@@ -78,8 +77,6 @@ pub(super) fn state(f: &Value, accounts: bool) -> &'static str {
     } else if d["ready"] == true {
         "Ready"
     } else if d["model"].is_null() {
-        // Without a model the next step is choosing one, or connecting where to get it; an Off
-        // Fiote says so too, so turning it on is no second, unannounced step.
         missing(d["enabled"] == true, accounts)
     } else if d["enabled"] != true {
         "Off"
@@ -209,8 +206,6 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
             action(w, row, "Cancel", move |w| w.set(adding, false));
         });
     });
-    // Past ten Fiotes, a search field, which stays while the list changes. With fewer there is
-    // no field at all, so nothing hidden takes the keyboard.
     let shown = p.settings.list;
     let many = w.memo(move |w| {
         w.get(shown)
@@ -239,8 +234,6 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
         });
     });
     let rows = list(w, body);
-    // Keep each button and its keyboard focus while the dashboards and
-    // account names arrive, even if they arrive in the middle of a click.
     let catalog = p.settings.accounts;
     let panel = p.clone();
     let details = w.memo(move |w| {
@@ -325,7 +318,6 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                             selected: false,
                         },
                     );
-                    // One repair, or direct access to the model of a configured Fiote.
                     let (p, r) = (panel.clone(), record.clone());
                     match now {
                         "Off" => {

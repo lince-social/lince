@@ -17,8 +17,6 @@ use std::{
 const ROWS: usize = 9;
 const HELP: &str = "Try stock, lot 4, trees, tree 4, steps, step 3, areas, area house, area 4 5 2, costs or furniture.";
 
-// Consume an ordered stream of rows. Render only the visible window, including for
-// long transport paths. The cursor is meaningful only within the same query and trial.
 struct Page {
     text: String,
     skip: usize,
@@ -47,7 +45,6 @@ impl Page {
             self.text.push('\n');
             let start = self.text.len();
             self.text.write_fmt(args).expect("write to String");
-            // A retained measurement can include a very long owner-supplied label.
             if self.text.len() > start + 240 || self.text[start..].contains(['\r', '\n']) {
                 let label = clean(&self.text[start..]);
                 self.text.truncate(start);
@@ -110,8 +107,6 @@ pub(super) fn inspect(
     }
     let (study, report, chosen, household) = match (&c.input.subject, &c.report.evidence) {
         (Subject::Site(s), Evidence::Site(r)) => (s.as_ref(), r.as_ref(), index, None),
-        // The occupied household is one candidate. Its construction choice is held
-        // by the worker and need not be alternative zero in the site report.
         (Subject::Household(s), Evidence::Household(h)) if index == 0 => {
             (s.as_ref(), &h.site, h.index, Some(h.as_ref()))
         }
@@ -383,7 +378,6 @@ impl Inventory<'_> {
     }
 
     fn locations(&self) -> BTreeSet<u64> {
-        // The public ledger enumerates occupied and recorded destinations only.
         self.ledger
             .stock()
             .map(|l| l.at)
@@ -550,8 +544,6 @@ impl Inventory<'_> {
         ));
     }
 
-    // Use final placements for installed parts. All remaining stock has only a
-    // storage point, never a fabricated position within the storage cell.
     fn point(&self, lot: &Lot) -> Option<([f64; 2], &'static str)> {
         if let Some(f) = self.furnishings().iter().find(|f| f.lot == lot.id) {
             return Some(([f.at_m[0], f.at_m[1]], "fixture"));
@@ -634,8 +626,6 @@ impl Inventory<'_> {
                 return Ok(());
             }
         }
-        // Only changes and protected cells are relevant to a construction review.
-        // Restrict the loop to the clipped bounding box of the circular query.
         let low = |x: f64| (x - radius).floor() as usize;
         let high = |x: f64, n: usize| ((x + radius).floor() as usize).saturating_add(1).min(n);
         for y in low(north)..high(north, height) {
@@ -675,8 +665,6 @@ impl Inventory<'_> {
             "{} · {} · {}–{} s",
             step.label, step.tool, step.from_s, step.until_s
         ));
-        // Use the construction ledger here. A household shipment can
-        // share the final inspection timestamp but happens after that step.
         let stock = self.plan.ledger.stock_at(step.until_s)?;
         out.line(format_args!(
             "At completion · {} lots · {} g across all storage points",

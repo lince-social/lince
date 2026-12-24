@@ -37,7 +37,6 @@ pub fn check_reopen(dir: &Path, kind: &str, expected: blake3::Hash) {
         .output()
         .expect("start recovery process");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    // An obsolete test filter would select zero tests and still exit successfully.
     let marker = format!("recovered {kind} {expected}");
     assert!(
         output.status.success() && stderr.lines().any(|line| line == marker),

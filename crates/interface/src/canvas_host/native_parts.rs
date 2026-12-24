@@ -470,8 +470,6 @@ fn apply_style(w: &mut World, n: NodeIdx, e: &api::authoring::PartEdit, extent: 
             _ => (),
         }
     }
-    // Preserve the part's identity and inspector path while collapsed.
-    // A later Show can reach the same part without fabricating a new row.
     if e.style
         .choices
         .get("display")

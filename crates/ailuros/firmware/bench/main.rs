@@ -51,7 +51,6 @@ extern "C" fn main() -> ! {
     unsafe { GPIO_ENABLE_W1TS.write_volatile(OUTPUT) };
     let mut sequence: u16 = 0;
     loop {
-        // Wait for the next sample request.
         // SAFETY: `wfi` only yields to the bench; it touches no memory.
         unsafe { core::arch::asm!("wfi") };
         // SAFETY: as above.

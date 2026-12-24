@@ -52,11 +52,11 @@ fn bad_data_is_visible_before_the_dependent_add() {
 #[test]
 fn precise_exception_does_not_retire_or_modify_state() {
     for (word, cause, tval) in [
-        (0x00000163_u32, 0, 2), // beq x0,x0,+2
+        (0x00000163_u32, 0, 2),
         (0xffff_ffff, 2, 0xffff_ffff),
         (0x00100073, 3, 0),
         (0x00102083, 4, 1),
-        (0x00002023, 7, 0), // store into ROM
+        (0x00002023, 7, 0),
         (0x00000073, 11, 0),
     ] {
         let src = format!("{word:08x}\n@80\n00000013");

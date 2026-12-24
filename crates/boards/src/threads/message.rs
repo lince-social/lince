@@ -88,7 +88,6 @@ pub(super) fn row(
         let all = w.read(rows);
         let i = w.get(index) as usize;
         if all.get(i).is_some_and(|row| row.messages() > 0) {
-            // Page in the oldest underlying Record of a folded row.
             let from_newest = (all[i..].iter().map(Row::messages).sum::<usize>() - 1) as u32;
             let window = w.untrack(|w| w.peek(s.window).unwrap_or(super::PAGE));
             if from_newest >= window {
@@ -108,8 +107,6 @@ pub(super) fn row(
         let s = st.clone();
         let handlers = w.rows.handlers.entry(row).or_default();
         handlers.focusable = true;
-        // Resolve the current message on every press. The list reuses rows.
-        // Leave Ctrl+C in a child editor to the editor's text selection.
         handlers.key_mods = Some(Rc::new(move |w, _, key, mods, _| {
             if !matches!(key, 0x63 | 0x43)
                 || !mods.has(Mods::CTRL)
@@ -180,7 +177,6 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
             },
             Visual::NONE,
         );
-        // A thread shown alone has the author's face from its agent, and none for one's own.
         if st.single {
             if let Some(agent) = w.peek(st.agent).flatten() {
                 agent.face(w, who, &name, FACE);
@@ -338,7 +334,6 @@ fn message(
     plan(w, row, r, st);
     content(w, row, r, st, note);
     tool(w, row, r, st, in_steps);
-    // A message posted while a Fiote replies says who it waits for (Fiote.md: "Waits for Design").
     if st.single
         && let Some(agent) = w.peek(st.agent).flatten()
     {
@@ -353,7 +348,6 @@ fn message(
     if st.single {
         message_menu(w, item, r, st, blocks, private, in_steps);
     } else {
-        // The Record thread has its own permanent action row.
         let bar = w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.), Visual::NONE);
         let action = || LayoutStyle {
             padding: [0., 2., 0., 2.],
@@ -408,8 +402,6 @@ fn message(
     );
     w.effect(move |w| {
         if &*s.text(w, r, s.f.state) == "interrupted" {
-            // In Fiote, a failed reply already ends with its explanation.
-            // Keep the generic marker for an abrupt interruption with none.
             let explained = s.single && {
                 let body = s.text(w, r, s.f.body);
                 let end = body.rsplit("\n\n").next().unwrap_or_default();
@@ -625,7 +617,6 @@ fn message_menu(
         );
         current.set(menu);
     }));
-    // Virtual rows are rebound while scrolling. An old menu must never operate on a new message.
     w.on_cleanup(move |w| {
         if let Some(menu) = open.take() {
             popup::close(w, menu);
@@ -706,8 +697,6 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
             );
             return;
         }
-        // In Fiote a tool message's body is the step name. Show it with
-        // its status in tool(), keeping the ordinary editor above.
         if s.single && !s.ids(w, r, s.f.transcript).is_empty() {
             return;
         }
@@ -1073,8 +1062,6 @@ fn question(
     kit::label(w, slot, kit::BODY, kit::INK, prompt);
     let responder = q["responder"].as_str().unwrap_or("");
     if st.single {
-        // Only the caption follows identity changes. Rebuilding the form
-        // when the Castle receives its status would drop an unsent answer.
         let (agent, id, status) = (st.agent, responder.to_owned(), state.to_owned());
         kit::value_label(
             w,
@@ -1409,8 +1396,6 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
             );
             if w.get(s.editing) != Some(r) {
                 let title = s.text(w, r, s.f.body);
-                // Keep the verified controls on the step itself. Sketch
-                // contents never become a message or an empty transcript.
                 let shown = if in_steps {
                     &*title
                 } else {
@@ -1424,7 +1409,6 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
                 kit::MUTED
             };
             kit::label(w, line, kit::SMALL, colour, status);
-            // A desktop step has no transcript until output or a diff arrives.
             if preview.is_empty() && v["has_diff"] != true {
                 return;
             }

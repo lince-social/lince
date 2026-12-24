@@ -59,8 +59,6 @@ fn card() -> Session {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     session.install_writer(Discipline::Bench, bench::writer);
-    // The Custom card's SMD resistors cannot be plugged into sockets.
-    // Supply leaded parts of the same pitch for the Commodity experiment.
     let path = "electronics/Ailuros.pretty/R_Test.kicad_mod";
     let body = std::str::from_utf8(session.bytes_of(path).unwrap()).unwrap()
         .replace("(attr smd)", "(attr through_hole)")
@@ -154,8 +152,6 @@ fn refused(session: &Session, command: Command) -> String {
 fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     let mut session = card();
 
-    // Seat: R2 leaves D2 and D7 and is seated rigidly with pin 1 in E4; both files are restaged
-    // in one edit, and pin 2 lands one pitch from pin 1, where the footprint puts it.
     let sources = apply(&mut session, seat("R2", "E4"));
     let mut sources = sources;
     sources.sort();
@@ -167,7 +163,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     let table = contacts(&session);
     assert_eq!(table.socket_of("R2", "1"), Some("E4"));
     let pin2 = table.socket_of("R2", "2").expect("pin 2 is seated").to_owned();
-    // R_Test's pad 2 is 2.54 mm from pad 1: one pitch, so a neighbour of E4.
     assert!(
         ["E3", "E5", "D4"].contains(&pin2.as_str()),
         "one pitch from E4: {pin2}"
@@ -178,13 +173,10 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     );
     assert_eq!(table.socket_of("J1", "2"), Some("A2"), "no other row moved");
 
-    // Guard: a seat whose anchor is J1's hole is refused, and nothing is written.
     let why = refused(&session, seat("R2", "A1"));
     assert!(why.contains("A1"), "{why}");
-    // A reference the sheet does not hold names no occurrence.
     let why = refused(&session, seat("R9", "E5"));
     assert!(why.contains("R9"), "{why}");
-    // Staging writes nothing: it is previewed with bench::stage, never written.
     let staging = Command::Provisional {
         occurrence: Occurrence::Reference("R2".to_owned()),
         anchor_pin: "1".to_owned(),
@@ -194,7 +186,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     let why = refused(&session, staging);
     assert!(why.contains("bench::stage"), "{why}");
 
-    // Attach: W3, declared with no rows, takes B3 and B4 with its bends and colour.
     apply(
         &mut session,
         Command::Attach {
@@ -209,7 +200,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     assert_eq!(table.socket_of("W3", "2"), Some("B4"));
     assert_eq!(layout_of(&session).jumpers[&3].rgb, [20, 20, 220]);
 
-    // Guard: a jumper end on a hole a lead holds is refused.
     let why = refused(
         &session,
         Command::Reconnect {
@@ -220,7 +210,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     );
     assert!(why.contains("B6"), "{why}");
 
-    // Reconnect: W3's end moves to B5; its start stays.
     apply(
         &mut session,
         Command::Reconnect {
@@ -233,7 +222,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     assert_eq!(table.socket_of("W3", "1"), Some("B3"));
     assert_eq!(table.socket_of("W3", "2"), Some("B5"));
 
-    // Reshape: appearance only, kept by jumper ID.
     apply(
         &mut session,
         Command::Reshape {
@@ -249,7 +237,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     );
     assert_eq!(kept.jumpers[&3].rgb, [30, 160, 30]);
 
-    // Solder: two adjacent perfboard lands are bridged, in name order whichever end is given.
     apply(
         &mut session,
         Command::Solder {
@@ -263,7 +250,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
             .contains(&["P1".to_owned(), "P2".to_owned()])
     );
 
-    // Guard: breadboard holes are not solder lands.
     let why = refused(
         &session,
         Command::Solder {
@@ -273,7 +259,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     );
     assert!(why.contains("perfboard"), "{why}");
 
-    // Guard: an undeclared jumper has no contact reference to write.
     let why = refused(
         &session,
         Command::Attach {
@@ -285,7 +270,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     );
     assert!(why.contains("jumper 9") && why.contains("DefineJumper"), "{why}");
 
-    // Lifting a part is still refused by name.
     let why = refused(
         &session,
         Command::Unseat {
@@ -294,8 +278,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     );
     assert!(why.contains("Vacate"), "{why}");
 
-    // Saved and reopened: both files carry every accepted command, and the prototype the
-    // reopened files state still holds R2's seat, W3 and the bridge.
     let scratch = tempdir().expect("a scratch directory");
     let destination = scratch.path().join("Divider.ailuros");
     session
@@ -322,9 +304,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
 #[test]
 fn a_new_symbol_that_shifts_the_numbering_seats_the_part_it_names() {
     let mut session = card();
-    // The card's sheet defines J1_Test with no footprint (only its J1 instance names one), and a
-    // placed symbol takes the definition's: give the definition the instance's footprint, so a
-    // new J0 projects with its pads.
     let sheet = "electronics/divider.kicad_sch";
     let text = String::from_utf8(session.bytes_of(sheet).expect("the sheet").to_vec())
         .expect("the sheet is text");
@@ -345,8 +324,6 @@ fn a_new_symbol_that_shifts_the_numbering_seats_the_part_it_names() {
         .expect("the sheet stages");
     let before = projection(&session);
     let j1_before = instance(&before, "J1");
-    // J1 sits rigidly down column A, pin 1 to 3 in A1 to A3. J0 is the same package in the same
-    // turn, so with pin 1 in E4 it lies down column E, E4 to E6, three free holes on three strips.
     let (built, _) = bench::derive_prototype(&before, &layout_of(&session), &contacts(&session))
         .expect("the card's bench holds together");
     let turn = built
@@ -355,8 +332,6 @@ fn a_new_symbol_that_shifts_the_numbering_seats_the_part_it_names() {
         .expect("J1 is seated rigidly")
         .quarter_turns;
 
-    // Staged first: R2, whose leads are bent across D2 and D7 and so not rigidly seated, at E5,
-    // previewed, held and then cancelled whole.
     let (layout, table) = (layout_of(&session), contacts(&session));
     let staging = Command::Provisional {
         occurrence: Occurrence::Reference("R2".to_owned()),
@@ -441,7 +416,6 @@ fn renamed_sheet(session: &Session, renames: &[(&str, &str)]) -> Vec<u8> {
     let sheet = "electronics/divider.kicad_sch";
     let mut text = String::from_utf8(session.bytes_of(sheet).expect("the sheet").to_vec())
         .expect("the sheet is text");
-    // Through placeholders, so a swap does not rename one reference twice.
     for (n, (from, _)) in renames.iter().enumerate() {
         let field = format!("(property \"Reference\" \"{from}\"");
         let instance = format!("(reference \"{from}\")");
@@ -522,7 +496,6 @@ fn a_renamed_reference_keeps_its_sockets_in_the_same_edit() {
     reopened.install_writer(Discipline::Bench, bench::writer);
     assert_eq!(contacts(&reopened).socket_of("J5", "2"), Some("A2"));
 
-    // A swap: R1's rows become R2's and R2's become R1's, each keeping its sockets.
     let swap = Edit::Source {
         path: sheet.to_owned(),
         bytes: renamed_sheet(&reopened, &[("R1", "R2"), ("R2", "R1")]),
@@ -537,7 +510,6 @@ fn a_renamed_reference_keeps_its_sockets_in_the_same_edit() {
     assert_eq!(table.socket_of("R1", "1"), Some("D2"));
     assert_eq!(table.socket_of("R1", "2"), Some("D7"));
 
-    // R2 renamed R1 while R1 stays R1: two parts would claim R1.1, so nothing is written.
     let before = contacts(&reopened);
     let clash = Edit::Source {
         path: sheet.to_owned(),

@@ -792,7 +792,6 @@ pub fn supported(file: &Source, target: &Target) -> Support {
         Err(reason) => return Support::ReadOnly { reason, at: root },
     };
     let kind = file.kind().to_string();
-    // An unknown construct inside the target could change what the edit means.
     if let Some((construct, at)) = first_unknown(file, &kind, index) {
         return Support::ReadOnly {
             reason: format!(
@@ -804,7 +803,6 @@ pub fn supported(file: &Source, target: &Target) -> Support {
             at,
         };
     }
-    // An unknown top-level construct that names the target could depend on it.
     if let Some(uuid) = target.uuid() {
         for index in file.children(0) {
             let Some(node) = file.node(index) else {
@@ -881,9 +879,6 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
         page.complete(files, edits)?;
     }
     let mut per_file: BTreeMap<String, Vec<&Edit>> = BTreeMap::new();
-    // Identities introduced by the change set itself. `fresh` compares against
-    // the file as opened, so two edits in one set could otherwise claim the same
-    // UUID and neither would see the other.
     let mut minted: BTreeSet<(&str, &str)> = BTreeSet::new();
     for edit in edits {
         if !files.contains_key(&edit.file) && !edit.change.creates() {
@@ -910,15 +905,12 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
             staged.insert(name.clone(),page.apply(name,files.get(name))?);
             continue;
         }
-        // A file the project does not carry yet starts from what its creating edits need; the
-        // footprint's own text is the whole file, so its edit plans nothing further.
         let (opened, is_new) = match files.get(name) {
             Some(source) => (source.clone(), false),
             None => (created(name, group)?, true),
         };
         let source = &opened;
         let mut rewrites = Vec::new();
-        // Definitions this group copies into the sheet's `lib_symbols`, once each.
         let mut embedded: BTreeMap<String, Node> = BTreeMap::new();
         for edit in group {
             if is_new && matches!(edit.change, Change::AddLibraryFootprint { .. }) {
@@ -958,7 +950,6 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
         staged.insert(name.clone(), candidate);
     }
 
-    // Reopen the staged bytes before committing anything.
     let mut reopened: BTreeMap<String, Source> = BTreeMap::new();
     for (name, candidate) in &staged {
         reopened.insert(name.clone(), Source::parse(name, candidate.bytes())?);
@@ -1373,7 +1364,6 @@ fn known(kind: &str, construct: &str) -> bool {
 /// in the bytes and makes an edit to the construct that holds it read-only.
 fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
     const FIELDS: &[&str] = &[
-        // Geometry and identity fields shared across constructs.
         "uuid",
         "at",
         "size",
@@ -1401,7 +1391,6 @@ fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
         "font",
         "thickness",
         "mirror",
-        // Naming and binding.
         "net",
         "net_name",
         "name",
@@ -1430,7 +1419,6 @@ fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
         "generator_version",
         "member",
         "component_classes",
-        // Flags.
         "hide",
         "in_bom",
         "on_board",
@@ -1465,7 +1453,6 @@ fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
         "duplicate_pad_numbers_are_jumpers",
         "allow_soldermask_bridges",
         "exclude_from_pos_files",
-        // Clearance and thermal fields a pad or placement may carry.
         "clearance",
         "zone_connect",
         "thermal_width",
@@ -1480,7 +1467,6 @@ fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
         "tedit",
         "model",
         "filled_polygon",
-        // A zone's own fields, which the pour and keepout reader interprets.
         "polygon",
         "keepout",
         "connect_pads",
@@ -1491,7 +1477,6 @@ fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
         "condition",
         "constraint",
         "severity",
-        // Nested bodies this codec reads as typed data.
         "symbol",
         "rectangle",
         "polyline",
@@ -1530,17 +1515,6 @@ fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
     if construct.starts_with("fp_") || construct.starts_with("gr_") {
         return true;
     }
-    // Everything else is judged by the vocabulary of the construct that **encloses** it, and then
-    // by the file's own. The two differ: a footprint carries `(attr ...)`, `(descr ...)`,
-    // `(tags ...)` and `(model ...)` whether it stands alone in a `.kicad_mod` — where it is the
-    // file kind and [`known`] answers for it — or sits inside a `.kicad_pcb`, where the file kind
-    // is `kicad_pcb` and those four are not board-level constructs at all. Asking only the file
-    // would make every real placement unknown, and so make every real board read-only, because a
-    // footprint written by KiCad always carries `(attr ...)`.
-    //
-    // A parent that states no vocabulary of its own answers `false` for everything but the three
-    // common metadata fields, so this only ever widens the set by what the enclosing construct
-    // genuinely declares.
     known(parent, construct) || known(kind, construct)
 }
 
@@ -1769,16 +1743,12 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                 .ok_or_else(|| format!("{}: placement has no (layer ...)", at(node)))?;
             let current = Side::from_layer(layer).map_err(|why| format!("{}: {why}", at(node)))?;
             let (_, held) = crate::kicad::symbol::read_at(source, node)?;
-            // A pad's and a text's angle is their angle on the board, so turning the placement
-            // turns them with it: by the difference on the same face, or onto the other face by
-            // what is left past the flip's own negated angle.
             let extra = if current == *side {
                 i64::from(*rotation_mdeg) - i64::from(held)
             } else {
                 i64::from(*rotation_mdeg) + i64::from(held)
             }
             .rem_euclid(360_000) as i32;
-            // A flip is a transform of the stored bytes, not a guess: see [`flip`].
             let mut ops = if current == *side {
                 turn_items(source, node, extra)?
             } else {
@@ -1892,8 +1862,6 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                     source.file()
                 ));
             }
-            // The definition has to be present, or the placement would have no
-            // pin anchors and the partition would silently lose its terminals.
             let Some(defined) = definition(source, lib_id).or_else(|| embedded.get(lib_id)) else {
                 return Err(format!(
                     "{}: lib_symbols has no definition for {lib_id:?}; placing it would leave the terminals unresolvable",
@@ -1901,8 +1869,6 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                 ));
             };
             let footprint = footprint.clone().or_else(|| footprint_of(defined));
-            // A split symbol places each of its units under one reference: a second placement
-            // of a reference is allowed only as another unit of the same symbol.
             let unit_text = unit.to_string();
             if source
                 .find(&["kicad_sch", "symbol"])
@@ -2115,8 +2081,6 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                 nets:old.nets.clone()
             };
             let Node::List(mut parts)=library_placement(source,&placement)? else{return Err("Missing replacement footprint".into())};
-            // Retain the pads themselves, after comparing the fitted locations
-            // and drills in board axes. Keep any board-only pad attributes.
             let candidate=Source::parse("replacement.kicad_mod",write(&Node::List(parts.clone())).as_bytes())?;
             let new=crate::kicad::footprint::read_footprint(&candidate,0)?;
             if old.footprint.pads.len()!=new.pads.len(){return Err("Different pad count needs a board update".into())}
@@ -2350,7 +2314,6 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                 .skip(1)
                 .any(|i| matches!(i, Node::Atom(a) if !a.quoted() && a.text() == "locked"));
             if bare {
-                // The older bare token: rebuild the item without it.
                 let mut items: Vec<Node> = current
                     .items()
                     .iter()
@@ -2405,7 +2368,6 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
             for item in current.items() {
                 match item.head() {
                     Some("filled_polygon") => continue,
-                    // A fill written is a zone filled.
                     Some("fill") if item.text(1) != Some("yes") => {
                         let mut fill = vec![
                             Node::Atom(Atom::symbol("fill")),
@@ -2502,9 +2464,6 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
             at(node),
             change.operation()
         )),
-        // Every change has an arm above for a target that was found, and each of those checks
-        // the node it was given and refuses a target of the wrong kind by name itself, so the
-        // only case left is a target the file does not contain at all.
         (change, None) => Err(format!(
             "{}: {} needs a target that exists in the file",
             source.file(),
@@ -2574,8 +2533,6 @@ fn rename_reference(source: &Source, node: usize, reference: &str) -> Result<Vec
     }
     let lib_id = symbol.child("lib_id").and_then(|n| n.text(1));
     let unit = symbol.child("unit").and_then(|n| n.text(1)).unwrap_or("1");
-    // The rule a placement follows ([`Change::AddSymbol`]): one reference is one part, carried
-    // again only by a further unit of the same symbol.
     let clash = source
         .find(&["kicad_sch", "symbol"])
         .into_iter()
@@ -2864,9 +2821,6 @@ fn flip_text(source: &Source, text: usize, to_back: bool) -> Result<Vec<Rewrite>
         if !to_back {
             return Ok(Vec::new());
         }
-        // A text with no effects at all gets one as a new last child. `Append` opens a line and
-        // `Delete` takes that line back, so the two are exact inverses; writing the marker
-        // beside the last field instead would collide with the layer rewrite on that same node.
         return Ok(vec![Rewrite::Append {
             parent: text,
             node: Node::list("effects", vec![marker()]),
@@ -2896,8 +2850,6 @@ fn flip_text(source: &Source, text: usize, to_back: bool) -> Result<Vec<Rewrite>
                 tokens.retain(|t| *t != MIRROR);
             }
             if tokens.is_empty() {
-                // An effects that stated nothing but the marker was added by a flip, so the
-                // reverse takes the whole construct with it.
                 let only = source.node(effects).is_some_and(|n| {
                     n.items()
                         .iter()
@@ -2923,8 +2875,6 @@ fn flip_text(source: &Source, text: usize, to_back: bool) -> Result<Vec<Rewrite>
             )?])
         }
         None if to_back => {
-            // The marker goes beside the last field of the effects, on the line they already
-            // share, so removing it again restores these bytes exactly.
             match source.children(effects).last() {
                 Some(&last) => match source.node(last) {
                     Some(node) => Ok(vec![inline(
@@ -3059,7 +3009,6 @@ fn flip(source: &Source, node: usize, side: Side, by: i32) -> Result<Vec<Rewrite
             continue;
         };
         match head {
-            // The anchor is written by the move itself, which carries the negated angle.
             "at" => {}
             "layer" => {
                 ops.push(inline(
@@ -3073,8 +3022,6 @@ fn flip(source: &Source, node: usize, side: Side, by: i32) -> Result<Vec<Rewrite
                 ops.extend(flip_graphic(source, child, head, to_back, by)?)
             }
             "pad" => ops.extend(flip_pad(source, child, by)?),
-            // Stated relative to the footprint's own anchor, which a flip does not move, and
-            // left alone by KiCad's own flip. See the contract above.
             "model" => {}
             "zone" | "group" => {
                 return Err(format!(
@@ -3149,7 +3096,6 @@ fn flip_graphic(
                 mirrored_layer(source, child, &at(child))?,
                 "layer",
             )?),
-            // The marker inside the effects is decided below, with the destination face.
             "effects" => {}
             other if GRAPHIC_NEUTRAL.contains(&other) => {}
             other => {
@@ -3488,7 +3434,6 @@ fn library_placement(board: &Source, change: &Change) -> Result<Node> {
     ];
     let mut minted = Identities::seeded(&format!("{uuid}.items"));
     let mut named = BTreeSet::new();
-    // Built on the front and mirrored after, so a back placement's angle enters negated.
     let by = if *side == Side::Front { turn } else { -turn };
     let whence = format!("{}: {lib_id}", board.file());
     for item in library.source().root().items().iter().skip(2) {
@@ -3516,8 +3461,6 @@ fn library_placement(board: &Source, change: &Change) -> Result<Node> {
                 let mut copy = turned(renewed(item, &mut minted), by, &whence)?;
                 if let Node::List(parts) = &mut copy {
                     parts.retain(|p| p.head() != Some("net"));
-                    // Library pads can omit an identity. A placed land always
-                    // needs its own, including each land of a stacked pin.
                     if !parts.iter().any(|p| p.head() == Some("uuid")) {
                         parts.push(Node::list("uuid", vec![Node::Atom(Atom::string(minted.next()))]));
                     }
@@ -3538,7 +3481,6 @@ fn library_placement(board: &Source, change: &Change) -> Result<Node> {
             _ => items.push(renewed(item, &mut minted)),
         }
     }
-    // A library footprint without one of the two texts still names its placement.
     for (key, text, layer) in [
         ("Reference", reference, "F.SilkS"),
         ("Value", value, "F.Fab"),
@@ -3751,8 +3693,6 @@ fn verify(
                     format!("{key}: symbol {:?} lost its identity on reopen", draft.name),
                 );
             }
-            // Pins in file order, which is unit by unit, each with its unit, its stacking flag
-            // and its alternates.
             type Read<'a> = (u32, &'a str, &'a str, &'a str, Point, i32, i64, bool, Vec<String>);
             let found: Vec<Read<'_>> = symbol
                 .pins
@@ -3835,7 +3775,6 @@ fn verify(
                     format!("{key}: symbol {name:?} does not name {footprint:?} after reopen"),
                 );
             }
-            // The copy keeps every pin of the definition it was made from.
             fn pins(node: &Node) -> usize {
                 usize::from(node.head() == Some("pin"))
                     + node.items().iter().map(pins).sum::<usize>()

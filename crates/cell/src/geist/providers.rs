@@ -12,9 +12,6 @@ struct Attachment {
     socket: String,
 }
 
-// A listener reopened at the same filesystem path is a new deployment.
-// A provider's display name is public to its own operator. Never return its
-// local socket or secret endpoint nonce as library metadata.
 #[cfg(unix)]
 fn identity(socket: &str) -> Result<Option<[u64; 4]>, String> {
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
@@ -95,10 +92,6 @@ impl Private {
         }
         Ok(self.0.join("artifacts").join(id))
     }
-    // Version-one files were written by archive::write in struct field order.
-    // Site candidates share the artifact directory and begin with "parent".
-    // Read a fixed prefix even for very large scans. Actual deployment still
-    // decodes the entire model and verifies its digest in Private::open_model.
     #[cfg(target_os = "linux")]
     pub(super) fn model_envelope(&self, id: &str) -> Result<bool, String> {
         use std::io::Read;

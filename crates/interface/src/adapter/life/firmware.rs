@@ -361,7 +361,6 @@ fn c3_chain(
     let cancel = lince_worker::Cancel::new().map_err(|e| e.to_string())?;
     let finished = std::sync::atomic::AtomicBool::new(false);
     std::thread::scope(|scope| {
-        // The question's stop reaches the running job: its cancellation is watched and passed on.
         let _watch = scope.spawn(|| {
             while !finished.load(std::sync::atomic::Ordering::Acquire) {
                 if cancellation.check().is_err() {
@@ -380,8 +379,6 @@ fn c3_chain(
 /// One step of the firmware setup: what the form learns, or why the step was refused.
 pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
     let port = text(form, "port").to_string();
-    // A component that holds a document (the IDE) names it by its grant, never by a path: the
-    // project is resolved inside that grant. The setup form's own folder field keeps `project`.
     let project = match text(form, "source") {
         "" => PathBuf::from(text(form, "project")),
         source => {
@@ -425,8 +422,6 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             )
         }
         "binding" => {
-            // Ailuros 14: the verified board revision beside board.json, and every conflict it
-            // has with the target, the board profile and the pin map.
             if project.as_os_str().is_empty() {
                 return Err("Create or select an existing firmware project".into());
             }
@@ -465,9 +460,6 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 return Err("Choose an empty project folder".into());
             }
             let board = text(form, "board").to_string();
-            // The ESP-IDF C project is the S3's; the C3 is the RISC-V Rust project of Ailuros 14,
-            // whose sources, locked Cargo inputs and pin bindings come from its own provider.
-            // `export_for_board` refuses a C3 id, so the selection is routed by chip here.
             let profile = local(move |_| {
                 match lince_ailuros::profile::builtin(&board)?.chip()? {
                     lince_ailuros::profile::Chip::Esp32C3 => {
@@ -485,9 +477,6 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             )
         }
         op @ ("compile" | "fetch-c3") => {
-            // The C3 is the Rust project of Ailuros 14: its Cargo and image steps run as explicit
-            // isolated jobs with the tools admitted in Tools, never through the S3's ESP-IDF
-            // worker, which refuses it by name.
             let root = project.clone();
             let chip = local(move |_| project::board(&root)?.chip()).await?;
             if chip == lince_ailuros::profile::Chip::Esp32C3 {
@@ -555,8 +544,6 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 )
             })
             .await?;
-            // Success is recorded only from the verified installation: every image read back
-            // unchanged from the same device, and the application seen starting.
             let evidence = format!(
                 "image {image} written to ESP {mac} ({chip}), read back unchanged at {}, {}",
                 installed
@@ -684,8 +671,6 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             let (password, key) = (configuration.password.clone(), device.public_key.clone());
             local(move |cancel| Session::open(&port)?.configure(&configuration, &key, cancel))
                 .await?;
-            // Provisioning writes the unit's own configuration and nothing else: its access stays
-            // as Karma has it until `Enable access`, a separate action (Authoring 74).
             Ok(json!({
                 "password_written": password,
                 "status": "Configuration stored on the ESP. Its access is unchanged; choose Enable \
@@ -693,8 +678,6 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             }))
         }
         "enable" => {
-            // Enabling is Karma's own action, authorized by this Cell's access to the selected
-            // device at the revision the builder reviewed; neither installing nor enrolling did it.
             let device = selected(form)?;
             let (_, endpoints, _) = access(engine, Request::Inspect).await?;
             if !endpoints
@@ -755,8 +738,6 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 json!({ "confirmed_pins": true, "status": "Camera pin mapping confirmed for this setup. Changing it requires confirmation again." }),
             )
         }
-        // Ailuros 14, existing projects: the old project is read and reviewed, never written;
-        // the reviewed port goes into the empty folder chosen after.
         "port-review" => local(move |_| port_review(project)).await,
         "port" => {
             let form = form.clone();
@@ -906,7 +887,6 @@ mod tests {
         assert_eq!(serde_json::to_value(&kept).unwrap(), answer["port"]["review"]);
         assert_eq!(project::board(&rust).unwrap().chip, "esp32c3");
         assert_eq!(project::source_sha384(&old).unwrap(), before);
-        // The same review cannot write over the port it already wrote.
         assert!(port_write(&form, rust.clone()).is_err());
     }
 

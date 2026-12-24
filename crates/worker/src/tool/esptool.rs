@@ -123,8 +123,6 @@ pub const ELF2IMAGE: Adapter = Adapter {
             name: "chip",
             allowed: CHIPS,
         },
-        // The one subcommand this adapter runs. Every other esptool subcommand — and every one
-        // that writes to a chip above all — is simply not reachable from here.
         Arg::Word("elf2image"),
         Arg::Word("--flash_mode"),
         Arg::Choice {
@@ -142,10 +140,7 @@ pub const ELF2IMAGE: Adapter = Adapter {
             allowed: SIZES,
         },
         Arg::Word("--output"),
-        // Relative to the working directory the launcher gives the tool, which is the one folder
-        // it may write and the one the launcher adopts from.
         Arg::Output(APPLICATION),
-        // The linked program, staged read-only in this invocation's own input folder.
         Arg::Input(ELF),
     ],
     inputs: &[ELF],
@@ -218,7 +213,6 @@ pub fn image(name: &str, bytes: &[u8], flash_bytes: u64) -> Result<(), String> {
         ));
     }
     if name == PARTITION_TABLE {
-        // Not an ESP image: a sequence of 32-byte entries, the first carrying the entry magic.
         if bytes[..PARTITION_MAGIC.len().min(bytes.len())] != PARTITION_MAGIC {
             return Err(format!(
                 "{name} does not begin with the partition entry magic 0x{:02x}{:02x}",
@@ -233,8 +227,6 @@ pub fn image(name: &str, bytes: &[u8], flash_bytes: u64) -> Result<(), String> {
         }
         return Ok(());
     }
-    // The boot loader and the application image are both ESP images, and the boot ROM reads the
-    // magic byte first. A file without it is not an image, whatever produced it.
     if bytes[0] != IMAGE_MAGIC {
         return Err(format!(
             "{name} begins with 0x{:02x}, not the ESP image magic 0x{IMAGE_MAGIC:02x}",
@@ -261,8 +253,6 @@ mod tests {
     #[test]
     fn the_image_step_names_no_device_and_every_parameter_is_a_closed_set() {
         assert_eq!(ELF2IMAGE.program, "esptool");
-        // Nothing here is a device operation: no port, no baud rate, no write, no erase, and the
-        // one subcommand is the one that writes a file.
         for arg in ELF2IMAGE.arguments {
             if let Arg::Word(word) = arg {
                 assert!(
@@ -277,7 +267,6 @@ mod tests {
         assert!(ELF2IMAGE.arguments.contains(&Arg::Word("elf2image")));
         assert!(ELF2IMAGE.arguments.contains(&Arg::Output(APPLICATION)));
         assert!(ELF2IMAGE.arguments.contains(&Arg::Input(ELF)));
-        // Four closed sets, and nothing else a caller could put a word into.
         let choices: Vec<(&str, &[&str])> = ELF2IMAGE
             .arguments
             .iter()
@@ -305,13 +294,11 @@ mod tests {
         let bootloader = [&[IMAGE_MAGIC][..], &[0u8; 63]].concat();
         assert!(image(BOOTLOADER, &bootloader, 4 * MIB).is_ok());
         assert!(image(APPLICATION, &bootloader, 4 * MIB).is_ok());
-        // The magic the boot ROM reads first.
         assert!(
             image(BOOTLOADER, &[0x11; 64], 4 * MIB)
                 .expect_err("no magic")
                 .contains("ESP image magic")
         );
-        // Empty, and larger than the flash it would be written to.
         assert!(image(APPLICATION, &[], 4 * MIB).expect_err("empty").contains("empty"));
         let big = vec![IMAGE_MAGIC; 1024];
         assert!(
@@ -319,13 +306,11 @@ mod tests {
                 .expect_err("past the flash")
                 .contains("past the 512 bytes of flash")
         );
-        // A name this step does not produce is refused by name, not validated loosely.
         assert!(
             image("firmware.elf", &bootloader, 4 * MIB)
                 .expect_err("an unknown name")
                 .contains("is not one of the images")
         );
-        // The partition table is entries, not an image.
         let mut table = vec![0u8; PARTITION_ENTRY_BYTES];
         table[..2].copy_from_slice(&PARTITION_MAGIC);
         assert!(image(PARTITION_TABLE, &table, 4 * MIB).is_ok());
@@ -339,7 +324,6 @@ mod tests {
                 .expect_err("an image where a table belongs")
                 .contains("partition entry magic")
         );
-        // The adapter's own check is the same one, against the largest reviewed flash.
         assert!(validate(BOOTLOADER, &bootloader).is_ok());
         assert!(validate(BOOTLOADER, &[0x00; 8]).is_err());
         assert_eq!(diagnose(APPLICATION, &bootloader).len(), 1);

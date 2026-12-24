@@ -225,7 +225,6 @@ fn an_fmu_runs_confined_and_takes_an_insulated_body_to_300_08_k() {
     else {
         return;
     };
-    // The binary and platform actually used, recorded by the host.
     let opened = session.opened().clone();
     assert_eq!(Some(opened.platform.as_str()), fmi::platform());
     assert_eq!(
@@ -251,9 +250,7 @@ fn an_fmu_runs_confined_and_takes_an_insulated_body_to_300_08_k() {
         panic!("two values");
     };
     assert!((time - 1.0).abs() < 1e-12, "{time}");
-    // By hand: 300 K + 0.8 W × 1 s / 10 J/K.
     assert!((temperature - 300.08).abs() < 1e-9, "{temperature}");
-    // The model logged into the session, not onto the terminal.
     assert!(session.log().iter().any(|line| line.contains("instantiated")));
     close(session, &cancel);
 }
@@ -277,15 +274,12 @@ fn an_fmu_returns_early_at_its_event_and_its_state_goes_back() {
     let Ok(Reply::State { handle: at_300_ms }) = session.call(&Call::GetState, &cancel) else {
         panic!("a state at 0.3 s");
     };
-    // The step to 0.4 s stops at the event, early, and says where.
     let stepped = step(&mut session, &cancel, 0.3, 0.1);
     assert!(stepped.early && !stepped.event, "{stepped:?}");
     assert!((stepped.last_successful - 0.35).abs() < 1e-12);
     let at_event = values(&mut session, &cancel, &[TEMPERATURE])[0];
     assert_eq!(values(&mut session, &cancel, &[EVENT_TIME]), [0.35]);
-    // By hand: 300 + 0.8 × 0.35 / 10.
     assert!((at_event - 300.028).abs() < 1e-9, "{at_event}");
-    // The loss switches off at the event; the body holds its heat to 1 s.
     set(&mut session, &cancel, POWER, 0.0);
     let mut at = 0.35;
     for end in [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] {
@@ -295,7 +289,6 @@ fn an_fmu_returns_early_at_its_event_and_its_state_goes_back() {
     }
     assert!((values(&mut session, &cancel, &[TEMPERATURE])[0] - 300.028).abs() < 1e-9);
 
-    // Back to 0.3 s: 300 + 0.8 × 0.3 / 10, and the event is due again.
     assert_eq!(
         session.call(&Call::SetState { handle: at_300_ms }, &cancel),
         Ok(Reply::Done)
@@ -307,7 +300,6 @@ fn an_fmu_returns_early_at_its_event_and_its_state_goes_back() {
     set(&mut session, &cancel, POWER, 0.8);
     assert!(step(&mut session, &cancel, 0.3, 0.1).early);
 
-    // A serialized state is bytes that come back as a state of their own.
     let Ok(Reply::Bytes(bytes)) =
         session.call(&Call::SerializeState { handle: at_300_ms }, &cancel)
     else {
@@ -342,8 +334,6 @@ fn state_capture_is_served_only_where_it_was_agreed() {
     let (archive, _) = insulated_body(scratch.path());
     let cancel = Cancel::new().expect("a cancel");
     let launcher = launcher(&scratch.path().join("workers"));
-    // The opener says the description declares neither flag: the host offers neither, though
-    // the library exports both.
     let job = open_job(StateOffer::default(), false, "insulated_body", TOKEN);
     let Some(mut session) = open("no capture", &launcher, archive, job, &cancel).expect("opened")
     else {
@@ -355,7 +345,6 @@ fn state_capture_is_served_only_where_it_was_agreed() {
         panic!("state capture was never agreed");
     };
     assert!(why.contains("not agreed"), "{why}");
-    // Without early return allowed, the step does not stop at the event.
     set(&mut session, &cancel, POWER, 0.8);
     for k in 0..4 {
         assert!(!step(&mut session, &cancel, f64::from(k) * 0.1, 0.1).early);
@@ -384,7 +373,6 @@ fn a_crashed_fmu_worker_is_lost_and_never_a_reached_step() {
     };
     assert!(why.contains("signal"), "{why}");
     assert_eq!(session.lost(), Some(why.as_str()));
-    // Every later call says the same; nothing is reached.
     assert_eq!(
         session.call(&Call::GetFloat64 { references: vec![TEMPERATURE] }, &cancel),
         Err(CallError::Lost(why.clone()))
@@ -476,7 +464,6 @@ fn dahlquist_reference_reproduces_its_euler_sequence_and_misses_the_analytical_a
         .expect("the reference job runs where foreign code can be confined");
     initialize(&mut session, &cancel, &[]);
     assert_eq!(values(&mut session, &cancel, &[x]), [1.0]);
-    // Ten steps of 0.1 s, saving the state at 0.5 s.
     let mut saved = None;
     let mut sequence = vec![1.0_f64];
     for k in 0..10 {
@@ -492,7 +479,6 @@ fn dahlquist_reference_reproduces_its_euler_sequence_and_misses_the_analytical_a
         sequence.push(values(&mut session, &cancel, &[x])[0]);
     }
     let finished = sequence[10];
-    // Restore 0.5 s and replay the last five steps.
     let handle = saved.expect("saved");
     assert_eq!(
         session.call(&Call::SetState { handle }, &cancel),
@@ -508,7 +494,6 @@ fn dahlquist_reference_reproduces_its_euler_sequence_and_misses_the_analytical_a
     assert_eq!(session.call(&Call::FreeState{handle}, &cancel), Ok(Reply::Done));
     close(session, &cancel);
 
-    // Two independent claims, each against an answer obtained without this code.
     let analytical = (-1.0f64).exp();
     assert!(sequence.iter().chain(&repeated).all(|x|x.is_finite()));
     let exchange = sequence.iter().enumerate().map(|(k,x)|(x-0.9f64.powi(k as i32)).abs()).fold(0.,f64::max);

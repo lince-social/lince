@@ -776,8 +776,6 @@ fn measure_context_cold_warm_and_one_visible_delta() {
             let t = Instant::now();
             let page = host.lookup(&server, q.task, bounds, 1).unwrap();
             assert_eq!(page.read.members.len(), 64);
-            // A fresh conversation must receive all identities. Do not time a
-            // zero-change delta and call it a first-page latency.
             let mut fresh = Host::new(HOST);
             let first = fresh
                 .page(&server, &doc, &selected, q, |b| Some(b.len()))
@@ -1149,8 +1147,6 @@ fn capped_work_stops_at_first_drawing_without_renumbering_alternatives() {
         super::digest(&baseline).unwrap(),
         super::digest(&replay).unwrap()
     );
-    // The same charge code runs on the very first attempted receipt, in the
-    // planner and in whole-ledger replay. Failed reservations consume nothing.
     let ledger = &baseline.alternatives[0].ledger;
     let mut draw = stock::Draw::default();
     let used = ledger.drawn_g().unwrap();

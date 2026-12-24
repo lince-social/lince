@@ -99,7 +99,6 @@ fn ray(x: f32, y: f32) -> Point {
             return Point::Fixed([104, 146, 154]);
         }
     }
-    // Two countersunk mounting screws flank the fixed plate.
     let u = x.abs() - 128.;
     let d = u.hypot(y / C);
     if d < 7. {
@@ -141,7 +140,6 @@ pub(super) fn draw(degrees: f64) -> Vec<u8> {
                 tint([66, 86, 98], value * (1.24 + 0.54 * notch))
             }
             Point::Cap { xy: [x, y], base } => {
-                // A chamfered radial inlay and milled groove rotate with the knob.
                 let u = (x * c + y * s).abs();
                 let v = x * s - y * c;
                 let distance = u.hypot(v - v.clamp(27., R - 5.));

@@ -43,8 +43,6 @@ impl Mapping {
         if a.start > a.end || a.end > b.start || b.start > b.end || a.wall > b.wall {
             return Err("camera clock went backwards");
         }
-        // Both readings must allow the same realtime-minus-monotonic
-        // offset. A wall clock step invalidates this frame.
         let low = (i128::from(a.wall) - i128::from(a.end))
             .max(i128::from(b.wall) - i128::from(b.end));
         let high = (i128::from(a.wall) - i128::from(a.start))
@@ -63,9 +61,6 @@ impl Mapping {
                 return Err("camera timestamp reversed");
             }
         }
-        // V4L2 supplies microseconds. At the oldest extreme, the backend
-        // read monotonic at a.start and realtime at b.wall. At the newest
-        // extreme, the two reads were simultaneous.
         let earliest = a.start.checked_sub(b.wall - wall)
             .ok_or("camera timestamp predates the receiver clock")?;
         let latest = u64::try_from(i128::from(wall) - low + 999)
@@ -97,8 +92,6 @@ mod tests {
         let mut map = Mapping::default();
         let stamp = Some(OFFSET + 910 * MS);
         let (at, error) = map.map(read(990 * MS), stamp, read(1000 * MS)).unwrap();
-        // A 90 ms old frame, with the maximum possible gap between
-        // clock reads. Its oldest endpoint is 100 ms, before decoding.
         assert!(at - error <= 900 * MS && at + error >= 910 * MS + 999);
         assert!((900 * MS - (at - error)) <= 1);
         assert!(1001 * MS - (at - error) > 100 * MS);

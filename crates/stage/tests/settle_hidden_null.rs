@@ -26,8 +26,6 @@ fn a_workspace_no_view_shows_settles_without_a_frame() {
         let v = s.add_view(0, shown);
         s.set_camera(v, [0.0, 0.0], 1.0);
         s.set_workspace_camera(hidden, [1000.0, 0.0], 1.0);
-        // The workspace on the output has no physics (a new, empty workspace); the one with the
-        // moving body is shown by no view.
         s.set_dynamics(shown, DynState::Off);
         s.set_dynamics(hidden, DynState::Settled);
         let item = s
@@ -51,7 +49,6 @@ fn a_workspace_no_view_shows_settles_without_a_frame() {
         }
     };
 
-    // The body moves: Dynamics publishes and says it is awake.
     let mut snap = dynamics.snapshots.buffer();
     snap.tick = 1;
     snap.t_ns = lince_stage::time::now_ns();
@@ -71,7 +68,6 @@ fn a_workspace_no_view_shows_settles_without_a_frame() {
     std::thread::sleep(Duration::from_millis(100));
     let frames = status.frames[0].load(Ordering::Relaxed);
 
-    // It settles while still hidden: the settled snapshot, then the announcement.
     let mut snap = dynamics.snapshots.buffer();
     snap.tick = 2;
     snap.t_ns = lince_stage::time::now_ns();

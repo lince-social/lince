@@ -114,7 +114,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         camera.height
     ));
 
-    // Uncalibrated: an image-space region, and no spatial output.
     let window = fixture::window();
     let image = once(&store, ids.room, &camera, &window)?;
     let region = image.regions.first().ok_or("no region was observed")?;
@@ -130,7 +129,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         image.domain
     ));
 
-    // Calibrated: a ground proxy with its uncertainty, capture time and coverage.
     let calibration = fixture::calibration();
     let generation = camera
         .recalibrate(Some(calibration))
@@ -173,7 +171,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         quiet.regions.len()
     ));
 
-    // Calibrated again: the earlier result is refused.
     let moved = fixture::moved_calibration();
     let generation = camera.recalibrate(Some(moved)).map_err(|e| e.to_string())?;
     lines.push(format!(
@@ -185,7 +182,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         Ok(_) => return Err("a result of the old generation was adopted".into()),
     }
 
-    // Observed again and adopted.
     let observed = once(&store, ids.room, &camera, &fixture::window())?;
     let layer = observed
         .adopt(&mut desk, &mut store, &d.id, &camera, ids.proxy_part)
@@ -212,7 +208,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         metres(to.map(|c| c.metres))
     ));
 
-    // Saved and reopened: the attribution, and no frame in any file.
     let layer_file = dir.join("observed-layer");
     let desk_file = dir.join("delegations");
     layer.save(&layer_file).map_err(|e| e.to_string())?;

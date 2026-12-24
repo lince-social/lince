@@ -33,11 +33,9 @@ fn reference_sag(garment: &Garment) -> f64 {
 #[test]
 fn the_closed_form_is_the_hanging_strip_formula() {
     let g = panel(0.);
-    // ρ g H² / (2 Y) = 0.2 · 9.81 · 0.16 / 20.
     assert!((reference_sag(&g) - 0.015_696).abs() < 1e-12);
     assert_eq!(g.reference_drop(0.), Some(0.));
     assert_eq!(panel(5.).reference_drop(0.2), None);
-    // The lumped masses add up to the panel's mass.
     let total: f64 = (0..g.nodes()).map(|n| g.mass(n)).sum();
     assert!((total - 0.2 * 0.32 * 0.4).abs() < 1e-12);
     assert_eq!(g.springs().len(), 50 + 44);
@@ -57,7 +55,6 @@ fn the_interactive_tier_holds_the_frame_budget_and_the_reference() {
     assert_eq!(work.frames, SETTLE);
     assert_eq!(work.projections, SETTLE * 40 * 94);
     assert!(work.projections / work.frames <= Quota::default().projections);
-    // The frame budget at 60 Hz, measured over the whole run.
     let mean_ms = sim.wall_ns() as f64 / work.frames as f64 / 1e6;
     assert!(mean_ms < 1000.0 / 60.0, "{mean_ms} ms a frame");
 }
@@ -87,7 +84,6 @@ fn the_time_step_is_swept_on_both_tiers() {
         assert!(*e <= 0.03 * sag, "{errors:?}");
     }
     assert!(errors[2] <= errors[0], "{errors:?}");
-    // The transient differs between steps but the validated drape does not.
     let one = hung(&g, Tier::Validated, 1);
     let four = hung(&g, Tier::Validated, 4);
     let apart = one
@@ -113,7 +109,6 @@ fn with_shear_the_tiers_agree_with_each_other() {
         .map(|(a, b)| norm(sub(*a, *b)))
         .fold(0., f64::max);
     assert!(apart <= 0.05 * shear_free, "{apart} m");
-    // Shear stiffens the panel: it hangs less far than without.
     assert!(slow.bottom_drop() < shear_free);
     assert!(slow.bottom_drop() > 0.5 * shear_free);
 }
@@ -122,8 +117,6 @@ fn with_shear_the_tiers_agree_with_each_other() {
 fn contacts_hold_on_both_tiers() {
     let free_sag = reference_sag(&panel(0.));
     let weight = 0.2 * 0.32 * 0.4 * GRAVITY;
-    // A floor 5 mm under the resting bottom edge, which would drop 15.7 mm free; then a ball
-    // under the middle of the bottom edge, its top 10 mm under it.
     let floor = Collider::Floor { height: -0.405 };
     let ball = Collider::Sphere {
         center: [0.16, -0.46, 0.],
@@ -144,7 +137,6 @@ fn contacts_hold_on_both_tiers() {
         );
         for sim in [&fast, &slow] {
             assert!(sim.positions().iter().flatten().all(|v| v.is_finite()));
-            // The collider carries the middle of the bottom edge: it no longer drops freely.
             let drop = g.rest(middle)[1] - sim.positions()[middle][1];
             assert!(drop < 0.8 * free_sag, "{collider:?}: {drop} m");
         }
@@ -178,7 +170,6 @@ fn the_garment_follows_the_mapped_rig() {
             sim.max_strain()
         );
     }
-    // At 1.5 s the link stands 20° down: the attached corner at its far end has gone down too.
     let corner = sim.positions()[g.columns - 1];
     assert!((corner[1] - g.rest(g.columns - 1)[1]).abs() > 1e-3);
 }
@@ -247,7 +238,6 @@ fn a_bad_map_or_material_is_refused() {
         Sim::new(&g, &rest, Tier::Interactive, 40),
         Err(Refusal::Grid(_))
     ));
-    // A pose of another chain is refused and leaves the garment where it was.
     let mut sim = Sim::new(&panel(0.), &rest, Tier::Interactive, 40).unwrap();
     let before = sim.fingerprint();
     assert!(sim.frame(&rest[..2], FRAME, Quota::default()).is_err());
@@ -268,11 +258,9 @@ fn cancellation_and_quota_keep_the_reached_state() {
     assert_eq!(stop, Some(Stop::Cancelled { frame: 10 }));
     assert_eq!(sim.work().frames, 10);
     let reached = sim.fingerprint();
-    // Continuing from the reached state is the same as never stopping.
     let mut whole = Sim::new(&g, &rest(), Tier::Interactive, 40).unwrap();
     whole.hang(10, FRAME, Quota::default(), never).unwrap();
     assert_eq!(whole.fingerprint(), reached);
-    // Over budget: projections a frame, frames a run, Newton iterations a step.
     let tight = Quota {
         projections: 1000,
         ..Quota::default()

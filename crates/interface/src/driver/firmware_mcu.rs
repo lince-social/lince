@@ -319,9 +319,6 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             );
         });
     }
-    // Stage 123: the device admits image loads from one IDE document, the one that compiled an
-    // image last; a load replaces the pinned image and its digest at an idle boundary, and the
-    // next power cycle runs it.
     let admitted: Rc<RefCell<Option<Arc<str>>>> = Rc::default();
     look::button(
         w,

@@ -245,7 +245,6 @@ pub(super) fn run(
                     at_ns: sample.at_ns,
                     at_mm: contact.local_mm,
                     force_n: Some(project(p.forces_n[i])),
-                    // This point contact transmits a force with no free couple.
                     moment_nm: Some([0.; 3]),
                     loss_w: Some(p.loss_w[i]),
                 });

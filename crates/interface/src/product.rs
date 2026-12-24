@@ -258,8 +258,6 @@ fn run_inner(
     #[cfg(feature = "measure")]
     if let Some(file) = trace {
         use std::io::Write;
-        // Do not export the full development report, which can include programs,
-        // environment settings and other details unrelated to these measurements.
         let mut record = _record;
         let mut fields = serde_json::Map::new();
         for key in ["output_traces", "physical_input", "workflow_intervals"] {
@@ -292,10 +290,6 @@ pub fn drive(arguments: Vec<String>) -> ExitCode {
 /// foreign job start the calling program again with this first argument; the product routes it
 /// here first thing in `main`, while it has one thread.
 pub fn bounded_worker() -> ExitCode {
-    // The Laboratory's methods (its study, material import, op-amp, bracket and firmware runs),
-    // then the interface's own: the element-keeping glTF importer, photograph reconstruction
-    // (stage 090) and registered depth changes (stage 099). A worker looks a method up by name
-    // and takes the first, so the study listed twice is one.
     let mut methods = lince_laboratory::METHODS.to_vec();
     methods.extend_from_slice(crate::WORKER_METHODS);
     methods.push(crate::photo_reconstruction::METHOD);

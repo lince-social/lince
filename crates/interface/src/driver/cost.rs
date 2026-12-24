@@ -146,7 +146,6 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         .find_map(|l| l.strip_prefix("PRETTY_NAME="))
         .map(|v| v.trim_matches('"').to_owned());
     let machine = trimmed("/sys/class/dmi/id/product_name").or_else(|| trimmed("/etc/hostname"));
-    // Each display adapter by its PCI vendor and device, as the kernel names them.
     let mut gpus: Vec<String> = std::fs::read_dir("/sys/class/drm")
         .into_iter()
         .flatten()
@@ -191,7 +190,6 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         "test_clock": cfg!(feature = "test-clock"),
         "inputs": cases,
         "assets": assets,
-        // No bundled case draws a random number: none is seeded, and none is recorded.
         "random_seed": "none used",
         "machine": machine,
         "os": os,
@@ -200,11 +198,9 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         "gpu": (!gpus.is_empty()).then_some(gpus),
         "logical_cpus": std::thread::available_parallelism().map(|n| n.get()).ok(),
         "memory_kib": status_kib(&read("/proc/meminfo"), "MemTotal:"),
-        // The cgroup's limit, `max` when none is set.
         "memory_allowance": lince_worker::cgroup::own_cgroup().ok()
             .and_then(|own| memory_allowance(Path::new("/sys/fs/cgroup"), &own)),
         "power_mode": power,
-        // Both driven hosts use this clock. Only headless paints the output.
         "refresh": { "offscreen": true, "period_ns": crate::window::DRIVE_PERIOD_NS },
         "backend_threads": frozen.backend_threads,
         "worker_limits": worker_limits(),
@@ -212,7 +208,6 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         "placement_test": cfg!(feature = "placement-test"),
         "cache_state": frozen.cache_state.clone(),
         "temperature": frozen.temperature,
-        // Mixed repeats the warm foreground task beside the background Castle's room.
         "background": if frozen.temperature == "mixed" {
             "256 timed Blink lamps with an observer, in the Ailuros Background Room"
         } else {
@@ -244,8 +239,6 @@ pub(super) fn competing_jobs() -> Vec<String> {
             if !JOBS.contains(&name) {
                 return None;
             }
-            // NixOS keeps a socket listener alive even on an idle installation.
-            // A real build still counts, as do active daemon processes.
             if matches!(name, "nix-daemon" | "rust-analyzer")
                 && std::fs::read_to_string(e.path().join("status")).is_ok_and(|status| {
                     status.lines().any(|l| l.starts_with("State:") && l.contains("(sleeping)"))
@@ -364,8 +357,6 @@ pub(super) fn verdict(
     if here["scratch_profile"] != json!(true) {
         open.push("the run did not use an independent scratch profile".to_owned());
     }
-    // Cold starts with empty application caches; warm and mixed start with them populated. An
-    // empty application cache says nothing about the OS file cache, and is not claimed to.
     let wanted = match here["temperature"].as_str() {
         Some("warm" | "mixed") => "populated",
         _ => "empty",
@@ -496,8 +487,6 @@ mod tests {
         assert!(!differences(&here, &here).contains(&"background".to_owned()));
         assert!(here["logical_cpus"].as_u64().is_some_and(|n| n > 0), "{here}");
         assert!(here["kernel"].is_string(), "{here}");
-        // What the run froze travels in the record, so a baseline recorded the same way compares
-        // input by input.
         assert_eq!(here["inputs"][0]["display"], json!("360x640"));
         assert_eq!(here["inputs"][0]["providers"], json!(["ngspice"]));
         assert_eq!(here["assets"]["Divider.ailuros"], json!("cd".repeat(32)));
@@ -533,9 +522,7 @@ mod tests {
         assert_eq!(p[1]["rss_kib"], json!(5_200));
         assert_eq!(p[2]["cpu_ms"], json!(240.0));
         assert_eq!(p[2]["peak_kib"], Value::Null, "not reset before: a lifetime peak");
-        // Each case counts from its own first mark.
         assert_eq!((p[3]["case"].clone(), p[3]["baseline"].clone()), (json!("other"), json!(true)));
-        // CPU, monotonic and simulated time are each a phase's own difference, never mixed.
         let timed = |cpu: f64, elapsed: f64, sim: Option<f64>| {
             let mut m = marked("t", cpu, 1, 1, true);
             m["elapsed_ms"] = json!(elapsed);
@@ -602,20 +589,17 @@ mod tests {
                 .collect()
         };
 
-        // No reference named: open, and the figures are still reported.
         let v = verdict(&here, None, &p, &[]);
         assert_eq!(v["state"], json!("open"));
         assert!(reasons(&v)[0].contains("drive --reference FILE"), "{v}");
         assert_eq!(v["phases"][1]["cpu_ms"], json!(10.0));
 
-        // The reference recorded from this installation: measured.
         let same = dir.join("same.json");
         std::fs::write(&same, here.to_string()).expect("written");
         let v = verdict(&here, Some(&same), &p, &[]);
         assert_eq!(v["state"], json!("measured"), "{v}");
         assert!(reasons(&v).is_empty());
 
-        // Another machine: open, naming what differs.
         let other = dir.join("other.json");
         let mut recorded = here.clone();
         recorded["cpu"] = json!("D");
@@ -625,7 +609,6 @@ mod tests {
         assert_eq!(v["state"], json!("open"));
         assert!(reasons(&v)[0].ends_with("its cpu, logical_cpus differ"), "{v}");
 
-        // A missing or unreadable record, a debug build, a peak not isolated, no mark at all.
         let v = verdict(&here, Some(&dir.join("absent.json")), &p, &[]);
         assert!(reasons(&v)[0].contains("absent.json"), "{v}");
         let garbled = dir.join("garbled.json");
@@ -647,14 +630,11 @@ mod tests {
         assert!(reasons(&v)[0].starts_with("blink_room · transition: the peak could not"), "{v}");
         let v = verdict(&here, Some(&same), &[], &[]);
         assert_eq!(reasons(&v), ["no case of this run took a cost mark"]);
-        // A field this machine could not read is never taken as equal.
         let mut unknown = here.clone();
         unknown["cpu"] = Value::Null;
         std::fs::write(&same, unknown.to_string()).expect("written");
         let v = verdict(&unknown, Some(&same), &p, &[]);
         assert!(reasons(&v)[0].ends_with("its cpu differ"), "{v}");
-        // A profile that is not the driver's own, caches already warm, or a build running beside
-        // the measurement: each leaves it open, by name.
         std::fs::write(&same, here.to_string()).expect("written");
         let mut warm = here.clone();
         warm["scratch_profile"] = json!(false);
@@ -667,7 +647,6 @@ mod tests {
             "{said:?}"
         );
         assert!(said.contains(&"build or test jobs ran beside the measurement: cargo".to_owned()));
-        // A warm run asks the opposite of its caches.
         let mut warmed = here.clone();
         warmed["temperature"] = json!("warm");
         let said = reasons(&verdict(&warmed, None, &p, &[]));

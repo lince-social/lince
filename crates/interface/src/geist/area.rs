@@ -50,8 +50,6 @@ pub(super) fn available(w:&World, id:ItemId) -> bool {
         && w.area_id(id,0).is_some() && local(w,id).is_some()
 }
 
-// Native item numbers can be recycled. Neither the durable placement nor
-// its live instance alone is sufficient to authenticate a delayed decision.
 fn local(w:&World, id:ItemId) -> Option<(Pid,u128)> {
     let registry = w.ext::<crate::areas::Placed>()?;
     let uid = registry.pid_of(id)?;
@@ -87,8 +85,6 @@ impl Active {
         {
             return false;
         }
-        // Eviction retires queued guards. No event becomes current again
-        // after an exit/re-entry pair, even for a recycled item number.
         if !self.seen.contains_key(&pair) {
             if self.seen.len()>=65_536 && let Some(retired)=self.order.pop_front() {
                 self.seen.remove(&retired);
@@ -148,8 +144,6 @@ fn crossing(w:&mut World, member:ItemId, change:&AreaChange, fire:bool) {
                     continue;
                 }
             }
-            // Only a settled crossing can emit. Silent membership updates
-            // still retire an old member generation, including on removal.
             if !fire { continue; }
             let uid=uid.ulid();
             if !events::listens(w,&uid) { continue; }
@@ -197,8 +191,6 @@ pub(super) fn read(w:&mut World, call:&Call)->Result<Value,String> {
     if edge.is_some_and(|e|e.inside!=current) {
         return Err("Waiting for the settled membership revision".into());
     }
-    // Bind the member's local record and selector contract by digest. A
-    // filter can change without a spatial crossing. Never emit its text.
     let permission=nucleus::json::sha256_hex(&(listed,&*spec.filter,record)).map_err(|e|e.to_string())?;
     Ok(json!({"incarnation":Pid(area_live).ulid(),"member_instance":Pid(member_live).ulid(),
         "physics":physics,"events":EVENTS,"member":member,"inside":current,"permission":permission,
@@ -216,8 +208,6 @@ mod tests {
         include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/tests/support/karma.rs"));
     }
 
-    // Keep Content's mailbox live while the independent Cell executor asks
-    // the mounted desktop to re-resolve the source before each consequence.
     fn until(stage:&mut StageDouble, test:impl Fn(&mut World)->bool) {
         let start=Instant::now();
         loop {

@@ -74,7 +74,6 @@ impl DocFrames {
         );
         let mut slots: HashMap<SlotId, FrameId> = HashMap::with_capacity(doc.placements.len());
         let mut pending: Vec<SlotId> = doc.placements.keys().copied().collect();
-        // Parents before their children: at most one pass per level of nesting.
         loop {
             let before = pending.len();
             pending.retain(|slot| {
@@ -114,8 +113,6 @@ impl DocFrames {
                 break;
             }
         }
-        // Each frame's reach holds its children's origins and reaches; children come after
-        // their parents, so the last frames are settled first.
         let ids: Vec<FrameId> = frames.iter().map(|(id, _)| id).collect();
         for &id in ids.iter().rev() {
             if id == root {

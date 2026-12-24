@@ -10,8 +10,6 @@ pub(super) fn address(path: &Path) -> Result<SocketAddrUnix, String> {
 }
 
 pub(super) fn connect(path: &Path) -> Result<UnixStream, String> {
-    // Connecting to an unresponsive listener with a full backlog must not
-    // block indefinitely. A busy socket is a failed call, never a retry.
     let fd = socket_with(
         AddressFamily::UNIX,
         SocketType::STREAM,
@@ -118,8 +116,6 @@ pub(super) fn exchange(
     message: Outgoing<'_>,
     timer: &Deadline<'_>,
 ) -> Result<Incoming, String> {
-    // Bound the number of arrays and scalar values before deserialization.
-    // A frame of millions of empty arrays can exceed its byte cap in memory.
     let (limit, arrays, items) = match &message {
         Outgoing::Describe {} => (SMALL, 8, 256),
         Outgoing::Train { .. } => (LARGE, 4096, MAX_PARAMETERS * 8 + 8192),

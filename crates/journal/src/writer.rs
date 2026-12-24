@@ -374,8 +374,6 @@ impl Exchange {
         }
         let mut pair = Self::open(from, to, true)?;
         let old = &pair.source.state;
-        // A cancellation with disconnected media, or power loss just after
-        // a return grant, can leave a stale reservation at the other end.
         if old.may_write()
             && pair.target.state.incoming.as_ref().is_some_and(|i| {
                 i.transfer.from == old.ticket.endpoint
@@ -420,8 +418,6 @@ impl Exchange {
             approval: None,
             return_plan: None,
         };
-        // Step one disallows any further opening of the current writer, even
-        // when the process dies before the destination records the proposal.
         pair.source.save(|d| d.outgoing = Some(movement.clone()))?;
         pair.target.save(|d| d.incoming = Some(movement))?;
         Ok(pair)
@@ -579,8 +575,6 @@ impl Exchange {
                 d.incoming = None;
                 d.granted = Some(m);
             })?;
-            // The grant is already durable and the other end remains
-            // blocked. begin can finish cleanup if the drive goes away.
             let _ = self.target.save(|d| d.incoming = None);
             return Ok(self.source.state.ticket.clone());
         }

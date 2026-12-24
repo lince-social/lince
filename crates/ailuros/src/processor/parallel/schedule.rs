@@ -26,8 +26,6 @@ fn pending(
         return None;
     }
     let count = width.min(input.len() - first);
-    // DMA starts once the entire source group is available. No extrapolation
-    // of the next sample and no double charging overlap as elapsed time.
     let ready = (input[first + count - 1].ns * u64::from(d.mhz)).div_ceil(1000);
     Some(Pending {
         group: Group {
@@ -148,7 +146,7 @@ pub(super) fn simulate(input: &[Vector], tolerance: u8, d: Device) -> Result<Pro
     let idle_nj = c.idle_mw * elapsed_ns / 1000.;
     let instructions = match d.engine {
         Engine::Vector { .. } => 4,
-        Engine::Array { .. } => 5, // launch, load, widen/add, clamp, store
+        Engine::Array { .. } => 5,
     };
     let dynamic_nj = (input.len() as f64 * (c.lane_pj + 2. * c.shared_pj)
         + bytes as f64 * c.link_pj

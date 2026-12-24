@@ -352,8 +352,6 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
         fields,
         keys_only: false,
     };
-    // Caret and focus changes also invalidate field_value. Only a changed
-    // search term needs a new subscription request.
     let query = w.memo(move |w| {
         w.field_value(filter)
             .map(|(t, _)| t.trim().to_string())

@@ -44,7 +44,6 @@ pub(crate) fn fields<const N: usize>(
     items.map(|(label, v, width)| forms::input(w, row, label, v, width))
 }
 pub(crate) fn string(w: &mut World, id: NodeIdx) -> String {
-    // Track changes in status labels and drawings as well as the project revision.
     w.field_value(id)
         .map(|(text, _)| text.trim().to_owned())
         .unwrap_or_default()

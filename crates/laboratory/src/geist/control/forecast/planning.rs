@@ -236,9 +236,6 @@ impl Plan {
         let mut scores = Vec::with_capacity(self.candidates.len());
         let mut best = None;
         let mut lowest = f64::INFINITY;
-        // Traverse identical prefixes consecutively. This cache lives only
-        // within one deterministic root, model, generation, and call. Keep
-        // the state trajectory and up to 8 MiB of exact register snapshots.
         let mut order: Vec<_> = (0..self.candidates.len()).collect();
         order.sort_unstable_by(|&a, &b| {
             self.candidates[a].steps.iter().zip(&self.candidates[b].steps)
@@ -336,8 +333,6 @@ impl Plan {
             }
             match (row.cost, row.declined.as_deref()) {
                 (Some(value), None) if value.is_finite() && value >= 0. => {
-                    // Scores are in canonical index order. Preserve the
-                    // earlier candidate on a tie, just as in rank().
                     if value < lowest {
                         lowest = value;
                         best = Some(index);
@@ -351,8 +346,6 @@ impl Plan {
             return Err("The forecast winner disagrees with its ranked costs".into());
         }
         if let Some(index) = best {
-            // Calibration can exclude a trajectory but never changes its
-            // cost. Replay the objective on the submitted winning states.
             let steps = &self.candidates[index].steps;
             if self.cost(data, steps, &ranking.best_trajectory, None)? != lowest {
                 return Err("The forecast trajectory disagrees with its winning cost".into());
@@ -384,9 +377,6 @@ impl Plan {
         let predicted_best = if let Some(r) = ranking {
             let best = self.check_ranking(data, r)?;
             if budget < count {
-                // A partial shortlist may use the ordinary fallback and
-                // ranked candidates. Retrying all declined alternatives
-                // requires enough budget for independent exhaustive search.
                 order.retain(|&i| r.scores[i].cost.is_some());
             }
             order.sort_by(|&a, &b| {

@@ -88,7 +88,6 @@ struct Cycle {
 
 fn cycle(bytes: &[u8], roles: usize, repetition: u8) -> Cycle {
     let descriptors = || std::fs::read_dir("/proc/self/fd").unwrap().count();
-    // Read /proc and retain the sample outside the metered interval.
     let fds_before = descriptors();
     let before = meter::start();
     let states =

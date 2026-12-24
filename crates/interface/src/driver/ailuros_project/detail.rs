@@ -231,8 +231,6 @@ fn may_return(consumers: &[Consumer], index: usize, equivalent: bool) -> Result<
         (TIMED_LIGHT, "the timed light")
     };
     let (timed, _) = fidelity::Policy::read(substitute.as_bytes()).map_err(|e| e.to_string())?;
-    // Resolved afresh on every request: what the copy's consumers need, followed through what
-    // producing it reads, with who needs each output.
     let resolved = resolve(&own, index)?;
     let object = copy_object(index);
     let demand = resolved.required.get(&object).cloned().unwrap_or_default();
@@ -322,7 +320,6 @@ pub(crate) struct Detail {
 impl Detail {
     pub(crate) fn new() -> Detail {
         Detail {
-            // Start with an explicit choice: automatic selection is opt in.
             policies: RefCell::new([Policy::Inherit; 5]),
             focus: Cell::new(2),
             preview: RefCell::default(),
@@ -444,8 +441,6 @@ fn policies(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             };
             let detail = &shared.work.detail;
             let at = detail.focus.get();
-            // Inherit on a control a copy overrides drops the copy's override: the copy inherits
-            // the room's setting again, which stays as it was. Pin and Automatic set the room's.
             let overridden = detail
                 .temporary
                 .borrow()
@@ -472,7 +467,6 @@ fn policies(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 });
             }
             detail.policies.borrow_mut()[at] = policy;
-            // Changing the policy ends any temporary override of that control.
             let cleared = detail
                 .temporary
                 .borrow_mut()
@@ -529,9 +523,6 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, why);
             }
             *shared.work.detail.preview.borrow_mut() = Some(previewed.clone());
-            // The room's behavior is pinned to the timed light: every copy that does not hold an
-            // override of its own goes timed now, its phase carried from its circuit, and a copy
-            // placed later starts timed.
             let overridden = shared
                 .work
                 .detail
@@ -574,9 +565,6 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let detail = &shared.work.detail;
-            // The temporary override `Run in detail` showed the conflict for: the entered copy
-            // alone goes into detail, its capacitor rebuilt from its phase, and the room's pin
-            // is suspended for it, not lowered.
             if detail.requested.replace(false)
                 && let Some(index) = detail.entered.get()
             {
@@ -643,7 +631,6 @@ fn lens(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             };
             let typed = look::field_text(w, field).trim().to_owned();
             let selected = super::lamps::acted_on(&shared);
-            // What the shape must leave alone, read before and after.
             let read = |shared: &super::Shared| {
                 let lamps = shared.work.lamps.borrow();
                 (
@@ -699,7 +686,6 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            // The selected copy, or the first one: examining it starts no calculation.
             let copies = shared.work.lamps.borrow().len();
             let index = super::lamps::selected_copy(&shared).or(shared.work.detail.entered()).unwrap_or(0);
             if index >= copies {
@@ -753,8 +739,6 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 shared.changed(w);
                 return v.say(w, format!("Reading copy {}'s active probes in detail.", index + 1));
             }
-            // The conflict is shown; the override waits for `Accept for this use`, and is then
-            // temporary and explicit.
             detail.requested.set(true);
             shared.changed(w);
             v.say(
@@ -779,7 +763,6 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let detail = &shared.work.detail;
             let entered = detail.entered.take();
             detail.requested.set(false);
-            // The inspection's own request ends with it; what others request stays.
             if let Some(index) = entered {
                 detail.end_probes(index);
             }
@@ -790,8 +773,6 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     .map(|why| (index, why))
             });
             if let Some((index, why)) = held {
-                // The copy cannot go back to the substitute: it stays in detail, entered, under
-                // its override.
                 detail.entered.set(Some(index));
                 shared.changed(w);
                 return v.say(
@@ -805,8 +786,6 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let restored = detail.temporary.borrow_mut().take();
             let said = match restored {
                 Some((at, policy)) => {
-                    // The pin comes back only if its conditions still hold: an accepted substitute
-                    // whose basis is only assumed does not re-establish a validated pin.
                     let holds = match detail.basis.borrow().as_deref() {
                         Some(basis) if basis.starts_with("validated") => {
                             super::lamps::basis(w, &shared, entered).is_some()
@@ -929,7 +908,6 @@ fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, format!("Enter a copy first: {label} acts on the copy entered."));
             };
             let name = look::field_text(w, experiment).trim().to_owned();
-            // A saved experiment's requests come from its own file, read before anything changes.
             let bound = if matches!(label,"Bind saved experiment"|"Approve signal-only study") {
                 match detail.bind_study(&shared.session.borrow(),index,&name,label=="Approve signal-only study") {
                     Ok(c) => Some(c),
@@ -1052,8 +1030,6 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let detail = &shared.work.detail;
     let policies = *detail.policies.borrow();
     let at = detail.focus.get();
-    // Who consumes the outputs now. The instruments belong to the mounted experiment view, so
-    // what this answer can see of its own is an open internal inspection and a pinned study.
     let consumers = {
         let mut each: Vec<&str> = Vec::new();
         if detail.entered.get().is_some() {
@@ -1071,7 +1047,6 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
             .collect();
         let mut each: Vec<String> = each.into_iter().map(str::to_owned).collect();
         each.extend(requests);
-        // The reverse index, resolved now: each output the entered copy owes and who needs it.
         if let Some(index) = detail.entered.get()
             && let Ok(resolved) = resolve(&detail.consumers.borrow(), index)
         {
@@ -1094,7 +1069,6 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
         .map(|(index, name)| format!("{name}: {}", policies[index].label()))
         .collect::<Vec<_>>()
         .join(" · ");
-    // The behavior that runs the copy acted on, or the room's when none is.
     let running = {
         let lamps = shared.work.lamps.borrow();
         match super::lamps::acted_on(&shared).and_then(|i| lamps.detailed(i).map(|d| (i, d))) {
@@ -1244,7 +1218,6 @@ mod tests {
         });
         let held = may_return(&consumers, 0, false).unwrap_err();
         assert!(held.contains("copy 1 experiment drain"), "{held}");
-        // Fidelity line 47: the request for current reaches the rail it is read from.
         let resolved = resolve(&consumers, 0).unwrap();
         assert!(resolved.required["hall-power"].contains("voltage"));
         assert!(

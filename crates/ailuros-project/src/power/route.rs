@@ -134,7 +134,6 @@ impl<'a> Board<'a> {
         let strip = layout.conductors(None);
         let mut joins: BTreeMap<&str, Vec<Join>> = BTreeMap::new();
         for part in layout.jumper_parts() {
-            // A jumper with one end or three carries nothing the bench can state.
             let mut ends: Vec<_> = contacts.rows().iter().filter(|r| r.part == part).collect();
             ends.sort_by(|a, b| a.pin.cmp(&b.pin));
             let [a, b] = ends.as_slice() else { continue };
@@ -185,7 +184,6 @@ impl<'a> Board<'a> {
     /// The jumpers from strip `from` to strip `to`, fewest first, skipping jumper `without`;
     /// `None` when `to` cannot be reached.
     fn path(&self, from: &str, to: &str, without: Option<&str>) -> Option<Vec<Join>> {
-        // Each strip reached, with the strip it was reached from and the jumper crossed.
         let mut came: BTreeMap<String, Option<(String, Join)>> = BTreeMap::new();
         came.insert(from.to_owned(), None);
         let mut queue = VecDeque::from([from.to_owned()]);
@@ -229,8 +227,6 @@ impl<'a> Board<'a> {
                 end.0.label()
             )));
         };
-        // Without any one of its jumpers, the far strip must be out of reach: otherwise the
-        // current divides between two routes.
         for join in &joins {
             if self.path(&from, &to, Some(&join.jumper)).is_some() {
                 return Err(Error::Refused(format!(
@@ -296,8 +292,6 @@ pub fn route(
         ))
     })?;
     let board = Board::new(layout, contacts);
-    // A cable carrying a supply lead is met before the bench on the way out and after it on the
-    // way back.
     let cables = |lead: &Pin| -> Vec<Hop> {
         record
             .cables_of(lead)
@@ -460,7 +454,6 @@ fn bench_side(
                 let c = record.conductor(part).ok_or_else(|| {
                     Error::Refused(format!("{part} has no stated resistance"))
                 })?;
-                // A jumper stands at its first end, a cable at the lead it carries.
                 let hole = match &c.lead {
                     Some(lead) => contacts.socket_of(&lead.part, &lead.pin).map(str::to_owned),
                     None => contacts.ends_of(part).ok().map(|[first, _]| first),
@@ -740,7 +733,6 @@ mod tests {
         assert!(close(margin.margin_v, 4.60 - 4.70));
         assert_eq!(path.verdict(), crate::check::Status::Failed);
 
-        // A1 is cleaned: 110 mΩ to 10 mΩ, so the loop is 0.10 Ω.
         assert_eq!(
             power
                 .set_contact("A1", 0.01, Stated::Measured, "after cleaning")
@@ -885,8 +877,6 @@ mod tests {
             .unwrap();
         let first = compiled(&layout, &contacts, &power);
 
-        // The cables first on the way out and last on the way back; every jumper's wire between
-        // its two ends.
         let order: Vec<String> = first.elements.iter().map(|e| e.at.key.to_string()).collect();
         assert_eq!(
             order,
@@ -906,8 +896,6 @@ mod tests {
             ]
         );
         assert_eq!(first.elements.iter().filter(|e| e.supply).count(), 6);
-        // Each element: its location on the bench in nm (B3 is column 1, row 3 at 2.54 mm
-        // pitch), its own revision, its basis and its units.
         let b3 = &first.elements[4];
         assert_eq!(b3.compiled.at, [2_540_000, 5_080_000]);
         assert_eq!(b3.compiled.source, routing::Estimate::MeasuredContact);
@@ -926,7 +914,6 @@ mod tests {
             assert!(text.contains(said), "{text}");
         }
 
-        // One resistance per element, and nothing else but the source and the load.
         let parts = first.graph.elements().unwrap();
         let resistors = parts
             .iter()
@@ -942,8 +929,6 @@ mod tests {
         assert!(close(before.loop_ohms, 0.34));
         assert!(close(before.load_volts, 5.0 - 2.0 * 0.34));
 
-        // W1's estimate is replaced by a measured 10 mΩ: 90 mΩ leaves both the voltage drop and
-        // the heat sum, and only W1's loss moves.
         let w1_at = conductor(&project(), "W1").unwrap();
         let mut replacing = first.graph.clone();
         let replaced = replacing

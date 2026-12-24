@@ -35,8 +35,6 @@ pub fn board() -> Value {
         json!({"op":"route","route":{"net":n,"from":[2_000_000,y],
             "steps":[{"Track":{"to":[11_000_000,y],"side":"Top","width":300_000}}]}})
     };
-    // Independent reference for the changed 9 mm signal trace. One ounce
-    // of copper on 1.6 mm FR4, neglecting pad and via fringing.
     let resistance = 1.724e-8 * 0.009 / (0.0003 * 0.000035);
     let capacitance = 8.8541878128e-12 * 4.5 * 0.009 * 0.0003 / 0.0016;
     json!({

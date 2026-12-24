@@ -156,9 +156,6 @@ fn measure_greeting_idle_and_release() {
         assert_eq!(bank.clock.next_due(), Some(AT));
         let initial = bank.clock.wakes();
         let before = Instant::now();
-        // The regular case checks the full simulated interval in CI.
-        // The isolated release run additionally keeps the live bank armed
-        // for a real minute. Frontend wakes are measured in the Park driver.
         let wall = count == ADMISSION_LIMIT
             && std::env::var("LINCE_GEIST_EXCLUSIVE").as_deref() == Ok("1");
         if wall {
@@ -177,7 +174,6 @@ fn measure_greeting_idle_and_release() {
         bank.run_until(AT + SECOND).unwrap();
         assert_eq!(bank.evaluations, 0);
 
-        // A positive control catches a bank that never actually armed.
         bank.clock.rewind(&checkpoint).unwrap();
         let before = Instant::now();
         bank.run_until(AT).unwrap();

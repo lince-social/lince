@@ -117,8 +117,6 @@ fn file_controls(
             let prior = accepted.borrow().clone();
             let captured = prior.clone();
             let filename = path.clone();
-            // Compare the exact drafts, including whitespace, before a read
-            // replaces anything. An edit can land while the worker is busy.
             let drafts: Vec<_> = fields
                 .iter()
                 .map(|&n| w.field_text(n).unwrap_or_default().to_owned())
@@ -252,8 +250,6 @@ pub(crate) fn open(
             ));
             if !w.is_inert(item) {
                 model.extra(w, body, source.clone(), report, study.clone());
-                // An accepted document (a reopened placement, or an edit before a rebuild) fills
-                // the fields; a fresh form shows its defaults.
                 let accepted = source.borrow().clone();
                 let restored = if accepted == form.initial {
                     Vec::new()
@@ -308,8 +304,6 @@ pub(crate) fn open(
                         }
                     });
                 }
-                // Leave the independently accepted document and its report
-                // in view when the latest edit is refused.
                 w.effect(move |w| {
                     let message = w.get(refusal);
                     if !message.is_empty() {

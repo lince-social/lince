@@ -94,7 +94,6 @@ async fn module_transfer() {
         "must drain the Store"
     );
     original.shutdown().await;
-    // Power loss during the copy. No process-local flag survives.
     let partial = {
         let pair =
             Exchange::begin(a, b, digest(&json(&request(b, "base").proposal).unwrap())).unwrap();
@@ -119,7 +118,6 @@ async fn module_transfer() {
     let before = writer::inspect(a).unwrap().outgoing.unwrap();
     assert_eq!(before.transfer.state, TransferState::SnapshotTaken);
     retire(a, b, &id).await.unwrap();
-    // Drop both locks and read both actual directories again.
     no_writer(a).await;
     no_writer(b).await;
     let after = writer::inspect(a).unwrap().outgoing.unwrap();
@@ -405,8 +403,6 @@ async fn module_transfer_returns_the_new_hosts_edit_without_inherited_control() 
     edit(&replacement, &uid, 8.).await;
     assert_eq!(saved(&replacement, &uid).await, "49");
     replacement.shutdown().await;
-    // The first medium still has 41. Neither accepting it a second time
-    // nor using the older host to start a move is an admissible return.
     assert!(Exchange::resume(a, b, &id).is_err());
     assert!(prepare(a, request(b, "base")).await.is_err());
     plan_return(b, a, &id, request(a, "desk").proposal)
@@ -473,7 +469,6 @@ async fn a_transfer_keeps_fact_positions_and_the_compacted_change_cursor() {
     let (a, b) = (desk.path(), base.path());
     let (cell, _, _) = starting_cell(a).await;
     let pool = &cell.runtime().store.pool;
-    // Represent the gap left by retention without changing a Fact's signed fields.
     let latest = "SELECT rowid,uid FROM fact ORDER BY rowid DESC LIMIT 1";
     query("UPDATE fact SET rowid=rowid+1000 WHERE rowid=(SELECT max(rowid) FROM fact)")
         .execute(pool)

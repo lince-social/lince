@@ -66,8 +66,6 @@ impl Panel {
     }
 
     fn select_footprint(&mut self, name: &str, id: u64, [width, depth]: [f32; 2]) -> Instant {
-        // The text button has the same accessible name as the footprint.
-        // Resolve the point from the requested site coordinates instead.
         let (plan, fill) = {
             let w = self.stage.w();
             let mut plans = w.rows.part_keys.iter()
@@ -77,8 +75,6 @@ impl Panel {
             (plan, w.theme_of(1).colour(look::faded(look::ACCENT, 64)))
         };
         let [x, y, east, north] = self.stage.node_rect(plan).unwrap();
-        // The offered region is 12 by 8 m. The seat is 5 m east and 3 m north
-        // of the bottom left. Each edge snaps to a device pixel independently.
         let scale = north / 8.;
         assert!(scale > 0. && (east - scale * 12.).abs() <= 1.);
         let point = [x + 5. * scale, y + 5. * scale];
@@ -109,7 +105,6 @@ impl Panel {
             .expect("The highlighted footprint must be drawn in its visible clip");
         assert!(!prims[index+1..].iter().any(|(p, o)| p.colour >> 24 == 255 && paints(p, *o)));
         let shown = Instant::now();
-        // Clear the previous selection so a missing click handler cannot pass.
         self.field("Part ID", "0");
         assert!(self.stage.click_at(point));
         self.stage.pump();
@@ -145,10 +140,6 @@ fn proxy_stats(cold_ns: u64, warm_ns: &[u64]) -> Value {
     })
 }
 
-// This runs before either Fiote or the direct workflow generates a placement.
-// Preparing an empty, authorized region does not submit the recipe. Between
-// presses restore that exact base via private previews outside the stopwatch.
-// The mounted owner is warm. Every press still validates and runs the worker.
 fn proxy_series(panel: &mut Panel, opened: &Value, region: &Value) -> Value {
     let mut cold = None;
     let mut samples = Vec::with_capacity(WARM_PRESSES);
@@ -185,8 +176,6 @@ fn proxy_series(panel: &mut Panel, opened: &Value, region: &Value) -> Value {
     stats
 }
 
-// Exercise reuse and repair through the real panel in the untimed run.
-// Keeping the first file open prevents inode recycling hiding a rewrite.
 fn repeated_region(panel: &mut Panel, root: &Path, opened: &Value, region: &Value) {
     use std::{fs, os::unix::fs::MetadataExt};
     let owner = nucleus::json::sha256_hex(&None::<&str>).unwrap();
@@ -230,7 +219,6 @@ async fn placements(timed: bool) {
         repeated_region(&mut panel, scratch.path(), &opened, &region);
     }
     let series = timed.then(|| proxy_series(&mut panel, &opened, &region));
-    // Fiote can use the same private selection. It cannot publish it.
     let proposal = project::Operation::Generate { request: Box::new(Generation {
         prompt: "Place a bench near the path".into(), seed: 23,
         bounds_m: [[30., 20., 1.], [42., 28., 5.]], assets: BTreeSet::from(["bench".into()]),

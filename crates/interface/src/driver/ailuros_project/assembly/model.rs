@@ -190,7 +190,6 @@ pub(crate) fn design(
     if board {
         let measured = Measurements::read(session.bytes_of(board_measurements::PATH))
             .map_err(|e| e.to_string())?;
-        // Once present, a broken board must be repaired, never hidden by the earlier box.
         return match session.bytes_of(key) {
             Some(bytes) => match measured.heights.get(key) {
                 Some(heights) => board_with_heights(key, bytes, Some(heights)),
@@ -358,11 +357,9 @@ pub(crate) fn part_design_with(
             ));
         }
     };
-    // In the part's assembly frame: its datum placement applied, as every other view places it.
     let centre = [0, 1, 2].map(|k| (e[k][0] + e[k][1]) / 2.0 + built.offset_mm[k]);
     let half = [0, 1, 2].map(|k| (e[k][1] - e[k][0]) / 2.0);
     let mut assumed = Vec::new();
-    // Anything past a plane, a profile and its extrusion takes material away inside the extent.
     let finished = history.features.iter().any(|f| {
         !f.suppressed
             && !matches!(
@@ -377,8 +374,6 @@ pub(crate) fn part_design_with(
     }) || built.solid.taper.is_some_and(|t| t != 1.0);
     let mut body = Block::upright("body", centre, half, 0.);
     body.geometry = Geometry::from_program(&built.program, sub(centre, built.offset_mm));
-    // A closed-form rectangular extrusion is the box itself. No tessellation or
-    // kernel tolerance is involved in its analytic planes.
     if closed && !finished && matches!(&body.geometry, Geometry::Profile { .. })
         && !body.geometry.needs_profile_sweep(half)
     {
@@ -488,8 +483,6 @@ fn board_with_heights(
     }
     let assumed_thickness = basis == "assumed";
     blocks[0].contours = super::boards::contours(&board, &frame, &holes, blocks[0].centre);
-    // The accepted board frame is polygonal. The only additional chord error
-    // comes from representing a slot or drill with 32 points on its rounded ends.
     let geometry = if assumed_thickness {
         Geometry::Preview
     } else {
@@ -509,7 +502,6 @@ fn board_with_heights(
     });
     blocks[0].geometry = geometry;
     for placement in board.placements() {
-        // The frame's seat gives the placement's face and angle, as 12 and 19 read them.
         let Some(seat) = frame.seats.iter().find(|s| s.uuid == placement.uuid) else {
             continue;
         };
@@ -521,8 +513,6 @@ fn board_with_heights(
         let anchor = attachment.at.map(|v| v as f64 / 1e6);
         let yaw = (f64::from(attachment.angle) / 1000.0).to_radians();
         let (sin, cos) = yaw.sin_cos();
-        // Each pad in the placement's own turned frame, so the body is turned with it. An
-        // unplated hole is mechanical, no part's pad: a mounting hole has no body over it.
         let mut corners = Vec::new();
         for pad in placement
             .footprint
@@ -738,7 +728,6 @@ pub(crate) fn subassembly_design(
             }
         }
     }
-    // A board's holes stay its own: a subassembly's axes are its occurrences' edges and frames.
     Ok(Design {
         key: key.to_owned(),
         blocks,
@@ -802,7 +791,6 @@ pub(crate) fn make_subassembly(
         );
     }
     let sub_slot = SlotId::generate();
-    // Each chosen occurrence inside the subassembly, where it stands in the assembly's frame.
     let mut slots = BTreeMap::new();
     let mut inner_pose: BTreeMap<SlotId, Pose> = BTreeMap::new();
     for c in &chosen {
@@ -921,7 +909,6 @@ pub(crate) fn make_subassembly(
             was: old.clone(),
         });
     }
-    // Refused here exactly as the journal would refuse it, and placed as before.
     let mut probe = doc.clone();
     for op in &ops {
         op.apply(&mut probe).map_err(|e| e.to_string())?;
@@ -963,7 +950,6 @@ pub(crate) fn add_occurrence(
     }
     let mut ops = Vec::new();
     let existing = if design.starts_with(SUBASSEMBLY) {
-        // A subassembly is placed as it was made: its design is never defined here.
         Some(sub_definition(doc, design)?.0)
     } else {
         doc.definitions
@@ -1049,7 +1035,6 @@ pub(crate) fn add_occurrence(
             });
         }
     }
-    // Refused here exactly as the journal would refuse it.
     let mut probe = doc.clone();
     for op in &ops {
         op.apply(&mut probe).map_err(|e| e.to_string())?;
@@ -1258,7 +1243,6 @@ pub(crate) fn face_frame(pick: &Pick, block: &Block, outward: bool) -> Frame {
     let axes = block.axes();
     let normal = scale(axes[pick.face.axis], pick.face.sign());
     let z = if outward { normal } else { scale(normal, -1.0) };
-    // In the face's plane: the block's x on a top or bottom face, the occurrence's up on a side.
     let x = if pick.face.axis == 2 { axes[0] } else { axes[2] };
     let y = cross(z, x);
     let centre = add(block.centre, scale(normal, block.half[pick.face.axis]));
@@ -1479,8 +1463,6 @@ pub(crate) fn mate(
     for op in &ops {
         op.apply(&mut probe).map_err(|e| e.to_string())?;
     }
-    // The poses the mates solve to, written beside them so every view and a reopen place the
-    // occurrences there. A loop that does not close is traced to its mates, this one named new.
     let key: MateKey = (vec![a.slot], vec![b.slot]);
     let solved = poses_tracing(&probe, placement, &Travel::new(), doc, Some(&key))?;
     let frame = probe
@@ -1861,8 +1843,6 @@ pub(crate) struct WorldBox {
 /// A box with axes `axes` and half sizes `half` as an upright block: its turn about z and its
 /// half sizes along the turned x, y and z, when one axis stands vertical.
 fn squared(axes: &[V3; 3], half: V3) -> Option<(f64, V3)> {
-    // Near vertical the cosine loses the tilt to second order. A small sine
-    // still changes the swept corners of a long part to first order.
     let up = (0..3).find(|&k| {
         let [x, y, z] = axes[k];
         x.hypot(y) <= 16. * f64::EPSILON && (z.abs() - 1.).abs() <= 16. * f64::EPSILON
@@ -1926,7 +1906,6 @@ impl WorldBox {
             let (lo, hi) = if t1 < t2 { (t1, t2) } else { (t2, t1) };
             if lo > near {
                 near = lo;
-                // Entering on the − face when travelling along +axis.
                 face = Some(Face {
                     axis: k,
                     positive: d < 0.0,
@@ -1995,7 +1974,6 @@ pub(crate) fn pick(boxes: &[WorldBox], from: V3, dir: V3, mode: PickMode) -> Opt
         PickMode::Axis => {
             let local = [0, 1, 2].map(|k| dot(sub(point_mm, b.centre), b.axes[k]));
             let (i, j) = ((face.axis + 1) % 3, (face.axis + 2) % 3);
-            // The edges along i stand at ±half_j, those along j at ±half_i: the nearer wins.
             if b.half[j] - local[j].abs() <= b.half[i] - local[i].abs() {
                 PickKind::Axis {
                     along: i,
@@ -2038,7 +2016,6 @@ pub(crate) fn bored(mut pick: Pick, designs: &BTreeMap<String, Design>) -> Pick 
     let Some(block) = design.blocks.first() else {
         return pick;
     };
-    // The met point in the occurrence's frame, where the holes are stated.
     let axes = block.axes();
     let at = (0..3).fold(block.centre, |p, k| add(p, scale(axes[k], pick.local_mm[k])));
     if let Some(bore) = design.holes.iter().find(|h| h.holds([at[0], at[1]])) {
@@ -2169,7 +2146,6 @@ pub(crate) fn removal(
     if others.is_empty() {
         return Err("nothing else stands in the assembly to collide with".to_owned());
     }
-    // Where the mover's origin stands after each step, from where it starts.
     let mut corners = vec![[0.0; 3]];
     for (d, distance) in &unit {
         let last = corners[corners.len() - 1];
@@ -2185,8 +2161,6 @@ pub(crate) fn removal(
             let c = found.minimum.with_limits(m.limit_mm + o.limit_mm);
             let (lo, hi) = c.interval_mm();
             minimum = minimum.min(c.gap_mm);
-            // The pair that establishes the lower bound can differ from the pair
-            // with the smallest nominal gap.
             floor = floor.min(lo);
             let preview = [m, o].iter().any(|b| b.geometry == Geometry::Preview);
             let envelope = [m, o].iter().any(|b| b.geometry == Geometry::Envelope);

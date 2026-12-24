@@ -280,8 +280,6 @@ pub fn slider(
         dragged,
     ));
     let item = w.rows.item[track as usize];
-    // A wheel target consumes scroll even if its handler returns immediately.
-    // Only publish one in a scrolling form while the slider owns focus.
     let mut owner = parent;
     while owner != lince_content::rows::NIL
         && !matches!(

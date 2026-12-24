@@ -616,7 +616,6 @@ pub fn calculate(
         )));
     }
     let copper = physical(input, &layout, record, celsius)?;
-    // The extracted copper, whatever estimate stands for the net.
     let mut bare = record.clone();
     bare.paths.retain(|p| !(p.board == input.path && p.net == net));
     let extracted = net_copper(input, &layout, &copper, &bare, project, &net)?;
@@ -687,7 +686,6 @@ pub(crate) fn solve(
     let node_to = net
         .node_of(to)
         .ok_or_else(|| refuse(format!("pad {} is not on its copper", to.label())))?;
-    // Each node stands for itself: the first pad at it marks it for the solver.
     let mark = |k: usize| lince_ecad::Pin {
         instance: u64::MAX,
         terminal: k as Id,

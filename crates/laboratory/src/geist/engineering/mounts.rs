@@ -216,7 +216,6 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn clean_agrees(rebuilt: &Rebuild) {
-        // Reopen just the source. No derived witness or retained load survives.
         let bytes = serde_json::to_vec(&rebuilt.document).unwrap();
         let reopened: Mounts = serde_json::from_slice(&bytes).unwrap();
         let full = reopened.clean().unwrap();

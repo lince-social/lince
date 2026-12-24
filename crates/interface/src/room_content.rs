@@ -101,7 +101,6 @@ impl Exhibit {
         let mut nav = Navigator::new(Camera::from_yaw_pitch(
             FAR_SPOT, FAR_YAW, 0.0, 1.0, 0.5, 1.5,
         ));
-        // In the room's open floor Walk is admitted; were it refused the walker would fly.
         let _ = nav.switch(&room, Mode::Walk);
         let mut e = Exhibit {
             room,

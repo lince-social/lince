@@ -340,7 +340,6 @@ fn a_sketch_shares_only_the_chosen_native_root() {
             let neighbor = place(-80., RED);
             let shared = place(80., BLUE);
             s.set_capture_allowed(s.item_row(neighbor).unwrap(), true);
-            // Proxies share one anonymous stream. Supply real, individually owned chunks.
             let mut txn = Box::new(Txn {
                 turn: 1,
                 ..Default::default()

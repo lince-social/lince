@@ -57,7 +57,6 @@ fn reference(above: f64, below: f64, meter: Option<f64>) -> (f64, f64) {
 
 #[test]
 fn knob_sweep() {
-    // The 99 integer percentages on a 10 kΩ track, then the fixed divider with A = B = 1000 Ω.
     let mut networks: Vec<(String, f64, f64)> = (1..=99)
         .map(|percent| {
             let p = f64::from(percent) / 100.;
@@ -79,7 +78,6 @@ fn knob_sweep() {
         Some(100_000.),
     ];
     let mut comparisons = 0;
-    // Every mismatch is recorded with its input, not only the first.
     let mut mismatches: Vec<String> = Vec::new();
     for (name, above, below) in &networks {
         for load in loads {
@@ -88,7 +86,6 @@ fn knob_sweep() {
             let (expected_volts, expected_amps) = reference(*above, *below, load);
             let volts = g.volts(SENSE).unwrap();
             let delivered = -g.amps(SUPPLY).unwrap();
-            // The current entering the wiper equals the combined return currents.
             let through_meter = if load.is_some() {
                 g.amps(METER).unwrap()
             } else {
@@ -124,7 +121,6 @@ fn knob_sweep() {
 
 #[test]
 fn published_table_rows_at_25_50_and_75_percent() {
-    // position, ideal volts, loaded volts, loaded supply amps
     let rows = [
         (25_u32, 1.250_000, 1.052_632, 0.000_526_316),
         (50, 2.500_000, 2.000_000, 0.000_600_000),
@@ -133,21 +129,18 @@ fn published_table_rows_at_25_50_and_75_percent() {
     for (percent, ideal, loaded, supply) in rows {
         let p = f64::from(percent) / 100.;
         let (above, below) = ((1. - p) * 10_000., p * 10_000.);
-        // The admitted interval excludes the endpoints: 10 kΩ splits 7.5/2.5 at 25 %.
         close(above + below, 10_000., 1e-9);
         let unloaded = track(above, below, None);
         close(unloaded.volts(SENSE).unwrap(), ideal, 1e-3);
         let metered = track(above, below, Some(10_000.));
         close(metered.volts(SENSE).unwrap(), loaded, 1e-3);
         close(-metered.amps(SUPPLY).unwrap(), supply, 1e-6);
-        // Its own presence pulls the reading down; detaching it recovers the ideal value.
         assert!(metered.volts(SENSE).unwrap() < unloaded.volts(SENSE).unwrap());
     }
 }
 
 #[test]
 fn knob_step() {
-    // 50 % on a 10 kΩ track, a 10 kΩ meter and 1 µF from SENSE to RET, in DC equilibrium.
     let parts = [
         element(SUPPLY, VIN, RET, Model::Voltage { volts: 5. }),
         element(UPPER, VIN, SENSE, r(5000.)),
@@ -167,21 +160,18 @@ fn knob_step() {
     close(g.volts(SENSE).unwrap(), 2., 1e-9);
     assert!(g.quiescent());
 
-    // Hold until 10 ms of simulated time, then step to 75 % at that exact instant.
     g.advance_to(10_000_000).unwrap();
     close(g.volts(SENSE).unwrap(), 2., 1e-9);
     g.edit_batch(g.revision(), &[(UPPER, r(2500.)), (LOWER, r(7500.))])
         .unwrap();
-    // The capacitor voltage is continuous across the event.
     close(g.volts(SENSE).unwrap(), 2., 1e-9);
 
     let settled = 60. / 19.;
-    let seen = 30_000. / 19.; // 2.5 kΩ ∥ 7.5 kΩ ∥ 10 kΩ
+    let seen = 30_000. / 19.;
     close(seen, 1. / (1. / 2500. + 1. / 7500. + 1. / 10_000.), 1e-9);
-    let tau = seen * 1e-6; // 0.03/19 s
+    let tau = seen * 1e-6;
     close(tau, 0.03 / 19., 1e-15);
     close(g.dc_across(SENSE).unwrap().unwrap(), settled, 1e-9);
-    // V(t) = 60/19 − (22/19) exp(−t / (0.03/19)).
     let expected = |seconds: f64| settled - (22. / 19.) * (-seconds / tau).exp();
     close(expected(0.), 2., 1e-12);
 
@@ -194,14 +184,11 @@ fn knob_step() {
     close(g.volts(SENSE).unwrap(), expected(0.001), 1e-3);
     let at_eleven = g.get_state();
 
-    // Save a checkpoint midway through the rise, restore and replay.
     g.set_state(&midway).unwrap();
     assert_eq!(g.fingerprint(), midway.fingerprint());
     g.advance_to(11_000_000).unwrap();
     assert_eq!(g.get_state(), at_eleven);
 
-    // Samples and events in the order they happen: the rise through 2.5 V is an event, each
-    // display tick a sample. `None` marks the event.
     let watch = [Monitor::rising(SENSE, 2.5)];
     let record = |g: &mut Group, ticks: &[u64]| -> Vec<(u64, Option<f64>)> {
         let mut seen = Vec::new();
@@ -213,10 +200,8 @@ fn knob_step() {
         }
         seen
     };
-    // 60/19 − (22/19)·exp(−t/τ) = 2.5 at t = τ·ln(22/12.5).
     let crossing = 10_000_000. + tau * (22. / 12.5_f64).ln() * 1e9;
 
-    // Save a checkpoint midway through the rise, restore, and replay the second half.
     g.set_state(&at_event).unwrap();
     let first_half = record(&mut g, &[10_500_000]);
     let saved = g.get_state();
@@ -236,8 +221,6 @@ fn knob_step() {
         "no event before 10.5 ms"
     );
 
-    // A different display rate: the same event at the same nanosecond, in the same place among
-    // the samples, and the same readings where the two rates share an instant.
     let fine_ticks = [
         10_100_000, 10_300_000, 10_500_000, 10_600_000, 10_700_000, 10_900_000, 11_000_000,
     ];
@@ -269,7 +252,6 @@ fn knob_step() {
         assert_eq!(at(&fine, t), at(&coarse, t), "{t} ns");
     }
 
-    // Reject a checkpoint whose model digest differs.
     let map = StateMap {
         name: String::from("knob/1"),
         at_ns: 10_500_000,

@@ -22,7 +22,6 @@ use std::{collections::BTreeMap, rc::Rc, sync::Arc};
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     refresh(p, w);
-    // The Fiotes, for "used by" and for the Fiote a connection is for when none is in use.
     super::fiotes::dashboard(p, w);
     let panel = p.clone();
     w.effect(move |w| {
@@ -30,8 +29,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         let owner = panel.clone();
         let generation = owner.settings.provider_action.get();
         w.on_cleanup(move |w| {
-            // A late Check still refreshes the accounts, but its progress and
-            // result do not belong to the next account or section.
             let st = &owner.settings;
             if st.provider_action.get() != generation
                 && w.peek(st.providers) != Some(Providers::List)
@@ -41,7 +38,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             st.begin_provider_action();
         });
         w.untrack(|w| {
-            // Each page starts at the top, even after a long list of services.
             let body = scroll(w, page);
             match which {
                 Providers::List => list(&panel, w, body),
@@ -171,7 +167,6 @@ fn step(p: &Rc<Panel>, w: &mut World, slot: NodeIdx, a: &Value) {
 /// press on it is never lost to a rebuild. Only the rows follow the answer, and only when it
 /// changes.
 fn list(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
-    // Add is the page's main button, on the title's line whether or not the list is empty.
     let top = head(w, body);
     let line = title_line(w, top, "Providers");
     let panel = p.clone();
@@ -257,8 +252,6 @@ fn use_account(p: &Rc<Panel>, w: &mut World, a: &Value) {
         w.set(note, "Add a Fiote first, then connect it.".into());
         return;
     }
-    // No model: the Cell keeps the Fiote's own when the account offers it, else takes the
-    // account's default or its first.
     let action = p.settings.begin_provider_action();
     w.set(note, "Saving…".into());
     let panel = p.clone();
@@ -565,7 +558,6 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
     let top = head(w, body);
     let (panel, opener) = (p.clone(), id.to_owned());
     back(w, top, "Providers", move |w| {
-        // The list gives the keyboard back to this account's row.
         panel.settings.want.replace(Some(opener.clone()));
         panel.settings.open_provider(w, Providers::List)
     });
@@ -589,8 +581,6 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
     pending_actions(p, w, top);
     models(p, w, body, acct);
     let actions = section(w, body, "");
-    // Check can finish between pressing and releasing Send a test message.
-    // Refresh the status and model list above without replacing that button.
     let controls = w.memo(move |w| management_inputs(&w.read(acct)));
     let panel = p.clone();
     w.effect(move |w| {
@@ -615,7 +605,6 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
         });
     }
     replace_key(p, w, body, acct);
-    // An agent program: its sign-in, check and choices, with its private terminal in place.
     let program = w.signal(Arc::new(Value::Null));
     let panel = p.clone();
     let harness = w.memo(move |w| {
@@ -639,8 +628,6 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
         "Advanced for this account",
         move |w, details| {
             advanced(w, details, acct);
-            // The disclosure owns these controls, but the page scrolls them.
-            // A single tall nested column cuts off the last fields and Save.
             program_fields(&panel, w, body, harness, program);
         },
     );
@@ -696,8 +683,6 @@ fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
     action(w, steps, "Check", move |w| {
         operation(&panel, w, &account, "check")
     });
-    // The live Account status already announces the result of Check or
-    // Send a test message. Keep the saved result when the account reopens.
     let detail: Arc<str> = text(a, "detail").into();
     if !detail.is_empty() {
         let n = look::paragraph(w, head, look::SMALL, super::parts::SECONDARY, &detail);
@@ -781,7 +766,6 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     });
     let failed = w.memo(move |w| {
         let a = w.read(acct);
-        // An agent program chooses its own models; a provider account lists them.
         text(&a, "route") == "model" && array(&a["models"]).is_empty()
     });
     let manual = look::column(w, s, 8.);
@@ -949,8 +933,6 @@ fn management_inputs(a: &Value) -> Value {
         return Value::Null;
     }
     let mut inputs = json!({});
-    // An idle account can still be saved by a different Fiote. Keep the
-    // owner with the action even when nobody currently uses the account.
     for key in [
         "id",
         "connection_record",
@@ -1007,8 +989,6 @@ fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
         return;
     }
     let used = users(p, w, a);
-    // Only a model account can answer the connection test. Agent programs
-    // and outside apps are tested in the conversation itself.
     if text(a, "route") == "model" {
         let row = buttons(w, body);
         let (panel, account) = (p.clone(), a.clone());
@@ -1031,8 +1011,6 @@ fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
         },
     );
     let row = buttons(w, body);
-    // Only an account with native sign-in accepts a logout request. An
-    // endpoint connected without a key has no session to sign out of.
     if text(a, "provider") == "chatgpt" {
         let (panel, account) = (p.clone(), a.clone());
         action(w, row, "Sign in again", move |w| {
@@ -1093,7 +1071,6 @@ fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let top = head(w, body);
     let panel = p.clone();
     back(w, top, "Providers", move |w| {
-        // The list gives the keyboard back to its Add.
         panel.settings.want.replace(Some(ADD.to_owned()));
         panel.settings.open_provider(w, Providers::List)
     });
@@ -1185,7 +1162,6 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx, choosing: Memo<bool>) {
                     json!({"record":record,"settings":settings}),
                 );
             };
-            // Once a service is chosen, Connect is the one main action.
             if main {
                 let row = main_buttons(w, s);
                 primary(w, row, "Continue with ChatGPT", start);
@@ -1227,16 +1203,11 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<V
     });
     let list = super::parts::list(w, s);
     let query = typed(w, search);
-    // A different search starts a new choice. Discard the previous
-    // connection form, including any key typed for that provider.
     w.effect(move |w| {
         w.read(query);
         w.set(chosen, None);
     });
-    // Nothing typed, nothing listed: the list takes no room.
     only_when(w, list, move |w| !w.read(query).is_empty());
-    // The services, kept while the answer stays the same: a new Accounts reply does not
-    // rebuild the rows under a press.
     let results = w.memo(move |w| {
         let query = w.read(query);
         if query.is_empty() {
@@ -1252,8 +1223,6 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<V
             .cloned()
             .collect::<Vec<Value>>()
     });
-    // Enter in Search opens one unambiguous result. Sending a key or
-    // connecting to a server takes a separate action in the chosen form.
     look::on_submit(w, search, move |w| {
         let query = w.read(query);
         let matches = w.read(results);
@@ -1316,10 +1285,6 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<V
     let panel = p.clone();
     w.effect(move |w| {
         let Some(d) = w.get(chosen) else { return };
-        // Choosing a different service disposes this form, even when the
-        // search text stays the same (for example Ollama and Ollama Cloud).
-        // An outstanding save can still update the account list, but it
-        // must not close the next form or put its error over the new key.
         let owner = panel.clone();
         w.on_cleanup(move |w| {
             let st = &owner.settings;
@@ -1494,7 +1459,6 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         let all = w.untrack(|w| w.get(panel.settings.accounts));
         let typed = look::field_text(w, key);
         w.set_field_text(key, "");
-        // The protocol must not depend on the order of the provider catalog.
         let Some((provider, method)) = array(&all["providers"]).iter().find_map(|d| {
             if text(d, "id") != "openai" {
                 return None;
@@ -1679,7 +1643,6 @@ mod tests {
         let connect = stage.find(Role::Button, "Connect").unwrap();
         let browser = stage.find(Role::Button, "Continue with ChatGPT").unwrap();
         let w = stage.w();
-        // Secondary actions also have an edge. Only Connect carries the accent.
         let theme = w.theme_of(w.rows.item[connect as usize]);
         let primary = w.styles.v(w.rows.vstyle[connect as usize]);
         let secondary = w.styles.v(w.rows.vstyle[browser as usize]);
@@ -1719,7 +1682,6 @@ mod tests {
             assert_eq!(stage.w().field_text(key), Some("draft"));
         }
         assert_eq!(stage.w().peek(panel.accounts).unwrap()[0]["id"], "local");
-        // The desktop driver hides secret values, so read the actual field here.
         stage.click(Role::Button, "Ollama").unwrap();
         stage.pump();
         stage.click(Role::Button, "Ollama Cloud").unwrap();

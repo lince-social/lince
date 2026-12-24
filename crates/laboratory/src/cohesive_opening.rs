@@ -64,8 +64,6 @@ impl Study for Method {
         let hist = serde_json::to_string(&Some(dmax)).map_err(|e| e.to_string())?;
         let restored: Option<f64> = serde_json::from_str(&hist).map_err(|e| e.to_string())?;
         let d = restored.ok_or("transfer requires maximum opening")?;
-        // On the one panel straddling the kink the trapezoidal error is
-        // at most the jump in slope times the panel width squared over eight.
         let width = final_d / s.resolution as f64;
         let slope_jump = 1000. / peak + 1000. / (end - peak);
         let limit = (slope_jump * width.powi(2) / 8. + 1e-12) * area;

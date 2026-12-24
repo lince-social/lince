@@ -19,8 +19,6 @@ pub(super) mod identity {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/tests/support/karma.rs"));
 }
 
-// trial::run_episode retains the first and last solved states and at most
-// 120 regularly spaced samples. Playback also carries the initial pose.
 fn samples(comparison:&Value, ticks:u64, step_ns:u64) -> &[Value] {
     let samples = comparison["samples"].as_array().unwrap();
     let stride = ticks.div_ceil(120);
@@ -54,8 +52,6 @@ fn jump(trace: &Value) -> String {
         if landed.is_some() { assert_eq!(z,1.); }
     }
     assert!((top-1.-0.05097).abs() <= 0.001);
-    // The solver records every tick. The nearest retained sample may miss
-    // the apex by half a 3 ms interval under 9.81 m/s² gravity.
     let peak=report["peak_z_m"].as_f64().unwrap();
     assert!(peak>=top && peak-top <= 0.5*9.81*0.0015f64.powi(2)+1e-6);
     let at = report["landed_at_ns"].as_u64().unwrap();
@@ -77,7 +73,6 @@ async fn same_occurrence_moves_from_square_frequency_and_authorized_audio() {
 
     let triangle = Box::pin(f.click("Fly",&flying,&path)).await;
     let route = clock::trajectory(&triangle);
-    // The preview owns this occurrence until stopped, even for another client.
     assert!(f.owner(Intent::Check(impulse.clone())).await.is_err());
     f.discard(&triangle).await;
     let first = Box::pin(f.click("Jump",&jumping,&impulse)).await;
@@ -98,8 +93,6 @@ async fn same_occurrence_moves_from_square_frequency_and_authorized_audio() {
     f.discard(&second).await;
     Box::pin(voice::audio(&mut f,&impulse,&reference)).await;
 
-    // Replay the unchanged policy on a second free occurrence, then ask
-    // for the same operation on an incompatible revolute joint.
     for (action, expected) in [(&impulse,&reference),(&path,&route)] {
         let mut copy = action.clone();
         copy.args["selection"] = json!(f.stool);
@@ -118,13 +111,11 @@ async fn same_occurrence_moves_from_square_frequency_and_authorized_audio() {
     blocked.args["settings"]["program"]["obstacles"] = json!([
         {"min_m":[0.4,-0.2,0.9],"max_m":[0.6,0.2,1.1]}
     ]);
-    // A blocked segment cannot replace the candidate or persist a partial pose.
     let guard = f.owner(Intent::Check(blocked.clone())).await.unwrap();
     let result = f.owner(apply(&blocked,guard["guard"].clone())).await;
     assert!(result.unwrap_err().contains("Blocked path"));
     let source = f.owner(Intent::Read(lift.clone())).await.unwrap();
     let late = f.lease.emitter().capture(lift,source,"activated",json!({})).unwrap();
-    // Removing both controls must leave the bench and the Frequency independent.
     Box::pin(clock::schedule(&mut f,&path,&route,late)).await;
 }
 
@@ -158,7 +149,6 @@ impl Fixture {
         cell::geist::install(&engine, local.uid, root.path().into()).unwrap();
         let pid = Pid::generate();
         let (mut doc, _) = relation::arm_mechanism();
-        // Keep the original constrained parts for the incompatible target.
         let [chair, stool] = ["Chair", "Stool"].map(|name| {
             let revision = RevisionId::generate();
             let slot = SlotId::generate();
@@ -206,7 +196,6 @@ impl Fixture {
         let kind = if impulse.is_some() { 1 } else { 2 };
         let args = motion::program(kind, selection.into(), |field| match field {
             motion::Field::Impulse => impulse.unwrap().to_string(),
-            // Use the form's world Z coordinate for the same elevated part.
             motion::Field::Floor => "1".into(),
             _ => panic!("Impulse or triangle read an unrelated field"),
         }).unwrap();

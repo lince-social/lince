@@ -321,7 +321,6 @@ pub fn extract(design: &Design, layers: &Layers, net: Id, physical: &Physical) -
     }
     let rho = physical.material.at(physical.celsius)?;
 
-    // Every piece of the net's copper, with what it is.
     let mut pieces: Vec<(Piece, Point)> = Vec::new();
     for &pin in &n.pins {
         let inst = design.instances.get(&pin.instance).ok_or("unknown instance")?;
@@ -363,7 +362,6 @@ pub fn extract(design: &Design, layers: &Layers, net: Id, physical: &Physical) -
         return Err("net exceeds the extraction budget".into());
     }
 
-    // What touches what, and where.
     let ends = |id: Id| -> Option<(Point, Point)> {
         match &design.board.copper.get(&id)?.shape {
             Shape::Track { end, .. } => Some((design.board.copper.get(&id)?.at, *end)),
@@ -443,8 +441,6 @@ pub fn extract(design: &Design, layers: &Layers, net: Id, physical: &Physical) -
         }
     }
 
-    // Every key, numbered: pads first in pin order, then each track's points, then each via's
-    // layers.
     let mut keys: BTreeMap<Key, usize> = BTreeMap::new();
     let mut order: Vec<Key> = Vec::new();
     let mut add = |k: Key, keys: &mut BTreeMap<Key, usize>| {
@@ -516,7 +512,6 @@ pub fn extract(design: &Design, layers: &Layers, net: Id, physical: &Physical) -
         junction_of.get(&root).copied().ok_or_else(|| "a node was not numbered".into())
     };
 
-    // One branch per piece of track and per barrel between two layers.
     let stack = layers.names.len().saturating_sub(1).max(1) as f64;
     let mut branches: Vec<Branch> = Vec::new();
     for (&id, c) in design.board.copper.iter().filter(|(_, c)| c.net == net) {
@@ -841,7 +836,6 @@ mod tests {
         let r = track(rho, 20.0, 0.5) + track(rho, 10.0, 0.3);
         assert!(close(to_u1.ohms, r) && close(to_u1.volts, 2.0 * r) && close(to_u1.watts, 4.0 * r));
 
-        // GND at 70 °C: two vias, and a T on the bottom face.
         let hot = rho * (1.0 + 0.00393 * 50.0);
         let gnd = extract(&l.design, &l.layers, net(&l, "GND"), &physical(70.0)).unwrap();
         assert_eq!(gnd.branches.len(), 7, "five track pieces and two barrels");
@@ -860,7 +854,6 @@ mod tests {
         assert!(close(losses[0].3, 0.25 * track(hot, 4.0, 0.25)));
         assert!(losses.iter().any(|l| l.2 == (0, 1) && close(l.3, 0.25 * via)));
 
-        // A second route from J1.1 to the branch divides the current.
         let mut looped = l.clone();
         let next = looped.design.board.copper.keys().max().copied().unwrap_or(0) + 1;
         let vin_id = net(&l, "VIN");
@@ -890,7 +883,6 @@ mod tests {
         assert!(close(divided.ohms, parallel), "{} against {parallel}", divided.ohms);
         assert!(!divided.series, "the current divides between two routes");
 
-        // Refusals: an open net, a pour.
         let mut open = l.clone();
         open.design.board.copper.retain(|_, c| {
             c.uuid.as_deref() != Some("c0ffee00-0000-4000-8000-000000000151")
@@ -914,7 +906,6 @@ mod tests {
         let why = extract(&poured.design, &poured.layers, net(&l, "GND"), &physical(20.0))
             .unwrap_err();
         assert!(why.contains("(pour) carries net GND"), "{why}");
-        // A temperature the linear law cannot carry is refused, never read as zero.
         assert!(Material::ANNEALED_COPPER.at(-300.0).is_err());
     }
 }

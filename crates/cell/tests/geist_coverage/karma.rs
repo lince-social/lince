@@ -238,8 +238,6 @@ pub(super) async fn quantity_preview(out:&mut Receipts) {
     let (engine,_dir)=signed().await;
     let target=record(&engine,"inventory").await;
     record(&engine,"destination").await;
-    // PreviewKarmaReading contains the evaluation instant. Compare both
-    // complete payloads against the same clock and unchanged zero balance.
     let clock=nucleus::execution::Execution::new([19;32],
         nucleus::execution::now().timestamp_millis()).unwrap();
     let source="@inventory + 1";

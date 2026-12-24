@@ -139,9 +139,6 @@ pub fn build(
     let before = crate::project::source_sha384(root)?;
     let steps = plan(root, tools)?;
     let (closure, registry) = closure_of(root, cache)?;
-    // The worker moves its entire target directory to a new destination.
-    // Only the locked registry is reusable. Keep each link private until
-    // the exact ELF and image have been checked and adopted into build/.
     let linked_tree = tempfile::Builder::new()
         .prefix("c3-link-")
         .tempdir_in(scratch)

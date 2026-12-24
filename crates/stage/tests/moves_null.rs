@@ -232,8 +232,6 @@ fn moving_a_mounted_window_updates_its_room_before_the_next_key() {
         let window = s
             .map_window(b, Pose::flat(0., 0.), [448., 336.], &[])
             .expect("program");
-        // The initial flat move must not make the window available as an
-        // obstacle. Only the explicit mount and subsequent moves are heard.
         let transfer = |s: &mut Stage<NullHost>, to| {
             assert!(s.ask_window_move(command::move_to_workspace(0), window, to));
             let request = s.take_workspace_moves().pop().expect("queued move");

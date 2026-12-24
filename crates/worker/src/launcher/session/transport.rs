@@ -83,8 +83,6 @@ impl<'a> Channel<'a> {
                 }
                 Ok(_) => {}
             }
-            // Read any queued final response even when its author has
-            // exited in the meantime.
             if !fds[0].revents().contains(interest)
                 && (fds[0].revents().intersects(PollFlags::HUP | PollFlags::ERR)
                     || fds.get(2).is_some_and(|fd| !fd.revents().is_empty()))

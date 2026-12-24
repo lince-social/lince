@@ -216,8 +216,6 @@ async fn quantities(e: &Engine) -> Vec<(String, f64)> {
         .unwrap()
         .into_iter()
         .map(|r| {
-            // An unnamed Record's uid is minted per run; compare it by its kind
-            // of uid alone.
             let name = r
                 .slug
                 .clone()

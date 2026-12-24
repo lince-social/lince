@@ -136,8 +136,6 @@ impl Spec {
         read.add(s, &campaign::Run::path(&self.run))?;
         read.add(s, &campaign::Plan::path(&p.id))?;
         let place = p.build.fitted(s, &self.host)?;
-        // A port-compatible module may have different firmware or calibration.
-        // Compare to the measured assembly and pin its inputs in the waveform.
         p.build.current(s)?;
         for path in p.build.inputs.keys() {
             read.add(s, path)?;

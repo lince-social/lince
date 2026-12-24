@@ -135,12 +135,9 @@ fn native_divider(metered: bool) -> Group {
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn loaded_probe_agrees_with_ngspice_for_the_ideal_and_the_metered_divider() {
     let version = version();
-    // The Record's deck carries its own control section, so it is never run as imported.
     let why = ngspice::refuses_imported_control(DIVIDER_CIR).expect("refused as imported");
     assert!(why.contains("`.control` section"), "{why}");
 
-    // Once as written, then a separate copy with the asterisk removed from the meter line. The
-    // cards are the Record's; the control block is the worker's own.
     let commands = [
         Command::Op,
         Command::Print(vec!["v(sense)".into(), "i(vtest)".into()]),
@@ -157,7 +154,6 @@ fn loaded_probe_agrees_with_ngspice_for_the_ideal_and_the_metered_divider() {
         (false, &cards, 2.5, -2.5e-3),
         (true, &metered_cards, 5. / 3., -10. / 3. * 1e-3),
     ] {
-        // The Record's own control block is stripped and the worker writes the only one.
         let deck = ngspice::deck(cards, &commands);
         assert_eq!(deck.matches(".control").count(), 1, "{deck}");
         assert!(deck.ends_with(".control\nop\nprint v(sense) i(vtest)\nquit\n.endc\n.end\n"));
@@ -167,7 +163,6 @@ fn loaded_probe_agrees_with_ngspice_for_the_ideal_and_the_metered_divider() {
         let native = native_divider(metered);
         let lince = (native.volts(2).unwrap(), native.amps(1).unwrap());
         let label = |what: &str| format!("{what}, meter {metered}, {version}");
-        // Both solvers against the table, then against each other, within 1 mV and 1 µA.
         close(&label("ngspice SENSE"), reference.0, sense, 1e-3);
         close(&label("ngspice Vtest current"), reference.1, source, 1e-6);
         close(&label("Lince SENSE"), lince.0, sense, 1e-3);
@@ -185,7 +180,6 @@ fn loaded_probe_agrees_with_ngspice_for_the_ideal_and_the_metered_divider() {
             1e-6,
         );
     }
-    // Removing the meter recovers the first result without changing the three board nets.
     let unmetered = native_divider(false);
     close("recovered SENSE", unmetered.volts(2).unwrap(), 2.5, 1e-3);
 }
@@ -205,8 +199,6 @@ fn measured(stdout: &str, name: &str) -> f64 {
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn rc_step_reaches_half_supply_where_ngspice_does() {
     let version = version();
-    // An initially discharged 1 µF capacitor driven through 1 kΩ by a 5 V step reaches half supply
-    // at R·C·ln 2.
     let analytic = 1e3 * 1e-6 * 2_f64.ln();
     close("analytic half-supply time", analytic, 0.693147e-3, 1e-9);
 
@@ -246,7 +238,6 @@ fn rc_step_reaches_half_supply_where_ngspice_does() {
     assert_eq!(advance.crossing, Some(Crossing::Rising));
     let lince = advance.reached_ns as f64 * 1e-9;
 
-    // The same step in ngspice: a 1 ns ramp from 0 V, which moves the crossing by half of that.
     let deck = "Lince generated RC step\n\
                 V1 IN 0 PWL(0 0 1n 5)\n\
                 R1 IN OUT 1k\n\
@@ -273,8 +264,6 @@ fn rc_step_reaches_half_supply_where_ngspice_does() {
 fn rc_frequency_response_and_thermal_noise_agree_with_ngspice() {
     let version = version();
     let pole = 1. / (TAU * 1e3 * 1e-6);
-    // The low-pass RC: 1 V AC at IN, 1 kΩ to OUT, 1 µF to RET. At the pole the gain is 1/√2 at
-    // −45°, a tenth of the pole 1/√1.01 at −atan(0.1), ten times 1/√101 at −atan(10).
     let low_pass = groups(
         13,
         1,
@@ -347,8 +336,6 @@ fn rc_frequency_response_and_thermal_noise_agree_with_ngspice() {
         );
     }
 
-    // Johnson noise of 1 kΩ in parallel with 1 µF at 27 °C, in V²/Hz: 4kTR / (1 + (2πfRC)²).
-    // ngspice is driven from a noiseless AC current source and prints the root density.
     let parallel = groups(
         13,
         1,
@@ -426,8 +413,6 @@ fn relative(what: &str, actual: f64, expected: f64, tolerance: f64) {
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn transistor_operating_points_agree_with_ngspice_gummel_poon() {
     let version = version();
-    // Forward active, saturated, reverse active and cut off, NPN and PNP. ngspice's Gummel–Poon
-    // at its defaults is the transport model, with its own constants and its own GMIN.
     let points = [(0.65, 5.), (0.7, 0.1), (0., -0.65), (-1., 5.)];
     let mut cards = String::new();
     let mut printed = Vec::new();
@@ -492,7 +477,6 @@ fn transistor_operating_points_agree_with_ngspice_gummel_poon() {
                 model: Model::Voltage { volts: sign * vce },
             });
             let native = groups(80, 1, &parts, &[0]).unwrap().remove(0);
-            // Both report a source's current from its positive terminal through it.
             for (id, name) in [(10, "vbe"), (11, "vce")] {
                 let label = format!("i({name}{kind}{k}) at VBE {vbe}, VCE {vce}, {version}");
                 relative(
@@ -582,7 +566,6 @@ fn series_regulator_line_and_load_regulation_agree_with_ngspice() {
         );
         outputs.push(reference[&format!("v(out{k})")]);
     }
-    // ngspice's own line and load regulation, as the device test states them.
     assert!(outputs[2] - outputs[0] < 0.01 * outputs[0]);
     assert!(outputs[1] - outputs[3] < 0.02 * outputs[1]);
 }
@@ -597,7 +580,6 @@ fn thermistor_divider_agrees_with_ngspice_evaluating_the_b_equation() {
         beta_kelvin: 3950.,
     };
     let temperatures = [273.15, 298.15, 323.15, 358.15];
-    // ngspice evaluates the B equation itself, from the parameters, not from Lince's ohms.
     let mut cards = String::from("V1 IN 0 DC 5\n");
     for (k, kelvin) in temperatures.iter().enumerate() {
         cards.push_str(&format!(
@@ -655,6 +637,5 @@ fn thermistor_divider_agrees_with_ngspice_evaluating_the_b_equation() {
             1e-6,
         );
     }
-    // At 25 °C the thermistor equals its partner: half supply.
     close("25 °C", reference["v(o1)"], 2.5, 1e-9);
 }

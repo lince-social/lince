@@ -25,10 +25,6 @@ struct Panel {
 }
 impl Panel {
     fn send(self, w: &mut World, op: Op) {
-        // Every request queues behind what is in flight: the worker takes them in order, so
-        // nothing pressed while an answer is on its way is lost (an Undo after a commit, an Apply
-        // after a Save). An edit carries the view it was made from; the worker judges it against
-        // the scene as it is then, and refuses it when what it writes changed since that view.
         let Some(service) = w.ext::<Service>() else {
             return;
         };
@@ -148,8 +144,6 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         models: w.signal(Vec::new()),
         review: w.signal(None),
     };
-    // A refresh disposes the child controls. Only leaving the enclosing panel
-    // or the explicit exit action may consume a completed review.
     let exit = Rc::new(Cell::new(None::<(Pid, Pid, u64)>));
     let live = exit.clone();
     w.effect(move |w| {
@@ -176,8 +170,6 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         }
     });
     w.on_cleanup(move |w| {
-        // Signal storage is already gone on disposal. Queue the captured
-        // operation directly and let the journal worker check it once more.
         let Some((item, generation, version)) = exit.take() else {
             return;
         };
@@ -215,8 +207,6 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
     look::label(w, body, look::TITLE, look::INK, "Topology");
     let row = look::row(w, body, 4.);
     look::button(w, row, "Refresh", move |w| p.send(w, Op::Read));
-    // Undone through the worker, which shows the scene once the undo is in (as the old
-    // interface's Topology did): a Refresh right after it can no longer read the scene before.
     look::button(w, row, "Undo scene edit", move |w| {
         p.send(w, Op::Undo(false))
     });
@@ -248,7 +238,6 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         ShellEvent::FileRefused { item: i, reason } if *i == item && pick.replace(false) => {
             p.status.say(w, reason.to_string())
         }
-        // A new selection is read at once: a click on Refresh would clear it first.
         ShellEvent::Selection { items, .. } if !items.is_empty() => p.send(w, Op::Read),
         _ => (),
     }));
@@ -740,8 +729,6 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
         look::MUTED,
         &format!("Source {source_names}"),
     );
-    // What the selected models show now: their sizes and how many packages they share, so a
-    // resize can be read back (the source above stays the original's).
     let shown: Vec<&(Text, u32, Option<u32>)> = picked
         .iter()
         .filter_map(|id| d.model_shown.get(id))
@@ -844,7 +831,6 @@ fn bulk_controls(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
         });
     }
     if let Some(original) = current {
-        // The reading last compared stays in the fields, so it can be accepted as it was shown.
         let m = original.comparison.as_ref().unwrap_or(&original.chosen);
         let label = field(w, body, "Measurement source", &m.source);
         let condition = field(w, body, "Conditions", &m.conditions);

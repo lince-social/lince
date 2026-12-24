@@ -608,7 +608,6 @@ impl SheetFile {
             &self.source.where_is(instance.node),
         )?;
         let mut out = Vec::new();
-        // A split symbol's instance carries its own unit's pins and those every unit shares.
         let unit = instance.unit;
         for pin in definition
             .pins
@@ -670,8 +669,6 @@ impl SheetFile {
         }
         for wire in &self.wires {
             if wire.bus {
-                // A bus carries named members, not a single terminal group; its
-                // geometry is kept but contributes no pin connection here.
                 continue;
             }
             builder.wire(path, wire.a, wire.b);
@@ -935,7 +932,6 @@ pub fn label_node(kind: LabelKind, text: &str, at: Point, rotation_mdeg: i32, uu
         _ => "left",
     };
     let mut fields = vec![Node::Atom(Atom::string(text))];
-    // KiCad rejects shape on a local label. Only ports and global labels have one.
     if kind != LabelKind::Local {
         fields.push(Node::list("shape", vec![Node::Atom(Atom::symbol("passive"))]));
     }
@@ -1148,9 +1144,6 @@ impl GraphBuilder {
         }
     }
     fn connect(&mut self) {
-        // A notable point sitting on a segment joins that segment, which is how a
-        // pin anchor, a junction or a wire end touching another wire connects.
-        // Two segments crossing at a point nothing marks stay separate.
         let sites: Vec<(String, Point, usize)> = self
             .sites
             .iter()
@@ -1172,7 +1165,6 @@ impl GraphBuilder {
                 }
             }
         }
-        // Labels of the same kind, scope and text name the same net.
         let keyed = std::mem::take(&mut self.groups_by_key);
         for members in keyed.values() {
             if let Some(first) = members.first() {
@@ -1186,10 +1178,6 @@ impl GraphBuilder {
     }
     fn finish(mut self)->SheetGraph{
         self.connect();
-        // A terminal is connected when something reaches it: a wire through its
-        // anchor, a label on its anchor, another terminal at the same anchor, or
-        // a sheet port bound through the hierarchy, which shows up as a component
-        // holding more than one site.
         let mut component: BTreeMap<usize, usize> = BTreeMap::new();
         for site in 0..self.parent.len() {
             let root = self.root(site);
@@ -1304,9 +1292,6 @@ pub fn flatten(files: &BTreeMap<String, SheetFile>, root: &str) -> Result<SheetG
     let mut builder = GraphBuilder::default();
     let mut stack = vec![(root.to_string(), "/".to_string(), 0usize)];
     let mut visited: BTreeSet<String> = BTreeSet::new();
-    // Ports are bound only after every sheet instance has contributed its labels,
-    // because a port joins the hierarchical labels of a child that may not have
-    // been read yet.
     let mut bindings: Vec<(String, Point, String, String)> = Vec::new();
     while let Some((file, path, depth)) = stack.pop() {
         if visited.len()>=4096 {return Err("The design exceeds 4096 sheet instances".into())}

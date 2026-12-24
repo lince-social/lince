@@ -344,8 +344,6 @@ impl Source {
                 }
                 review.reprojection_px = Some(pose.rms_pixels);
                 let mut samples = Vec::new();
-                // The pose fitter returns sorted depths of its inliers.
-                // Re-triangulate each original pair to retain pixel identity.
                 let centre = -(pose.rotation.transpose() * pose.translation);
                 for (i, &(a, b)) in matches.iter().enumerate() {
                     let u = camera.ray(a).normalize();
@@ -363,7 +361,6 @@ impl Source {
                     if let Some([x, y]) = camera.pixel(pose.rotation * p + pose.translation)
                         && (x - b[0]).hypot(y - b[1]) <= 2.
                     {
-                        // Camera right, down and forward -> east, north, up.
                         samples.push(Sample {
                             primitive: i as u64 + 1,
                             at_m: [p.x, p.z, -p.y],
@@ -768,8 +765,6 @@ impl World {
             return Err("assignment refers to an absent region".into());
         }
         if !review.questions.is_empty() {
-            // A half-matched frame must not restore a removed tree or erase
-            // an existing mask. Hold the old observable layer for review.
             if ambiguous {
                 review.unresolved = regions;
             }
@@ -778,8 +773,6 @@ impl World {
         self.release_affected(|part| {
             matches!(&part.origin, Origin::Observation { camera, .. } if camera == &pin.camera)
         })?;
-        // This private copy is discarded on failure. Reuse the old track
-        // table and move accepted masks without duplicating point sets.
         let mut tracks = self
             .observations
             .remove(&pin.camera)

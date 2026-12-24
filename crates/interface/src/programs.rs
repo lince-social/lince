@@ -1829,7 +1829,6 @@ impl Programs {
                 role: comp::Role::Toplevel,
             } => {
                 let entries = self.comp.window_tree(surface);
-                // The pointer can move to a different monitor between configure and map.
                 let output = self
                     .windows
                     .get(&surface)
@@ -2615,8 +2614,6 @@ impl<H: Host> StageExtension<H> for Programs {
                     }
                 }
                 SurfaceEvent::OutputChanged { .. } => {
-                    // Every output's description is made again: one output's new width moves
-                    // the positions of those right of it.
                     let now = output_descs(&stage.output_descs());
                     for ((&id, told), desc) in self.outputs.iter().zip(&mut self.told).zip(now) {
                         if *told != desc {
@@ -4219,7 +4216,6 @@ mod tests {
                 );
                 p.pressed[n]
             };
-            // Ask for the external monitor before mapping, with the pointer still on N.
             assert_eq!(p.outputs.len(), 2);
             let surface = compositor.create_surface(&qh, ());
             let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
@@ -4641,9 +4637,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        // The glyphs in a newly composed list can precede the frame used for hit testing.
-        // Drive the real field only after its hit map has flipped, and wait for Content's
-        // selection before starting a drag. Sleeping between inputs establishes neither.
         const FIELD_PATIENCE: Duration = Duration::from_secs(30);
 
         fn field_glyphs(stage: &mut StageHandle) -> usize {

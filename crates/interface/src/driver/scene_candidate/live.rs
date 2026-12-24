@@ -99,8 +99,6 @@ impl Worker for Fiote {
             model: self.model.provider.as_str().into(),
             version: "recipe 1".into(),
             modalities: vec!["prompt".into()],
-            // A text-only provider need not advertise recipe operations.
-            // In that case the worker still validates its own grammar.
             operations: gen_scene::OPERATIONS
                 .iter()
                 .copied()
@@ -237,7 +235,6 @@ impl Square {
         path(&self.root, head)?;
         let mut temporary = tempfile::NamedTempFile::new_in(&self.root).map_err(err)?;
         temporary.write_all(head.as_bytes()).map_err(err)?;
-        // Do not switch the accepted head if the review was closed during I/O.
         self.ensure_open()?;
         temporary.persist(self.root.join("current")).map_err(err)?;
         Ok(())

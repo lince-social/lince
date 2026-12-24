@@ -76,7 +76,6 @@ pub fn column_tops(shape: &StaticShape, points: &[[f64; 2]], below: f64) -> Vec<
     match shape {
         StaticShape::Box { centre, rot, half } => {
             let m = rotation_matrix(*rot);
-            // The ray's direction (0, 0, −1) in the box's frame: minus the third row of `m`.
             let d = [-m[2][0], -m[2][1], -m[2][2]];
             let h = [f64::from(half[0]), f64::from(half[1]), f64::from(half[2])];
             points

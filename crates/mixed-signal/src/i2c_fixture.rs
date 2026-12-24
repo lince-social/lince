@@ -65,7 +65,6 @@ impl Bus {
         Ok(Self {
             scl: line(1, true).map_err(|e| format!("{e:?}"))?,
             sda: line(2, pull).map_err(|e| format!("{e:?}"))?,
-            // Retain every sample of a failed start, too.
             cap: Capture::new(128, 128)?,
             active: false,
             address: false,

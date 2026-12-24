@@ -176,7 +176,6 @@ fn ask(s: &mut State, after: Option<Cursor>) -> Result<String, String> {
 pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<String, String> {
     match action {
         view::Action::Load => {
-            // The store there is closed first: it holds the folder's lock.
             *s = State::default();
             if dir.exists() {
                 std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;

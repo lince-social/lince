@@ -349,8 +349,6 @@ fn publish_the_recorded_repair_chain_and_keep_it_historical_when_the_unit_change
             .iter()
             .any(|line| line.contains("drive_fault.link.field.json"))
     );
-    // Simulated faults on the held-out configuration cannot supply either
-    // type of stopping evidence, even when the repair comparison passed.
     let stop_gaps = report.open.iter().find(|line| line.starts_with("held · no stop observation")).unwrap();
     for fault in ["link", "unknown", "calibration"] {
         for kind in ["restrained", "floor"] {

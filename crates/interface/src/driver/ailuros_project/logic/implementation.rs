@@ -30,8 +30,6 @@ pub(super) fn registered(s: &Session, id: &str, inputs: &mut Inputs) -> Result<b
         return Ok(false);
     }
     inputs.add(s, &file)?;
-    // A partially assigned PCF is enough to select the wrapper. Only
-    // placement and routing demand all package pins.
     Ok(members::text_in(s, &file)?.lines().any(|row| {
         let mut words = row.split('#').next().unwrap_or_default().split_whitespace();
         words.next() == Some("set_io") && words.next() == Some("clk")

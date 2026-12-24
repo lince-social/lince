@@ -85,7 +85,6 @@ pub(super) fn phase_record(
     }
     let vblanks = (phase.end - phase.start) / period_ns.max(1);
     let on_time = f.iter().filter(|r| r.t_presented != 0 && !r.late).count();
-    // An unset CPU timestamp is missing evidence for the whole distribution.
     let stage_cpu_ms = f
         .iter()
         .all(|r| r.cpu_ns != 0)

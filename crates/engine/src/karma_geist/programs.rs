@@ -147,7 +147,6 @@ impl Engine {
         super::require_operator()?;
         self.require_permission(actor, "karma:update").await?;
         let Some(binding) = binding else {
-            // Revocation remains available on stopped devices and paused Programs.
             store::sqlx::query("DELETE FROM karma_geist_route WHERE program_uid = ? AND template = ? AND actor IS ? AND target = ?")
                 .bind(program).bind(template).bind(actor).bind(target)
                 .execute(&self.store.pool).await?;

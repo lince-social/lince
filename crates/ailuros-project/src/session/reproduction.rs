@@ -173,7 +173,6 @@ impl Session {
                 continue;
             }
             let slot = (at.library.to_owned(), at.key.to_owned());
-            // The fork pins what the part is now; a closure alone stands when there is no fork.
             if at.member == crate::parts::Member::Closure && found.contains_key(&slot) {
                 continue;
             }

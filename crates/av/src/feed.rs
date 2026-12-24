@@ -605,7 +605,6 @@ impl Writer {
         self.u32(s[1]);
     }
     fn text(&mut self, t: &str) {
-        // Texts are validated to at most MAX_TEXT bytes, which fits a u16.
         let n = u16::try_from(t.len()).unwrap_or(u16::MAX);
         self.u16(n);
         self.0.extend_from_slice(&t.as_bytes()[..usize::from(n)]);
@@ -865,8 +864,6 @@ pub struct Feeds {
     pool: Pool,
     decoders: Vec<Box<dyn Decoder>>,
     next_ref: u64,
-    // Token numbers are local to a session. An earlier Feeds can issue the
-    // same number, source, viewer and metadata after a device reconnects.
     session: Arc<()>,
 }
 
@@ -1520,7 +1517,6 @@ impl Feeds {
                 }
             }
             if matches!(a.status, Status::Opening) && a.last_receive.is_none() {
-                // Opened this turn: a source that never sends stalls from here.
                 a.last_receive = Some(now_ns);
             }
             if let Some(last) = a.last_receive

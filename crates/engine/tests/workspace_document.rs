@@ -120,7 +120,6 @@ async fn the_workspace_policy_admits_an_identified_editor_and_visitors_only_when
     let private = workspace(&engine, "Private", false).await;
     let open = workspace(&engine, "Open", true).await;
 
-    // The identified editor, through the editors' audience and its own permissions.
     let access = engine
         .workspace_document_access(&DocumentPrincipal::Identified(editor.clone()), &private)
         .await
@@ -129,8 +128,6 @@ async fn the_workspace_policy_admits_an_identified_editor_and_visitors_only_when
     assert_eq!(access.epoch, revision(&engine, &private).await);
     assert_eq!(access.document, None);
 
-    // A person without the workspace's permissions, an empty actor and an unknown one: none of
-    // them falls back to the trusted local authority.
     for actor in [stranger.as_str(), "", "r_00000000000000000000000000"] {
         assert!(
             engine
@@ -141,7 +138,6 @@ async fn the_workspace_policy_admits_an_identified_editor_and_visitors_only_when
         );
     }
 
-    // Visitors: refused while the policy keeps them off, admitted once it turns them on.
     assert!(matches!(
         engine
             .workspace_document_access(&DocumentPrincipal::Visitor, &private)
@@ -157,8 +153,6 @@ async fn the_workspace_policy_admits_an_identified_editor_and_visitors_only_when
         DocumentRole::Visitor
     );
 
-    // A policy that takes editing from everyone: the editor reads on, at a new epoch, and the
-    // visitors of the open workspace lose access when it turns them off.
     let mut viewers_only = policy(false);
     viewers_only["editors"] = json!({"everyone": false, "actors": [], "roles": []});
     for (ws, next) in [(&private, viewers_only), (&open, policy(false))] {

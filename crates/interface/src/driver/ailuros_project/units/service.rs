@@ -59,8 +59,6 @@ pub(super) fn controls(
         record(w, &v, "Install unit", instant, Action::Fit(typed));
     });
 
-    // Build a blank field only after the fit, in each view. A previous installation's
-    // reading or the serial typed into the proposal cannot supply the second observation.
     let keys = view.clone();
     let built = view.clone();
     let host = look::column(w, section, 2.);

@@ -158,7 +158,6 @@ fn a_mounted_sand_turns_with_its_wall_reopens_and_is_repaired_from_its_retained_
     assert_eq!((&*m.offset, &*m.turn), ("0.01", "0"));
     assert_eq!(sand_at(&s), ["0.06", "1.2", "-2.5"]);
 
-    // Undone, the mount waits again; reopened after a redo, it is attached.
     assert_eq!(
         act(&mut s, &dir, view::Action::Undo),
         Ok(view::UNDONE.to_string())
@@ -209,7 +208,6 @@ fn a_retriangulated_wall_keeps_the_sand_at_its_place_on_the_face() {
         Ok(view::retriangulated(192, 108, "Front"))
     );
     assert_eq!(sand_at(&s), before);
-    // Reopened, the surface is the same triangulation.
     act(&mut s, &dir, view::Action::Reopen).expect("reopened");
     let v = view(&s);
     assert_eq!(v.store.expect("open").triangles, 108);

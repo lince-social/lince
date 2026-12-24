@@ -247,7 +247,6 @@ impl Camera {
         let Some(bound) = &self.bound else {
             return Ok(None);
         };
-        // A camera of the computer running the Workspace has no enrolment: its own refusal.
         let Some(device) = bound.binding.device.as_deref() else {
             return bound.binding.resolve(None).map(Some);
         };
@@ -360,9 +359,7 @@ impl Camera {
                 Lease::take(Scope::View, sensor, None).ok_or("Viewing revoked")?,
             ))
         } else { None };
-        // A shared Signal can already hold a frame when we subscribe.
         let mut authority = self.engine.watch_query_changes();
-        // A bound placement's binding resolves on this Cell before anything is attached.
         let resolved = self.resolve()?;
         let channel = self.authorized_channel()?;
         let decoder = va::open()?;
@@ -379,13 +376,8 @@ impl Camera {
         let input = Arc::new(std::sync::Mutex::new(
             attach(self.place, self.signal.clone(), provider, decoder)?
         ));
-        // Advertise the existing receiver without granting another viewer.
-        // A separate local consent is required in the selected Square.
         let publication=crate::geist::media::shared::publish(&ui.poster,input.clone(),DOORWAY);
         let started = Instant::now();
-        // This session's memory as the frames' control consumer (Ailuros 16): a frame offered
-        // again is judged on the capture recorded the first time, a lower sequence after a higher
-        // one is a reversal, and a capture behind one already seen is a clock reset.
         let mut admission = Admission::new(Scope::Control);
         let mut recheck = started;
         let mut last_ui = None;
@@ -430,11 +422,6 @@ impl Camera {
                     "{name} · place {} · {state:?}\n{} decoded · {} malformed · {} unsupported · {} dropped",
                     self.place, stats.decoded, stats.malformed, stats.unsupported, stats.dropped
                 );
-                // One leased observation of the head: identity, calibration revision, sequence,
-                // and the capture the Cell's receiver placed on its own clock when the frame
-                // arrived, found by the frame's sequence under the device and key epoch that
-                // signed the stream. The reference goes straight back: the verdict needs its
-                // metadata, not its pixels.
                 let signer = channel
                     .snapshot()
                     .value
@@ -458,8 +445,6 @@ impl Camera {
                         Some(capture(&recorded.timing))
                     },
                 ) {
-                    // A capture the receiver placed is judged on the receiver's clock, by this
-                    // session's memory of what it was offered.
                     let verdict = match restriction {
                         Some(why) => why.to_owned(),
                         None => admission.admit(&seen, receiver.now_ns(), &seen.validity, FRESH_NS).reason(),
@@ -481,7 +466,6 @@ impl Camera {
                         feeds.release_ref(reference);
                     }
                 }
-                // All bound panels share the same accepted frame and capture authority.
                 if let Some(observed) = self.seen(&channel, resolved) {
                     ui.seen(Some(observed));
                 }
@@ -680,7 +664,6 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
     let revoke=look::button(w, page, "Revoke all three views", move |_| {
         controls.stop();
         if let Some(tx) = running.borrow().as_ref() {
-            // The local stop: this panel's own channel, reached without the projected view.
             local_stop(tx);
         }
     });
@@ -736,7 +719,6 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx) -> Option<Panel> {
         key,
         ImageFit::Contain,
     );
-    // A named picture: what it shows is said in words by `Live camera` under it.
     w.semantics(
         preview,
         lince_content::rows::Semantics {
@@ -797,7 +779,6 @@ pub(in crate::driver) fn start(
         engine,
         handle,
         signal: signal.to_owned(),
-        // A project placement is no Workspace place: the descriptor names none.
         place: 0,
         occurrence: target.occurrence,
         unit: binding.unit.clone(),
@@ -811,7 +792,6 @@ pub(in crate::driver) fn start(
         worker: Some(worker),
     };
     let (tx, rx) = mpsc::channel(1);
-    // No inspection is offered from a bound placement: its request channel closes at once.
     let (_, queue) = mpsc::channel(1);
     let session = inspection::Session::new(queue);
     let blank = panel.blank.clone();

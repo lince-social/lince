@@ -904,8 +904,6 @@ pub enum PlacementEdit {
     },
 }
 
-// Placement IDs are wider than JSON integers. Adapters resolve external
-// placement UIDs before passing decimal keys to this wire boundary.
 fn placement_key<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u128, D::Error> {
     let key = <String as serde::Deserialize>::deserialize(d)?;
     key.parse().map_err(serde::de::Error::custom)

@@ -70,7 +70,6 @@ mod tests {
             .unwrap();
         assert_eq!(check_picture(&png), Ok(PictureKind::Png));
         assert_eq!(check_picture(&png).unwrap().extension(), "png");
-        // The first bytes of a PNG with nothing after them say PNG, but do not decode.
         assert_eq!(picture_kind(&png[..16]), Some(PictureKind::Png));
         assert!(check_picture(&png[..16]).is_err());
         assert!(check_picture(b"GIF89a not a face").is_err());

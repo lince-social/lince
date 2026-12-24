@@ -234,7 +234,6 @@ async fn crossings(b: &mut Bench, root: &std::path::Path) {
             assert_eq!(trace["decision"]["actions"][0][0], json!(action));
             let outcome = &trace["effects"][0]["outcome"];
             let motion = Box::pin(compare_motion(b, outcome, drive, x)).await;
-            // Replaying the committed occurrence cannot reinstate a released candidate.
             assert_eq!(trace, b.replay(&binding, ticket).await);
             assert!(b.position().await["guard"]["candidate"].is_null());
             assert!(
@@ -256,7 +255,6 @@ async fn crossings(b: &mut Bench, root: &std::path::Path) {
     );
     let direct = b.publish("bench/target", action.args.clone()).await;
     let physical = Box::pin(compare_motion(b, &direct, drive, 0.81)).await;
-    // All three requests here start on exactly the same kept pose.
     assert_eq!(physical, hits[1].1);
     let inferred = Box::pin(provider(b, root, &action, drive, 0.81)).await;
     assert_eq!(physical, inferred);

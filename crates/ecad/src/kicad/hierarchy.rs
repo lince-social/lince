@@ -464,8 +464,6 @@ fn extract(
             node: take(root, def.node)?,
         });
     }
-    // A label at either end of each parent connection leaves the original
-    // external wiring intact even when several selected pins joined it.
     let sites = root.site_pins()?;
     let inside = |at: Point| {
         sites
@@ -581,8 +579,6 @@ fn extract(
             .iter()
             .find_map(|pin| local_groups.get(pin));
         if let Some(local) = rename {
-            // All anchors previously joined by these labels stay joined,
-            // including disconnected stubs of a global label made local.
             add.push(append(sheet::label_node(
                 LabelKind::Local,
                 local,
@@ -789,8 +785,6 @@ fn value(p: &ProjectSheet, r: &str, new: &str, after: &mut Files) -> Result<Stri
     let s = p.at(&pin.path).ok_or("No sheet")?;
     let mut updates = vec![];
     let mut report = vec![];
-    // Units of one symbol share an occurrence. Update every unit, but
-    // count the annotated part once per path, just as projection does.
     let mut affected = BTreeSet::new();
     let instances = occurrences(p)?;
     for sym in s
@@ -869,8 +863,6 @@ pub fn trace(p: &ProjectSheet, label: &str) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
-// Compare real terminals, with a separate check for no-connect markers.
-// A placement can add new pins to a group but cannot short old groups.
 fn partition(
     p: &ProjectSheet,
     restrict: Option<&BTreeSet<String>>,

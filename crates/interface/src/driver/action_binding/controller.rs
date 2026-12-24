@@ -268,8 +268,6 @@ impl Panel {
             w.cancel_timer(timer);
         }
         let result = self.restore(w);
-        // A due timer may already have left the queue. Its generation must
-        // also fail even when cancellation cannot find its timer id.
         self.serial.set(self.serial.get().wrapping_add(1));
         result
     }
@@ -307,7 +305,6 @@ impl Panel {
             if review.source != source {
                 return Err("The lamp changed. Review the controller again.".into());
             }
-            // Displace a pending delegate only on explicit activation.
             self.serial.set(self.serial.get().wrapping_add(1));
             Some((review.policy, review.result))
         } else {

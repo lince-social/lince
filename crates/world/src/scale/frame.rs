@@ -541,7 +541,6 @@ impl Frames {
         let (mut a, mut b) = (from, to);
         let mut x = p;
         let mut down = Vec::new();
-        // Up from `from` to the common ancestor, carrying the point.
         while a != b {
             if self.get(a).depth >= self.get(b).depth {
                 let parent = self.get(a).parent.ok_or(PathError::Unrelated)?;
@@ -556,7 +555,6 @@ impl Frames {
             }
             levels += 1;
         }
-        // Down from the common ancestor to `to`.
         for &c in down.iter().rev() {
             let parent = self.get(c).parent.ok_or(PathError::Unrelated)?;
             let up = self.to_parent(c);
@@ -595,7 +593,6 @@ impl Frames {
             }
             levels += 1;
             if levels > MAX_LEVELS {
-                // Count the whole path for the report.
                 let rest = self.path_len(a, b).unwrap_or(0);
                 return Err(PathError::TooDeep(levels + rest));
             }

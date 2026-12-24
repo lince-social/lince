@@ -67,8 +67,6 @@ impl Policy<Reading, AngularImpulse> for Welcome {
 }
 
 const MS: u64 = 1_000_000;
-// A full minute can contain 3001 action receipts and several thousand
-// observations, including nonaligned firmware edges and operator events.
 const MAX_CAPTURE: usize = 8 * 1024 * 1024;
 
 fn encode<T: Serialize>(kind: &[u8; 8], value: &T) -> Result<Vec<u8>, &'static str> {

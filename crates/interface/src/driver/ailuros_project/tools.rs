@@ -56,9 +56,6 @@ use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
-// Per-system install guidance for the optional external tools: data only, shown on demand. The
-// Tools view never runs a package manager, and never shows guidance for a capability it can
-// already serve.
 use lince_worker::tool::install::{self, Install, System};
 use lince_worker::tool::profile::Profile;
 
@@ -307,8 +304,6 @@ pub(super) fn runner_with_fetch(
     fetch: lince_ailuros::project::c3::chain::Fetch,
 ) -> Box<dyn Jobs> {
     let providers = Providers::of(w);
-    // The reference ngspice run (Ailuros 13): the selection resolved to its program through the
-    // builder's grant, with the version they stated, or why it cannot run.
     let spice = providers.get("ngspice");
     let ngspice = experiment_worker::installation(
         w,
@@ -316,10 +311,8 @@ pub(super) fn runner_with_fetch(
         spice.version.as_deref(),
         spice.digest.as_deref(),
     );
-    // The independent KiCad check: the selected kicad-cli, its reviewed version and the shim.
     let cli = providers.get("kicad-cli");
     let kicad = check::installation(w, cli.source.as_deref(), cli.version.as_deref(), cli.digest.as_deref());
-    // The pinned firmware chain: cargo and espflash admitted in Tools and the confining shim.
     let cargo = super::firmware::build::installation(w, fetch);
     let selected = KINDS.into_iter().filter_map(|kind| {
         providers.key(kind).map(|key| (kind, key))
@@ -378,8 +371,6 @@ impl Jobs for Composed {
         KINDS
             .into_iter()
             .map(|kind| match (bundled(kind), kind.tool()) {
-                // A bundled kind is available because the mounted experiment view serves it, not
-                // because this runner does.
                 (true, _) => Capability {
                     id: kind.id(),
                     available: true,
@@ -412,17 +403,13 @@ impl Jobs for Composed {
     }
 
     fn dispatch(&self, spec: &JobSpec) -> Result<Running, Error> {
-        // Counted at the owner, one add per dispatch asked for (`super::workload`).
         super::workload::job();
-        // The input set is bounded before anything is dispatched, never after.
         lince_ailuros_project::jobs::check_inputs(spec)?;
         let reason = match spec.kind.tool() {
             Some(_) => match (self.ready(spec.kind), &self.ngspice, &self.poster) {
-                // The reference ngspice run, through lince-worker's confined adapter.
                 (Ok(()), Ok(installation), Some(poster)) if spec.kind == JobKind::Ngspice => {
                     return experiment_worker::dispatch(poster, installation, spec);
                 }
-                // The independent KiCad check, through lince-worker's confined netlist adapter.
                 (Ok(()), _, Some(poster)) if matches!(spec.kind, JobKind::KicadNetlist | JobKind::KicadErc) => {
                     match &self.kicad {
                         Ok(installation) => {
@@ -431,7 +418,6 @@ impl Jobs for Composed {
                         Err(reason) => reason.clone(),
                     }
                 }
-                // The firmware build, through the pinned chain and its confining shim.
                 (Ok(()), _, Some(poster)) if spec.kind == JobKind::CargoBuild => match &self.cargo {
                     Ok(chain) => return super::firmware::build::dispatch(poster, chain, spec),
                     Err(reason) => reason.clone(),
@@ -442,10 +428,6 @@ impl Jobs for Composed {
                 (Ok(()), _, _) => format!("{} has no dispatch in this build", spec.kind.id()),
                 (Err(reason), _, _) => reason,
             },
-            // The bundled native evaluators are the mounted experiment view's: it holds the
-            // document they compile and solves one connected group through
-            // `experiment::circuit::compile`. This runner does not keep a second one, so a native
-            // job dispatched here is reported unavailable rather than answered twice.
             None => format!(
                 "{} is served by the mounted experiment view, which holds the document it \
                  compiles; this runner dispatches reviewed external tools only",
@@ -459,9 +441,6 @@ impl Jobs for Composed {
     }
 
     fn cancel(&self, running: &Running) -> Result<(), Error> {
-        // A reference ngspice run is the one external job dispatched here: its worker is asked to
-        // stop and returns its lease on every path. A run the mounted experiment view started is
-        // stopped by that view, which owns it.
         if running.kind == JobKind::Ngspice {
             experiment_worker::cancel(running.id);
         }
@@ -499,11 +478,9 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
     );
     let chosen = w.signal(Arc::<str>::from("kicad-cli"));
     {
-        // The selected installation, as the picker granted it: a name, never a path.
         let v = view.clone();
         look::status(w, section, "Local installation", move |w| {
             let _ = w.get(v.tab);
-            // A selection moves the session's turn ([`selected`]), so this follows it.
             if let Some(shared) = v.shared(w) {
                 let _ = w.get(shared.turn);
             }
@@ -517,8 +494,6 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
     }
     let row = look::wrap_row(w, section);
     {
-        // The installation is chosen in the file picker, which grants that one file for reading:
-        // the view never takes a typed path or a typed grant.
         let v = view.clone();
         look::button(w, row, "Select local installation", move |w| {
             let tool = tool_named(&w.get(chosen));
@@ -612,8 +587,6 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                     )
                 })
                 .collect();
-            // The firmware chain's tools (Ailuros 14): selected, verified and self-tested here,
-            // run by the Program.
             rows.extend(RUNTIMES.iter().map(|&(tool, serves)| {
                 let provider = providers.get(tool);
                 format!(
@@ -645,8 +618,6 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                 None => ("native".to_owned(), line.clone()),
             };
             let v = built.clone();
-            // Each adapter and its runtime have their own selectable row.
-            // The same tool can also serve several different jobs.
             let capability = shown.split(" · ").next().unwrap_or(&shown);
             let name = format!("Select {tool} for {capability}");
             row_button(w, parent, &name, &shown, move |w| {
@@ -661,7 +632,6 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
     let v = view.clone();
     look::status(w, section, "Tool availability", move |w| {
         let _ = w.get(v.tab);
-        // Selecting, verifying and self-testing move the session's turn, so this follows them.
         if let Some(shared) = v.shared(w) {
             let _ = w.get(shared.turn);
         }
@@ -742,8 +712,6 @@ fn kicad_check(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 Ok(spec) => spec,
                 Err(why) => return v.say(w, format!("Not checked: {why}.")),
             };
-            // Access is rechecked now, at execution: the runner's report is offered again first. The
-            // same sheet and project at the same digests reuse the current result, grant checked.
             let runner = runner(w);
             let started = {
                 let mut session = shared.session.borrow_mut();
@@ -763,8 +731,6 @@ fn kicad_check(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         .asked
                         .borrow_mut()
                         .insert(running.id, (shared.clone(), spec));
-                    // The run going now, which `Stop work at the selection` and `Stop orphaned work`
-                    // end through the runner.
                     *shared.running.borrow_mut() = Some(running);
                     shared.owner.set(Some(v.item));
                     "Checking with KiCad: the staged sheet and project file, frozen by digest, are \
@@ -919,14 +885,9 @@ pub(crate) fn stopped(w: &mut World, shared: &Rc<super::Shared>, run: &Running) 
 /// builder to select, copy and run themselves.
 fn install_guidance(w: &mut World, section: NodeIdx, view: &Rc<Castle>, chosen: Signal<Arc<str>>) {
     let host = look::column(w, section, 2.);
-    // Read once, when the panel is built: `/etc/os-release` is the distribution's own public
-    // description, and an unreadable one is simply an unrecognised system, which shows both
-    // recipes rather than guessing one.
     let system = std::fs::read_to_string("/etc/os-release")
         .map(|text| install::detect(&text))
         .unwrap_or(System::Other);
-    // Which capability's command the builder asked to see, so selecting another row hides it
-    // again. Empty means nothing has been revealed.
     let revealed = w.signal(Arc::<str>::from(""));
     let keys = view.clone();
     look::keyed(
@@ -938,14 +899,10 @@ fn install_guidance(w: &mut World, section: NodeIdx, view: &Rc<Castle>, chosen: 
             let tool = tool_named(&w.get(chosen));
             let providers = Providers::of(w);
             if providers.admits(tool).is_ok() {
-                // Available here: there is nothing to install, so nothing is said.
                 return Vec::new();
             }
             match guidance(tool) {
                 Some(entry) => vec![entry.capability.to_owned()],
-                // The bundled native evaluators, and a kind this build registers no reviewed
-                // adapter for: there is nothing truthful to offer, so the view stays silent
-                // rather than naming a package that would not be run.
                 None => Vec::new(),
             }
         },
@@ -1134,7 +1091,6 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
         Err(why) => return tested(w, view, tool, &source, Err(why)),
     };
     let Some(input) = known::input_of(tool) else {
-        // A version review alone proves nothing about the program: no pass without a run.
         let why = format!(
             "This build has no known-answer run for {tool}, so it cannot pass"
         );
@@ -1163,7 +1119,6 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
         version: provider.version.clone().unwrap_or_default(),
     };
     let version = mine.version.clone();
-    // Every program the run needs, resolved here, on the Content thread, from its grant.
     let run = match tool {
         "ngspice" => known::Known::Ngspice(mine),
         "yosys" => known::Known::Yosys(mine),
@@ -1171,7 +1126,6 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
         "icepack" => known::Known::Pack(mine),
         "openroad" => known::Known::Openroad(mine),
         "sta" => known::Known::Sta(mine),
-        // Icarus is two programs: its self-test runs the selected iverilog and the selected vvp.
         "iverilog" | "vvp" => {
             let name = if tool == "iverilog" { "vvp" } else { "iverilog" };
             let theirs = providers.get(name);
@@ -1424,7 +1378,6 @@ mod tests {
                 || path.starts_with("/run/udev")
                 || path.starts_with("/proc/bus")
         };
-        // The words esptool and espflash take to reach a board, and any device node.
         let names_a_device = |word: &str| {
             let word = word.to_ascii_lowercase();
             word.starts_with("/dev")
@@ -1453,7 +1406,6 @@ mod tests {
                 }
             }
         }
-        // The rule above is a real rule: it refuses a port and a device node.
         assert!(names_a_device("--port") && reaches_a_device("/dev/ttyACM0"));
     }
 
@@ -1495,8 +1447,6 @@ mod tests {
                 }
             }
         }
-        // The composed runner reports the same: a native kind without an evaluator here is
-        // unavailable with the reason the row shows, never available because it needs no tool.
         let composed = Composed {
             selected: BTreeMap::new(),
             providers: Rc::new(Providers::default()),
@@ -1554,7 +1504,6 @@ mod tests {
         assert!(row.ends_with("has not passed its self-test since it changed"), "{row}");
         assert_eq!(tool_named("vvp"), "vvp", "the Icarus runtime is selectable");
         assert_eq!(tool_named("esptool"), "esptool", "esptool is selectable");
-        // Every external tool this view offers has a known-answer run: none passes on a review.
         for tool in KINDS
             .into_iter()
             .filter_map(JobKind::tool)
@@ -1589,7 +1538,6 @@ mod tests {
         trusted.digest = Some("ab".repeat(32));
         providers.set("ngspice", trusted);
         assert!(providers.admits("ngspice").is_ok());
-        // Another installation picked: nothing of the earlier trust carries over.
         providers.picked("ngspice", "grant:two", "ngspice");
         let again = providers.get("ngspice");
         assert_eq!(again.source.as_deref(), Some("grant:two"));

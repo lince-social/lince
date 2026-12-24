@@ -87,7 +87,6 @@ pub(crate) fn granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str
             shared.changed(w);
             view.say(w, format!("Captured {file} from the folder {name} into electronics/."));
         }
-        // The session's own words, verbatim: nothing was staged.
         Err(why) => {
             shared.changed(w);
             view.say(w, why);

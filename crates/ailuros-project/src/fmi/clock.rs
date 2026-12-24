@@ -8,8 +8,6 @@ use crate::Error;
 use lince_kernel::Time;
 
 fn epsilon(seconds: f64) -> f64 {
-    // Cover rounding of the conversion and a single floating addition.
-    // This is never allowed to cover half of a clock tick.
     TIME_TOLERANCE_S.max(seconds.abs() * f64::EPSILON * 2.)
 }
 

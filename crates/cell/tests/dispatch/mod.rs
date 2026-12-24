@@ -115,8 +115,6 @@ impl Active {
                 let (values,state):(Vec<f64>,Vec<f64>)=serde_json::from_value(output).unwrap();
                 assert!(state.is_empty());
                 let reply=Reply{ticket:req.ticket,action:Response::Values(values)};
-                // Logical owner time is frozen for each private dispatch. An
-                // overrun is counted against the real absolute schedule below.
                 let decision=router.reply(&mut *b.axis.0.lock().unwrap(),now,reply)?;
                 row.total=ns(begin);
                 assert_eq!(decision,Decision::Applied);
@@ -158,9 +156,6 @@ fn assert_observed(b:&Bench<'_>,count:u64,x:f64,k:f64,bias:f64){
     assert!(observed(b,count,x,k,bias),"Missing, repeated or incorrect command {count}");
 }
 
-// Reconcile the actual wire counts at both ends. A forwarded command uses
-// pipes and a Unix socket. A direct service has no stdin/stdout hop. Count
-// a frame's full assembly only once, separately from transport and model IO.
 fn check_transport(route:Route,runner:&Stats,peer:&Stats,n:u64) {
     assert_eq!(peer["calls"],if route.service(){n}else{0});
     assert_eq!(peer["frame_assembly_copy_bytes"],peer["socket_write_bytes"]);
@@ -181,8 +176,6 @@ fn check_transport(route:Route,runner:&Stats,peer:&Stats,n:u64) {
     }
 }
 
-// Each route sees a cold activation, a valid sequence and a valid reading
-// whose result exceeds the actuator grant. Refusal must not write even once.
 async fn equivalence(b:&Bench<'_>,route:Route,k:f64,bias:f64) {
     *b.axis.0.lock().unwrap()=Axis::default();
     let before=b.service.stats();
@@ -277,11 +270,8 @@ async fn measure(b:&Bench<'_>,route:Route,k:f64,bias:f64,rep:usize)->Value {
             Err(_) if route==Route::Prepared=>break,
             Err(e)=>panic!("Dispatch failed at {i}: {e}"),
         };
-        // Account for the entire interval from absolute due time to
-        // completion, including any interruption before invoke started.
         let late=ns(scheduled).saturating_sub(call.total);
         if !observed(b,2+SINGLE+WARMUP+i,x,k,bias) {
-            // Retain the incomplete series for the post-write verdict.
             if route==Route::Prepared { break; }
             panic!("Missing, repeated or incorrect command at {i}");
         }
@@ -373,7 +363,6 @@ async fn workload(linear:bool,performance:bool,ticks:u64)->Value {
     let mut reports=Vec::new();
     let mut summary=vec![];
     if performance {
-        // Rotate first route and direction to expose thermal and order bias.
         for rep in 0..REPETITIONS {
             let mut order=paths;
             order.rotate_left(rep%paths.len());

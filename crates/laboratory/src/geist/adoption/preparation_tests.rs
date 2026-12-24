@@ -16,8 +16,6 @@ fn next_bundle(branch: &mut Branch<'_>) -> Proposal {
     change.parent = Some(first);
     change.transaction = [4; 32];
     change.reservations.insert(7, 11);
-    // Identical values appear both next to each other and across batches.
-    // Even after deduplication eight different product files must survive.
     let bytes = |n: u8| vec![n; 4096 + usize::from(n)];
     change.products = [
         (Product::Scene, bytes(1)),
@@ -162,7 +160,6 @@ fn failed_group_staging_never_validates_and_reopening_reclaims_every_temporary()
     let dir = temp.path();
     let mut branch = Branch::open(dir).unwrap();
     let change = next_bundle(&mut branch);
-    // A directory cannot be opened as a file, even by a privileged test runner.
     let obstruction = dir.join("writing-2");
     fs::create_dir(&obstruction).unwrap();
     assert!(
@@ -172,7 +169,6 @@ fn failed_group_staging_never_validates_and_reopening_reclaims_every_temporary()
     );
     drop(branch);
     fs::remove_dir(obstruction).unwrap();
-    // Simulate a process exit with every possible scratch name still present.
     for name in TEMPORARIES {
         let path = dir.join(name);
         if !path.try_exists().unwrap() {

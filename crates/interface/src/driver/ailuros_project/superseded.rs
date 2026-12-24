@@ -188,7 +188,6 @@ mod tests {
             assert!(text.contains(&part), "{part} in {text}");
         }
         assert!(text.starts_with(&late.to_string()), "{text}");
-        // A current result without a newer one, run on an unsaved draft.
         let current = Inspection {
             current: true,
             newer: None,

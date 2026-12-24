@@ -68,8 +68,6 @@ pub struct Coverage {
 /// The ideal source and series resistance seen at two terminals of a solved group.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Thevenin {
-    // An immutable description of exactly what was measured. No Group,
-    // state vector, timer or active producer survives in this evidence.
     basis: Extraction,
     /// Open-circuit voltage of `terminals[0]` relative to `terminals[1]`, in volts.
     pub open_volts: f64,
@@ -223,9 +221,6 @@ fn linearized(model: Model, across: f64) -> Result<(Model, bool), Error> {
             saturation_amps,
             thermal_volts,
         } => {
-            // g = dI/dV = Is·exp(V/Vt)/Vt, the same slope the Newton loop stamps. The bias
-            // current the diode carries beside it is an independent source of the small-signal
-            // network and is zeroed with the rest of them.
             let siemens = saturation_amps / thermal_volts * (across / thermal_volts).exp();
             let ohms = 1. / siemens;
             if !(ohms.is_finite() && ohms > 0.) {
@@ -279,10 +274,6 @@ pub fn extract(group: &Group, terminals: [Node; 2]) -> Result<Thevenin, Error> {
             "a coupled group has no DC terminal equivalent in this version",
         ));
     }
-    // Nothing is attached to the terminals here, so the terminal voltage at the operating point
-    // *is* the open-circuit voltage of the linearised network, and the equivalent reads
-    // v = open_volts − ohms · i as the first-order expansion of the true terminal curve about
-    // i = 0.
     let open_volts = operating(group, high)? - operating(group, low)?;
     let mut parts = Vec::new();
     let mut next_id = 0;
@@ -296,8 +287,6 @@ pub fn extract(group: &Group, terminals: [Node; 2]) -> Result<Thevenin, Error> {
         next_id = next_id.max(element.id.checked_add(1).ok_or(Error::ResourceLimit)?);
         parts.push(Element { model, ..element });
     }
-    // One ampere from `low` into `high`: the crate's positive current runs from a to b inside
-    // the element, so this element withdraws at `low` and injects at `high`.
     parts.push(Element {
         id: next_id,
         a: low,
@@ -318,8 +307,6 @@ pub fn extract(group: &Group, terminals: [Node; 2]) -> Result<Thevenin, Error> {
             "the terminals are shorted or the interior is not passive",
         ));
     }
-    // The interior, stated as it was taken: a linear one needs no point, a linearised one is
-    // valid only near the one it names, and the reader is told which of the two this is.
     let interior = if operating_point.is_empty() {
         "linear resistive interior".to_string()
     } else {
@@ -423,7 +410,6 @@ pub fn substitute(
             "the replacement must cover the same circuit and declared terminals as its extraction",
         ));
     }
-    // Nodes the substitution keeps: the two terminals plus every node an outside element uses.
     let mut kept = Vec::new();
     let mut outside = BTreeSet::from([high, low]);
     let mut next_id = 0;

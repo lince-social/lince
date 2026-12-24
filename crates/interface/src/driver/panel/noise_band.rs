@@ -75,9 +75,6 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
             variance.sqrt()
         ),
     ];
-    // Integrate 4 k T R / (1 + (2πRCf)²) independently of the solver's
-    // arctangent. With u=x/(1+x), x=2πRCf, the integrand stays smooth even
-    // for a wide band. Compute the span without subtracting close endpoints.
     let flat = 4. * 1.380649e-23 * t * r;
     let tau = std::f64::consts::TAU * r * c;
     let width = (hi - lo) / (1. + tau * lo) / (1. + tau * hi);

@@ -204,8 +204,6 @@ pub(super) fn negotiate(
         let mut capture = Capture::Live;
         if serializes_here && let Mode::Verify(probe) = mode {
             let compatible = accept_copy(host, initial, &probe, &refs)?;
-            // A failed deserialization must also leave the live model at
-            // the verified initial state before any real advance.
             restore(host, initial, &refs, &before)?;
             if compatible {
                 capture = Capture::Durable;

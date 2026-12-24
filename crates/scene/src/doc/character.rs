@@ -913,7 +913,6 @@ mod tests {
         assert!(differences(&doc, ids.character, ids.character).is_empty());
         assert_eq!(copies(&doc), vec![a, b], "both are still copies");
 
-        // The edit's inverses restore the document as supplied.
         let mut undone = doc.clone();
         apply(&mut undone, &inverses);
         assert_eq!(undone, before);
@@ -937,7 +936,6 @@ mod tests {
         assert_eq!(doc.definitions.len(), definitions);
         assert_eq!(customize(&doc, b, wool), Err(AppearanceError::Unchanged));
 
-        // Copy a back to cotton: it uses the shared definition; the variant stays for b.
         let cotton = Change::Material {
             item: ids.jacket_slot,
             material: ids.cotton,
@@ -948,7 +946,6 @@ mod tests {
         assert_eq!(doc.placements[&a].definition, ids.character);
         assert_eq!(variants(&doc), 2);
 
-        // Copy b back too: the variant and the jacket in wool are orphans, collected.
         let last = customize(&doc, b, cotton).expect("changed");
         assert_eq!(
             last.iter()

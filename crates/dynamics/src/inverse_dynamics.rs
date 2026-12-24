@@ -285,13 +285,11 @@ pub fn recursion(chain: &Chain, k: &Kinematics, f: V2, grip: f64, time_s: f64) -
     let weight = |m: f64| [0., -m * GRAVITY];
     let (g1, g2) = (weight(u.mass), weight(v.mass));
     let rel = |p: V2, c: V2| [p[0] - c[0], p[1] - c[1]];
-    // The forearm: m·a = F_elbow + weight + F_hand.
     let fe = [
         v.mass * acc_c2[0] - g2[0] - f[0],
         v.mass * acc_c2[1] - g2[1] - f[1],
     ];
     let me = v.inertia * al2 - cross(rel(elbow, c2), fe) - cross(rel(hand, c2), f);
-    // The upper arm: m·a = F_shoulder + weight − F_elbow.
     let fs = [
         u.mass * acc_c1[0] - g1[0] + fe[0],
         u.mass * acc_c1[1] - g1[1] + fe[1],
@@ -347,7 +345,6 @@ impl Gauss {
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         z ^= z >> 31;
-        // 53 bits in (0, 1].
         ((z >> 11) as f64 + 1.) / (1_u64 << 53) as f64
     }
     fn next(&mut self, sigma: f64) -> f64 {
@@ -573,7 +570,6 @@ pub fn estimate(
     {
         return Err(Refusal::Measurement("finite markers, force and grip"));
     }
-    // The fixed base: the shoulder marker stays within the tolerance of its mean.
     let mean = m
         .shoulder
         .iter()
@@ -783,7 +779,6 @@ pub fn uncertainty(
             mean_error[j] = mean_error[j].max((mean - exact[j]).abs());
         }
     }
-    // Sensitivity: the same first measurement through segments 10 % heavier.
     let mut heavier = chain.clone();
     for l in &mut heavier.links {
         l.mass *= 1.1;

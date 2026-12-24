@@ -34,14 +34,11 @@ impl Context {
     }
     pub(super) fn dispatch(&mut self, remaining: usize) {
         self.active = match self.engine {
-            // vsetvli t0,a0,e8,m1,tu,mu, choosing the maximum legal vl.
             Engine::Vector { vlen_bits } => remaining.min(vlen_bits as usize / 8),
             Engine::Array { warp } => remaining.min(warp as usize),
         }
     }
     pub(super) fn load(&mut self) {
-        // Packed staging is banked. Each context presents contiguous
-        // logical addresses to vlseg2e8.v v8,(a1) or a pair load per thread.
         for i in 0..self.active {
             [self.left[i], self.right[i]] = self.shared[i * self.stride]
         }
@@ -53,7 +50,6 @@ impl Context {
                 let (a, b) = (self.left[i], self.right[i]);
                 self.result[i] = match self.engine {
                     Engine::Vector { .. } => {
-                        // vsaddu.vv v10,v8,v9. vxsat accrues across strips.
                         let (low, carry) = a.overflowing_add(b);
                         self.vxsat |= carry;
                         clipped += usize::from(carry);
@@ -70,7 +66,6 @@ impl Context {
         clipped
     }
     pub(super) fn store(&mut self) {
-        // vse8.v v10,(a2) or one byte store per active thread.
         for i in 0..self.active {
             self.shared[i * self.stride][0] = self.result[i]
         }

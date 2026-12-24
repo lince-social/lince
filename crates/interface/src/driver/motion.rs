@@ -659,7 +659,6 @@ fn builder(lab: Rc<MotionLab>) -> Builder {
             "Two occurrences of the rigged arm from the side, shoulder at the top, each deformed by its own pose; below, the chosen joint curve: authored in grey, samples in blue, keys in gold.",
         );
 
-        // The two occurrences.
         let row = look::row(w, frame, 12.0);
         let views = lab.views;
         let fills = [rgba(170, 70, 50, 220), rgba(40, 110, 220, 220)];
@@ -675,7 +674,6 @@ fn builder(lab: Rc<MotionLab>) -> Builder {
             });
         }
 
-        // The joint curve.
         let c = canvas(w, frame, CURVE_VIEW, CURVE_W, CURVE_H);
         w.effect(move |w| {
             let v = w.get(views);
@@ -686,7 +684,6 @@ fn builder(lab: Rc<MotionLab>) -> Builder {
             });
         });
 
-        // Time.
         let line = look::row(w, frame, 6.0);
         action(w, line, &lab, "Play 0.25 s", |p| p.play(SECOND / 4));
         action(w, line, &lab, "Play 1 s", |p| p.play(SECOND));
@@ -700,14 +697,12 @@ fn builder(lab: Rc<MotionLab>) -> Builder {
             Err(e) => format!("Refused: {e}"),
         });
 
-        // Instance-local control.
         let line = look::row(w, frame, 6.0);
         action(w, line, &lab, "A walks", |p| p.walk(0));
         action(w, line, &lab, "B walks", |p| p.walk(1));
         action(w, line, &lab, "Send B away", |p| p.distance(1, AWAY_M));
         action(w, line, &lab, "Bring B near", |p| p.distance(1, NEAR_M));
 
-        // The curve shown.
         let line = look::row(w, frame, 6.0);
         let (l, label) = (lab.clone(), lab.clip);
         look::bound_button(
@@ -738,7 +733,6 @@ fn builder(lab: Rc<MotionLab>) -> Builder {
             },
         );
 
-        // Retargeting.
         let line = look::row(w, frame, 6.0);
         let l = lab.clone();
         look::button(w, line, "Retarget to a longer forearm", move |w| {
@@ -810,7 +804,6 @@ mod tests {
             p.error
         );
 
-        // A walks at 0 s; after a second it walks; B starts at 1 s and is half way at 1.25 s.
         assert_eq!(p.walk(0), "A enters Walk at 0.000 s over 0.4 s.");
         assert_eq!(p.walk(0), "A walks already.");
         p.play(SECOND);
@@ -836,7 +829,6 @@ mod tests {
         p.play(SECOND);
         assert!(p.lines().occurrences[1].starts_with("B: Walk · 60 Hz"));
 
-        // Sent away: the lower rate; brought near: the full rate again.
         p.distance(1, AWAY_M);
         p.play(SECOND);
         let l = p.lines();
@@ -854,7 +846,6 @@ mod tests {
         p.play(SECOND);
         assert!(p.lines().occurrences[1].starts_with("B: Walk · 60 Hz at 3 m"));
 
-        // Retargets.
         let longer = fixture::longer_forearm(&p.rig);
         let said = p.retarget_to(&longer, "a longer forearm");
         assert!(

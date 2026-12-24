@@ -96,7 +96,6 @@ pub(super) fn exercise(cases: &mut Cases) {
             "balance" => changed.args["commitments"][0]["revision"] = json!(8),
             _ => changed.args["root"] = json!("child"),
         }
-        // Both drafts are valid. Only the reviewed one may reach the inbox.
         let other = handle(w, Intent::Check(changed.clone()), true).unwrap();
         assert_ne!(other["guard"], offer["guard"]);
         assert!(handle(w, apply(&changed, offer["guard"].clone()), true).is_err());

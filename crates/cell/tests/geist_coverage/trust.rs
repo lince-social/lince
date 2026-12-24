@@ -15,8 +15,6 @@ pub(crate) async fn delivery(out:&mut Receipts) {
     let record=fixture::plain(&engine,"private.source",1.).await;
     let thread=engine.act(Action::CreateThread{
         target:recipient.uid.clone(),head:"Private receipt".into()},None).await.unwrap().created.unwrap();
-    // Review resolves every target at proposal time. A syntactically valid
-    // UID without a corresponding Message is refused before the decision.
     let message=engine.act(Action::CreateMessage{
         thread:thread.clone(),body:"Private delivery proposal".into(),content:Vec::new(),
         author:None,state:nucleus::MessageState::Finished,parent:None,references:Vec::new(),
@@ -25,8 +23,6 @@ pub(crate) async fn delivery(out:&mut Receipts) {
     let request=Request{source:source.clone(),thread,recipients:vec![recipient.uid],
         expires_at:nucleus::execution::now().timestamp()+3600};
     let projection=nucleus::karma::canonical_hash("lince.coverage.proposed-delivery.v1",&request).unwrap();
-    // All TransferReceipt calls require review at the Engine owner,
-    // including these nested commands. Do not deliver to any recipient.
     for command in [
         Command::Inbox{before:None},
         Command::Options{source},
@@ -163,8 +159,6 @@ pub(crate) async fn recipes(out:&mut Receipts) {
     let save=action(Recipe::Save{review,
         expected_review:serde_json::from_value(preview["hash"].clone()).unwrap()});
     propose(&engine,out,&save).await;
-    // A separate, explicitly signed owner request seeds the read fixture.
-    // Never reuse the decision ticket that was refused.
     let record=engine.act(save,Some(person.uid.clone())).await.unwrap().created.unwrap();
     let inspect=read(&engine,out,action(Recipe::Inspect{record:record.clone()}),"recipe_document").await;
     assert!(inspect.is_object());

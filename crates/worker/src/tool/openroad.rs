@@ -213,8 +213,6 @@ fn validate_timing(name: &str, bytes: &[u8]) -> Result<(), String> {
         return Err(format!("{name} names no corner"));
     }
     if lowered.contains("unconstrained") {
-        // A failed worker cannot publish its report. Retain the bounded
-        // check_setup diagnostic and pin locations for the editor.
         let detail: String = body
             .lines()
             .skip_while(|line| !line.to_ascii_lowercase().contains("unconstrained"))

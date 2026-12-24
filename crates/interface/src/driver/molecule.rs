@@ -70,7 +70,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         m.isotope(AtomId(2)).unwrap_or(0)
     ));
 
-    // The bond edit, exported with every other byte as it was.
     let co = BondId::between(AtomId(0), AtomId(1));
     let before = m.bond_order(co).ok_or("no C–O bond")?;
     m.set_bond_order(co, 2)?;
@@ -88,7 +87,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         }
     ));
 
-    // Reopened from the export, its rows reordered: the selected atoms found again.
     let moved = reordered(&edited);
     let reopened = mol::read_mol(&moved)?;
     let kept = moved.contains("external metadata");
@@ -107,7 +105,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         if kept { "kept" } else { "lost" }
     ));
 
-    // A record whose two ends cannot be told apart: a repair, not a guess.
     let symmetric = FIXTURE
         .replace(" O   ", " N   ")
         .replace("M  ISO  1   3  15\n", "");
@@ -120,7 +117,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         }
     ));
 
-    // A wedge: retained in the bytes, reported for review.
     let stereo = FIXTURE.replace("  1  2  1  0", "  1  2  1  6");
     let wedge = mol::read_mol(&stereo)?;
     let unchanged = export(&wedge.source)? == stereo;
@@ -139,7 +135,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         }
     ));
 
-    // What the subset does not take.
     let query = FIXTURE.replace("  1  2  1  0", "  1  2  8  0");
     lines.push(format!(
         "Query bond order 8: {}",

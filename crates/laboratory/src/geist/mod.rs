@@ -60,9 +60,6 @@ pub mod worker;
 
 pub type Digest = [u8; 32];
 
-// Trace bytes cross process and build-profile boundaries. A folded powi
-// can round differently from its runtime implementation. Keep the same
-// multiplication order for section properties and volume conversions.
 fn cube(x: f64) -> f64 {
     (x * x) * x
 }
@@ -84,7 +81,6 @@ fn encode<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, String> {
     serde_json::to_vec(value).map_err(|error| error.to_string())
 }
 
-// Hash large captures in chunks instead of buffering entire simulations a second time.
 struct Fingerprint {
     hash: blake3::Hasher,
     limit: u64,

@@ -196,8 +196,6 @@ impl Request {
         let mut project = Project::new(World::Selection(self.target))?;
         project.rebind(deployment.binding)?;
         project.install(deployment.model,"Transferred policy. Preview required after each owner or grant change.".into())?;
-        // Run exactly the new target snapshot in shadow. Verify the reduced
-        // package with fresh memory before returning it to the caller.
         let package = Package::open(&Package::export(&project,&project.preview()?)?)?;
         Ok(Report { source,target,options:options.clone(),runtime,requirements,
             sample_every:period/options.tick_ns,hold_steps:hold/options.tick_ns,

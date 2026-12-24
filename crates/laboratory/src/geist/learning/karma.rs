@@ -490,9 +490,6 @@ pub fn distill(
     if det.abs() <= 1e-12 {
         return Ok(None);
     }
-    // The constrained quadratic has its minimum either at the stationary
-    // point or on one of four edges. A tiny negative fitted gain does not
-    // justify extrapolating outside the actor's declared operating range.
     let loss =
         |(k, c): (f64, f64)| k * k * xx + 2.0 * k * c * xy + c * c * yy - 2.0 * (k * xz + c * yz);
     let choices = [

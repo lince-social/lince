@@ -177,7 +177,6 @@ fn one_presence_sample_on_the_wire_is_under_64_bytes() {
     assert_eq!(cursor.metres(), [0.1, 0.0, 0.05]);
     assert_eq!(fixed([f64::NAN, 0.0, 0.0]), None);
     assert_eq!(fixed([3e6, 0.0, 0.0]), None);
-    // Damaged datagrams do not decode.
     assert!(decode::<Datagram>(&[9]).is_err());
     assert!(decode::<Datagram>(&[1, 0, 0, 8, 0, 0, 0]).is_err());
 }
@@ -200,8 +199,6 @@ fn the_visitors_view_moves_on_its_own_and_disconnecting_ends_only_presence() {
             }
         };
 
-    // The editor points into Bracket assembly 1's frame and selects it; the visitor shows an
-    // avatar where it stands.
     let pointer = Presence::cursor(Some(ids.first), [0.1, 0.0, 0.05])
         .expect("in range")
         .selecting(Some(ids.first));
@@ -218,8 +215,6 @@ fn the_visitors_view_moves_on_its_own_and_disconnecting_ends_only_presence() {
     assert!(near(sees(&editor, t)[0], [0.0, 1.0, -0.5]));
     assert_eq!(host.relay().sharing(), 2);
 
-    // The visitor moves its view into Bracket assembly 2's frame: what it sees changes, the
-    // editor sends nothing, and its avatar follows its own view.
     let sent = editor.publisher.seq();
     visitor.view = Viewpoint {
         frame: Some(ids.second),
@@ -236,8 +231,6 @@ fn the_visitors_view_moves_on_its_own_and_disconnecting_ends_only_presence() {
         "the editor's view is its own"
     );
 
-    // Bracket assembly 1 moves on the reliable stream: the pointer, posed in its frame, moves
-    // with it in the visitor's view, without a new sample.
     let shift = moved(host.store().document(), ids.first, 250);
     host.accept_local(&local(vec![shift], "move"))
         .expect("moved");
@@ -249,7 +242,6 @@ fn the_visitors_view_moves_on_its_own_and_disconnecting_ends_only_presence() {
     assert!(near(sees(&visitor, t)[0], [-0.15, 1.0, -0.45]));
     assert_eq!(host.store().seen(), entries + 1, "presence made no edit");
 
-    // Opting out ends the pointer at once; sharing again brings it back.
     let bye = editor.publisher.bye().expect("was sharing");
     editor.sharing = None;
     let session = editor.peer.session().expect("a session");
@@ -264,8 +256,6 @@ fn the_visitors_view_moves_on_its_own_and_disconnecting_ends_only_presence() {
     run(&mut host, &mut editor, &mut visitor, 15, &mut t);
     assert_eq!(visitor.others.len(), 1);
 
-    // The visitor disconnects: its avatar leaves the editor's view at once, and the scene,
-    // every placement and the editor's replica keep their state.
     let before = (
         host.store().seen(),
         host.store().revision(),
@@ -480,7 +470,6 @@ fn presence_is_taken_only_from_admitted_sessions_within_the_document() {
     assert_eq!(editor.others.len(), 1);
     assert!(host.relay().handle(visiting).is_some());
 
-    // Revoked, the visitor's session closes and its avatar goes with it.
     host.revoke(&visitor.who);
     now += FRAME;
     tick(

@@ -253,7 +253,6 @@ pub fn made(
         .filter(|p| from.is_none() || !kept.contains(&p.event))
     {
         swept = swept.checked_add(1)?;
-        // Up to the time it may leave.
         if pick.ships > t {
             let since = t;
             for &(c, starts) in changes.iter().filter(|c| c.0 > since && c.0 <= pick.ships) {
@@ -269,7 +268,6 @@ pub fn made(
             s = s.plus(slope(t).times(pick.ships.minus(t)?)?)?;
             t = pick.ships;
         }
-        // Until enough is on hand.
         let mut filled = s >= pick.quantity;
         while !filled {
             let next = changes.iter().find(|c| c.0 > t).copied();
@@ -315,14 +313,12 @@ mod tests {
 
     #[test]
     fn a_stock_out_is_found_in_closed_form_and_waits_for_the_next_receipt() {
-        // 13.X01: 30 t at 10 t a day, the next supply 5 days away: a 2-day gap.
         let t = drawn(q(30_000), q(10_000), &[(q(5), q(50_000), 0)], None).unwrap();
         assert_eq!(t.first_out(q(100)), Some(q(3)));
         assert_eq!(idle(&t), vec![(q(3), Some(q(5))), (q(10), None)]);
         assert_eq!(t.at(q(4)), Some(Q::ZERO));
         assert_eq!(t.at(q(6)), Some(q(40_000)));
         assert_eq!(t.swept, 1);
-        // A larger buffer moves the stop: changing the buffer changes the predicted stop time.
         let more = drawn(q(40_000), q(10_000), &[(q(5), q(50_000), 0)], None).unwrap();
         assert_eq!(more.first_out(q(100)), Some(q(4)));
     }
@@ -382,7 +378,6 @@ mod tests {
         assert_eq!(t.picked(4), Some(q(8)));
         assert_eq!(t.picked(5), Some(q(10)));
         assert_eq!(t.at(q(6)), Some(q(35_000)));
-        // A line that never starts again leaves the order unpicked.
         let stopped = made(q(5_000), q(8_000), &[(q(1), None)], &picks[1..2], None).unwrap();
         assert_eq!(stopped.picked(4), None);
         assert_eq!(stopped.at(q(6)), Some(q(13_000)));

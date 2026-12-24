@@ -133,7 +133,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         seen.map_or("nowhere".to_string(), |p| point(Vec3::from_array(p.feet)))
     ));
 
-    // Ana's camera: first person, then free fly; the body and Ben's picture stay.
     ana_view.switch(Mode::FirstPerson);
     ana_view.follow(&room, &body, nav.anchors());
     let first = ana_view.at;
@@ -152,7 +151,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         point(ana_view.at)
     ));
 
-    // A third-person camera behind the dividing wall.
     let by_wall = Body {
         feet: Vec3::new(2.0, 2.6, 0.0),
         heading: std::f32::consts::FRAC_PI_2,
@@ -177,7 +175,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         point(behind.at)
     ));
 
-    // A copy placed off the floor.
     if let Some(p) = doc.placements.get_mut(&other) {
         p.pose = Pose::at([10.0, 10.0, 0.0].map(Coordinate::binary));
     }

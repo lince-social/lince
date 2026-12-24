@@ -68,8 +68,6 @@ async fn panel_board(engine: &Engine) -> Value {
     let mut broken = input.clone();
     broken["edits"][3]["route"]["steps"][0]["Track"]["to"][0] = json!(8_000_000);
     let result = pair(engine, &input, &broken, "signal trace no longer meets R1").await;
-    // The stored document is written in the current schema, which spells out fields an older
-    // input leaves implicit. Compare against the input read and written the same way.
     let before = &serde_json::to_value(
         serde_json::from_value::<lince_ecad::Design>(input["source"]["design"].clone())
             .expect("the example is a valid design"),
@@ -142,8 +140,6 @@ async fn panel_die(engine: &Engine) -> Value {
     result
 }
 
-// Start from a checked-in board, independently for each edit. An unchanged
-// digest or a dropped edit is a failure, even if the method returned success.
 async fn board(engine: &Engine, out: &mut Receipts) {
     let source: Value =
         serde_json::from_slice(include_bytes!("../../../ecad/tests/fixtures/b43.json")).unwrap();

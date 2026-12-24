@@ -37,9 +37,6 @@ impl Owner for Room {
                 assert_eq!(ticket, input.ticket);
                 assert_eq!(guard, json!(ticket.task));
                 self.runs.fetch_add(1, Ordering::Relaxed);
-                // Evaluate the sealed bytes with the Laboratory worker codec.
-                // Hash the complete evidence instead of returning a large trace
-                // through a conversation.
                 let bytes = serde_json::to_vec(&input).unwrap();
                 let answer = worker::evaluate(&bytes, &digest(&bytes))?;
                 let report = worker::decode(&answer, ticket, source)?;
@@ -119,8 +116,6 @@ async fn local_and_scoped_fiote_run_the_same_saved_welcome_task_and_revision() {
     assert_eq!(tool(&helper, invoke("scoped")).await, reply);
     assert_eq!(room.runs.load(Ordering::Relaxed), 2);
 
-    // Go through the provider, the normal Fiote turn and its tool-result
-    // message. The provider chooses a behavior, never the scene or its grants.
     let scripted = fiote_turn::invoke(&helper, invoke("turn")).await;
     assert_eq!(scripted["binding"], binding);
     assert_eq!(scripted["decision"], direct["decision"]);

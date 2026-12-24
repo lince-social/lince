@@ -107,8 +107,6 @@ pub(crate) fn background(w: &mut lince_content::world::World) -> Option<Backgrou
     })?;
     let shared = view.shared(w)?;
     let room = shared.work.lamps.borrow();
-    // Read each counter at the two boundaries only. A total can conceal a
-    // stopped copy if another is emitting twice as often.
     let mut least_edges = u64::MAX;
     let mut most_edges = 0;
     for copy in 0..room.len() {
@@ -136,20 +134,13 @@ pub(crate) fn background(w: &mut lince_content::world::World) -> Option<Backgrou
 pub(crate) fn mixed(start: Option<Background>, end: Option<Background>) -> Value {
     const HALF: u64 = 500_000_000;
     let steady = |room: Background| {
-        // The 256 identical timers start together. A snapshot may land
-        // between two of the scheduler's 64-event batches at one deadline.
         if room.copies != 256 || room.timers != 256 || room.solvers != 0
             || !room.running || !room.observed || room.backlog > room.copies
         {
             return false;
         }
-        // A shared deadline can be partially delivered, but its remaining
-        // copies must still be due. Disallow staggered or invented counts.
         let full = room.edges / 256;
         let part = (room.edges % 256) as usize;
-        // The scheduler stops one nanosecond before an unfinished
-        // deadline. The complete cycles must match this endpoint too,
-        // even if an offset would cancel out of the measured duration.
         full == room.simulated_ns / HALF
             && (room.backlog == 0 || room.simulated_ns % HALF == HALF - 1)
             && room.timer_events == room.edges
@@ -197,7 +188,6 @@ pub(crate) fn begin(id: &str) -> Result<Begun, String> {
             WORKLOADS.join(", ")
         ));
     }
-    // Counters first, then the clock: nothing read here falls inside the interval.
     let counts = counts();
     if id == "ailuros.meter-response" && counts.is_some() {
         meter::start();
@@ -246,8 +236,6 @@ fn record(
         "on_time": a.on_time,
         "late": a.late,
         "unknown": a.unknown,
-        // Session publications and lamp agenda deliveries have different
-        // owners. The latter are read from the room at the clock boundary.
         "events": delta.map(|d| d.0),
         "event_source": "published session changes",
         "jobs": delta.map(|d| d.1),
@@ -315,8 +303,6 @@ pub(crate) fn check_version(
         gaps.push(format!("{} completed intervals, expected {}", rows.len(), expected.len()));
     }
     for (row, &(id, line)) in rows.iter().zip(&expected) {
-        // Only a measurement belonging to this boundary can decide a failure.
-        // Gaps still fail the run, but stay inconclusive in the verification tally.
         let mut decided = |requirement: &str| {
             if first.is_none() && row["workload"] == id && row["line"] == line {
                 first = Some(json!({
@@ -332,8 +318,6 @@ pub(crate) fn check_version(
             gaps.push(format!("{id} at line {line} lacks its interval or clock readings"));
         }
         let background = &row["background"];
-        // Blink sleeps between transitions. At each boundary its last
-        // completed wake can lag the foreground by up to one half-cycle.
         let progressed = background["sim_ns"].as_u64().is_some_and(|ns| {
             row["t0_ns"].as_u64().zip(row["t1_ns"].as_u64())
                 .and_then(|(a, b)| b.checked_sub(a))
@@ -389,8 +373,6 @@ pub(crate) fn check_version(
             }
         }
         if !instrumented {
-            // Presentation callbacks are part of normal Stage accounting.
-            // Disabling the detailed trace cannot excuse a missed deadline.
             if painted && id == "ailuros.workspace-interaction" {
                 let timing = row["on_time"].as_u64().zip(row["late"].as_u64());
                 let enough = timing.is_some_and(|(on, late)| {
@@ -416,8 +398,6 @@ pub(crate) fn check_version(
         if !row["events"].is_u64() || !row["jobs"].is_u64() {
             gaps.push(format!("{id} at line {line} lacks its owner counts"));
         }
-        // The 25 visits have the same owner counts on null and painted hosts.
-        // A partial script can otherwise agree with its own shorter trace.
         if id == "ailuros.workspace-interaction" {
             if row["events"] != 175 || row["jobs"] != 0 || row["presses"] != 200 {
                 if ["events", "jobs", "presses"].iter().all(|k| row[*k].is_u64()) {

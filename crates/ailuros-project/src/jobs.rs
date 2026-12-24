@@ -190,7 +190,6 @@ impl JobKind {
             JobKind::NativeBench => &["as-wired.json", "as-drawn.json"],
             JobKind::KicadErc => &["erc.json"],
             JobKind::KicadNetlist => &["netlist.net"],
-            // `ngspice.batch` declares one output: its `print` block, captured from standard output.
             JobKind::Ngspice => &["print.txt"],
             JobKind::CargoBuild => &["image.bin", "build.json"],
             JobKind::IcarusSimulate => &["trace.vcd", "log.txt"],
@@ -772,7 +771,6 @@ impl Ledger {
             }
         };
         if !now_current && self.heads.generation(pending.target) == pending.captured {
-            // An already superseded reply must not invalidate a newer pending job.
             self.heads.advance(pending.target);
         }
         let placed = self.heads.offer(pending.target, pending.captured, key);

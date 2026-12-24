@@ -38,14 +38,11 @@
 //! [`Definition::check_terminals`]. A swapped wiper is refused by name before the component
 //! links the model.
 
-// `blink_circuit`: the blinking lamp drawn from these parts and run on the bench.
 #[cfg(test)]
 pub(crate) mod blink;
-// What the component binds, by stable identity, and the leads that need no footprint.
 mod bindings;
 pub(crate) mod composer;
 mod import;
-// Where a component starts: a family or a local copy of a library part.
 mod origin;
 mod starting;
 mod devices;
@@ -207,7 +204,6 @@ fn slug(ohms: f64) -> String {
 /// with another unit, a non-positive value, an evaluator this installation does not run, or a
 /// document the reader refuses is refused by name, and nothing is kept.
 pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Authored, String> {
-    // A trigger's value is how its input is read; every other family's is a positive quantity.
     let input = match family {
         Family::Trigger => Some(trigger_input(value)?),
         _ => None,
@@ -242,8 +238,6 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
         "origin": "authored in New component → Behavior",
         "validation": "analytic only",
     });
-    // The published default belongs to the part. A placed passive can
-    // take its own positive SI value without rewriting that shared model.
     let nominal = |unit: &str| json!({
         "unit": unit, "min": f64::MIN_POSITIVE.min(ohms), "max": f64::MAX,
         "default": ohms, "field": "Value"

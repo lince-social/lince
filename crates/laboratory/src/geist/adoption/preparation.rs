@@ -4,8 +4,6 @@ use super::*;
 use std::path::PathBuf;
 use std::thread;
 
-// Bound both the number of open scratch files and the number of helpers.
-// The previous single-file writer also used "writing".
 pub(super) const SCRATCH: [&str; 3] = ["writing", "writing-1", "writing-2"];
 
 #[cfg(not(unix))]
@@ -18,10 +16,6 @@ pub(super) fn provision(dir: &Path) -> io::Result<()> {
     provision_with(dir, |parent| File::open(parent)?.sync_all())
 }
 
-// Create the lease file only after every component is durable. On a retry
-// or a race another opener may have stopped just after mkdir. Fence the
-// deepest existing name again before adding a child. Creating top down
-// this way leaves at most one unfenced component at any interruption.
 #[cfg(unix)]
 fn provision_with(dir: &Path, mut sync: impl FnMut(&Path) -> io::Result<()>) -> io::Result<()> {
     if dir.join("lease").try_exists()? {
@@ -75,8 +69,6 @@ fn seal(group: &[(Phase, Option<Staged>)]) -> io::Result<()> {
         for entry in files {
             match thread::Builder::new().spawn_scoped(scope, move || entry.file.sync_all()) {
                 Ok(job) => jobs.push(job),
-                // Constrained workers may disallow new threads. They must
-                // still complete every barrier before any rename.
                 Err(_) => entry.file.sync_all()?,
             }
         }

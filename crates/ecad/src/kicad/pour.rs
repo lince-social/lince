@@ -406,7 +406,6 @@ pub fn fill_layer(
     }
     let grid = Grid::over(low, high)?;
     let cells = grid.nx * grid.ny;
-    // Inside the zone's outline and the board's, every square whole.
     let outline = Shape::Polygon {
         points: zone.outline.clone(),
     };
@@ -452,8 +451,6 @@ pub fn fill_layer(
             grid.each_near(&shape, s.clearance + REACH, |c| base[c] = false);
         }
     }
-    // Copper of every other net keeps the clearance; copper of this net anchors the fill, and a
-    // pad joined by a thermal relief is ringed by the gap and crossed by its spokes.
     let copper = board.copper_layers();
     let mut anchor = vec![false; cells];
     let mut ring = vec![false; cells];
@@ -511,14 +508,12 @@ pub fn fill_layer(
             }
         }
     }
-    // The body of the fill, opened by the minimum width; then the spokes across the gap.
     let body: Vec<bool> = (0..cells).map(|c| base[c] && !ring[c]).collect();
     let radius = (((s.min_thickness + CELL - 1) / CELL) / 2).max(0) as usize;
     let opened = open(&body, grid.nx, grid.ny, radius);
     let filled: Vec<bool> = (0..cells)
         .map(|c| opened[c] || (base[c] && ring[c] && spoke[c]))
         .collect();
-    // Keep only the islands that touch copper of the pour's own net.
     let mut kept = vec![false; cells];
     let mut seen = vec![false; cells];
     for start in 0..cells {
@@ -584,7 +579,6 @@ fn open(mask: &[bool], nx: usize, ny: usize, radius: usize) -> Vec<bool> {
     let mut eroded = vec![false; mask.len()];
     for j in 0..ny {
         for i in 0..nx {
-            // A square at the grid's border has no neighbours past it, so it erodes away.
             if i < radius || j < radius || i + radius >= nx || j + radius >= ny {
                 continue;
             }

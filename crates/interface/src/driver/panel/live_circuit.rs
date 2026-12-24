@@ -90,11 +90,9 @@ fn stream(rate: u32, mut filter: Filter, cancel: &AtomicBool) -> Result<Vec<Stri
     let started = Instant::now();
     let ready = |voice: &lince_av::audio::VoiceWriter| -> Result<bool, String> {
         let admitted = voice.output_ready();
-        // Preserve the device's original failure, even if ordinary sound recovered.
         let open = output_open(&output.borrow(), faults)?;
         Ok(admitted.map_err(|e| e.to_string())? && open)
     };
-    // Never acquire the microphone while the default output is still being opened.
     loop {
         if cancel.load(Ordering::Acquire) {
             return Err("Live capture cancelled".into());

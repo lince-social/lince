@@ -333,8 +333,6 @@ impl Runtime {
                     joint.name
                 ));
             }
-            // Retain the last finite-step force and moment until another
-            // integration step supplies a reaction for the new design.
             joint.angle_rad = value.angle;
             joint.rate_rad_s = value.rate;
             joint.gap_m = value.closure_m;

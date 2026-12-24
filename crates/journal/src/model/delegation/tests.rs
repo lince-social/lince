@@ -121,7 +121,6 @@ fn fiote_creates_and_moves_an_allowed_occurrence_and_the_operator_continues_nati
     );
     assert_eq!(x(&f.store, copy), 0.25);
 
-    // The Actor moves its copy: it reads the copy's id from its own receipt in the offer.
     let ask = f.desk.ask(&f.store, &f.delegation).expect("asked");
     let mine = ask.offer.receipts.last().expect("its receipt").created[0];
     assert_eq!(mine, copy);
@@ -137,7 +136,6 @@ fn fiote_creates_and_moves_an_allowed_occurrence_and_the_operator_continues_nati
     assert_eq!(moved.changed, vec![copy]);
     assert!((x(&f.store, copy) - 0.35).abs() < 1e-12);
 
-    // Native continuation: the operator undoes Fiote's move, edits the copy and saves.
     let offer = f.desk.inspect(&f.store, None).expect("inspect");
     let undo = Operation::Undo {
         request: moved.receipt.request.clone(),
@@ -206,7 +204,6 @@ fn a_target_outside_the_scope_is_refused() {
     assert!(matches!(refused, Refused::OutOfScope(s) if s == second));
     assert_eq!(f.store.revision(), before);
 
-    // The second placement posed in the first's frame is in scope through its parent.
     let early = f
         .desk
         .ask(&f.store, &f.delegation)
@@ -232,7 +229,6 @@ fn a_target_outside_the_scope_is_refused() {
     );
     let ask = f.desk.ask(&f.store, &f.delegation).expect("asked");
     assert!(ask.offer.targets.iter().any(|t| t.slot == second));
-    // Captured in scope, then moved out of the scope's frame before the answer.
     f.store
         .accept(&Edit {
             request: Text::from("parent-out"),
@@ -265,7 +261,6 @@ fn revoked_superseded_cancelled_and_absent_change_nothing_and_native_editing_con
         at: along(&f.store, f.ids.first, 250),
     };
 
-    // Superseded: a newer request replaces the waiting one.
     let first = f.desk.ask(&f.store, &f.delegation).expect("asked");
     let second = f.desk.ask(&f.store, &f.delegation).expect("asked again");
     assert_eq!(f.desk.pending().len(), 1);
@@ -276,7 +271,6 @@ fn revoked_superseded_cancelled_and_absent_change_nothing_and_native_editing_con
     ));
     assert_eq!(f.store.revision(), before);
 
-    // Cancelled: the second request's late answer.
     f.desk.cancel(&second.request).expect("cancelled");
     assert!(matches!(
         f.desk.answer(&mut f.store, &second.request, &copy),
@@ -284,7 +278,6 @@ fn revoked_superseded_cancelled_and_absent_change_nothing_and_native_editing_con
     ));
     assert_eq!(f.store.revision(), before);
 
-    // Absent provider: nothing is asked, nothing waits, native editing is complete.
     assert!(matches!(
         f.desk.delegate_with(&mut f.store, &f.delegation, None),
         Err(Refused::NoProvider)
@@ -295,7 +288,6 @@ fn revoked_superseded_cancelled_and_absent_change_nothing_and_native_editing_con
         .native(&mut f.store, &op)
         .expect("native move without a provider");
 
-    // A provider that fails: its request is cancelled, nothing applies.
     let mut failing =
         Scripted(|_: &Ask| -> Result<Operation, Text> { Err(Text::from("the network is down")) });
     let before = f.store.revision();
@@ -310,7 +302,6 @@ fn revoked_superseded_cancelled_and_absent_change_nothing_and_native_editing_con
     assert!(f.desk.pending().is_empty());
     assert_eq!(f.store.revision(), before);
 
-    // Revoked while the provider waits: the operator keeps editing, the late answer is refused.
     let waiting = f.desk.ask(&f.store, &f.delegation).expect("asked");
     let op = moving(&f.store, f.ids.second, 100);
     f.desk
@@ -404,8 +395,6 @@ fn deleting_a_delegated_occurrence_retires_its_delayed_move_without_spending_an_
     let late = moving(&f.store, target, 100);
     assert!(waiting.offer.available.contains(&Available::of(&late)));
 
-    // The operator removes the copy through the same journal, then edits
-    // another placement while the old actor still holds its original offer.
     f.desk
         .native(&mut f.store, &Operation::Undo { request })
         .unwrap();
@@ -656,8 +645,6 @@ fn a_prepared_design_retains_its_base_and_earliest_explicit_reads() {
         Err(Refused::Store(Refusal::Stale { expected, current }))
             if expected == ask.offer.revision && current == other.receipt.revision
     ));
-    // A new preview cannot make an older support observation fresh by declaring
-    // a second read of the same field at the new log position.
     let first = f.ids.first;
     let native = f
         .desk

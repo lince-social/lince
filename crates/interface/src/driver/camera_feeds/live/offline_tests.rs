@@ -139,7 +139,7 @@ fn three_views_share_one_jpeg_recover_after_stall_and_release_all_references() {
     assert_eq!(feeds.refs_held(DOORWAY), 0);
     assert_eq!(feeds.pool().held(), 0);
     assert!(!feeds.acquiring(DOORWAY));
-    assert_eq!(tx.receiver_count(), 1); // Only the provider factory still holds a receiver.
+    assert_eq!(tx.receiver_count(), 1);
     drop(feeds);
     assert_eq!(tx.receiver_count(), 0);
 }

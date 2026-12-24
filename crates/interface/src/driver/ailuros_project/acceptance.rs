@@ -482,8 +482,6 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, v: &Rc<Castle>) {
     section(w, parent, v, "Acceptance", editor)
 }
 
-// Session-local state has no serialized representation. A view rebuild, a
-// project change or loss of focus never resumes or starts a measurement.
 #[derive(Clone, PartialEq, Eq)]
 struct Scope {
     project: String,
@@ -606,8 +604,6 @@ fn interval(w: &mut World, body: NodeIdx, v: &Rc<Castle>, id: NodeIdx) {
         if a.stopped.is_some() {
             return Err("Already stopped. Record or discard this interval.".into());
         }
-        // Stop first. A refusal can't be cured by extending a timed run,
-        // reconnecting the instrument or entering a new operator later.
         let elapsed = a.began.elapsed().as_nanos();
         let stopped = (|| -> Result<u64, String> {
             if !a.device.permitted() {

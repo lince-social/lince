@@ -175,8 +175,6 @@ pub fn import_material(
                 from[at], row.id, one.si.name
             ));
         }
-        // The value belongs to the revision it is accepted into; the pack's own revision stays in
-        // its source reference.
         one.si.revision = revision.trim().to_owned();
         one.si.validate()?;
         out.push(one);
@@ -329,15 +327,12 @@ mod tests {
         let rows = pack.inspect();
         let imported = import(&rows[0], "evidence/materials/import-1.json")
             .expect("an importable row");
-        // 2.5 ± 0.02 g/cm³ is 2500 ± 20 kg/m³: the uncertainty travels with the same factor.
         assert_eq!(imported.si.value, 2500.);
         assert_eq!(imported.si.unit, "kg/m3");
         assert_eq!(imported.si.uncertainty, Some(20.));
         assert_eq!(imported.original.text, "2.5");
         assert_eq!(imported.original.unit, "g/cm3");
         assert_eq!(imported.original.preparation, "coupon C1, as rolled");
-        // The pressures stated travel as limits the query enforces, and the source names the row
-        // and the member that keeps the pack.
         assert_eq!(imported.si.valid_pa, Some((90000., 110000.)));
         assert_eq!(
             imported.si.source.evidence(),
@@ -417,7 +412,6 @@ mod tests {
         let grade = import_grade(&pack, "alloy", evidence)
             .expect("a whole grade")
             .expect("the pack states one");
-        // The member that keeps the pack joins the supplier's own certificate.
         assert_eq!(
             grade.supplier_evidence,
             vec!["mill certificate MC-4471".to_owned(), evidence.to_owned()]
@@ -430,8 +424,6 @@ mod tests {
         );
         assert_eq!(import_grade(&pack, "other", evidence), Ok(None));
 
-        // A row stated as assumed, a grade for a material with no row, and a grade missing its
-        // lot are each refused when the pack is read.
         let assumed = GRADED.replace("\"basis\": \"measured\"", "\"basis\": \"assumed\"");
         assert_ne!(assumed, GRADED);
         let why = Pack::import(assumed.as_bytes()).expect_err("an assumed supplier row");
@@ -442,7 +434,6 @@ mod tests {
         let no_lot = GRADED.replace("\"lot\": \"H-2291\"", "\"lot\": \"\"");
         assert_ne!(no_lot, GRADED);
         assert!(Pack::import(no_lot.as_bytes()).expect_err("no lot").contains("lot"));
-        // A pack with neither saves exactly as before: no grades, no basis written.
         let plain = Pack::import(TWO.as_bytes()).expect("the plain pack");
         let saved = String::from_utf8(pack::save(&plain, None).expect("saves")).expect("text");
         assert!(!saved.contains("grades") && !saved.contains("basis"), "{saved}");
@@ -460,7 +451,6 @@ mod tests {
         for row in &rows {
             alloy.accept_imported(row).expect("accepted with its original");
         }
-        // By hand: 2.7 ± 0.01 g/cm³ is 2,700 ± 10 kg/m³; 1.5 ± 0.05 W/(cm K) is 150 ± 5 W/(m K).
         let density = &alloy.properties["density"];
         assert_eq!((density.value, density.uncertainty), (2700., Some(10.)));
         assert_eq!(density.revision, "2");
@@ -472,13 +462,11 @@ mod tests {
         assert_eq!(original.preparation, "as cast");
         assert_eq!(original.limits, "273.15–373.15 K, 90000–110000 Pa");
 
-        // Saved and reopened, the originals and the pressure limits come back byte for byte.
         let bytes = alloy.to_json();
         let reopened = from_json(&bytes).expect("the revision reads");
         assert_eq!(reopened, alloy);
         assert_eq!(reopened.to_json(), bytes);
 
-        // Inside both ranges it answers; outside either it says why, never extrapolating.
         let inside = query_at(
             &reopened,
             "density",
@@ -503,7 +491,6 @@ mod tests {
             "{vacuum:?}"
         );
 
-        // No row for a material, and two rows of one property, are refused by name.
         let none = import_material(&pack, "steel", "1", evidence).expect_err("no rows");
         assert!(none.contains("alloy, other"), "{none}");
         let twice = import_material(&pack, "other", "1", evidence).expect_err("two densities");
@@ -529,9 +516,6 @@ mod tests {
             "1",
         )
         .expect("the coupon imports");
-        // By hand (06): 100 × 20 × 2 mm = 4 cm³ and 10 g, so 2,500 kg/m³; 9.98 g over
-        // 100.01 × 20.01 × 2.01 mm³ = 2,481.1 and 10.02 g over 99.99 × 19.99 × 1.99 mm³ = 2,519.1,
-        // rounded outwards to 2,481–2,520 kg/m³.
         assert!((read.band.volume_cm3 - 4.).abs() < 1e-9);
         assert!((read.band.nominal_kg_m3 - 2500.).abs() < 1e-9);
         assert_eq!((read.band.low_kg_m3, read.band.high_kg_m3), (2481., 2520.));
@@ -545,7 +529,6 @@ mod tests {
         assert_eq!(original.unit, COUPON_HEADER);
         assert!(original.limits.contains("2481–2520 kg/m³"), "{}", original.limits);
 
-        // A range that does not hold the measurement's own 20 °C is refused.
         let hot = import_coupons(
             COUPON_CSV,
             COUPON_JSON.as_bytes(),

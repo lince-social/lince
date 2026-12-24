@@ -367,7 +367,6 @@ impl Sampled {
                 }
             }
         }
-        // Storing a sample as f32 moves it by at most half an ulp of its size.
         let largest = values
             .iter()
             .fold(0.0f64, |m, &v| m.max(f64::from(v).abs()));

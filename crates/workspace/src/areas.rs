@@ -774,8 +774,6 @@ pub struct Areas {
     /// The Areas each element is inside, as the physics thread reported its settled crossings
     /// (an element it does not move is in none).
     inside: RefCell<rustc_hash::FxHashMap<ItemId, Vec<AreaId>>>,
-    // Reverse lookup for the live preview. Only committed crossings and
-    // removals maintain this index, independent of redraws and selection.
     occupants: RefCell<rustc_hash::FxHashMap<AreaId, std::collections::BTreeSet<ItemId>>>,
     membership_revision: Signal<u32>,
     scope: lince_content::reactive::ScopeId,
@@ -846,8 +844,6 @@ impl Areas {
                     w.set(heard.tool, None);
                     w.set(heard.targeting, None);
                 }
-                // Crossings and membership set without one (a body that started inside, an
-                // Area drawn over it) keep the same record of which Areas hold an element.
                 ShellEvent::AreaCrossing { item, change }
                 | ShellEvent::AreaMembership { item, change }
                     if !change.held =>

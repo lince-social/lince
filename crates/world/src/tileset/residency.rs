@@ -260,7 +260,6 @@ mod tests {
         assert!(p.usable(root) && p.usable(child) && p.usable(grandchild));
         assert!(!p.usable(other));
         assert_eq!(p.by_level(), vec![1, 1, 1]);
-        // A kept tile (refined, its children all outside the view) stays like a drawn one.
         assert_eq!(p.insert(product(other, 1), true, 10), Inserted::Added);
         let kept = Selection {
             keeps: vec![other],
@@ -273,7 +272,6 @@ mod tests {
         assert!(p.usable(other) && p.usable(root));
         assert!(!p.usable(child) && !p.usable(grandchild));
         assert_eq!(p.insert(product(child, 1), true, 20), Inserted::Added);
-        // Stale results never publish; a newer revision replaces an older one.
         assert_eq!(p.insert(product(child, 0), false, 21), Inserted::Stale);
         assert_eq!(p.insert(product(child, 2), true, 21), Inserted::Replaced);
         assert_eq!(p.revision(child), Some(2));
@@ -291,7 +289,6 @@ mod tests {
         assert_eq!(p.insert(product(a, 1), true, 0), Inserted::Added);
         assert_eq!(p.insert(product(b, 1), true, 0), Inserted::Added);
         assert_eq!(p.insert(product(c, 1), true, 0), Inserted::Full);
-        // Two frames later both are obsolete: room is made.
         assert_eq!(p.insert(product(c, 1), true, 2), Inserted::Added);
         assert!(p.bytes() <= each * 2);
     }

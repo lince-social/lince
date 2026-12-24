@@ -112,7 +112,6 @@ impl DistanceField {
         if g.length_squared() > 0.0 {
             g.normalize_or_zero()
         } else {
-            // Inside a flat cell: central differences over a wider step.
             let e = self.sample;
             Vec3::new(
                 self.distance(p + Vec3::X * e) - self.distance(p - Vec3::X * e),
@@ -156,7 +155,6 @@ impl DistanceField {
             let next_t = (t + step).min(t_max);
             let d = self.distance(origin + dir * next_t);
             if d < 0.0 {
-                // The crossing lies between t and next_t: bisect it.
                 let (mut lo, mut hi) = (t, next_t);
                 for _ in 0..24 {
                     let mid = 0.5 * (lo + hi);
@@ -402,7 +400,6 @@ pub fn drop_figure(
         let (a, b) = figure.segment(at(z));
         gap = clearance(field, products, a, b, figure.radius, reach).0;
         if gap < 0.0 {
-            // Stepped through a thin layer: back up by the overlap.
             z -= gap;
             gap = 0.0;
         }

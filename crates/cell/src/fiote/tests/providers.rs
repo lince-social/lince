@@ -121,7 +121,6 @@ async fn a_disabled_fiote_stores_every_typed_setting_and_reads_it_back() {
     assert_eq!(dashboard.model.as_deref(), Some("gpt-6.3-astra"));
     assert_eq!(dashboard.reasoning.as_deref(), Some("high"));
     assert!(dashboard.fast);
-    // Turning it on keeps the typed model, and an empty key keeps the saved credential.
     settings.enabled = true;
     let status = host
         .handle(Request::Configure {
@@ -224,7 +223,6 @@ async fn configuring_during_a_reply_is_accepted_and_the_reply_keeps_running() {
         host.load(&record).unwrap().unwrap().settings.model,
         "next-reply-model"
     );
-    // The reply that was being written is untouched: it ends only when stopped.
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     assert_eq!(
         host.status(&record).await.unwrap().running,
@@ -279,7 +277,6 @@ async fn a_second_fiote_uses_a_signed_in_account_without_signing_in_again() {
     let mut expected = vec![record.clone(), second.clone()];
     expected.sort();
     assert_eq!(used_by, expected);
-    // The same credential serves both, and the second Fiote keeps its own folder.
     let config = host.load(&second).unwrap().unwrap();
     assert_eq!(credentials::slot(&config.settings), account.id);
     assert!(config.settings.directory.as_os_str().is_empty());
@@ -356,11 +353,9 @@ async fn starred_models_and_the_default_stay_after_reopening() {
         .unwrap();
     assert_eq!(account.favorites, ["test-model"]);
     assert_eq!(account.default_model.as_deref(), Some("test-model"));
-    // A new Fiote on this account starts with its default.
     let third = create_fiote(&reopened, "Third").await;
     let saved = reopened.use_account(&third, &id, "").await.unwrap();
     assert!(saved.starts_with("Saved: test-model with "), "{saved}");
-    // The choices stay on this computer.
     for op in store::sync_ops::all_by_hlc(&host.engine.store.pool)
         .await
         .unwrap()
@@ -437,7 +432,6 @@ fn another_model_keeps_the_thinking_speed_and_context_it_can_take() {
     assert_eq!(settings.reasoning, None);
     assert!(!settings.fast);
     assert_eq!(settings.context_budget_bytes, Some(98_304));
-    // A catalog that reports no thinking levels or speed keeps both.
     let mut settings = Settings {
         reasoning: Some("medium".into()),
         fast: true,
@@ -593,7 +587,6 @@ async fn two_endpoints_keep_their_own_catalogs_through_checks_switches_and_resta
     assert_eq!(blue.connection_record.as_ref(), Some(&record));
     assert_eq!(green.used_by, [record.clone()]);
 
-    // Checking an inactive account must leave the selected one alone.
     let checked = connections(
         &host,
         &record,
@@ -622,8 +615,6 @@ async fn two_endpoints_keep_their_own_catalogs_through_checks_switches_and_resta
         second_profile
     );
 
-    // A model refusal leaves the account available for choosing a different
-    // model. Both catalogs and the selection must survive the failed test.
     let tested = connections(
         &reopened,
         &record,
@@ -646,7 +637,6 @@ async fn two_endpoints_keep_their_own_catalogs_through_checks_switches_and_resta
     assert_eq!(lookup(&accounts, &a).state, AccountState::Ready);
     assert_eq!(lookup(&accounts, &b).checked_at, green.checked_at);
 
-    // The model ID is identical. The endpoint must still change.
     for account in [&blue, &green] {
         let saved = reopened
             .use_account(&record, &account.id, "careful-2")
@@ -822,7 +812,6 @@ async fn connecting_an_endpoint_needs_no_model_and_keeps_the_fiote_on() {
     .await;
     let check = checked.connections.check.unwrap();
     assert!(check.ready, "{}", check.detail);
-    // A Fiote without a connection starts on with the account; one that is off stays off.
     let second = create_fiote(&host, "Development").await;
     let status = connect(&host, &second, &endpoint).await;
     assert_eq!(
@@ -841,7 +830,6 @@ async fn connecting_an_endpoint_needs_no_model_and_keeps_the_fiote_on() {
             .starts_with("Saved: Scripted Brisk with ")
     );
     assert!(!status.settings.enabled);
-    // Both use one account, listed once.
     let listed: Vec<_> = status
         .accounts
         .iter()
@@ -1096,7 +1084,6 @@ async fn the_fiotes_list_names_each_parent_and_whether_it_is_on() {
 #[tokio::test]
 async fn fiote_keeps_the_model_when_discovery_is_unsupported() {
     let (host, _, _root, record, _) = fixture(false).await;
-    // The loopback service answers this models path with HTTP 404.
     let base = named_endpoint().await;
     let endpoint = base.replace("/v1/", "/without-catalog/v1/");
     let status = connect(&host, &record, &endpoint).await;
@@ -1242,7 +1229,6 @@ async fn chatgpt_repairs_target_saved_accounts_and_duplicate_subjects_do_not_cre
         rows.iter()
             .all(|a| a.hint.starts_with("a…@example.org") && a.state == AccountState::SignInAgain)
     );
-    // Resolving the inactive subscription must leave the selected one alone.
     let selected = selected_model(&host, &record);
     assert_eq!(selected.1, "second-model");
     let (owner, settings) = host.saved_model_account(&slots[0]).await.unwrap();

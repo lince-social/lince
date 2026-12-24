@@ -349,9 +349,6 @@ impl Solver {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), String> {
         if self.coupled.is_none() && !self.schedule.due(&self.plant, end) {
-            // No rebuild can mutate the schedule in this interval. All
-            // changing solver state has a reserved backup. The caller owns
-            // the unpublished next-state buffer and discards it on error.
             let mut save = self.checkpoint.take().ok_or("Missing physical rollback slots")?;
             save.held.copy_from_slice(&self.held);
             save.layers.restore(&self.layers);
@@ -377,9 +374,6 @@ impl Solver {
             self.checkpoint = Some(save);
             return result;
         }
-        // Rebuilds and the coupled contact solver use the checked path.
-        // The caller already supplies a private next-state buffer. On a
-        // refused rebuild retain the live world, controls and schedule.
         let mut candidate = self.clone();
         let mut applied = levels.to_vec();
         candidate.integrate(x, &mut applied, start, end, stop)?;
@@ -471,8 +465,6 @@ impl Solver {
                         Effect::Mechanical
                     };
                     if effect == Effect::Path {
-                        // A kinematic constraint supplies the full motion.
-                        // Neither gravity nor a second pose writer advances it.
                     } else if r.free {
                         let q = fields::quaternion(triple(&pos[3..]))?;
                         let lever = doc::rotate(q, body.lever_m);
@@ -688,9 +680,6 @@ fn step_axis(
     let jumped = before + impulse / mass;
     *rate = (jumped + dt * (effort + load) / mass) * (-dt * b.damping_per_s).exp();
     let distance = 0.5 * (jumped + *rate) * dt;
-    // Integrate absolute power over the same linear velocity interpolation
-    // as the displacement. A reversal can do work with no net displacement.
-    // A drive pressing against a physical stop cannot bill imaginary travel.
     let limit = |x: f64| travel.map_or(x, |[lo, hi]| x.clamp(lo, hi));
     let turn = if (jumped < 0. && *rate > 0.) || (jumped > 0. && *rate < 0.) {
         let fraction = jumped / (jumped - *rate);

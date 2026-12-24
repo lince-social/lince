@@ -43,8 +43,6 @@ fn primitive(ty:&str) -> Option<&'static str> {
     })
 }
 
-// Only local references are allowed. A cyclic or unresolved reference
-// remains in the work list. Do not accept one arm of a genuine union.
 fn resolve<'a>(root:&'a Value,mut shape:&'a Value)->Option<&'a Value> {
     for _ in 0..16 {
         if let Some(path)=shape.get("$ref").and_then(Value::as_str) {
@@ -81,9 +79,6 @@ fn explicit_type(schema:&Value) -> Option<&str> {
     })
 }
 
-// Compare the name of a local definition as well as its existence. A
-// matching title alone is insufficient and a name comparison does not
-// claim that every field inside another owner has the correct codec.
 fn reference(root: &Value, spec: &Value, ty: &str) -> bool {
     let mut name = underlying(ty);
     let mut field = spec;
@@ -98,8 +93,6 @@ fn reference(root: &Value, spec: &Value, ty: &str) -> bool {
             if key.contains('/') || name.rsplit("::").next() != Some(key) {
                 return false;
             }
-            // Follow aliases only to check that their final definition
-            // exists. Cyclic alias chains are unresolved, not positive.
             return resolve(root, field).is_some_and(|v| v.as_object().is_some_and(|map| !map.is_empty()));
         }
         if let Some(arms) = ["anyOf", "oneOf", "allOf"].into_iter()
@@ -124,9 +117,6 @@ fn reference(root: &Value, spec: &Value, ty: &str) -> bool {
     false
 }
 
-// Repeated names such as Action and Command acquire document-local numeric
-// suffixes. Require both the local reference and the exact member set of
-// its source type, including aliases imported as a different Rust name.
 fn nested_reference(root:&Value, spec:&Value, declaration:&str, target:&Value) -> bool {
     let mut field=spec;
     for _ in 0..16 {
@@ -164,8 +154,6 @@ fn nested_reference(root:&Value, spec:&Value, declaration:&str, target:&Value) -
     actual==required
 }
 
-// Only the unconstrained JSON value schema (possibly annotated) matches
-// serde_json::Value. A missing declaration or a typed object does not.
 fn free_json(ty: &str, shape: &Value) -> bool {
     matches!(underlying(ty), "Value" | "serde_json::Value")
         && (shape.as_bool() == Some(true) || shape.as_object().is_some_and(|o| o.keys().all(|k|
@@ -182,8 +170,6 @@ fn decimal_wire(shape:&Value)->bool {
         && explicit_type(&fields["value"])==Some("string")
 }
 
-// These declarations explicitly select a different wire type. Never infer
-// a codec from the shape the client happened to return.
 fn wire_alias(ty:&str,field:&Value,source:&str) -> Option<&'static str> {
     match (underlying(ty),field["codec"].as_str()) {
         ("DecimalValue",Some("decimal_operand")) if source=="protein-authority/src/query/predicate.rs::Predicate" => Some("string"),
@@ -200,8 +186,6 @@ fn wire_alias(ty:&str,field:&Value,source:&str) -> Option<&'static str> {
     }
 }
 
-// Keep the outstanding type visible without copying sample values,
-// defaults or remote descriptions into the diagnostic.
 fn wire_hint(spec:Option<&Value>,actual:Option<&str>)->String {
     let Some(mut field)=spec else { return String::new(); };
     for _ in 0..8 {
@@ -227,7 +211,6 @@ pub(super) fn review(row:&Value, descriptor:&Value) -> Review {
     let mut result = Review { names: variants(descriptor,tag), ..Review::default() };
     let declarations = descriptor.get("owner_variants").unwrap_or(descriptor);
     if descriptor.get("owner_variants").is_some() {
-        // A handwritten list cannot stand in for a missing wire variant.
         let schema_names=variants(declarations,tag);
         for id in result.names.iter().chain(&schema_names) {
             if schema_names.iter().filter(|v|*v==id).count()!=1
@@ -241,8 +224,6 @@ pub(super) fn review(row:&Value, descriptor:&Value) -> Review {
         let info = &row["metadata"][id];
         let positional = info["form"] == "tuple";
         if !positional && info["form"] != "named" { continue; }
-        // Some owners route several standalone struct schemas. Resolve
-        // their local references in the selected schema, never a sibling.
         let standalone=descriptor["owner_schemas"].get(id);
         let schema=standalone.unwrap_or(declarations);
         let mut payload=standalone.or_else(||member(schema,tag,id));
@@ -253,9 +234,6 @@ pub(super) fn review(row:&Value, descriptor:&Value) -> Review {
         if let Some(content) = row["content"].as_str() {
             payload=payload.and_then(|v|resolve(schema,v)).and_then(|v|v["properties"].get(content));
         }
-        // A one-element Rust variant is a serde newtype, even when its
-        // argument is an array. Keep its original reference for comparison.
-        // Larger tuples use positional schemas in 2020-12 or draft 7.
         let wire=payload.and_then(|v|resolve(schema,v));
         let arity=fields.as_object().map_or(0, |f|f.len());
         let positions=wire.and_then(|v|v["prefixItems"].as_array().or_else(||v["items"].as_array()));
@@ -368,8 +346,6 @@ pub(super) fn review(row:&Value, descriptor:&Value) -> Review {
     result
 }
 
-// The source catalogue is immutable for this process. Keep the small list
-// comparison, not a second full copy of every schemars tree at idle.
 pub(super) fn fixed(name:&str) -> Result<Option<Review>,String> {
     static LOCAL: OnceLock<Result<Fields<Review>,String>> = OnceLock::new();
     let entries = LOCAL.get_or_init(|| {

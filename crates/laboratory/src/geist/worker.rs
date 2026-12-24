@@ -196,9 +196,6 @@ impl Subject {
     pub fn offer(&self) -> Result<Offer, String> {
         let p = self.profile();
         let (base, _) = super::fingerprint(self, SOURCE_LIMIT as u64)?;
-        // Freeze the actual withheld starts before the first update. Every
-        // method, optimizer seed and continuation at this horizon shares the
-        // same cohort. A changed split must invalidate the old suite identity.
         let horizon = match self {
             Self::Epoch(study) | Self::Learn(study) => match study {
                 learning::Study::Swing { epochs, .. } => Some(*epochs),
@@ -271,8 +268,6 @@ impl Subject {
             methods: [p.method].into(),
             products: [p.product].into(),
             budget: goals::Budget::default(),
-            // An unreadable envelope can be inspected as a draft. Resolution
-            // always reports its actual error before a grant or reservation.
             seed: self.seed().unwrap_or(7),
         }
     }
@@ -486,9 +481,6 @@ pub struct Report {
     /// draw is reserved once for the trial. Only a selected design is kept.
     pub material_g: u64,
     pub evidence: Evidence,
-    // Host-local integrity marker. Never take the worker's word for this value.
-    // A deserialized report is inert until decoded from the launcher or reopened
-    // through the branch's pinned product digests.
     #[serde(skip)]
     original: Option<Digest>,
 }
@@ -551,7 +543,6 @@ fn run_from(
             let room = &c.actual;
             let visit = &room.visit;
             let goal = room.goal_met();
-            // Two axes in each of actual, checkpoint recovery, replay and ordinary.
             let steps = 8 * (plan.end_ns / 1_000_000);
             (
                 goal && traced && c.replay_equal && c.checkpoint_equal,
@@ -769,9 +760,6 @@ fn run_from(
     })
 }
 
-// Ordinary inputs remain canonical JSON. A restart appends the original raw
-// owner snapshot without expanding its bytes into decimal JSON a second time.
-// The sealed descriptor digest covers both the request and the entire snapshot.
 const ENVELOPE: &[u8; 8] = b"GEIST-B1";
 
 fn request_bytes(
@@ -1052,7 +1040,6 @@ fn dispatch_from(
             steps: c.report.steps,
             wall_ms: c.elapsed_ms,
             calls: 0,
-            // Memory is a concurrent ceiling, returned only after the worker has reaped.
             bytes: 0,
             material_g: c.report.material_g,
         }),

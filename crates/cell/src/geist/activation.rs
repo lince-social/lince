@@ -217,8 +217,6 @@ impl ReadBatch {
 
 impl Host {
     pub(super) fn reschedule(&self,actor:Option<&str>, binding:&Revision) {
-        // Command-only processes share the store but not the daemon's
-        // in-memory index. Publish one opaque wakeup after replacing the head.
         if !self.scheduler.supervised.load(Ordering::Acquire) {
             if let Err(e) = archive::write(&self.root.join("wake-notice.json"), &nucleus::new_uid("schedule")) {
                 tracing::warn!(%e, "Could not notify the running schedule service");
@@ -304,8 +302,6 @@ impl Host {
                     self.scheduler.runnable.fetch_add(1,Ordering::Relaxed);
                     s.next = following(entry.next,s.wake.period_ms,time);
                     s.dirty = false;
-                    // One task per admitted subscription. Only identical reads
-                    // wait for each other, never an actor's unrelated providers.
                     let host=self.clone();
                     let session=engine.clone();
                     let task = tasks.spawn(async move {
@@ -364,8 +360,6 @@ impl Host {
                     },
                     _=tokio::time::sleep(delay),if !work.is_empty()=>{},
                     Ok(fact)=facts.recv()=>{
-                        // Other dependencies run on their own deadlines. Lagged
-                        // broadcasts cannot erase a scheduled observation.
                         self.scheduler.notify(&fact.record_uid, now().saturating_add(50), &by_subject,
                             &running, &mut timers, &mut work);
                     }
@@ -426,9 +420,6 @@ impl Host {
                 .await
                 .map_err(error)?;
             let ticket = format!("wake:{}:{}", s.epoch, s.consumed);
-            // The invocation and schedule have separate durable receipts.
-            // After a crash between the two writes only consume the value
-            // actually seen by that tick. A newer observation is still due.
             if let Some(t) = store.trace(&s.binding, &ticket)? {
                 if t.epoch != s.epoch || t.sequence > h.sequence || t.event["index"] != s.consumed {
                     return Err("Inconsistent scheduled decision receipt".to_owned());
@@ -441,8 +432,6 @@ impl Host {
                 return Ok(());
             }
             ctx.scheduled_source(&h, &ticket).await?;
-            // Prepare before sampling. A cold worker verification must never
-            // use up the deadline of an observation already taken.
             #[cfg(target_os = "linux")]
             if matches!(&h.draft.runtime, Runtime::Model { .. }) {
                 ctx.prepare_numeric(&h.draft.runtime, h.draft.budget_ms.max(5_000)).await?;
@@ -643,7 +632,6 @@ mod tests {
             .unwrap();
         let first = archive::load::<Scheduled>(&path).unwrap().unwrap();
         assert_eq!(first.consumed, 1);
-        // Lose just the schedule checkpoint after recording the decision.
         archive::write(&path, &before).unwrap();
         engine
             .act(

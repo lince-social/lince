@@ -112,8 +112,6 @@ async fn answer(engine: &Engine, mut socket: UnixStream) -> Result<(), String> {
     let outcome = if annotated {
         Err("Keep project annotations on the originating Cell".to_owned())
     } else {
-        // Losing the sole reply channel cancels the block's worker token.
-        // Consult the cursor before authorizing any more work.
         tokio::select! {
             _ = socket.read_u8() => return Err("Laboratory caller disconnected".into()),
             outcome = CONNECTION.scope((channel,block),engine.geist(None,work)) => outcome.map_err(error),

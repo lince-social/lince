@@ -122,8 +122,6 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     w.set_field_text(inputs, &s.inputs);
                     w.set_field_text(contract, &s.contract);
                 };
-                // A pending interval survives a view rebuild, even before its first Cold
-                // row is in the history. Keep the form on that interval until it ends.
                 let initial = match active.borrow().as_ref() {
                     Some(interval) => {
                         restore(w, interval.scope());
@@ -167,9 +165,6 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     look::field(w, body, "Observed values and concurrent activity", "", 2048);
                 let failed = look::field(w, body, "Failed assertions, or none", "", 2048);
                 let evidence = move || metrics.into_iter().chain([observations, failed]);
-                // Keep unfinished text only with its stopped interval. Cleanup runs
-                // before these fields are released, so even partial numbers survive
-                // a rebuild without ever entering the saved or exported history.
                 if let Some(Interval::Stopped { draft, .. }) = active.borrow_mut().as_mut() {
                     for (field, value) in evidence().zip(draft.drain(..)) {
                         w.set_field_text(field, &value);
@@ -183,8 +178,6 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                             .collect();
                     }
                 });
-                // Readings belong to a single attempt. The fields are editable even
-                // while idle, so a successful start also drops any unassigned input.
                 let clear_observations = move |w: &mut World| {
                     for field in evidence() {
                         w.set_field_text(field, "");
@@ -437,8 +430,6 @@ impl Accounting {
     pub(crate) fn begin() -> Self {
         Self {
             frames: Deadlines::now(),
-            // A virtual circuit clock can jump a minute in one step.
-            // Frame callbacks and user-visible elapsed time use CLOCK_MONOTONIC.
             at_ns: lince_wire::time::real_ns(),
         }
     }
@@ -555,8 +546,6 @@ struct Row {
     scope: Scope,
     phase: String,
     ms: f64,
-    // The Stage trace uses the same monotonic clock and half-open interval [t0, t1).
-    // Keep measured bounds through a later save in an ordinary build.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     t0_ns: Option<lince_wire::Ns>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -611,7 +600,6 @@ pub(crate) struct MeasureMarkers(mpsc::SyncSender<MeasureMarker>);
 #[cfg(feature = "measure")]
 impl MeasureMarkers {
     pub(crate) fn channel() -> (Self, mpsc::Receiver<MeasureMarker>) {
-        // Ten workflows, three scales and three phases. Content never waits on the report.
         let (tx, rx) = mpsc::sync_channel(10 * 3 * 3);
         (Self(tx), rx)
     }
@@ -1035,8 +1023,6 @@ mod tests {
                         format!("15.W{id:02} · {phase} · {scale}× running")
                     );
                     click(&mut stage, "Stop interval");
-                    // One missing reading must stay visible for its own comparison
-                    // and must not contaminate the other scales or workflows.
                     let incomplete = id == 7 && scale == 10;
                     let cpu = if incomplete && phase == "Cold" {
                         ""
@@ -1086,7 +1072,6 @@ mod tests {
         let saved = export(&mut stage);
         drop(stage);
 
-        // Recreate the Castle from its saved bytes, including its scope and phase order.
         let mut stage = recorder(&[(KEY.into(), Value::Bytes(saved.as_slice().into()))]);
         click(&mut stage, "Restore workflow settings");
         click(&mut stage, "Warm");

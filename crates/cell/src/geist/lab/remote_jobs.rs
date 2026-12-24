@@ -20,8 +20,6 @@ struct Cursor {
 
 impl Cursor {
     fn accepts(&self, block: &Block, current: u64) -> bool {
-        // A lost response leaves the caller at the submitted cursor. If it
-        // saved the reply before disconnecting it has the completed cursor.
         self.instance == block.instance
             && (self.from == block.cursor || self.completed == Some(block.cursor))
             && self.owns(current)
@@ -30,14 +28,11 @@ impl Cursor {
     fn owns(&self, current: u64) -> bool {
         match self.completed {
             Some(n) => n == current,
-            // The queue records submission and a final checkpoint separately.
             None => current > self.from && current <= self.from.saturating_add(2),
         }
     }
 }
 
-// The private worker uses its own non-delegated principal. Coordinate with
-// the same Linux job driver that can also own this queue via a local call.
 fn job_lease(store: &Private, id: &str) -> Result<std::fs::File, String> {
     let key = digest(&(None::<&str>, id))?;
     store.lock(&format!("job/{key}"))
@@ -87,8 +82,6 @@ async fn snapshot(store: &Private, id: &str, after: u64) -> Result<Value, String
     Ok(value)
 }
 
-// One cheap watchdog per active job, across all local processes. An orphan
-// can never advance by itself. Pause its visible status after the grace period.
 fn watch(store: &Private, id: String, key: String, file: PathBuf) -> Result<(), String> {
     let Ok(lease) = store.lock(&format!("remote-watch/{key}")) else {
         return Ok(());
@@ -136,7 +129,6 @@ impl Context<'_> {
         &self,
         operation: &Value,
     ) -> Result<(), String> {
-        // A malformed read must not recover or pause a real job.
         let Operation::Inspect { id, .. } =
             serde_json::from_value(operation.clone()).map_err(error)?
         else {

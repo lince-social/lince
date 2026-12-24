@@ -28,13 +28,10 @@ pub(super) fn trajectory(trace: &Value) -> String {
         close(sample["forward"][0].as_f64().unwrap(),angle.cos());
         close(sample["forward"][1].as_f64().unwrap(),angle.sin());
     }
-    // Two displays sample the same sealed clock. Unwrap the measured
-    // orientation, including the turn crossing -pi, before comparing.
     for hz in [30u64, 120] {
         let (mut yaw, mut prior, mut read) = (0., 0., 0);
         for frame in 0..=12*hz {
             let at = frame * 1_000_000_000 / hz;
-            // Match playback's latest completed sample, never a future pose.
             let pair = &samples[samples.partition_point(|p|p[0]["at_ns"].as_u64().unwrap()<=at)-1];
             let sample = &pair[0];
             let shown = sample["at_ns"].as_u64().unwrap();
@@ -83,7 +80,6 @@ pub(super) async fn schedule(f: &mut Fixture, action: &Call, expected: &str, lat
             let trace = f.consequence(&binding,action).await;
             assert!(receipts.insert(trace["ticket"].as_str().unwrap().to_owned()));
             assert_eq!(trajectory(&trace), expected);
-            // The first accepted occurrence maps to simulation zero.
             let source = trace["issued_at_ms"].as_i64().unwrap() - anchor;
             let simulation_ns = source * 1_000_000;
             assert!(occurrences.insert(trace["event"]["occurrence"].as_str().unwrap().to_owned()));

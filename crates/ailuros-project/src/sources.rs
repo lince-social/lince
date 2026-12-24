@@ -304,14 +304,8 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         | "material-evidence" => {
             Some(FamilyWriter::Native("source"))
         }
-        // Derived: regenerated from their inputs with `Session::stage_derived`, never written by
-        // an edit ([`crate::exchange`]).
         "mechanical-step-export" | "mechanical-3mf-build" | "mechanical-solid-record" => None,
-        // Derived: the accepted manufacturing delivery, its drawings and its record, staged
-        // together by the delivery's publication (19), never written by an edit.
         "release-ipc2581" | "release-record" | "release-drawing" | "release-solid" => None,
-        // Derived: kept by a run of the compiled circuit with its limits, never written by an
-        // edit.
         "experiment-rating-checks" => None,
         _ => None,
     }
@@ -1264,7 +1258,6 @@ impl SourceHandler for Kicad {
 
     fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
         let Some(roots) = self.root() else {
-            // `.kicad_pro` is JSON.
             serde_json::from_slice::<serde_json::Value>(bytes).map_err(|error| {
                 Error::Unsupported {
                     what: path.to_owned(),
@@ -1386,8 +1379,6 @@ impl SourceHandler for Kicad {
             };
         }
         if self.0.id == "kicad-library-table" {
-            // Library tables number their versions with small integers, not dates: the table
-            // codec, not the dated check below, knows which ones it can write.
             return match kicad::library_table::LibraryTable::parse(self.0.id, bytes) {
                 Ok(table) if table.writable() => Support::Writable,
                 Ok(table) => Support::read_only(format!(
@@ -1462,7 +1453,6 @@ fn plate_dimensions(value: &serde_json::Value) -> bool {
     else {
         return false;
     };
-    // Match the CAD bracket's ten-tolerance minimum in millimetres.
     let min = 1e-4;
     let side = width.min(depth);
     height >= min && bore >= min && bore + 2.0 * min < side
@@ -1496,9 +1486,6 @@ impl SourceHandler for Json {
             });
         }
         if value.get("schema").is_none() {
-            // 04-solids specifies the standalone plate as seven dimensions,
-            // without a feature-history envelope. It can travel to a recipient
-            // unchanged. Editing it requires the explicit history conversion.
             if self.0.id == MECHANICAL_FEATURES.id && plate_dimensions(&value) {
                 return Ok(());
             }
@@ -1620,8 +1607,6 @@ impl SourceHandler for Contacts {
             });
         };
         let table = Contacts::rows("bench/contacts.csv", bytes)?;
-        // An occupied hole resolves; the lead in it is named by display label, and binding that
-        // label to a sheet identity is the bench's import step, not this reader's.
         if !table.rows().iter().any(|row| &row.socket == hole) {
             return Err(Error::Unresolved(object));
         }
@@ -1905,7 +1890,6 @@ impl SourceHandler for SceneSource {
             ObjectKey::Definition(revision) => document.definitions.contains_key(revision),
             ObjectKey::Placement(slot) => document.placements.contains_key(slot),
             ObjectKey::Unit { serial } => !document.history_of(serial).is_empty(),
-            // The file itself, once it reads.
             ObjectKey::Source { .. } => true,
             _ => {
                 return Err(Error::Unsupported {

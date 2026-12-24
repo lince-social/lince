@@ -59,7 +59,6 @@ async fn hello(engine: &Engine) -> store::records::RecordRow {
 async fn large_trail_record_syncs_every_assertion_and_reopens_cleanly() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    // Institute's farming references record alone has 130 relations.
     let tags = (0..130)
         .map(|i| format!("#reference-{i}"))
         .collect::<Vec<_>>()
@@ -89,8 +88,6 @@ async fn large_trail_record_syncs_every_assertion_and_reopens_cleanly() {
 async fn institute_farming_references_import_in_a_disposable_directory() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    // The source contains its own reference targets. Supply the one parent
-    // from outside the file without importing unrelated trails.
     let source = include_str!("../../../institute/trails/ergon/gaia/farming/Sources.lingua");
     std::fs::write(dir.join("Sources.lingua"), source).unwrap();
     std::fs::write(
@@ -460,7 +457,6 @@ async fn an_existing_record_without_a_baseline_requires_explicit_import() {
         .unwrap();
     assert!(!report.conflicts.is_empty());
     assert_eq!(hello(&engine).await.quantity.to_string(), "-1");
-    // A second automatic pass cannot turn a conflict into permission to import.
     let blocked = hello(&engine).await;
     let retry = engine
         .file_sync_tick(&directory, &organ, &mut FileSyncState::new())

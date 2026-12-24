@@ -55,7 +55,6 @@ impl Source {
     pub(crate) fn read(session: &Session, reference: &str, which: Which) -> Result<Self, String> {
         let drawn = Sheet::of(session)?;
         let reference = reference.trim();
-        // Resolve the selected pin before dropping the drawn net names.
         let ret = drawn.resolve(reference)?;
         let (sheet, contacts) = if which == Which::AsWired {
             let (wired, digest) = super::contacts::wired(session, drawn)?;
@@ -179,8 +178,6 @@ impl Source {
         } else {
             super::board::Board::read(session, &groups)?
         };
-        // The five groups are equivalent to the routed graph only after
-        // every pad has been found and every net checked for shorts and opens.
         if which == Which::AsRouted && board.as_ref().is_none_or(|b| b.open != 0) {
             return Err("As routed needs the lamp board with all five nets connected".into());
         }

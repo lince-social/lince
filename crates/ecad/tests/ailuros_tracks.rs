@@ -72,14 +72,11 @@ fn rounded_and_square_pads_catch_exactly_their_outline() {
         let s = tracks::snap(&board, at, Some(layer), 20_000).unwrap_or_else(|why| panic!("{why}"));
         (s.at, s.by)
     };
-    // (0.7, 0.4) from U1.1's centre lies 0.212 mm from the corner disc's centre (0.55, 0.25),
-    // inside its 0.25 mm radius; (0.78, 0.48) lies 0.325 mm from it, in the cut-away corner.
     assert_eq!(snap([5_700_000, 6_400_000], "F.Cu"), ([5_000_000, 6_000_000], "U1.1".to_owned()));
     assert_eq!(
         snap([5_780_000, 6_480_000], "F.Cu"),
         ([5_780_000, 6_480_000], "the 0.02 mm grid".to_owned())
     );
-    // The square's corner region is copper: (0.59, 0.59) from U2.1's centre is on it.
     assert_eq!(snap([25_590_000, 14_590_000], "B.Cu"), ([25_000_000, 14_000_000], "U2.1".to_owned()));
     assert_eq!(tracks::remaining_text(&board), "1 left · A U1.1 – U2.1 21.540659 mm");
 }

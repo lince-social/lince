@@ -194,8 +194,6 @@ pub(super) fn inventory(session: &Session) -> Result<Vec<Item>, String> {
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Project");
     {
-        // What the opened snapshot needs that this build cannot offer, each with its reason, as
-        // inspection answered before the project opened.
         let v = view.clone();
         look::status(w, section, "Unavailable on open", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -206,8 +204,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Each physical implementation compared with the sheet on its own (01-project line 37):
-        // a lead moved on the protoboard changes its line and no board's.
         let v = view.clone();
         look::status(w, section, "Implementations", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -220,9 +216,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     lists(w, section, view);
     super::studies::portable::controls(w, section, view);
     saves(w, section, view);
-    // An existing KiCad project, captured whole into electronics/.
     super::kicad::controls(w, section, view);
-    // An old schema 1 design, previewed as a KiCad project, answered, then accepted.
     super::convert::controls(w, section, view);
     {
         let v = view.clone();
@@ -328,7 +322,6 @@ fn lists(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             move |w, parent, path| {
                 let chosen = path.clone();
                 let v = built.clone();
-                // The row knows its object, so `Go to selection` reaches it with keys alone.
                 let listed = built.shared(w).and_then(|shared| reference(&shared, path));
                 let choose = move |w: &mut World| {
                     let Some(shared) = v.shared(w) else { return };
@@ -362,8 +355,6 @@ fn rows(w: &mut World, view: &Rc<Castle>, discipline: Option<Discipline>) -> Vec
         return Vec::new();
     };
     let _ = w.get(shared.turn);
-    // The working draft, not the snapshot it was opened from: a source added since the last save
-    // is listed, and a source removed since is not.
     refresh_contents(&shared);
     shared
         .work
@@ -433,8 +424,6 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // The destination is chosen again whenever the builder asks, never only when none is
-        // held: a refused or revoked grant is replaced here, and the save goes through the new one.
         let v = view.clone();
         look::button(w, row, "Choose destination", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -459,9 +448,6 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         look::button(w, row, "Check destination", move |w| check_destination(w, &v));
     }
     {
-        // A recovered draft whose save was in progress saves nothing until this has compared the
-        // destination with that save ([`reconciled`]). After a relaunch no destination is held:
-        // the builder names the file the save was going to, and it is read through that grant.
         let v = view.clone();
         look::button(w, row, "Reconcile", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -506,8 +492,6 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // What the manufacturing delivery is of (19): board, mount, kit or programmed-unit, or
-        // empty for the selection.
         let column = look::column(w, row, 2.);
         caption(w, column, "Deliver");
         let deliver = look::input(
@@ -519,7 +503,6 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             "",
             40,
         );
-        // The ISO 2768-1 general tolerance class the delivery's drawings carry (19).
         let column = look::column(w, row, 2.);
         caption(w, column, "Tolerance class");
         let class = look::input(
@@ -540,8 +523,6 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let typed = look::field_text(w, deliver);
             let class = look::field_text(w, class);
             let said = handoff(&shared);
-            // The manufacturing delivery of the selection, prepared beside the recipient review
-            // and written nowhere.
             let prepared = {
                 let session = shared.session.borrow();
                 let selected = shared.selected().map(|object| object.key);
@@ -587,7 +568,6 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
-    // The proposal stays editable: nothing is written until it is accepted here.
     {
         let v = view.clone();
         look::button(w, row, "Accept board proposal", move |w| {
@@ -724,8 +704,6 @@ fn handoff(shared: &Rc<Shared>) -> String {
             },
             track_deliveries(shared, &handoff)
         ),
-        // No delivery can be prepared yet; the review says what the recipient would still need,
-        // which is the thing a builder has to act on.
         Err(e) => format!("{} · {}", refusal("Prepare handoff", &e), review(shared)),
     }
 }
@@ -877,7 +855,6 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
             "No destination is granted yet. Press Save revision again.",
         );
     };
-    // An unfinished design is saved with its findings visible, never refused for having them.
     let findings = {
         let session = shared.session.borrow();
         match session.check(None) {
@@ -892,8 +869,6 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
     let staged = staging
         .path()
         .join(format!("{}.ailuros", suggested(shared)));
-    // A fault a case armed outside the edit path stops this save's writer at its point. A copy
-    // is never interrupted: it rewrites bytes already saved.
     if !copy && let Some(at) = super::take_interrupt(w) {
         let stopped = shared.session.borrow_mut().save_revision_interrupted(
             &staged,
@@ -918,13 +893,6 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
                     stale,
                 })
         } else {
-            // The snapshot is written to a new scratch path, which holds nothing: the expectation
-            // the writer checks is about that path. What the destination holds is guarded where it
-            // is replaced, by the stamp `save_file` compares (a newer file there is refused).
-            //
-            // Prepared, not saved: the session adopts the revision only once the destination has
-            // accepted these bytes ([`written_text`]). A refused write leaves the draft, its
-            // unsaved sources and the base revision exactly as they were.
             session.prepare_revision(&staged, Expectation::absent())
         }
     };
@@ -949,7 +917,6 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
             shared.publishing.set(true);
             shared.pending_copy.set(copy);
             request = Some(id);
-            // Experiment evidence run on a frozen draft whose inputs changed since is named.
             let stale = if stale.is_empty() {
                 String::new()
             } else {
@@ -1028,8 +995,6 @@ fn stop(
                             if v.gone.get() {
                                 return;
                             }
-                            // The transport's stamp follows the bytes; the receipt is what the
-                            // interruption withholds, so nothing is recorded as accepted.
                             if let Written::Accepted { hash } = written {
                                 s.stamp.set(Some(hash));
                             }
@@ -1083,8 +1048,6 @@ pub(crate) fn check_destination(w: &mut World, view: &Rc<Castle>) {
         }
         let said = match got {
             Ok(bytes) => {
-                // What was just read is what the next save replaces: a destination granted
-                // again after a relaunch has no stamp of this program's own yet.
                 if shared.stamp.get().is_none() {
                     shared
                         .stamp
@@ -1115,9 +1078,6 @@ fn reconcile_first(shared: &Shared) -> Option<String> {
 
 /// What the destination's `bytes` hold, judged by the session's own reconciliation.
 fn reconciled(shared: &Rc<Shared>, bytes: &[u8]) -> String {
-    // The destination's bytes go where the interrupted save staged its candidate, so the
-    // package's recovery sees both: a valid destination always wins, and is named by digest.
-    // A recovered draft staged nothing in this program: a scratch directory is made for it.
     if shared.staging.borrow().is_none() {
         match tempfile::TempDir::new() {
             Ok(dir) => *shared.staging.borrow_mut() = Some(dir),
@@ -1136,7 +1096,6 @@ fn reconciled(shared: &Rc<Shared>, bytes: &[u8]) -> String {
     if let Err(e) = std::fs::write(&at, bytes) {
         return format!("The destination's bytes could not be staged for checking: {e}");
     }
-    // The save a recovered draft had in progress, named before reconciling clears it.
     let recovered = shared
         .unreconciled
         .borrow()
@@ -1145,14 +1104,9 @@ fn reconciled(shared: &Rc<Shared>, bytes: &[u8]) -> String {
         .flatten();
     let outcome = shared.session.borrow_mut().reconcile(&at);
     if outcome.is_ok() {
-        // The builder is told what survived, whatever it is, so saving may follow, as the session
-        // allows it.
         shared.unreconciled.borrow_mut().take();
     }
     let accepted = shared.accepted.borrow().clone();
-    // The save this view started and has not seen accepted: an interrupted candidate, or a write
-    // still on its way. The session's own receipt is the last save it completed, so the candidate
-    // is this view's to name.
     let candidate = shared.pending.borrow().clone();
     let destination = match outcome {
         Ok(Reconciled::DestinationIsOurs(receipt)) => receipt,
@@ -1177,8 +1131,6 @@ fn reconciled(shared: &Rc<Shared>, bytes: &[u8]) -> String {
     };
     let unfinished = match candidate {
         Some(c) if c.sha256 == destination.sha256 => {
-            // The destination holds the very save whose receipt was withheld: it is recorded now
-            // that the destination is known to hold it.
             *shared.accepted.borrow_mut() = Some(c.clone());
             shared.pending.borrow_mut().take();
             format!(
@@ -1302,8 +1254,6 @@ fn written_text(
     staging_notice: &str,
 ) {
     shared.publishing.set(false);
-    // The receipt belongs to the session, even if the initiating view closed.
-    // An action since staging (for example Prepare handoff) owns its notice.
     let replace = !view.gone.get()
         && view.shared(w).is_some_and(|current| Rc::ptr_eq(shared, &current))
         && showing_staged(&w.get(view.notice), shared.work.receipt.borrow().as_deref(), staging_notice);
@@ -1320,14 +1270,10 @@ fn written_text(
                         receipt.project, receipt.revision, receipt.sha256
                     );
                     if copy {
-                        // A copy rewrites a snapshot already adopted: nothing more to adopt.
                         written
                     } else {
-                        // The destination holds exactly these bytes now, so the session adopts
-                        // the revision it prepared for them, and only now.
                         let adopted = shared.session.borrow_mut().adopt_prepared(receipt);
                         let said = adoption_text(written, adopted);
-                        // An outside version taken from an unpacked folder is written back now.
                         match super::unpack::after_save(shared) {
                             Some(back) => format!("{said} · {back}"),
                             None => said,
@@ -1471,8 +1417,6 @@ fn selected_content(w: &mut World, view: &Castle) -> Arc<str> {
     if member.unavailable.is_some()
         && let Some(bytes) = shared.session.borrow().bytes_of(&member.path)
     {
-        // A source without an editor remains inspectable. Do not decode a whole
-        // unknown binary or split the last character of a UTF-8 prefix.
         let prefix = &bytes[..bytes.len().min(256)];
         let text = match std::str::from_utf8(prefix) {
             Ok(s) => Some(s),
@@ -1644,7 +1588,6 @@ pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) ->
         }
         Arc::from(format!("{} declared · {}", items.len(), super::openness::adoption(&session)))
     });
-    // The review a builder decides in: terms, decisions and the evidence that holds now.
     super::openness::controls(w, section, view);
     section
 }
@@ -1674,17 +1617,14 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
         },
         move |w, parent, revision| {
             let id = lince_ailuros_project::RevisionId(revision.clone());
-            // One row per revision, so the list keeps its order when a revision is added.
             let line = look::wrap_row(w, parent);
             {
-                // The revision written into a folder, for KiCad, Cargo and other tools.
                 let (v, id) = (built.clone(), id.clone());
                 row_button(w, line, "Unpack revision to folder…", revision, move |w| {
                     super::unpack::ask(w, &v, id.clone());
                 });
             }
             {
-                // An earlier revision another builder needs, as an archive of its own.
                 let (v, id) = (built.clone(), id.clone());
                 row_button(w, line, "Export revision", revision, move |w| {
                     let Some(shared) = v.shared(w) else { return };
@@ -1716,7 +1656,6 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
         },
     );
     {
-        // The revision the draft is based on, unpacked the same way.
         let v = view.clone();
         look::button(w, section, "Unpack current revision to folder…", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -1732,7 +1671,6 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
             }
         });
     }
-    // A write refused over files changed outside Lince: both versions, and a choice for each.
     super::unpack::conflicts(w, section, view);
     let v = view.clone();
     look::status(w, section, "Project history", move |w| {
@@ -1780,12 +1718,10 @@ mod tests {
             assert!(said.starts_with("Not written"), "{said}");
             assert!(said.contains("draft is intact. Press Choose destination"), "{said}");
         }
-        // Each says why, in the destination's own words.
         let changed = not_written(&refused[0]);
         assert!(changed.contains("(The file changed on disk since it was opened)"), "{changed}");
         let failed = not_written(&refused[3]);
         assert!(failed.contains("(No such file or directory (os error 2))"), "{failed}");
-        // An external edit is never called overwritten, and an accepted save is no refusal.
         assert!(changed.contains("Nothing there was overwritten"), "{changed}");
         assert!(!not_written(&Written::Accepted { hash: 1 }).starts_with("Not written"));
     }
@@ -1800,7 +1736,6 @@ mod tests {
         let session = &mut example.session;
         let staged: Vec<String> = session.read_set().into_keys().collect();
         let project = session.project().clone();
-        // The handoff consumes every result, so it starts stale only if one of them already is.
         let stale_at_open = !session.stale_results().is_empty();
         let said = deliveries_of(session, &project, &staged, Vec::new());
         assert!(said.starts_with("1 delivery(ies) tracked against "), "{said}");
@@ -1809,7 +1744,6 @@ mod tests {
         assert_eq!(session.deliveries(), vec![tracked.clone()]);
         assert_eq!(session.stale_results().contains(&tracked), stale_at_open);
 
-        // A file the handoff carries moves: the delivery is stale, and the next prepare says so.
         let sheet = staged
             .iter()
             .find(|p| p.ends_with(".kicad_sch"))
@@ -1820,7 +1754,6 @@ mod tests {
         assert!(session.stale_results().contains(&tracked));
         let said = deliveries_of(session, &project, &staged, Vec::new());
         assert!(said.contains(&format!("stale since last prepared: {tracked}")), "{said}");
-        // Tracked again on today's inputs, only a result still stale can keep it stale.
         let results_stale = session
             .stale_results()
             .iter()
@@ -1851,7 +1784,6 @@ mod implementation_tests {
         let before = panels.implementations(&s);
         assert!(before.contains(board), "{before}");
         {
-            // Reading a second list in the same turn needs no mutable access.
             let first = rows.borrow();
             panels.refresh(&s, &rows);
             assert_eq!(*first, staged_contents(&s));

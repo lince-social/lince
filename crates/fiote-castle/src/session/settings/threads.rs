@@ -113,7 +113,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             ("nobody", "Nobody"),
         ],
     );
-    // A fixed list: its Fiotes under the choice, in the same value column.
     let fixed = look::column(w, include, 0.);
     let defaults = p.defaults;
     let listed = w.memo(move |w| w.get(defaults)["include"] == "list");
@@ -127,7 +126,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             dashboard(&panel, w);
             let value = fixed;
             let list = panel.settings.list;
-            // Only names and records: a Fiote starting a reply draws nothing again.
             let fiotes = w.memo(move |w| {
                 w.get(list)
                     .map(|s| {
@@ -167,7 +165,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             ("local", "A local model decides"),
         ],
     );
-    // A local model: which one, and its download, under the choice.
     let local = look::column(w, automatic, 4.);
     let decides = w.memo(move |w| w.get(defaults)["automatic"] == "local");
     only_when(w, local, move |w| w.read(decides));

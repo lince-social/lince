@@ -62,7 +62,6 @@ fn loop_of(supply_ohms: f64, return_ohms: f64) -> PathGraph {
 fn power_path() {
     let load = at("assembly/head");
 
-    // Branches are separate elements before solving: one resistance per modelled segment.
     let mut path = Path::new(loop_of(0.10, 0.10));
     let elements = path.graph.elements().expect("the loop closes");
     assert_eq!(
@@ -89,7 +88,6 @@ fn power_path() {
     assert_eq!(trip.simultaneous, vec![load.clone()]);
     assert_eq!(trip.revisions.len(), 1, "every element names its revision");
 
-    // The replacement conductor.
     let mut better = Path::new(loop_of(0.05, 0.05));
     let Round::Complete(trip) = better.retrace(&load) else {
         panic!("the round trip closes");
@@ -104,8 +102,6 @@ fn power_path() {
         "4.80 V is above the trial limit"
     );
 
-    // Removing the return leaves an incomplete circuit and no fresh verdict; the prior
-    // prediction is preserved exactly.
     let before = path.prior().cloned().expect("a prediction was made");
     path.graph.open_return();
     let round = path.retrace(&load);
@@ -131,7 +127,6 @@ fn power_path() {
         "and nothing is handed to the solver"
     );
 
-    // Repairing the return gives a fresh verdict from a fresh solve.
     path.graph.push_return(Segment {
         at: at("bench/return.repaired"),
         revision: RevisionId("bench-2".to_string()),
@@ -141,7 +136,6 @@ fn power_path() {
     let Round::Complete(repaired) = path.retrace(&load) else {
         panic!("the repaired loop closes");
     };
-    // 0.10 Ω out and 0.02 Ω back at 2 A: 5 − 2 × 0.12 = 4.76 V, 2² × 0.12 = 0.48 W.
     close(repaired.loop_ohms, 0.12);
     close(repaired.load_volts, 4.76);
     close(repaired.loop_watts, 0.48);
@@ -156,7 +150,6 @@ fn power_path() {
         "4.76 V is above the 4.70 V limit, so the repaired loop passes"
     );
 
-    // Replacing an estimate removes its old resistance from BOTH calculations.
     let mut graph = loop_of(0.10, 0.10);
     let replaced = graph
         .replace(
@@ -228,7 +221,6 @@ fn rise_30_70_and_margin() {
     );
     close(two_hundred / hundred, 2.0);
 
-    // A trial 120 ns maximum: the first passes, the second fails.
     assert!(matches!(
         timing_margin(hundred, Some(120e-9)),
         Timing::Within { .. }
@@ -242,7 +234,6 @@ fn rise_30_70_and_margin() {
     };
     assert!((over_s - 49.46e-9).abs() <= 1e-9);
 
-    // Removing the specification gives an unknown margin, not a met one and not a zero.
     assert_eq!(timing_margin(two_hundred, None), Timing::Unknown);
 }
 
@@ -250,9 +241,6 @@ fn rise_30_70_and_margin() {
 /// the doubled timing resistance leaves in the same nominal minute.
 #[test]
 fn lamp_energy() {
-    // 5 V, 10 mA for 0.5 s, plus charging 10 µF from 5/3 V to 10/3 V at the source.
-    // Follow the timed light's handover in Lamps::interval_takes_over, then read
-    // back the energy the project actually counts for the lamp.
     let mut accounting = Accounting::new();
     accounting.add_electrical("copy 1");
     let one = estimate_lamp(1, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
@@ -266,15 +254,11 @@ fn lamp_energy() {
     assert!((sixty.value - 1.505).abs() <= 1e-3);
     assert!((sixty.value - total).abs() <= 1e-3);
 
-    // Independently integrate the source current over exactly those 60 cycles.
     let (detailed, period) = detailed::source_energy(detailed::NOMINAL_R1, 60, 5_000_000);
     assert!((period - 1.0).abs() <= 1e-3, "a 1 s period, found {period} s");
     assert!((detailed - total).abs() <= 1e-3, "integrated {detailed} J vs {total} J");
     assert!((detailed - 1.505).abs() <= 1e-3, "integrated {detailed} J");
 
-    // After the material change the period is 2 s, so a nominal minute holds 30 complete cycles
-    // with 1 s on each. The LED keeps the same total on time; the capacitor charges half as
-    // often.
     let after = estimate_lamp(30, 5.0, 0.010, 1.0, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
     assert!(
         (after.value - 1.5025).abs() <= 1e-3,
@@ -296,7 +280,6 @@ fn an_interval_model_counts_once() {
     accounting.add_electrical("lamp-01.r2");
     accounting.add_electrical("lamp-02");
 
-    // A missing power output is unavailable, not zero.
     let missing = accounting
         .ask("lamp-01", Question::CycleEnergy)
         .expect_err("nothing is counted yet");
@@ -352,7 +335,6 @@ fn an_interval_model_counts_once() {
     }
 }
 
-// --- the detailed lamp, integrated independently -----------------------------------------------
 
 /// The lamp as a circuit (07 and 13): an inverting trigger whose output drives R1 into C1 and R2
 /// into the LED, switching at 10/3 V and 5/3 V. Nodes: Q = 1 the output, SENSE = 2 the capacitor,
@@ -480,7 +462,6 @@ fn a_material_change_expires_the_lamp_estimate_until_it_is_rechecked() {
         )
         .expect("the checked estimate takes over");
 
-    // The material changes; the lamp looks the same, and the estimate expires anyway.
     assert_eq!(
         accounting.material_changed(&after),
         vec!["lamp-01".to_string()]
@@ -491,7 +472,6 @@ fn a_material_change_expires_the_lamp_estimate_until_it_is_rechecked() {
         }
         other => panic!("an expired estimate is unavailable, got {other:?}"),
     }
-    // The old estimate cannot simply be adopted again.
     assert!(
         accounting
             .adopt_interval_on(
@@ -507,7 +487,6 @@ fn a_material_change_expires_the_lamp_estimate_until_it_is_rechecked() {
         "an estimate checked against the old material is refused"
     );
 
-    // The recheck: the detailed circuit with the changed resistance gives the new period.
     let (detailed, period) = detailed::source_energy(2.0 * detailed::NOMINAL_R1, 30, 5_000_000);
     assert!(
         (period - 2.0).abs() <= 2e-3,

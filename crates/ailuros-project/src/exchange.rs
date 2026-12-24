@@ -155,7 +155,6 @@ fn zip_names(path: &str, bytes: &[u8]) -> Result<Vec<String>, Error> {
     if !bytes.starts_with(b"PK\x03\x04") {
         return Err(refuse("it is not a ZIP container"));
     }
-    // The end of central directory record: 22 bytes, then a comment of at most 65 535.
     let earliest = bytes.len().saturating_sub(22 + 65_535);
     let eocd = (earliest..=bytes.len().saturating_sub(22))
         .rev()

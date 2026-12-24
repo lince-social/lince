@@ -138,7 +138,7 @@ impl Decoded {
                 });
                 None
             }
-            0x0f if self.f == 0 => None, // No outstanding issue crosses a fence.
+            0x0f if self.f == 0 => None,
             0x73 => machine::system(self, &mut out, pc)?,
             _ => return Err(self.illegal()),
         };

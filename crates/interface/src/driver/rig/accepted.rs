@@ -278,10 +278,8 @@ mod tests {
         assert_eq!((first.rig, first.bind), (rig.revision(), bind.revision()));
         assert!(first.seq.is_some());
         assert_eq!(first.kept, 1);
-        // Accepting the same pair again writes nothing.
         assert_eq!(accept(dir.path(), &rig, &bind).expect("again").seq, None);
 
-        // Edit a weight and accept it: a second bind revision of the same rig.
         let ring = arm.rings[6].vertices.clone();
         bind.set_weight(&rig, &ring, fixture::ELBOW, 0.6)
             .expect("edited");
@@ -294,7 +292,6 @@ mod tests {
         assert_eq!(loaded.bind, bind);
         assert_eq!(loaded.pair.bind, second.bind);
 
-        // The store will not drop the rig revision while a bind requires it.
         let (mut store, _) = ModelStore::open_dir(&dir.path().join(STORE)).expect("opens");
         let (key, def) = store
             .document()

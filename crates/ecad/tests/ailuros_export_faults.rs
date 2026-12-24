@@ -148,7 +148,6 @@ fn board_slot(
     offset: Point,
     tall: bool,
 ) -> ([f64; 2], [f64; 2], i64, i64) {
-    // The offset and the long axis as the package states them.
     let (offset, axis) = if tall {
         ([offset[1], offset[0]], [0., 1.])
     } else {
@@ -321,7 +320,6 @@ fn a_slot_is_a_slot_cavity_in_ipc2581_in_the_documents_own_frame() {
         );
         let rho: f64 = attr(slot, "Xform", "rotation")
             .map_or(0., |r| r.parse().expect("a rotation in degrees"));
-        // The oval's long axis in the document, carried back to the board by reversing y.
         let axis = rotate([1., 0.], rho);
         let back = [axis[0], -axis[1]];
         assert!(
@@ -622,7 +620,6 @@ fn the_release_review_refuses_the_angles_the_old_exporter_wrote() {
         let pad =
             line_with(&xml, &["<Pad>", "<PinRef componentRef=\"U4\" pin=\"1\"/>"]).expect("U4.1");
         let stated = attr(pad, "Xform", "rotation").expect("a stated angle");
-        // The old exporter stated the land's board-frame angle, unreversed: 30 degrees either way.
         let old_pad = pad.replace(&format!("rotation=\"{stated}\""), "rotation=\"30\"");
         assert_ne!(
             old_pad, pad,
@@ -671,7 +668,6 @@ fn placement_and_ipc_d356_state_positions_and_angles_in_one_frame() {
             .expect("U4 is placed")
             .split(',')
             .collect();
-        // Back to the board frame: y reversed, and the turn with it.
         let (x, y) = (nm(row[2]) as f64, -nm(row[3]) as f64);
         let degrees: f64 = -row[4].parse::<f64>().expect("degrees");
         let back = row[5] == "Bottom";

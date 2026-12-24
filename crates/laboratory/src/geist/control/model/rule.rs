@@ -11,7 +11,6 @@ const MAX_SOURCE: usize = 64 * 1024;
 const MAX_CODE: usize = 16 * 1024;
 const MAX_DEPTH: usize = 64;
 const REGISTERS: usize = 256;
-// At most two saved operands per nested expression (clamp), plus its value.
 const STACK: usize = 2 * MAX_DEPTH + 1;
 
 pub(super) fn validate_length(text: &str) -> Result<(), String> {

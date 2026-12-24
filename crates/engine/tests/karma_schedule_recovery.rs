@@ -296,8 +296,6 @@ async fn revoked_visibility_hides_history_and_refuses_schedule_edits_and_replay(
         .execute(&engine.store.pool)
         .await
         .unwrap();
-    // A local Record without a narrowing rule is readable by every Role
-    // holding `record:read`, so revoking the grant alone does not hide it.
     store::sqlx::query(
         "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)
          VALUES (?, 'actor', ?, ?, 'hidden')",

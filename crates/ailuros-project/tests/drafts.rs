@@ -69,8 +69,6 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
         Session::open_in(&home, &mut archive, Limits::DEFAULT).expect("it opens");
     let original = members(&session);
     let base = opened.base.clone().expect("the study is a saved revision");
-    // The derived caches the study declares from the sheet, directly or through another cache:
-    // they cannot survive its edit.
     let mut moved: Vec<String> = vec![SHEET_PATH.to_owned()];
     loop {
         let more: Vec<String> = session
@@ -91,7 +89,6 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     let mut from_sheet: Vec<String> = moved.into_iter().skip(1).collect();
     from_sheet.sort();
 
-    // An unsaved edit, then a save written and never adopted: the process dies here.
     edit(&mut session, "2k2");
     let edited = session.bytes_of(SHEET_PATH).expect("staged").to_vec();
     let written = match session
@@ -109,7 +106,6 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     drop(session);
     assert!(home.join("draft.json").is_file(), "the draft outlives the process");
 
-    // Recovered: the edit is back, the save is pending, the base did not move.
     let (mut session, recovered) = Session::recover_in(&home, Limits::DEFAULT).expect("recovers");
     assert!(recovered.notices.is_empty(), "{:?}", recovered.notices);
     assert_eq!(recovered.opened.base, Some(base.clone()));
@@ -130,7 +126,6 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     assert_eq!(head.exported, Some(base.clone()));
     assert!(head.unsaved.contains(&SHEET_PATH.to_owned()));
 
-    // No retry before the destination's digest is reconciled with the pending receipt.
     match session.prepare_revision(&destination, Expectation::absent()) {
         Err(Error::Refused(why)) => assert!(why.contains("reconcile"), "{why}"),
         other => panic!("a retry before reconciling is refused, got {other:?}"),
@@ -153,7 +148,6 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     assert_ne!(saved, base, "the edit is in the new revision");
     assert_eq!(session.pending_save(), None, "the adopted save is no longer pending");
 
-    // The exported revision and the journal head move apart.
     let head = session.head();
     assert_eq!(head.exported, Some(saved.clone()));
     let exported_at = head.exported_at.expect("taken at a journal position");
@@ -165,7 +159,6 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     assert_eq!(head.exported_at, Some(exported_at), "the export did not");
     assert_eq!(head.unsaved, vec![SHEET_PATH.to_owned()]);
 
-    // An earlier snapshot, exported explicitly as its own archive, byte for byte.
     assert_eq!(session.saved_revisions(), vec![base.clone(), saved.clone()]);
     let earlier = scratch.path().join("Divider-earlier.ailuros");
     let receipt = session
@@ -177,7 +170,6 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     assert_eq!(exported.base(), Some(&base), "one archive, one snapshot: the earlier one");
     assert_eq!(members(&exported), original);
 
-    // A damaged blob names the revision it damages, and nothing is written.
     let blob = lince_journal::model::sources::blob_hash(&original[SHEET_PATH]);
     let name: String = blob.iter().map(|b| format!("{b:02x}")).collect();
     std::fs::write(home.join("chunks").join(name), b"\x09damaged").expect("damaged");
@@ -190,7 +182,6 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     }
     assert!(!refused.exists());
 
-    // The transferred file reopens with neither the originating journal nor its caches.
     drop(session);
     std::fs::remove_dir_all(&home).expect("the home is gone");
     let mut archive = Archive::open_path(&destination).expect("the saved file opens");

@@ -175,7 +175,7 @@ impl Host for TestHost {
                 2 => Ok(m.body.temperature),
                 3 => Ok(m.body.capacity),
                 4 => Ok(m.body.event_time),
-                5 => Ok(0.), // optional crash switch on the C fixture
+                5 => Ok(0.),
                 6 => Ok(m.body.tripped),
                 _ => Err(HostError::Refused(format!("no variable {r}"))),
             })
@@ -344,7 +344,6 @@ fn domain_with_probe(
     }
 }
 
-// Ports of the bound body: inputs then outputs, each in name order.
 const DISSIPATION: PortId = 0;
 const TEMPERATURE: PortId = 1;
 const TRIPPED: PortId = 2;
@@ -363,7 +362,6 @@ fn an_fmu_on_the_checked_path_takes_the_body_to_300_08_k() {
     let scratch = tempfile::tempdir().unwrap();
     let (host, model) = model_host(BOTH, None);
     let fmu = domain((true, true), host, &[], scratch.path().join("replay.jsonl")).unwrap();
-    // Declared, served and tried both ways: a portable checkpoint, so no recipe is needed.
     assert_eq!(fmu.capture(), &Capture::Durable);
     assert_eq!(rollback(fmu.verified_model()), Rollback::Durable);
     assert!(!fmu.records_recipe());
@@ -379,11 +377,8 @@ fn an_fmu_on_the_checked_path_takes_the_body_to_300_08_k() {
     master.set_input(id, DISSIPATION, Value::Real(0.8)).unwrap();
     let done = master.try_advance_to(1_000 * MS).unwrap();
     assert_eq!(done.reached, 1_000 * MS);
-    // By hand: 300 K + 0.8 W × 1 s / 10 J/K.
     let temperature = real(&master, id, TEMPERATURE);
     assert!((temperature - 300.08).abs() < 1e-9, "{temperature}");
-    // One wake per communication point, and a checkpoint at each, freed once dropped: the
-    // states held in the worker do not grow with the run.
     assert_eq!(master.wakes(), 10);
     assert!(model.lock().unwrap().states.len() < 5);
     assert!(!scratch.path().join("replay.jsonl").exists());
@@ -497,13 +492,10 @@ fn the_models_early_return_at_350_ms_is_agreed_and_its_event_processed_once() {
     master.connect((body, TRIPPED), (breaker, 0)).unwrap();
     master.connect((breaker, 1), (body, DISSIPATION)).unwrap();
     master.set_input(body, DISSIPATION, Value::Real(0.8)).unwrap();
-    // The step to 400 ms comes back at 350 ms: the run stands there, not at 400 ms.
     let first = master.try_advance_to(1_000 * MS).unwrap();
     assert_eq!(first.reached, 1_000 * MS);
     assert_eq!(master.take_early(), [(body, 350 * MS)]);
-    // The breaker saw the trip once, at the agreed boundary, and cut the loss from there.
     assert_eq!(real(&master, breaker, 2), 1.0);
-    // By hand: 300 + 0.8 × 0.35 / 10; nothing after 350 ms.
     let temperature = real(&master, body, TEMPERATURE);
     assert!((temperature - 300.028).abs() < 1e-9, "{temperature}");
 }
@@ -581,7 +573,6 @@ impl Stepping for Stopper {
 fn without_agreed_state_capture_the_body_is_never_rolled_back_and_its_recipe_replays_it() {
     let scratch = tempfile::tempdir().unwrap();
     let recipe = scratch.path().join("runs/replay.jsonl");
-    // The description declares capture; the host serves none for this library.
     let (host, model) = model_host(Offered::default(), None);
     let fmu = domain((true, true), host, &[], recipe.clone()).unwrap();
     let Capture::None { reason } = fmu.capture().clone() else {
@@ -600,7 +591,6 @@ fn without_agreed_state_capture_the_body_is_never_rolled_back_and_its_recipe_rep
     assert_eq!(model.lock().unwrap().body, Body::START);
     drop(master);
 
-    // The same model can be driven from a frozen record without speculative peers.
     let (host, model) = model_host(Offered::default(), None);
     let recipe = scratch.path().join("runs/offline.jsonl");
     let mut recorded=domain((true, true),host,&[],recipe.clone()).unwrap();
@@ -616,7 +606,6 @@ fn without_agreed_state_capture_the_body_is_never_rolled_back_and_its_recipe_rep
     let reached = model.lock().unwrap().body;
     assert!((reached.temperature - 300.032).abs() < 1e-9);
 
-    // The recipe names the build and replays to the same state on a fresh model.
     let text = std::fs::read_to_string(&recipe).expect("the recipe");
     let lines: Vec<serde_json::Value> = text
         .lines()
@@ -659,7 +648,6 @@ fn a_lost_worker_fails_the_point_and_the_run_stands_at_the_last_complete_one() {
     };
     assert_eq!((domain, at), (body, 500 * MS));
     assert!(reason.contains(LOST), "{reason}");
-    // Never a reached point: the run stands at 400 ms with what was reached there.
     assert_eq!(master.now(), 400 * MS);
     let temperature = real(&master, body, TEMPERATURE);
     assert!((temperature - 300.032).abs() < 1e-9, "{temperature}");
@@ -686,7 +674,6 @@ fn rollback_is_agreed_only_when_declared_and_served() {
         let fmu = domain(declared, host, &[], scratch.path().join(format!("r-{declared:?}.jsonl"))).unwrap();
         match fmu.capture() {
             Capture::None { reason } => assert!(reason.contains(expected), "{reason}"),
-            // Live: rollback without a portable checkpoint, so the recipe is kept.
             Capture::Live => assert!(expected.is_empty() && fmu.records_recipe()),
             Capture::Durable => panic!("serialization was not agreed for {declared:?}"),
         }
@@ -707,7 +694,6 @@ fn the_metadata_reader_reads_the_archive_bounded_and_runs_nothing() {
     let fmu = read_fmu(&archive, ReadLimits::DEFAULT).expect("a readable archive");
     assert_eq!(fmu.id, "InsulatedBody");
     assert_eq!(fmu.provenance.platforms, ["aarch64-linux", "x86_64-linux"]);
-    // The archive's digest, computed here and not by the reader.
     let digest: String = {
         use sha2::Digest;
         sha2::Sha256::digest(&archive)
@@ -716,12 +702,9 @@ fn the_metadata_reader_reads_the_archive_bounded_and_runs_nothing() {
             .collect()
     };
     assert_eq!(fmu.provenance.sha256.as_deref(), Some(digest.as_str()));
-    // The archive read is the description `describe` reads.
     let direct = describe(xml.as_bytes(), ReadLimits::DEFAULT).unwrap();
     assert_eq!(fmu.interface, direct.interface);
 
-    // A description larger than the bound is refused before it is parsed, and one byte under is
-    // the bound: exactly at it is read.
     let at = ReadLimits::new(xml.len(), 32, 20_000, 2048);
     assert!(read_fmu(&archive, at).is_ok());
     let under = ReadLimits::new(xml.len() - 1, 32, 20_000, 2048);
@@ -729,7 +712,6 @@ fn the_metadata_reader_reads_the_archive_bounded_and_runs_nothing() {
         panic!("a description past the bound is refused");
     };
     assert!(why.contains("bytes and at most"), "{why}");
-    // No description, not an archive, too many entries.
     let bare = pack(&[("binaries/x86_64-linux/insulated_body.so", b"x")]);
     let Err(Error::Refused(why)) = read_fmu(&bare, ReadLimits::DEFAULT) else {
         panic!("no description");
@@ -790,8 +772,6 @@ fn a_false_or_unrepresentable_return_keeps_the_complete_communication_point() {
     for (i, (last_successful_s, early, event, terminate)) in [
         (0.099_999_999, false, false, false),
         (0.100_000_001, false, false, false),
-        // The status claims a complete or valid early step but the model
-        // still exposes its original independent time.
         (0.1, false, false, false),
         (0.05, true, true, false),
         (0.1, true, false, false),

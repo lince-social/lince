@@ -42,8 +42,6 @@ fn a_measured_opening_lets_the_room_be_seen_through_from_both_sides() {
     let pose = doc.placements[&ids.wall].pose;
     let plain = doc.placements[&ids.wall].wall.clone().expect("a wall");
 
-    // The analytic wall stands where the box stood: the north panel is hidden from the first
-    // room, and the rooms do not see each other through it.
     let closed = with_wall(&plain, &pose);
     assert_eq!(north_from_first(&closed), Reach::Occluded);
     let south = Vec3::new(0.0, -1.0, 0.0);
@@ -54,7 +52,6 @@ fn a_measured_opening_lets_the_room_be_seen_through_from_both_sides() {
         "the back face at y = 1.15 m: {met}"
     );
 
-    // The opening, as one edit of the document.
     let opened_wall = with_opening(&plain);
     let op = DocOp::Wall {
         slot: ids.wall,
@@ -66,15 +63,11 @@ fn a_measured_opening_lets_the_room_be_seen_through_from_both_sides() {
         doc.placements[&ids.wall].wall.as_ref().expect("a wall"),
         &pose,
     );
-    // From the first room the north panel reads through the opening.
     assert_eq!(north_from_first(&opened), Reach::Readable);
-    // From the second room the sight line reaches the first room's south wall through it.
     let far = sight(&opened, BEHIND_WALL, south, 1_000.0).expect("the south wall");
     assert!((far - (250.0 + 570.0)).abs() < 0.05, "{far}");
-    // From the first room straight through it to the north wall.
     let through = sight(&opened, BEFORE_WALL, north, 1_000.0).expect("the north wall");
     assert!((through - 670.0).abs() < 0.05, "{through}");
-    // Beside the opening: the front from the first room, the back from the second.
     let beside_first = DVec3::new(230.0, -100.0, 160.0);
     let beside_second = DVec3::new(230.0, 250.0, 160.0);
     let front = sight(&opened, beside_first, north, 1_000.0).expect("the front");
@@ -88,7 +81,6 @@ fn a_measured_opening_lets_the_room_be_seen_through_from_both_sides() {
         "the back at y = 1.15 m: {back}"
     );
 
-    // Undone: the panel is hidden again.
     undo.apply(&mut doc).expect("undone");
     assert_eq!(doc.placements[&ids.wall].wall.as_ref(), Some(&plain));
     let again = with_wall(&plain, &pose);

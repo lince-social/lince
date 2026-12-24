@@ -525,8 +525,6 @@ pub(super) fn record_captures(
                     .filter_map(|(k, v)| v.as_ref().map(|v| (k, v)))
                 {
                     let mut gpu = vf.gpu;
-                    // Ordinary sharing remains subject to CAPTURE_OK. A
-                    // sketch has its own, narrower, one-frame authorization.
                     if r.sketch.is_none() {
                         gpu.flags |= view_flags::CAPTURE;
                     }

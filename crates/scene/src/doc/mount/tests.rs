@@ -53,7 +53,6 @@ fn a_sand_is_placed_against_the_local_frame_of_a_face() {
     assert_eq!(doc.mounted_on(ids.wall), vec![ids.sand]);
     assert!(doc.validate().is_ok());
 
-    // An item turned about the face's normal keeps its turn.
     let (doc, ids) = wall_and_sand();
     let turned = doc
         .frame(ids.sand)
@@ -63,7 +62,6 @@ fn a_sand_is_placed_against_the_local_frame_of_a_face() {
     assert!(near(m.turn, 30.0), "{}", m.turn);
     assert!(close(to_degrees(m.local().rotation), [0.0, 0.0, 30.0]));
 
-    // Behind the front face it is on the back side, at the same point.
     let behind = Pose::at([0.3, 1.2, -2.2].map(Coordinate::binary));
     let m = mount_at(&doc, &behind, ids.wall, &wall_surface(1), FRONT).expect("its foot");
     assert_eq!(m.side, Side::Back);
@@ -71,7 +69,6 @@ fn a_sand_is_placed_against_the_local_frame_of_a_face() {
     let at = doc.frame(ids.wall).expect("placed").compose(&m.local());
     assert!(close(at.metres(), [0.3, 1.2, -2.2]));
 
-    // Beyond the face's edge there is no foot on it.
     let beside = Pose::at([3.0, 1.2, -1.94].map(Coordinate::binary));
     assert_eq!(
         mount_at(&doc, &beside, ids.wall, &wall_surface(1), FRONT),
@@ -104,7 +101,6 @@ fn turning_the_support_carries_the_mount() {
         "{:?}",
         pose.metres()
     );
-    // A quarter turn about Y: the Sand now faces along +X, as the wall's front does.
     assert!(close(
         rotate(pose.rotation, [0.0, 0.0, 1.0]),
         [1.0, 0.0, 0.0]
@@ -113,7 +109,6 @@ fn turning_the_support_carries_the_mount() {
         doc.mounted_pose(&mount).expect("resolved").metres(),
         pose.metres()
     ));
-    // Detached there, the mount still knows where its support stood.
     let stood = mount.detached(pose).support_pose();
     assert!(close(stood.metres(), WALL_AT));
     assert!(close(
@@ -164,7 +159,6 @@ fn removing_the_support_leaves_a_mount_to_repair_from_its_retained_pose() {
     );
     assert!(doc.mounted_on(ids.wall).is_empty());
 
-    // A new wall where the old one stood; the nearest face is suggested, the repair applied.
     let again = SlotId::generate();
     let place = vec![DocOp::Place {
         slot: again,
@@ -223,7 +217,6 @@ fn a_retriangulated_wall_keeps_the_mount_where_it_was_on_the_face() {
         to_degrees(before.rotation)
     ));
 
-    // The same triangle index and weights in the new triangulation are elsewhere.
     let point = mount.chart.point(mount.at, 0.0);
     let (index, w) = coarse.barycentric(point).expect("on the face");
     let by_index = fine.at_barycentric(index, w).expect("an index");

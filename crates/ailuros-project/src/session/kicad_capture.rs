@@ -235,7 +235,6 @@ impl Session {
             taken.insert(wanted.from, (wanted.kind, bytes, authorized_by));
         }
 
-        // Package limits, checked before anything is staged.
         let limits = Limits::DEFAULT;
         if self.staged.len() + taken.len() > limits.max_members {
             return Err(Error::Refused(format!(
@@ -279,7 +278,6 @@ impl Session {
             left.entry(from).or_insert(reason);
         }
 
-        // One journaled change: every member or none.
         let changes = self.source_changes(
             members
                 .iter()
@@ -441,7 +439,6 @@ fn references(
                 continue;
             }
         };
-        // A footprint table names a directory of footprints, not one file.
         if wanted.kind == CapturedKind::LibraryTable && kind == CapturedKind::Footprint {
             match reader.footprints(&relative) {
                 Ok(files) => out.extend(
@@ -638,7 +635,6 @@ impl Reader {
         if metadata.is_symlink() {
             return Err(Unread::Link);
         }
-        // A link in a parent directory would also lead elsewhere: the resolved path must stay in.
         let canonical = path
             .canonicalize()
             .map_err(|error| Unread::Failed(error.to_string()))?;

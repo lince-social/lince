@@ -151,7 +151,6 @@ async fn handoff_actual_native_tools_launch_child_preserve_attribution_attachmen
     let receipt = &receipts[0];
     assert_eq!(receipt.state, "completed", "{receipt:?}");
     let child_thread = receipt.thread.as_ref().unwrap();
-    // Direct tool writes must still fail even after a successful handoff.
     for namespace in ["lince.fiote-handoff", "lince.fiote-session", "lince.fiote", "lince.fiote.settings"] {
         let denied = engine::operation_origin::fiote_from_message(
             &record, &thread, Some(&receipt.source.message),

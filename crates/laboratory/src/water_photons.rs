@@ -10,7 +10,6 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     let mut state = u64::from(integer(&seed, "seed", 0..=u32::MAX)?);
     let mut transmitted = 0u32;
     for _ in 0..n {
-        // SplitMix64's fixed, published mixing sequence yields one independent-path sample per history.
         state = state.wrapping_add(0x9e3779b97f4a7c15);
         let mut z = state;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);

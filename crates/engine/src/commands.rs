@@ -899,9 +899,6 @@ impl Engine {
                 .await
                 .ok()
                 .map(|value| value.to_string());
-            // A Signal retains its last successful sample. A newer request can
-            // be pending or failed, even outside the bounded display history.
-            // Compare invocation identities, since values and times can repeat.
             let latest_numeric = store::sqlx::query(
                 "SELECT i.uid, i.command_revision, i.status, i.created_at, i.finished_at,
                         s.invocation_uid, s.value

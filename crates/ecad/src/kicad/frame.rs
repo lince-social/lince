@@ -75,7 +75,6 @@ impl Contour {
             let a = self.points[k];
             let b = self.points[(k + 1) % n];
             if (a[1] > p[1]) != (b[1] > p[1]) {
-                // Where the edge crosses the line y = p.y, compared with p.x without dividing.
                 let lhs = i128::from(p[0] - a[0]) * i128::from(b[1] - a[1]);
                 let rhs = i128::from(p[1] - a[1]) * i128::from(b[0] - a[0]);
                 if (b[1] > a[1] && lhs < rhs) || (b[1] < a[1] && lhs > rhs) {
@@ -281,7 +280,6 @@ fn arc(start: Point, mid: Point, end: Point) -> Vec<Point> {
     let ((ax, ay), (bx, by), (cx, cy)) = (f(start), f(mid), f(end));
     let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
     if d.abs() < 1.0 {
-        // Collinear within a nanometre: the chord is the arc.
         return vec![start, end];
     }
     let (a2, b2, c2) = (ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy);
@@ -291,7 +289,6 @@ fn arc(start: Point, mid: Point, end: Point) -> Vec<Point> {
     let angle = |x: f64, y: f64| (y - uy).atan2(x - ux);
     let from = angle(ax, ay);
     let forward = (angle(cx, cy) - from).rem_euclid(TAU);
-    // The way round that passes through `mid`.
     let sweep = if (angle(bx, by) - from).rem_euclid(TAU) <= forward {
         forward
     } else {
@@ -339,8 +336,6 @@ fn board_piece(g: &GraphicItem) -> Result<Option<Piece>> {
         ("gr_line", 2) => (p.clone(), false),
         ("gr_arc", 3) => (arc(p[0], p[1], p[2]), false),
         ("gr_rect", 2) => (rectangle(p[0], p[1]), true),
-        // The board reader takes `start`, `mid`, `end`, `center` in that order, so a circle's
-        // point on its edge comes before its centre.
         ("gr_circle", 2) => (circle(p[1], p[0]), true),
         ("gr_poly", n) if n >= 3 => (p.clone(), true),
         ("gr_curve", 4) => (

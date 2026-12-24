@@ -208,7 +208,6 @@ fn reader_refuses_a_malformed_digest() {
 
 #[test]
 fn published_manifest_sorts_every_key_and_ends_with_a_newline() {
-    // The derived entry sorts first, so the key order of one file object is visible in the text.
     let path = PackagePath::new("mechanical/plate.json").expect("a usable path");
     let derived = PackagePath::new("evidence/op.csv").expect("a usable path");
     let manifest = Manifest::new(

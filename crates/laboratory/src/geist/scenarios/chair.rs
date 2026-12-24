@@ -8,9 +8,7 @@ use crate::geist::learning::karma::Brace;
 use lince_kernel::{Clock, SECOND};
 use serde::{Deserialize, Serialize};
 
-// The repair exchanges parts of equal mass. Mass and occupant are fixed
-// across the branches, including withdrawal and held-out pushes.
-const MASS: f64 = 12.0; // 6 kg frame, 4 kg seated proxy, 2 kg guided ballast
+const MASS: f64 = 12.0;
 const HEIGHT: f64 = 0.56;
 const SEAT: f64 = 0.45;
 const BALLAST: f64 = 2.0;
@@ -212,14 +210,10 @@ struct Contact {
 }
 
 impl Contact {
-    // Solve the current friction mode first. At a stop the remaining
-    // duration is re-solved under static contact or reversed slip.
     fn horizontal(&self, speed: f64, force: f64) -> (f64, f64) {
         if speed == 0.0 && force.abs() <= self.breakaway_n {
             return (-force, 0.0);
         }
-        // As soon as static contact fails, use the sliding law for the
-        // entire moving interval, including the first step from rest.
         let direction = if speed == 0.0 { force } else { speed };
         let reaction = -direction.signum() * self.sliding_n;
         (reaction, (force + reaction) / MASS)
@@ -269,7 +263,6 @@ impl State {
                 score.recovery_ns = None;
             }
         }
-        // Measure both sides of load changes, reversals and contact events.
         let observe_load = |state: &State, score: &mut Score| {
             let seat_accel =
                 a + SEAT * (alpha * state.roll.cos() - state.rate.powi(2) * state.roll.sin());
@@ -302,7 +295,6 @@ impl State {
         if stopping {
             score.max_slip_m = score.max_slip_m.max(self.slip.abs());
             score.max_tilt_deg = score.max_tilt_deg.max(self.roll.to_degrees().abs());
-            // The second piece starts from rest so there is at most one split.
             self.advance(dt - span, load, contact, score);
         }
     }
@@ -345,8 +337,6 @@ fn simulate(
         } else {
             0.0
         };
-        // Refinement changes only the plant's integration step. The
-        // controller samples and updates its force once per millisecond.
         if response == Response::MovingMass && at.is_multiple_of(STEP) {
             let seat_speed = state.point(at).lateral_speed_m_s;
             let armed = brace.update(at, seat_speed)?;
@@ -520,7 +510,6 @@ fn evaluate(d: Design, response: Response, steps: &mut u64) -> Result<Branch, St
         let held_out = push.force_n.abs() > NOMINAL_FORCE_N;
         let (assisted, a_refined, a_ok) = run(d, push, response, steps, &mut plot)?;
         let (withdrawn, w_refined, w_ok) = if response == Response::Passive {
-            // There is no active controller to withdraw in this branch.
             free.clone_from(&plot);
             (assisted, a_refined, a_ok)
         } else {
@@ -560,9 +549,6 @@ struct Repair {
     candidates: usize,
 }
 
-// Minimize failed or unresolved nominal trials first. Among equal results,
-// maximize reserve against the tightest continuous limit, then prefer lower
-// material cost and lower peak acceleration. All rank components are nonnegative.
 fn choose_repair(
     stock: Spares,
     mut measure: impl FnMut(Design, Push) -> Result<(Score, bool), String>,
@@ -710,8 +696,6 @@ mod tests {
             assert!((reaction + sign * 0.096 * WEIGHT).abs() < 1e-12);
             assert_eq!(contact.horizontal(sign, 0.).0, reaction);
         }
-        // A free block accelerates through the 200 ms push. After release
-        // all its remaining kinetic energy is dissipated by sliding friction.
         let drag = 0.096 * 12. * 9.81;
         let speed = (20. - drag) / 12. * 0.2;
         let expected = 0.5 * speed * 0.2 + 0.5 * 12. * speed * speed / drag;
@@ -770,8 +754,6 @@ mod tests {
             support_limit: 20.0,
             design: Design::default(),
         };
-        // Before stopping at 0.5 ms the friction and force produce −4 m/s².
-        // After stopping, friction reverses and the acceleration is −2 m/s².
         let mut state = State {
             speed: 0.002,
             ..State::default()

@@ -65,7 +65,6 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
         .iter()
         .filter(|f| window.contains(&f.t_presented))
         .collect();
-    // The press lookup below needs an ordered trace and a unique frame per serial.
     if trace.frames.windows(2).any(|pair| pair[0].serial >= pair[1].serial) {
         gaps.push("duplicate or unordered frame serials");
     }
@@ -76,13 +75,9 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
     {
         gaps.push("the callback counts do not match complete presentation records");
     }
-    // Headless flips at its target or at a later virtual vblank, only
-    // after the fence signalled. A GPU duration alone cannot establish this.
     if painted && frames.iter().any(|f| {
         f.t_gpu_done == 0 || f.t_gpu_done < f.t_submitted || f.t_gpu_done > f.t_presented
             || f.t_latch > f.t_inputs || f.t_inputs > f.t_built || f.t_built > f.t_submitted
-            // Submission is timestamped after queuing. GPU work can
-            // overlap that call, but cannot predate this frame's latch.
             || u64::from(f.gpu_total_ns) > f.t_gpu_done.saturating_sub(f.t_latch)
             || f.target_vblank == 0 || f.target_vblank > f.t_presented
             || f.late != (f.t_presented - f.target_vblank > trace.period_ns / 2)
@@ -115,8 +110,6 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
         let shown = frame.filter(|f| {
             press.t_stage <= press.t_routed
                 && press.t_routed <= press.t_answered
-                // The Stage drains its last replies during composition. All inputs
-                // must be covered before the scene is sampled for this frame.
                 && press.t_answered <= f.t_inputs
                 && f.t_latch <= f.t_inputs
                 && f.t_inputs <= f.t_built
@@ -161,8 +154,6 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
         "refresh_hz": hz, "on_time_fraction": share,
         "stage_cpu_ms": cpu, "stage_cpu_p50_ms": p50,
         "serials": frames.iter().map(|f| f.serial).collect::<Vec<_>>(),
-        // Keep the evidence from the Stage ring after the interval. A callback
-        // count alone cannot distinguish a late latch from a missed GPU fence.
         "misses": frames.iter().filter(|f| f.late).collect::<Vec<_>>(),
         "presses": samples, "press_p95_ms": p95,
         "continuous_at_rest": trace.continuous, "complete": complete,
@@ -259,8 +250,6 @@ mod tests {
         assert_eq!(late["misses"][0]["serial"], late["presses"][0]["serial"]);
         assert_eq!(late["misses"][0]["late"], true);
         assert_eq!(at_limits["misses"], json!([]));
-        // A turn can reach Stage between the start of composition and
-        // the last input drain. A later one cannot belong to this frame.
         trace.frames[0].t_latch = 190;
         let during = report(&interval, &trace, true);
         assert_eq!(during["complete"], true);

@@ -22,13 +22,10 @@ fn silicon_cube_and_110_orientation() {
         .rotate([[h, -h, 0.0], [h, h, 0.0], [0.0, 0.0, 1.0]])
         .unwrap();
     let c = turned.kelvin_pa();
-    // C'1111 = (C11+C12)/2 + C44, C'1122 = (C11+C12)/2 - C44.
     close_gpa(c[0][0], 194.4);
     close_gpa(c[0][1], 35.2);
     close_gpa(c[2][2], 165.7);
 
-    // For a random cubic aggregate, K=(C11+2*C12)/3. Shear irreducible
-    // modes (C11-C12)/2 and C44 have multiplicities two and three.
     for stiffness in [cube, turned] {
         let aggregate = stiffness.random_aggregate().unwrap();
         close_gpa(aggregate.voigt.bulk_pa, 97.83333333333333);

@@ -91,9 +91,6 @@ pub enum Command {
 
 impl Command {
     pub fn is_mutation(&self) -> bool {
-        // All remote commands use the reader's existing permission. The
-        // preview still consumes a bounded review slot, and only an explicit
-        // action may dispatch a query, cancel it or forget its evidence.
         if let Self::Remote { request } = self {
             return match request {
                 RemoteCommand::Preview { .. }

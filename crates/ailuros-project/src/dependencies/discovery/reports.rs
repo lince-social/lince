@@ -76,7 +76,6 @@ impl Catalog {
                 continue;
             };
             if let Some(provider) = e.settings.get("_provider").and_then(|v| v.as_str()) {
-                // An installation identifier may include its absolute path.
                 let key = sha256_hex(provider.as_bytes());
                 for path in e.read.keys() {
                     self.worker(path, e.kind.id(), &key)

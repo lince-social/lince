@@ -276,8 +276,6 @@ pub struct Ledger {
     exports: bool,
 }
 
-// Do not allow deserialized indexes to reach a query or a mutation until
-// replay has checked them against opening balances and the receipt stream.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedLedger {

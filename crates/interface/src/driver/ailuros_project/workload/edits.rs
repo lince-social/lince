@@ -127,8 +127,6 @@ fn slot(index: usize) -> SlotId {
     SlotId(Pid(index as u128 + 10))
 }
 
-// The edited copy uses the normal workbench. Each other placement has
-// its own contact state but reads the very same sheet and board layout.
 fn contacts(index: usize) -> String {
     if index == 0 {
         CONTACTS_PATH.into()
@@ -265,8 +263,6 @@ fn verify(
     Ok(())
 }
 
-// Only a separate diagnostic replay runs under strace. Its realtime timestamps
-// identify the calling thread's syncs. Elapsed time always uses Instant.
 struct WaitStart {
     thread: i32,
     runnable: Option<u64>,
@@ -373,8 +369,6 @@ fn measure(from: &Path, to: &Path, copies: usize) -> Measured<Value> {
         }
     }
     session.install_writer(Discipline::Bench, bench::writer);
-    // The portable contact table is independent of any particular physical
-    // board. Install the stated seven strips when opening the original files.
     if session.bytes_of(LAYOUT_PATH).is_none() {
         session.stage_source(LAYOUT_PATH, board_layout()?, Role::Source)?;
     }
@@ -383,7 +377,6 @@ fn measure(from: &Path, to: &Path, copies: usize) -> Measured<Value> {
         let read = input(&session, i)?;
         targets.push(session.track_result(&format!("as-wired-{i}"), read)?);
     }
-    // The ideal sheet comparison is independent even in the single-copy case.
     session.track_result(
         "as-drawn",
         BTreeMap::from([(SHEET.to_owned(), session.sources()[SHEET].digest.clone())]),

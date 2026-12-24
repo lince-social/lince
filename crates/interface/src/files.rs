@@ -134,8 +134,6 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         areas: RefCell::default(),
     });
     w.set_ext(installed.clone());
-    // A file granted to a code editor or an IDE (a pick, or a drop onto it) passes here before the
-    // editor reads it: a `.ailuros` is offered the project opener first.
     w.set_ext(Rc::new(lince_components::editor::GrantedFile(Rc::new(
         project_first,
     ))));
@@ -295,10 +293,6 @@ pub fn canvas_drop(w: &mut World, mime: &str, bytes: &[u8]) {
 /// and a 3D model are placed by the Sands' side, which hears the same event (`sands`).
 fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     match (&choice.what, choice.choice) {
-        // The project choice the chooser offered a `.ailuros` first: the same opener as the
-        // explorer's Open. The builder already chose "Open as Ailuros project", so the Castle opens
-        // the grant on mount rather than asking a second time. "Display as plain text" on the same
-        // file falls through to the editor.
         (Dropped::File { place, name }, Choice::Project) if !place.is_empty() => {
             open_ailuros(
                 w,
@@ -1093,7 +1087,6 @@ mod tests {
         assert_eq!(pending.as_deref(), Some(place.as_str()));
         assert_eq!(name.as_deref(), Some("Head.ailuros"));
         assert_eq!(source, None, "offered, not opened: nothing is read before the choice");
-        // Dropped and chosen as a project: the place is the source opened on mount, not an offer.
         let dropped = ailuros_item(
             &place,
             "Head.ailuros",
@@ -1112,7 +1105,6 @@ mod tests {
             )
             .is_none()
         );
-        // The drop chooser offers the project first for the same file, then plain text.
         let (_, offers) = drop::offers(
             &Dropped::File {
                 place: Arc::from(place.as_str()),

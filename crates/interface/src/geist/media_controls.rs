@@ -81,8 +81,6 @@ pub(super) fn permit(w: &mut World, call:&Call, binding:Revision, ticket:String,
         return Err("This operation needs ordinary review only".into());
     }
     if trace["guards"][index] != check["guard"] { return Err("The mounted target changed".into()); }
-    // A graph supplies destination keys. Direct Rules derive the child key
-    // from the binding, parent ticket and ordinal, exactly as owners::apply.
     let key = if trace["children"].is_array() {
         let target = &trace["children"][index];
         if target["withdrawn"] == true || !target["receipt"].is_null() ||

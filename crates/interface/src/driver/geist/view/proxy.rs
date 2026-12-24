@@ -33,8 +33,6 @@ impl Preview {
         capture: &SceneCapture,
         dimensions: [f64; 3],
     ) -> Result<Arc<ScaleView>, String> {
-        // Check the live grant before the cache. Never show a formerly
-        // authorized image after a change, even when the bounds match.
         let page = &capture.page;
         let members = &capture.read.members;
         if !(1..=256).contains(&members.len())

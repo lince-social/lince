@@ -37,8 +37,6 @@ pub(super) fn describe(
     let top = at.path.is_empty();
     let pose_allowed = !top || (p.mount.is_none() && p.relations.is_empty());
     if top {
-        // Relation values are in the frame parent's units, never inferred
-        // from residual solver freedoms.
         for (i, r) in p.relations.iter().enumerate() {
             if !r.motion.has_value() {
                 continue;
@@ -145,9 +143,6 @@ pub(super) fn describe(
             );
         }
     }
-    // Unconstrained parts accept an absolute local pose, and child slots
-    // receive an occurrence override. Attached and mated parts are measured
-    // at their effective root transform instead of a dormant authored pose.
     if pose_allowed {
         for (i, axis) in AXES.iter().enumerate() {
             add(

@@ -451,7 +451,6 @@ fn wires(
 ) -> Result<Vec<Wire>, Error> {
     let mut out = Vec::new();
     if let Some((layout, contacts)) = bench {
-        // The layout's groups, joined where a solder bridge joins two of their holes.
         let groups = layout.conductors(None);
         let strip = |hole: &str| groups.get(hole).map(|&group| At::Strip(group.to_owned()));
         let place = |from: Option<&str>, to: Option<&str>| -> Option<Place> {
@@ -469,7 +468,6 @@ fn wires(
             .cloned()
             .collect();
         for part in layout.jumper_parts() {
-            // A jumper with one end or three carries nothing the bench can state.
             let mut ends: Vec<_> = contacts.rows().iter().filter(|r| r.part == part).collect();
             ends.sort_by(|a, b| a.pin.cmp(&b.pin));
             let [first, second] = ends.as_slice() else {
@@ -590,7 +588,6 @@ fn run(wires: &[Wire], from: &At, to: &At) -> Vec<usize> {
     let (Some(&start), Some(&end)) = (nodes.get(from), nodes.get(to)) else {
         return Vec::new();
     };
-    // Only the wires joined to `from`: each group the solver takes needs its own reference.
     let mut joined: BTreeSet<Node> = BTreeSet::from([start]);
     loop {
         let before = joined.len();
@@ -757,7 +754,6 @@ pub fn account_with(
     }
     let comp = |at: &At| sets.find(at);
 
-    // The live rails: the source's, then each converter whose input a live rail feeds.
     let mut rails = vec![Rail {
         converter: None,
         name: format!("{} {}", supply.kind.label(), supply.plus.part),
@@ -796,7 +792,6 @@ pub fn account_with(
             names.join(" and ")
         ))
     };
-    // Consumer part → the rail that feeds it.
     let mut feeder: BTreeMap<String, usize> = BTreeMap::new();
     let mut pending: Vec<&Converter> = record.converters.iter().collect();
     loop {
@@ -883,7 +878,6 @@ pub fn account_with(
         .filter_map(|part| record.converter(part))
         .collect();
 
-    // The conductors the live rails reach, each with its stated resistance.
     let reached: BTreeSet<At> = rails
         .iter()
         .flat_map(|r| [comp(&r.plus), comp(&r.minus)])
@@ -905,7 +899,6 @@ pub fn account_with(
         )));
     }
 
-    // Node numbers: the source's return is the reference.
     let mut nodes: BTreeMap<At, Node> = BTreeMap::new();
     nodes.insert(rails[0].minus.clone(), 0);
     let mut number = |at: &At| {
@@ -928,12 +921,9 @@ pub fn account_with(
         number(&device(&c.input));
         number(&device(&c.input_return));
     }
-    // The source's open-circuit voltage stands behind its internal resistance, when it has one.
     let internal: Option<Node> = (source_ohms > 0.0).then_some(nodes.len() as Node);
     let node = |at: &At| nodes[at];
 
-    // Each group of the network needs its own reference: the source's return, or for an
-    // isolated converter the return of its output.
     let mut joined: Sets<Node> = Sets::new();
     joined.join(&node(&rails[0].plus), &0);
     if let Some(inside) = internal {
@@ -960,7 +950,6 @@ pub fn account_with(
 
     let ambient = ambient_c;
     let mut unknown: Vec<String> = boarded.assumed.clone();
-    // Each live converter's efficiency and idle draw at the ambient.
     let mut efficiency: BTreeMap<String, f64> = BTreeMap::new();
     let mut converter_idle: BTreeMap<String, Option<f64>> = BTreeMap::new();
     for c in &live {
@@ -987,15 +976,10 @@ pub fn account_with(
         converter_idle.insert(c.part.clone(), idle);
     }
 
-    // A rail supplies exactly the demands fed from it. Sum those currents at the
-    // cut instead of recovering a small current by subtracting two large
-    // conductance terms. For a stacked rail, another output returns through
-    // this positive net and only the full network gives the branch current.
     let stacked: Vec<bool> = rails.iter().map(|r| {
         rails.iter().any(|other| comp(&r.plus) == comp(&other.minus))
     }).collect();
 
-    // The network at one set of load demands, with each converter's input settled.
     let solve = |demand: &BTreeMap<String, f64>| -> Result<Operating, Error> {
         let mut input: BTreeMap<String, f64> = live.iter().map(|c| (c.part.clone(), 0.0)).collect();
         for _ in 0..MAX_ROUNDS {
@@ -1078,11 +1062,9 @@ pub fn account_with(
                     Ok(rail_demand[rail])
                 }
             };
-            // The source is rail 0, followed in order by the live converters.
             for (index, (c, output_id)) in converter_ids.iter().enumerate() {
                 let in_volts = across(node(&device(&c.input)), node(&device(&c.input_return)))
                     .ok_or_else(unread)?;
-                // A solver branch current is defined into the source's positive terminal.
                 let out_amps = rail_amps(index + 1, *output_id)?;
                 if !(in_volts > 0.0) {
                     return Err(refuse(format!(
@@ -1107,9 +1089,6 @@ pub fn account_with(
                 next.insert(c.part.clone(), wanted);
                 readings.insert(c.part.clone(), (in_volts, input[&c.part], out_amps));
             }
-            // Runtime divides the pack energy by the solved demand. Keep
-            // the fixed point precise through that division, including a
-            // small switching converter beside a much larger load.
             let settled = next
                 .iter()
                 .all(|(part, now)| (now - input[part]).abs() <= 1e-14 + 1e-13 * now.abs());
@@ -1141,7 +1120,6 @@ pub fn account_with(
         )))
     };
 
-    // The active state: each load at its stated demand.
     let demand: BTreeMap<String, f64> = fed_loads
         .iter()
         .map(|l| (l.supply.part.clone(), l.amps))
@@ -1249,7 +1227,6 @@ pub fn account_with(
     let source_watts = supply.volts * on.source_amps;
     let conduction_w = pieces.iter().fold(0.0, |total, piece| total + piece.watts);
 
-    // Idle: every load at its idle draw, every converter at its own.
     let mut waits: Vec<String> = Vec::new();
     let mut idle_demand: BTreeMap<String, f64> = BTreeMap::new();
     for l in &fed_loads {
@@ -1273,8 +1250,6 @@ pub fn account_with(
         Err(waits)
     };
 
-    // Startup: every consumer's peak at once, reflected through the converters, from the last
-    // rail back to the source.
     let mut peak: Vec<f64> = vec![0.0; rails.len()];
     let mut peak_waits: Vec<Vec<String>> = vec![Vec::new(); rails.len()];
     for index in (0..rails.len()).rev() {
@@ -1314,7 +1289,6 @@ pub fn account_with(
         Err(peak_waits[0].clone())
     };
 
-    // The source's energy and limits.
     let mut limits: Vec<Limit> = Vec::new();
     let evidence = |f: Option<&Figure>| f.map_or_else(String::new, |f| f.source.clone());
     let source_name = rails[0].name.clone();
@@ -1506,7 +1480,6 @@ impl Account {
     /// The `Energy and losses` line: what the source delivers, where it goes, idle, startup and
     /// usable energy.
     pub fn energy_line(&self) -> String {
-        // An absent branch contributes +0 W. The floating-point Sum identity is -0.0.
         let loads = self.loads.iter().fold(0.0, |total, load| total + load.watts);
         let conversion = self.converters.iter().fold(0.0, |total, c| total + c.loss_w);
         let each: Vec<String> = self
@@ -1781,10 +1754,8 @@ mod tests {
         assert!(a.energy_line().contains(" · conversion 0.3530 W (U2 0.3530 W"));
         assert!(close(u2.idle_w.unwrap(), 4.9415 * 0.005));
         assert!(close(a.conduction_w, 0.0463825));
-        // Every watt the battery delivers is a load's, a converter's or a conductor's.
         let loads: f64 = a.loads.iter().map(|l| l.watts).sum();
         assert!(close(a.source_watts, loads + u2.loss_w + a.conduction_w));
-        // The connectors and conductors of each path, supply and return.
         let names = |indices: &[usize]| -> Vec<String> {
             indices.iter().map(|&i| a.pieces[i].what.clone()).collect()
         };
@@ -1797,11 +1768,8 @@ mod tests {
         let d5 = a.pieces.iter().find(|p| p.what.starts_with("contact D5")).unwrap();
         assert!(close(d5.amps, 0.005));
 
-        // Usable energy at 0 °C is 0.8 of 10 Wh; the runtime follows from the source's power.
         assert!(close(a.usable_j.unwrap(), 8.0 * 3600.0));
         assert!(close(a.runtime_s.unwrap(), 28_800.0 / 3.525));
-        // Startup: 1.2 A + U2's own 0.3 A + U3's 0.5 A through the linear U2 = 2.0 A, beyond the
-        // pack's 1 A.
         assert!(close(*a.startup_amps.as_ref().unwrap(), 2.0));
         let limit = |what: &str| a.limits.iter().find(|l| l.what == what).unwrap();
         assert!(close(limit("removable battery J1 startup peak").margin().unwrap(), -1.0));
@@ -1809,7 +1777,6 @@ mod tests {
         assert!(close(limit("U2 output current").margin().unwrap(), 0.05));
         assert!(close(limit("U2 output startup peak").margin().unwrap(), -0.25));
         assert!(close(limit("U1 rail").margin().unwrap(), 4.9336 - 4.9));
-        // Unknown limits and figures stay visible.
         assert_eq!(limit("U3 rail").margin(), None);
         let line = a.limits_line();
         assert!(line.contains("U3 rail: 3.29") && line.contains("V against an unknown limit · unknown"));
@@ -1825,7 +1792,6 @@ mod tests {
             assert!(unknown.contains(said), "{said} in {unknown}");
         }
 
-        // With U3's idle draw stated: 0.01 + 0.002 + 0.005 A at 5 V.
         power
             .set_load_draws("U3", Some(figure(0.002, "meter, idle")), None)
             .unwrap();
@@ -1833,12 +1799,10 @@ mod tests {
         let (amps, watts) = a.idle.clone().unwrap();
         assert!(close(amps, 0.017) && close(watts, 0.085));
         assert!(close(a.idle_runtime_s.unwrap(), 28_800.0 / 0.085));
-        // Beyond the pack's temperature table its usable energy is unknown, never assumed.
         let hot = account(&project, Some((&layout, &contacts)), &[], &power, Some(60.0)).unwrap();
         assert_eq!(hot.usable_j, None);
         assert!(hot.unknown_line().contains("usable energy is unknown at 60 °C"));
 
-        // A contact a current passes with no stated resistance is named, not assumed.
         power.contacts.retain(|c| c.hole != "E4");
         let Err(Error::Refused(why)) = account(&project, Some((&layout, &contacts)), &[], &power, None) else {
             panic!("refused");
@@ -1920,7 +1884,6 @@ mod tests {
         assert!(a.energy_line().contains(" · conversion 0.0000 W · conduction "));
         assert_eq!(a.pieces.len(), 10, "three VIN branches, five GND track pieces, two barrels");
 
-        // Each element names the routes and returns it covers and the revision it rests on.
         let index = |from: [i64; 2], to: [i64; 2]| {
             a.pieces
                 .iter()
@@ -1940,12 +1903,10 @@ mod tests {
         let line = a.elements_line();
         assert!(line.contains("supply of U1, U2") && line.contains("return of U1, U2"), "{line}");
         assert!(line.contains("B.Cu"), "{line}");
-        // The nominal plating and material are kept visible.
         let unknown = a.unknown_line();
         assert!(unknown.contains("plating is taken as 25 µm"), "{unknown}");
         assert!(unknown.contains("annealed copper (IEC 60028)"), "{unknown}");
 
-        // 07's heat sources and 13's elements, kept and read back.
         let kept = Network::read(&Network::of(&a).bytes().unwrap()).unwrap();
         let losses = kept.losses();
         assert_eq!(losses.len(), 10);
@@ -1959,13 +1920,11 @@ mod tests {
         assert!(elements.iter().all(|(a, b, ohms, _)| a != b && *ohms > 0.0));
         assert!(elements.iter().any(|(a, _, _, _)| a.starts_with("electronics/tee.kicad_pcb#VIN#")));
 
-        // Temperature: at 70 °C every element follows ρ(T).
         let hot = account(&project, None, boards, &power, Some(70.0)).unwrap();
         let [t1a, t1b, _, t3, t4a, t4b, _, _, via] = tee_ohms(1.724e-8 * 1.1965, 70.0);
         let u2_hot = 5.0 - 1.5 * t1a - t1b - (t3 + via + t4b) - 1.5 * t4a;
         assert!(close(volts(&hot, "U2"), u2_hot));
 
-        // Copper thickness stated: 35 µm doubles every track, the barrels keep their plating.
         let mut thin = power.clone();
         thin.set_board_copper(super::super::record::BoardCopper {
             board: TEE_BOARD.to_owned(),
@@ -1986,7 +1945,6 @@ mod tests {
         assert!(t.pieces[0].revision.0.contains("board copper electronics/tee.kicad_pcb revision 1"));
         assert!(!t.unknown_line().contains("plating is taken"));
 
-        // A contact on J1.1's pad joins the supply's lead to the board.
         let mut plugged = power.clone();
         plugged
             .set_pad_contact(TEE_BOARD, pin("J1.1"), 0.01, (Stated::Measured, "four-wire meter"))
@@ -1995,7 +1953,6 @@ mod tests {
         assert!(close(volts(&p, "U1"), u1_volts_at(20.0) - 1.5 * 0.01));
         assert!(p.pieces.iter().any(|q| q.what == "contact on pad J1.1 of electronics/tee.kicad_pcb"));
 
-        // An estimated path stands for VIN: its two estimates and nothing of its copper.
         let mut estimated = power.clone();
         let stated = (Stated::Estimated, "50 mm of 0.5 mm track, typical");
         estimated
@@ -2017,8 +1974,6 @@ mod tests {
             .collect();
         gone.sort_by(f64::total_cmp);
         assert_eq!(gone, [0.03, 0.05]);
-        // Replaced with the extracted elements: the estimates leave the voltage drop and the
-        // heat, and the account is the copper's again.
         let removed = estimated.replace_paths(TEE_BOARD, "VIN").unwrap();
         assert_eq!(removed.len(), 2);
         let r = account(&project, None, boards, &estimated, Some(20.0)).unwrap();

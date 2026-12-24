@@ -318,8 +318,6 @@ mod tests {
         assert_eq!(doc.pose_unit(ids.gauge[0]).symbol(), "µm");
         assert_eq!(doc.pose_unit(ids.parent), FrameUnit::METRE);
         assert_eq!(doc.unit_metres(ids.parent), 1_000.0);
-        // In the root's metres the gauge's start is about 1 AU out: its own pose reads 1,000
-        // µm, carried through a µm frame, a metre frame turned 20° and a km frame.
         let start = doc.frame(ids.gauge[0]).expect("framed").metres();
         assert!(close(start, [149_597_870_700.0, 0.0, 0.0], 8_100_000_000.0));
     }
@@ -354,7 +352,6 @@ mod tests {
         let undo = apply_all(&mut doc, &ops).expect("applies");
         assert_eq!(undo, inverses(&ops));
         assert_eq!(doc.placements[&ids.a].frame_unit().symbol(), "mm");
-        // The gauge's marks keep their numbers, now read in millimetres.
         assert_eq!(
             doc.placements[&ids.gauge[0]],
             before.placements[&ids.gauge[0]]
@@ -393,7 +390,6 @@ mod tests {
             1e-13
         );
         assert_eq!(depth(&doc, chain.step[0]), CHAIN_LEVELS);
-        // A mark below the step's would be a seventeenth frame parent: refused.
         let deeper = DocOp::Place {
             slot: SlotId::generate(),
             placement: Placement {

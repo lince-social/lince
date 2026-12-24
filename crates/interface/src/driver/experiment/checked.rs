@@ -338,8 +338,6 @@ impl Checked {
                     symbol: symbol.clone(),
                     pin: number.clone(),
                 };
-                // A pin that touches nothing keeps a node of its own, so an open end stays
-                // visible rather than joining anything.
                 let node = match graph.group_of(&terminal.pin_id()) {
                     Some(group) => group_node[group],
                     None => {
@@ -372,12 +370,9 @@ impl Checked {
             next_node,
             next_element: 1,
         };
-        // Single-element parts by (sheet instance, symbol), for a controlled source's controller.
         let mut natives: BTreeMap<(String, String), ElementId> = BTreeMap::new();
-        // Controlled sources, built once every part they may sense is.
         let mut pending: Vec<(String, Pending)> = Vec::new();
         let mut occurrences: Vec<_> = sheet.hierarchy.occurrences().collect();
-        // By symbol UUID, then sheet instance, so element ids follow the drawn identities.
         occurrences.sort_by(|(ka, _), (kb, _)| ka.1.cmp(&kb.1).then_with(|| ka.0.cmp(&kb.0)));
         for ((path, uuid), occurrence) in occurrences {
             let Some(instance) = sheet.hierarchy.symbol(path, uuid) else {
@@ -431,8 +426,6 @@ impl Checked {
                             .ok_or_else(|| format!("{part} has a pin on no node"))?;
                         ports.push(node);
                     }
-                    // Its own private nodes and element ids, after everything placed so far, so
-                    // two occurrences of one model never share a node named alike.
                     let key = OccurrenceKey {
                         occurrence: part.clone(),
                         ports,
@@ -465,7 +458,6 @@ impl Checked {
                     };
                     checked.next_node += size;
                     checked.limits.insert(part.clone(), limits);
-                    // The model's ports first, in its order, any other pin after them.
                     let mut ordered = terminals;
                     ordered.sort_by_key(|t| {
                         (
@@ -514,8 +506,6 @@ impl Checked {
                     };
                     let id = checked.push(a, b, model);
                     natives.insert((path.clone(), uuid.clone()), id);
-                    // The element's `a` end first and its `b` end second, as `Part::terminals`
-                    // promises; any other pin after them.
                     let mut ordered = terminals;
                     ordered.sort_by_key(|t| {
                         let rank = if t.pin == pin_a {
@@ -564,7 +554,6 @@ impl Checked {
                             .ok_or_else(|| format!("{part} has a pin on no node"))?;
                         nodes.push(node);
                     }
-                    // The device's terminals in its own order, any other pin after them.
                     let mut ordered = terminals;
                     ordered.sort_by_key(|t| {
                         (
@@ -593,7 +582,6 @@ impl Checked {
                 }
             }
         }
-        // Only a run with conditions holds any: without them each is said above.
         if let Some(conditions) = conditions {
             for (symbol, placed) in pending {
                 let path = placed
@@ -755,7 +743,6 @@ impl Checked {
                     out.push(self.element(at[0], emf, Model::Resistor { ohms }));
                 }
                 inner.push(emf);
-                // The shaft: J/k² holds k·ω, at rest to start; k²/b is the friction.
                 let shaft = Model::Capacitor {
                     farads: kg_m2 / (k * k),
                     initial_volts: 0.,
@@ -1217,7 +1204,6 @@ mod tests {
         assert!(c.unsupported.is_empty(), "{:?}", c.unsupported);
         assert_eq!(c.node(&ret), Some(0), "the chosen reference is node 0");
 
-        // Forward and back, for every terminal on the sheet.
         let mut seen = 0;
         for (node, on) in c.map.nodes() {
             for t in on {
@@ -1227,7 +1213,6 @@ mod tests {
         }
         assert_eq!(seen, 7, "J1's three pins and two pins of each resistor");
 
-        // SENSE: J1.2 with R1.2 and R2.1, whatever their numbering.
         let sense = c.node(&terminal(&sheet, "J1.2")).expect("J1.2 has a node");
         let shown: Vec<String> = c
             .map
@@ -1248,7 +1233,6 @@ mod tests {
             "{shown:?}"
         );
 
-        // Parts to elements and back.
         assert_eq!(c.elements.len(), 2, "R1 and R2; J1 is terminals alone");
         for e in &c.elements {
             let part = c.map.part_of(e.id).expect("every element is a part");
@@ -1275,16 +1259,13 @@ mod tests {
         let Fed::Same(feed) = &fed else {
             panic!("two resistors are carried: {fed:?}");
         };
-        // The reference and J1's two other nodes are the ports; there is no internal node.
         assert_eq!(feed.ports.len(), 3, "{:?}", feed.ports);
         assert!(feed.ports[0].starts_with("n0_J1_3"), "{:?}", feed.ports);
         assert!(feed.text.contains(" 2e3\n"), "R2 is written as a plain decimal: {}", feed.text);
 
-        // One value changed in the text is a different circuit, and is refused.
         let tampered = feed.text.replacen(" 2e3\n", " 2.2e3\n", 1);
         assert_ne!(tampered, feed.text);
         assert!(feed.read_back(&tampered).is_err(), "a changed value must not pass");
-        // Two terminals swapped on one device is a different circuit too.
         let first = feed.text.lines().nth(1).expect("a device line").to_owned();
         let words: Vec<&str> = first.split(' ').collect();
         let swapped = format!("{} {} {} {}", words[0], words[2], words[1], words[3]);

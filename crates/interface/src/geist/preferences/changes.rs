@@ -2,8 +2,6 @@ use super::*;
 use lince_desktop_settings::state::Kept;
 use std::collections::BTreeSet;
 
-// Validate the same representation as a human edit. A lossy round trip
-// would allow different values through a direct and a mounted request.
 fn checked<T:NativeSetting>(value:T)->Result<T,String> {
     let native=T::of(&value.draft())?;
     if native!=value {return Err("Use the canonical desktop setting value".into());}

@@ -158,8 +158,6 @@ impl World {
         if origins.is_empty() {
             return Err("unknown lot".into());
         }
-        // The append-only ledger issues each product once. One forward pass
-        // from the source leaves reaches the selected lot and all its siblings.
         let mut family: BTreeSet<_> = origins.iter().copied().collect();
         let mut issued: BTreeMap<_, _> = ledger.opening().iter().map(|l| (l.id, l)).collect();
         for receipt in ledger.postings() {
@@ -167,7 +165,6 @@ impl World {
                 return Err("inventory trace cancelled".into());
             }
             for p in &receipt.change.outputs {
-                // A complete relocation may preserve the lot identity.
                 issued.entry(p.lot.id).or_insert(&p.lot);
                 if p.from.iter().any(|v| family.contains(&v.lot)) {
                     family.insert(p.lot.id);

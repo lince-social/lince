@@ -19,11 +19,9 @@ fn the_circuit_and_its_ladder_are_one_group() {
     let elements = device.elements(0, true, 24., 0., 0.).unwrap();
     let found = groups(AUTHORITY, 1, &elements, &[0]).unwrap();
     assert_eq!(found.len(), 1);
-    // Nets 1, 2, 3, 10 and 11; branches of the supply, the timer, the capacity and ambient.
     assert_eq!(found[0].unknowns(), 9);
     let ids = Ids::at(0).unwrap();
     let g = &found[0];
-    // At the first instant the timer is empty and the device at ambient.
     let lamp = g.volts(2).unwrap();
     let loss = lamp * lamp / 24.;
     assert!((g.amps(ids.heat[1]).unwrap() - loss).abs() < 1e-9);
@@ -53,7 +51,6 @@ fn a_heat_element_needs_a_lossy_source_in_its_group() {
         groups(AUTHORITY, 1, &storage, &[0]).err(),
         Some(Error::InvalidModel)
     );
-    // A ladder on a datum of its own would put two references in one group.
     for e in elements.iter_mut() {
         if e.id == ids.capacity || e.id == ids.ambient || ids.heat.contains(&e.id) {
             if e.a == 0 {
@@ -68,7 +65,6 @@ fn a_heat_element_needs_a_lossy_source_in_its_group() {
         groups(AUTHORITY, 1, &elements, &[0, 50]).err(),
         Some(Error::MultipleReferences)
     );
-    // The source cannot leave while its heat element stays, and a heat element is not retargeted.
     let mut g = device.group(0, true, 24., 0., 0.).unwrap();
     let before = g.get_state();
     assert_eq!(
@@ -122,7 +118,6 @@ fn a_diode_maps_its_forward_loss() {
     let v = g.volts(1).unwrap();
     let loss = v * g.amps(2).unwrap();
     assert!((g.amps(3).unwrap() - loss).abs() < 1e-12);
-    // The excess of a pure thermal resistance is loss times resistance, exactly at DC.
     assert!((g.volts(2).unwrap() - 50. * loss).abs() < 1e-9);
 }
 
@@ -138,7 +133,6 @@ fn a_load_step_matches_the_reference_and_balances() {
     assert!(b.electrical_residual_j().abs() <= b.tolerance_j());
     assert!(b.thermal_residual_j().abs() <= b.tolerance_j());
     assert!(b.total_residual_j().abs() <= b.tolerance_j());
-    // The heat follows the load: 12 Ω dissipates about twice what 24 Ω does.
     let before = run
         .samples
         .iter()
@@ -151,7 +145,6 @@ fn a_load_step_matches_the_reference_and_balances() {
         .unwrap();
     assert!((after.heat_w / before.heat_w - 2.).abs() < 0.01);
     assert!((after.heat_w - after.reference_heat_w).abs() < 1e-3 * after.reference_heat_w);
-    // The temperature is continuous through the step and keeps rising after it.
     assert!((after.kelvin - before.kelvin).abs() < 1e-9);
     let end = run.at(40_000_000_000).unwrap();
     assert!(end.kelvin > after.kelvin + 10.);
@@ -279,7 +272,6 @@ fn outside_the_envelope_is_refused_or_stopped() {
         run(&thick, &short(), Quota::default(), never).err(),
         Some(Error::IncompatibleState)
     );
-    // Equal electrical and thermal time constants are outside the reference.
     let resonant = Device {
         film_k_per_w: 1.,
         capacity_j_per_k: 1.,
@@ -353,7 +345,6 @@ fn the_reduction_maps_state_both_ways() {
         .map(|&id| back.amps(id).unwrap())
         .sum::<f64>();
     assert!((heat - reduced.heat_w(0.)).abs() < 1e-9 * heat);
-    // The reduction's energy accounts close on themselves: supply = timer change + heat.
     let s = 2.;
     let timer = 0.5 * device.timer_farads * (reduced.timer_volts(s).powi(2) - vc * vc);
     assert!((reduced.supply_j(s) - timer - reduced.heat_j(s)).abs() < 1e-8);

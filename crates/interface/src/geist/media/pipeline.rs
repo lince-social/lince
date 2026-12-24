@@ -165,8 +165,6 @@ fn pool(id: &str, port: &str, format: Format, activation: Activation) -> Result<
 }
 
 fn ordered(pool: &mut Pool) -> Result<Lease, String> {
-    // A lost interval is already accounted for by Pipeline::missing.
-    // Consume the boundary before taking the next complete block.
     let mut sample = pool.take("ordered");
     if matches!(sample, Err(Receive::Gap)) {
         sample = pool.take("ordered");
@@ -417,8 +415,6 @@ impl Pipeline {
         };
         self.stats.passes += 1;
         let mut receipt = None;
-        // Neither output becomes observable until both payloads and the
-        // complete decision have succeeded under the original deadline.
         self.video_out.publish(video, |pixels| {
             self.audio_out.publish(audio, |pcm| {
                 let reply = self.processor.process(input, pixels, pcm)

@@ -572,7 +572,6 @@ fn dd_a_page_built_again_keeps_its_open_menu_and_the_keyboard_on_its_choice() {
     rig.tab();
     rig.tab();
     assert!(rig.focused_is(Role::Button, "Studio"));
-    // The answer that adds the wall builds the page again while the menu is open.
     rig.w().set(choices, opts(&["Floor", "Studio", "Wall"]));
     rig.pump();
     assert_eq!(rig.popups().len(), 1, "the menu stays open");
@@ -596,7 +595,6 @@ fn dd_a_page_built_again_keeps_its_open_menu_and_the_keyboard_on_its_choice() {
     assert_eq!(picked.get(), Some(2));
     assert!(rig.popups().is_empty());
     assert_eq!(expanded(&rig), Some(false));
-    // Open with the keyboard on the toggle: it stays there across a rebuild.
     rig.click(Role::ComboBox, "Choose object");
     rig.w()
         .set(choices, opts(&["Floor", "Studio", "Wall", "Desk"]));
@@ -604,12 +602,10 @@ fn dd_a_page_built_again_keeps_its_open_menu_and_the_keyboard_on_its_choice() {
     assert_eq!(rig.popups().len(), 1);
     assert!(rig.has(Role::Button, "Desk"));
     assert!(rig.focused_is(Role::ComboBox, "Choose object"));
-    // A rebuild that no longer makes the dropdown closes its menu.
     rig.w().set(shown, false);
     rig.pump();
     assert!(rig.popups().is_empty(), "no control takes the menu over");
     assert!(!rig.has(Role::Button, "Desk"));
-    // A rebuild with the menu closed opens nothing.
     rig.w().set(shown, true);
     rig.pump();
     rig.w().set(choices, opts(&["Floor"]));

@@ -110,7 +110,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         tiles.len()
     ));
 
-    // The local source: every tile of the pyramid, some of the finest with buildings only.
     let first = store(&cache)?;
     let root = cache.join(first.settings().source_id());
     for t in &tiles {
@@ -125,12 +124,10 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
             .map_err(|e| e.to_string())?;
     }
 
-    // Interrupted after a few tiles.
     let cancel = Arc::new(AtomicBool::new(false));
     let (stop, count) = (cancel.clone(), AtomicU64::new(0));
     let progress = Arc::new(Progress {
         wake: Some(Arc::new(move || {
-            // The first wake announces the total; each later one is a tile done.
             if count.fetch_add(1, Ordering::Relaxed) >= INTERRUPT_AFTER {
                 stop.store(true, Ordering::Relaxed);
             }
@@ -179,7 +176,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
     .map_err(|e| e.to_string())?;
     lines.push("One checkpoint damaged on disk".into());
 
-    // Retried with the same choices.
     let second = store(&cache)?;
     let manifest = prepare(
         second.clone(),
@@ -189,8 +185,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         Arc::new(Progress::default()),
     )
     .await?;
-    // Count alone cannot distinguish a refetched good checkpoint from a
-    // missing tile that was skipped. Compare the individual source reads.
     let mut resumed = Vec::new();
     for t in &tiles {
         let key = format!("{}-{}-{}.tile", t.z, t.x, t.y);
@@ -224,7 +218,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         cost_card(&manifest)
     ));
 
-    // The coverage it keeps, and the pack opened offline.
     let evidence: serde_json::Value = serde_json::from_slice(
         &std::fs::read(destination.join("coverage.json")).map_err(|e| e.to_string())?,
     )
@@ -240,7 +233,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         evidence["cube_cover"]["level"], evidence["pinned"]
     ));
     drop(second);
-    // Reopen with neither the local source nor its evictable cache present.
     std::fs::remove_dir_all(&cache).map_err(|e| e.to_string())?;
     let opened = lince_map::pack::manifest(&destination)?;
     let mut verified = 0;

@@ -122,7 +122,6 @@ fn key_for(w: &World, k: &Kept, file: &str) -> Option<Arc<str>> {
 
 fn target(w: &World, k: &Kept) -> Result<Target, String> {
     let (tab, doc) = k.current(w).ok_or("Open a file first")?;
-    // A project member lives in its project's session, not in a folder a tool could read.
     if editor::is_project_member(&tab.source) {
         return Err(
             "Language tools read files on disk; a project member is edited in its project".into(),

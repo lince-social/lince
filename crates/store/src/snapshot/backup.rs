@@ -103,7 +103,6 @@ impl Store {
     ///
     /// Returns an error if SQLite cannot read or copy the snapshot.
     pub async fn snapshot_in_memory(&self, max_bytes: u64) -> Result<Option<Store>, StoreError> {
-        // Measure and copy the same read transaction, including committed WAL pages.
         let mut source = self.pool.begin().await?;
         let (size, pages): (u32, u32) =
             sqlx::query_as("SELECT page_size, page_count FROM pragma_page_size, pragma_page_count")

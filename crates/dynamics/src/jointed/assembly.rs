@@ -261,8 +261,6 @@ fn resolve_table(
     }
     let mut out = BTreeMap::new();
     for (path, measured) in &table.measured {
-        // A measured part below a derived subassembly: the subassembly's derived mass already
-        // holds the part, so taking both would count it twice.
         if let Some(whole) = table
             .derived
             .keys()
@@ -418,8 +416,6 @@ fn mate_constraints(
             SceneMate::Planar => MateKind::Planar,
             SceneMate::Spherical => MateKind::Spherical,
         };
-        // The document states a revolute mate's travel in degrees and a slide's in metres; the
-        // study reads radians and metres. A kind that travels along no coordinate states none.
         let limits = mate.kind.travels().then(|| {
             let scale = if mate.kind == SceneMate::Revolute {
                 std::f64::consts::PI / 180.0

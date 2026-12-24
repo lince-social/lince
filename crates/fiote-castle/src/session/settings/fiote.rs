@@ -173,7 +173,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
             .map(|s| s.visible.clone())
             .unwrap_or(Value::Null)
     });
-    // A draft that holds nothing unsaved follows what is stored.
     let stored = w.memo(move |w| {
         let s = w.read(status);
         (s["settings"].clone(), s["behavior"].clone())
@@ -199,7 +198,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
             if fresh {
                 bump(&panel, w);
             }
-            // Turn on from its row in the list: the page opens with On staged.
             let on = panel.settings.turn_on.borrow().as_deref() == Some(rec.as_str());
             if on {
                 panel.settings.turn_on.replace(None);
@@ -224,17 +222,13 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     let panel = p.clone();
     back(w, top, "Fiotes", move |w| leave(&panel, w, Leave::Back));
     let pictured = picture_of(p, w, record, status);
-    // The Model picker's control, for Choose beside the state.
     let model_at = Rc::new(Cell::new(NIL));
     header(p, w, top, record, status, pictured, model_at.clone());
     super::parts::status(w, top, "Fiote settings status", p.settings.note);
     who(p, w, body, record, status, pictured, &picking);
     uses(p, w, body, record, model_at.clone());
-    // Choose from its row in the list: the page opens at its Model picker.
     if p.settings.choose_model.borrow().as_deref() == Some(record) {
         p.settings.choose_model.replace(None);
-        // Populate the draft before selecting a model. Defer until layout so
-        // the popup is anchored to the actual field, including in narrow views.
         let accounts = p.settings.accounts;
         let ready = w.memo(move |w| w.read(stored).0.is_object() && !w.get(accounts).is_null());
         w.effect(move |w| {
@@ -273,7 +267,6 @@ fn go(p: &Rc<Panel>, w: &mut World, to: Leave) {
     w.set(p.settings.leave, None);
     match to {
         Leave::Back => {
-            // The list gives the keyboard back to this Fiote's row.
             let open = w.peek(p.settings.open).flatten();
             p.settings.want.replace(open);
             w.set(p.settings.open, None);
@@ -451,8 +444,6 @@ fn status_line(
 ) {
     let line = words_and_buttons(w, body);
     let (panel, rec) = (p.clone(), record.to_owned());
-    // One statement with the switch beside it: what is staged speaks first (no model, or Off),
-    // then what the Cell says of the saved Fiote.
     let words_of = w.memo(move |w| {
         let f = entry(&panel, w, &rec);
         let s = w.read(status);
@@ -476,8 +467,6 @@ fn status_line(
             )
         });
         let Some((model, on, changed)) = staged else {
-            // The dashboard can arrive before the editable settings. Its
-            // Choose and Turn on actions both need a draft to write to.
             return "";
         };
         if matches!(saved, "Working" | "Ready") && !changed {
@@ -487,7 +476,6 @@ fn status_line(
         } else if !on {
             "Off"
         } else if changed {
-            // On, with a model, not saved yet: the Save bar says what is left.
             ""
         } else {
             saved
@@ -682,8 +670,6 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     radius: look::RADIUS,
                     ..Visual::NONE
                 };
-                // Instructions: as tall as their text, from three lines up to six; past that
-                // they scroll inside their edge. The caret can be at either end.
                 let (parent, layout, visual) = if multiline {
                     let bounded = frame_layout(w, value);
                     let frame = w.node(value, NodeKind::Box, bounded, edge);
@@ -702,8 +688,6 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 } else {
                     (value, field_layout(w, value), edge)
                 };
-                // Keep the focus ring and padding outside the viewport.
-                // Otherwise a sliver of the seventh line shows in the border.
                 let editor = if multiline {
                     w.node(
                         parent,
@@ -736,8 +720,6 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 }
                 let more = w.signal(false);
                 let cue = w.node(value, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
-                // A detached label can keep its last bounds in the accessible
-                // tree. Give the text the same lifetime as the overflow.
                 w.effect(move |w| {
                     if w.get(more) {
                         note(w, cue, "Scroll inside Instructions to read more");
@@ -781,8 +763,6 @@ fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) 
         w.track_theme();
         w.set_layout(frame, frame_layout(w, frame));
         w.item_size(item);
-        // Effects run before layout. Coalesce edits and resizes and read the
-        // resulting extent once, without polling while the page is at rest.
         let id = w.after(50_000_000, move |w| {
             let Some(state) = w.fields.get_mut(&field) else { return };
             let area = state.field.area_mut();
@@ -791,8 +771,6 @@ fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) 
                 w.set(more, true);
                 return;
             }
-            // The editor estimates paragraphs outside its viewport. With at
-            // most six paragraphs we can resolve all of them at the real width.
             for i in 0..count {
                 area.ensure(&mut w.text, i);
             }
@@ -842,9 +820,6 @@ fn model_of(p: &Panel, w: &mut World, record: &str) -> (Value, Value) {
 /// What it uses: one picker of every account's models, then thinking and speed when offered.
 fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: Rc<Cell<NodeIdx>>) {
     let s = section(w, body, "What it uses");
-    // A catalog can already be cached while a new Fiote is still loading.
-    // Mount the picker once the draft exists so a press can never be lost
-    // to an empty draft or an unrelated edit.
     let (panel, rec) = (p.clone(), record.to_owned());
     let ready = w.memo(move |w| read(&panel, w, &rec, |_| ()).is_some());
     only_when(w, s, move |w| w.read(ready));
@@ -926,7 +901,6 @@ fn model_controls(
             let typed = read(&panel, w, &rec, |d| text(&d.settings, "model").to_owned())
                 .unwrap_or_default();
             if typed.is_empty() {
-                // Without an account there is nothing to choose yet: say what comes first.
                 return if super::fiotes::connected_any(&panel, w) {
                     "Choose a model".into()
                 } else {
@@ -1080,7 +1054,6 @@ fn touches(
                 choose(&p, w, &k, Picking::Folder)
             });
             guard(w, b);
-            // Its own folder is stored: the parent's is a change; none stored: nothing to save.
             let own = !text(&wd, "configured").is_empty();
             if own || staged.as_deref().is_some_and(|s| !s.is_empty()) {
                 let (p, r) = (panel.clone(), rec.clone());
@@ -1523,7 +1496,6 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
                     ..Visual::NONE
                 },
             );
-            // Hidden, it takes no room: the page scrolls to the Castle's bottom edge.
             let pad = if shown { [16., 8., 16., 8.] } else { [0.; 4] };
             w.set_layout(
                 foot,
@@ -1722,8 +1694,6 @@ fn configure_step(job: Rc<Job>, w: &mut World, after: Option<Value>) {
                 if !same(&s.visible["settings"], &settings) {
                     return fail(&job, w, "The Fiote kept other settings than the ones sent.");
                 }
-                // The picker knows the account's slot. Only the saved
-                // settings have the native provider's account identifier.
                 if let Some(d) = job.panel.settings.drafts.borrow_mut().get_mut(&job.record) {
                     d.settings["account"] = settings["account"].clone();
                 }
@@ -1801,7 +1771,6 @@ fn done(job: &Job, w: &mut World) {
             *d = Draft::new(&settings, &d.behavior.clone());
         }
     }
-    // Beside each field saved: when it applies, when the Cell said more than "Saved".
     let mut said = BTreeMap::new();
     for change in job.draft.changes() {
         let words = if change == "Folder" {

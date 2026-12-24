@@ -194,7 +194,6 @@ pub(crate) fn report(
         }
     }
 
-    // Two visible pins of one name: a binding by that name could take either.
     let mut named: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for pin in draft
         .pins
@@ -389,7 +388,6 @@ mod tests {
                  socket no socket until it is placed on the bench",
             ]
         );
-        // The draft is accepted with no footprint at all.
         assert_eq!(draft.findings(), Vec::<String>::new());
 
         let placed = [Placed {
@@ -400,14 +398,12 @@ mod tests {
         assert_eq!(seated.missing, ["R3.2 is placed on the bench but sits in no socket"]);
         assert!(seated.terminals[0].ends_with("socket R3.1 in A1"), "{:?}", seated.terminals);
 
-        // A model with a third port the map leaves out.
         let wider = report(&draft, Some(Ok(vec!["A".into(), "B".into(), "C".into()])), &[]);
         assert_eq!(
             wider.missing,
             ["model port C of experiments/resistor-1000-ohm.json binds no pin"]
         );
 
-        // Two visible pins named A, and a pad away from its lead.
         let mut odd = draft.clone();
         odd.pins[1].name = "A".to_owned();
         odd.add_pad("1", "thru_hole", "circle", "0", "0", "1.6", "1.6", "0.8")
@@ -426,7 +422,6 @@ mod tests {
             odd.findings()
         );
 
-        // With no contact at all, that is the first thing missing.
         let mut bare = ComponentDraft::new("Bare", "U").expect("a draft");
         bare.add_pin("1", "IN", "passive", "left").expect("pin 1");
         let bare = report(&bare, None, &[]);

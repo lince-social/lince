@@ -64,8 +64,6 @@ pub fn root_chunk(root: &SourceRoot) -> (Hash, Vec<u8>) {
 fn encode_root<'a>(
     entries: impl ExactSizeIterator<Item = (&'a str, &'a Hash)> + Clone,
 ) -> (Hash, Vec<u8>) {
-    // The paths typically take as much room as the hashes. Leave room for
-    // the length prefixes too, so a large board does not double the buffer.
     let paths: usize = entries.clone().map(|(path, _)| path.len()).sum();
     let mut chunk = Vec::with_capacity(11 + 34 * entries.len() + paths);
     chunk.push(SOURCES);
@@ -181,7 +179,6 @@ pub(super) fn prepare_members(
     let mut changes = members.iter().copied().peekable();
     if let Some(hash) = current {
         bytes = tree::read_chunk(get, hash)?;
-        // Each row needs a length byte and a 32-byte hash at minimum.
         entries.reserve(bytes.len() / 33);
         visit_root(&bytes, |path, old| {
             while let Some((name, data)) = changes.next_if(|(name, _)| *name < path) {

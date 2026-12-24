@@ -1049,8 +1049,6 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
         .w(Sizing::Fill(1.0))
         .h(Sizing::Fixed(420.0));
     ll.max[1] = 420.0;
-    // A schema can offer several field buttons. Measure each row after
-    // wrapping instead of allocating one fixed line for all of them.
     let row_h = dropdown::row_height(w, item);
     let l = w.list(
         parent,
@@ -1075,8 +1073,6 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
         let n = w.read(matching).len() as u32;
         w.untrack(|w| w.set_list_count(l, n));
     });
-    // Filtering is live. Search and Enter move to the matches without
-    // activating a schema or changing the draft.
     let search = move |w: &mut World| {
         if w.read(matching).is_empty() {
             w.focus_field(filter);

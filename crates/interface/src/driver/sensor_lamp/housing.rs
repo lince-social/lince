@@ -239,9 +239,7 @@ impl TimedLamp {
         let seconds = |ns: Time| Quantity::seconds(ns as f64 / SECOND as f64);
         let on_for = f.push(seconds(ON_NS).op());
         let off_for = f.push(seconds(OFF_NS).op());
-        // After an edge, wait out the interval of the state the light has just taken.
         let wait = f.push(Op::Select(flipped, on_for, off_for));
-        // Power on: a new on interval at its full length, never the remainder of a lost one.
         f.react(
             Trigger::Input(enabled),
             Some(powered),
@@ -258,7 +256,6 @@ impl TimedLamp {
                 },
             ],
         );
-        // Power off: the next edge is cancelled and the light goes out at once.
         f.react(
             Trigger::Input(enabled),
             Some(cut),
@@ -387,7 +384,6 @@ pub(super) fn declare(
             _ => None,
         })
         .unwrap_or(Binding::Constant(120.));
-    // An authored binding brings its own shape; an explicit shape setting still wins.
     let authored = matches!(&saved, Binding::Timed(bound) if bound.shape == Shape::Square);
     let scope = w.kept_scope(item);
     let binding = w.within(scope, |w| w.signal(saved));
@@ -667,8 +663,6 @@ fn panel_body(w: &mut World, panel: NodeIdx, item: ItemId, ws: u8, housing: Hous
                 }
                 (None, format!("Powered lamp {id}"))
             }
-            // An authored timer owns the output: it takes the logical power input, emits its own
-            // edges and loads no electrical solver at all.
             Binding::Timed(bound) => match find(w, &bound.source) {
                 Some(source) => {
                     let powered = w.get(source.gate);
@@ -699,14 +693,11 @@ fn panel_body(w: &mut World, panel: NodeIdx, item: ItemId, ws: u8, housing: Hous
         };
         w.set(reading, Arc::from(message));
     });
-    // Shape changes never trigger a circuit solve or affect another lamp.
     w.effect(move |w| {
         let paint = visual(w.get(brightness), w.get(square), w.get(reduced));
         w.set_visual(lens, paint);
     });
     look::status(w, panel, "Lens brightness", move |w| w.get(reading));
-    // Measured values stay selectable text even where the drawing is unloaded, so the inert
-    // gallery copy reports them too.
     look::status(w, panel, "Simulation detail", move |w| {
         let timed = matches!(w.get(binding), Binding::Timed(_));
         let inside = if w.get(entered) {
@@ -837,9 +828,6 @@ fn panel_body(w: &mut World, panel: NodeIdx, item: ItemId, ws: u8, housing: Hous
             w.set(message, Arc::from("Only the B44 lamp has a return."));
         }
     });
-    // Fidelity navigation. Entering opens the internals and starts nothing; asking for the
-    // original circuit shows the conflict with the pin before anything runs, and only a second
-    // press accepts the temporary override. Returning restores the pin and the timer's phase.
     let row = look::wrap_row(w, panel);
     look::button(w, row, "Enter", move |w| {
         w.set(entered, true);
@@ -883,7 +871,6 @@ fn panel_body(w: &mut World, panel: NodeIdx, item: ItemId, ws: u8, housing: Hous
             message,
             Arc::from("Returned to the authored timer; its pin holds and its phase continues."),
         );
-        // The timer kept running on its own deadlines, so its own reading is still the truth.
         let emitted = held.borrow().as_ref().and_then(|timer| timer.emitted().ok());
         if let Some(emitted) = emitted {
             show(w, reported, &emitted);
@@ -896,8 +883,6 @@ fn panel_body(w: &mut World, panel: NodeIdx, item: ItemId, ws: u8, housing: Hous
 /// A lens whose authored timer owns the output takes none of them.
 const SOLVER_STEPS: u64 = 20;
 
-// Read 20 ms after the input is set, the same observation boundary as
-// the B44 bench. This is an on-demand sample with no periodic idle work.
 pub(in crate::driver) fn power(
     active: bool,
     connected: bool,
@@ -930,7 +915,6 @@ mod tests {
     }
 
     fn press(stage: &mut StageDouble, item: ItemId, label: &str) {
-        // All three housings have the same controls. Address this occurrence.
         let w = stage.w();
         let n = named(w, item, label);
         let Some(Action::Fn(click)) = w.rows.handlers[&n].click.clone() else {
@@ -991,7 +975,6 @@ mod tests {
         stage.pump();
         let idle = "0 electrical groups · 0 integration steps";
 
-        // Unpowered: dark, with no solver, no integration step and no wake of its own.
         assert_eq!(&*reads(&stage, 2, "Active solvers"), idle);
         assert_eq!(&*reads(&stage, 2, "Edge count"), "0 lamp transitions");
         assert!(
@@ -1003,7 +986,6 @@ mod tests {
         let jobs = stage.w().jobs.stats.started;
         let dark = lamp(&stage, 2).0;
 
-        // It accepts a new input while the detailed solver is absent.
         press(&mut stage, 1, "Trigger sensor");
         let lit = lamp(&stage, 2);
         assert!(lit.1.contains("800.0 lm"), "{}", lit.1);
@@ -1018,7 +1000,6 @@ mod tests {
         );
         assert!(stage.w().next_timer().is_some(), "its own deadline is armed");
 
-        // The activity's next deadline, and nothing else, drives the visible change.
         assert!(stage.w().run_timers(lince_wire::now_ns() + SECOND));
         stage.pump();
         let off = lamp(&stage, 2);
@@ -1027,13 +1008,11 @@ mod tests {
         assert_eq!(&*reads(&stage, 2, "Active solvers"), idle, "still no group");
         assert_eq!(stage.w().jobs.stats.started, jobs, "and still no step");
 
-        // Entering the internals starts no calculation.
         press(&mut stage, 2, "Enter");
         assert_eq!(&*reads(&stage, 2, "Active solvers"), idle);
         assert_eq!(stage.w().jobs.stats.started, jobs);
         assert!(reads(&stage, 2, "Simulation detail").contains("internals open"));
 
-        // Asking for the original circuit shows the conflict with the pin before anything runs.
         press(&mut stage, 2, "Run in detail");
         assert!(
             reads(&stage, 2, "Simulation detail").contains("conflicts with the pin"),
@@ -1043,7 +1022,6 @@ mod tests {
         assert_eq!(stage.w().jobs.stats.started, jobs, "a conflict starts nothing");
         assert_eq!(&*reads(&stage, 2, "Active solvers"), idle);
 
-        // Accepting the temporary override resolves the original circuit on demand, once.
         press(&mut stage, 2, "Run in detail");
         assert_eq!(stage.w().jobs.stats.started, jobs + 1, "one solve on demand");
         assert!(reads(&stage, 2, "Simulation detail").contains("temporary override"));
@@ -1053,7 +1031,6 @@ mod tests {
             "the solve finished and its steps are counted"
         );
 
-        // Return restores the pin, and the timer's own reading is the truth again.
         press(&mut stage, 2, "Return");
         assert!(
             reads(&stage, 2, "Simulation detail").contains("electrical solver unloaded"),
@@ -1062,7 +1039,6 @@ mod tests {
         );
         assert_eq!(&*reads(&stage, 2, "Edge count"), "1 lamp transition");
 
-        // Cutting power darkens it at once and leaves no live deadline.
         press(&mut stage, 1, "Clear sensor");
         let cut = lamp(&stage, 2);
         assert!(cut.1.contains("no live deadline"), "{}", cut.1);

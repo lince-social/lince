@@ -157,7 +157,6 @@ fn wait_target(dynamics: &mut DynamicsEnds, want: [f64; 2]) -> Box<AreaSpec> {
 fn a_bound_target_follows_its_anchor_and_rests_with_it() {
     let (mut stage, mut content, mut dynamics, area, plain) = start();
 
-    // Bound to the plain element, 50 units below its centre; the element is the Area's member.
     declare(
         &mut content,
         1,
@@ -180,7 +179,6 @@ fn a_bound_target_follows_its_anchor_and_rests_with_it() {
     );
     assert_eq!((spec.members.len(), spec.immune.len()), (1, 0));
 
-    // The anchor moves: the target follows; the region stays.
     stage.send(StageCtl::Move {
         item: plain,
         x: -500.0,
@@ -194,13 +192,11 @@ fn a_bound_target_follows_its_anchor_and_rests_with_it() {
         "moving the target moves no region"
     );
 
-    // The anchor rests: nothing is sent.
     assert!(
         last_area(&mut dynamics).is_none(),
         "nothing sent while the anchor rests"
     );
 
-    // Bound to the camera instead; the plain element now immune to the Area.
     declare(
         &mut content,
         2,

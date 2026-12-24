@@ -27,7 +27,6 @@ impl Batch {
     }
 
     pub fn valid(&self) -> bool {
-        // Each episode may end inside its last decision on a hard stop.
         let decisions = self.decisions();
         let per_decision = (swing::PERIOD_NS / 1_000_000) as u32;
         (RUNS as u32..=(RUNS * swing::DECISIONS) as u32).contains(&decisions)
@@ -71,8 +70,6 @@ impl RolloutEvidence {
         {
             return Err("invalid PPO trace end".into());
         }
-        // Check the retained behavior policy against the original sampling
-        // stream. A checksum alone cannot establish which action it drew.
         let mut rng = Random(self.sampling_seed);
         let mut observation = Observation {
             motion: self.start.motion,

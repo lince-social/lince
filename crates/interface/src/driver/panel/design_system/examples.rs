@@ -57,8 +57,6 @@ pub(super) fn describe(
     }
 }
 
-// Change the preview's accessible name in place. Translating an example
-// must leave a partially typed number, selection and undo history intact.
 fn local_name(w: &mut World, n: NodeIdx, pt: Signal<bool>, en: &'static str, br: &'static str) {
     w.effect(move |w| {
         let name = if w.get(pt) { br } else { en };
@@ -122,8 +120,6 @@ pub(super) fn range(w: &mut World, sample: NodeIdx, pt: Signal<bool>) {
         32,
     );
     let invalid = w.signal(false);
-    // A slider step accepts a new value. A submitted equivalent spelling
-    // (including a decimal comma) can stay in the editor with its caret.
     w.effect(move |w| {
         let v = w.get(value);
         let raw = look::field_text(w, f);

@@ -185,8 +185,6 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
     let description=owner.handle(None,Intent::Describe(None)).await.unwrap();
     assert_eq!(description["parameters"]["act"]["action"],"Action");
     assert_eq!(description["reply_parameters"]["action_ok"]["facts"],"usize");
-    // The standalone Engine has no transport. Compare the declared fields
-    // only here, with the real service registry attached to the private Cell.
     let report=engine.geist(None,Request::Coverage).await.unwrap();
     for family in ["services","services.command","services.fiote","services.connections",
         "services.speech","services.voice","replies"] {

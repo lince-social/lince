@@ -137,9 +137,6 @@ fn firmware_target_separates_three_results_and_rejects_a_stale_image() {
     assert_eq!(artifact.images.len(), 3);
     assert_eq!(artifact.verify(folder.path()).unwrap().len(), 3);
 
-    // The host test, the RISC-V library build and the separately linked board
-    // image are three results, never one. A missing device leaves the first
-    // two intact.
     let sources = artifact.source_sha384.clone();
     let ran = |outcome: Outcome| Record {
         outcome,
@@ -174,8 +171,6 @@ fn firmware_target_separates_three_results_and_rejects_a_stale_image() {
     let fingerprint = artifact.fingerprint().unwrap();
     project::admits(&artifact, &profile, &bindings, &source, &fingerprint).unwrap();
 
-    // Change a pin after compilation and the image is refused, before any
-    // device write, naming the pin bindings.
     let mut moved = bindings.clone();
     moved.by_signal.get_mut("indicator").unwrap().gpio = 9;
     let stale = project::admits(&artifact, &profile, &moved, &source, &fingerprint).unwrap_err();
@@ -183,7 +178,6 @@ fn firmware_target_separates_three_results_and_rejects_a_stale_image() {
     assert_eq!(stale.field(), "pin bindings");
     assert!(stale.to_string().contains("compile the project again"));
 
-    // A changed source is its own refusal, not a pin refusal.
     let changed = project::admits(
         &artifact,
         &profile,
@@ -194,7 +188,6 @@ fn firmware_target_separates_three_results_and_rejects_a_stale_image() {
     .unwrap_err();
     assert!(matches!(changed, Stale::SourceChanged { .. }));
 
-    // A reviewed fingerprint that no longer matches is its own refusal too.
     let reviewed =
         project::admits(&artifact, &profile, &bindings, &source, &"0".repeat(96)).unwrap_err();
     assert!(matches!(reviewed, Stale::Fingerprint { .. }));
@@ -207,7 +200,6 @@ fn an_s3_artifact_is_refused_for_the_c3_selection_before_any_device_write() {
     let c3_profile = project::board(folder.path()).unwrap();
     let bindings = c3::bindings(folder.path()).unwrap();
 
-    // An image compiled for the qualified S3 camera board, fed to the C3.
     let s3 = Artifact {
         version: 1,
         mode: FirmwareMode::Workflow,
@@ -237,10 +229,8 @@ fn an_s3_artifact_is_refused_for_the_c3_selection_before_any_device_write() {
         }
     );
     assert_eq!(refused.field(), "chip");
-    // `verify` refuses it a second time, independently of `admits`.
     assert!(s3.verify(folder.path()).is_err());
 
-    // A C3 image that declares the wrong Rust target is a target refusal.
     let mut wrong = artifact.clone();
     wrong.target = "xtensa-esp32s3-espidf".into();
     let target = project::admits(
@@ -281,7 +271,6 @@ fn the_c3_profile_refuses_memory_it_does_not_have_and_the_s3_is_unchanged() {
     with_camera.camera = camera.camera.clone();
     assert!(with_camera.validate().unwrap_err().contains("`camera`"));
 
-    // The S3 profiles and the default selection did not move.
     assert_eq!(profile::DEFAULT_BOARD, "esp32s3");
     let s3 = profile::builtin(profile::DEFAULT_BOARD).unwrap();
     assert_eq!(s3.chip, "esp32s3");
@@ -314,7 +303,6 @@ fn an_image_outside_the_installable_offsets_is_still_refused() {
             .iter()
             .any(|(offset, length)| *offset == 0x9000 && *length == 0x6000)
     );
-    // The protected configuration/identity storage starts at 0x9000.
     let build = folder.path().join("build");
     fs::rename(build.join("bootloader.bin"), build.join("moved.bin")).unwrap();
     artifact.images[0].offset = 0x9000;
@@ -340,7 +328,6 @@ fn a_build_is_described_but_never_started_and_a_recovery_trial_is_not_automated(
     assert_eq!(arguments[0], "build");
     assert!(arguments.contains(&"--locked".to_owned()));
     assert!(arguments.contains(&"--offline".to_owned()));
-    // Nothing was compiled, linked or written by describing the job.
     assert!(!folder.path().join("target").exists());
     assert!(!folder.path().join("build").exists());
 
@@ -355,7 +342,6 @@ fn a_build_is_described_but_never_started_and_a_recovery_trial_is_not_automated(
             .contains("`lockfile_sha384`")
     );
 
-    // An unexpected output from the job is refused by name.
     let mut tampered = outputs();
     tampered.insert("extra.bin".to_owned(), vec![0; 4]);
     assert!(
@@ -368,8 +354,6 @@ fn a_build_is_described_but_never_started_and_a_recovery_trial_is_not_automated(
     let recovery = project::recovery(&profile);
     assert!(matches!(recovery.mode, RecoveryMode::RomBootloader { .. }));
     assert!(recovery.entry.contains("download mode"));
-    // The physical recovery test happens on an identified board, so no trial
-    // is recorded here.
     assert_eq!(recovery.evidence, None);
 }
 
@@ -387,7 +371,6 @@ fn installation_requires_a_device_grant_and_never_a_port_alone() {
     let authorization = project::authorize(&identity, &identity.public_key).unwrap();
     assert_eq!(authorization.device(), Some(identity.public_key.as_str()));
     assert_eq!(authorization.chip(), "esp32c3");
-    // Unbound: no hardware address and no reviewed artifact yet.
     assert_eq!(authorization.mac(), "");
     assert_eq!(authorization.fingerprint(), "");
     let bound = authorization
@@ -402,7 +385,6 @@ fn installation_requires_a_device_grant_and_never_a_port_alone() {
             .is_err()
     );
     assert!(authorization.confirm("12:34:56:78:9a:bc", "short").is_err());
-    // Another identity cannot stand in for the admitted one.
     assert!(project::authorize(&identity, &format!("03{}", "a".repeat(64))).is_err());
     let mut other = identity.clone();
     other.chip = "esp32".into();
@@ -414,10 +396,7 @@ fn installation_requires_a_device_grant_and_never_a_port_alone() {
 fn a_staged_tree_carries_the_project_and_nothing_beside_it() {
     let folder = tempfile::tempdir().unwrap();
     c3::export(folder.path(), profile::C3_BOARD).unwrap();
-    // A private sibling left beside the project. Nothing walks the folder, so it is absent for a
-    // structural reason: it was never named.
     fs::write(folder.path().join("salary.txt"), b"private").unwrap();
-    // A module the builder added travels with the sources; a note beside it does not.
     fs::create_dir_all(folder.path().join("src/filters")).unwrap();
     fs::write(folder.path().join("src/filters/mod.rs"), b"pub fn mean() {}\n").unwrap();
     fs::write(folder.path().join("src/filters/notes.txt"), b"private").unwrap();
@@ -425,8 +404,6 @@ fn a_staged_tree_carries_the_project_and_nothing_beside_it() {
     let tree = c3::tree(folder.path(), Chip::Esp32C3).unwrap();
     assert_eq!(tree["src/filters/mod.rs"], b"pub fn mean() {}\n");
     assert!(!tree.contains_key("src/filters/notes.txt"));
-    // A builder's own project is larger than a flat job's 32 handles: it travels as one tree,
-    // bounded by its own file count.
     for n in 0..40 {
         fs::write(folder.path().join(format!("src/filters/f{n}.rs")), b"\n").unwrap();
     }
@@ -455,7 +432,6 @@ fn a_staged_tree_carries_the_project_and_nothing_beside_it() {
     for absent in ["salary.txt", "LICENSE", "target.json", "board.json"] {
         assert!(!tree.contains_key(absent), "{absent} must not travel");
     }
-    // Every path is relative and names no way out of the root it is staged into.
     for path in tree.keys() {
         assert!(!path.starts_with('/'), "{path}");
         assert!(!path.contains(".."), "{path}");
@@ -463,26 +439,20 @@ fn a_staged_tree_carries_the_project_and_nothing_beside_it() {
         assert!(!path.ends_with('/'), "{path}");
     }
 
-    // The Cargo configuration is real: the C3 target, the linker script the board layer ships,
-    // and the source replacement an offline build resolves every locked dependency through.
     let config = String::from_utf8(tree[".cargo/config.toml"].clone()).unwrap();
     assert!(config.contains("riscv32imc-unknown-none-elf"));
     assert!(config.contains("link-arg=-Tlinkall.x"));
     assert!(config.contains("replace-with = \"vendored\""));
     assert!(config.contains(&format!("directory = \"{}\"", c3::VENDOR)));
 
-    // Both halves travel: the host-testable library, and the board shell that is the binary
-    // target's entry point. Without the second a build links a library and leaves no ELF.
     for named in ["src/lib.rs", "src/main.rs"] {
         assert!(tree.contains_key(named), "{named} must travel");
     }
 
-    // The manifest names the board layer the entry point is written against, with this chip.
     let manifest = String::from_utf8(tree["Cargo.toml"].clone()).unwrap();
     assert!(manifest.contains("esp-hal"), "{manifest}");
     assert!(manifest.contains("\"esp32c3\""), "{manifest}");
 
-    // The job declares the directory the isolated build is granted to read.
     let request = project::build_request(folder.path(), Chip::Esp32C3).unwrap();
     assert!(
         request.vendored.ends_with(c3::VENDOR),
@@ -495,7 +465,6 @@ fn a_staged_tree_carries_the_project_and_nothing_beside_it() {
         request.vendored
     );
 
-    // The S3 keeps its ESP-IDF path, and describing the job compiles nothing.
     assert!(c3::tree(folder.path(), Chip::Esp32S3).is_err());
     assert!(!folder.path().join("target").exists());
     assert!(!folder.path().join("build").exists());
@@ -512,7 +481,6 @@ fn the_shared_controller_separates_its_clocked_update_from_the_board_driver() {
     ] {
         assert!(sources.contains_key(name), "{name} is missing");
     }
-    // The clocked update names no register, pin or bus.
     let control = sources["src/control.rs"];
     assert!(control.contains("pub fn update"));
     assert!(control.contains("Limits"));
@@ -522,11 +490,9 @@ fn the_shared_controller_separates_its_clocked_update_from_the_board_driver() {
             "control.rs mentions {hardware}"
         );
     }
-    // The driver is the boundary; the same logic runs on either side of it.
     let driver = sources["src/driver.rs"];
     assert!(driver.contains("pub trait Board"));
     assert!(driver.contains("pub fn step"));
-    // The portable sample function is exactly the one from the trail.
     let sample = sources["src/sample.rs"];
     assert!(sample.contains("pub fn sample(sequence: u16, counts: u16) -> Option<[u8; 4]>"));
     assert!(sample.contains("if counts > 4095"));
@@ -540,40 +506,29 @@ fn the_generated_entry_point_is_a_real_bare_metal_program_over_the_library() {
     let sources: BTreeMap<&str, &str> = c3::source_files().into_iter().collect();
     let main = sources["src/main.rs"];
 
-    // The two attributes a program with no operating system under it must carry, the entry point
-    // attribute esp-hal 1.0 provides, and a panic handler, which a `no_std` binary must define
-    // itself.
     assert!(main.contains("#![no_std]"));
     assert!(main.contains("#![no_main]"));
     assert!(main.contains("#[main]"));
     assert!(main.contains("#[panic_handler]"));
     assert!(main.contains("fn main() -> !"));
 
-    // Peripheral initialisation: the clock, the watchdogs and the peripheral singletons all come
-    // from one call, and nothing here pokes a register.
     assert!(main.contains("esp_hal::init("));
     assert!(main.contains("CpuClock::max()"));
     assert!(!main.contains("write_volatile"));
     assert!(!main.contains("unsafe"));
 
-    // The scalar sensor read loop of stage 14: a conversion on the analog pin, the presence input,
-    // and the indicator output, over the library's own clocked update and limits.
     assert!(main.contains("read_oneshot"));
     assert!(main.contains("Attenuation::_11dB"));
     assert!(main.contains("Reading::Unavailable"));
     assert!(main.contains("high_counts: 2048"), "the trail's threshold");
     assert!(main.contains("full_scale: 4095"));
 
-    // It crosses the library's own boundary rather than reimplementing the decision: the clocked
-    // update stays library code, which is what lets the same logic run in a host test.
     assert!(main.contains("impl Board for Head"));
     assert!(main.contains("step(&mut head, &mut controller, &LIMITS)"));
     assert!(main.contains("lince_head_firmware::"));
     assert!(main.contains("stale_periods: 4"));
-    // The sequence arithmetic stays in `control.rs`; the shell never advances it itself.
     assert!(!main.contains("wrapping_add"));
 
-    // The three signals it binds are exactly the three the pin map carries.
     let bindings = c3::starter_bindings();
     assert_eq!(bindings.by_signal.len(), 3);
     for (signal, pin) in &bindings.by_signal {
@@ -588,7 +543,6 @@ fn the_generated_entry_point_is_a_real_bare_metal_program_over_the_library() {
         );
     }
 
-    // And the library half it sits on is unchanged: the clocked update still names no peripheral.
     let lib: BTreeMap<&str, &str> = project::controller_source().into_iter().collect();
     assert!(
         !lib.contains_key("src/main.rs"),
@@ -613,8 +567,6 @@ fn close(actual: f64, expected: f64) {
 /// The program on the bench, at one third and then two thirds of travel.
 #[test]
 fn bench_firmware() {
-    // The program is a Rust RV32I image the emulator admits before it runs: every word is an
-    // instruction of the subset, and it names the converter, GPIO and UART registers only.
     let requirements = lince_firmware_build::inspect(counter::ELF).unwrap();
     assert!(requirements.instructions.contains("wfi"));
     assert!(requirements.instructions.contains("lw"));
@@ -626,7 +578,6 @@ fn bench_firmware() {
     );
     lince_firmware_build::certifies("laboratory-rv32i").unwrap();
     assert!(lince_firmware_build::certifies("esp32c3").is_err());
-    // It compiles the C3 project's own sample.rs.
     assert!(counter::SOURCE.contains("#[path = \"../c3/src/sample.rs\"]"));
     assert!(c3::controller_source().contains(&(
         "src/sample.rs",
@@ -634,7 +585,6 @@ fn bench_firmware() {
     )));
 
     let mut bench = counter::Bench::new().unwrap();
-    // Booting enabled GPIO2 low: the pad sits at 0 V before any request.
     close(bench.pad_volts(), 0.);
 
     bench.turn(1. / 3.).unwrap();
@@ -654,14 +604,11 @@ fn bench_firmware() {
     assert_eq!(second.bytes, Some([0x02, 0x00, 0xaa, 0x0a]));
     assert_eq!(second.sequence(), Some(2));
     assert_eq!(second.output, counter::Level::High);
-    // The pad and its modelled load, not only the register.
     close(second.pad_volts, PAD_HIGH_VOLTS);
     close(second.load_amps, PAD_HIGH_VOLTS / 100_000.);
 
-    // One timeline, in device nanoseconds, never going back.
     let timeline = bench.timeline();
     assert!(timeline.windows(2).all(|pair| pair[0].ns <= pair[1].ns));
-    // The output edges: low at boot, high at the second request, and nothing in between.
     let edges: Vec<(u64, Option<counter::Level>, &str)> = timeline
         .iter()
         .filter_map(|entry| match entry.what {
@@ -676,9 +623,6 @@ fn bench_firmware() {
     assert_eq!(edges[1].1, Some(counter::Level::High));
     assert!(edges.iter().all(|(_, _, instruction)| *instruction == "sw"));
 
-    // After the second knob movement: the input event, the request, the instruction that sampled
-    // the converter and the voltage it saw, the conversion, four bytes, the output edge and the
-    // pad's response, in that order.
     let input = timeline
         .iter()
         .rposition(|entry| matches!(entry.what, counter::What::Input { .. }))
@@ -740,7 +684,6 @@ fn bench_firmware() {
         })
         .collect();
     assert_eq!(bytes, [0x02, 0x00, 0xaa, 0x0a]);
-    // The circuit answers within one Laboratory quantum of the instruction that drove it.
     assert!(after[9].ns.abs_diff(after[8].ns) <= lince_firmware_build::mcu::QUANTUM_NS);
     match after[9].what {
         counter::What::Pad { volts, load_amps } => {
@@ -749,7 +692,6 @@ fn bench_firmware() {
         }
         ref other => panic!("{other:?}"),
     }
-    // Every instruction retires at the Laboratory quantum, and the run says what it is not.
     assert_eq!(
         bench.mcu().ns(),
         bench.mcu().retired() * lince_firmware_build::mcu::QUANTUM_NS
@@ -774,7 +716,6 @@ fn bench_firmware_marks_a_detached_wiper_unavailable_unless_a_bias_determines_it
     assert_eq!(detached.volts, None);
     assert_eq!(detached.reading, counter::Reading::Unavailable);
     assert_eq!(detached.bytes, None);
-    // The program drives the output low rather than holding a stale level.
     assert_eq!(detached.output, counter::Level::Low);
     close(detached.pad_volts, 0.);
     let conversion = bench
@@ -791,7 +732,6 @@ fn bench_firmware_marks_a_detached_wiper_unavailable_unless_a_bias_determines_it
         (lince_firmware_build::mcu::ADC_UNAVAILABLE, None)
     );
 
-    // A bias source of 1.1 V behind 100 kΩ: the unloaded input sits at 1.1 V.
     bench
         .bias_model(counter::Bias {
             volts: 1.1,
@@ -801,10 +741,8 @@ fn bench_firmware_marks_a_detached_wiper_unavailable_unless_a_bias_determines_it
     let biased = bench.request().unwrap();
     close(biased.volts.unwrap(), 1.1);
     assert_eq!(biased.reading, counter::Reading::Counts(1365));
-    // Sequence 2: the unavailable reading did not consume a number.
     assert_eq!(biased.bytes, Some([0x02, 0x00, 0x55, 0x05]));
 
-    // Reattached, the wiper is read again and the bias no longer applies.
     bench.attach_wiper();
     close(bench.request().unwrap().volts.unwrap(), 2.2);
 }
@@ -827,10 +765,8 @@ fn a_checkpoint_restores_the_device_and_the_circuit_together() {
     assert!(bench.mcu().ns() > at);
 
     bench.restore(&checkpoint).unwrap();
-    // The device is back: its clock, its program counter and its transmitted bytes.
     assert_eq!(bench.mcu().ns(), at);
     assert_eq!(bench.mcu().uart(), [0x01, 0x00, 0x55, 0x05]);
-    // And so is the circuit: the knob, the wiper voltage and the pad.
     assert_eq!(bench.position(), 1. / 3.);
     close(bench.solve().unwrap().unwrap(), 1.1);
     close(bench.pad_volts(), 0.);
@@ -841,7 +777,6 @@ fn a_checkpoint_restores_the_device_and_the_circuit_together() {
     assert_eq!(replayed, ahead);
     assert_eq!(bench.timeline()[length..], ahead_timeline[..]);
 
-    // Another device from the same image never saw any of it.
     let mut other = counter::Bench::new().unwrap();
     assert!(other.mcu().uart().is_empty());
     other.turn(2. / 3.).unwrap();
@@ -905,8 +840,6 @@ fn bench_firmware_rebuilds_from_its_rust_source() {
 fn a_c3_request_cannot_silently_use_the_s3_worker() {
     let folder = tempfile::tempdir().unwrap();
     c3::export(folder.path(), profile::C3_BOARD).unwrap();
-    // `Toolchain::Environment` would start `idf.py` from PATH; the refusal comes first, so the
-    // message is the chip's and not a missing program's.
     for refused in [
         project::compile(
             folder.path(),
@@ -930,15 +863,12 @@ fn a_c3_request_cannot_silently_use_the_s3_worker() {
     assert!(c3::steps(s3.path(), Chip::Esp32C3).is_err());
     assert!(c3::export(tempfile::tempdir().unwrap().path(), profile::DEFAULT_BOARD).is_err());
 
-    // No emulator speaks for a C3 image ...
     assert!(
         lince_firmware_build::certifies("esp32c3")
             .unwrap_err()
             .reason()
             .contains("esp32c3")
     );
-    // ... and the project's sources stay editable: an edit is read back and makes the project's
-    // source digest move, which is what makes an earlier image stale.
     let artifact = c3::adopt_build(folder.path(), &outputs(), &debug_elf()).unwrap();
     let sample = folder.path().join("src/sample.rs");
     let edited = fs::read_to_string(&sample).unwrap() + "\n// edited without an emulator\n";
@@ -955,8 +885,6 @@ fn a_c3_request_cannot_silently_use_the_s3_worker() {
     )
     .unwrap_err();
     assert!(matches!(stale, Stale::SourceChanged { .. }), "{stale}");
-    // The host test of the same sample source runs regardless:
-    // `cargo test -p lince-ailuros --lib sample_boundaries`.
     assert_eq!(
         project::sample::sample(0x1234, 4095),
         Some([0x34, 0x12, 0xff, 0x0f])
@@ -974,7 +902,6 @@ fn a_pin_map_is_versioned_json_and_round_trips_through_the_project() {
     assert_eq!(bindings.by_signal["indicator"].role, PinRole::Output);
     assert_eq!(bindings.by_signal["sensor"].net, None);
 
-    // Reference an actual net from 10 for a wired build.
     let mut wired = bindings.clone();
     wired.by_signal.get_mut("sensor").unwrap().net = Some("/head/WIPER".into());
     project::write_bindings(folder.path(), &wired).unwrap();
@@ -990,7 +917,6 @@ fn a_pin_map_is_versioned_json_and_round_trips_through_the_project() {
         ""
     );
 
-    // An unusable map never lands on disk.
     let mut broken = bindings;
     broken.by_signal.get_mut("indicator").unwrap().gpio = 14;
     assert!(project::write_bindings(folder.path(), &broken).is_err());
@@ -1008,7 +934,6 @@ fn the_image_set_an_isolated_job_returns_is_validated_against_the_project() {
             "{name} was adopted but not kept"
         );
     }
-    // And the three images taken out of it, each at the offset an installation writes it at.
     for (name, offset) in c3::INSTALLED {
         assert!(build.join(name).is_file(), "{name} was not recorded");
         assert!(
@@ -1019,8 +944,6 @@ fn the_image_set_an_isolated_job_returns_is_validated_against_the_project() {
             "{name} is not in the artifact at {offset:#x}"
         );
     }
-    // The boot loader slice carries the magic the boot ROM reads first, and the application slice
-    // is the bytes the merged image held from 0x10000 on — nothing was converted.
     assert_eq!(
         fs::read(build.join("bootloader.bin")).unwrap(),
         bootloader()
@@ -1039,20 +962,15 @@ fn the_image_set_an_isolated_job_returns_is_validated_against_the_project() {
         artifact.chip
     );
 
-    // An image that no longer matches its digest is refused.
     fs::write(build.join("head.bin"), vec![0x33; 256]).unwrap();
     assert!(artifact.verify(folder.path()).is_err());
 
-    // A truncated or empty image never becomes an artifact.
     let fresh = tempfile::tempdir().unwrap();
     c3::export(fresh.path(), profile::C3_BOARD).unwrap();
     let mut empty = outputs();
     empty.insert(c3::MERGED.to_owned(), Vec::new());
     assert!(c3::adopt_build(fresh.path(), &empty, &debug_elf()).is_err());
 
-    // One adopted output, at offset 0, and three installable images taken out of it. The
-    // installation offsets are unchanged: the merged image is the flash map, and reading it at
-    // those offsets is what keeps the retained storage at 0x9000 out of every write.
     assert_eq!(c3::OUTPUTS.map(|(_, offset)| offset), [0]);
     assert_eq!(c3::OUTPUTS.map(|(name, _)| name), [c3::MERGED]);
     assert_eq!(
@@ -1064,8 +982,6 @@ fn the_image_set_an_isolated_job_returns_is_validated_against_the_project() {
         project::installable_offsets(Chip::Esp32C3)
     );
 
-    // A merged image without the boot ROM's magic byte is refused, and so is one that stops
-    // before the application: both are refused here, before anything is adopted.
     let other = tempfile::tempdir().unwrap();
     c3::export(other.path(), profile::C3_BOARD).unwrap();
     let mut blind = merged();
@@ -1090,7 +1006,6 @@ fn the_image_set_an_isolated_job_returns_is_validated_against_the_project() {
         .contains("head.bin"),
         "a map with no application names the image it is missing"
     );
-    // And a missing one is refused by name.
     assert!(
         c3::adopt_build(other.path(), &BTreeMap::new(), &debug_elf())
             .unwrap_err()
@@ -1105,12 +1020,9 @@ fn the_three_steps_run_in_order_and_the_image_step_reads_what_the_build_leaves()
     let folder = tempfile::tempdir().unwrap();
     c3::export(folder.path(), profile::C3_BOARD).unwrap();
 
-    // A generated project has an entry point, so the chain is describable straight away.
     let entry = folder.path().join("src/main.rs");
     assert!(entry.is_file(), "export writes the entry point");
 
-    // Take it away and the chain says what is missing instead of describing a step whose input
-    // would never appear: a library leaves no ELF.
     let kept = fs::read(&entry).unwrap();
     fs::remove_file(&entry).unwrap();
     let without = c3::steps(folder.path(), Chip::Esp32C3).unwrap_err();
@@ -1143,8 +1055,6 @@ fn the_three_steps_run_in_order_and_the_image_step_reads_what_the_build_leaves()
     assert!(into.ends_with(c3::VENDOR), "{into}");
     assert!(Path::new(&into).is_absolute(), "{into}");
 
-    // The build resolves from exactly the directory the fetch wrote, and leaves the ELF the
-    // image step reads: the same path, named once by each step.
     let built = match &steps[1] {
         c3::Step::Build {
             target,
@@ -1173,42 +1083,31 @@ fn the_three_steps_run_in_order_and_the_image_step_reads_what_the_build_leaves()
             elf,
             output,
         } => {
-            // The step that closes the boot loader hole, by name.
             assert_eq!(capability, "espflash.save-image");
             assert_eq!(*elf, built, "the image step reads what the build left");
             assert_eq!(chip, "esp32c3");
             assert_eq!(flash_mode, c3::FLASH_MODE);
             assert_eq!(flash_freq, c3::FLASH_FREQ);
-            // The board profile, not a literal: this board declares 4 MiB.
             let profile = project::board(folder.path()).unwrap();
             assert_eq!(profile.minimum_flash_bytes, 4 * 1024 * 1024);
             assert_eq!(*flash_size, c3::flash_size(&profile).unwrap().to_owned());
             assert_eq!(flash_size, "4MB");
-            // And its output is the one file `adopt_build` admits, at offset 0: the whole flash
-            // map, boot loader and partition table included.
             assert_eq!(output, c3::MERGED);
             assert_eq!(c3::OUTPUTS, [(output.as_str(), 0)]);
         }
         other => panic!("the third step is the image: {other:?}"),
     }
 
-    // The entry point travels with the project, because a build without it leaves no ELF.
     let tree = c3::tree(folder.path(), Chip::Esp32C3).unwrap();
     assert!(tree.contains_key("src/main.rs"));
 
-    // Describing the chain started nothing and wrote nothing.
     assert!(!folder.path().join("target").exists());
     assert!(!folder.path().join("build").exists());
     assert!(!folder.path().join(c3::VENDOR).exists());
 
-    // The S3 keeps its ESP-IDF path.
     assert!(c3::steps(folder.path(), Chip::Esp32S3).is_err());
 }
 
-// ---------------------------------------------------------------------------------------------
-// Ailuros 14, "Build the missing Lince path": the occurrence bound to a verified board revision
-// (:70), the build record (:71) and the checked, verified installation (:73).
-// ---------------------------------------------------------------------------------------------
 
 /// A board revision record as a builder writes it for the board they hold. Every value is a
 /// fixture literal, not a claim about a real revision.
@@ -1299,11 +1198,9 @@ fn conflict(record: Option<&Revision>, pins: &PinBindings) -> String {
 fn an_occurrence_binds_to_a_verified_revision_and_follows_each_signal_to_its_connector() {
     let folder = tempfile::tempdir().unwrap();
     c3::export(folder.path(), profile::C3_BOARD).unwrap();
-    // A bench exercise — no net, no revision — binds nothing and is still described.
     assert_eq!(revision::binding(folder.path()).unwrap(), None);
     c3::build_request(folder.path(), Chip::Esp32C3).unwrap();
 
-    // A net makes it a wired build, and a wired build needs a verified revision first.
     let missing = conflict(None, &wired_pins());
     assert!(missing.contains("revision.json"), "{missing}");
     assert!(missing.contains("wired build"), "{missing}");
@@ -1338,7 +1235,6 @@ fn an_occurrence_binds_to_a_verified_revision_and_follows_each_signal_to_its_con
     assert!(traces.iter().all(|trace| trace.volts == 3.3));
     assert_eq!(traces[1].role, PinRole::Analog);
 
-    // Every conflict is explained before compiling, by the signal and what it collides with.
     let with_pin = |signal: &str, gpio: u8| {
         let mut pins = wired_pins();
         pins.by_signal.get_mut(signal).unwrap().gpio = gpio;
@@ -1378,7 +1274,6 @@ fn an_occurrence_binds_to_a_verified_revision_and_follows_each_signal_to_its_con
         "{explained}"
     );
 
-    // The record itself: verified, the right board, the clock and the memory the board needs.
     let mut unverified = revision_record();
     unverified.evidence = " ".into();
     assert!(conflict(Some(&unverified), &wired_pins()).contains("is not verified"));
@@ -1416,18 +1311,15 @@ fn an_artifact_records_its_build_inputs_compiler_debug_elf_and_board_revision() 
     );
     let revision = built.revision.clone().expect("bound to the revision");
     assert_eq!(revision.label, "esp32-c3-devkitm-1 v1.0");
-    // The record is written with the artifact and read back the same.
     let document = fs::read_to_string(folder.path().join("build/lince-artifact.json")).unwrap();
     assert!(document.contains("rustc version 1.93.0 (254b59607 2026-01-19)"));
     assert!(document.contains("esp32-c3-devkitm-1 v1.0"));
     assert_eq!(project::artifact(folder.path()).unwrap().build, Some(built));
     assert_eq!(artifact.verify(folder.path()).unwrap().len(), 3);
-    // No credential reaches the archive: the record names inputs and digests only.
     for secret in ["password", "token", "private", "secret"] {
         assert!(!document.to_lowercase().contains(secret), "{secret}");
     }
 
-    // A changed debug ELF and a changed revision both make the artifact stale, by name.
     fs::write(folder.path().join("build/head.elf"), b"\x7fELF changed").unwrap();
     assert!(
         artifact
@@ -1443,7 +1335,6 @@ fn an_artifact_records_its_build_inputs_compiler_debug_elf_and_board_revision() 
     assert!(stale.contains("board revision changed"), "{stale}");
     assert!(stale.contains("esp32-c3-devkitm-1 v1.1"), "{stale}");
 
-    // A build without these facts is not adopted.
     let refused = |elf: Vec<u8>| {
         let other = tempfile::tempdir().unwrap();
         c3::export(other.path(), profile::C3_BOARD).unwrap();
@@ -1462,7 +1353,6 @@ fn an_artifact_records_its_build_inputs_compiler_debug_elf_and_board_revision() 
     assert!(refused(elf_with(94, APPLICATION_ENTRY, COMPILER, true)).contains("not a RISC-V"));
     assert!(refused(b"MZ".to_vec()).contains("32-bit little-endian ELF"));
 
-    // An artifact without its build record is not a C3 artifact.
     let mut bare = artifact.clone();
     bare.build = None;
     write_revision(folder.path(), &revision_record());
@@ -1620,14 +1510,12 @@ fn an_interrupted_write_records_nothing_and_recovers_by_installing_again() {
     assert_eq!(fake.flash.len(), 1, "the device holds part of the image");
     assert!(!fake.flash.contains_key(&0x10000));
 
-    // Recovery: the same installation again, from the start.
     fake.interrupt_after = None;
     let installed = install(folder.path(), &artifact, &mut fake).unwrap();
     assert_eq!((fake.writes, fake.identified), (2, 3));
     assert_eq!(fake.flash[&0x10000], APPLICATION_BYTES.to_vec());
     assert!(installed.started.is_some(), "seen starting before it is recorded");
 
-    // The record holds for the board revision it was made on.
     let origin = firmware::origin::Origin {
         schema: firmware::origin::SCHEMA.into(),
         project: "project-1".into(),
@@ -1645,7 +1533,6 @@ fn an_interrupted_write_records_nothing_and_recovers_by_installing_again() {
     let record = firmware::origin::installation(&origin, &installed, bench.clone(), said);
     assert!(firmware::origin::standing(&record, bench.as_ref()).is_ok());
 
-    // Moving to Custom: the Rust sources are the same, the board revision is not.
     let main = fs::read(folder.path().join("src/main.rs")).unwrap();
     let mut custom = revision_record();
     custom.board = c3::BOARD.into();
@@ -1687,7 +1574,6 @@ fn installation_checks_the_device_again_and_records_only_a_verified_running_imag
     );
     assert_eq!(fake.flash[&0x10000], APPLICATION_BYTES.to_vec());
 
-    // A swapped device, another chip or too little flash: refused before any write.
     let mut swapped = Fake::board();
     swapped.mac = "12:34:56:78:9a:bd".into();
     let refused = install(folder.path(), &artifact, &mut swapped).unwrap_err();
@@ -1702,7 +1588,6 @@ fn installation_checks_the_device_again_and_records_only_a_verified_running_imag
     assert!(install(folder.path(), &artifact, &mut small).is_err());
     assert_eq!(small.writes, 0);
 
-    // The image is checked again after the device: one changed meanwhile is never written.
     let mut racing = Fake::board();
     let application = folder.path().join("build/head.bin");
     racing.on_identify = Some(Box::new(move || {
@@ -1712,7 +1597,6 @@ fn installation_checks_the_device_again_and_records_only_a_verified_running_imag
     assert_eq!(racing.writes, 0);
     fs::write(folder.path().join("build/head.bin"), APPLICATION_BYTES).unwrap();
 
-    // A write that did not land, or another device answering after it, is not recorded.
     let mut corrupt = Fake::board();
     corrupt.corrupt = true;
     let refused = install(folder.path(), &artifact, &mut corrupt).unwrap_err();
@@ -1722,7 +1606,6 @@ fn installation_checks_the_device_again_and_records_only_a_verified_running_imag
     let refused = install(folder.path(), &artifact, &mut replaced).unwrap_err();
     assert!(refused.contains("Another device answered"), "{refused}");
 
-    // The image must be seen starting: booted from flash once, loaded at 0x10000, no failure.
     for (console, expected) in [
         (
             "rst:0x1 (POWERON),boot:0x3 (DOWNLOAD(USB/UART0))\r\nwaiting for download\r\n"
@@ -1752,7 +1635,6 @@ fn installation_checks_the_device_again_and_records_only_a_verified_running_imag
         assert!(refused.contains(expected), "{refused}");
     }
 
-    // A bench build carries no board revision, and no physical write accepts it.
     let bench = tempfile::tempdir().unwrap();
     let artifact = c3_project(bench.path());
     let mut untouched = Fake::board();
@@ -1760,8 +1642,6 @@ fn installation_checks_the_device_again_and_records_only_a_verified_running_imag
     assert!(refused.contains("verified board revision"), "{refused}");
     assert_eq!(untouched.identified, 0, "no device was reached");
 
-    // Moving to another revision needs fresh pin validation: the image built for the first one
-    // is refused by name, before any device is reached.
     let folder = tempfile::tempdir().unwrap();
     let artifact = wired_project(folder.path());
     let mut custom = revision_record();
@@ -1796,6 +1676,14 @@ fn the_inspector_rebinds_every_c3_adapter_without_rewriting_user_code() {
         assert_eq!(pad.gpio, before);
         pad.gpio = after;
         let mut source = files["firmware/head/src/main.rs"].clone();
+        let mut wrong_role = old.clone();
+        let pin = wrong_role.by_signal.get_mut(signal).unwrap();
+        pin.role = if pin.role == PinRole::Input {
+            PinRole::Output
+        } else {
+            PinRole::Input
+        };
+        assert!(c3::pins::check(&source, &wrong_role).is_err());
         let note = format!("// Original assignment was peripherals.GPIO{before}\r\n");
         source.extend_from_slice(note.as_bytes());
         let updated = c3::pins::remap(&source, &old, &new).unwrap();
@@ -1822,7 +1710,7 @@ fn a_comment_or_an_inactive_block_cannot_bind_a_physical_gpio() {
     c3::export(folder.path(), profile::C3_BOARD).unwrap();
     let pins = c3::bindings(folder.path()).unwrap();
     let source = fs::read_to_string(folder.path().join("src/main.rs")).unwrap();
-    let expected = "let pin_indicator = peripherals.GPIO8; // output";
+    let expected = "let pin_indicator = peripherals.GPIO8;";
     assert!(source.contains(expected));
     for replacement in [
         format!("/*\n{expected}\n*/\nlet pin_indicator = peripherals . GPIO9;"),

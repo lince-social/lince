@@ -785,7 +785,6 @@ pub fn from_readback(readback: &Readback, copper_layers: usize) -> ReadbackResul
             None
         }
     };
-    // Where each component is mounted, from the delivery's own placements.
     let mounted: BTreeMap<&str, Side> = readback
         .placements
         .iter()
@@ -805,8 +804,6 @@ pub fn from_readback(readback: &Readback, copper_layers: usize) -> ReadbackResul
             .iter()
             .filter_map(|(_, layer)| face_of(*layer))
             .collect();
-        // A plated through land stands at one centre on both faces. Its face is the one its
-        // component is mounted on: the side the release compares for mirroring.
         let through = faces.len() == 2 && lands.iter().all(|(at, _)| *at == centre);
         let side = if through {
             let reference = pin.rsplit_once('.').map_or(pin, |(reference, _)| reference);

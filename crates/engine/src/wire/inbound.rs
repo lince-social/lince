@@ -110,7 +110,6 @@ impl Wire {
             };
             let mut tasks = self.inbound.lock().await;
             while tasks.try_join_next().is_some() {}
-            // Shut down meanwhile: no new task takes a handle to the closed endpoint.
             if self.endpoint.is_closed() {
                 incoming.refuse();
                 continue;

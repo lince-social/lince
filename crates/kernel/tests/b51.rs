@@ -128,8 +128,6 @@ fn a_dynamics_world_restored_to_a_snapshot_and_stepped_again_reaches_the_recorde
     let recorded = m.state_hashes();
     m.restore(&snapshots).expect("restore");
     assert_eq!(m.state_hashes()[d as usize], snapshots[0].hash);
-    // The world's clock goes on from where the master stands (2 s): 1.5 s later the world is at
-    // 2 s of its own time again.
     m.advance_to(2 * SECOND + 3 * SECOND / 2);
     assert_eq!(m.domain(d).map(|w| w.now()), Some(2 * SECOND));
     assert_eq!(m.state_hashes(), recorded);
@@ -158,7 +156,6 @@ fn an_expression_with_mismatched_units_is_refused_by_one_checker_from_two_editor
 
 #[test]
 fn one_master_advances_a_dynamics_world_beside_an_activity() {
-    // An activity: a Timer at 1 s, and a rule "fired > 0" shown to the master as "pulse".
     let mut a = Activity::new("Devices", 64);
     let timer = a
         .add(
@@ -182,7 +179,6 @@ fn one_master_advances_a_dynamics_world_beside_an_activity() {
         .expose(a.end(rule, "pulse").expect("pulse"), "pulse")
         .expect("expose");
 
-    // A world whose one card has come to rest.
     let mut world = DynamicsDomain::new("Dynamics", 3, WorldSettings::default());
     world.push(WorldCmd::AddBody {
         row: 1,

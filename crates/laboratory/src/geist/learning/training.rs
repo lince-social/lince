@@ -23,8 +23,6 @@ const DATA_SEED: u64 = 0x6d92_c7b1_f973_c15a;
 
 const SOLVER_STEPS: u64 = swing::DECISIONS as u64 * (swing::PERIOD_NS / 1_000_000);
 const VALIDATION_STEPS: u64 = 48 * SOLVER_STEPS;
-// Three nominal policies, four stress conditions, three rest regressions
-// and one fixed-control replay at twice the solver resolution.
 const EXAM_STEPS: u64 = 7 * VALIDATION_STEPS + 5 * SOLVER_STEPS;
 
 fn reservation(remaining: u8, reinforcement: bool, cursor: usize, one_epoch: bool) -> u64 {
@@ -37,8 +35,6 @@ fn reservation(remaining: u8, reinforcement: bool, cursor: usize, one_epoch: boo
     let episodes = if reinforcement {
         (TRAIN * usize::from(count)).saturating_sub(cursor)
     } else if count > 0 {
-        // A single set of regenerated demonstrations serves every supervised
-        // epoch in the dispatch, even when resuming part way through one.
         TRAIN
     } else {
         0
@@ -197,8 +193,6 @@ impl Comparison {
     }
 }
 
-// Physical work belongs to one dispatch. Keeping it outside the serialized
-// trainer leaves model selection and checkpoint bytes independent of slicing.
 #[derive(Default)]
 struct BlockCost {
     simulated_steps: u64,
@@ -338,9 +332,6 @@ fn critic_features(x: &[f32; 6], decision: usize) -> [f32; 5] {
     let remaining = swing::DECISIONS.saturating_sub(decision);
     let dt = swing::PERIOD_NS as f32 * 1e-9;
     let seconds = dt * (1. - 0.99_f32.powi(remaining as i32)) / (1. - 0.99);
-    // A small energy error can be removed over a few decisions. Use a
-    // quadratic basin for the initial value estimate within four pulses
-    // of the target. Keep the measured absolute-error reward unchanged.
     let peak_rate = (2. * 9.81 * (1. - target.cos())).sqrt();
     let width = Pulse::Positive.torque() as f32 * peak_rate * (seconds - dt).clamp(0., 4. * dt);
     let cost = if gap < width {
@@ -364,8 +355,6 @@ fn sample(
     let (p, log) = distribution(actor.scores(x)?, mask)?;
     let draw = rng.uniform();
     let mut through = 0.;
-    // Round-off can leave the cumulative mass just below one. Never
-    // assign the remainder to a masked or zero-probability choice.
     let mut last = None;
     for (i, probability) in p.into_iter().enumerate() {
         if probability > 0. {
@@ -590,8 +579,6 @@ impl Trainer {
                 start,
                 sampling_seed,
             )?;
-            // Save one chronological trajectory before optimization shuffles the
-            // rows. Publish it only if the entire transaction below commits.
             if retained.is_none() {
                 retained = Some(RolloutEvidence {
                     start,
@@ -611,8 +598,6 @@ impl Trainer {
         let mut adam = self.adam.clone();
         let mut critic = self.critic;
         let mut cost = 0.0;
-        // One frozen scale per rollout batch, before either optimizer pass.
-        // Keep the raw advantages in the replay and the value targets.
         let mean = data.iter().map(|r| r.advantage).sum::<f32>() / data.len() as f32;
         let variance = data
             .iter()
@@ -866,9 +851,6 @@ impl Trainer {
             steps += result.steps;
             stress.push((condition, result));
         }
-        // Rest is a published regression, kept outside the fresh exam. Keep
-        // one complete autonomous trace for inspection and repeat its exact
-        // commands with a smaller step to isolate solver sensitivity.
         let mut regression = Vec::with_capacity(TARGETS.len());
         let mut actions = Vec::new();
         let mut samples = Vec::new();
@@ -956,8 +938,6 @@ mod tests {
         assert!(advantage(moving, 0).abs() < 1e-5);
         moving[2] *= -1.;
         assert!(advantage(moving, 0).abs() < 1e-5);
-        // One pulse short of the target costs less than carrying that
-        // entire error for the discounted lifetime of the episode.
         moving[2] += 0.005;
         let gap = (9.81 * (1. - target.cos()) - 2. * moving[2].powi(2)).abs();
         assert!(advantage(moving, 0) < 0. && advantage(moving, 0).abs() < gap);
@@ -968,7 +948,6 @@ mod tests {
 
     fn rejects_before_and_after_serialization(state: &Trainer) {
         assert!(state.checkpoint().is_err());
-        // A valid checksum over malformed input must not bypass validation.
         let bytes = serde_json::to_vec(&Snapshot {
             digest: state.digest().unwrap(),
             state,
@@ -979,8 +958,6 @@ mod tests {
 
     #[test]
     fn epoch_pause_and_manual_stop_at_the_same_boundary_have_identical_checkpoints() {
-        // Skip the first 23 batches, then collect and commit the last one
-        // for real. Its stochastic episode must survive both kinds of stop.
         let mut start = Trainer::new(17, 2, true).unwrap();
         let prior = Batch {
             steps: (RUNS as u64 * SOLVER_STEPS) as u32,
@@ -1070,7 +1047,6 @@ mod tests {
     fn interrupted_regeneration_charges_the_block_without_advancing_the_trainer() {
         let mut trainer = Trainer::new(7, 2, false).unwrap();
         assert!(trainer.clone().run_epochs(0, &|| false).is_err());
-        // A resumed supervised trainer has already generated one complete set.
         trainer.steps = (TRAIN * swing::DECISIONS * 20) as u64;
         trainer.histogram[0] = (TRAIN * swing::DECISIONS) as u32;
         let checkpoint = trainer.paused().unwrap().checkpoint;

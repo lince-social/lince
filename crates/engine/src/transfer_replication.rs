@@ -23,9 +23,6 @@ impl Engine {
                 "private Transfer state is only shared with this Organ's Cells".into(),
             ));
         }
-        // Without this Cell's signing key its pending transactions stay queued
-        // until a later pass; the general feed and already signed messages
-        // must still reach its siblings.
         let signer = self.organ_signer.lock().await.clone();
         if let Some(signer) = signer {
             let mut tx = store::write_tx(&self.store.pool).await?;

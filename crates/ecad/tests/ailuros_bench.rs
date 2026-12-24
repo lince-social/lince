@@ -187,7 +187,6 @@ fn project_defined_groups_rails_and_breaks() {
         "a board with no holes is refused"
     );
 
-    // A split rail: the project says where the conductor ends, not the printed colour.
     let d = divider_sheet().unwrap();
     let mut p = Prototype::on(DIVIDER, &d, divider_layout());
     let whole = p.topology(&d).unwrap();

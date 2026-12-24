@@ -163,8 +163,6 @@ impl Replacement {
             )));
         }
         let private = |n| n != a && n != b && nodes.contains(&n);
-        // The cut must include every internal connection. A surviving
-        // controller or thermal ladder is a dependency just like a wire.
         for peer in others
             .iter()
             .filter(|p| p.group == self.group && p.path != branch.path)

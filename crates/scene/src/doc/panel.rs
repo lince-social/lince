@@ -445,7 +445,6 @@ pub fn callbacks(panel: &Pose, size: [f64; 2], eye: &Eye, occluded: bool) -> Cal
     if dot(normal, to_panel) >= 0.0 {
         return Callbacks::FacingAway;
     }
-    // The panel's bounding sphere against the view cone.
     let radius = (size[0] * size[0] + size[1] * size[1]).sqrt() / 2.0;
     let along = dot(to_panel, eye.forward);
     let angle = (along / distance.max(1e-9)).clamp(-1.0, 1.0).acos();

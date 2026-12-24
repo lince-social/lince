@@ -537,8 +537,6 @@ mod tests {
         let (r, _) = simulate(&p, &m, |_, _| Ok(())).unwrap();
         assert_eq!(r.ticks[0].counts, [0, 0]);
         assert_eq!(r.ticks[1].request_age, Some(10_000_000));
-        // The 1 m/s² acceleration cap on a 50 mm wheel permits 0.2
-        // rad/s of target change in the first 10 ms.
         assert!((r.ticks[0].goal[0] - 0.2).abs() < 1e-10);
         assert_eq!(r.ticks[10].state, "Stopping");
         assert!(r.ticks[11].refused);

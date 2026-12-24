@@ -71,7 +71,6 @@ async fn a_supplier_database_library_opens_from_its_copy_and_its_closure_outlive
             ]),
         ]
     );
-    // The granted folder is gone: everything below reads the copy only.
     let source = std::fs::read(granted.path().join("parts.sqlite")).unwrap();
     drop(granted);
     assert_eq!(
@@ -82,7 +81,6 @@ async fn a_supplier_database_library_opens_from_its_copy_and_its_closure_outlive
     let mut cat = mirror::open(local.path(), "parts.kicad_dbl").await.unwrap();
     assert_eq!(cat.name, "Lince parts");
     assert_eq!(cat.libraries.len(), 4);
-    // The profile beside the library gives the fields their units.
     let page = cat
         .search(&Query {
             parameter: Some(Range {
@@ -102,7 +100,6 @@ async fn a_supplier_database_library_opens_from_its_copy_and_its_closure_outlive
     cat.close().await.unwrap();
     drop(local);
 
-    // Offline: the closure alone holds the part.
     let reopened = Package::reopen(&saved).unwrap();
     assert_eq!(reopened.entry.key, "R-10K-0805");
     assert!(reopened.file(ArtifactKind::Symbol).is_some());
@@ -182,7 +179,6 @@ async fn a_personal_symbol_library_opens_through_an_index_of_its_own() {
     assert_eq!(page.hits[0].entry.footprint, "Lince_Round:R_0805_Round");
 
     let fetched = cat.fetch("Personal", "R").await.unwrap();
-    // Its revision is the symbol library's own hash, the same on every copy.
     let digest: String = Sha256::digest(&symbols)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -196,12 +192,10 @@ async fn a_personal_symbol_library_opens_through_an_index_of_its_own() {
         assert_eq!(file.redistribute, Permission::NotStated);
     }
     assert_eq!(package.shareable().count(), 0);
-    // The LED names no footprint: inspectable, not importable.
     let led = cat.fetch("Personal", "LED").await.unwrap();
     assert!(led.part.is_err());
     cat.close().await.unwrap();
 
-    // Reopening indexes the library afresh: the same rows, the same revision.
     let mut again = mirror::open(local.path(), "Personal.kicad_sym").await.unwrap();
     let fetched = again.fetch("Personal", "R").await.unwrap();
     assert_eq!(fetched.entry.revision.as_deref(), Some(revision.as_str()));

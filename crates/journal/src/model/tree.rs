@@ -297,8 +297,6 @@ impl Rows for Placement {
 
     fn put_leaf(keys: &[Pid], table: &BTreeMap<SlotId, Self>, out: &mut Vec<u8>) {
         let mut w = Writer { buf: &mut *out };
-        // The column encoders scan the same placements many times. Resolve each
-        // key once, keeping the canonical key order and borrowing the original rows.
         let mut resolved = Vec::with_capacity(keys.len());
         resolved.extend(rows(keys, table));
         let placed = resolved.iter().copied();
@@ -315,7 +313,6 @@ impl Rows for Placement {
         let harnessing = placed.clone().any(|p| p.harness.is_some());
         let servicing = placed.clone().any(|p| !p.service.is_empty());
         let keying = placed.clone().any(|p| p.key.is_some());
-        // The optional columns this leaf writes, in column order.
         let optional = [
             selecting, declaring, mounting, hiding, supporting, walling, mating, relating, shaping,
             installing, harnessing, servicing, keying,
@@ -514,8 +511,6 @@ impl Rows for Placement {
                             wall,
                             relations,
                             shape,
-                            // Four fields of stages 01 and 05, read by row rather than
-                            // through another level of `zip`.
                             mates: mates[i].clone(),
                             installation: installations[i].clone(),
                             harness: harnesses[i].clone(),

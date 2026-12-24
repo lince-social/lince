@@ -270,8 +270,6 @@ impl Engine {
             .map_err(EngineError::Consequence)
     }
 
-    // Laboratory tasks are extensible JSON. Enforce indirect reads and
-    // provider choices here too, including calls from another saved policy.
     async fn check_assistant_inputs(
         &self,
         host: &dyn Host,
@@ -309,8 +307,6 @@ impl Engine {
                             "Choose up to 256 demonstration sources per request".into(),
                         ));
                     }
-                    // Inspect uses the same revision, principal and conversation
-                    // authorization as Replay, before any private trace is read.
                     host.request(self, actor, Request::Inspect { binding })
                         .await
                         .map_err(EngineError::Forbidden)?;

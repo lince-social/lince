@@ -120,8 +120,6 @@ fn draw(
     let [se, sn, su] = sun_direction(jd, 0., 0.)?;
     let sun = V::new(su, se, sn);
     let [mut east, mut north, up] = basis(lat, lon);
-    // The coordinate frame reverses both tangent axes at the pole. Carry
-    // the camera's heading through the crossing while keeping ENU for the site.
     if crossed_pole {
         east = -east;
         north = -north;
@@ -436,7 +434,6 @@ mod tests {
             .pixels()
             .filter(|p| p.0 == [244, 178, 49, 255])
             .count() as f64;
-        // For a sphere touching the table, sin(view half-angle) = r / (height - table - r).
         let projected = (area / std::f64::consts::PI).sqrt();
         let sine = projected / projected.hypot(f64::from(image.height()));
         let diameter_mm = 2000. * (height - 0.76) * sine / (1. + sine);

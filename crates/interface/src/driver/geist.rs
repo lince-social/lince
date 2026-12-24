@@ -27,8 +27,6 @@ use std::{cell::RefCell, rc::Rc};
 use studio::{Action, Choice, Studio};
 use tokio::sync::watch;
 
-// A libtest harness cannot execute the worker entry point. Only tests
-// may substitute one of the packaged binaries that implements it.
 fn launcher(scratch: &std::path::Path) -> Result<lince_worker::Launcher, String> {
     #[cfg(test)]
     if let Some(worker) = std::env::var_os("LINCE_GEIST_TEST_WORKER") {
@@ -108,8 +106,6 @@ pub(super) fn show(
     let controls = look::column(w, page, 4.);
     let picture = view::build(w, page);
     let poster = w.poster();
-    // A pending boundary pause leaves room for a superseding edit. Cancellation
-    // still has its own signal even if both coordinator slots are occupied.
     let (tx, rx) = mpsc::sync_channel::<(Action, Stop, u64)>(2);
     let worker = std::thread::Builder::new()
         .name("geist-coordinator".into())

@@ -79,8 +79,6 @@ fn pair_buttons(list: &mut Vec<Piece>, pieces: &Pieces, automatic: bool) -> Resu
                     .into(),
             );
         }
-        // Leave room in the 64-character alias for "_button" and a
-        // three-digit suffix. A sketch holds at most 128 pieces.
         let stem = p.id.chars().take(54).collect::<String>();
         let mut id = format!("{stem}_button");
         let mut suffix = 2;
@@ -161,8 +159,6 @@ fn button_target<'a>(button: &'a Piece, batch: &'a [Piece]) -> Option<&'a str> {
     }
 }
 
-// Fiote can already have chosen a name like "copy_3" or "copy_group_1".
-// Keep every original address stable when adding an independent copy.
 fn name_copy(names: &mut BTreeMap<String, Pid>, prefix: &str, pid: Pid) {
     let mut number = names.len();
     while names.contains_key(&format!("{prefix}_{number}")) {
@@ -222,9 +218,6 @@ fn free_near(
     direction: Direction,
 ) -> [f64; 2] {
     let space = &scene.workspaces[&ws];
-    // A Castle often covers the camera centre. Find the first free space
-    // along each axis, so a new sketch can sit beside it without jumping a
-    // whole grid cell or starting in a distant corner.
     let mut across = Vec::new();
     let mut down = Vec::new();
     for p in space
@@ -251,8 +244,6 @@ fn free_near(
             down.push((py - dy, py + dy));
         }
     }
-    // Merge overlapping blocked intervals. Positions exactly on the outer
-    // edge still have the 16-unit gap.
     fn nearest(at: f64, mut spans: Vec<(f64, f64)>, direction: Direction) -> f64 {
         spans.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut run: Option<(f64, f64)> = None;
@@ -282,7 +273,6 @@ fn free_near(
     if direction == Direction::Right {
         return [side, y];
     }
-    // On a landscape canvas there is usually more room on either side.
     let vertical = nearest(y, down, direction);
     if (side - x).abs() <= (vertical - y).abs() * 1.5 {
         [side, y]
@@ -350,8 +340,6 @@ fn arrange(
             .as_ref()
             .and_then(|b| b.get(piece.id.as_str()))
             .copied();
-        // Reserve the complete pair before wrapping. Oversize controls
-        // still get individual columns, as do other tall pieces.
         let pair_height =
             button.map(|b| f64::from(placed[i].natural[1]) + GAP + f64::from(placed[b].natural[1]));
         for part in std::iter::once(i).chain(button) {
@@ -521,8 +509,6 @@ impl Session {
             });
             if let Some(k @ (sands::EDITABLE | sands::TEXT | sands::SQUARE)) = native {
                 let d = sands::sand_def(k, &saved(scene, pid).unwrap().settings);
-                // An agent can change a static label without the person
-                // being able to type into that label on the canvas.
                 let area = d.areas.first();
                 piece["text"] = json!(area.map(|a| &*a.text));
                 piece["user_can_type"] = json!(area.is_some_and(|a| a.editable));
@@ -555,8 +541,6 @@ impl Session {
         if list.is_empty() || list.len() + list.iter().filter(|p| p.button.is_some()).count() > 48 {
             return Err("Edit 1 to 48 pieces at once".into());
         }
-        // One new component per unpositioned batch. Never infer a group
-        // around an existing piece, a selection or an explicitly placed item.
         let automatic = list
             .iter()
             .all(|p| p.kind.is_some() && p.x.is_none() && p.y.is_none());
@@ -657,9 +641,6 @@ impl Session {
                 .ok_or("Choose a native Sand")?
                 .to_owned();
             let mut d = sands::sand_def(&k, &n.settings);
-            // The revision protects concurrent edits. A provider can also
-            // inspect again, then resend its entire *old* list with that new
-            // revision. Replacing a correction requires the current words.
             let current = d.areas.first().map_or("", |a| &*a.text);
             if let Some(expected) = c.from_text.as_deref() {
                 if new || k != sands::EDITABLE || c.text.is_none() || expected != current {
@@ -716,7 +697,6 @@ impl Session {
                     d.areas.push(TextArea::new(k == sands::EDITABLE, ""));
                 }
             }
-            // Match the Castle's reading scale without restyling shared text.
             if new && let Some(area) = d.areas.first_mut() {
                 area.text_size = Some(if k == sands::SQUARE { 14. } else { 16. });
             }
@@ -742,8 +722,6 @@ impl Session {
                     changes.push((sands::key::LOCAL_TARGET.into(), None));
                 }
             }
-            // A provider sent a valid link and no caption. The result was an
-            // empty rectangle with no way to tell what pressing it would do.
             if k == sands::SQUARE
                 && d.local_target.is_some()
                 && (new || c.target.is_some() || c.text.is_some())
@@ -764,12 +742,7 @@ impl Session {
                     changes.push((key, Some(v)));
                 }
             }
-            // Each Sand inset is twice the theme's Padding. Pink would leave
-            // only 4 px inside a 56 px label. Reserve a line and its border on
-            // short new pieces. Keep the theme's own padding on larger notes.
             let compact = new && !d.areas.is_empty() && p.natural[1] < 80.;
-            // A linked Square should look clickable beside ordinary text.
-            // Preserve explicit styling and leave existing items alone.
             let tone = c.tone.as_deref().or_else(|| {
                 (new && k == sands::SQUARE && d.local_target.is_some()).then_some("accent")
             });
@@ -876,8 +849,6 @@ impl Session {
             },
         );
         let revision = self.revision(scene);
-        // A copy refers to its source by the exact public name. Return the
-        // optional next request so a model needn't invent a destination name.
         Ok(json!({
             "name": &*entry.name,
             "status": format!("Saved {} · {} items", entry.name, entry.items),
@@ -896,7 +867,6 @@ impl Session {
     ) -> Result<Vec<SceneOp>, String> {
         let name = request["name"].as_str().ok_or("Choose a saved name")?;
         let saved = self.files.get(name).ok_or_else(|| {
-            // Never guess a source or reveal names from the wider library.
             let mut names = self.files.keys();
             if let (Some(saved), None) = (names.next(), names.next()) {
                 format!("To add a copy, use the exact saved name {}.", json!(saved))
@@ -904,8 +874,6 @@ impl Session {
                 "Choose a Castle saved in this conversation".to_owned()
             }
         })?;
-        // A provider can repeat the source group from save. Check it against
-        // this file before creating a new, independent group for the copy.
         if let Some(group) = request.get("group")
             && group.as_str().and_then(|g| self.pieces.groups.get(g)) != Some(&saved.source_group)
         {
@@ -962,8 +930,6 @@ impl Session {
             if receipt.hash != hash {
                 return Err("Choose a new request_id for a changed operation".into());
             }
-            // A receipt proves a write happened. It cannot establish that
-            // the Castle is still beside the sending Fiote after a hand edit.
             if r["op"] == "place" {
                 if receipt.undone
                     || !work.live()
@@ -1093,8 +1059,6 @@ impl Session {
             if let Some(id) = undo {
                 self.receipts.get_mut(id).unwrap().undone = true;
             }
-            // Commit is final. Even if the user changed something during replay or
-            // readback failed, record the receipt so a retry cannot write twice.
             let mut result = match host.read() {
                 Ok((view, _, current)) if view.active == Some(self.grant.ws) && work.live() => {
                     let mut current_result = self.inspect(&current).unwrap_or_else(|_| json!({}));

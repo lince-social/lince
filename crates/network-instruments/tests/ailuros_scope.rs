@@ -136,12 +136,10 @@ fn bench_scope() {
         let capture = bench.capture().expect("a capture");
         assert_eq!(capture.phase(), Phase::Done);
         let trigger = capture.trigger_ns().expect("triggered");
-        // The Record's 0.693147 ms within 1 µs, at either display rate.
         close(trigger as f64, HALF_SUPPLY_NS, 1_000.);
         close(capture.trigger_sample().unwrap().values[0], 2.5, 1e-4);
         triggers.push(trigger);
     }
-    // The two display rates recover the same instant, not merely two close ones.
     assert_eq!(triggers[0], triggers[1]);
 }
 
@@ -173,7 +171,6 @@ fn two_display_reductions_give_the_same_events_the_same_readout_and_the_same_mea
     );
     assert_eq!(before, after, "reduction changed a reading or an event");
 
-    // The two traces are different drawings of one record.
     assert_eq!(coarse.points.len(), 5);
     assert_eq!(fine.points.len(), capture.len());
     assert!(coarse.decimated && !fine.decimated);
@@ -184,7 +181,6 @@ fn two_display_reductions_give_the_same_events_the_same_readout_and_the_same_mea
     );
     assert!(coarse.clipped.is_empty() && fine.clipped.is_empty());
 
-    // Compressing keeps the extremes: the coarse envelope is the fine one's.
     let peak = |points: &[lince_network_instruments::Point]| {
         points
             .iter()
@@ -194,7 +190,6 @@ fn two_display_reductions_give_the_same_events_the_same_readout_and_the_same_mea
     };
     assert_eq!(peak(&coarse.points), peak(&fine.points));
 
-    // The trigger is at the trigger, both times, and the cursors still read the solver's data.
     let readout = capture.readout(0, 1_000_000).expect("two cursors");
     assert_eq!(readout.a.time_ns, capture.trigger_ns().unwrap());
     assert_eq!(readout.dt_ns, 1_000_000);
@@ -203,7 +198,6 @@ fn two_display_reductions_give_the_same_events_the_same_readout_and_the_same_mea
 
 #[test]
 fn the_rise_time_is_the_thirty_to_seventy_per_cent_transition() {
-    // Ten time constants at 10 µs: 0 % is the window's own minimum, 100 % its maximum.
     let mut bench = Bench::new("RC rise", group(&rc()));
     let probe = bench.attach(Probe::ideal("Output", 2, 0)).unwrap();
     bench.arm(from_the_start(probe, 10_000, 1_000)).unwrap();
@@ -216,7 +210,6 @@ fn the_rise_time_is_the_thirty_to_seventy_per_cent_transition() {
     close(measured.max, 5. * (1. - (-10f64).exp()), 1e-3);
     close(measured.peak_to_peak, measured.max - measured.min, 1e-12);
     assert_eq!(measured.unit, "V");
-    // `R·C·ln(7/3)` within two sample periods; nothing here reports a 10 %–90 % figure.
     let rise = measured.rise_ns.expect("a rise");
     close(rise as f64, RISE_NS, 20_000.);
     assert_eq!(measured.fall_ns, None, "a rise alone is not also a fall");
@@ -242,13 +235,11 @@ fn a_mid_run_restore_keeps_the_trigger_the_channel_and_the_circuit() {
     let finished = bench.capture().cloned().expect("a capture");
     assert_eq!(finished.phase(), Phase::Done);
 
-    // The display alone cannot be pasted onto a circuit that has moved on.
     assert_eq!(
         bench.restore_capture(&display),
         Err(Fault::Setup(SetupError::OtherTime))
     );
 
-    // A mid-run restore: the circuit first, then the display it was taken with.
     bench.set_state(&circuit).unwrap();
     bench.restore_capture(&display).unwrap();
     let back = bench.capture().expect("a capture");
@@ -261,7 +252,6 @@ fn a_mid_run_restore_keeps_the_trigger_the_channel_and_the_circuit() {
         Some("Output".to_string())
     );
 
-    // From there the run reaches the same record again.
     bench.advance_to(4_000_000);
     assert_eq!(bench.capture(), Some(&finished));
 }
@@ -274,7 +264,6 @@ fn a_record_of_another_circuit_is_refused_rather_than_accepted() {
     bench.advance_to(1_000_000);
     let display = bench.capture_checkpoint().expect("a capture");
 
-    // The same RC with a meter on it is another circuit: one more element.
     let mut loaded = Bench::new("RC edge, meter", group(&rc()));
     let there = loaded.attach(Probe::ideal("Output", 2, 0)).unwrap();
     loaded
@@ -288,7 +277,6 @@ fn a_record_of_another_circuit_is_refused_rather_than_accepted() {
         Err(Fault::Setup(SetupError::OtherCircuit))
     );
 
-    // The same refusal at the capture itself, with nothing of the record touched.
     let mut theirs = loaded.capture().cloned().expect("a capture");
     let was = theirs.clone();
     assert_eq!(theirs.restore(&display), Err(SetupError::OtherCircuit));
@@ -297,7 +285,6 @@ fn a_record_of_another_circuit_is_refused_rather_than_accepted() {
 
 #[test]
 fn decimation_keeps_a_spike_the_solver_recorded() {
-    // A 20 V pulse on the divider's supply: 10 V at SENSE for 0.2 ms of a 3 ms record.
     let mut bench = Bench::new("Pulse", group(&divider()));
     let probe = bench.attach(Probe::ideal("SENSE", 2, 0)).unwrap();
     bench
@@ -331,7 +318,6 @@ fn decimation_keeps_a_spike_the_solver_recorded() {
         .collect();
     assert_eq!(spike, [1_100_000, 1_200_000, 1_300_000]);
 
-    // Four points over the whole record: the spike is inside a bucket and still drawn.
     let coarse = capture
         .drawn(probe, Reduction { target_points: 4 })
         .unwrap();
@@ -343,7 +329,6 @@ fn decimation_keeps_a_spike_the_solver_recorded() {
         .fold(f64::NEG_INFINITY, |a, p| a.max(p.max));
     close(drawn_peak, 10., 1e-9);
 
-    // And the crossing is still an event of the record, at either rate.
     let events = capture.events();
     let fine = capture
         .drawn(
@@ -428,7 +413,6 @@ fn bench_limits() {
     let bench = across_the_part(None);
     let capture = bench.capture().expect("a capture");
     assert_eq!(capture.phase(), Phase::Done);
-    // 5 V across 1 kΩ is 25 mW, from the solver and from the record alike.
     close(bench.group().watts(1).unwrap(), 0.025, 1e-12);
     close(capture.samples()[0].values[0], 5., 1e-12);
 
@@ -445,7 +429,6 @@ fn bench_limits() {
     assert_eq!(found[0].limits[0].dwell_ns, Some(10_000_000));
     assert!(found[0].damage.is_none());
 
-    // The same part, above the same limit for 9 ms: back within it before the dwell is out.
     let pulsed = across_the_part(Some(9_000_000));
     let record = pulsed.capture().expect("a capture");
     let found = evaluate(record, &circuit, &|id| (id == 1).then_some(0));
@@ -468,7 +451,6 @@ fn a_breach_reports_a_limit_and_leaves_every_sample_and_the_conduction_as_they_w
         .collect();
     let record = capture.clone();
 
-    // A damage state the author wrote is a second finding of a second class: a prediction.
     let damage = Damage {
         name: "open".to_string(),
         model: r(1e12),
@@ -485,7 +467,6 @@ fn a_breach_reports_a_limit_and_leaves_every_sample_and_the_conduction_as_they_w
     assert_eq!(found[1].at_ns, Some(10_000_000));
     assert_ne!(found[0].kind, found[1].kind);
 
-    // Nothing moved: not one sample, not one element, not the solved state.
     let after: Vec<Vec<u64>> = capture
         .samples()
         .iter()
@@ -503,7 +484,6 @@ fn a_rating_with_no_channel_is_withheld_and_an_unsupported_model_is_not_a_failur
     let bench = across_the_part(None);
     let capture = bench.capture().expect("a capture");
 
-    // No channel carries the part's voltage: neither met nor exceeded.
     let circuit = rated_circuit(0.02, 10_000_000, None);
     let found = evaluate(capture, &circuit, &|_| None);
     assert_eq!(found.len(), 1);
@@ -516,8 +496,6 @@ fn a_rating_with_no_channel_is_withheld_and_an_unsupported_model_is_not_a_failur
     assert_eq!(found[0].class(), Class::Rating);
     assert_eq!(found[0].limits[0].observed, None);
 
-    // A model the native solver has no equations for withholds the decision as well, as a
-    // finding about the model — never as a failing part.
     let mut other = rated_circuit(0.02, 10_000_000, None);
     other.parts[1].model = PartModel::Other {
         kind: "vendor subcircuit".to_string(),
@@ -601,7 +579,6 @@ fn blink_limits_breach_at_ten_milliseconds_then_hold_at_a_doubled_rating() {
         check_ns: 100_000,
         pause_on: Vec::new(),
     };
-    // 25 mW for 10 ms against 30 mW from the first instant: a breach at exactly 10 ms.
     let mut tight = Watch::new("Blinking lamp", rated_lamp(0.025), policy.clone());
     assert!(tight.design().is_empty(), "{:?}", tight.design());
     let watts = tight.reading(R2).expect("R2 is read");
@@ -623,8 +600,6 @@ fn blink_limits_breach_at_ten_milliseconds_then_hold_at_a_doubled_rating() {
     assert!(tight.faulted());
     let first = tight.log().to_vec();
 
-    // Change only the test rating to 50 mW and repeat from reset: a new run at time 0 on the
-    // same circuit, which never breaches.
     let relaxed = rated_lamp(0.050);
     let mut changed = rated_lamp(0.025);
     changed.parts[R2 as usize].ratings[0].limit = 0.050;
@@ -649,7 +624,6 @@ fn blink_limits_breach_at_ten_milliseconds_then_hold_at_a_doubled_rating() {
         1e-4,
     );
 
-    // Both results are kept: the second run left the first one's record as it was.
     assert_eq!(tight.log(), first.as_slice());
     assert!(tight.faulted());
 }
@@ -688,7 +662,6 @@ fn a_square_wave_through_an_rc_has_the_spectrum_of_its_analytic_waveform() {
         level = 5. - level;
         bench.edit(0, Model::Voltage { volts: level }).unwrap();
     };
-    // Twenty periods settle the filter to within exp(−100) of its periodic state.
     for k in 0..40 {
         toggle(&mut bench, k * HALF);
     }
@@ -705,7 +678,6 @@ fn a_square_wave_through_an_rc_has_the_spectrum_of_its_analytic_waveform() {
     assert_eq!(spectrum.rate, 64_000.);
     assert_eq!(spectrum.start_ns, start);
 
-    // The periodic state: high from each rising edge, starting at 5/(1+a) after the low half.
     let a = (-(HALF as f64) * 1e-9 / tau).exp();
     let (top, bottom) = (5. / (1. + a), 5. * a / (1. + a));
     let analytic = |ns: u64| {
@@ -731,8 +703,6 @@ fn a_square_wave_through_an_rc_has_the_spectrum_of_its_analytic_waveform() {
     for bin in [0, 16, 32, 48, 80, 112] {
         close(spectrum.amplitudes[bin], dft(bin), 1e-3);
     }
-    // 1 kHz is bin 16. Odd harmonics follow 10/(kπ) through |H| = 1/√(1 + (f/fc)²); even ones
-    // vanish. Aliases of the harmonics above 32 kHz stay under 1 % of the first and the third.
     let corner = 1. / (std::f64::consts::TAU * tau);
     for k in [1_usize, 3] {
         let f = 1000. * k as f64;

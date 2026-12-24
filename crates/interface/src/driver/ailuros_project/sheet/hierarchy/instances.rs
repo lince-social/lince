@@ -169,9 +169,6 @@ fn sheet_instances() {
     let trace = codec::trace(&p, "R1.1").unwrap();
     assert!(trace.contains("sensor") && trace.contains("right"));
 
-    // The child sorts first, and only the right-hand resistor is seated.
-    // Duplicating it must avoid R1 and R2 on the left, then place the new
-    // symbol in the parent without rewriting the shared drawing.
     samples::seat_at(&mut s, &mut ids, "BR1", "B1").unwrap();
     let (layout, contacts) = circuit::bench(&s).unwrap().unwrap();
     let before = s.bytes_of("electronics/0pod.kicad_sch").unwrap().to_vec();

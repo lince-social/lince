@@ -1,5 +1,3 @@
-// This is part of the private display driver. The indexed scene stays in
-// memory for every phase. Only Mixed performs the authorized regional reads.
 fn regional_reads(
     ready: std::sync::mpsc::SyncSender<()>,
     start: std::sync::mpsc::Receiver<()>,
@@ -28,8 +26,6 @@ fn regional_reads(
         }
         if queries.len()==4096 { return Err("Regional query evidence overflow".into()); }
         let began = now_ns();
-        // A different task identity forces a fresh authorized traversal and
-        // page. Keep selection, geometry, grant, budget and prompt constant.
         let mut task = [7;32];
         task[..8].copy_from_slice(&(queries.len() as u64).to_le_bytes());
         let q = Question {task,objectives:"Check clearance",tools:b"Inspect",

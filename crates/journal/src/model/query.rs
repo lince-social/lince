@@ -263,7 +263,6 @@ struct Attachment {
     digest: Hash,
 }
 
-// Equality of delivered pages stays independent of the serving process.
 impl PartialEq for Reply {
     fn eq(&self, other: &Self) -> bool {
         self.schema == other.schema
@@ -569,8 +568,6 @@ impl Projection {
     }
 }
 
-// Document::frame resolves a mounted placement through its support while
-// attached. A detached placement instead stands at its last world pose.
 fn frame_parent(p: &lince_scene::doc::Placement) -> Option<SlotId> {
     match &p.mount {
         Some(m) => m.attached.then_some(m.support),
@@ -741,8 +738,6 @@ pub struct Server {
     epochs: BTreeMap<Principal, u64>,
 }
 
-// Branches may perform different edits under the same epoch and reach the
-// same revision counter. Never reuse a host cursor across these branches.
 impl Clone for Server {
     fn clone(&self) -> Self {
         Self {
@@ -771,8 +766,6 @@ impl Server {
     /// builds its projection. Returns the epoch.
     pub fn grant(&mut self, doc: &Document, principal: &str, grant: Grant) -> u64 {
         let epoch = self.next_epoch(principal);
-        // This server has one reverse frame index. Changing documents must
-        // never carry subscriptions or source grants to the new model.
         self.projections
             .retain(|_, p| p.document == doc.id && p.root == doc.root);
         self.frames.reset(doc);

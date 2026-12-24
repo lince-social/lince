@@ -11,7 +11,6 @@ pub struct Source {
 }
 
 pub fn unloaded_dc(drive: [Option<f64>; 8], sources: [Source; 2]) -> Result<[f64; 8], Error> {
-    // Unknowns are the eight node potentials followed by each source's branch current.
     let plan = Plan::new(vec![Default::default(); 16]);
     let mut system = plan.system();
     let mut assigned = [false; 8];

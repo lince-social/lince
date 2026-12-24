@@ -29,14 +29,11 @@ pub const FIGURE: Figure = Figure {
 
 /// The room's boxes, metres: centre and half size.
 pub const BOXES: [([f32; 3], [f32; 3]); 8] = [
-    // The floor of both rooms.
     ([0.0, 0.0, -0.15], [4.0, 6.0, 0.15]),
-    // The west, east, south and north walls.
     ([-3.85, 0.0, 1.15], [0.15, 6.0, 1.45]),
     ([3.85, 0.0, 1.15], [0.15, 6.0, 1.45]),
     ([0.0, -5.85, 1.15], [4.0, 0.15, 1.45]),
     ([0.0, 5.85, 1.15], [4.0, 0.15, 1.45]),
-    // The dividing wall on either side of the doorway, and the lintel over it.
     ([-2.3, 1.0, 1.15], [1.7, 0.15, 1.45]),
     ([2.3, 1.0, 1.15], [1.7, 0.15, 1.45]),
     ([0.0, 1.0, 2.4], [0.6, 0.15, 0.2]),
@@ -137,7 +134,6 @@ pub fn support() -> Support {
     }
     let mut products = Products::new();
     products.update(&mut field);
-    // Queried only: nothing goes to the physics thread.
     drop(products.take_swaps());
     Support {
         field,

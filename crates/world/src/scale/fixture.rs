@@ -105,8 +105,6 @@ pub fn build(widen: f64) -> (Frames, Fixture) {
         },
     );
 
-    // The site: the ellipsoid's point at parametric latitude 0.6 and longitude 0.3, with x east,
-    // z along the surface normal and y completing the frame.
     let (lat, lon) = (0.6f64, 0.3f64);
     let p = DVec3::new(
         A * lat.cos() * lon.cos(),
@@ -125,8 +123,6 @@ pub fn build(widen: f64) -> (Frames, Fixture) {
         100.0,
     );
 
-    // The supplied house, in centimetres: a floor, four walls 2.6 m high and a table whose top
-    // is at 76 cm. No roof, so the route looks in from above.
     let house = f.add(
         FrameKey(KEY_HOUSE),
         "house",
@@ -198,8 +194,6 @@ pub fn build(widen: f64) -> (Frames, Fixture) {
         },
     );
 
-    // The invented structure: cubes of 500 units, three children per node at 800 units, each
-    // level's unit a twentieth of its parent's.
     let structure = f.add(
         FrameKey(KEY_NODE),
         "node 0",
@@ -218,7 +212,6 @@ pub fn build(widen: f64) -> (Frames, Fixture) {
             half: DVec3::splat(NODE_HALF),
         },
     );
-    // (frame, level, whether it is on the leaf's path)
     let mut todo = vec![(structure, 0u32, true)];
     while let Some((parent, level, on_path)) = todo.pop() {
         if level >= NODE_LEVELS {

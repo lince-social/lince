@@ -85,7 +85,6 @@ fn base_frame() -> Frame {
 /// Record's case, where the 20 N load is the only weight.
 fn authored(left_pod_n: f64) -> (Vec<BodySpec>, Vec<ConstraintSpec>) {
     let frame = assembly_frame();
-    // A point of the base frame, as the assembly frame reads it.
     let authored_at = |p: [f64; 3]| frame.from_common(p);
     let mut bodies = vec![
         BodySpec::ground(occurrence(8_001), frame.clone()),
@@ -104,7 +103,6 @@ fn authored(left_pod_n: f64) -> (Vec<BodySpec>, Vec<ConstraintSpec>) {
             frame.clone(),
         ));
     }
-    // The three ground contacts, anchored in the base frame: the floor's normal is `+z`.
     let constraints = vec![
         ConstraintSpec::at(1, 0, MateKind::Planar, [0.0, 0.1, 0.0]),
         ConstraintSpec::at(1, 0, MateKind::Planar, [0.0, -0.1, 0.0]),
@@ -264,8 +262,6 @@ fn drive_base() -> DriveBase {
         SceneMate::Fixed,
         Limits::NONE,
     );
-    // The right pod is turned half a turn, so its own seat frame is turned back half a turn to
-    // meet the chassis's.
     mate(
         &mut doc,
         placement,
@@ -443,7 +439,6 @@ mod base_motion {
                 normal(wheel)
             );
         }
-        // Force balance: the three reactions sum to the 20 N applied load.
         let total = reactions.total_force_n();
         assert!(
             (total[2] - 20.0).abs() <= FORCE_TOLERANCE
@@ -451,8 +446,6 @@ mod base_motion {
                 && total[1].abs() <= FORCE_TOLERANCE,
             "the reactions sum to the applied load: {total:?}"
         );
-        // Moment balance about the axle, checked independently of the force balance: the
-        // caster's 5 N at 200 mm balances the 20 N at 50 mm.
         let about_axle: f64 = reactions
             .by_contact
             .iter()
@@ -462,14 +455,12 @@ mod base_motion {
             (about_axle - 20.0 * 0.05).abs() <= FORCE_TOLERANCE * 0.2,
             "the moment about the axle balances: {about_axle} N·m against 1.0 N·m"
         );
-        // And about the centreline: the two wheels push equally either side of it.
         let about_centreline: f64 = reactions
             .by_contact
             .iter()
             .map(|c| c.at_m[1] * c.normal_n)
             .sum();
         assert!(about_centreline.abs() <= FORCE_TOLERANCE * 0.1);
-        // Nothing moves, so nothing is lost and no power crosses the constraints.
         assert_eq!(reactions.power_w(), 0.0);
         assert!(
             reactions
@@ -487,7 +478,7 @@ mod base_motion {
         let base = RollingBase::AILUROS;
         assert_eq!(base.wheel_radius_m, 0.05);
         assert_eq!(base.track_m, 0.2);
-        let expected = 0.1 * PI; // 100π mm = 0.1π m.
+        let expected = 0.1 * PI;
         let mut ends = Vec::new();
         for step_ns in [STEP_NS, HALF_STEP_NS] {
             let trace = run(
@@ -513,15 +504,11 @@ mod base_motion {
                 "no turn: {} rad",
                 end.heading_rad
             );
-            // The wheels rolled out exactly what the body travelled.
             assert!((end.wheel_travel_m - end.body_travel_m).abs() <= POSITION_TOLERANCE);
-            // Every step is a sample, in order, ending on the second.
             assert!(trace.samples.windows(2).all(|w| w[0].at_ns < w[1].at_ns));
             assert_eq!(trace.samples.last().map(|s| s.at_ns), Some(SECOND_NS));
             ends.push(trace);
         }
-        // "Halve the time step and report changes in distance": the report, and it is inside
-        // the limits.
         let change = ends[0].difference(&ends[1]).expect("the same prediction");
         assert!(change.position_m <= POSITION_TOLERANCE, "{change:?}");
         assert!(change.heading_rad <= HEADING_TOLERANCE, "{change:?}");
@@ -561,10 +548,8 @@ mod base_motion {
                 end.heading_rad
             );
             assert!(end.body_travel_m <= POSITION_TOLERANCE, "it went nowhere");
-            // The wheels did turn: half a revolution back on the left, forward on the right.
             assert!((end.wheel_angle_rad[0] + PI).abs() <= HEADING_TOLERANCE);
             assert!((end.wheel_angle_rad[1] - PI).abs() <= HEADING_TOLERANCE);
-            // Halfway through, the heading is halfway: a steady spin, not a jump at the end.
             let middle = trace
                 .samples
                 .iter()
@@ -608,7 +593,6 @@ mod base_motion {
             end.body_travel_m
         );
         assert!(end.body_travel_m < end.wheel_travel_m, "the wheels slipped");
-        // Compared with an ideal run, it is refused: two predictions, reported apart.
         let ideal = run(
             "synthetic",
             &one_turn(0),
@@ -624,7 +608,6 @@ mod base_motion {
             refused.to_string(),
             "slipping contact and ideal rolling are separate predictions"
         );
-        // Its change under a halved step is reported against its own kind only.
         let halved = run(
             "synthetic",
             &one_turn(0),
@@ -681,7 +664,6 @@ mod base_motion {
             &whole.samples[whole.samples.len() / 2..],
             "the ordered samples agree exactly"
         );
-        // Other inputs are another run: the same checkpoint is refused for them.
         let other = inputs_hash(&[one_turn(0), one_turn(0)]);
         assert!(matches!(
             checkpoint.restore(&hash, SOLVER, &other),
@@ -700,7 +682,6 @@ mod base_motion {
             .study(&base.masses(2.0, None))
             .expect("the first study");
         let first_hash = assembly_hash(&first.bodies, &first.constraints);
-        // Each pod's 2 N stands over its own wheel: 7.5 + 2 N there, and the caster keeps 5 N.
         let before = base.wheel_loads(&first);
         assert!((before[0] - 9.5).abs() <= FORCE_TOLERANCE, "{before:?}");
         assert!((before[1] - 9.5).abs() <= FORCE_TOLERANCE, "{before:?}");
@@ -720,7 +701,6 @@ mod base_motion {
             .checkpoint(kept.samples[60].at_ns)
             .expect("a checkpoint");
 
-        // Swap the left pod for one weighed at 12 N.
         let swapped = base
             .study(&base.masses(2.0, Some(12.0)))
             .expect("the study after the swap");
@@ -747,14 +727,11 @@ mod base_motion {
             refused.to_string(),
             format!("this checkpoint's assembly hash is {first_hash}, the run's is {new_hash}")
         );
-        // The loads are recomputed, not carried over: the extra 10 N sits over the left wheel.
         let after = base.wheel_loads(&swapped);
         assert!((after[0] - 19.5).abs() <= FORCE_TOLERANCE, "{after:?}");
         assert!((after[1] - 9.5).abs() <= FORCE_TOLERANCE, "{after:?}");
         assert!((after[2] - 5.0).abs() <= FORCE_TOLERANCE, "{after:?}");
 
-        // The new run is recorded beside the first, which stays as it was, keyed to the old
-        // assembly, for the comparison in 20.
         let second = runs.record(run(
             &new_hash,
             &one_turn(0),
@@ -784,7 +761,6 @@ mod base_motion {
             .study(&base.masses(2.0, None))
             .expect("the first study");
         let first_hash = assembly_hash(&first.bodies, &first.constraints);
-        // Half a turn forward in the first half second, then standing still with the power off.
         let half_then_stop = |joint: usize| Input::Prescribed {
             joint,
             series: vec![(0, 0.0), (SECOND_NS / 2, PI), (SECOND_NS, PI)],
@@ -799,7 +775,6 @@ mod base_motion {
             Sample::start(),
         ));
         let kept = runs.get(first_run).expect("the first run").clone();
-        // The step that starts after the stop is at rest; one in the first half is not.
         let moving = kept.samples[30].at_ns;
         let still = kept.samples[90].at_ns;
         assert!(moving < SECOND_NS / 2 && still > SECOND_NS / 2);
@@ -829,13 +804,10 @@ mod base_motion {
         let start = runs
             .branch_at_rest(first_run, still, &new_hash)
             .expect("the base stands still there");
-        // Half a turn of a 50 mm wheel: π × 0.05 m straight ahead, and the clock carries on.
         assert_eq!(start.at_ns, still);
         assert!((start.travel.at_m[0] - PI * RollingBase::AILUROS.wheel_radius_m).abs() < 1e-12);
         assert!(start.travel.at_m[1].abs() < 1e-12 && start.travel.heading_rad.abs() < 1e-12);
 
-        // Only the left pod changed: its body, the mate that holds it and its wheel contact are
-        // rebuilt; the chassis, the right pod, their mate and the other two contacts are not.
         let index = |occurrence: SlotId| {
             swapped
                 .bodies
@@ -861,8 +833,6 @@ mod base_motion {
             "no change, no rebuild"
         );
 
-        // The branch restarts from where the base stood, on the new assembly, and the first run
-        // and its trace stay as they were.
         let branch = runs.record(run(
             &new_hash,
             &half_then_stop(0),
@@ -941,8 +911,6 @@ fn occurrences_become_bodies_and_mates_become_constraints_on_the_rigid_world() {
     let rig = Rig::new(fixture).expect("the rigid world takes it");
     assert!(rig.paused() && rig.tick() == 0);
 
-    // Every kind reaches the rigid world, each as the joint of the same name, with the mate's
-    // free axis handed over as the anchor's z and the two anchors kept as the pair they are.
     for kind in [
         MateKind::Fixed,
         MateKind::Revolute,
@@ -957,14 +925,11 @@ fn occurrences_become_bodies_and_mates_become_constraints_on_the_rigid_world() {
         assert_eq!(built.mates.len(), 1);
         assert_eq!(built.mates[0].kind, kind.joint());
         assert_eq!(built.mates[0].axes, [[0.0, 0.0, 1.0]; 2], "the anchors' z");
-        // The anchors stay paired and local: the mate point in each body's own frame.
         assert_eq!(built.mates[0].anchors[0], [0.0, 0.0, 0.1]);
         assert_eq!(built.mates[0].anchors[1], [0.0, 0.0, -0.1]);
         Rig::new(built).unwrap_or_else(|why| panic!("a {} mate must run: {why}", kind.name()));
     }
 
-    // A fixed mate holds all six degrees, so stops on one bind nothing and are named rather
-    // than dropped. `statics` reads no stops and solves its reaction either way.
     let stopped = vec![ConstraintSpec {
         limits: Some((-0.1, 0.1)),
         ..ConstraintSpec::at(0, 1, MateKind::Fixed, [0.0, 0.0, 0.1])
@@ -976,7 +941,6 @@ fn occurrences_become_bodies_and_mates_become_constraints_on_the_rigid_world() {
             ..
         })
     ));
-    // An inertia that is not principal about the body's axes is refused, never truncated.
     let mut skewed = bodies.clone();
     skewed[1].inertia_kg_m2[0][1] = 0.005;
     assert!(matches!(
@@ -1070,7 +1034,6 @@ fn power_and_losses_reach_seventeen_and_seven_by_location() {
     let at = [0.0, 0.1, 0.0];
     let reactions = Reactions {
         by_constraint: BTreeMap::from([(0, [0.0, 0.0, 7.5, 0.0, 0.0, 0.4])]),
-        // The same contact point reported twice: 07 must be handed it once.
         by_contact: vec![
             Contact {
                 at_m: at,
@@ -1095,10 +1058,7 @@ fn power_and_losses_reach_seventeen_and_seven_by_location() {
     assert_eq!(losses.len(), 1, "one entry per location, never two");
     assert!((losses[0].1 - (3.0 * 0.2 + 1.0 * 0.1)).abs() < 1e-12);
     assert_eq!(losses[0].0, at);
-    // With no rates the constraints transmit no power; the friction losses remain.
     assert!((reactions.power_w() - 0.7).abs() < 1e-12);
-    // A rate against the reaction moment is what makes a constraint carry power. Transmitted
-    // power is not a loss: 07 is handed heat, not work.
     let mut spinning = reactions.clone();
     spinning
         .by_constraint_twist
@@ -1106,8 +1066,6 @@ fn power_and_losses_reach_seventeen_and_seven_by_location() {
     assert!((spinning.power_w() - (0.4 * 2.0 + 0.7)).abs() < 1e-12);
     assert_eq!(spinning.losses_by_location().len(), 1);
     assert!((spinning.losses_by_location()[0].1 - 0.7).abs() < 1e-12);
-    // A damper turns the other way against its reaction: that is a loss, and it lands at the
-    // constraint's own point.
     let mut damped = reactions.clone();
     damped
         .by_constraint_twist
@@ -1147,9 +1105,6 @@ fn occurrences_of_the_edited_assembly_become_bodies_and_its_mates_constraints() 
         ],
         "each body is traced back to its placement path"
     );
-    // The base is placed a quarter turn about z at (1, 2, 0): read in the base frame, the load
-    // is back 50 mm ahead of the axle and the pods' centres over their wheels, the right pod's
-    // through its own half turn.
     assert!(study.bodies.iter().all(|b| b.frame.name == "base"));
     assert!(close(study.bodies[1].centre_m, [0.05, 0.0, 0.10], 1e-12));
     assert!(close(study.bodies[2].centre_m, [0.0, 0.1, 0.05], 1e-12));
@@ -1164,8 +1119,6 @@ fn occurrences_of_the_edited_assembly_become_bodies_and_its_mates_constraints() 
             Source::Floor(2),
         ]
     );
-    // Each mate is one constraint, its two frames carried into the base frame as the pair they
-    // are: they meet at the pod seat with the base frame's own axes.
     let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for (k, y) in [(0, 0.1), (1, -0.1)] {
         let c = &study.constraints[k];
@@ -1209,7 +1162,6 @@ fn occurrences_of_the_edited_assembly_become_bodies_and_its_mates_constraints() 
             "the floor pushes up"
         );
     }
-    // And they reach the Rapier world: one body each, one joint per constraint.
     let half = vec![[0.02; 3]; study.bodies.len()];
     let fixture = to_fixture(
         &study.bodies,
@@ -1303,7 +1255,6 @@ fn a_mate_keeps_its_kind_and_travel_and_what_cannot_be_a_constraint_is_refused_b
     );
     assert_eq!(key.limits, None);
 
-    // A mate naming an occurrence that has no mass is refused, never dropped.
     mate(
         &mut doc,
         placement,
@@ -1436,7 +1387,6 @@ fn a_subassembly_and_its_part_counted_together_are_refused_and_a_measured_whole_
     let study =
         |masses: &MassTable| from_assembly(&doc, placement, masses, &[], &Frame::common("study"));
 
-    // The housing and the wheel, each derived, are two bodies the axle joins.
     let mut parts = MassTable::default();
     parts.derived.insert(vec![pod, housing], derived(0.3));
     parts.derived.insert(vec![pod, wheel], derived(0.1));
@@ -1446,7 +1396,6 @@ fn a_subassembly_and_its_part_counted_together_are_refused_and_a_measured_whole_
     assert_eq!(two.constraints[0].kind, MateKind::Revolute);
     assert!((two.transformed.total_mass_kg - 0.4).abs() < 1e-15);
 
-    // The pod's derived mass already holds its wheel: both together count the wheel twice.
     let mut both = parts.clone();
     both.derived.insert(vec![pod], derived(0.4));
     let refused = study(&both).expect_err("a double count");
@@ -1465,7 +1414,6 @@ fn a_subassembly_and_its_part_counted_together_are_refused_and_a_measured_whole_
              subassembly and its part are counted twice"
         )
     );
-    // So does a measured wheel inside a derived pod, and a measured pod beside a measured wheel.
     let mut inside = MassTable::default();
     inside.derived.insert(vec![pod], derived(0.4));
     inside.measured.insert(vec![pod, wheel], measured(0.12));
@@ -1487,7 +1435,6 @@ fn a_subassembly_and_its_part_counted_together_are_refused_and_a_measured_whole_
         })
     ));
 
-    // The pod weighed whole replaces the derived housing and wheel, and says so.
     let mut weighed = parts.clone();
     weighed.measured.insert(vec![pod], measured(0.45));
     let (bare, bare_placement, _) = nested_pod(false);
@@ -1508,8 +1455,6 @@ fn a_subassembly_and_its_part_counted_together_are_refused_and_a_measured_whole_
         c.replaced,
         vec![(vec![pod, housing], 0.3), (vec![pod, wheel], 0.1)]
     );
-    // With the axle mate, the wheel now moves with the pod it was weighed in, so the mate joins
-    // one body to itself: refused by name rather than kept as a constraint that holds nothing.
     assert_eq!(
         study(&weighed).expect_err("one body"),
         AssemblyError::WithinOneBody { mate: 0 }
@@ -1590,7 +1535,6 @@ fn each_occurrence_explains_its_share_of_the_mass_properties() {
         .expect("the study");
     let c = &study.contributions;
     assert_eq!(c.len(), 3, "one per occurrence body, not the floor");
-    // 20 N, 12 N and 2 N of 34 N.
     for (contribution, share) in c.iter().zip([20.0 / 34.0, 12.0 / 34.0, 2.0 / 34.0]) {
         assert!(
             (contribution.share - share).abs() < 1e-12,
@@ -1598,7 +1542,6 @@ fn each_occurrence_explains_its_share_of_the_mass_properties() {
         );
     }
     assert!((c.iter().map(|x| x.share).sum::<f64>() - 1.0).abs() < 1e-12);
-    // The parts add up to the whole the transform reports.
     for i in 0..3 {
         for j in 0..3 {
             let sum: f64 = c
@@ -1608,8 +1551,6 @@ fn each_occurrence_explains_its_share_of_the_mass_properties() {
             assert!((sum - study.transformed.inertia_kg_m2[i][j]).abs() < 1e-12);
         }
     }
-    // The combined centre, by hand: (20 × 0.05) / 34 ahead, (12 − 2) × 0.1 / 34 to the left,
-    // and (20 × 0.10 + 14 × 0.05) / 34 up.
     assert!(close(
         study.transformed.centre_m,
         [1.0 / 34.0, 1.0 / 34.0, 2.7 / 34.0],
@@ -1686,7 +1627,6 @@ fn the_rigid_world_holds_a_body_with_the_reaction_the_static_solve_predicts() {
             );
         }
     }
-    // Two joints on one body: the total is known, the split is not.
     let bodies = vec![
         BodySpec::ground(occurrence(8_301), frame.clone()),
         body([0.1, 0.0, 0.4]),
@@ -1750,14 +1690,12 @@ fn the_study_is_saved_under_experiments_and_reopened_from_the_file() {
         "{text}"
     );
     assert!(text.contains(r#""step_ns": 4166666"#), "{text}");
-    // A name that would leave `experiments/` is refused before anything is written.
     for name in ["../escape", "a/b", "", "Base", "-x"] {
         assert!(
             matches!(settings.save(&root, name), Err(Error::Malformed(_))),
             "{name:?}"
         );
     }
-    // A file in another unit is refused, never reinterpreted.
     std::fs::write(&path, text.replace(r#""time": "ns""#, r#""time": "ms""#)).expect("written");
     let refused = StudySettings::open(&root, "base-motion").expect_err("a file in ms");
     assert_eq!(
@@ -1788,15 +1726,12 @@ fn the_floor_loads_shift_with_acceleration_and_slope_and_name_the_tipping_onset(
     let level = [0.0, 0.0, -G];
     let normal = |loads: &lince_dynamics::jointed::study::FloorLoads, k: usize| loads.normal_n[&k];
 
-    // At rest on level ground the floor carries the Record's three static reactions.
     let still = floor_loads(&bodies, &constraints, level, [0.0; 3]).expect("three contacts");
     assert!((normal(&still, CASTER) - 5.0).abs() <= FORCE_TOLERANCE);
     assert!((normal(&still, LEFT) - 7.5).abs() <= FORCE_TOLERANCE);
     assert!(still.traction_n.iter().all(|t| t.abs() <= FORCE_TOLERANCE));
     assert!(still.lifting.is_empty());
 
-    // Accelerating forward at a, the load's inertia pulls back at h and unloads the caster:
-    // N_caster = (m g x − m a h) / L, zero at a = g x / h = 4.905 m/s².
     let (onset, contact) = tipping_onset(&bodies, &constraints, level, [1.0, 0.0, 0.0])
         .expect("loads")
         .expect("forward acceleration tips the base back");
@@ -1810,9 +1745,6 @@ fn the_floor_loads_shift_with_acceleration_and_slope_and_name_the_tipping_onset(
         "the floor pushes the base on"
     );
 
-    // On a 10° slope facing uphill, gravity has a component −g sin θ along x: the caster keeps
-    // (m g cos θ x − m g sin θ h) / L = 5 cos θ − 10 sin θ newtons, the wheels share the rest,
-    // and the floor must hold 20 sin θ newtons up the slope.
     let theta = 10f64.to_radians();
     let slope = [-G * theta.sin(), 0.0, -G * theta.cos()];
     let uphill = floor_loads(&bodies, &constraints, slope, [0.0; 3]).expect("loads");
@@ -1824,9 +1756,6 @@ fn the_floor_loads_shift_with_acceleration_and_slope_and_name_the_tipping_onset(
     }
     assert!((uphill.traction_n[0] - 20.0 * theta.sin()).abs() <= FORCE_TOLERANCE);
 
-    // Braking on the two drive wheels with μ = 0.8 from 0.5 m/s. Braking at a moves m a h / L
-    // onto the caster, so the wheels hold 15 − m a h / L newtons and m a = μ (15 − m a / 2):
-    // a = 0.8 × 15 / (1.4 m) ≈ 4.204 m/s², long before the wheels would lift at 1.5 g.
     let stop = stopping(&bodies, &constraints, level, 0.5, 0.8, &[LEFT, RIGHT]).expect("a stop");
     let a = 0.8 * 15.0 / (m * (1.0 + 0.8 * 0.5));
     assert_eq!(stop.limited_by, "traction");
@@ -1842,7 +1771,6 @@ fn the_floor_loads_shift_with_acceleration_and_slope_and_name_the_tipping_onset(
         (lift - 1.5 * G).abs() < 1e-9 && (wheel == LEFT || wheel == RIGHT),
         "{lift} {wheel}"
     );
-    // A grip too good to slip is limited by tipping instead.
     let sticky = stopping(
         &bodies,
         &constraints,
@@ -1858,7 +1786,6 @@ fn the_floor_loads_shift_with_acceleration_and_slope_and_name_the_tipping_onset(
         "{sticky:?}"
     );
 
-    // A fourth contact makes the normal loads indeterminate: refused, not shared out by a guess.
     let mut four = constraints.clone();
     four.push(ConstraintSpec::at(1, 0, MateKind::Planar, [0.2, 0.05, 0.0]));
     assert!(matches!(

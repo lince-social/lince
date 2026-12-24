@@ -31,8 +31,6 @@ impl Config {
         }
         let mut ids: Vec<_> = ids.into_iter().collect();
         ids.sort_unstable_by_key(|&id| Stream(id ^ self.split_seed).next());
-        // About 2/3, 1/6 and 1/6. Small demonstrations still work, but
-        // do not invent held-out evidence by splitting a single trajectory.
         let held = (ids.len() / 6).max(1);
         let test = if ids.len() >= 3 { held } else { 0 };
         let validation = if ids.len() >= 2 { held } else { 0 };
@@ -200,8 +198,6 @@ impl Experiment for Dataset<'_> {
         let buffers = self
             .buffers
             .get_or_insert_with(|| Buffers::new(&job.layout));
-        // Large models can take much longer per row. Poll after bounded
-        // blocks without changing the configured Adam batch size or shuffle.
         let block = (256_000 / job.layout.size).max(1);
         while state.cursor < order.len() {
             let base = state.cursor / job.config.batch * job.config.batch;
@@ -273,8 +269,6 @@ impl Dataset<'_> {
         let requirements = machine.requirements();
         let mut ordered;
         let indices = if requirements.registers > 0 {
-            // Stateful imported teachers can receive interleaved recordings.
-            // Preserve the order within an episode without crossing resets.
             ordered = indices.clone();
             ordered.sort_unstable_by_key(|&i| (self.rows[i].episode, i));
             &ordered
@@ -297,8 +291,6 @@ impl Dataset<'_> {
                     previous = Some(row.episode);
                 }
                 let input = if jitter {
-                    // This is a sensitivity probe, never presented as a new
-                    // observed trajectory or used for selecting a candidate.
                     let mut stream = Stream(self.config.split_seed ^ index as u64);
                     for ((dst, x), col) in perturbed.iter_mut().zip(&row.input).zip(&scaling.input)
                     {

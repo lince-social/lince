@@ -31,7 +31,6 @@ pub(super) fn doing(w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
 pub(super) fn instructions(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
     let prompt = &s["session"];
     if text(prompt, "thread") != thread {
-        // Nothing was sent yet: the thread takes its Fiotes' instructions at its first reply.
         caption(
             w,
             body,

@@ -541,7 +541,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             .copied()
             .filter(|s| *s <= snapshot)
             .collect();
-        // The newest edit's source root is the store's; its files must all be readable.
         let sources = receipts
             .values()
             .max_by_key(|r| r.seq)
@@ -873,8 +872,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             })
             .map(|r| (r.seq, r.digest));
         if let Some((seq, known)) = known {
-            // A retry of a recorded request is the receipt already given, after the commit any
-            // waiting edit still needs; a request reused for another edit is refused.
             if known != digest {
                 return Err(Refusal::Reused { seq });
             }
@@ -1027,8 +1024,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             self.tree.note(op);
         }
         let previous = self.revision;
-        // A source-only change (including undo) leaves every scene field
-        // intact. Its new source root is recorded separately below.
         if !edit.ops.is_empty() {
             self.revision = self.tree.revision(&self.doc);
         }
@@ -1078,7 +1073,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
 
     /// Takes back a staged edit the disk refused.
     fn unstage(&mut self, staged: &Staged) {
-        // The inverses apply to the state the edit just left: they cannot be refused.
         let _ = doc::apply_all(&mut self.doc, &staged.inverses);
         for op in &staged.inverses {
             self.tree.note(op);

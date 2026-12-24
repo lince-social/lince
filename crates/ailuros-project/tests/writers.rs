@@ -139,8 +139,6 @@ fn json_writer(
     };
     let path = region.path().expect("a source region").to_owned();
     let bytes = &staged[&path].bytes;
-    // A file that is not JSON gets the revision appended, so a registry that let this writer
-    // through would be caught changing a file it does not own.
     let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
         let mut appended = bytes.clone();
         appended.extend_from_slice(revision.as_bytes());
@@ -211,7 +209,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     let project = session.project().clone();
 
-    // Before any discipline writer is installed, only the native codecs write.
     for family in registry.families() {
         match (
             lince_ailuros_project::sources::family_writer(family.id),
@@ -242,7 +239,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
             }
         }
     }
-    // A binding edit with no assembly writer installed is refused, naming the family.
     let refused = session.preview(&Edit::Binding(BindingChange::Rename {
         occurrence: "head-test".to_owned(),
         from: "sense".to_owned(),
@@ -253,8 +249,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
         "{refused:?}"
     );
 
-    // Install the discipline writers: this crate's own for the bench and the bindings, and a JSON
-    // writer for the disciplines whose editors live elsewhere.
     session.install_writer(Discipline::Bench, lince_ailuros_project::bench::writer);
     session.install_writer(
         Discipline::Assembly,
@@ -296,14 +290,11 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     let mut examples = BTreeMap::new();
     additional::examples(&mut examples);
 
-    // Every family now answers with its writer, or is refused by name.
     let mut written: BTreeMap<&'static str, String> = BTreeMap::new();
     for family in registry.families() {
         let Ok(writer) = session.writer_of(family.id) else {
             let refused = session.writer_of(family.id).unwrap_err();
             match family.id {
-                // The two exports and the accepted delivery (19) are regenerated from their
-                // inputs, and say so.
                 "mechanical-step-export"
                 | "mechanical-3mf-build"
                 | "mechanical-solid-record"
@@ -319,8 +310,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                         if reason.contains("derived") && reason.contains("stage_derived")),
                     "{refused:?}"
                 ),
-                // Frozen inputs, attempts and observations are written by their
-                // own operations. A generic source edit must be refused.
                 "acceptance-interval" | "acceptance-plan" | "experiment-attempt"
                 | "experiment-physical-trial" | "physical-reading" | "fpga-programming" => {
                     assert!(matches!(&refused, Error::Unsupported { what, reason }
@@ -369,7 +358,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     },
                 })
             }
-            // New component: a symbol, a footprint file and the nickname, through the same codec.
             ("kicad-symbol-library", FamilyWriter::Native("sheet")) => Edit::Sheet(KicadEdit {
                 file: "Ailuros.kicad_sym".to_owned(),
                 target: Target::Root,
@@ -408,8 +396,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     text: C_TEST_FOOTPRINT.to_owned(),
                 },
             }),
-            // The card's table already resolves the nickname to the project library: registering
-            // it again is admitted and leaves the table as it was.
             ("kicad-library-table", FamilyWriter::Native("sheet")) => Edit::Sheet(KicadEdit {
                 file: "fp-lib-table".to_owned(),
                 target: Target::Root,
@@ -429,7 +415,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 },
             }),
             ("assembly-connectors", FamilyWriter::Native("connectors")) => {
-                // A connector belongs to a design the scene already holds.
                 let design = lince_scene::ids::RevisionId::generate();
                 apply(
                     &mut session,
@@ -629,8 +614,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     revision: format!("{}-2", family.id),
                 }
             }
-            // A kept supplier part: its closure, then one of the files it packs, each written
-            // whole through `Edit::Source`.
             ("kept-part", FamilyWriter::Native("source")) => Edit::Source {
                 path: format!("{KEPT}closure.json"),
                 bytes: kept_led().save().expect("the closure saves"),
@@ -654,20 +637,15 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 });
                 Edit::Batch(edits)
             }
-            // The first bench binding, written whole through `Edit::Source`.
             ("bench-devices", FamilyWriter::Native("source")) => Edit::Source {
                 path: "bench/devices.json".to_owned(),
                 bytes: BENCH_DEVICES.as_bytes().to_vec(),
             },
-            // A firmware installation and an enrollment, each written whole through
-            // `Edit::Source`, in the fields Devices routed.
-            // The removal steps, written whole through `Edit::Source`.
             ("assembly-removals", FamilyWriter::Native("source")) => Edit::Source {
                 path: "assembly/removals.json".to_owned(),
                 bytes: b"{\n  \"removals\": [],\n  \"schema\": \"ailuros.removals/1\"\n}\n"
                     .to_vec(),
             },
-            // The housing opening, the example's file with its centre moved by one millimetre.
             ("mechanical-opening", FamilyWriter::Native("source")) => Edit::Source {
                 path: "mechanical/opening.json".to_owned(),
                 bytes: b"{\n  \"occurrence\": \"head-test\",\n  \"frame\": \"board-top\",\n  \
@@ -675,37 +653,31 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     \"opening_width_mm\": 6,\n  \"plug_width_mm\": 5\n}\n"
                     .to_vec(),
             },
-            // A schema 1 original, kept whole as a conversion keeps it.
             ("ecad-schema1", FamilyWriter::Native("source")) => Edit::Source {
                 path: "electronics/schema1/b43.json".to_owned(),
                 bytes: include_bytes!("../../ecad/tests/fixtures/b43.json").to_vec(),
             },
-            // A foreign solid, imported whole through `Edit::Source` and kept byte for byte.
             ("mechanical-step-import", FamilyWriter::Native("source")) => Edit::Source {
                 path: "mechanical/imports/bracket.step".to_owned(),
                 bytes: BRACKET_STEP.as_bytes().to_vec(),
             },
-            // A material's coupon table (06), kept whole under `evidence/materials/`.
             ("material-evidence", FamilyWriter::Native("source")) => Edit::Source {
                 path: "evidence/materials/coupon-c1.csv".to_owned(),
                 bytes: b"sample_id,length_mm,width_mm,thickness_mm,mass_g\nC1,100.00,20.00,2.00,10.00\n"
                     .to_vec(),
             },
-            // The bench power record (12), an empty one written whole through `Edit::Source`.
             ("bench-power", FamilyWriter::Native("source")) => Edit::Source {
                 path: lince_ailuros_project::power::record::PATH.to_owned(),
                 bytes: lince_ailuros_project::power::record::PowerRecord::default()
                     .bytes()
                     .expect("an empty power record writes"),
             },
-            // The cable record (10), an empty one written whole through `Edit::Source`.
             ("bench-cables", FamilyWriter::Native("source")) => Edit::Source {
                 path: lince_ailuros_project::cables::PATH.to_owned(),
                 bytes: lince_ailuros_project::cables::Cables::new()
                     .write()
                     .expect("an empty cable record writes"),
             },
-            // The system record (15), an empty one written whole through `Edit::Source`.
             ("system", FamilyWriter::Native("source")) => Edit::Source {
                 path: lince_ailuros_project::system::PATH.to_owned(),
                 bytes: lince_ailuros_project::system::SystemRecord::default()
@@ -720,7 +692,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 path: "firmware/head/enrollment.json".to_owned(),
                 bytes: FIRMWARE_ENROLLMENT.as_bytes().to_vec(),
             },
-            // A requirement attached through its own change, written by this crate.
             ("requirement-set", FamilyWriter::Native("requirement")) => {
                 Edit::Requirement(lince_ailuros_project::requirements::Change::Add(
                     lince_ailuros_project::requirements::Requirement {
@@ -755,7 +726,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
         "every writable family is exercised: {written:?}"
     );
 
-    // A native family's file is refused by name to an installed writer that is not its own.
     let refused = session.preview(&Edit::Material {
         region: ObjectRef::source(&project, "electronics/Ailuros.pretty/R_Test.kicad_mod")
             .expect("complete"),
@@ -766,7 +736,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
             if what.contains("R_Test.kicad_mod") && reason.contains("kicad-footprint")),
         "{refused:?}"
     );
-    // And a native family is not written by a discipline writer that happens to be installed.
     let refused = session.preview(&Edit::Material {
         region: ObjectRef::source(&project, "electronics/divider.kicad_sch").expect("complete"),
         revision: "x".to_owned(),
@@ -777,7 +746,6 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
         "{refused:?}"
     );
 
-    // Every written family round-trips: saved, reopened by a fresh session, read by its family.
     let scratch = tempdir().expect("a scratch directory");
     let destination = scratch.path().join("Divider.ailuros");
     session
@@ -924,7 +892,6 @@ fn each_discipline_publishes_alone_and_a_cross_discipline_change_is_all_or_nothi
         .expect("the binding")
         .to_vec();
 
-    // The bench publishes alone: only its own source changes, against the selected revision.
     let bench = session
         .preview(&Edit::Bench(Command::Vacate {
             part: "R2".to_owned(),
@@ -941,8 +908,6 @@ fn each_discipline_publishes_alone_and_a_cross_discipline_change_is_all_or_nothi
     assert_eq!(bench.base.as_ref(), Some(&selected));
     assert_eq!(bench.sources, vec!["bench/contacts.csv".to_owned()]);
     session.apply(bench).expect("the bench edit publishes");
-    // The assembly preview was made before the bench published: it is refused with how to rebase,
-    // and a fresh preview is still against the same selected revision.
     assert!(
         session.apply(binding_first).is_err(),
         "a preview older than the last publication is rebased, not applied"
@@ -982,7 +947,6 @@ fn each_discipline_publishes_alone_and_a_cross_discipline_change_is_all_or_nothi
         Some(binding.as_slice())
     );
 
-    // A change across three disciplines where one part cannot be written: nothing is staged.
     let sheet = session
         .bytes_of("electronics/divider.kicad_sch")
         .expect("the sheet")
@@ -1017,7 +981,6 @@ fn each_discipline_publishes_alone_and_a_cross_discipline_change_is_all_or_nothi
         Some(binding.as_slice())
     );
 
-    // The same change, writable: one publication stages all three, one undo restores all three.
     let preview = session
         .preview(&Edit::Batch(vec![
             set_value(&session, "R2", "2k2"),
@@ -1078,7 +1041,6 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     let project = session.project().clone();
 
-    // Not ISO 10303-21 text: refused by name, nothing staged.
     let refused = session.preview(&Edit::Source {
         path: IMPORT.to_owned(),
         bytes: b"solid bracket\nendsolid bracket\n".to_vec(),
@@ -1090,8 +1052,6 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     );
     assert!(session.bytes_of(IMPORT).is_none());
 
-    // Imported whole: the staged bytes are the bytes that arrived, and a selection of the file
-    // resolves at their SHA-256.
     apply(
         &mut session,
         &Edit::Source {
@@ -1115,7 +1075,6 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     );
     assert_eq!(staged.digest, lince_ailuros_project::session::sha256_hex(&staged.bytes));
 
-    // The export refuses inputs that are not a mechanical source, itself, and non-AP242 text.
     let refused = session.stage_derived(
         EXPORT,
         PLATE_AP242.as_bytes().to_vec(),
@@ -1138,7 +1097,6 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     );
     assert!(session.bytes_of(EXPORT).is_none(), "a refused export stages nothing");
 
-    // Staged from the import, it is derived and names it.
     session
         .stage_derived(
             EXPORT,
@@ -1151,8 +1109,6 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     assert_eq!(export.role, Role::Derived);
     assert_eq!(export.inputs, vec![IMPORT.to_owned()]);
 
-    // The solid record ends in `.json` like a feature history, and is derived all the same: it
-    // needs its mechanical source, its own schema and its own part, and is never typed.
     const RECORD: &str = "mechanical/bracket.solid.json";
     let record = |part: &str, schema: &str| {
         format!(
@@ -1217,7 +1173,6 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
         "a record is never typed: {refused:?}"
     );
 
-    // An export is never typed.
     let refused = session.preview(&Edit::Source {
         path: EXPORT.to_owned(),
         bytes: PLATE_AP242.replace("plate", "lid").into_bytes(),
@@ -1227,7 +1182,6 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
         "{refused:?}"
     );
 
-    // A new revision of the import makes the export stale.
     let preview = session
         .preview(&Edit::Source {
             path: IMPORT.to_owned(),
@@ -1244,8 +1198,6 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     );
     session.apply(preview).expect("the new import applies");
 
-    // Generated data for an earlier import cannot travel as current. Keep
-    // it for inspection here and publish a new generation against this input.
     assert!(session.stale_derivations().contains_key(EXPORT));
     assert!(session.stale_derivations().contains_key(RECORD));
     assert_eq!(session.bytes_of(EXPORT), Some(PLATE_AP242.as_bytes()));
@@ -1260,7 +1212,6 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     assert!(!session.stale_derivations().contains_key(EXPORT));
     assert!(!session.stale_derivations().contains_key(RECORD));
 
-    // Saved and reopened: both travel byte for byte, the export still derived from the import.
     let scratch = tempdir().expect("a scratch directory");
     let destination = scratch.path().join("Divider.ailuros");
     session

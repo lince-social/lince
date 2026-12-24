@@ -335,7 +335,6 @@ fn guarded(shared: &Shared, stage: &Stage) -> Result<Staging, String> {
             let candidate = find(shared, key)
                 .1
                 .ok_or_else(|| format!("{} is no longer in its library", key.2))?;
-            // A throwaway generator: previewing never draws from the session's own identities.
             let mut identities = lince_ecad::kicad::Identities::seeded("bench-staging");
             let insertion = seat::insertion(
                 &session,
@@ -466,10 +465,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
     let section = group(w, body, "Parts");
     let stage = overlay.stage;
     let query: Signal<Query> = w.signal(Query::default());
-    // The status of the last placement action, kept apart from the preview.
     let status: Signal<Arc<str>> = w.signal(Arc::from("no part staged"));
 
-    // Search.
     let row = look::wrap_row(w, section);
     let family = field(w, row, "Search family", "", 110.);
     let wanted = field(w, row, "Search value", "", 80.);
@@ -526,7 +523,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         });
     }
 
-    // The results, one control per matching part.
     let host = look::column(w, section, 2.);
     {
         let keys = view.clone();
@@ -560,7 +556,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                     begin(w, &shared, stage, Pick::Library(picked.clone()));
                 });
                 overlay.escape(w, n);
-                // A drag stages the part and moves its first lead with the pointer, hole by hole.
                 let v = built.clone();
                 let dragged = key.clone();
                 let holes = overlay.holes.clone();
@@ -613,7 +608,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         );
     }
 
-    // Inspect the staged part in place.
     {
         let v = view.clone();
         value(w, section, "Part inspection", move |w| {
@@ -656,7 +650,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         });
     }
 
-    // Pose it.
     let row = look::wrap_row(w, section);
     let first = field(w, row, "First hole", "", 60.);
     {
@@ -781,7 +774,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                 Err(why) => return v.say(w, why),
             };
             apply_edit(w, &v, &shared, "Insert part", insertion.edit);
-            // Only a written insertion ends the placement: a refusal keeps it staged.
             let written = super::protoboard::contacts_of(&shared.session.borrow())
                 .is_ok_and(|c| c.rows().iter().any(|r| r.part == insertion.reference));
             if written {
@@ -809,7 +801,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         overlay.escape(w, n);
     }
 
-    // Seat a part the sheet already draws.
     let row = look::wrap_row(w, section);
     let reference = field(w, row, "Sheet reference", "", 60.);
     {
@@ -892,7 +883,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                 Err(why) => return v.say(w, why),
             };
             apply_edit(w, &v, &shared, "Seat sheet part", seating.edit);
-            // Only a written seating ends the placement: a refusal keeps it staged.
             let written = super::protoboard::contacts_of(&shared.session.borrow())
                 .is_ok_and(|c| c.rows().iter().any(|r| r.part == seating.reference));
             if written {
@@ -930,8 +920,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                 Ok((title, preview)) => {
                     let mut text = preview_text(&s, &title, &preview);
                     if preview.ready() {
-                        // The placement is held on the prototype while it is staged, so Escape
-                        // can cancel it there.
                         let kept = guarded(&shared, &s);
                         text.push('\n');
                         text.push_str(&guarded_text(&kept));
@@ -975,7 +963,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
             let Some(selected) = shared.selected() else {
                 return Arc::from("no terminal selected");
             };
-            // On a highlight that cannot be read, nothing is drawn and this says why.
             Arc::from(
                 match super::marks::of(&shared.session.borrow(), &selected.key) {
                     Ok(Some(marked)) => marked.line,
@@ -986,8 +973,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         });
     }
 
-    // Staging and cancelling say so; an insertion has already said what it wrote. A cancelled
-    // placement held on the prototype is cancelled there too (`Cancel`).
     {
         let was = Rc::new(Cell::new(false));
         let held = overlay.held.clone();
@@ -1018,8 +1003,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         });
     }
 
-    // The marks: the traced round trip, the selected terminal's leads boxed, the staged leads
-    // over them.
     {
         let v = view.clone();
         let marks = overlay.marks;
@@ -1030,12 +1013,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                 return;
             };
             let _ = w.get(shared.turn);
-            // The traced round trip first, so what the builder selects or stages is drawn over
-            // it. A trace answers through the turn its button bumps.
             let mut out: BTreeMap<String, Mark> =
                 power_marks(power::overlay(w, &shared.project)).collect();
-            // The actual strip and the intended net next, so the terminal's own leads are boxed
-            // over them and a staged lead is drawn over both.
             if let Some(selected) = shared.selected()
                 && let Ok(Some(marked)) = super::marks::of(&shared.session.borrow(), &selected.key)
             {
@@ -1058,7 +1037,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         });
     }
 
-    // Pressing a hole of the Protoboard view while a part is staged makes it the first hole.
     {
         let v = view.clone();
         w.effect(move |w| {
@@ -1085,15 +1063,12 @@ mod tests {
 
     #[test]
     fn a_drop_lands_on_the_nearest_hole_within_one_box() {
-        // Two 6 px holes 14 px apart, centres (13, 13) and (27, 13).
         let holes = vec![
             ("A1".to_owned(), [10.0, 10.0, 6.0, 6.0]),
             ("A2".to_owned(), [24.0, 10.0, 6.0, 6.0]),
         ];
         assert_eq!(hole_at([13.0, 13.0], &holes).as_deref(), Some("A1"));
-        // 2 px left of A2's centre and 12 px from A1's: A2.
         assert_eq!(hole_at([25.0, 13.0], &holes).as_deref(), Some("A2"));
-        // Exactly one box (6 px) below A1's centre still lands; one more pixel does not.
         assert_eq!(hole_at([13.0, 19.0], &holes).as_deref(), Some("A1"));
         assert_eq!(hole_at([13.0, 20.0], &holes), None);
         assert_eq!(hole_at([100.0, 100.0], &holes), None);
@@ -1157,7 +1132,6 @@ mod tests {
             .expect("load");
         let traced = power::trace_in(&mut session, "U1").expect("traced");
 
-        // What `power::overlay` answers for this trace, through Devices' own mapping.
         let overlay = power::overlay_of(session.project(), &traced);
         let marks: BTreeMap<String, Mark> = power_marks(overlay).collect();
         let supply: Vec<&str> = marks

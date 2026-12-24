@@ -625,8 +625,6 @@ async fn run_deadline_director(
                 }
             }
         }
-        // A signal is only a wake-up. Dropping or coalescing notifications is
-        // harmless because the inbox is in the original producer transaction.
         let event = async {
             tokio::select! {
                 _ = records.recv() => (),
@@ -1101,8 +1099,6 @@ mod tests {
         store::organs::ensure_local(&engine.store.pool, "http://disabled.test")
             .await
             .unwrap();
-        // Since 7c5597fec a Cell without a signed roster runs Karma, so this Cell is stopped
-        // explicitly.
         store::cells::set_config(
             &engine.store.pool,
             "lince.karma-runtime",

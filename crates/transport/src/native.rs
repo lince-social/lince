@@ -102,7 +102,6 @@ impl NativeTools {
             Arc::new(crate::LaneHub::new()),
             new_uid("mcp"),
         );
-        // The thread-specific tools are excluded entirely for paired clients.
         let context = Context {
             agent: client.id.clone(),
             record: String::new(),

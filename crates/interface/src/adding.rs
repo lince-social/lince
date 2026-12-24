@@ -1598,10 +1598,6 @@ impl Ext {
                     stage.capture_sketch(frame, items, write);
                 }
                 Job::CanvasView(reply) => {
-                    // What Content asked before this (an undo command still in its transaction:
-                    // the loop applies mail after the programs' requests) is applied first, the
-                    // undos the Stage's command queued are asked for, and the view waits for
-                    // every undo in flight: the scene read after it sees them.
                     stage.apply_arrived();
                     for r in stage.take_undo_requests() {
                         self.undo(stage, r.redo);
@@ -2172,15 +2168,10 @@ impl Ext {
         let mut centre = at
             .filter(|p| p.iter().all(|v| v.is_finite()))
             .unwrap_or_else(|| stage.view_camera(view).map_or([0.0, 0.0], |(c, _)| c));
-        // Size a newly placed Ailuros editor before both placement and persistence.
-        // Its controls wrap vertically. A desktop-sized frame centred on a phone
-        // leaves the fields at either edge unreachable even after scrolling.
         if let [item] = items.as_mut_slice()
             && let lince_scene::Content::Native { kind } = &item.placement.content
             && kind.as_ref() == crate::driver::ailuros_project::ENTRY.kind
             && item.placement.pin.is_none()
-            // The toolbar appears under the pointer. Keep even the last
-            // visible row clear when a user scrolls to a wire or contact.
             && let Some((offset, size)) =
                 stage.view_work_area(view, lince_workspace::edit::RESERVE)
         {
@@ -2323,7 +2314,6 @@ fn frame_items(
     let fit = (0..2).fold(zoom, |z, axis| {
         z.min(room[axis] / (together[axis + 2] - together[axis]))
     });
-    // At most two ordinary Zoom out steps, and only as far as necessary.
     if fit == zoom
         || (reveal == Reveal::FioteSketch
             && fit >= zoom / lince_workspace::toolbar::ZOOM_STEP.powi(2))
@@ -2348,7 +2338,6 @@ fn bring_into_view<H: Host>(
     let Some(v) = stage.shell().views.get(view as usize) else {
         return;
     };
-    // Keep 16 logical px free at each edge, independent of the camera's zoom.
     let scale = f64::from(v.px_per_logical);
     if !(scale.is_finite() && scale > 0.0 && zoom.is_finite() && zoom > 0.0) {
         return;
@@ -2386,7 +2375,6 @@ fn bring_into_view<H: Host>(
     else {
         return;
     };
-    // What was added and is already in view stays where the person sees it: no pan at all.
     if reveal == Reveal::Placement
         && (0..2).all(|axis| {
             let half = room[axis] / (2. * zoom);

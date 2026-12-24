@@ -225,7 +225,6 @@ struct Record {
 struct Trial {
     plan: mcu::DrivePlan,
     references: [Vec<mcu::Sample>; 2],
-    // None means the requested transition failed the reference comparisons.
     run: Option<(Vec<mcu::Switch>, Vec<mcu::Sample>)>,
 }
 

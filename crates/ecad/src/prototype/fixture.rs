@@ -376,8 +376,6 @@ fn divider_design(resistor: Part, resistor_id: Id, extent: Point) -> Design {
     .into_iter()
     .map(|(id, label, part, at)| {
         let placed = Instance::placed(part, 1, label.into(), at, at);
-        // Each resistor states its own nominal value on the occurrence, as the sheet does.
-        // The header has none: a connector has no component value.
         (id, if id == 1 { placed } else { placed.with_value("1k") })
     })
     .collect();

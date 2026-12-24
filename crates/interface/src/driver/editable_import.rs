@@ -269,7 +269,6 @@ fn run(lines: &mut Vec<String>, import: Importer<'_>) -> Result<String, String> 
         lines.push(element_line(&e));
     }
 
-    // Two copies of one base on the one store.
     let model = dir.path().join("model");
     let mut store = ModelStore::create_dir(&model, Document::new()).map_err(|e| e.to_string())?;
     let (a, b) = (SlotId::generate(), SlotId::generate());
@@ -283,7 +282,6 @@ fn run(lines: &mut Vec<String>, import: Importer<'_>) -> Result<String, String> 
         "Placed copy A and copy B of one base: {defined} definitions, both pinned to one source"
     ));
 
-    // The source takes no edit; copy B takes three.
     match imported::edit(store.document(), &source, &Target::Source, &Edit::Hide) {
         Err(e) => lines.push(format!("Edit refused: {e}")),
         Ok(_) => return Err("the pinned source took an edit".into()),
@@ -344,7 +342,6 @@ fn run(lines: &mut Vec<String>, import: Importer<'_>) -> Result<String, String> 
     let revision = store.revision();
     drop(store);
 
-    // Reopened; the source found again by its pin.
     let (store, opened) = ModelStore::open_dir(&model).map_err(|e| e.to_string())?;
     let doc = store.document();
     let copies = doc
@@ -376,7 +373,6 @@ fn run(lines: &mut Vec<String>, import: Importer<'_>) -> Result<String, String> 
     )?;
     let source = source_again;
 
-    // Inspected apart: the source, copy A, copy B.
     let untouched = imported::define(&source, elements::FIXTURE_NAME)
         .map_err(|e| e.to_string())?
         .iter()

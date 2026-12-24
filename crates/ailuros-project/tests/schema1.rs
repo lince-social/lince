@@ -64,7 +64,6 @@ fn b43_is_previewed_with_six_placements_twelve_terminals_and_five_nets() {
         (6, 12, 5)
     );
 
-    // Read the written files again, independently of the conversion's own check.
     let files = kicad(&conversion.files);
     let sheet = ProjectSheet::read(&files).expect("the written project reads");
     let projection = sheet.project(&files, 43).expect("and projects");
@@ -83,7 +82,6 @@ fn b43_is_previewed_with_six_placements_twelve_terminals_and_five_nets() {
         BTreeSet::from(["DRIVE", "GND", "STIM", "TIMER", "VCC"])
     );
 
-    // Every pin lands on the pad the original names, and the old pin number is reported.
     for instance in design.instances.values() {
         let converted = back
             .instances
@@ -111,7 +109,6 @@ fn b43_is_previewed_with_six_placements_twelve_terminals_and_five_nets() {
             assert_eq!(mapping.kicad_pin, t.pad);
         }
     }
-    // S1's STIM was pin 1 on pad 11; KiCad now calls that pin 11.
     let stim = conversion
         .mappings
         .iter()
@@ -122,7 +119,6 @@ fn b43_is_previewed_with_six_placements_twelve_terminals_and_five_nets() {
         ("STIM", "1", "11")
     );
 
-    // Each placement's value is asked, never invented, and the preview writes KiCad's empty one.
     let asked: BTreeSet<&str> = conversion
         .questions
         .iter()
@@ -132,7 +128,6 @@ fn b43_is_previewed_with_six_placements_twelve_terminals_and_five_nets() {
     let root = SheetFile::parse("b43.kicad_sch", &files["b43.kicad_sch"]).expect("the sheet");
     assert!(root.symbols().iter().all(|s| s.value == UNANSWERED));
 
-    // What is not carried is said: the board, its copper and the module's port.
     let board = format!("{} copper item(s)", design.board.copper.len());
     assert!(
         conversion.not_converted.iter().any(|line| line.contains(&board)),
@@ -149,13 +144,11 @@ fn b43_is_previewed_with_six_placements_twelve_terminals_and_five_nets() {
     );
     assert!(!conversion.drawn.is_empty(), "what the conversion drew is stated");
 
-    // The original travels with it, byte for byte.
     assert_eq!(
         conversion.files.get(&format!("{ORIGINAL_DIR}b43.json")).map(Vec::as_slice),
         Some(B43)
     );
 
-    // Unanswered, it is not accepted, and the refusal names what it asks.
     match session.accept_schema1(&conversion) {
         Err(Error::Refused(why)) => {
             for reference in asked {
@@ -197,7 +190,6 @@ fn an_answered_conversion_is_adopted_with_its_original() {
         .collect();
     assert_eq!(written, values(), "each answered value is written");
 
-    // The project now has its KiCad project: a second conversion is not offered.
     assert!(matches!(
         session.preview_schema1("b43", B43, &values()),
         Err(Error::Unsupported { .. })
@@ -207,7 +199,6 @@ fn an_answered_conversion_is_adopted_with_its_original() {
 #[test]
 fn a_bench_conversion_replaces_only_the_untouched_editor_seed_in_one_edit() {
     use lince_ailuros_project::session::Edit;
-    // Retired names come before and after b43. An exact name is replaced in place.
     for name in ["Head", "b43", "zzz"] {
         let (mut session, _) = Session::new_for_editor(None, name, Seed::Protoboard).unwrap();
         let before = session.sources().clone();
@@ -261,7 +252,6 @@ fn a_bench_conversion_replaces_only_the_untouched_editor_seed_in_one_edit() {
 #[test]
 fn a_conversion_never_fills_a_gap_silently() {
     let session = bench_only();
-    // An answer for a placement the original lacks, and a blank one, are refused by name.
     let mut stray = values();
     stray.insert("R9".to_owned(), "1k".to_owned());
     match session.preview_schema1("b43", B43, &stray) {
@@ -272,7 +262,6 @@ fn a_conversion_never_fills_a_gap_silently() {
     blank.insert("J1".to_owned(), " ".to_owned());
     assert!(session.preview_schema1("b43", B43, &blank).is_err());
 
-    // Only schema 1 is converted here.
     let mut value: serde_json::Value = serde_json::from_slice(B43).expect("json");
     value["schema"] = 2.into();
     match session.preview_schema1("b43", &serde_json::to_vec(&value).expect("json"), &values()) {
@@ -280,7 +269,6 @@ fn a_conversion_never_fills_a_gap_silently() {
         other => panic!("expected schema 2 to be refused, got {other:?}"),
     }
 
-    // A partial answer leaves the rest asked, and acceptance still waits.
     let partial = BTreeMap::from([("J1".to_owned(), "2-pin header".to_owned())]);
     let conversion = session
         .preview_schema1("b43", B43, &partial)
@@ -289,7 +277,6 @@ fn a_conversion_never_fills_a_gap_silently() {
     assert!(conversion.questions.iter().all(|q| q.reference != "J1"));
     assert!(session.accept_schema1(&conversion).is_err());
 
-    // Files changed after the preview never reach the project: acceptance writes them afresh.
     let mut tampered = session
         .preview_schema1("b43", B43, &values())
         .expect("it previews");

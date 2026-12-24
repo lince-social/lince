@@ -525,8 +525,6 @@ impl OutputState {
         if !(waiting || answered || first_upload || (local && repeat)) {
             return action;
         }
-        // Texture uploads add their damage during recording. An already
-        // armed first picture therefore need not have a rectangle yet.
         let damaged = !self.damage.current.is_empty();
         let eligible = local && (damaged || first_upload);
         #[cfg(feature = "measure")]
@@ -1551,9 +1549,6 @@ impl<H: Host> Stage<H> {
             }
             self.rephase_idle_clock(o);
             let ctx = self.arm_ctx(o, now);
-            // A local repaint can be armed at several points in a turn, including
-            // input dispatch before Content has replied. Classify it per output
-            // using what actually flipped, independently of which timer woke us.
             let out = &self.outputs[o];
             let period = out.clock.period_ns;
             let nested = out.clock.present_latency_ns != 0;
@@ -1684,10 +1679,6 @@ impl<H: Host> Stage<H> {
                 tv_sec: 0,
                 tv_nsec: 0,
             };
-            // A scale image can be the only World consumer on a flat canvas.
-            // Late pipeline preparation has no wake of its own. Poll at most
-            // one frame apart while it is outstanding, even if the canvas
-            // has already drawn once and there is no further user input.
             let mut next = self.input_deadline();
             if !self.spatial.scale.views.is_empty() && !self.gfx.world_pipelines_made() {
                 let poll = now_ns().saturating_add(NS_PER_SEC / 60);
@@ -3003,9 +2994,6 @@ impl<H: Host> Stage<H> {
                 ShellRequest::WatchPresentation { item, stamp } => {
                     if let Some(row) = self.item_row(item) {
                         self.frames.watch(item, txn.turn, stamp);
-                        // A coalesced text update can leave an otherwise
-                        // idle output without damage for the watched turn.
-                        // Schedule a draw. Only on_presented can answer it.
                         let bounds = self.row_text_bounds(row);
                         self.damage_row(row, &bounds);
                     }
@@ -3863,8 +3851,6 @@ mod tests {
         button.sent(1, ctx.now);
         out.damage.add_full();
         assert_eq!(out.ready_turn(&ctx, action, 37, button), action);
-        // After the first missed full redraw, a follow-up scroll can use
-        // the remaining time without waiting for the safety margin to max out.
         let initial = out.clock.clone();
         out.clock.lead.record_flip(true);
         out.clock.lead.record_late_gpu(FrameClass::Partial, 6_700_000);

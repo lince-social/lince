@@ -58,9 +58,6 @@ fn launch(study:&Study, width:usize) -> (Reply,Trial,Vec<&'static str>) {
         let dir=tempfile::tempdir().unwrap();
         let request=Request::homestead(OWNER,study.clone()).unwrap();
         let response=run(&worker_at(dir.path()),&request,&Cancel::new().unwrap()).unwrap();
-        // Both subprocesses can compute concurrently. Gate the independent
-        // verification of the plan so the occupied result really completes
-        // first in the second schedule, regardless of process wake order.
         if let Some(after)=after { after.recv().unwrap(); }
         let direct=execute_ok(&request);
         assert_eq!(digest(&direct).unwrap(),digest(&response).unwrap());
@@ -160,8 +157,6 @@ fn check_live(study:&Study, plan:&Reply, room:&Trial) -> BTreeMap<u64,[f64;3]> {
     assert_eq!(stopped.finish().unwrap().visit.override_edges.len(),5);
     drop((first,second));
     idle();
-    // These are editable display dimensions, independent of both the
-    // contact calculation and the accounting of imported mass.
     house.inventory.iter().map(|item| {
         let size=match item.name.as_str() {
             "Clock"=>[0.22,0.10,0.34],
@@ -217,7 +212,6 @@ fn reopen(root:&Path,mode:&str) -> Value {
         return json!({"reply":source,"head":package.head,"places":offline.world.parts.len()});
     }
     if mode=="visitor" {
-        // This invocation receives only the allowlisted export address.
         let exported:Value=serde_json::from_slice(&fs::read(root).unwrap()).unwrap();
         assert_eq!(exported.as_object().unwrap().len(),4);
         assert_eq!(exported["version"],1);
@@ -289,8 +283,6 @@ fn reopen(root:&Path,mode:&str) -> Value {
     let actual=ordinary.finish().unwrap().visit;
     assert_eq!(actual.samples,house.visit.ordinary.visit.samples);
     assert!(actual.log.is_empty() && actual.override_edges.is_empty());
-    // A headless worker resumes after the native views and storage leases
-    // are released. Only the immutable experiment remains.
     drop(scopes);
     drop(branch);
     drop(store);

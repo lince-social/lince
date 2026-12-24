@@ -67,8 +67,6 @@ pub(super) fn area(m: &Topology, solid: SolidId, origin: V, normal: V) -> Attemp
                     let v = project(point(t), origin, n);
                     if v.abs() <= TOL { 0. } else { v }
                 };
-                // Subdivide a circle only at extrema of signed distance.
-                // Each resulting interval has at most one crossing.
                 let mut terms = vec![start];
                 match e.curve() {
                     EdgeCurve::Line => {}
@@ -92,7 +90,6 @@ pub(super) fn area(m: &Topology, solid: SolidId, origin: V, normal: V) -> Attemp
                 for interval in terms.windows(2) {
                     let (mut lo, mut hi) = (interval[0], interval[1]);
                     let (left, right) = (distance(lo), distance(hi));
-                    // Half open at vertices, including a periodic circle seam.
                     if (left > 0.) == (right > 0.) {
                         continue;
                     }
@@ -123,8 +120,6 @@ pub(super) fn area(m: &Topology, solid: SolidId, origin: V, normal: V) -> Attemp
             spans.push((pair[0], pair[1], z));
         }
     }
-    // A cap clipped by a hole contributes two spans. Include all caps
-    // regardless of their wire orientation or face reversal.
     let mut stops: Vec<_> = spans.iter().flat_map(|&(a, b, _)| [a, b]).collect();
     stops.sort_by(f64::total_cmp);
     let mut area = 0.;

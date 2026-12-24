@@ -133,8 +133,6 @@ fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         }
     });
     {
-        // The tracked work that read the selection: pending, stopped or current, with why a
-        // stopped run stopped and the result a current one landed.
         let v = view.clone();
         look::status(w, section, "Work at the selection", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -166,8 +164,6 @@ fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // The run in flight at the selection is stopped through the runner that dispatched it:
-        // the session keeps its spec, so the work reads `stopped` and can be resumed.
         let v = view.clone();
         look::button(w, section, "Stop work at the selection", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -212,7 +208,6 @@ fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Every stopped run at the selection starts again through the composed runner.
         let v = view.clone();
         look::button(w, section, "Resume stopped work", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -241,7 +236,6 @@ fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     session.resume(&target, runner.as_ref())
                 };
                 said.push(match resumed {
-                    // A run started again is followed to its answer like the first one.
                     Ok(lince_ailuros_project::session::Started::Running(running)) => {
                         super::tools::resumed(w, &shared, &running);
                         format!("{target} resumed")
@@ -401,8 +395,6 @@ fn trust(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 ),
                 None => "comparison: untested, no second evaluator is configured".to_owned(),
             };
-            // A result from a recording is never reported as a measurement: the placement's own
-            // binding and what it observed decide, in the Devices module (03).
             let measurement = super::devices::measurement(w, &v, &shared);
             Arc::from(format!("{analytic} · {comparison} · {measurement}"))
         });

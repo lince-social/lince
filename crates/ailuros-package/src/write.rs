@@ -475,10 +475,6 @@ fn check_snapshot(snapshot: &Snapshot, limits: Limits) -> Result<()> {
         });
     }
     let mut total: u64 = 0;
-    // The reader refuses an archive whose members fold together, because a case-insensitive file
-    // system would merge them into one file on extraction. The writer refuses the same snapshot
-    // here, before a byte is written: a package Lince saves has to be one Lince can reopen, and a
-    // `BTreeMap` key only rules out paths that are equal, not paths that collide.
     let mut folded: BTreeMap<String, PackagePath> = BTreeMap::new();
     for (path, member) in &snapshot.members {
         if path.as_str().len() > limits.max_path_len {

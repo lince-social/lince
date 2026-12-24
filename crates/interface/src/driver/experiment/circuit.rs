@@ -273,8 +273,6 @@ fn partition(
             graph::strip_partition(document, p)
         }
         Which::AsRouted => {
-            // The one reader that builds all three graphs reads the assembly as well, so an
-            // extraction is bound to the project whose bench exists rather than to copper alone.
             let p = prototype
                 .ok_or("As routed is read by the same comparison as As wired; no bench is bound")?;
             graph::routed_partition(document, p)
@@ -418,8 +416,6 @@ fn authored(
                 ));
             }
             [first, ..] => {
-                // No two-terminal model stands for it: it is a gap at its own pins, never a
-                // refusal of the whole circuit, so the rest of the study still runs.
                 element_pin.insert(instance, *first);
                 kinds.insert(
                     instance,
@@ -453,8 +449,6 @@ fn authored(
                 ));
             }
             Declared::Other { kind } => {
-                // It stays `PartModel::Other`: no ideal element is put in its place, and it is
-                // left out of the solver's element list because there are no equations for it.
                 parts.push(diagnosis::Part::other(
                     instance, &i.label, node_a, node_b, &kind,
                 ));
@@ -470,9 +464,6 @@ fn authored(
         reference: 0,
         elements,
     };
-    // The physical reference group was checked above. It can touch only a port
-    // and a model gap, so it may be absent from the two-terminal projection.
-    // Diagnosis must still check every projected island for a return.
     let references = parts.iter().any(|p| p.a == 0 || p.b == 0).then_some(0);
     let circuit = Circuit {
         authority: AUTHORITY,
@@ -484,8 +475,6 @@ fn authored(
         mapping: Mapping {
             nodes: node_of,
             pins: pins_of,
-            // An element's id is its occurrence's id, so the map back to the part is exact and
-            // needs no second table.
             elements: element_pin,
         },
         circuit,

@@ -36,8 +36,6 @@ pub(super) const MODEL_UNAVAILABLE: &str =
     "The selected model is unavailable. Choose another model in Thread details.";
 
 pub(super) fn model_unavailable(value: &serde_json::Value) -> bool {
-    // Some streaming adapters unwrap the error object. Other services
-    // send a string, or a generic code with the model error in "type".
     let error = value.get("error").unwrap_or(value);
     if [&error["code"], &error["type"], error].iter().any(|field| {
         matches!(
@@ -78,8 +76,6 @@ pub(super) fn model_unavailable(value: &serde_json::Value) -> bool {
 
 pub fn http_error(status: reqwest::StatusCode, value: &serde_json::Value) -> String {
     if matches!(status.as_u16(), 400 | 403 | 404 | 422) && model_unavailable(value) {
-        // In particular, never append a free-form local provider error
-        // as a code. It can include a private model name or a path.
         return format!("{MODEL_UNAVAILABLE} (HTTP {})", status.as_u16());
     }
     let code = value["error"]["code"]

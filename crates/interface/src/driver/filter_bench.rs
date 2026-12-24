@@ -137,7 +137,6 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         let result = replay(model, &TERMINALS, next.duty).and_then(|samples| {
             let mut text = model.netlist()?;
             text.push_str("\nPhoto source 1 nA/lx (return → sense) · PWM period 1 ms");
-            // How far the placements are from the integrated exponential and from each other.
             let (mut off, mut apart) = (0.0_f64, 0.0_f64);
             for s in &samples {
                 text.push_str(&format!(

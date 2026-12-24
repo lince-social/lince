@@ -205,7 +205,6 @@ pub(super) struct State {
     validation: Totals,
     test: Totals,
     stress: Totals,
-    // Count of completed epochs' work including the initial measurement.
     committed: u64,
 }
 
@@ -474,8 +473,6 @@ impl Job<'_> {
             if epoch > 0 && !experiment.update(self, state)? {
                 return Ok(false);
             }
-            // Measure deployment coordinates, including rounding from folded
-            // normalization. Training loss here is a frozen policy evaluation.
             let policy = self.layout.export(&state.params, &self.scaling)?;
             if !experiment.measure(self, &policy, Split::Train, epoch, &mut state.training)?
                 || !experiment.measure(

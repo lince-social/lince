@@ -111,7 +111,6 @@ async fn a_lost_worker_ack_is_inspected_before_the_next_distinct_block() {
         assert!(step["work"]["operation"].get("Step").is_some());
         assert_eq!(step["block"]["cursor"], 3);
         drop(stream);
-        // The worker committed cursor 5 before the connection disappeared.
         let (stream, recovered) = receive(&socket).await;
         assert!(recovered["work"]["operation"].get("Inspect").is_some());
         assert_eq!(recovered["block"], step["block"]);

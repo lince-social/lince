@@ -292,7 +292,6 @@ fn action(refused: &Refused) -> String {
 pub fn open(blobs: &dyn Blobs, gate: &Gate, form: &dyn DocumentForm) -> Result<Opened, OpenError> {
     let (asked0, sent0) = (gate.asked(), gate.sent());
     let fetched: RefCell<BTreeMap<Hash, Vec<u8>>> = RefCell::new(BTreeMap::new());
-    // The package first, then the gate; what the gate gives is kept for the rest of the open.
     let take = |hash: &Hash| -> Result<(Vec<u8>, bool), Refused> {
         if let Some(bytes) = blobs.get(hash) {
             return Ok((bytes, false));
@@ -423,8 +422,6 @@ fn payload(
         };
         return Err((why, action(&refused)));
     }
-    // The chunks' lengths are checked before they are joined: no payload grows past its
-    // manifest's length.
     let last = chunks.len().saturating_sub(1);
     let shaped = chunks
         .iter()

@@ -107,8 +107,6 @@ async fn roots(engine:&Engine,out:&mut Receipts,local:&str) {
     source.set_root_key_path(path);
     let export=observe(&source,out,identity(Key::ExportOrganRoot{subject:subject.clone()}),"organ_root_proof").await;
     assert_eq!(export["proof"]["public_key"],root.public_key_b64());
-    // A different, previously recognized key on the reviewing Cell is
-    // required before it can compare the exported replacement.
     let mut tx=store::write_tx(&engine.store.pool).await.unwrap();
     store::records::create_with_uid_on(&mut tx,&subject,store::records::NewRecord{
         slug:None,kind:nucleus::RecordKind::Organ,head:"Private peer",body:"",
@@ -143,8 +141,6 @@ async fn contacts(engine:&Engine,out:&mut Receipts,reader:&Person,peer:&Person) 
     });
     engine::trust_analysis::prepare_contact_action(&mut publish,&reader.signer).unwrap();
     decline(engine,out,publish.clone()).await;
-    // Seed a separate native local record for the reads. No declined
-    // ticket is resumed, and neither the document nor the key is transmitted.
     let record=engine.act(publish,Some(reader.uid.clone())).await.unwrap().created.unwrap();
     let inspected=observe(engine,out,trust(reader,Trust::InspectContact{
         record:record.clone(),as_organ:false,
@@ -185,8 +181,6 @@ async fn access(engine:&Engine,out:&mut Receipts,reader:&Person,peer:&Person) {
         receipt_sources:vec![],contact_subjects:vec![],
     };
     assert!(!draft.questions().unwrap().is_empty());
-    // A preview reserves a review slot. It must be refused as a read
-    // even though a reader is allowed to ask for a review.
     let preview=trust(reader,Trust::Remote{request:remote::Command::Preview{draft}});
     assert_eq!(preview.behavior_permission(),Some("record:read"));
     decline(engine,out,preview).await;

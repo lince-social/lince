@@ -424,8 +424,6 @@ impl<S: Storage> JournalCore<S> {
         self.retry_at = None;
         self.stats.bytes += self.unwritten.len() as u64;
         self.unwritten.clear();
-        // A sync handed off between batches can advance the clock. Batches
-        // drained together still share their original arrival time.
         self.unsynced_since.get_or_insert(received);
         Ok(())
     }
@@ -499,8 +497,6 @@ impl<S: Storage> JournalCore<S> {
             return Ok(out);
         }
         self.write_out(self.clock)?;
-        // Rotation already covers the old segment. Do it first so a rotation
-        // error cannot drop a due task that only this tick would have returned.
         if self.pending.is_none()
             && let Some(d) = self.dirty_since
             && now >= d + ns(self.config.autosave)
@@ -524,8 +520,6 @@ impl<S: Storage> JournalCore<S> {
         next_segment: Option<u64>,
     ) -> io::Result<Option<SyncTask>> {
         self.write_out(self.clock)?;
-        // Capture the old segment before switching files. Only register the
-        // task after the last fallible step, when we can return it to the caller.
         let prepared = if let Some(since) = self.unsynced_since {
             match self.storage.sync_job() {
                 Ok(run) => Some((since, run)),

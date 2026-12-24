@@ -356,8 +356,6 @@ impl Host {
                             Some("running" | "waiting for input")
                         )
                     {
-                        // A crash after recording completion but before
-                        // removing the marker must preserve terminal states.
                         progress["state"] = "interrupted".into();
                         progress["updated_ms"] = nucleus::operation::now_ms().into();
                         host.engine
@@ -380,8 +378,6 @@ impl Host {
                 )
                 .await
                 .map_err(|e| e.to_string())?;
-                // Tool steps belong to the preceding text segment, which
-                // closes before the tool starts. Recover even a closed segment.
                 host.engine
                     .access_scope(true, async {
                         timeline::recover_tools(&host.engine, &pending.message).await
@@ -583,8 +579,6 @@ impl Host {
     ) -> Result<Stored, String> {
         self.record(record).await?;
         let previous = self.load(record)?;
-        // An agent program keeps its agent when the request names no provider: its On or Off
-        // and its folder are what such a request carries.
         let agent = previous
             .as_ref()
             .and_then(|previous| previous.agent.clone())
@@ -595,7 +589,6 @@ impl Host {
             self.catalog.validate(&mut settings)?;
         }
         let mut notes = Vec::new();
-        // Another model keeps the thinking, speed and context it can take, and says what changed.
         let model_changed = previous.as_ref().is_none_or(|previous| {
             previous.settings.model != settings.model
                 || credentials::slot(&previous.settings) != credentials::slot(&settings)
@@ -640,7 +633,6 @@ impl Host {
                 Err(error) => notes.push(error),
             }
         }
-        // The agent sessions of a reply being written stay open until it finishes.
         self.agents
             .close_record_except(record, &runs::replies_of(&running, record))
             .await;
@@ -719,7 +711,6 @@ impl Host {
     }
 
     pub async fn stop_all(&self) {
-        // Closing a Cell ends sessions but keeps the person's choices for next launch.
         #[cfg(unix)]
         let _ = self.pairings.lock().await.stop(true).await;
         let result = self
@@ -733,9 +724,6 @@ impl Host {
             tracing::warn!(%error, "Could not stop Fiote");
             return;
         }
-        // The Cell closes the store after this returns. A stopped reply needs
-        // its own write scope to save the interruption and close its tools,
-        // so wait only after releasing the access gate above.
         let mut changes = self.changes();
         let finished = async {
             loop {
@@ -772,7 +760,6 @@ impl Host {
         }
         let running = self.running.lock().await;
         for run in running.values() {
-            // A turn may already have dropped its receiver while saving its final message.
             if shutdown && !*run.stop.borrow() {
                 run.shutdown.store(true, Ordering::Release);
             }
@@ -977,8 +964,6 @@ impl Service for Host {
             status.assistant_request = Some(receipt);
             return Ok(status);
         }
-        // The redesigned Castle's requests: accounts of this computer, and the sidebar's threads.
-        // The list is asked often, so it answers with its own part of the status only.
         match request {
             Request::ThreadList { query } => {
                 return Ok(Status {
@@ -1039,7 +1024,6 @@ impl Service for Host {
                     .await?;
                 let mut status = self.status(&record).await?;
                 status.accounts = self.accounts().await?;
-                // Only a model the Fiote took applies from its next reply.
                 status.saved = Some(if saved.starts_with("Saved") {
                     self.applies(&record, saved).await
                 } else {
@@ -1187,8 +1171,6 @@ impl Host {
                 check.detail
             ));
         }
-        // Repair credentials in place, even when the Fiote is now using
-        // another provider. Do not reset its folder, switch, or custom model.
         if repair {
             let Some(current) = self
                 .load(record)?
@@ -1226,7 +1208,6 @@ impl Host {
 
     async fn handle_record(&self, request: Request) -> Result<Status, String> {
         let mut assistant_directory = None;
-        // A save's outcome, read back from storage.
         let mut saved = None;
         let repair = matches!(&request, Request::Reauthenticate { .. });
         let request = match request {
@@ -1524,8 +1505,6 @@ impl Host {
                     settings.enabled = true;
                 }
                 if native {
-                    // Account login works even if the configured project was moved.
-                    // Resolve the folder again when applying a newly added account.
                     settings.directory.clear();
                     self.catalog.validate_account(&mut settings)?;
                 } else {
@@ -1622,7 +1601,6 @@ impl Host {
             Request::InspectDashboard { record } => return self.dashboard_status(&record).await,
             Request::InspectToolHistory { thread, message } => {
                 let history = self.saved_tool_history(&thread, &message).await?;
-                // The status of the Fiote that wrote the reply.
                 let author = store::records::get_extension(
                     &self.engine.store.pool,
                     &message,
@@ -1645,8 +1623,6 @@ impl Host {
                 api_key,
             } => {
                 let stored = self.configure(&record, settings, api_key).await?;
-                // The Fiote's settings are stored; a connection that kept the old ones is a
-                // partial save, and the reply says so.
                 saved = Some(
                     match self.remember_connection_configuration(&record).await {
                         Ok(()) => self.read_back(&record, &stored),
@@ -1658,7 +1634,6 @@ impl Host {
                 record
             }
             Request::Stop { thread } => {
-                // Every reply in the thread ends, and nothing that waited follows by itself.
                 let stopped = self.stop_thread(&thread).await;
                 stopped
                     .into_iter()
@@ -1676,7 +1651,6 @@ impl Host {
                 fiote
             }
             Request::Picture { record, picture } => {
-                // A picture shows at once, whatever the Fiote is doing.
                 self.set_picture(&record, picture).await?;
                 let mut status = self.status(&record).await?;
                 status.saved = Some("Saved".into());
@@ -1788,10 +1762,8 @@ impl Host {
             store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
                 .await
                 .map_err(|error| error.to_string())?;
-        // A person's own message is routed; pinned and forwarded work names its recipient.
         let routed = forwarded.is_none() && pin_recipient.is_none();
         if routed {
-            // A person wrote: the thread's Fiotes may answer each other again.
             self.person_wrote(thread).await;
         }
         let stored = if routed {
@@ -1805,12 +1777,10 @@ impl Host {
             Vec::new()
         };
         let mut warnings = Vec::new();
-        // Fiotes that cannot answer this message, and why: each gets a reply saying so.
         let mut failed: Vec<(String, String)> = Vec::new();
         let mut targets: Vec<Target> = Vec::new();
         let mut automatic = false;
         if let Some(recipients) = &stored {
-            // Who answers by default, each once.
             for recipient in recipients
                 .iter()
                 .filter(|recipient| recipient.mode == RecipientMode::Always)
@@ -1843,15 +1813,11 @@ impl Host {
                 targets.push(Target { record, config });
             }
         } else if mentioned.is_empty() {
-            // Without standing recipients only work that names its Fiote is answered: pinned and
-            // forwarded work, and a thread made for an assigned task, an activation or a
-            // Laboratory check. Anything else is an ordinary message.
             let tasked = task.as_ref().and_then(|task| task["fiote"].as_str());
             let named = match pin_recipient {
                 Some(pinned) => Some(pinned.to_string()),
                 None => self.named_fiote(thread).await?,
             };
-            // The named Fiote answers only in a thread of its own.
             if let Some(named) = named
                 && tasked.is_none_or(|fiote| fiote == named)
                 && let Some(record) = parents.into_iter().find(|parent| parent.uid == named)
@@ -1864,13 +1830,11 @@ impl Host {
                 targets.push(Target { record, config });
             }
         }
-        // Every Fiote the message mentions answers it too, each once.
         for (record, config) in mentioned {
             if !targets.iter().any(|target| target.record.uid == record.uid) {
                 targets.push(Target { record, config });
             }
         }
-        // "Automatic" asks the Fiote the hierarchy picks, when nobody else answers.
         let mut nobody = false;
         if automatic && targets.is_empty() {
             match self.automatic_target().await? {
@@ -1882,8 +1846,6 @@ impl Host {
                 }
             }
         }
-        // A message only to Fiotes that are off is saved here, so its sender learns why
-        // nobody answers.
         if targets.is_empty() && failed.is_empty() && !nobody && warnings.is_empty() {
             return Ok(None);
         }
@@ -1899,7 +1861,6 @@ impl Host {
             return Err("Write a message of at most 64 KiB.".into());
         }
         if !routed {
-            // Its caller needs the reply now: a busy Fiote refuses it instead of waiting.
             let target = targets.remove(0);
             if running.contains_key(&(thread.to_string(), target.record.uid.clone())) {
                 return Err(
@@ -1922,8 +1883,6 @@ impl Host {
             .await
             .map(Some);
         }
-        // One message, one run per addressed Fiote. The first run that starts saves the
-        // message; the others answer it. A busy Fiote, or one past the eight runs, waits.
         let addressed: Vec<String> = targets
             .iter()
             .map(|target| target.record.uid.clone())
@@ -2077,9 +2036,6 @@ impl Host {
             .reply_instructions(&record.uid, thread, chat_only, project.as_ref(), in_thread)
             .await?;
         let mut tools = Registry::default();
-        // The writer needs the native registry even when the model is
-        // restricted. An investigation gets only file-reading tools, so
-        // it cannot delegate a write or invoke a command through Records.
         let mut restricted = (!with_tools).then(Registry::default);
         if let Some(project) = project {
             let selected = Registry::for_thread_project(&project)?;
@@ -2369,9 +2325,6 @@ impl Host {
                 Ok(body) => (body, MessageState::Finished),
                 Err(error) => {
                     let partial = output.text.lock().await.clone();
-                    // Native conversations already show each tool's outcome
-                    // next to its speaker. A deliberate stop needs no second
-                    // list of internal call IDs or failure heading.
                     let ending = if shutdown.load(Ordering::Acquire) && error.starts_with("Stopped by you.") {
                         "Reply interrupted when the Cell stopped.".to_owned()
                     } else if output.timeline.is_some()
@@ -2410,14 +2363,12 @@ impl Host {
                     false
                 }
             };
-            // The reply's text ends in its last message, after any tool steps.
             let last = match &output.timeline {
                 Some(timeline) => timeline.state.lock().await.message.clone(),
                 None => reply.clone(),
             };
             native.close().await;
             host.run_ended(&run, &this_run).await;
-            // A finished reply that mentions other Fiotes asks them in turn.
             if finished {
                 host.talk_after(&thread, &run.1, &last, &body).await;
             }

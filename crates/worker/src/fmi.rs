@@ -286,7 +286,6 @@ pub fn serve(
         let call: io::Result<(Call, u64)> = frame::read(channel);
         let call = match call {
             Ok((call, _)) => call,
-            // The launcher closed the session without terminating: the model is freed on drop.
             Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
             Err(e) => return Err(e),
         };
@@ -303,13 +302,10 @@ fn answer(channel: &UnixStream, reply: Reply) -> io::Result<()> {
     frame::write(channel, &response(reply, take_log())).map(|_| ())
 }
 
-// A full serialized checkpoint can leave less room than one line
-// of diagnostics. Keep the state intact and report any omitted lines.
 fn response(reply: Reply, mut log: Vec<String>) -> Answer {
     if let Reply::Bytes(bytes) = &reply {
         let mut remaining = frame::MAX_FRAME.saturating_sub(bytes.len() + 128);
         for (i, line) in log.iter().enumerate() {
-            // Reserve enough for a length prefix even on a 64-bit host.
             let Some(left) = remaining.checked_sub(line.len() + 10) else {
                 log.truncate(i);
                 log.push("Additional FMU messages omitted to fit the checkpoint".into());
@@ -420,8 +416,6 @@ pub fn unpack(
     })
 }
 
-// The C types of the FMI 3 headers this host uses. `fmi3Boolean` is C's `bool`, `fmi3Status` an
-// `enum` (an `int`), `fmi3ValueReference` a `uint32_t`, `fmi3Byte` an `unsigned char`.
 type Instance = *mut c_void;
 type FmuState = *mut c_void;
 type Status = c_int;
@@ -688,8 +682,6 @@ impl Model {
                 "the library reports FMI {fmi_version:?}; this host speaks FMI {FMI_VERSION}"
             ));
         }
-        // The state capture served: what the description declares, and only where the library
-        // exports every function it needs.
         let get_and_set = open.state.get_and_set
             && functions.get_state.is_some()
             && functions.set_state.is_some()
@@ -825,7 +817,6 @@ impl Model {
                 if references.len() > MAX_VALUES {
                     return Reply::Refused(format!("at most {MAX_VALUES} values in one get"));
                 }
-                // Missing writes must never look like measured zeros.
                 let mut values = vec![f64::NAN; references.len()];
                 // SAFETY: both arrays hold `len` elements; the model writes only `values`.
                 let status = unsafe {
@@ -849,7 +840,6 @@ impl Model {
                         "a step from {at} s over {step} s is not a step"
                     ));
                 }
-                // An untouched out parameter cannot count as a successful step.
                 let (mut event,mut terminate,mut early)=(u8::MAX,u8::MAX,u8::MAX);
                 let mut last = f64::NAN;
                 // SAFETY: a live instance; the four out-parameters are locals of this frame.
@@ -1026,7 +1016,6 @@ impl Model {
             self.broken = Some(why.clone());
             return Reply::Refused(why);
         }
-        // Never recycle a previously issued number during a session.
         let Some(next) = self.next.checked_add(1) else {
             let why = "The session exhausted its state handles".to_owned();
             self.broken = Some(why.clone());

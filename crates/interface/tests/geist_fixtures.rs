@@ -132,11 +132,7 @@ async fn post_install_control_replays_timed_steps_through_a_new_headless_owner()
     cell::geist::install(&engine,"private".into(),dir.path().to_owned()).unwrap();
     let owner=Arc::new(Hoist::default());
     let lease=engine.behaviors.attach("hoist".into(),owner.clone()).unwrap();
-    // The simulation clock gates the event before admission. The headless
-    // binding receives only admitted payloads and repeats the same conversion.
     let mut live=data["binding"].clone();
-    // The fixture's 20 ms simulation limit is checked above the live Rule.
-    // Leave the real owner time for durable receipts on shared CI machines.
     live["budget_ms"]=json!(15000);
     live["runtime"]["graph"]["retain"]=json!(true);
     live["actions"][0]["call"]["subject"]=alias["instance"].clone();

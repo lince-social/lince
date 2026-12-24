@@ -212,10 +212,8 @@ mod tests {
             assert!(said.contains(wanted), "{wanted} in {said}");
         }
 
-        // The other placement may not take the key; the refusal is the session's own words.
         let why = named(session.scene(), other, "head-test").expect_err("the key is taken");
         assert!(why.contains("already names placement"), "{why}");
-        // A blank key takes it away, and the binding no longer finds its placement.
         let ops = named(session.scene(), slot, "  ").expect("the key is taken away");
         edit(&mut session, ops);
         assert!(session.endpoints().map(|r| r.get("head-test", "sense").is_none()).unwrap_or(true));

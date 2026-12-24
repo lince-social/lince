@@ -65,7 +65,6 @@ fn height_product(layer: &Layer, tile: TileId) -> Product {
             });
         }
     }
-    // Quadrants in child order: x is the low bit, y the high bit.
     let half = (n - 1) / 2;
     let mut indices = Vec::with_capacity((n - 1) * (n - 1) * 6);
     let mut parts = Vec::with_capacity(4);
@@ -166,7 +165,6 @@ fn mesh_product(layer: &Layer, m: &MeshSource, tile: TileId) -> Option<Product> 
     if inside.is_empty() {
         return None;
     }
-    // Local vertices: the ones the tile's triangles use.
     let mut local = vec![u32::MAX; m.positions.len()];
     let mut source: Vec<u32> = Vec::new();
     let mut indices: Vec<u32> = Vec::with_capacity(inside.len() * 3);
@@ -183,8 +181,6 @@ fn mesh_product(layer: &Layer, m: &MeshSource, tile: TileId) -> Option<Product> 
     let error = t.geometric_error(tile) as f32;
     let mut measured = 0.0f32;
     if error > 0.0 && inside.len() > MIN_TRIANGLES {
-        // Vertices shared with triangles of other tiles are locked: the simplifier keeps a vertex
-        // in place when another one stands on the same point, so each gets an unused twin.
         let n = positions.len();
         for (i, &v) in source.iter().enumerate() {
             if outside_vertex[v as usize] {
@@ -204,7 +200,6 @@ fn mesh_product(layer: &Layer, m: &MeshSource, tile: TileId) -> Option<Product> 
             indices = coarsest.indices;
         }
     }
-    // Keep only the vertices the (simplified) triangles use, in first-use order.
     let mut remap = vec![u32::MAX; positions.len()];
     let mut kept: Vec<u32> = Vec::new();
     for i in indices.iter_mut() {
@@ -215,7 +210,6 @@ fn mesh_product(layer: &Layer, m: &MeshSource, tile: TileId) -> Option<Product> 
         }
         *i = *r;
     }
-    // Order the triangles by child octant (x the low bit, then y, then z).
     let c = b.centre();
     let octant = |tri: &[u32]| -> usize {
         let p = tri
@@ -305,8 +299,6 @@ mod tests {
         assert_eq!(p.parts, vec![32 * 32 * 6 / 4; 4]);
         assert_eq!(p.textures.len(), 2);
         assert_eq!(decode(&encode(&p)).unwrap(), p);
-        // Every vertex lies within the quantisation tolerance of the layer's height.
-        // (the height at a quantised x and y: the slope times the horizontal tolerance too)
         let tol = 0.01;
         for v in &p.vertices {
             let at = p.local_position(v).as_dvec3() + p.bounds.origin;

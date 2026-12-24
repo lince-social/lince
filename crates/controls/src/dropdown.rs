@@ -76,8 +76,6 @@ pub type OnChoose = Rc<dyn Fn(&mut World, usize)>;
 
 pub type PreviewChoice = Rc<dyn Fn(&mut World, Option<usize>)>;
 
-// The toggle, popup and virtual rows read one snapshot. Moving the
-// keyboard or changing the selection must not clone every choice.
 type Choices = Rc<[Arc<str>]>;
 
 struct State {
@@ -251,7 +249,6 @@ pub fn with_preview(
             if ks == keysym::TAB && !mods.has(Mods::SHIFT) && focus_choice(w, &tab, 0) {
                 return true;
             }
-            // Empty menus and reverse Tab continue in the surrounding form.
             close(w, &tab);
             false
         }));
@@ -312,14 +309,9 @@ pub fn with_preview(
     });
     let s4 = st.clone();
     w.on_cleanup(move |w| {
-        // Its page is being built again, or has gone: an open menu is left shown for the
-        // dropdown the new page makes (it takes it in this turn), and closes in the next turn
-        // when none does. Until then it still answers: a choice or Escape in it closes it.
         let Some(popup) = s4.open.get() else { return };
         let (item, name) = (s4.item.get(), s4.title.clone());
         let kept = kept(w, &s4);
-        // Its toggle's row is released with the page and may be reused: the menu's closing
-        // must not mark that row collapsed.
         s4.toggle.set(lince_content::rows::NIL);
         HANDOVER.with(|h| {
             h.borrow_mut().push(Handover {
@@ -336,8 +328,6 @@ pub fn with_preview(
         });
     });
     if let Some(h) = take_handover(st.item.get(), def.name) {
-        // The new toggle is laid out at the end of this turn: the menu opens under it in the
-        // next, and the one handed over closes in the same transaction.
         let s6 = st.clone();
         w.after(0, move |w| take_over(w, &s6, h));
     }
@@ -375,7 +365,6 @@ fn focus_choice(w: &mut World, st: &State, i: usize) -> bool {
         w.set_focus(Some(list));
     } else if let Some(&row) = st.rows.borrow().get(i) {
         w.set_focus(Some(row));
-        // Handovers can happen outside keyboard dispatch.
         w.reveal_after_layout(row);
     } else {
         return false;
@@ -443,7 +432,6 @@ fn open(w: &mut World, st: &Rc<State>) {
         Some(on_close.clone()),
     );
     if p.is_none() {
-        // Placement can fail after the popup has built and owned its signals.
         on_close(w);
         return;
     }
@@ -517,7 +505,6 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>, row_h: f32) {
     if all.len() > LONG_MENU {
         return long_menu(w, frame, st, all, current, row_h);
     }
-    // Wrapped labels or a constrained viewport can overflow even a short list.
     let list = w.node(
         frame,
         NodeKind::Scroll,
@@ -685,8 +672,6 @@ fn long_menu(
                 w.untrack(|w| {
                     let text = a2.get(i).cloned().unwrap_or_else(|| Arc::from(""));
                     w.set_text(label, text.clone());
-                    // A virtual row has a fixed height. Keep a wrapped or
-                    // clipped name available in full as its index changes.
                     w.rows.handlers.entry(row).or_default().tooltip = Some(text.clone());
                     w.semantics(
                         row,

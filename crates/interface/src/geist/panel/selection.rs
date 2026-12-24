@@ -18,7 +18,6 @@ pub(super) fn tools(w: &mut World, p: NodeIdx, e: Editor, reads: Value) {
         e.command(w, row, observe, move |_| {
             Ok(json!({"do":"read","call":call}))
         });
-        // Record edits are owned by Engine, while readings use Protein.
         let mut searches = vec![(owner, find)];
         if key == "record" {
             searches.push((json!("engine"), "Record edits"));

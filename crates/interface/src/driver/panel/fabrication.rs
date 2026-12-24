@@ -15,9 +15,6 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc};
 fn review(doc: &Document, dir: &std::path::Path) -> Result<String, String> {
     use std::io::Read;
     let mut files = Files::new();
-    // Every file the review reads: both copper artworks, both solder masks, the drills, the
-    // assembly lists, and the IPC records this panel checks itself. A name missing here reaches
-    // `compare` as "missing or oversized", so the list is the reader's own requirement.
     for name in [
         "top.gbr",
         "bottom.gbr",

@@ -60,7 +60,6 @@ pub(super) fn export(
             if cancel.is_cancelled() { return Err("Site export cancelled".into()); }
             let [x,y,z] = part.centre_m;
             let [sx,sy,sz] = part.extent_m;
-            // Right-handed, metres, positive Y up, negative Z north.
             nodes.push(json!({"name":part.name,"mesh":mesh,
                 "translation":[x,z,-y],"scale":[sx,sz,sy],
                 "extras":{"part":part.id.to_string(),"revision":part.revision.to_string(),

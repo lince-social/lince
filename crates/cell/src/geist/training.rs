@@ -38,10 +38,6 @@ pub(super) fn check_arguments(request: &Request) -> Result<(), String> {
     Ok(())
 }
 
-// Classification, review, confinement and dispatch must all see the same
-// operation. In particular a second tag must never change which payload
-// executes after the first one has been authorized. Inspect the envelope
-// without cloning model weights, video, or any training data.
 fn check_model_fields(task: &Value) -> Result<(), String> {
     let fields = task.as_object().ok_or("Use a named model operation")?;
     let restrict = |allowed: &[&str]| {

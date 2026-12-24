@@ -15,7 +15,6 @@ fn grid(height: impl Fn(usize, usize) -> f64) -> Arc<HeightGrid> {
 #[test]
 fn noon_wall_on_north_rising_plane() {
     let plane = grid(|_, y| 0.1 * (y as f64 + 0.5));
-    // One midpoint sample isolates 12:00 UTC for the shadow-length proof.
     let mut layer = SunHours::compute(plane, 45.0, 1.8, MARCH_20_2024, 1, 1).unwrap();
     let wall = Proxy {
         min: [80, 199],
@@ -24,8 +23,6 @@ fn noon_wall_on_north_rising_plane() {
     };
     layer.set_proxy(1, Some(wall)).unwrap();
     let noon = sun_direction(MARCH_20_2024 + 0.5, 45.0, 1.8).unwrap();
-    // This location is near apparent noon on the equinox. Check the solar
-    // direction independently before using it in the plane intersection.
     assert!(noon[0].abs() < 0.01 && (noon[2] - 45f64.to_radians().sin()).abs() < 0.01);
     let length = 20.0 / (0.1 + noon[2] / -noon[1]);
     let field: Vec<_> = layer.hours().collect();
@@ -86,7 +83,7 @@ fn depression_fills_to_spill_and_flats_drain() {
     let mut elevations = vec![5.0; 25];
     elevations[12] = 0.0;
     elevations[17] = 2.0;
-    elevations[22] = 3.0; // open-edge spill
+    elevations[22] = 3.0;
     let water = Water::derive(&HeightGrid::new(5, 5, 1.0, elevations).unwrap());
     assert_eq!(water.fill_depth_m[12], 3.0);
     assert_eq!(water.fill_depth_m[17], 1.0);

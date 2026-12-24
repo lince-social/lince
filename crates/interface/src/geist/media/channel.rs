@@ -38,7 +38,6 @@ impl Port {
         if left == 0 || !(self.allowed)() {
             return Err("Media transfer expired or was withdrawn".into());
         }
-        // A blocked peer must not hold up cancellation until its full reply deadline.
         self.io.timeout(Duration::from_nanos(left.min(20_000_000))).map_err(|_|"No bounded media transport".into())
     }
     fn write(&mut self, mut data: &[u8]) -> Result<(),String> {
@@ -219,7 +218,6 @@ mod tests {
                 "kind":"frame","index":0,"score":0.5,"caption":"First"}})).unwrap();
             port.write(&rgba).unwrap();
             port.write(&audio).unwrap();
-            // Losing the grant closes the session before another frame.
             let mut unexpected=[0;1];
             assert!(port.read(&mut unexpected).is_err());
         });

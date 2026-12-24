@@ -95,8 +95,6 @@ pub struct Dynamic {
 /// section. An error for anything that is not a 64-bit little-endian ELF, or whose headers point
 /// outside the file or past the bounds above.
 pub fn read(path: &Path) -> Result<Dynamic, String> {
-    // Non-blocking, so a name that is a FIFO cannot hold this thread at `open`; anything that is
-    // not a regular file is refused before a byte is read.
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
@@ -141,7 +139,6 @@ pub fn read(path: &Path) -> Result<Dynamic, String> {
     if phnum > MAX_HEADERS || (phnum > 0 && phentsize < 56) {
         return Err(format!("{}: unreadable program headers", path.display()));
     }
-    // (type, offset, address, size in the file) of every program header.
     let headers: Vec<(u32, u64, u64, u64)> = if phnum == 0 {
         Vec::new()
     } else {
@@ -166,7 +163,6 @@ pub fn read(path: &Path) -> Result<Dynamic, String> {
         }
     }
     let Some(&(_, offset, _, size)) = headers.iter().find(|h| h.0 == PT_DYNAMIC) else {
-        // Statically linked: nothing to load.
         return Ok(dynamic);
     };
     let entries = at(offset, (size / 16).min(MAX_DYNAMIC) * 16)?;
@@ -190,7 +186,6 @@ pub fn read(path: &Path) -> Result<Dynamic, String> {
     let (Some(address), Some(strsz)) = (strtab, strsz) else {
         return Err(format!("{}: a dynamic section without strings", path.display()));
     };
-    // `DT_STRTAB` is an address; the loadable segment that holds it says where it is in the file.
     let base = headers
         .iter()
         .find(|&&(kind, _, vaddr, filesz)| {
@@ -262,18 +257,15 @@ fn resolve(
     if ld.kind != ET_DYN || ld.machine != main.machine {
         return Err(format!("{interpreter} is not a loader for this program"));
     }
-    // Searched after every list an object names, as the loader searches them.
     let defaults = default_dirs(&loader)?;
 
     let mut files: Vec<PathBuf> = vec![loader];
-    // Every name an object is already loaded under: what it was asked for by and its `SONAME`.
     let mut names: Vec<String> = Vec::new();
     if let Some(name) = named.file_name().and_then(|n| n.to_str()) {
         names.push(name.to_string());
     }
     names.extend(ld.soname.clone());
     let origin = exe.parent().map(Path::to_path_buf).unwrap_or_default();
-    // (the object, the folder its `$ORIGIN` names, the `DT_RPATH` folders it inherits)
     let mut queue: VecDeque<(Dynamic, PathBuf, Vec<PathBuf>)> = VecDeque::new();
     let rpath = search(main.rpath.as_deref(), &origin);
     let machine = main.machine;
@@ -331,7 +323,6 @@ fn resolve(
                 ));
             }
             files.push(canonical);
-            // A library's `$ORIGIN` is the folder it was found in, as the loader names it.
             let next_origin = found.parent().map(Path::to_path_buf).unwrap_or_default();
             let mut next_inherited = search(library.rpath.as_deref(), &next_origin);
             next_inherited.extend(inherited.iter().cloned());
@@ -363,7 +354,6 @@ pub fn default_dirs(loader: &Path) -> Result<Vec<PathBuf>, String> {
     }
     let bytes = fs::read(loader).map_err(|e| format!("{}: {e}", loader.display()))?;
     let mut dirs: Vec<PathBuf> = Vec::new();
-    // The last run has no NUL after it, so it is not a string the loader holds.
     let mut runs: Vec<&[u8]> = bytes.split(|b| *b == 0).collect();
     runs.pop();
     for run in runs {
@@ -608,7 +598,6 @@ mod tests {
             put(&root.join(name), &library(&[]));
         }
         let entries: Vec<_> = names.iter().map(|name| (DT_NEEDED, name.as_str())).collect();
-        // The pinned 26Q3 ELF names 130 direct dependencies before transitive ones.
         put(&program, &object(ET_EXEC, X86_64, Some(&text(&loader)), &entries[..130]));
         assert!(loaded_by(&program).is_err());
         assert!(loaded_readable(&openroad::TIMING, &program).is_empty());
@@ -641,7 +630,6 @@ mod tests {
         put(&loader, &loader_searching(&[&glibc, &libgcc]));
         put(&glibc.join("libc.so.6"), &library(&[(DT_SONAME, "libc.so.6")]));
         put(&libgcc.join("libgcc_s.so.1"), &library(&[(DT_SONAME, "libgcc_s.so.1")]));
-        // In the same folder as two granted libraries, and needed by nothing.
         put(&glibc.join("libm.so.6"), &library(&[(DT_SONAME, "libm.so.6")]));
         let udev_runpath = format!("{}:{}", text(&cap), text(&glibc));
         put(
@@ -656,7 +644,6 @@ mod tests {
         symlink("libudev.so.1.7.0", udev.join("libudev.so.1")).expect("link");
         put(&udev.join("private.key"), b"not a library\n");
         put(&cap.join("libcap.so.2"), &library(&[(DT_SONAME, "libcap.so.2")]));
-        // The right name, the wrong machine, earlier in the search list.
         put(
             &arm.join("libudev.so.1"),
             &object(ET_DYN, AARCH64, None, &[(DT_SONAME, "libudev.so.1")]),
@@ -695,18 +682,13 @@ mod tests {
             loaded,
             [
                 loader.clone(),
-                // The link's target: the file the loader really maps.
                 udev.join("libudev.so.1.7.0"),
-                // On no `RUNPATH`: found in the loader's own default folders, as it finds them.
                 libgcc.join("libgcc_s.so.1"),
                 glibc.join("libc.so.6"),
-                // Through `$ORIGIN/../lib`.
                 espflash.join("lib/libhelper.so"),
-                // Through libudev's own `RUNPATH`, after every name of the program itself.
                 cap.join("libcap.so.2"),
             ]
         );
-        // Files, never folders, and none of what sits beside them.
         for path in &loaded {
             assert!(path.is_file(), "{} is one file", path.display());
         }
@@ -732,7 +714,6 @@ mod tests {
         let shared = root.join("shared/lib");
         let loader = glibc.join("ld-linux-x86-64.so.2");
         put(&loader, &loader_searching(&[&glibc]));
-        // `liba` names no search list of its own and needs `libb`, which only `shared` holds.
         put(&shared.join("liba.so"), &library(&[(DT_NEEDED, "libb.so")]));
         put(&shared.join("libb.so"), &library(&[]));
         for (tag, inherited) in [(DT_RPATH, true), (DT_RUNPATH, false)] {
@@ -759,15 +740,12 @@ mod tests {
     fn a_script_a_foreign_loader_and_too_many_objects_derive_nothing() {
         let scratch = tempfile::tempdir().expect("scratch");
         let root = fs::canonicalize(scratch.path()).expect("canonical");
-        // A script is not an ELF: nothing is derived for it.
         let script = root.join("script");
         put(&script, b"#!/bin/sh\nexit 0\n");
         assert!(loaded_by(&script).expect_err("a script").contains("not an ELF"));
-        // A statically linked program needs nothing.
         let fixed = root.join("static");
         put(&fixed, &object(ET_EXEC, X86_64, None, &[]));
         assert_eq!(loaded_by(&fixed), Ok(Vec::new()));
-        // A loader of another machine is no loader for this program.
         let foreign = root.join("arm/ld-linux-aarch64.so.1");
         put(&foreign, &object(ET_DYN, AARCH64, None, &[]));
         let program = root.join("bin/foreign");
@@ -777,7 +755,6 @@ mod tests {
                 .expect_err("a foreign loader")
                 .contains("not a loader")
         );
-        // Past the bound the answer is an error, not a cut list.
         let lib = root.join("many");
         let loader = lib.join("ld.so");
         put(&loader, &library(&[]));
@@ -796,7 +773,6 @@ mod tests {
                 .expect_err("too many")
                 .contains(&format!("more than {MAX_OBJECTS} objects"))
         );
-        // A FIFO named as a library is not opened for reading at all: it is not a file.
         let pipe = lib.join("libpipe.so");
         let name = std::ffi::CString::new(text(&pipe)).expect("a path");
         // SAFETY: `mkfifo` reads one NUL-terminated path that lives for the call.

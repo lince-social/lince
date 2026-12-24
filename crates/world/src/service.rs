@@ -314,7 +314,6 @@ impl ServicePlan {
             .ok_or_else(|| order(0, format!("there is no connection {}", r.connection)))?;
         self.check_order(r, connection)?;
 
-        // Where everything stands: the obstacles, moved by each step that moves one of them.
         let mut standing: Vec<Shape> = self.obstacles.clone();
         let mut kept = Vec::new();
         for (i, step) in r.steps.iter().enumerate() {
@@ -323,8 +322,6 @@ impl ServicePlan {
             let mut least: Option<Clearance> = None;
             let mut first: Option<(f64, Clearance)> = None;
             for obstacle in &standing {
-                // Nothing collides with itself, and the leaving part's own subassembly leaves
-                // with it.
                 if obstacle.occurrence.starts_with(&step.shape.occurrence)
                     || (step.mover == Mover::Part && obstacle.occurrence.starts_with(&r.part))
                 {
@@ -353,7 +350,6 @@ impl ServicePlan {
             if let Some(least) = least {
                 kept.push(least);
             }
-            // A plug or a part moved here stays where this step left it.
             for shape in standing.iter_mut() {
                 if shape.occurrence.starts_with(&step.shape.occurrence) {
                     *shape = shape.moved(step.travel_mm);

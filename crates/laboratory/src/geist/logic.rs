@@ -309,8 +309,6 @@ pub fn form(input:Program)->Result<Value,String> {
             }
         }
     }
-    // A writer's current value changes immediately. A separate receiver
-    // observes the emitted value only after the requested delivery delay.
     let receiver=activity.add("receiver",2,Arc::new(kernel::check(sink).map_err(error)?)).map_err(error)?;
     for (i,&from) in delivered.iter().enumerate() {
         activity.connect(from,End{node:receiver,port:i as u16},0).map_err(error)?;

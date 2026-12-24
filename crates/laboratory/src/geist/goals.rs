@@ -115,8 +115,6 @@ impl Target {
             return Some(x);
         };
         let t = (ns - a) as f64 / (b - a) as f64;
-        // A difference of opposite, finite extrema may overflow. Interpolate
-        // their weighted values separately and fail closed on nonfinite data.
         let value = if x.is_sign_negative() == y.is_sign_negative() {
             x + (y - x) * t
         } else {
@@ -448,8 +446,6 @@ impl Session {
             let original = self.experiment.draft.budget;
             let left = self.remaining;
             let b = &mut replacement.remaining;
-            // Pending tickets are retired at full cost. Memory and worker
-            // slots are concurrent limits, not consumable allowances.
             b.trials = b
                 .trials
                 .checked_sub(original.trials - left.trials)

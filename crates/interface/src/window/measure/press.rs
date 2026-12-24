@@ -62,8 +62,6 @@ impl PressTraces {
                 json!({ "phase": p.name, "start_ns": p.start, "end_ns": p.end, "outputs": outputs })
             })
             .collect();
-        // The host counts button events (including releases) over the entire run. The
-        // trace counts only presses routed to native Content during the named interval.
         json!({
             "captured": true,
             "host_button_events": buttons,
@@ -78,8 +76,6 @@ fn in_phase(press: &InputTrace, p: &Phase, output: usize) -> bool {
     {
         return false;
     }
-    // Keep malformed device timestamps in the count if Stage received the press in
-    // this phase. Silently omitting such a sample would let an incomplete run pass.
     let t = if press.t_dev == 0 || press.t_dev > press.t_stage {
         press.t_stage
     } else {
@@ -89,11 +85,7 @@ fn in_phase(press: &InputTrace, p: &Phase, output: usize) -> bool {
 }
 
 fn shown(press: &InputTrace, frame: &FrameRec) -> bool {
-    // Stage also advances the frame clock on discard. A KMS page flip both latches
-    // and presents the frame, whereas a discarded frame has no presentation time.
     frame.output == press.output
-        // An unrelated overlay or direct scan-out can carry the acknowledged
-        // input sequence without redrawing the native content.
         && frame.n.passes > 0
         && frame.covers_input >= press.seq
         && press.t_dev > 0
@@ -113,8 +105,6 @@ fn presses(
     total: Option<u64>,
     eligible: bool,
 ) -> Value {
-    // Both rings overwrite their oldest entries. An earlier phase can wrap without
-    // invalidating this one, provided the retained records reach back before its start.
     let inputs_covered = traces.len() < TRACES || traces[0].0.t_stage < p.start;
     let frames_covered = total.is_some_and(|n| {
         n == frames.len() as u64

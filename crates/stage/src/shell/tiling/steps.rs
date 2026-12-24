@@ -37,8 +37,6 @@ pub(crate) fn next_height(
     next_width(presets, now, h, g, step).map(|p| column_width(p, h, g))
 }
 
-// The Edit panel takes focus on press. Its size controls still describe
-// the selected placement, whose own pin and tiling rules must be checked.
 fn command_row(focus: Option<Row>, selected: &[Row], edit_size: bool) -> Option<Row> {
     match selected {
         [one] if edit_size || focus.is_none() => Some(*one),

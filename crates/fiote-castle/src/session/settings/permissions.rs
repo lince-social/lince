@@ -107,7 +107,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         });
     });
     let panel = p.clone();
-    // Closed, nothing is allowed: closing it withdraws what was.
     closed_with(
         w,
         body,

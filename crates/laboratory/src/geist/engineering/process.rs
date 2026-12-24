@@ -187,7 +187,6 @@ impl Process {
             }
         }
         let mut local = layout.clone();
-        // Relabel the two verified layers for the existing sheet operator.
         local.resistor.layer = 1;
         local.resistor.contact_layer = 2;
         local.resistor.sheet_ohm *= 1. + self.temperature_coefficient_per_k
@@ -217,8 +216,6 @@ pub fn board(
         }
     }
     let forms = routing::inspect(design, net, stack)?;
-    // Approximate parallel-plate capacitance against the opposite reference plane.
-    // Via fringing is intentionally excluded for this two-layer estimate.
     let area: f64 = forms.tracks.iter().map(|t| t.length_m * t.width_m).sum();
     let capacitance = 8.8541878128e-12 * stack.permittivity * area / (stack.board_nm as f64 * 1e-9);
     circuit.solve(forms.resistance, capacitance)
@@ -265,7 +262,6 @@ mod tests {
             terminals: circuit().terminals,
             vias: vec![],
         };
-        // Five squares at 101 ohms each plus two 2-ohm contacts.
         let (_, response) = deck.extract(&layout, &circuit()).unwrap();
         assert!((response.series_ohm - 509.).abs() < 1e-10);
         deck.temperature_coefficient_per_k = -0.2;
@@ -285,8 +281,6 @@ mod tests {
         assert!((valid.series_ohm - routing::track_resistance(0.008, 0.0003, 0.000035)).abs() < 1e-12);
         let track =
             |at, end, side| Copper::new(1, at, Shape::Track { end, side, width: 300_000 });
-        // Same-face crossing of two non-adjacent tracks. Their endpoints
-        // alone still form an apparently valid chain.
         let points = [[2_i64, 2], [8, 6], [3, 6], [10, 2]].map(|p| p.map(|v| v * 1_000_000));
         d.board.copper.remove(&1);
         for (i, segment) in points.windows(2).enumerate() {
@@ -294,7 +288,6 @@ mod tests {
         }
         assert!(routing::connectivity(&d, 1).unwrap().connected());
         assert!(probe(&d).is_err());
-        // Route the two spans on opposite faces through a via.
         let mut d = doc.design().clone();
         let via = [6_000_000, 2_000_000];
         d.board.copper.insert(1, track(points[0], via, Side::Top));

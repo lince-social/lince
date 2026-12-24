@@ -119,8 +119,6 @@ impl Endpoint {
         }
     }
 
-    // The grant is consumed when the operation starts. Withdrawing access
-    // must also stop a running operation, without touching manual playback.
     fn revoke(&self, w: &mut World) {
         self.cancel(w);
         for active in self.outstanding.take() {
@@ -186,8 +184,6 @@ impl Endpoint {
             op,
         }));
         if import {
-            // Cancellation or expiry while the picker is open must never
-            // turn its answer into an immediate, unreviewed import.
             p.pick(w, assistant::Pick::Wake(Some(timer)));
         } else {
             prepared(w, p, member);
@@ -254,7 +250,6 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
     let note = panel.voice_status;
     parts::status(w, body, "Voice permission status", note);
     caption(w, body, "Choose one action for Geist to review within 60 seconds. Listening uses the selected microphone and may send speech to the selected assistant at your provider’s rates. Playback uses the selected speaker.");
-    // Every choice is a secondary button: none of them is the page's main one.
     let choices = slot.clone();
     {
         let row = parts::buttons(w, body);

@@ -118,8 +118,6 @@ impl Viewer {
         interface: &Interface,
     ) -> bool {
         let mut expected = self.binding.clone();
-        // Consent is decided at the moment of recording. A viewer can keep
-        // watching when the builder withdraws that separate permission.
         expected.retention = binding.retention;
         self.current()
             && &self.object == object
@@ -352,7 +350,6 @@ impl Drop for Worker {
         let id = self.id;
         self.poster.post(move |w| {
             if let Some(bench) = w.ext::<Bench>() {
-                // Keep the final status and session identity for the reconnect explanation.
                 release(
                     w,
                     &bench,

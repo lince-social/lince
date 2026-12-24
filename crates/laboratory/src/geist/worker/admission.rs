@@ -173,8 +173,6 @@ impl<'a> Block<'a> {
         store: &mut dyn Adopt,
     ) -> (Report, Usage) {
         let limits = request.limits;
-        // The synchronous launcher must reap before this exclusive borrow
-        // ends. Returning this sublease gives the block its whole share back.
         let sublease = Lease::new(self.held.memory(), self.held.cores(), || {});
         let report = self.launcher.run(request, sublease, cancel, store);
         let usage = Usage::record(&report, limits);

@@ -128,7 +128,6 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                 let mut engine = support::engine().await;
                 let (audience, endpoint) = enroll(&engine, &key()).await;
 
-                // A whole-second stamp, arriving 250 ms after it: offset 250 ms, error 500 ms.
                 let first = engine
                     .accept_signal_endpoint_reading(reading(&audience, &endpoint, 1, T0_S))
                     .await
@@ -136,7 +135,6 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                 let placed = receiver_record(&engine, &first.fact).await;
                 assert_eq!(placed["order"], json!("advanced"));
                 assert_eq!(placed["device_ns"], json!(T0_S as u64 * 1_000 * MS));
-                // One arrival: the least delay is the only one, so the capture is placed at it.
                 assert_eq!(
                     placed["captured_ns"],
                     json!((T0_S as u64 * 1_000 + 250) * MS)
@@ -144,8 +142,6 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                 assert_eq!(placed["offset_ns"], json!(250 * MS));
                 assert_eq!(placed["error_ns"], json!(500 * MS));
                 assert_eq!(placed["control"], json!(null));
-                // The record names the run of the receiver's clock it lies on, and a bench
-                // session reads the capture back on that run.
                 assert!(placed["clock"].is_string(), "{placed}");
                 let latest = engine
                     .ailuros_latest_reading(&endpoint.uid)
@@ -158,7 +154,6 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                 );
                 assert_eq!(latest.unusable, None);
 
-                // Sent again unchanged: the same fact and the capture recorded for it.
                 clock.set_time(T0_MS + 500).unwrap();
                 let again = engine
                     .accept_signal_endpoint_reading(reading(&audience, &endpoint, 1, T0_S))
@@ -167,8 +162,6 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                 assert_eq!(again.fact, first.fact);
                 assert_eq!(receiver_record(&engine, &again.fact).await, placed);
 
-                // The device clock jumps back ten seconds: accepted as a reading, but marked
-                // unusable for control, with the reason.
                 clock.set_time(T0_MS + 2_000).unwrap();
                 let reset = engine
                     .accept_signal_endpoint_reading(reading(&audience, &endpoint, 2, T0_S - 10))
@@ -183,7 +176,6 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                     "{marked}"
                 );
 
-                // The next reading on the new fit is usable again.
                 clock.set_time(T0_MS + 4_000).unwrap();
                 let next = engine
                     .accept_signal_endpoint_reading(reading(&audience, &endpoint, 3, T0_S - 8))
@@ -191,7 +183,6 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                     .unwrap();
                 assert_eq!(receiver_record(&engine, &next.fact).await["control"], json!(null));
 
-                // A lower sequence never reaches the receiver: the endpoint refuses it by name.
                 clock.set_time(T0_MS + 6_000).unwrap();
                 let refused = engine
                     .accept_signal_endpoint_reading(reading(&audience, &endpoint, 2, T0_S - 6))
@@ -199,9 +190,6 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                     .unwrap_err();
                 assert!(format!("{refused:?}").contains("signal_endpoint_replay"));
 
-                // The Cell starts again: its receiver's clock is a new run, which does not
-                // continue the one the newest reading was timed on, so that reading keeps no
-                // capture time and is unusable for control, with the reason.
                 engine.ailuros_receiver = engine::ailuros::receiver::Receiver::default();
                 let restarted = engine
                     .ailuros_latest_reading(&endpoint.uid)

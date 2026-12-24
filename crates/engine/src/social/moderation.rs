@@ -358,7 +358,6 @@ mod tests {
 
     #[test]
     fn mute_pages_follow_key_order_whatever_order_the_map_iterates_in() {
-        // Stored newest first, as an insertion-ordered map would iterate them.
         let keys: Vec<String> = (0..40).rev().map(key).collect();
         let value = json!({"kind":"post"});
         let entries: Vec<(&String, &Value)> = keys.iter().map(|key| (key, &value)).collect();

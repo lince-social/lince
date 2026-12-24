@@ -143,7 +143,6 @@ async fn family_update() {
     let mut fork = Fork::new(pinned).unwrap();
     let part = fork.part().unwrap();
 
-    // Two placements of the family, and one unrelated occurrence beside them.
     let mut doc = Document::new(2581, circuit()).unwrap();
     doc.edit(1, |d| {
         catalogue::place(
@@ -170,7 +169,6 @@ async fn family_update() {
     })
     .unwrap();
 
-    // A local package correction and a local tolerance correction, over the pinned revision.
     fork.edit_all(
         &mut doc,
         PART,
@@ -194,12 +192,10 @@ async fn family_update() {
         fork.local_changes()
     );
 
-    // The source publishes revision 2: the symbol file changes and both model pins move.
     fixture::upstream(dir.path()).await.unwrap();
     let upstream = led(dir.path()).await.expect("the upstream revision");
     let mut review = fork.review(&upstream, &doc, PART).expect("three-way review");
 
-    // Every affected placement and verdict, before adoption.
     let before = review.affected();
     assert_eq!(before.placements, [1, 2], "both occurrences of the family");
     assert_eq!(before.unaffected, [3], "and nothing else in the document");
@@ -219,7 +215,6 @@ async fn family_update() {
         before.results
     );
 
-    // An ambiguous renumbering is never resolved on its own.
     assert_eq!(review.conflicts().count(), 1);
     assert!(
         review
@@ -228,7 +223,6 @@ async fn family_update() {
         "the conflicting pin waits for a decision"
     );
     assert!(!review.problems().is_empty(), "and blocks the adoption");
-    // Both terminals of the upstream swap are shown.
     for number in ["1", "2"] {
         assert!(
             review
@@ -243,7 +237,6 @@ async fn family_update() {
         "the local tolerance correction is kept"
     );
 
-    // Reject one update and adopt another, in the same review.
     let adopted = review
         .change(&field("Revision"))
         .expect("the revision field")
@@ -310,10 +303,6 @@ async fn family_update() {
         "the unrelated part is untouched"
     );
 
-    // Accepting moves the pin: the fork now imports the revision it accepted, and the one it was
-    // built from before is named by what the accept returned. Nothing is lost by moving — `undo`
-    // just below puts the fork and the document back on it — so the previous build stays
-    // reproducible without the fork having to stay behind to prove it.
     let now = fork.pinned().part().expect("the accepted revision imports");
     assert_eq!(now.version, "2", "the fork is pinned at what it accepted");
     assert_eq!(accepted.previous.version, "1 + local");
@@ -325,7 +314,6 @@ async fn family_update() {
         fork.local_changes()
     );
 
-    // Undo restores the previous part and keeps the local layer.
     let revision = fork.undo(accepted, &mut doc).expect("undo the refresh");
     assert_eq!(doc.revision(), revision);
     assert_eq!(doc.design().parts[&PART].version, "1 + local");
@@ -343,7 +331,6 @@ async fn family_update() {
         fork.local_changes()
     );
 
-    // Offline reopen: the fork keeps its pin and its local layer with no catalogue at all.
     let saved = fork.save().unwrap();
     std::fs::remove_file(dir.path().join("parts.sqlite")).unwrap();
     std::fs::remove_file(dir.path().join("parts.kicad_dbl")).unwrap();

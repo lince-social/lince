@@ -123,8 +123,6 @@ impl Selection {
         sound.attach("silence".into(),Capacity{items:1,bytes:3200,overflow:Overflow::Gap})?;
         let permit=Arc::new(std::sync::OnceLock::<lince_av::feed::PixelGrant>::new());
         let processor=if let Some(open)=worker {
-            // Negotiate using the inspected source only. Hold no Feeds lock
-            // during this exchange or when the worker reads each picture.
             {
                 let owner=feed.input.lock().map_err(|_|"Camera owner unavailable")?;
                 if !feed.open.load(Ordering::Acquire) || stop.load(Ordering::Acquire)
@@ -186,8 +184,6 @@ fn an_attached_camera_allows_only_one_silent_view() {
     let activation=Activation{generation:1,epoch:9,calibration:revision.into(),origin_ns:19_999_999};
     let spec=Spec{source:Some("camera".into()),size:fixture::VGA,..Spec::default()};
     {
-        // Exercise the actual receive-window conversion without depending
-        // on the machine keeping up with a camera in real time.
         let mut feeds=input.lock().unwrap();
         let pipeline=Pipeline::open(spec.clone(),activation,spec.patch.photo(),processor::built_in(&spec)).unwrap();
         let first=pipeline.interval(0).unwrap();

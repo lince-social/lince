@@ -65,8 +65,6 @@ async fn agent(engine: &Arc<engine::Engine>, root: &Path, provider: Arc<Advisor>
     })
     .await
     .unwrap();
-    // A thread's parent identifies the record it belongs to. The local
-    // recipient list selects the model that may answer a draft request.
     assert!(host.workspace_model(&thread).await.is_err());
     host.handle(Request::Recipients {
         thread: thread.clone(),
@@ -164,8 +162,6 @@ fn saved(path: &Path) -> (u64, Value) {
         assert_eq!(digest(&bytes),manifest.products[&part]);
         products.insert(format!("{part:?}"),manifest.products[&part]);
     }
-    // Elapsed time, matrix rows and the local publication transaction may
-    // differ. Every semantic product and the complete report evidence agree.
     let continuation = json!({
         "study":digest(&serde_json::to_vec(study).unwrap()),
         "source":designs.source,"capture":study.capture.digest,
@@ -233,8 +229,6 @@ async fn finish(mode: &str, root: &Path) -> Value {
     let first = editor.press("Run experiment");
     let mut next = editor.press("Next result");
     assert_ne!(first,next);
-    // The mounted editor cycles forward. Compare every choice, then keep
-    // the initial frontier entry that the household worker can continue.
     let mut visited = BTreeSet::from([first.clone()]);
     assert!(first.contains("Garden"));
     while next != first {
@@ -270,8 +264,6 @@ async fn finish(mode: &str, root: &Path) -> Value {
 #[ignore = "requires the prebuilt bounded worker"]
 async fn independent_hillside_users_keep_identical_products_through_fiote_and_both_editors() {
     std::env::var_os("LINCE_GEIST_TEST_WORKER").expect("Select the bounded Lince worker");
-    // The joined suite passes the saved branches to a separate Laboratory
-    // process. Standalone runs continue to discard each private workspace.
     let handoff = std::env::var_os("LINCE_GEIST_HILLSIDE_HANDOFF").map(|dir| {
         let path = Path::new(&dir);
         assert!(path.is_absolute());
@@ -357,8 +349,6 @@ fn saved_study(label: &str) {
                 for mode in [Mode::Passive, Mode::Motion, Mode::Design, Mode::Open] {
                     let case = wind.candidates.iter().find(|c| c.mode == mode).unwrap();
                     assert_eq!(case.results.len(), 3);
-                    // The display trace samples the reference gust only. The
-                    // two held-out gusts retain full-rate score measurements.
                     let trace = &case.results[0].trace;
                     assert_eq!(trace.len(), 100);
                     assert!(trace.iter().enumerate().all(|(i, &(t, _, _, torque))|

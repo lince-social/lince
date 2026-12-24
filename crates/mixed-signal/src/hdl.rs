@@ -110,8 +110,6 @@ pub struct Part {
 }
 impl Part {
     fn new(names: Vec<String>, cells: Vec<Cell>) -> Result<Self, String> {
-        // A dependent gate can run once every combinational driver of either
-        // terminal has run. DFF outputs cut feedback into separate microsteps.
         let mut remaining: BTreeSet<_> = (0..cells.len())
             .filter(|&i| cells[i].op != Op::Dff)
             .collect();

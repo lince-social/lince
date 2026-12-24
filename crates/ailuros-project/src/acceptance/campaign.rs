@@ -821,8 +821,6 @@ pub fn review(s: &Session) -> Result<Review, String> {
             out.open.push(format!("Missing trial for {id}"));
             continue;
         }
-        // An unsuccessful observation cannot be hidden by choosing a
-        // more favourable repetition under the same frozen conditions.
         for r in trials {
             let d = decide(&p, Some(&r));
             let line = format!("{id} / {} · {} · {}", r.id, p.rule.quantity, d.summary(&p));

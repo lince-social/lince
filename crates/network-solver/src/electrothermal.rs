@@ -249,8 +249,6 @@ impl Device {
                     ohms: self.film_k_per_w,
                 },
             ),
-            // Ambient is the datum: the source holds the ambient node at zero excess, and its
-            // through value is the heat the device loses.
             element(
                 ids.ambient,
                 n(11)?,
@@ -493,13 +491,11 @@ impl Reduction {
         };
         let (rl, rt, ct) = (load_ohms, device.timer_ohms, device.timer_farads);
         let g = 1. / rs + 1. / rl + 1. / rt;
-        // Node 2: v2 = alpha + beta·vc.
         let alpha = vs / (rs * g);
         let beta = 1. / (rt * g);
         let tau_e = rt * ct / (1. - beta);
         let c = alpha / (1. - beta);
         let d = timer_volts - c;
-        // v2 = m + n·E; the switch drop vs − v2; the timer resistor's drop v2 − vc.
         let (m, n) = (alpha + beta * c, beta * d);
         let (sw0, sw1) = (vs - m, -n);
         let (t0, t1) = (m - c, n - d);
@@ -659,7 +655,6 @@ pub fn run(
     let mut reference_before = 0_f64;
     while g.time_ns() < protocol.end_ns {
         let now = g.time_ns();
-        // Events due now apply at the frame's start, after the last frame's sample.
         while let Some(&&(at, event)) = events.peek() {
             if at > now {
                 break;

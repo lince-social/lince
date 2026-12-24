@@ -238,8 +238,6 @@ impl Canvas {
 
     fn line(&mut self, a: (f64, f64, f64), b: (f64, f64, f64), rgb: [u8; 3], test: bool) {
         let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil().max(1.0) as i64;
-        // Clip in parameter space so a long cable outside the fitted assembly
-        // never takes more than one viewport of raster work.
         let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
         for (start, end, extent) in [(a.0, b.0, f64::from(W)), (a.1, b.1, f64::from(H))] {
             if start == end {
@@ -324,7 +322,6 @@ impl Canvas {
                 }
             }
         }
-        // Draw the actual face contours in the same transformed frame as the slab.
         for contour in b.contours.iter() {
             let project = |p: &V3| {
                 let mut world = b.centre;
@@ -400,7 +397,6 @@ pub(crate) fn render(boxes: &[WorldBox], camera: &Camera, marks: &Marks) -> Vec<
     for p in &marks.spots {
         c.dot(camera.project(*p), 4, SELECTED);
     }
-    // The scale bar: a round length at the picture's own scale, with a tick at each end.
     let bar_mm = scale_bar(camera.px_per_mm);
     let bar = bar_mm * camera.px_per_mm;
     let y = f64::from(H) - 12.0;

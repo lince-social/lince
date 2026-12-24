@@ -19,7 +19,7 @@ use brepkit_topology::{
 struct Plate {
     low: [f64; 3],
     high: [f64; 3],
-    bore: [f64; 3], // x, y and radius
+    bore: [f64; 3],
     top: bool,
 }
 
@@ -125,8 +125,6 @@ pub(super) fn shell(m: &mut Topology, body: SolidId, open: FaceId, wall: f64) ->
     ops::transform::transform_solid(m, cutter, &Mat4::translation(x, y, bottom - 1.))?;
     let (inside, _) = boolean(m, BooleanOp::Cut, block, cutter)?;
 
-    // Only the two planar rims connect the old outside and the reversed
-    // cavity. Each rim shares both its original wires with the adjoining walls.
     let mut faces: Vec<_> = solid_faces(m, body)?
         .into_iter()
         .filter(|&id| id != open)
@@ -172,7 +170,6 @@ pub(super) fn shell(m: &mut Topology, body: SolidId, open: FaceId, wall: f64) ->
     let out = m.add_solid(Solid::new(shell, vec![]));
     validated(m, out)?;
 
-    // A closed but inverted or filled-in collar must also fail qualification.
     let disc = |r: f64| std::f64::consts::PI * r * r;
     let expected = (width * depth - disc(radius)) * height - (w * d - disc(r)) * h;
     let measured = measure::solid_volume(m, out, 0.001)?;

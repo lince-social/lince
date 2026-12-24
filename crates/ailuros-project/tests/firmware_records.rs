@@ -70,7 +70,6 @@ fn an_installation_record_reads_and_enables_nothing() {
         record.board_revision.map(|board| board.label),
         Some("head-c3 r2".to_owned())
     );
-    // A folder exported before any save, on no bound board revision, that was not seen to start.
     let mut exported_before_saving = installation();
     exported_before_saving["revision"] = Value::Null;
     exported_before_saving["board_revision"] = Value::Null;
@@ -120,7 +119,6 @@ fn an_installation_record_reads_and_enables_nothing() {
             why,
         );
     }
-    // Only one folder deep, in its own folder.
     for path in [
         "firmware/installation.json",
         "firmware/a/head/installation.json",
@@ -131,7 +129,6 @@ fn an_installation_record_reads_and_enables_nothing() {
             "firmware/<folder>/installation.json",
         );
     }
-    // No larger than a record may be.
     let mut large = installation();
     large["evidence"] = "x".repeat(64 * 1024).into();
     refused(

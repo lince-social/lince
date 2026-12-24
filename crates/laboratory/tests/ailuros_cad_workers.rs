@@ -83,7 +83,6 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
     let plate = analytic_plate(BRACKET.width, BRACKET.depth, BRACKET.height, BRACKET.bore);
     let wider = analytic_of(wide).expect("the wide plate's closed form");
 
-    // The reference reaches the closed form on its own: (3200 − 25π) × 8 mm³.
     let occt = comparison
         .records
         .get("bracket/occt")
@@ -108,8 +107,6 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
         "the reference is never a candidate"
     );
 
-    // brepkit ran every operation, and each of its four verdicts was decided on evidence: none
-    // is left untested. Whether each passed is the finding this check reports.
     let brepkit = comparison
         .records
         .get("bracket/brepkit")
@@ -128,7 +125,6 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
             "brepkit's {name} verdict was not decided"
         );
     }
-    // Its precision verdict agrees with its own volume against both the closed form and OCCT.
     let within = brepkit.volume_mm3.is_some_and(|volume| {
         (volume - plate.volume_mm3).abs() <= VOLUME_MM3
             && (volume - reference).abs() <= VOLUME_MM3
@@ -144,8 +140,6 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
         brepkit.volume_mm3
     );
 
-    // The wider plate: brepkit's precision is decided against the wider closed form, and its
-    // readback fails, because the solid it read back is the carrier plate.
     let wide_brepkit = comparison
         .records
         .get("wide/brepkit")
@@ -409,7 +403,6 @@ fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
     let program = format!("lince-cad-{RELEASED_DRIVER}");
     assert!(manifest.contains(&format!("name = \"{program}\"")), "{manifest}");
     assert!(manifest.contains("license = \"AGPL-3.0-only\""), "{manifest}");
-    // The one pinned brepkit version, as every brepkit crate in the manifest names it.
     let pins: Vec<&str> = manifest
         .lines()
         .filter(|l| l.starts_with("brepkit-"))
@@ -435,8 +428,6 @@ fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
     }
     assert!(note.contains("share/licenses/brepkit/SOURCE.txt"));
     assert!(note.contains("share/licenses/brepkit/LICENSE.txt"));
-    // The packaging step ships both files beside the program, and every release's notes carry the
-    // note: the rolling release, the main binaries and a tagged release.
     for needed in [
         "brepkit-AGPL-3.0-only.txt:share/licenses/brepkit/LICENSE.txt",
         "licenses/SOURCE.txt:share/licenses/brepkit/SOURCE.txt",
@@ -505,7 +496,6 @@ fn the_released_kernel_reports_a_split_face_and_the_chosen_descendant() {
         std::env::var_os("LINCE_CAD_WORKERS")
             .expect("LINCE_CAD_WORKERS names the directory holding the CI's lince-cad-* programs"),
     );
-    // 1 base · 2 outline · 3 plate · 4 slot drawing · 5 slot · 6 subtract → cut · 7 hole.
     let mut part = edit::new_part("slotted").expect("a blank part");
     draw(&mut part, &["line 0,0 80,0", "line 80,0 80,40", "line 80,40 0,40", "line 0,40 0,0"]);
     solid(&mut part, "extrude 2 8 as plate");
@@ -537,7 +527,6 @@ fn the_released_kernel_reports_a_split_face_and_the_chosen_descendant() {
     }
     assert_eq!(m.chosen, None);
 
-    // The builder chooses the second: journaled, then reported as chosen and used as the anchor.
     let chosen = edit::propose(
         &part,
         &Change::Choose {
@@ -671,8 +660,6 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
     }
     assert!(answer.model_precision_mm <= 0.001);
 
-    // The AP242 file: its schema and revision, no tessellation, and one precise cylinder of
-    // radius 5 along z, read from the text.
     let step = answer.step.as_ref().expect("the STEP export");
     assert_eq!(x::file_schema(&step.text), x::AP242_SCHEMA);
     assert_eq!(x::revision_of(&step.text).as_deref(), Some(revision.as_str()));
@@ -700,7 +687,6 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
     let back: f64 = step.readback.iter().map(|b| b.volume_mm3).sum();
     assert!((back - exact).abs() <= VOLUME_MM3, "read back {back} mm³");
 
-    // Open CASCADE reads the same file back as the plate.
     let comparison = compare_shapes_in(
         &workers,
         &[Shape {
@@ -713,14 +699,11 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
     .expect("the comparison runs");
     let occt = comparison
         .records
-        // A single shape has one record per driver. Only a multi-shape
-        // comparison prefixes the key with the shape name.
         .get("occt")
         .and_then(|r| r.readback_mm3)
         .expect("OCCT reads the AP242 file");
     assert!((occt - exact).abs() <= VOLUME_MM3, "OCCT read {occt} mm³");
 
-    // The 3MF build: millimetres, standing on its end from z = 0, faithful to the solid.
     let build = answer.build.as_ref().expect("the 3MF build");
     let bytes = x::unhex(&build.hex).expect("the build's bytes");
     assert!(bytes.starts_with(b"PK"), "a 3MF package is a ZIP");
@@ -742,8 +725,6 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
         assert!((layer.mesh_area_mm2 - cut(x)).abs() <= layer.bound_mm2 + 0.001, "{layer:?}");
     }
 
-    // Editing the original bore: a new revision, so both stamped exports are stale; the new
-    // export carries the new bore.
     let wider = centred_carrier(12.);
     assert_ne!(wider.revision(), revision);
     let again = ExportRequest {
@@ -802,7 +783,6 @@ fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
         .expect("the top face, facing up at z = 8");
     assert!(top.outline.is_some(), "the top's outline is exact");
 
-    // A base feature of a new part, drilled.
     let mut part = edit::new_part("adapter").expect("a blank part");
     for change in [
         Change::Import {
@@ -829,7 +809,6 @@ fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
         exact - 9. * PI * 8.
     );
 
-    // Unsupported geometry is named, and nothing is imported.
     let text = std::str::from_utf8(STEP).expect("text");
     assert!(text.contains("#32 = PLANE('',#33);"));
     let offset = text.replace("#32 = PLANE('',#33);", "#32 = OFFSET_SURFACE('',#33,1.,.F.);");
@@ -837,7 +816,6 @@ fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
     assert!(report.imported.is_none());
     assert!(report.unsupported.iter().any(|u| u.starts_with("OFFSET_SURFACE")), "{}", report.summary());
 
-    // Display tessellation alone is no solid: the closed solid is reported missing.
     let mesh_only = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\nDATA;\n\
         #1=COORDINATES_LIST('',3,((0.,0.,0.),(1.,0.,0.),(0.,1.,0.)));\n\
         #2=TRIANGULATED_FACE('',#1,0,(),$,(1,2,3),((1,2,3)));\n\

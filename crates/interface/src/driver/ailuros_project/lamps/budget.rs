@@ -23,8 +23,6 @@ pub(super) fn allowance() -> usize {
     Budget::for_kind(JobKind::NativeBench).memory_bytes as usize
 }
 
-// Reserve both models through publication. Include the queue, trace and
-// sample buffers even when empty. Audit the actual simultaneous peak below.
 fn reservation(copies: usize, solvers: usize) -> usize {
     (32 * 1024usize)
         .saturating_mul(copies)
@@ -181,8 +179,6 @@ fn run(circuit: Circuit, n: usize, detailed: usize, pair: usize) -> Result<(u64,
             } else {
                 room.advance(now)?
             };
-            // Read the same signal on every copy, at every observation. Do not
-            // walk the traces, allocate samples or serialize inside the interval.
             let mut seen = 0;
             for (lamp, prev) in room.lamps.iter().zip(&mut observer) {
                 if lamp.edges != *prev {
@@ -267,8 +263,6 @@ fn run(circuit: Circuit, n: usize, detailed: usize, pair: usize) -> Result<(u64,
     Ok((cpu, row))
 }
 
-// Exercise edits faster than the simulation clock. No stale entry can
-// disappear just because the benchmark waited for its original deadline.
 fn switches(circuit: Circuit) -> Result<Value, String> {
     let selected = 16;
     let at = 250_000_000;
@@ -302,7 +296,6 @@ fn switches(circuit: Circuit) -> Result<Value, String> {
     {
         return Err("A denied or cancelled switch changed the timer owner".into());
     }
-    // Make the previous owner deliver the edge before starting the stress run.
     let now = due.ok_or("The selected lamp has no deadline")?;
     if heap_audit::scope(OWNER, || room.advance(now))? != ROOM as u64
         || room.on(selected) != Some(false)

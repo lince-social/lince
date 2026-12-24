@@ -45,8 +45,6 @@ fn analytic_pendulum_extremes_direction_and_work() {
 #[test]
 fn finite_bob_reports_anchor_closure_separately_from_angular_integration() {
     use lince_dynamics::jointed::{Mass, Rig, hinged_arms};
-    // One kilogram cube with a massless 1 m support. The centre impulse
-    // creates angular velocity only once the solver enforces the offset pin.
     let bob = Mass::solid_box([0.2; 3], 125., "Uniform test cube".into());
     let inertia = 1. + (0.2_f64.powi(2) + 0.2_f64.powi(2)) / 12.;
     let speed = 0.2 / inertia;
@@ -78,8 +76,6 @@ fn finite_bob_reports_anchor_closure_separately_from_angular_integration() {
             let error = (x - angle.sin()).hypot(y + angle.cos()).hypot(z);
             assert!(error.is_finite());
             closure_m = closure_m.max(error);
-            // Project onto the ideal circular path so a drifting pin cannot
-            // be counted again as a change in gravitational potential.
             let angular_energy = 0.5 * inertia * rate * rate + 9.81 * (1. - angle.cos());
             drift_j = drift_j.max((angular_energy - energy).abs());
             if rate <= 0. {

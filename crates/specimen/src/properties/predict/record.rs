@@ -148,7 +148,6 @@ fn recorded_grains_and_tensile_data_do_not_substitute_for_each_other() {
     let raw = tensile.write().unwrap();
     let test = ElasticRecord::read(&raw).unwrap();
     let mut modulus = test.property("evidence/tensile", "1").unwrap();
-    // 102 MPa at 1 millistrain.
     assert_eq!(modulus.value, 102e9);
     assert_eq!(modulus.uncertainty, Some(1.1e9));
     assert_eq!(modulus.valid_k, (293.15, 293.15));

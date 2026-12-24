@@ -43,8 +43,6 @@ pub(super) fn parse(family:&str,name:&str,args:&Value) -> Result<Request,String>
         };
         return parse(family,args["command"].as_str().ok_or_else(malformed)?,&args["args"]);
     }
-    // Only the listed keys can reach a native constructor. Reject a misspelled
-    // or extra field instead of changing the meaning of a reviewed request.
     macro_rules! fields {
         ($($key:ident:$ty:ty),+ $(,)?) => {
             #[derive(serde::Deserialize)]

@@ -275,8 +275,6 @@ impl Feature for Ports<'_> {
 }
 impl Drop for Ports<'_> {
     fn drop(&mut self) {
-        // Explicit release reports owner errors. Unwinding should also
-        // withdraw held levels when the master still accepts a transaction.
         if !self.held.is_empty() {
             let _ = self.release();
         }

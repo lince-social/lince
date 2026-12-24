@@ -496,7 +496,6 @@ mod tests {
             .stage(&mut s)
             .unwrap();
         let f = key.result::<Field>(&s).unwrap().data;
-        // Force / K = 0.020 mm support travel in series with 0.010 mm axial.
         assert!((f.rigid_mm[0] + 0.01).abs() < 1e-7);
         assert!((f.mean_loaded_mm[0] + 0.03).abs() < 1e-7);
         assert!((f.cell_strain[0][0] + 0.0001).abs() < 1e-9);
@@ -506,7 +505,6 @@ mod tests {
                 .windows(2)
                 .all(|m| m[0].frequency_hz > 0. && m[1].frequency_hz >= m[0].frequency_hz)
         );
-        // A rigid translation is an admissible trial mode for the compliant base.
         assert!(f.modes[0].frequency_hz <= (1e7f64 / 0.01).sqrt() / std::f64::consts::TAU);
         assert!(describe(&f, "mode 1 2").is_ok());
         let mut cfg = key.read::<Config>(&s).unwrap();

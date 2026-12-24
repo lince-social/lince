@@ -135,7 +135,6 @@ impl Cache {
                 slot
             }
         };
-        // Only identical actor/draft pairs wait for each other during preparation.
         let result = slot.get_or_init(|| graph.prepare(draft).map(Arc::new)).clone();
         if result.is_err() && let Ok(mut cache) = self.plans.lock()
             && cache.get(&key).is_some_and(|entry| Arc::ptr_eq(&entry.plan, &slot)) {
@@ -184,8 +183,6 @@ async fn open(path: &str) -> Result<Socket, String> {
 }
 
 impl Link {
-    // Cancellation tears down the in-flight socket. Only a complete, correlated
-    // response returns a session to the idle slot. No later read can see a tail.
     async fn call(&self, path: &str, schema: &str, revision: &str, mut request: Value,
                   limit: usize, persistent: bool, reusable: bool, deadline: Instant,
                   accept: impl FnOnce(Value) -> Result<(), String>) -> Result<(),String> {
@@ -231,8 +228,6 @@ impl Link {
                 continue;
             }
             remaining(deadline)?;
-            // A correct envelope alone does not certify an idle worker. Keep
-            // the lease through cost, output domain, freshness and byte checks.
             accept(reply)?;
             remaining(deadline)?;
             if persistent && reusable {
@@ -254,8 +249,6 @@ fn runtime(artifact: &str, outputs: &[String]) -> Runtime {
     Runtime::Model { artifact: artifact.into(), inputs: vec![], outputs: outputs.to_vec() }
 }
 
-// A stable slot per model in topological order, including skipped branches.
-// Prefix lengths allow old instances with different hidden widths to coexist.
 fn unpack(plan: &Prepared, mut packed: &[f64]) -> Result<Vec<Vec<f64>>, String> {
     let mut slots = vec![vec![]; plan.order.len()];
     if packed.is_empty() { return Ok(slots); }
@@ -291,8 +284,6 @@ impl Context<'_> {
 
     pub(super) async fn graph(&self, draft: &Draft, graph: &Graph, frame: &Frame, state: &[f64],
                               instance: Option<(&Revision, u64)>) -> Result<(Fields<Value>,Vec<f64>), String> {
-        // The budget starts when the input is observed. Sampling owners,
-        // waiting for a parent and reserving a ticket may already have used it.
         let start = Instant::now();
         let at = now();
         let local = at.saturating_add(i64::from(draft.budget_ms));
@@ -434,8 +425,6 @@ impl Context<'_> {
                 let link = self.host.graphs.link(self.actor, uid, identity)?;
                 let limit = (plan.graph().limits.bytes as usize).clamp(4096, 8 << 20);
                 if pin != self.store.provider_key(name)? { return Err("Provider was replaced".into()); }
-                // A live preview is always a fresh read-only session. Its
-                // transient state cannot reach the next preview or a run.
                 let commit = |response: Value| {
                     if pin != self.store.provider_key(name)? { return Err("Provider changed during inference".into()); }
                     let charged = match response.get("cost_microusd") {

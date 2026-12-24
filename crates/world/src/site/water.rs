@@ -35,8 +35,6 @@ impl Water {
                 heap.push(Front(filled[i], i));
             }
         }
-        // Priority flood from every open edge. A discovery parent gives flats
-        // a deterministic path back to the spill, including closed depressions.
         let mut order = Vec::with_capacity(n);
         while let Some(Front(level, i)) = heap.pop() {
             order.push(i);
@@ -49,8 +47,6 @@ impl Water {
                 }
             }
         }
-        // A strictly lower neighbour is always earlier in flood order. Prefer
-        // the steepest D8 descent; otherwise retain the flat's discovery parent.
         let mut accumulation = vec![1; n];
         for i in order.into_iter().rev() {
             let mut steepest = 0.0;
@@ -106,7 +102,6 @@ impl PartialOrd for Front {
 }
 impl Ord for Front {
     fn cmp(&self, other: &Self) -> Ordering {
-        // All elevations are finite, including signed zero.
         other
             .0
             .partial_cmp(&self.0)

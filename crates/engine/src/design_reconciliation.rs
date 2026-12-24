@@ -49,7 +49,6 @@ impl Requirement {
         let delta = i64::from(self.required_pieces) - accepted as i64;
         let mut unresolved = delta;
         let mut targets = vec![];
-        // The author lists preferred supply first. Release the least preferred whole pegs first.
         for peg in self.supply.iter().rev() {
             let q = i64::from(peg.remaining_pieces);
             if unresolved <= -q {
@@ -113,8 +112,6 @@ impl Requirement {
                 code: "design_reconciliation_review",
                 message,
             })?;
-        // The participant acts through the action's `person` and the installed signer, as every
-        // Transfer participant does; it is not an access principal of this Cell.
         engine.act_at(action, None, now).await
     }
 }

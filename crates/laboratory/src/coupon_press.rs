@@ -59,8 +59,6 @@ impl Study for Method {
             exact -= (1400. * exact + 10000. * f64::powi(exact, 3) - 400. * exact_z)
                 / (1400. + 30000. * exact * exact);
         }
-        // At zero stress the release strain changes by at most 400/1400
-        // times the internal strain error. Bound the backward Euler lag.
         let lag = t.powi(2) / (2. * s.resolution as f64);
         let limit = h * (400. / 1400.) * (prior + short).abs() * lag + 1e-11;
         let comparison =

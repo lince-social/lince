@@ -92,7 +92,6 @@ fn adding_a_component_refreshes_only_its_drafts_and_keeps_the_manual_field() {
         .set_override(PAINT, Q::int(2), "whole litres")
         .expect("paint overridden");
     let before = b.drafts.drafts().clone();
-    // A refresh begun on the old takeoff, still in flight when the panel is added.
     let old = b.table();
     let late = b.drafts.begin(&old);
 
@@ -120,7 +119,6 @@ fn adding_a_component_refreshes_only_its_drafts_and_keeps_the_manual_field() {
         assert_eq!(b.drafts.drafts()[&index], before[&index]);
     }
 
-    // The late result read the old source: refused, nothing changes.
     let kept = b.drafts.drafts().clone();
     let revision = b.drafts.revision();
     assert_eq!(late.generation(), 2);
@@ -134,7 +132,6 @@ fn adding_a_component_refreshes_only_its_drafts_and_keeps_the_manual_field() {
     assert_eq!(b.drafts.drafts(), &kept);
     assert_eq!(b.drafts.revision(), revision);
 
-    // An override set while a refresh is in flight survives that refresh.
     undo.apply(&mut b.set.doc).expect("the panel goes");
     let back = b.table();
     let refresh = b.drafts.begin(&back);

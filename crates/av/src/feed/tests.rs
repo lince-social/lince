@@ -90,10 +90,8 @@ fn a_1080p_feed_is_decoded_into_one_shared_surface_and_never_through_a_pipe() {
         1,
         "one surface for the preview and three viewers"
     );
-    // What came over the wire is the encoded frame, not 1080p of raw pixels.
     let stats = f.stats(DOORWAY).unwrap();
     assert_eq!(stats.encoded_bytes, Synthetic::BYTES as u64);
-    // Only a decoder behind a pipe: the camera is refused.
     let mut piped = Feeds::new(Pool::new(1, [64, 64]).unwrap(), vec![Box::new(Piped)]);
     assert_eq!(
         piped.attach(
@@ -129,10 +127,8 @@ fn moving_the_parent_frame_moves_the_frustum_and_not_the_descriptor() {
         at_home.forward
     );
     assert!(near(away.forward, [0.0, c30, -0.5]), "{:?}", away.forward);
-    // The picture's top corners are above its bottom ones (down is the room's down).
     assert!(at_home.corners[0][2] > at_home.corners[3][2]);
     assert_eq!(f.descriptor(DOORWAY).unwrap().encode(), saved);
-    // The table camera has no pose and unknown intrinsics: image space only.
     assert_eq!(f.frustum(TABLE, &Pose::IDENTITY, 5.0).unwrap(), None);
 }
 
@@ -156,7 +152,6 @@ fn a_format_change_takes_a_new_generation_and_the_delivered_size() {
         .frame
         .expect("a frame");
     assert_eq!((meta.size, meta.generation), ([1280, 720], generation + 1));
-    // A pose edit is a new generation too.
     let g = f.generation(DOORWAY).unwrap();
     f.set_pose(DOORWAY, Known::Unknown).unwrap();
     assert_eq!(f.generation(DOORWAY), Some(g + 1));
@@ -179,7 +174,6 @@ fn a_stalled_source_is_stale_while_the_other_stays_live() {
     let v = f.view(DOORWAY, Viewer(1), later).unwrap();
     let (_, age) = v.frame.expect("the stale preview is kept, with its age");
     assert_eq!(age, 3_000_000_000);
-    // The producer's frames beyond a turn's batch were dropped at the source, not queued.
     assert!(f.stats(TABLE).unwrap().received <= 1 + ingress::MAX_BATCH as u64);
     send_doorway(&link, FULL_HD, 2, 2);
     f.pump(later + FRAME);
@@ -208,7 +202,6 @@ fn revoking_viewers_releases_their_leases_and_the_last_releases_the_camera() {
     assert!(!f.acquiring(DOORWAY));
     assert_eq!(f.status(DOORWAY), Some(&Status::Idle));
     assert_eq!(f.stats(DOORWAY).unwrap().released, 1);
-    // The metadata viewer still reads the descriptor, with no frame.
     let v = f.view(DOORWAY, Viewer(3), T0 + FRAME).unwrap();
     assert!(v.frame.is_none() && v.pixels.is_none());
 }
@@ -237,7 +230,6 @@ fn duplicates_late_frames_and_hostile_input_are_counted_and_bounded() {
     );
     let (meta, _) = f.view(DOORWAY, Viewer(1), T0).unwrap().frame.unwrap();
     assert_eq!(meta.sequence, 3);
-    // A frame declaring more pixels than any feed may have is counted, not decoded.
     let huge = Synthetic {
         size: [4000, 4000],
         sequence: 4,
@@ -251,7 +243,6 @@ fn duplicates_late_frames_and_hostile_input_are_counted_and_bounded() {
         Encoding::Synthetic.mime(),
         &huge.encode(),
     ));
-    // A synthetic picture that is not one: malformed at the decoder.
     link.write(&esp_picture(
         EPOCH,
         5,
@@ -262,7 +253,6 @@ fn duplicates_late_frames_and_hostile_input_are_counted_and_bounded() {
     f.pump(T0 + FRAME);
     let s = f.stats(DOORWAY).unwrap().clone();
     assert_eq!((s.oversize, s.malformed), (1, 1));
-    // A data frame longer than the wire allows breaks the stream: closed, reopened by a grant.
     let mut header = vec![2u8];
     header.extend_from_slice(&u32::try_from(MAX_DATA + 1).unwrap().to_be_bytes());
     link.write(&header);
@@ -271,7 +261,6 @@ fn duplicates_late_frames_and_hostile_input_are_counted_and_bounded() {
     assert!(!f.acquiring(DOORWAY));
     f.grant(DOORWAY, Viewer(1), Access::Pixels).unwrap();
     assert!(f.acquiring(DOORWAY));
-    // Metadata with a field the firmware never sends is refused too.
     link.write(&esp_frame(
         1,
         br#"{"epoch":"esp-1","sequence":9,"captured_at":0,"content_type":"image/jpeg","url":"x"}"#,
@@ -303,7 +292,6 @@ fn the_saved_descriptor_holds_no_transport_and_no_frame() {
     );
     assert_eq!(f.transport(DOORWAY).unwrap().endpoint, "iroh:replacement");
     assert!(!format!("{:?}", f.transport(DOORWAY).unwrap()).contains("device key"));
-    // The four states survive the round trip.
     let table = f.descriptor(TABLE).unwrap().clone();
     let back = Descriptor::decode(&table.encode()).unwrap();
     assert_eq!(
@@ -374,9 +362,7 @@ fn the_camera_model_carries_time_exposure_and_uncertainty() {
     let cov = d.pose.value().unwrap().covariance;
     let with_pose = ground_ellipse(&world, &k, [960.0, 540.0], 1.0, 0.0, Some(&cov)).unwrap();
     assert!(with_pose.axes[1] > far.axes[1]);
-    // Looking up at the sky: the ray never meets the ground.
     assert!(ground_ellipse(&world, &k, [960.0, -2000.0], 1.0, 0.0, None).is_none());
-    // Observed, hidden, out of view, unknown.
     let target = far.centre;
     let wall = Box3 {
         lo: [2.0, -0.5, 0.5],
@@ -398,7 +384,6 @@ fn the_camera_model_carries_time_exposure_and_uncertainty() {
         coverage(Some(&world), None, FULL_HD, target, &[]),
         Coverage::Unknown
     );
-    // Scaled intrinsics and the ray/projection round trip.
     let half = k.scaled_to([960, 540]);
     assert_eq!((half.focal, half.centre), ([700.0, 700.0], [480.0, 270.0]));
     let px = k.project(k.ray([100.0, 900.0])).unwrap();

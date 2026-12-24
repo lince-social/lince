@@ -337,7 +337,6 @@ pub fn bench() -> (String, Vec<String>) {
     let before = quantities(&corridor);
     lines.push(format!("Accepted corridor quantities · {before}"));
 
-    // The source evidence, as the reviewer sees it: shown last, after what came of it.
     let mut sources = Vec::new();
     for (n, o) in obs.iter().enumerate() {
         sources.push(format!(
@@ -361,7 +360,6 @@ pub fn bench() -> (String, Vec<String>) {
         ));
     }
 
-    // Issues, proposals and reviews.
     let issues = group(obs);
     let mut sink = Proposals::default();
     let mut reviewed = Vec::new();
@@ -409,7 +407,6 @@ pub fn bench() -> (String, Vec<String>) {
         reviewed.push(r);
     }
 
-    // The reviewer beside the visitor.
     for (i, (issue, r)) in issues.iter().zip(&reviewed).enumerate() {
         let members: Vec<&Observation> = issue.members.iter().filter_map(|&m| obs.get(m)).collect();
         let Some(first) = members.first() else {
@@ -482,7 +479,6 @@ pub fn bench() -> (String, Vec<String>) {
     } else {
         "changed"
     };
-    // Shown beside the quantities before.
     lines.insert(
         1,
         format!("Accepted corridor quantities after the review · {same} · {after}"),
@@ -542,7 +538,6 @@ mod tests {
         assert_eq!(coarse.level, PUBLIC_LEVEL);
         assert_eq!(coarse.to_string(), "F4/L10/205-995");
         assert_eq!(coarse.truncated(4), fine.truncated(4));
-        // Twenty metres apart: the same public cell, different finest cells.
         let near = Cell::of(-23.5505, -46.6333 + 20.0 / 102_000.0);
         assert_eq!(near.truncated(PUBLIC_LEVEL), coarse);
         assert_ne!(near, fine);

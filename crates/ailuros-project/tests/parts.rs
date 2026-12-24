@@ -75,7 +75,6 @@ fn a_kept_part_is_created_validated_undone_saved_and_reopened() {
     let package = kept_led();
     let model = fixture_file("3dmodels/Lince_Round.3dshapes/LED_0603_Round.wrl");
     let spice = fixture_file("spice/LED_Red.lib");
-    // The closure packs the very files the fixture holds, so they are the ones it vouches for.
     assert!(package.file(ArtifactKind::Model3d).is_some(), "the LED keeps its 3D model");
     assert!(package.file(ArtifactKind::Simulation).is_some(), "and its SPICE model");
     let closure = package.save().expect("the closure saves");
@@ -90,11 +89,9 @@ fn a_kept_part_is_created_validated_undone_saved_and_reopened() {
 
     let (mut session, _) = Session::new_project("Lamp", Seed::Sheet).expect("a project");
 
-    // A model with no kept part beside it is refused: nothing vouches for it yet.
     let why = refusal(&session, source(&model_path, &model));
     assert!(why.contains("no kept part holds it"), "{why}");
 
-    // The closure, then its two files, each one guarded edit; the fork joins as one batch.
     apply(&mut session, source(&closure_path, &closure));
     apply(&mut session, source(&model_path, &model));
     apply(&mut session, source(&spice_path, &spice));
@@ -105,13 +102,11 @@ fn a_kept_part_is_created_validated_undone_saved_and_reopened() {
     apply(&mut session, Edit::Batch(vec![source(&fork_path, &fork)]));
     assert_eq!(session.generation(), generation.next());
 
-    // Undo removes the created fork; redo keeps it again.
     session.undo().expect("undo");
     assert!(!session.sources().contains_key(&fork_path), "undo removed the fork");
     session.redo().expect("redo");
     assert_eq!(session.bytes_of(&fork_path), Some(fork.as_slice()));
 
-    // Refused by name, with nothing changed.
     let generation = session.generation();
     let other_model = b"#VRML V2.0 utf8\nShape { geometry Box { size 1 1 1 } }\n";
     let why = refusal(&session, source(&format!("{FOLDER}Other.wrl"), other_model));
@@ -134,7 +129,6 @@ fn a_kept_part_is_created_validated_undone_saved_and_reopened() {
     assert!(!why.is_empty(), "a path that climbs out of its folder is refused");
     let why = refusal(&session, source(&format!("{FOLDER}notes.txt"), b"kept\n"));
     assert!(why.contains("no source family claims the path"), "{why}");
-    // A closure whose packed file no longer matches its recorded hash.
     let mut tampered = package.clone();
     tampered.files[0].bytes.push(b'\n');
     let tampered = tampered.save().expect("the tampered closure still serializes");
@@ -142,7 +136,6 @@ fn a_kept_part_is_created_validated_undone_saved_and_reopened() {
     assert!(why.contains(&closure_path), "{why}");
     assert_eq!(session.generation(), generation);
 
-    // Saved and reopened: every member travels as a source and still reads.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Lamp.ailuros");
     assert!(matches!(
@@ -194,7 +187,6 @@ fn each_change_of_a_kept_part_asks_only_for_its_own_checks() {
     assert_eq!(with(ArtifactKind::Model3d), [Consequence::Fit]);
     assert_eq!(with(ArtifactKind::Simulation), [Consequence::Predictions]);
     assert!(with(ArtifactKind::Symbol).is_empty(), "the electrical rules recheck the symbol");
-    // A model that goes missing is a change too.
     let mut dropped = base.clone();
     dropped.remove(ArtifactKind::Simulation.name());
     assert_eq!(consequences(&base, &dropped)[0].0, Consequence::Predictions);
@@ -221,7 +213,6 @@ fn a_kept_part_is_named_purchased_and_opaque_without_its_model() {
     assert_eq!(parts[0].opaque, None, "its SPICE model is kept");
     assert!(parts[0].line().contains("purchased"), "{}", parts[0].line());
 
-    // The same part, substituted by a closure that packs no simulation model.
     let mut unmodelled = package.clone();
     unmodelled
         .files

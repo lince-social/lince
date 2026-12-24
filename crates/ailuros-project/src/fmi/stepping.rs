@@ -393,8 +393,6 @@ impl FmuDomain {
         let time_reference=fmu.interface.iter()
             .find(|v|v.causality==Causality::Independent && v.unit=="s")
             .ok_or_else(||Error::Refused("Missing independent clock in seconds".into()))?.value_reference;
-        // Fixed parameters and any unconnected inputs are part of the
-        // recording too. They must keep their effective start values.
         let fixed = fmu.interface.iter().filter(|v| {
             v.causality == Causality::Parameter || (v.is_input() && !binding.inputs.contains(&v.name))
         }).collect::<Vec<_>>();
@@ -525,8 +523,6 @@ impl FmuDomain {
             .is_some()
     }
 
-    // Verify the exposed state in one read before publishing a step or a
-    // rollback. The status returned by doStep alone cannot establish time.
     fn boundary_outputs(&self, at: Time, applied: &[f64]) -> Result<Vec<f64>, String> {
         let refs = std::iter::once(self.time_reference)
             .chain(self.inputs.iter().chain(&self.outputs).map(|b| b.reference))
@@ -566,7 +562,6 @@ impl FmuDomain {
 }
 
 fn boundary_hash(now:Time, unsent:bool, inputs:&[f64], applied:&[f64], outputs:&[f64]) -> u64 {
-        // FNV-1a over little-endian bytes, the same on every machine.
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut eat = |bytes: &[u8]| {
             for &b in bytes {
@@ -781,8 +776,6 @@ impl Stepping for FmuDomain {
             } else {
                 Ok(())
             };
-            // A fixed-step model receives the same bit pattern for the same
-            // interval. Subtracting floating endpoints would vary it by ulps.
             let dt = super::to_fmi_seconds(i128::from(t - from));
             sent.and_then(|()| host.do_step(at, dt))
         };
@@ -847,8 +840,6 @@ impl Stepping for FmuDomain {
         let saved = checkpoint.state.downcast_ref::<Saved>()
             .filter(|s| s.time == checkpoint.time && Arc::ptr_eq(&s.freed, &self.freed))
             .ok_or(StepError::ForeignSnapshot)?;
-        // Do not call a failed worker. Keep the error latched, including
-        // when it was discovered during rollback or journal publication.
         self.now = saved.time;
         self.input_values.clone_from(&saved.inputs);
         self.applied.clone_from(&saved.applied);
@@ -906,16 +897,11 @@ impl Stepping for FmuDomain {
         let Some(saved) = snapshot.state.downcast_ref::<Saved>() else {
             return Err(StepError::ForeignSnapshot);
         };
-        // Handles name states in one worker. Another instance can issue
-        // the same integer, even for the same binary and timestamp.
         if !Arc::ptr_eq(&saved.freed, &self.freed) || saved.time != snapshot.time
             || boundary_hash(saved.time,saved.pending,&saved.inputs,&saved.applied,&saved.outputs) != snapshot.hash {
             return Err(StepError::ForeignSnapshot);
         }
-        // Equal outputs alone say nothing about hidden solver state.
         let Some(handle) = saved.handle else {
-            // An offline run can keep consuming its recording. Refusing a
-            // speculative rewind does not change its worker or journal.
             return Err(StepError::ForeignSnapshot);
         };
         if self.failed() {return Err(StepError::ForeignSnapshot);}

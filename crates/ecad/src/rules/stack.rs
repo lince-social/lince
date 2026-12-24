@@ -289,7 +289,6 @@ pub fn references(design: &Design, layers: &Layers, stack: &Stack) -> Result<Vec
             layers.names.join(", ")
         ));
     }
-    // Each layer's regions, by net: what may be a plane there.
     let mut regions: BTreeMap<usize, BTreeMap<Id, Vec<Vec<Point>>>> = BTreeMap::new();
     for (&id, c) in &design.board.copper {
         if let Shape::Region { outline, .. } = &c.shape {
@@ -358,8 +357,6 @@ pub fn references(design: &Design, layers: &Layers, stack: &Stack) -> Result<Vec
                         b.layer
                     ))
                 } else {
-                    // The plane-to-plane spacing holds the track's own copper; the dielectric
-                    // on its two sides is taken in series.
                     let (h1, h2) = (a.height as f64, b.height as f64);
                     let er = (h1 + h2) / (h1 / a.permittivity + h2 / b.permittivity);
                     stripline(w, copper, h1 + h2 + copper, er)

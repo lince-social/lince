@@ -41,7 +41,6 @@ pub fn showcase() -> (String, Vec<String>) {
 }
 
 fn run(lines: &mut Vec<String>) -> Result<String, String> {
-    // The noon shadow of a wall on a north-rising plane.
     let plane = grid(|_, y| 0.1 * (y as f64 + 0.5))?;
     let mut noon = SunHours::compute(plane, 45.0, 1.8, MARCH_20_2024, 1, 1)?;
     noon.set_proxy(
@@ -69,7 +68,6 @@ fn run(lines: &mut Vec<String>) -> Result<String, String> {
         }
     ));
 
-    // A day on 512 × 512 cells and one building moved.
     let plane = grid(|_, y| 0.1 * y as f64)?;
     let mut day = SunHours::compute(plane.clone(), 45.0, 1.8, MARCH_20_2024, 1, 48)?;
     let clear: Vec<f64> = day.hours().collect();
@@ -101,7 +99,6 @@ fn run(lines: &mut Vec<String>) -> Result<String, String> {
         if restored { "yes" } else { "no" }
     ));
 
-    // Water on a valley and in a depression.
     let mid = SIDE / 2;
     let valley = grid(|x, y| 2.0 * x.abs_diff(mid) as f64 + 0.25 * y as f64)?;
     let water = Water::derive(&valley);
@@ -134,7 +131,6 @@ fn run(lines: &mut Vec<String>) -> Result<String, String> {
         water.fill_depth_m[12], water.fill_depth_m[17]
     ));
 
-    // The poles over a month, and a request past the budget.
     let flat = Arc::new(HeightGrid::new(1, 1, 1.0, vec![0.0])?);
     let pole = |lat: f64| -> Result<f64, String> {
         Ok(

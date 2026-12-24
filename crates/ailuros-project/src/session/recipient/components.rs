@@ -34,7 +34,6 @@ pub(crate) fn component_restrictions(s: &Session) -> BTreeMap<String, &'static s
         .take_while(|(p, _)| p.starts_with(component::PREFIX))
     {
         if path.ends_with(".substitution.json") {
-            // The approval repeats both component records and earlier file names.
             if !serde_json::from_slice::<serde_json::Value>(&member.bytes).is_ok_and(|value| {
                 ["from", "to", "previous"]
                     .iter()
@@ -112,7 +111,6 @@ pub(crate) fn component_restrictions(s: &Session) -> BTreeMap<String, &'static s
             hidden.insert(path.clone(), "contains an unapproved footprint");
         }
     }
-    // Identical copies can sort before the library file itself.
     for (path, member) in s.sources() {
         if restricted.contains(&member.digest) {
             hidden.entry(path.clone()).or_insert(RESTRICTED);

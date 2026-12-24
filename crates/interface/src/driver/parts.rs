@@ -200,8 +200,6 @@ async fn run(copy: &LibraryCopy, lines: &mut Vec<String>) -> Result<String, Stri
         }
     }
 
-    // A typed search (every row when the profile types no field), then the first part it found
-    // that imports fetched and inspected.
     let parameter = typed(&cat);
     let query = Query {
         parameter: parameter.as_ref().map(|(name, _)| Range {
@@ -241,7 +239,6 @@ async fn run(copy: &LibraryCopy, lines: &mut Vec<String>) -> Result<String, Stri
         .clone()
         .map_err(|e| format!("{key} is not importable: {e}"))?;
 
-    // Placed in a circuit through a normal edit.
     let mut doc = Document::new(113, circuit())?;
     doc.edit(1, |d| {
         catalogue::place(
@@ -274,7 +271,6 @@ async fn run(copy: &LibraryCopy, lines: &mut Vec<String>) -> Result<String, Stri
         selected.model_pin.unwrap_or("none")
     ));
 
-    // Its locally permitted closure.
     let package = fetched.package();
     let saved = package.save()?;
     lines.push(format!(
@@ -290,7 +286,6 @@ async fn run(copy: &LibraryCopy, lines: &mut Vec<String>) -> Result<String, Stri
         lines.push(format!("Withheld: {w}"));
     }
 
-    // The typed parameter in another unit is refused.
     if let Some((name, unit)) = &parameter {
         let other = if *unit == Unit::Volt {
             Unit::Ohm
@@ -312,7 +307,6 @@ async fn run(copy: &LibraryCopy, lines: &mut Vec<String>) -> Result<String, Stri
     }
     cat.close().await?;
 
-    // Offline: nothing of the catalogue is read again.
     let reopened = Package::reopen(&saved)?;
     let again = reopened.part()?;
     let same = serde_json::to_value(&again).ok() == serde_json::to_value(&part).ok();

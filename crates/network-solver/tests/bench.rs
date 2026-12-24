@@ -89,7 +89,6 @@ fn divider_equivalent() {
     close(thevenin.ohms, 500., 1e-6);
     assert_eq!(thevenin.terminals, [SENSE, RET]);
 
-    // What the substitution covers: these terminals, DC only, under stated conditions.
     assert_eq!(thevenin.covers.terminals, [SENSE, RET]);
     assert_eq!(thevenin.covers.analyses, ["dc"]);
     assert!(
@@ -100,8 +99,6 @@ fn divider_equivalent() {
         "{}",
         thevenin.covers.conditions
     );
-    // A linear interior has nothing to linearise, so this equivalent names no operating point
-    // and claims no validity range: it holds at any terminal current.
     assert!(!thevenin.covers.small_signal);
     assert!(thevenin.covers.operating_point.is_empty());
     assert!(
@@ -113,7 +110,6 @@ fn divider_equivalent() {
         thevenin.covers.conditions
     );
 
-    // An output-only equivalent carries the terminals and nothing behind them.
     assert!(thevenin.supplies(Output::TerminalVoltage));
     assert!(thevenin.supplies(Output::TerminalCurrent));
     assert!(!thevenin.supplies(Output::SourceCurrent));
@@ -124,11 +120,9 @@ fn divider_equivalent() {
     let inner = BTreeSet::from([SUPPLY, UPPER, LOWER]);
     equivalent::substitute(&mut substitute, revision, &inner, &thevenin).unwrap();
     assert_eq!(substitute.revision(), revision + 1);
-    // The internal elements left the circuit with the switch: nothing draws behind the source.
     assert_eq!(substitute.elements().len(), 2);
     assert!(!substitute.has_node(VIN));
 
-    // Original and substitute agree on every requested load, and both react to the meter.
     let mut plain = divider();
     for (name, group) in [("original", &mut plain), ("substitute", &mut substitute)] {
         let (ideal, metered, loaded, through) = readings(group);
@@ -140,8 +134,6 @@ fn divider_equivalent() {
         assert!(loaded < ideal, "{name} must react to the held-out load");
     }
 
-    // At open circuit the load draws zero, but the original source still delivers 2.5 mA. The
-    // equivalent's own source delivers none of it, and cannot be asked for the battery current.
     let open = divider();
     close(-open.amps(SUPPLY).unwrap(), 0.0025, 1e-6);
     let generated = substitute
@@ -152,8 +144,6 @@ fn divider_equivalent() {
     close(substitute.amps(generated.id).unwrap(), 0., 1e-6);
     assert!(!thevenin.supplies(Output::SourceCurrent));
 
-    // Requesting battery current must select a model that preserves it: the output-only
-    // equivalent cannot, so the selection falls to the original, which delivers the 2.5 mA.
     assert_eq!(
         thevenin.select(&[Output::TerminalVoltage, Output::TerminalCurrent]),
         Fidelity::Reduced
@@ -168,8 +158,6 @@ fn divider_equivalent() {
     );
     assert_eq!(thevenin.select(&[Output::InternalNode]), Fidelity::Detailed);
 
-    // Stale evidence after a resistor edit: the equivalent names the revision it was taken at,
-    // and it is refused whether the caller names the old revision or the current one.
     assert_eq!(thevenin.revision, 1);
     let mut edited = divider();
     let stale = edited.revision();
@@ -193,7 +181,6 @@ fn divider_equivalent() {
     );
     assert_eq!(edited.fingerprint(), before, "a refusal changes nothing");
     assert_eq!(edited.elements().len(), 3);
-    // Re-extracting from the edited divider gives different evidence.
     let again = equivalent::extract(&edited, [SENSE, RET]).unwrap();
     close(again.open_volts, 5. * 2000. / 3000., 1e-3);
     close(again.ohms, 1000. * 2000. / 3000., 1e-6);
@@ -212,8 +199,6 @@ fn ladder(sections: u64) -> Group {
 
 #[test]
 fn divider_equivalent_measures_work_before_claiming_a_saving() {
-    // The divider: a correct substitute, and no saving. Its source, internal node and branch
-    // current become the equivalent's source, internal node and branch current.
     let original = divider();
     let thevenin = equivalent::extract(&original, [SENSE, RET]).unwrap();
     let mut substitute = divider();
@@ -237,8 +222,6 @@ fn divider_equivalent_measures_work_before_claiming_a_saving() {
         "no saving is claimed where the unknowns did not shrink"
     );
 
-    // Ten sections: the substitute is measurably smaller, and the saving is the measured
-    // difference. Both answer the same terminal question within 1 mV and 1 µA.
     let original = ladder(10);
     let thevenin = equivalent::extract(&original, [SENSE, RET]).unwrap();
     let mut substitute = ladder(10);
@@ -331,21 +314,16 @@ fn terminal_amps(group: &mut Group, ohms: f64) -> f64 {
 #[test]
 fn lamp_equivalent_is_small_signal_and_says_where_it_holds() {
     let original = lamp();
-    // The operating point, read from the circuit itself: 2.000 V across the LED at 10.000 mA.
     close(original.volts(ANODE).unwrap(), 2.000, 1e-7);
     close(original.amps(LED).unwrap(), 0.010, 1e-7);
 
     let thevenin = equivalent::extract(&original, [ANODE, RET]).unwrap();
-    // The diode's slope at that point is r = Vt / (Is·exp(V/Vt)) = 10.000 Ω, and the equivalent
-    // resistance is the 300 Ω series resistor in parallel with it.
     let slope_ohms = 0.10 / (0.01 / (20_f64.exp() - 1.) * 20_f64.exp());
     close(slope_ohms, 10.000, 1e-6);
     close(thevenin.open_volts, 2.000, 1e-6);
     close(thevenin.ohms, 300. * slope_ohms / (300. + slope_ohms), 1e-6);
     close(thevenin.ohms, 9.677_419, 1e-6);
 
-    // The assumption travels with the number: this one is small-signal and it names the point
-    // and the element it was taken about.
     assert!(thevenin.covers.small_signal);
     assert_eq!(
         thevenin
@@ -366,13 +344,11 @@ fn lamp_equivalent_is_small_signal_and_says_where_it_holds() {
         "{}",
         thevenin.covers.conditions
     );
-    // Linearising changes nothing about what an output-only equivalent may be asked.
     assert!(thevenin.supplies(Output::TerminalVoltage));
     assert!(thevenin.supplies(Output::TerminalCurrent));
     assert!(!thevenin.supplies(Output::SourceCurrent));
     assert!(!thevenin.supplies(Output::InternalNode));
 
-    // Everything behind the terminals, replaced by the equivalent.
     let mut reduced = lamp();
     let revision = reduced.revision();
     let inner = BTreeSet::from([DRIVER, FEEDBACK, TIMING, SERIES, LED]);
@@ -380,8 +356,6 @@ fn lamp_equivalent_is_small_signal_and_says_where_it_holds() {
     assert_eq!(reduced.elements().len(), 2, "one source and one resistor");
     assert!(!reduced.has_node(SENSE), "the feedback leg left with it");
 
-    // Near the point: a 100 kΩ and a 10 kΩ load take at most 0.2 mA, which moves the LED by
-    // about 2 mV. The equivalent reproduces the terminal current to a part in ten thousand.
     let mut measured = lamp();
     for ohms in [100_000., 10_000.] {
         let real = terminal_amps(&mut measured, ohms);
@@ -393,11 +367,6 @@ fn lamp_equivalent_is_small_signal_and_says_where_it_holds() {
         );
     }
 
-    // Far from it: a 10 Ω load drags the anode to 0.161 V and the LED out of conduction. The
-    // true branch is then held at 16.1 mA by the 300 Ω series resistor alone, while the
-    // equivalent — which knows a slope and nothing else — claims 101.6 mA. Six times out is
-    // what the stated validity range is for: it is the difference between a usable number and
-    // this one.
     let real = terminal_amps(&mut measured, 10.);
     let model = terminal_amps(&mut reduced, 10.);
     close(real, 0.016_129, 1e-5);
@@ -408,8 +377,6 @@ fn lamp_equivalent_is_small_signal_and_says_where_it_holds() {
         "far from the point the equivalent must visibly diverge: {model} against {real}"
     );
 
-    // The group itself is unchanged by all of it: the same revision's operating point still
-    // stands and a second extraction repeats the first.
     close(measured.volts(ANODE).unwrap(), 2.000, 1e-7);
     let again = equivalent::extract(&measured, [ANODE, RET]).unwrap();
     close(again.open_volts, thevenin.open_volts, 1e-7);
@@ -418,8 +385,6 @@ fn lamp_equivalent_is_small_signal_and_says_where_it_holds() {
 
 #[test]
 fn a_cross_domain_heat_source_has_no_two_terminal_equivalent() {
-    // A 1 kΩ test part across 5 V, with its 25 mW loss carried onto a one-rung thermal ladder:
-    // the heat element delivers watts into THERM, where a 2 K/W rung takes them to the datum.
     let g = groups(
         13,
         1,
@@ -435,8 +400,6 @@ fn a_cross_domain_heat_source_has_no_two_terminal_equivalent() {
     .remove(0);
     close(g.watts(UPPER).unwrap(), 0.025, 1e-9);
     close(g.volts(THERM).unwrap(), 0.050, 1e-9);
-    // Its through value is a power on that ladder, not a current, so no pair of electrical
-    // terminals stands in for it and the reduction is refused by name instead of linearised.
     let refused = equivalent::extract(&g, [VIN, RET]).expect_err("a heat element is refused");
     match refused {
         Error::Unsupported(why) => assert!(
@@ -459,23 +422,19 @@ fn bench_source() {
         }
         groups(13, 1, &parts, &[RET]).unwrap().remove(0)
     };
-    // 5 V open circuit, 50 Ω series, 100 Ω load, ideal meter.
     let loaded = bench(Some(100.));
     close(loaded.volts(SENSE).unwrap(), 10. / 3., 1e-3);
     close(loaded.amps(LOWER).unwrap(), 1. / 30., 1e-6);
     close(-loaded.amps(SUPPLY).unwrap(), 1. / 30., 1e-6);
-    // Removing the load recovers the open-circuit value.
     let open = bench(None);
     close(open.volts(SENSE).unwrap(), 5., 1e-3);
     close(open.amps(SUPPLY).unwrap(), 0., 1e-6);
 
-    // An ideal voltage source shorted by a jumper has no determined current.
     let shorted = [
         element(SUPPLY, VIN, RET, Model::Voltage { volts: 5. }),
         element(UPPER, VIN, RET, Model::Voltage { volts: 0. }),
     ];
     assert_eq!(groups(13, 1, &shorted, &[RET]).err(), Some(Error::Singular));
-    // The conflicting path, identified at the original elements: two branches on one net pair.
     let conflicting: Vec<u64> = shorted
         .iter()
         .filter(|e| (e.a, e.b) == (VIN, RET) && matches!(e.model, Model::Voltage { .. }))
@@ -486,8 +445,6 @@ fn bench_source() {
 
 #[test]
 fn sampled_gate() {
-    // A virtual input with no loading, sampled at 1 ms ticks. Start low. Set high at or above
-    // 3.0 V, low at or below 1.5 V, otherwise retain the previous state.
     let samples = [2.8, 3.0, 2.8, 1.5, 2.8];
     let mut state = false;
     let decoded: Vec<bool> = samples
@@ -503,7 +460,6 @@ fn sampled_gate() {
         .collect();
     assert_eq!(decoded, [false, true, true, false, false]);
 
-    // The receiver drives a finite-resistance switch on the next microstep.
     let (on_ohms, off_ohms) = (0.1, 1e12);
     let mut g = groups(
         13,
@@ -558,9 +514,8 @@ fn bench_limits() {
         .unwrap()
         .remove(0)
     };
-    // 5 V across a 1 kΩ test part shows 25 mW.
-    let limit = 0.020; // a synthetic 20 mW continuous rating
-    let dwell = 10_000_000_u64; // held for 10 ms before it counts as a breach
+    let limit = 0.020;
+    let dwell = 10_000_000_u64;
     let mut g = part();
     close(g.watts(UPPER).unwrap(), 0.025, 1e-4);
     let conducting = g.amps(UPPER).unwrap();
@@ -579,13 +534,10 @@ fn bench_limits() {
             breach = Some(at);
         }
     }
-    // The rating breach is reported apart from any damage prediction, and only an explicitly
-    // authored damage model changes conduction; this part has none, so conduction is unchanged.
     assert_eq!((breach, None::<&str>), (Some(10_000_000), None));
     close(g.amps(UPPER).unwrap(), conducting, 1e-12);
     close(g.watts(UPPER).unwrap(), 0.025, 1e-4);
 
-    // A 9 ms pulse never reaches the dwell and never trips.
     let mut pulsed = part();
     let mut held = 0_u64;
     let mut tripped = None;
@@ -616,7 +568,6 @@ fn diode_curve_signed_current_in_both_orientations() {
         saturation_amps,
         thermal_volts,
     };
-    // I = Is × (exp(V / Vt) − 1), with V the anode relative to the cathode.
     let published = [
         (-0.10, -9.816_843_611_112_66e-10),
         (0., 0.),
@@ -640,7 +591,6 @@ fn diode_curve_signed_current_in_both_orientations() {
         .unwrap()
         .remove(0);
         close(forward.amps(UPPER).unwrap(), expected, 1e-12);
-        // Reversed orientation: the anode sits at RET, so the signed current reverses.
         let reversed = groups(
             13,
             1,
@@ -662,8 +612,6 @@ fn diode_curve_signed_current_in_both_orientations() {
 
 #[test]
 fn bench_scope() {
-    // The evidence transient: an initially discharged 1 µF capacitor driven through 1 kΩ by a
-    // 5 V step reaches half supply at 0.693147 ms.
     let step = || {
         groups(
             13,
@@ -687,8 +635,6 @@ fn bench_scope() {
         .remove(0)
     };
 
-    // The trigger and the limit are located on solver data, before any display reduction: the
-    // solver searches its own interval, so no frame rate can move or reorder them.
     let solver_events = |g: &mut Group| -> Vec<(u64, f64)> {
         [2.5, 4.0]
             .into_iter()
@@ -700,7 +646,6 @@ fn bench_scope() {
             })
             .collect()
     };
-    // Display reduction: only the sample set changes with the frame rate.
     let frames = |g: &mut Group, frame_ns: u64| -> Vec<(u64, f64)> {
         (1..)
             .map(|n| n * frame_ns)
@@ -723,7 +668,6 @@ fn bench_scope() {
     close(fast_events[0].0 as f64, 693_147., 1000.);
     close(fast_events[1].0 as f64, 1e6 * 5_f64.ln(), 2000.);
 
-    // Slow the view and repeat with fewer frames: both captures recover the same trigger.
     let mut quick = step();
     let mut lazy = step();
     let quick_frames = frames(&mut quick, 100_000);
@@ -738,7 +682,6 @@ fn bench_scope() {
         close(volts, 5. * (1. - (-(at as f64) * 1e-9 / 1e-3).exp()), 1e-3);
     }
 
-    // Restore mid-run and verify the trigger, the channel and the circuit state.
     let mut g = step();
     g.advance_edges(3_000_000, &[Monitor::rising(SENSE, 2.5)])
         .unwrap();
@@ -754,7 +697,6 @@ fn bench_scope() {
     assert_eq!(g.fingerprint(), mid.fingerprint());
     assert_eq!(g.time_ns(), armed.at_ns);
     close(g.volts(SENSE).unwrap(), 2.5, 2e-3);
-    // The restored capture continues on the same channel and reproduces the next event stamp.
     g.advance_edges(3_000_000, &[Monitor::rising(SENSE, 4.0)])
         .unwrap();
     let next = *g.last_fired().first().expect("the limit fired");

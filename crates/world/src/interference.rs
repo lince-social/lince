@@ -704,17 +704,14 @@ pub fn clearance(a: &Placed, b: &Placed) -> Clearance {
             [pb[0] - unit[0] * b.round_mm, pb[1] - unit[1] * b.round_mm],
         )
     };
-    // Separated in the section's plane, and separated in height.
     let flat = horizontal >= 0.0;
     let apart = vertical >= 0.0;
     let gap_mm = match (flat, apart) {
         (true, true) => horizontal.hypot(vertical),
         (true, false) => horizontal,
         (false, true) => vertical,
-        // Both interfere: the shallower push-out is the interference.
         (false, false) => horizontal.max(vertical),
     };
-    // Whichever measure limits the pair names the features the witnesses lie on.
     let by_section = match (flat, apart) {
         (true, false) => true,
         (false, true) => false,
@@ -947,7 +944,6 @@ pub fn along_path(a: &Body, b: &Body, path: &[Transform], tolerance_mm: f64) -> 
     }
     let poses: Vec<Placed> = path.iter().map(|t| rest.moved(t)).collect();
     let mut minimum: Option<Clearance> = None;
-    // The lowest gap any pose or segment admits: the minimum's interval reaches down to it.
     let mut floor = f64::INFINITY;
     let mut first: Option<(usize, Clearance)> = None;
     let mut travel_mm = None;
@@ -996,7 +992,6 @@ pub fn along_path(a: &Body, b: &Body, path: &[Transform], tolerance_mm: f64) -> 
             }
         } else {
             let there = clearance(next_pose, &other);
-            // No point moves farther than the lever from either end of the segment.
             let lever = length + rest.reach_mm * (next.yaw_rad - path[i].yaw_rad).abs();
             let between = (here_gap + there.gap_mm - lever) / 2.0;
             let bound = here_bound.max(there.bound_mm);
@@ -1035,7 +1030,6 @@ mod tests {
 
     fn assembly() -> Vec<Body> {
         let bodies = two_hundred();
-        // The same part as the exact adapter evaluates it.
         let solid = evaluate(&[
             Feature::Block {
                 size: [0.3, 0.2, 0.1],
@@ -1055,7 +1049,6 @@ mod tests {
             let exact = exact_distance(&bodies[a], &bodies[b]);
             assert!(lower <= exact + 1e-12 && exact <= upper + 1e-12, "{a} {b}");
         }
-        // Diagonal corners of touching parts: the rounds keep them √2·2R − 2R apart.
         let diagonal = exact_distance(&bodies[0], &bodies[21]);
         assert!((diagonal - (2.0 * R * std::f64::consts::SQRT_2 - 2.0 * R)).abs() < 1e-12);
     }
@@ -1088,8 +1081,6 @@ mod tests {
                 }
             }
         }
-        // Touching faces: 2 × 10 along x and 20 along y; the four diagonals of the touching
-        // corner block straddle.
         assert_eq!((report.candidates, candidates), (44, 44));
         assert_eq!((report.kernel_calls, straddling), (4, 4));
         assert!(
@@ -1100,7 +1091,6 @@ mod tests {
                 .all(|p| p.verdict == Verdict::KernelClose)
         );
         assert_eq!(report.close(), 44);
-        // A finer tessellation narrows the intervals: no pair needs the kernel.
         assert_eq!(check(&bodies, CLEARANCE, 8).kernel_calls, 0);
     }
 }

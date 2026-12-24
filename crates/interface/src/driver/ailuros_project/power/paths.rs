@@ -286,7 +286,6 @@ pub(crate) fn calculate_in(
 /// The board copper controls, mounted under the account: `ambient` is the account's typed
 /// ambient.
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambient: NodeIdx) {
-    // The board's copper.
     let row = look::wrap_row(w, section);
     let board_name = field(w, row, "Board (empty: the only one)", "", 140.);
     let copper_fields = [
@@ -319,7 +318,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambie
         });
     }
 
-    // A path between two pads: estimated, replaced, calculated.
     let row = look::wrap_row(w, section);
     let from = field(w, row, "Power path from pad", "J1.1", 60.);
     let to = field(w, row, "Power path to pad", "U1.1", 60.);
@@ -403,7 +401,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambie
         });
     }
 
-    // The contact where a lead or cable meets a pad.
     let row = look::wrap_row(w, section);
     let pad = field(w, row, "Pad", "J1.1", 60.);
     let pad_ohms = field(w, row, "Pad contact (Ω)", "", 60.);
@@ -516,7 +513,6 @@ mod tests {
             state_load(&mut session, pin, &format!("{part}.2"), amps, Some(4.9), "trial").unwrap();
         }
 
-        // Followed through the board's copper, each branch its own element, and kept.
         let a = account_kept_in(&mut session, Some(20.0)).unwrap();
         let (u1, u2) = rails(70.0, None, 0.0);
         let volts = |a: &lince_ailuros_project::power::account::Account, part: &str| {
@@ -536,7 +532,6 @@ mod tests {
         let heat: f64 = kept.losses().iter().map(|(_, _, w)| w).sum();
         assert!(close(heat, a.conduction_w));
 
-        // A selectable path: the T splits the trunk, and the branch to U1 carries nothing to U2.
         let to_u2 = calculate_in(&session, ("J1.1", "U2.1"), 1.0, Some(20.0)).unwrap();
         assert!(close(to_u2.ohms, 2.0 * track(20.0, 0.5, 70.0)));
         assert!(to_u2.series && to_u2.flows.len() == 2);
@@ -547,7 +542,6 @@ mod tests {
         let why = calculate_in(&session, ("J1.1", "J1.2"), 1.0, None).unwrap_err();
         assert!(why.contains("a path runs within one net"), "{why}");
 
-        // Copper thickness, measured: every track doubles, the barrels keep their plating.
         let typed = ["35", "25", "annealed copper", "1.724e-8", "20", "0.00393"]
             .map(str::to_owned);
         set_board_copper_in(&mut session, "", &typed, (Stated::Measured, "cross-section"))
@@ -557,7 +551,6 @@ mod tests {
         let thin = calculate_in(&session, ("J1.1", "U2.1"), 1.0, Some(20.0)).unwrap();
         assert!(close(thin.ohms, 2.0 * to_u2.ohms));
 
-        // Estimated paths stand for VIN, and nothing of its copper is counted with them.
         state_path_in(&mut session, ("J1.1", "U1.1"), 0.05, "typical").unwrap();
         state_path_in(&mut session, ("J1.1", "U2.1"), 0.03, "typical").unwrap();
         let (u1, u2) = rails(35.0, Some((0.5 * 0.05, 0.03)), 0.0);
@@ -565,7 +558,6 @@ mod tests {
         let shown = calculate_in(&session, ("J1.1", "U1.1"), 1.0, Some(20.0)).unwrap();
         assert!(shown.text().contains("estimated: 2 stand(s) for this net"));
 
-        // Replaced: the estimates' resistance leaves the account, the copper carries the net.
         let said = replace_path_in(&mut session, "U1.1", Some(20.0)).unwrap();
         assert!(said.contains("J1.1 → U1.1 (net VIN) 0.05 Ω"), "{said}");
         assert!(said.contains("J1.1 → U2.1 (net VIN) 0.03 Ω"), "{said}");
@@ -575,12 +567,10 @@ mod tests {
         assert!(a.pieces.iter().all(|p| !p.what.starts_with("estimated path")));
         assert!(replace_path_in(&mut session, "U1.1", Some(20.0)).is_err());
 
-        // A pad's contact where the supply's lead lands.
         set_pad_contact_in(&mut session, "J1.1", 0.01, (Stated::Measured, "four-wire meter"))
             .unwrap();
         let (u1, u2) = rails(35.0, None, 0.01);
         assert!(close(rail(&session, "U1"), u1) && close(rail(&session, "U2"), u2));
-        // The kept network is stale now, never silently current; pressing the button keeps it.
         let kept = account_kept_in(&mut session, Some(20.0)).unwrap();
         assert_eq!(kept.pieces.len(), 11);
     }

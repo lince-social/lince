@@ -40,8 +40,6 @@ fn save(dir: &Path, ops: &[DocOp], controller: Digest, step: u64) -> Result<Stri
         .put(&hash, &bytes)
         .and_then(|()| chunks.sync())
         .map_err(|e| e.to_string())?;
-    // Verify an existing chunk too. A damaged cache cannot become the sole
-    // inverse of a new durable edit.
     get(dir, hash)?;
     Ok(format!(
         "{NOTE}{}/{}/{step}",
@@ -219,9 +217,6 @@ impl Scene {
                     }
                 }
                 DocOp::Relate { slot, from, to } => {
-                    // The least-squares owner starts each tick at its previous
-                    // solution. After multiple solves, preserve those exact
-                    // reviewed bytes through the multi-field journal path.
                     if self.edits > 1 {
                         return None;
                     }

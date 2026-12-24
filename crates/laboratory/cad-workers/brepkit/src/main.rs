@@ -39,8 +39,6 @@ fn main() -> ExitCode {
                 adapter_method(&mut Brepkit::default(), step, args)
             },
         },
-        // Lince's released solid evaluator (Ailuros 04): a part's solid program, evaluated and
-        // measured in this confined worker.
         Method {
             name: lince_laboratory::bracket::solids::METHOD,
             run: |program, parameters| {
@@ -52,8 +50,6 @@ fn main() -> ExitCode {
                 )
             },
         },
-        // Exchange (Ailuros 04): a STEP file read as a foreign solid, and a part written as AP242
-        // and as a 3MF build, each read back in this confined worker.
         Method {
             name: lince_laboratory::bracket::solids::IMPORT_METHOD,
             run: |step, request| {
@@ -191,8 +187,6 @@ fn bore(
     boolean(m, BooleanOp::Cut, solid, cutter)
 }
 
-// Identify the explicit top selection on the original bracket, or the one
-// face bordering the bore after a split. History itself comes only from GFA.
 fn rim(m: &Topology, solid: SolidId, height: f64) -> Attempt<FaceId> {
     let mut selected = None;
     for id in solid_faces(m, solid)? {
@@ -279,8 +273,6 @@ impl Brepkit {
                     return Ok(result(ResultKind::Refused("No STEP solids".into()), ""));
                 }
                 let mut repairs = 0;
-                // The read-back solid's volume, with the same two-deflection and area × tolerance
-                // estimate as the bored plate: what the STEP readback is qualified on.
                 let (mut volume, mut coarse, mut area) = (0_f64, 0_f64, 0_f64);
                 for &body in &bodies {
                     let report = heal::heal_solid(&mut input, body, TOL)?;
@@ -394,8 +386,6 @@ impl Brepkit {
                             walls[0].index() as u64,
                             rim(m, body, s.height)?.index() as u64,
                         ));
-                        // Two extensions leave the bore centred. Compose the actual
-                        // face histories through both unions, dropping tool inputs.
                         let width = (t.resize_mm - s.width) * 0.5;
                         let mut wide = body;
                         let mut h = History::default();
@@ -441,7 +431,6 @@ impl Brepkit {
                     }
                     Operation::SplitTop => {
                         let wide = self.wide.ok_or("Resize unavailable")?;
-                        // Retain the native history on both sides of the same plane.
                         let box_id =
                             primitives::make_box(m, t.resize_mm, s.depth + 2., s.height + 2.)?;
                         ops::transform::transform_solid(

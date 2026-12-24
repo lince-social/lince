@@ -110,8 +110,6 @@ pub async fn bridge_stdio() -> Result<(), String> {
                     .await
                     .map_err(|_| "Lince MCP pairing timed out.")??;
             drop(token);
-            // The authenticated socket and stdio use the same MCP framing.
-            // Preserve the original client's handshake, requests and cancellation.
             let (mut reader, mut writer) = stream.split();
             let (mut input, mut output) = stdio();
             return tokio::select! {

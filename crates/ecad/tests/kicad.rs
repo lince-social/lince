@@ -92,7 +92,6 @@ fn set(items: &[&str]) -> BTreeSet<String> {
     items.iter().map(|i| i.to_string()).collect()
 }
 
-// ---------------------------------------------------------------- round trips
 
 #[test]
 fn every_electronics_member_round_trips_byte_for_byte() {
@@ -133,7 +132,6 @@ fn every_electronics_member_round_trips_byte_for_byte() {
             "{name}: a no-op save changed the bytes"
         );
     }
-    // The footprint library table is read through the same reader.
     let table = member("electronics/fp-lib-table");
     let parsed = LibraryTable::parse("fp-lib-table", &table).unwrap_or_else(|why| panic!("{why}"));
     assert!(edit::no_op_identical(&table, parsed.bytes()));
@@ -164,7 +162,6 @@ fn library_tables_register_ailuros_against_the_project_directory() {
         Some("${KIPRJMOD}/Ailuros.pretty")
     );
 
-    // An escaping or absolute URI is refused rather than followed.
     for uri in [
         "${KIPRJMOD}/../secrets",
         "/etc/kicad/libs",
@@ -186,7 +183,6 @@ fn library_tables_register_ailuros_against_the_project_directory() {
         );
     }
 
-    // Registering the nickname a second time is idempotent, not a redirect.
     let mut blank = LibraryTable::blank(TableKind::Symbol);
     assert_eq!(blank.entries().len(), 1);
     blank
@@ -195,7 +191,6 @@ fn library_tables_register_ailuros_against_the_project_directory() {
     assert_eq!(blank.entries().len(), 1);
 }
 
-// ------------------------------------------------------------- the three nets
 
 #[test]
 fn the_reference_sheet_has_three_nets_and_seven_terminals() {
@@ -215,7 +210,6 @@ fn the_reference_sheet_has_three_nets_and_seven_terminals() {
     assert_eq!(groups["SENSE"], set(&["J1.2", "R1.2", "R2.1"]));
     assert_eq!(groups["RET"], set(&["J1.3", "R2.2"]));
 
-    // The partition is keyed by symbol UUID and pin number, never by label text.
     let j1 = sheet.symbol_by_reference("J1").expect("J1 is placed");
     let sense = PinId::root(&j1.uuid, "2");
     assert_eq!(graph.name_of(&sense), Some("SENSE"));
@@ -231,8 +225,6 @@ fn pin_anchors_come_from_the_placement_transform() {
         .into_iter()
         .map(|(number, at, _)| (number, at))
         .collect();
-    // J1 sits at (30.48, 50.8) and its pins are at local y +5.08, 0 and -5.08;
-    // the library frame has Y upwards, so the sheet anchors march downwards.
     assert_eq!(anchors["1"], [mm("38.1"), mm("45.72")]);
     assert_eq!(anchors["2"], [mm("38.1"), mm("50.8")]);
     assert_eq!(anchors["3"], [mm("38.1"), mm("55.88")]);
@@ -267,10 +259,8 @@ fn the_schematics_excerpt_parses_with_its_exact_uuids() {
     assert_eq!(label.text, "SENSE");
     assert_eq!(label.at, [mm("50.8"), mm("50.8")]);
 
-    // The wire ends exactly at the label anchor, which is what joins them.
     assert_eq!(wire.b, label.at, "the wire endpoint meets the label anchor");
 
-    // J1.2 is at the wire's other end.
     let j1 = sheet.symbol_by_reference("J1").expect("J1");
     let anchor = sheet
         .pin_anchors(j1)
@@ -347,10 +337,6 @@ const CROSSING: &str = r#"(kicad_sch (version 20260306) (generator "lince")
 
 #[test]
 fn a_crossing_without_a_junction_does_not_connect_but_a_junction_does() {
-    // R8.1 sits at (30, 30) on a horizontal wire; R7.2 sits at (40, 20) on a
-    // vertical wire. The two wires cross at (40, 30) with nothing marking the
-    // crossing, so they are separate nets. R9.1 sits at (10, 10), where one
-    // wire's endpoint lands on another wire's span, which does connect.
     let apart = SheetFile::parse("crossing.kicad_sch", CROSSING.as_bytes())
         .unwrap_or_else(|why| panic!("{why}"));
     let graph = apart.graph().unwrap_or_else(|why| panic!("{why}"));
@@ -380,7 +366,6 @@ fn a_crossing_without_a_junction_does_not_connect_but_a_junction_does() {
         set(&["R7.1", "R8.2", "R9.2"])
     );
 
-    // Dropping a junction on the crossing joins exactly those two nets.
     let joined_text = CROSSING.replace(
         "  (sheet_instances",
         "  (junction (at 40 30) (diameter 0) (color 0 0 0 0) (uuid \"44444444-0000-4000-8000-00000000002a\"))\n  (sheet_instances",
@@ -395,13 +380,11 @@ fn a_crossing_without_a_junction_does_not_connect_but_a_junction_does() {
         "the junction merges the two crossing nets into one"
     );
 
-    // The reference sheet relies on exactly one junction, at R1.2 / R2.1.
     let sheet = sheet_file();
     assert_eq!(sheet.junctions().len(), 1);
     assert_eq!(sheet.junctions()[0].at, [mm("101.6"), mm("50.8")]);
 }
 
-// ------------------------------------------------------------------- the pads
 
 #[test]
 fn j1_test_pads_match_the_record() {
@@ -458,7 +441,6 @@ fn j1_test_pads_match_the_record() {
             vec!["F.Cu".to_string(), "B.Cu".to_string()]
         );
     }
-    // A square first pad marks pin 1; the other two are round.
     assert_eq!(
         footprint.pad("1").map(|p| p.shape.clone()),
         Some(PadShape::Rect)
@@ -495,7 +477,6 @@ fn r_test_pads_are_two_square_surface_lands_on_a_2_54_mm_pitch() {
             vec!["F.Cu".to_string()]
         );
     }
-    // Anchored at pad 1, with pad 2 one 2.54 mm pitch away.
     assert_eq!(one.at, [0, 0]);
     assert_eq!(two.at, [mm("0"), -mm("2.54")]);
     assert_eq!((two.at[1] - one.at[1]).abs(), mm("2.54"));
@@ -510,11 +491,9 @@ fn millimetre_text_round_trips_through_nanometres() {
             "{text} should survive the round trip"
         );
     }
-    // Precision beyond a nanometre is refused rather than rounded.
     assert!(mm_to_nm("0.0000001", "test").is_err());
 }
 
-// ---------------------------------------------------------------- the symbols
 
 #[test]
 fn the_symbol_library_reads_pins_properties_and_graphics() {
@@ -589,8 +568,6 @@ fn a_fresh_symbol_gets_a_fresh_uuid_and_an_existing_one_keeps_its_own() {
         "a newly authored symbol carries the identity it was given"
     );
 
-    // Save, reopen and author a second symbol: the first keeps its identity and
-    // the second gets a different one.
     let saved = library.bytes().to_vec();
     let mut reopened =
         SymbolLibrary::parse("Ailuros.kicad_sym", &saved).unwrap_or_else(|why| panic!("{why}"));
@@ -617,11 +594,9 @@ fn a_fresh_symbol_gets_a_fresh_uuid_and_an_existing_one_keeps_its_own() {
     );
     assert_eq!(reopened.symbols().len(), 2);
 
-    // Authoring over an existing name is refused, so an identity is never replaced.
     assert!(reopened.add_symbol(&draft("Sensor_A"), &mut ids).is_err());
 }
 
-// -------------------------------------------------------------- blank project
 
 #[test]
 fn blank_produces_one_root_sheet_no_board_and_a_project_that_reparses() {
@@ -641,8 +616,6 @@ fn blank_produces_one_root_sheet_no_board_and_a_project_that_reparses() {
     assert_eq!(root.sheet_instances().len(), 1);
     assert_eq!(root.paper(), Some("A4"));
 
-    // The authored project re-parses, and the authored sheet re-parses with the
-    // same identity.
     let reopened = ProjectFile::parse("head.kicad_pro", &project.write())
         .unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(
@@ -658,12 +631,9 @@ fn blank_produces_one_root_sheet_no_board_and_a_project_that_reparses() {
         "an empty sheet has an empty partition"
     );
 
-    // Two blank projects never share identities.
     let (_, other) = sheet::blank("head");
     assert_ne!(root.uuid(), other.uuid());
 
-    // The full file set is the project, the root sheet, the project symbol
-    // library and both library tables. No board and no custom rules file.
     let mut ids = Identities::seeded("blank-files");
     let files = sheet::blank_files("head", &mut ids).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(
@@ -758,7 +728,6 @@ fn the_project_lists_its_companions_and_excludes_local_state() {
     }
 }
 
-// ----------------------------------------------------------------- the board
 
 #[test]
 fn the_reference_board_has_three_copper_islands_that_agree_with_the_sheet() {
@@ -839,8 +808,6 @@ fn a_bottom_side_placement_round_trips_and_reports_the_correct_side() {
     assert_eq!(r1.at, [mm("21"), mm("5")]);
     assert_eq!(r1.rotation_mdeg, 0);
 
-    // KiCad stores the flip in the pad coordinates, so pad 2 is at +2.54 here
-    // while the library footprint keeps it at -2.54.
     let library = FootprintFile::parse(
         "R_Test.kicad_mod",
         &member("electronics/Ailuros.pretty/R_Test.kicad_mod"),
@@ -866,8 +833,6 @@ fn a_bottom_side_placement_round_trips_and_reports_the_correct_side() {
     assert_eq!(board.pad_position(&two), Some([mm("21"), mm("7.54")]));
     assert_eq!(board.pad_side(&two), Some(Side::Back));
 
-    // The bytes survive untouched, and moving it on the same side is allowed
-    // while flipping it is written as the mirror KiCad already stores.
     let original = member("electronics/divider.kicad_pcb");
     assert!(edit::no_op_identical(&original, board.bytes()));
     let mut files = BTreeMap::from([(
@@ -915,8 +880,6 @@ fn a_bottom_side_placement_round_trips_and_reports_the_correct_side() {
         }],
     )
     .unwrap_or_else(|why| panic!("{why}"));
-    // Flipping is a transform of the stored bytes, not a guess: KiCad keeps a back-side
-    // placement already mirrored, so the codec writes the mirror back.
     let front = BoardFile::parse("divider.kicad_pcb", &flipped.bytes["divider.kicad_pcb"])
         .unwrap_or_else(|why| panic!("{why}"));
     let moved = front.placement(&r1.uuid).expect("R1 after the flip");
@@ -978,7 +941,6 @@ fn bridging_sense_to_ret_reports_a_short_across_differently_named_nets() {
     let mut board = board_file();
     let sheet = sheet_file();
     let graph = sheet.graph().unwrap_or_else(|why| panic!("{why}"));
-    // A stray track from the SENSE land of R1 down onto the RET track.
     board
         .add_segment(
             [mm("21"), mm("7.54")],
@@ -1019,8 +981,6 @@ fn bridging_sense_to_ret_reports_a_short_across_differently_named_nets() {
 
 #[test]
 fn copper_touches_only_where_it_shares_a_layer() {
-    // The SENSE track crosses the board on F.Cu and continues on B.Cu only
-    // because the via spans both. Without a shared layer there is no island.
     let board = board_file();
     let via = &board.vias()[0];
     assert_eq!(via.layers, vec!["F.Cu".to_string(), "B.Cu".to_string()]);
@@ -1042,7 +1002,6 @@ fn copper_touches_only_where_it_shares_a_layer() {
     assert_eq!(front[0].end, [mm("16"), mm("7.54")]);
 }
 
-// --------------------------------------------------------- sheet hierarchies
 
 const POD_SHEET: &[u8] = br#"(kicad_sch (version 20260306) (generator "lince")
   (uuid "11111111-0000-4000-8000-000000000001") (paper "A4")
@@ -1103,7 +1062,6 @@ fn a_module_placed_twice_keeps_distinct_local_nets_and_one_shared_supply() {
         by_name.entry(name).or_default().push(pins);
     }
 
-    // One shared supply: both occurrences of pin 1 land in the same group.
     let supply = by_name.get("V5").expect("a V5 group");
     assert_eq!(
         supply.len(),
@@ -1119,7 +1077,6 @@ fn a_module_placed_twice_keeps_distinct_local_nets_and_one_shared_supply() {
     );
     assert!(supply[0].iter().all(|p| p.number == "1"));
 
-    // Two distinct feedback nets, despite identical local label text.
     let feedback = by_name.get("FB").expect("FB groups");
     assert_eq!(
         feedback.len(),
@@ -1128,7 +1085,6 @@ fn a_module_placed_twice_keeps_distinct_local_nets_and_one_shared_supply() {
     );
     let mut instance_paths = Vec::new();
     for group in feedback {
-        // One terminal is the parent's sheet port, the other the child's pin.
         assert_eq!(group.len(), 2, "the port binds to the child's label");
         let parent: Vec<&PinId> = group.iter().filter(|p| p.path == "/").collect();
         assert_eq!(parent.len(), 1, "exactly one parent sheet port");
@@ -1151,7 +1107,6 @@ fn a_module_placed_twice_keeps_distinct_local_nets_and_one_shared_supply() {
     assert!(graph.dangling.is_empty());
 }
 
-// ------------------------------------------------------------- editing policy
 
 #[test]
 fn file_support_presents_operations_per_file() {
@@ -1226,7 +1181,6 @@ fn an_unsupported_construct_makes_the_affected_edit_read_only_and_preserves_the_
         "the neighbouring wire is still editable"
     );
 
-    // The staged edit is refused and the file is untouched.
     let mut files = BTreeMap::from([("odd.kicad_sch".to_string(), source)]);
     let refused = edit::apply(
         &mut files,
@@ -1243,7 +1197,6 @@ fn an_unsupported_construct_makes_the_affected_edit_read_only_and_preserves_the_
         "a refused edit preserves the bytes exactly"
     );
 
-    // The file still reads, so the unknown construct costs inspection nothing.
     let parsed = SheetFile::parse("odd.kicad_sch", ODD_SHEET).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(parsed.wires().len(), 2);
     let boundaries = edit::file_support(&files["odd.kicad_sch"]).boundaries;
@@ -1300,8 +1253,6 @@ fn a_multi_file_edit_is_reopened_and_compared_before_it_commits() {
     .unwrap_or_else(|why| panic!("{why}"));
 
     assert_eq!(staged.bytes.len(), 2, "both files were staged");
-    // Terminals, bindings, layers and rules were all read back from the reopened
-    // bytes, which is the comparison the Record asks for.
     assert_eq!(staged.compared.terminals["VIN"], 2);
     assert_eq!(staged.compared.terminals["SENSE"], 3);
     assert_eq!(staged.compared.terminals["RET"], 2);
@@ -1334,7 +1285,6 @@ fn a_multi_file_edit_is_reopened_and_compared_before_it_commits() {
         "a real edit does change the bytes"
     );
 
-    // Naming a file that is not open refuses the whole set.
     let mut only_sheet = BTreeMap::from([(
         "divider.kicad_sch".to_string(),
         Source::parse("divider.kicad_sch", &sheet_bytes).unwrap_or_else(|why| panic!("{why}")),
@@ -1384,7 +1334,6 @@ fn a_three_way_review_reconciles_separate_moves_and_rejects_a_second_one() {
             .unwrap_or_else(|why| panic!("{why}"))
     };
 
-    // Move J1 here while another tool moves R1 there.
     let local = move_to(j1, "35.56", "50.8");
     let incoming = move_to(r1, "106.68", "44.45");
     let review = edit::three_way(&base, &local, &incoming);
@@ -1417,7 +1366,6 @@ fn a_three_way_review_reconciles_separate_moves_and_rejects_a_second_one() {
         Some(edit::Origin::Incoming)
     );
 
-    // A second, incompatible move of J1 is rejected rather than merged.
     let other_j1 = move_to(j1, "40.64", "50.8");
     let clash = edit::three_way(&base, &local, &other_j1);
     assert!(!clash.clean());
@@ -1428,13 +1376,11 @@ fn a_three_way_review_reconciles_separate_moves_and_rejects_a_second_one() {
     assert_eq!(clash.conflicts[0].local, "(at 35.56 50.8 0)");
     assert_eq!(clash.conflicts[0].incoming, "(at 40.64 50.8 0)");
 
-    // The same bytes on both sides agree with no review needed.
     let agreed = edit::three_way(&base, &base, &base);
     assert!(agreed.clean());
     assert!(agreed.reconciled.is_empty());
 }
 
-// ------------------------------------------------------------- custom rules
 
 const DRU: &[u8] = br#"(version 1)
 (rule "edge clearance"
@@ -1471,14 +1417,12 @@ fn a_custom_rules_file_round_trips_and_lists_its_rules() {
     );
     assert!(listed[2].opaque, "an unknown constraint kind is opaque");
 
-    // Line numbers point at the file on disk, not at the reader's wrapper.
     assert_eq!(listed[0].line, 2);
     assert_eq!(listed[1].line, 4);
     assert_eq!(listed[2].line, 7);
     let text = String::from_utf8_lossy(&DRU[listed[0].at.start..listed[0].at.end]).into_owned();
     assert!(text.starts_with("(rule \"edge clearance\""), "span: {text}");
 
-    // Typed parts survive, including the bounds as written.
     let power = rules.rule("power tracks").expect("power tracks");
     assert_eq!(power.constraints.len(), 1);
     assert_eq!(
@@ -1542,13 +1486,11 @@ fn a_project_without_custom_rules_creates_none() {
         "head.kicad_dru"
     );
 
-    // An empty rules file is still readable and still carries no rules.
     let empty = RulesFile::parse("head.kicad_dru", b"").unwrap_or_else(|why| panic!("{why}"));
     assert!(empty.rules().is_empty());
     assert!(edit::no_op_identical(b"", empty.bytes()));
 }
 
-// ----------------------------------------------------------------- s-expressions
 
 #[test]
 fn the_reader_keeps_quoting_numbers_and_spans() {
@@ -1559,7 +1501,6 @@ fn the_reader_keeps_quoting_numbers_and_spans() {
     .unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(source.kind(), "kicad_pcb");
 
-    // `(width 0.25)` keeps its text, so a save never turns 0 into 0.0.
     let segment = source
         .by_uuid(
             &["kicad_pcb", "segment"],
@@ -1575,7 +1516,6 @@ fn the_reader_keeps_quoting_numbers_and_spans() {
         .expect("pad_to_mask_clearance");
     assert_eq!(source.node(pad_to_mask).and_then(|n| n.text(1)), Some("0"));
 
-    // Spans point at real bytes and `find` walks head symbols from the root.
     let span = source.span(segment).expect("a span");
     let text = String::from_utf8_lossy(&source.bytes()[span.start..span.end]).into_owned();
     assert!(text.starts_with("(segment"), "{text}");
@@ -1583,7 +1523,6 @@ fn the_reader_keeps_quoting_numbers_and_spans() {
     assert_eq!(source.find(&["kicad_pcb", "footprint"]).len(), 3);
     assert_eq!(source.find(&["kicad_pcb", "footprint", "pad"]).len(), 7);
 
-    // Bounds and syntax errors name the file, the line and the byte.
     let broken = Source::parse("broken.kicad_sch", b"(kicad_sch\n  (wire\n").unwrap_err();
     assert!(broken.contains("broken.kicad_sch"), "{broken}");
     assert!(broken.contains("unterminated list"), "{broken}");
@@ -1664,7 +1603,6 @@ fn splicing_rewrites_only_the_affected_span() {
 
     let written = source.bytes().to_vec();
     assert_ne!(written, original);
-    // Everything before the spliced span is unchanged.
     assert_eq!(&written[..before.start], &original[..before.start]);
     let reopened =
         SheetFile::parse("divider.kicad_sch", &written).unwrap_or_else(|why| panic!("{why}"));
@@ -1681,7 +1619,6 @@ fn splicing_rewrites_only_the_affected_span() {
     );
 }
 
-// ------------------------------------------------- authoring from a blank sheet
 
 /// A blank sheet that already carries the project library definitions, which is
 /// what **New sheet** leaves behind once the `Ailuros` nickname is registered.
@@ -1721,7 +1658,6 @@ fn divider_edits() -> Vec<Edit> {
         });
     };
 
-    // Three symbols, placed where the worked example places them.
     for (lib_id, reference, value, x, y) in [
         ("Ailuros:J1_Test", "J1", "J1_Test", "30.48", "50.8"),
         ("Ailuros:R_Test", "R1", "1k", "101.6", "44.45"),
@@ -1739,7 +1675,6 @@ fn divider_edits() -> Vec<Edit> {
         });
     }
 
-    // Eight wires and the junction that joins R1.2 to R2.1.
     for (x1, y1, x2, y2) in [
         ("38.1", "45.72", "50.8", "45.72"),
         ("93.98", "40.64", "101.6", "40.64"),
@@ -1761,7 +1696,6 @@ fn divider_edits() -> Vec<Edit> {
         uuid: ids.next(),
     });
 
-    // Six global labels retaining the exact names from the Record.
     for (text, x, y, angle) in [
         ("VIN", "50.8", "45.72", 0),
         ("VIN", "93.98", "40.64", 180_000),
@@ -1816,8 +1750,6 @@ fn authoring_the_divider_from_a_blank_sheet_yields_the_same_three_nets() {
     assert_eq!(groups["SENSE"], set(&["J1.2", "R1.2", "R2.1"]));
     assert_eq!(groups["RET"], set(&["J1.3", "R2.2"]));
 
-    // The same three sets as the reference sheet, by corresponding component
-    // pins, with entirely independent UUIDs.
     let reference = sheet_file();
     let expected = named_groups(
         &reference,
@@ -1839,7 +1771,6 @@ fn authoring_the_divider_from_a_blank_sheet_yields_the_same_three_nets() {
         "authored objects carry fresh identities, not the example's"
     );
 
-    // The `instances` entry names this sheet, not the example's.
     let j1 = authored.symbol_by_reference("J1").expect("J1");
     assert_eq!(j1.instances.len(), 1);
     assert_eq!(j1.instances[0].project, "head");
@@ -1854,7 +1785,6 @@ fn authoring_the_divider_from_a_blank_sheet_yields_the_same_three_nets() {
     assert_eq!(j1.rotation_mdeg, 0);
     assert_eq!(j1.at, [mm("30.48"), mm("50.8")]);
 
-    // Labels came back as global labels with their exact text and anchors.
     let sense: Vec<&_> = authored
         .labels()
         .iter()
@@ -1867,12 +1797,10 @@ fn authoring_the_divider_from_a_blank_sheet_yields_the_same_three_nets() {
         BTreeSet::from([[mm("50.8"), mm("50.8")], [mm("93.98"), mm("50.8")]])
     );
 
-    // The comparison the staging step ran saw the same three nets.
     assert_eq!(staged.compared.terminals["VIN"], 2);
     assert_eq!(staged.compared.terminals["SENSE"], 3);
     assert_eq!(staged.compared.terminals["RET"], 2);
 
-    // A sheet reports the new operations.
     let support = edit::file_support(&files["head.kicad_sch"]);
     for operation in ["add symbol", "remove symbol", "add label", "remove label"] {
         assert!(
@@ -1917,8 +1845,6 @@ fn a_reused_identity_is_refused_by_name() {
         "the refused edit left the file untouched"
     );
 
-    // The same holds for a symbol reusing a placed symbol's identity, and for a
-    // reference designator that is already on the sheet.
     let j1 = "9a510d2b-744a-40a6-aaeb-000000000002";
     let collision = edit::apply(
         &mut files,
@@ -1961,8 +1887,6 @@ fn a_reused_identity_is_refused_by_name() {
     assert!(reused_label.contains("R1"), "{reused_label}");
     assert_eq!(files["divider.kicad_sch"].bytes(), original.as_slice());
 
-    // A lib_id with no definition is refused too, so a placement can never leave
-    // its terminals unresolvable.
     let undefined = edit::apply(
         &mut files,
         &[Edit {
@@ -2057,8 +1981,6 @@ fn a_non_quarter_rotation_is_refused_and_never_rounded() {
         );
     }
 
-    // A quarter turn on the same target is accepted, so the refusal is about the
-    // angle and nothing else.
     let turned = edit::apply(
         &mut files,
         &[Edit {
@@ -2092,7 +2014,6 @@ fn removing_an_authored_label_restores_the_partition_and_the_bytes() {
     let before = named_groups(&sheet, &sheet.graph().unwrap_or_else(|why| panic!("{why}")));
     assert_eq!(before.len(), 3);
 
-    // A second VIN label dropped onto the RET wire merges the two nets.
     let authored = "88888888-0000-4000-8000-000000000001";
     let added = edit::apply(
         &mut files,
@@ -2123,7 +2044,6 @@ fn removing_an_authored_label_restores_the_partition_and_the_bytes() {
     );
     assert_ne!(merged_names, before);
 
-    // Removing it restores the prior partition exactly, and the bytes with it.
     let removed = edit::apply(
         &mut files,
         &[Edit {
@@ -2187,7 +2107,6 @@ fn removing_an_authored_symbol_undoes_an_accepted_proposal() {
     assert_eq!(r3.value, "2k2");
     assert_eq!(r3.rotation_mdeg, 90_000);
     assert_eq!(r3.at, [mm("120"), mm("50.8")]);
-    // Quarter-turned: the R_Test pin at local (0, 3.81) lands at (123.81, 50.8).
     let anchors: BTreeMap<String, [i64; 2]> = grown
         .pin_anchors(r3)
         .unwrap_or_else(|why| panic!("{why}"))
@@ -2196,7 +2115,6 @@ fn removing_an_authored_symbol_undoes_an_accepted_proposal() {
         .collect();
     assert_eq!(anchors["1"], [mm("116.19"), mm("50.8")]);
     assert_eq!(anchors["2"], [mm("123.81"), mm("50.8")]);
-    // It touches nothing, so both terminals dangle and the three nets are intact.
     let graph = grown.graph().unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(graph.groups.len(), 3);
     assert_eq!(graph.terminals(), 7);
@@ -2236,7 +2154,6 @@ fn removing_an_authored_symbol_undoes_an_accepted_proposal() {
     );
 }
 
-// ------------------------------------------- flipping a decorated footprint between the faces
 
 /// A board carrying a decorated surface footprint: silkscreen, a courtyard, fabrication
 /// graphics, a free text, a polygon, a plain pad and a custom pad built from primitives with a
@@ -2347,7 +2264,6 @@ fn a_decorated_footprint_flips_onto_the_other_face_and_returns() {
     .unwrap_or_else(|why| panic!("the decorated footprint flips: {why}"));
     let back = String::from_utf8(back_bytes.clone()).expect("the flipped board is UTF-8");
 
-    // Every graphic: the y of every point changes sign and the layer faces the other way.
     for line in [
         r#"(fp_line (start -1.5 0.75) (end 1.5 0.75) (stroke (width 0.12) (type solid)) (layer "B.SilkS")"#,
         r#"(fp_rect (start -1.6 0.85) (end 1.6 -0.85) (stroke (width 0.05) (type default)) (fill no) (layer "B.CrtYd")"#,
@@ -2358,8 +2274,6 @@ fn a_decorated_footprint_flips_onto_the_other_face_and_returns() {
         assert!(back.contains(line), "expected {line}\nin\n{back}");
     }
 
-    // The free text: its anchor mirrors, its angle is negated and it gains the back side's
-    // mirror justification, which is the reference board's own convention.
     assert!(
         back.contains(r#"(fp_text user "TP" (at 0 -1.25 330) (layer "B.SilkS")"#),
         "the text anchor and angle: {back}"
@@ -2374,8 +2288,6 @@ fn a_decorated_footprint_flips_onto_the_other_face_and_returns() {
         "the two properties and the text are all marked: {back}"
     );
 
-    // The plain pad and the custom pad, with the chamfer corners exchanged and every primitive
-    // vertex mirrored.
     assert!(
         back.contains(
             r#"(pad "1" smd rect (at -1 -0.5) (size 1.2 1.2) (layers "B.Cu" "B.Paste" "B.Mask")"#
@@ -2401,7 +2313,6 @@ fn a_decorated_footprint_flips_onto_the_other_face_and_returns() {
         "the anchor shape and clearance mode name no side, so they are untouched: {back}"
     );
 
-    // The placement reads back on the other face, with its groups intact.
     let flipped = BoardFile::parse("board.kicad_pcb", &back_bytes)
         .unwrap_or_else(|why| panic!("the flipped board reads: {why}"));
     let after = flipped.placement(DECORATED).expect("the placement");
@@ -2417,7 +2328,6 @@ fn a_decorated_footprint_flips_onto_the_other_face_and_returns() {
         "the three terminal groups survive the flip of a decorated footprint"
     );
 
-    // And back again: the bytes are the ones it started with.
     let returned = write_decorated(
         &back_bytes,
         DECORATED,
@@ -2504,7 +2414,6 @@ fn a_footprint_carrying_a_model_flips_and_carries_it_through() {
         "and it is written exactly once: {back}"
     );
 
-    // The flip itself still happened around it.
     let flipped = BoardFile::parse("board.kicad_pcb", &back_bytes)
         .unwrap_or_else(|why| panic!("the flipped board reads: {why}"));
     let after = flipped.placement(DECORATED).expect("the placement");
@@ -2556,7 +2465,6 @@ fn a_reflowed_field_is_refused_rather_than_rewritten() {
     );
 }
 
-// ------------------------------------------------- KiCad's own netlist and ERC
 
 /// Runs `kicad-cli` in `dir`; it must be on the path (`nix develop .#ailuros-tools`).
 fn kicad_cli(args: &[&str], dir: &std::path::Path) {
@@ -2615,7 +2523,6 @@ fn kicad_reading(name: &str, bytes: &[u8]) -> KicadReading {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // The netlist's `(nets …)` section, one parenthesised item per line.
     let quoted = |line: &str| line.split('"').nth(1).unwrap_or_default().to_owned();
     let mut nets = BTreeMap::new();
     let mut net: Option<String> = None;
@@ -2643,7 +2550,6 @@ fn kicad_reading(name: &str, bytes: &[u8]) -> KicadReading {
     }
     assert!(inside, "KiCad wrote no nets section");
 
-    // `Symbol R7 Pin 1 [~, Passive, Line]` is R7.1.
     let mut not_connected = BTreeSet::new();
     for sheet in erc["sheets"].as_array().expect("ERC sheets") {
         for v in sheet["violations"].as_array().expect("ERC violations") {
@@ -2684,8 +2590,6 @@ fn agrees_with_kicad(name: &str, bytes: &[u8]) -> SheetGraph {
     let theirs: BTreeSet<BTreeSet<String>> = kicad.nets.values().cloned().collect();
     assert_eq!(ours, theirs, "{name}: the partition KiCad's netlist states");
 
-    // Compare the exact exported names. The drawing shows the text S,
-    // while KiCad exports a root-local S as /S and a global S as S.
     assert_eq!(graph.names.len(), graph.net_names.len());
     for (index, names) in &graph.net_names {
         assert_eq!(names.len(), 1, "{name}: one exported name per labelled net");
@@ -2811,7 +2715,6 @@ fn a_split_symbol_with_stacked_pads_partitions_as_kicad_derives() {
     assert_eq!(graph.unwired_stacks.len(), 1);
     assert_eq!(graph.unwired_stacks[0].number, "3");
     let sheet = SheetFile::parse(&file, &staged.bytes[&file]).expect("reparses");
-    // Preorder within one symbol does not order units with distinct UUIDs.
     let signal = graph.groups.iter().position(|pins| {
         pins.iter().map(|p| sheet.display(p)).collect::<BTreeSet<_>>()
             == set(&["U1.1", "U1.2"])

@@ -187,8 +187,6 @@ impl Host {
             .and_then(|c| c.agent)
             .is_some_and(|saved| saved.same_program(config))
         {
-            // The old setup directory can have disappeared. Validate the
-            // effective path without saving it as an explicit override.
             let mut launch = self.agent_working_directory(record, config.clone()).await?;
             launch.validate()?;
             Ok(launch)
@@ -209,16 +207,12 @@ impl Host {
             ..Default::default()
         };
         settings.validate()?;
-        // A reply being written keeps the folder it started in; the next one takes this one.
         let running = self.running.lock().await;
         let mut config = self.load(record)?.unwrap_or_else(|| Configuration {
             author: record.to_owned(),
             settings: Settings::default(),
             agent: None,
         });
-        // Thread details and Settings edit the same folder. A program's
-        // saved launch profile is also used by Check and terminal login.
-        // Clearing the override still lets sessions inherit a parent folder.
         let mut previous = None;
         if let Some(agent) = &mut config.agent
             && config.settings.directory != settings.directory

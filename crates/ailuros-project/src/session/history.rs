@@ -265,9 +265,6 @@ impl Session {
             .exported
             .clone()
             .unwrap_or_else(|| super::revision_of(&self.project, &self.entry, &self.staged));
-        // The design travels; its physical units do not: no installation, no earlier interval and
-        // no wear reading is copied, and the fork's scene source says exactly that. A newer scene
-        // this build only preserves is copied as it is, and nothing of it was read.
         let design = crate::scene::without_units(self.store.document());
         let scene = match self.staged.get(crate::scene::PATH) {
             Some(staged) if self.registry.support(crate::scene::PATH, &staged.bytes).writable() => {
@@ -282,8 +279,6 @@ impl Session {
             self.limits,
             design,
         )?;
-        // Drop physical records and any generated sheet or release that cites one,
-        // including indirect dependants. The fork cannot claim the original lots.
         let mut excluded = std::collections::BTreeSet::from([
             crate::service::PATH.to_owned(),
             crate::stock::PATH.to_owned(),
@@ -309,7 +304,6 @@ impl Session {
         }
         fork.entry = self.entry.clone();
         fork.origin = Some((self.project.clone(), origin_revision));
-        // The fork's journal starts from the design and exactly the sources it was given.
         fork.journal_staged("fork")?;
         fork.write_state()?;
         fork.review = fork.rebuild_review();
@@ -362,7 +356,6 @@ fn path_of(staged: &BTreeMap<String, Staged>, key: &ObjectKey) -> Option<String>
         ObjectKey::Experiment { .. } | ObjectKey::Result { .. } => first("experiments/", ".json"),
         ObjectKey::Dependency { .. } => first("requirements/", "dependencies.json"),
         ObjectKey::Criterion { .. } => first("requirements/", "requirements.json"),
-        // The design revisions, placements and physical units of a revision live in its scene.
         ObjectKey::Unit { .. } | ObjectKey::Definition(_) | ObjectKey::Placement(_) => {
             first("assembly/", "scene.json")
         }

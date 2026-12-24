@@ -634,7 +634,6 @@ fn up(w: &mut World, st: &Rc<PickerState>) {
 /// The confirm: hands the Stage what is chosen (right after the user's click or Return, which the
 /// Stage saw on the picker) and closes. Nothing chosen yet (File scope): the status says so.
 pub fn choose(w: &mut World, st: &Rc<PickerState>) {
-    // Return and a second click in the same turn can precede the button's next effect.
     if st.closed.get() || w.peek(st.listing_ready) != Some(true) {
         return;
     }
@@ -1156,7 +1155,6 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
     w.rows.handlers.entry(confirm).or_default().pick = true;
     let s = st.clone();
     w.effect(move |w| {
-        // Confirmation also validates a typed name or explains a missing selection.
         let can = w.get(s.listing_ready);
         w.set_visual(
             confirm,

@@ -765,7 +765,6 @@ pub fn declare(
         shown.push(item);
         shown.len() == 1
     };
-    // The first panel opened: leftover throwaway Cells of the Design reconciliation bench go.
     if opened {
         reconcile::sweep(w);
     }
@@ -783,7 +782,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
             shown.retain(|i| !items.contains(i));
             before > 0 && shown.is_empty()
         };
-        // The last panel closed: the Design reconciliation bench's throwaway Cell goes.
         if closed {
             reconcile::close(w);
         }
@@ -1155,10 +1153,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         look::paragraph(w, frame, look::SMALL, look::MUTED, NOTE);
 
-        // The shelf: the selections, the places and every bench, in lines that wrap at the
-        // panel's width, in a scrolling box of its own height. However many benches it holds,
-        // the status line and the page under it keep their place in the panel; a control below
-        // the shelf's fold is scrolled to, as any panel's.
         let shelf = w.node(
             frame,
             NodeKind::Scroll,
@@ -1235,13 +1229,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, super::clay::TITLE, super::clay::place);
         look::button(w, line, super::garden::TITLE, super::garden::place);
         look::button(w, line, super::study::TITLE, super::study::place);
-        // Rigged arm and Movement clip on the next line: with the places above they ran past the
-        // panel's right edge.
         let line = look::wrap_row(w, shelf);
         look::button(w, line, super::rig::TITLE, super::rig::place);
         look::button(w, line, super::motion::TITLE, super::motion::place);
-        // The pages on a line of their own: with the places above they ran past the panel's
-        // right edge, where its clip hid "Workers" and a click on it pressed nothing.
         let line = look::row(w, shelf, 6.0);
         let (page, l) = (lab.page, lab.clone());
         look::bound_button(
@@ -1305,8 +1295,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             });
         });
 
-        // The events bench (stage 044a): the time and event kernel's trace strip, and the loop it
-        // refuses.
         let line = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, line, super::events::BENCH, move |w| {
@@ -1322,10 +1310,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         super::behavior_detail::controls(w, shelf);
         super::lamp_trace::controls(w, shelf);
-        // The worker allowance bench (stages 164-182): a study kind's worker held until released.
         super::study_allowance::controls(w, shelf);
-        // The scope bench (stage 117): an ideal probe, a meter and a triggered capture on the
-        // native network solver.
         let l = lab.clone();
         look::button(w, line, super::scope::BENCH, move |w| {
             let (status, lines) = super::scope::bench();
@@ -1334,8 +1319,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The fault bench (stage 118): wiring, model, solver and rating faults told apart, and a
-        // fuse's dwell, damage, pause, reset, power cycle and restart.
         let l = lab.clone();
         look::button(w, line, super::fault::BENCH, move |w| {
             let (status, lines) = super::fault::bench();
@@ -1352,7 +1335,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(trail_revision, revision.wrapping_add(1));
             w.set(l.page, Page::Trails);
         });
-        // Stages without a page of their own, a bench each.
         let benches: [(&'static str, fn() -> (String, Vec<String>)); 5] = [
             (super::face_references::BENCH, super::face_references::bench),
             (
@@ -1376,9 +1358,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, &status);
             });
         }
-        // The molecule bench (stage 049): a bond of the V2000 fixture edited and exported, the
-        // export reopened with its rows reordered and the selected atoms matched again, stereo
-        // reported for review and what the subset does not take refused.
         let l = lab.clone();
         look::button(w, stage_row, super::molecule::BENCH, move |w| {
             let (status, lines) = super::molecule::bench();
@@ -1387,8 +1366,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The scale entry bench (stage 044): Enter, Surroundings and Back over the Showoff room's
-        // declared views, a subject with no interior, refusals and a revoked source recovered.
         let l = lab.clone();
         look::button(w, stage_row, super::scale_entry::BENCH, move |w| {
             let (status, lines) = super::scale_entry::bench();
@@ -1397,8 +1374,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The object trial bench (stage 048): a placement driven in a temporary trial, discarded
-        // with nothing written, kept as one guarded move and undone, revoked mid-trial.
         let l = lab.clone();
         look::button(w, stage_row, super::object_trial::BENCH, move |w| {
             let (status, lines) = super::object_trial::bench();
@@ -1407,8 +1382,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The incremental engine's bench (stage 012a): what recomputed when one of 10,000
-        // placements moved and moved back, a closed inspector, and selections carried by maps.
         let l = lab.clone();
         look::button(w, stage_row, super::recompute::BENCH, move |w| {
             let (status, lines) = super::recompute::bench();
@@ -1417,8 +1390,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The model copies (stage 030): three copies of one model package and the selections the
-        // Topology Castle's mesh-copy scope reads.
         let copies_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, copies_row, super::model_copies::PLACE, move |w| {
@@ -1432,8 +1403,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, &said);
             });
         }
-        // The doorway bake bench (stage 031): the "Bake protected mesh detail" form's operations
-        // on a room wall with a doorway made in code, reviewed, cancelled, baked and sampled.
         let l = lab.clone();
         look::button(w, stage_row, super::doorway_bake::BENCH, move |w| {
             let (status, lines) = super::doorway_bake::bench();
@@ -1442,8 +1411,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The anatomical reference (stage 040): a structure of a pack generated in code found in
-        // two views of the rigged arm, annotated, the detail hidden, reopened and recovered.
         let anatomy_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, anatomy_row, super::anatomy_reference::TITLE, move |w| {
@@ -1453,8 +1420,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The character detail (stage 042): a low-detail walker while its anatomy is inspected,
-        // the detailed view closed and its release measured, pose and annotation recovered.
         let l = lab.clone();
         look::button(w, anatomy_row, super::character_detail::TITLE, move |w| {
             let (status, lines) = super::character_detail::bench();
@@ -1464,42 +1429,30 @@ fn builder(lab: Rc<Lab>) -> Builder {
             say(w, &l, &status);
         });
 
-        // The physical prototype, the resting stone, the cave overhang and the circuit experiment
-        // share the next line: on the benches' line they ran past the panel's right edge.
         let experiment_row = look::wrap_row(w, shelf);
         let page = lab.page;
         look::button(w, experiment_row, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
-        // Stage 032: a collision proxy replaced under a resting object.
         look::button(w, experiment_row, super::stone::TITLE, super::stone::place);
-        // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
         look::button(w, experiment_row, super::cave::TITLE, super::cave::place);
-        // The assemblies on the one store, a row of their own: stage 034's constrained joint.
         let assembly_row = look::wrap_row(w, shelf);
         look::button(w, assembly_row, super::joint::TITLE, super::joint::place);
-        // Stage 062: an exact part's finish inside its assembly.
         look::button(w, assembly_row, super::finish::TITLE, super::finish::place);
-        // Stage 037: an articulated model posed forward or by its end effector.
         look::button(
             w,
             assembly_row,
             super::articulated::TITLE,
             super::articulated::place,
         );
-        // Stage 064: a structure from reusable parts, with its drawings.
         look::button(
             w,
             assembly_row,
             super::structure::TITLE,
             super::structure::place,
         );
-        // Stage 126: a rigid body run with a joint, on a row of its own: the assembly row is
-        // full at the panel's 616 px.
         let jointed_row = look::wrap_row(w, shelf);
         look::button(w, jointed_row, super::rigid::TITLE, super::rigid::place);
-        // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
-        // adopted, the experiment reopened and reproduced.
         let l = lab.clone();
         look::button(w, experiment_row, super::experiment::BENCH, move |w| {
             let (status, lines) = super::experiment::bench();
@@ -1508,9 +1461,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The delay preview (stage 105): a shipment delayed in an isolated operational
-        // scenario, its consequences beside the accepted plan, and the accepted ledger after the
-        // scenario is discarded.
         let operations_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, operations_row, super::delay::BENCH, move |w| {
@@ -1520,9 +1470,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The site issue (stage 108): observations on the surveyed corridor grouped into issues,
-        // proposals reviewed by their authority, the reviewer's view beside a visitor's, and the
-        // corridor's accepted quantities inspected.
         let l = lab.clone();
         look::button(
             w,
@@ -1536,9 +1483,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, &status);
             },
         );
-        // Two sources (stage 109): the home Organ and the city's Roads Organ in one desktop,
-        // furnishing and a repair through the same path, a disconnection, a revoked grant, a late
-        // event and pages that show their cut.
         look::button(
             w,
             operations_row,
@@ -1558,8 +1502,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, &status);
             },
         );
-        // Beside it, the scenario shown in the scene (stage 105a): a shed planned on the plot,
-        // its parts ghosted on their delivery dates, one part kept and the rest discarded.
         let l = lab.clone();
         let show: super::scenario_scene::Show =
             Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
@@ -1569,7 +1511,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, status);
             });
         super::scenario_scene::controls(w, operations_row, shelf, show);
-        // The observation tour (stage 111): opt in, interrupt a transition, return to the start.
         let l = lab.clone();
         let show: super::tour::Show =
             Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
@@ -1579,8 +1520,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, status);
             });
         super::tour::controls(w, shelf, show);
-        // Possession for placement (stage 047): one of two copies of a shared definition moved
-        // and turned as it, cancelled, committed, undone and reopened.
         let l = lab.clone();
         let show: super::possess::Show =
             Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
@@ -1590,8 +1529,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, status);
             });
         super::possess::controls(w, shelf, show);
-        // The material, domain and electrical benches fill three more lines, each kept inside the
-        // panel's 616 px: on the benches' line they ran past its right edge.
         let materials_row = look::wrap_row(w, shelf);
         let opamp_row = look::wrap_row(w, shelf);
         let mechanism_row = look::wrap_row(w, shelf);
@@ -1659,15 +1596,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
-        // Physical joints driving the B41 mechanism rig (stage 142), on a row of its own.
         let physical_rig_row = look::wrap_row(w, shelf);
         look::button(w, physical_rig_row, physical_rig::TITLE, move |w| {
             w.set(page, Page::PhysicalRig)
         });
         let physical_rig_state = Rc::new(RefCell::new(physical_rig::Bench::default()));
         let physical_rig_revision = w.signal(0u64);
-        // Beside it, a selected interval of that mechanism captured, reopened and replayed (stage
-        // 143).
         look::button(w, physical_rig_row, capture::TITLE, move |w| {
             w.set(page, Page::Capture)
         });
@@ -1678,9 +1612,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
-        // The circuit analyses (stages 183, 184, 185 and 190) and the firmware, HDL and audio
-        // benches (stages 186 to 189) fill two lines of their own, each kept inside the panel's
-        // 616 px: on the benches' line they ran past its right edge.
         let analysis_row = look::wrap_row(w, shelf);
         look::button(w, analysis_row, "AC response", move |w| {
             w.set(page, Page::AcSweep)
@@ -1723,8 +1654,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let live_circuit_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let live_circuit_revision = w.signal(0u64);
-        // The board revision's and the powered lamp's benches (stages 069-073) on a line of their
-        // own, under the panel's 616 px: the benches' line above is already full.
         let line = look::wrap_row(w, shelf);
         look::button(w, line, "Board fabrication", move |w| {
             w.set(page, Page::Fabrication)
@@ -1746,8 +1675,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let lamp_equivalent_state = Rc::new(RefCell::new(lamp_equivalent::Bench::default()));
         let lamp_equivalent_revision = w.signal(0u64);
-        // A second line for the simulation-cost, running-material and elastic-part benches
-        // (stages 075, 139, 145), so neither line passes the panel's 616 px.
         let line = look::wrap_row(w, shelf);
         look::button(w, line, "Simulation cost", move |w| {
             w.set(page, Page::Adaptation)
@@ -1759,19 +1686,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let material_run = Rc::new(RefCell::new(material_run::Run::default()));
         let material_signal = w.signal(0u64);
-        // Stage 127: an Area's physical force law on a world of its own.
         look::button(w, line, "Area force law", move |w| {
             w.set(page, Page::AreaField)
         });
         let area_field = Rc::new(RefCell::new(area_field::Bench::default()));
         let area_field_revision = w.signal(0u64);
-        // Stage 120: analog and digital parts of one line on one clock.
         look::button(w, line, "Mixed-signal line", move |w| {
             w.set(page, Page::MixedLine)
         });
         let mixed_line = Rc::new(RefCell::new(mixed_line::Bench::default()));
         let mixed_line_revision = w.signal(0u64);
-        // Stage 107: a design change reviewed against accepted work.
         look::button(w, line, "Design reconciliation", move |w| {
             w.set(page, Page::Reconcile)
         });
@@ -1787,10 +1711,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let prototype_changed = w.signal(0u64);
         let ports_changed = w.signal(0u64);
 
-        // The parts catalogue (stage 113): the newest parts library opened in Ailuros Project
-        // searched by a typed parameter, the part found placed and its locally permitted closure
-        // reopened offline, in a thread of its own; its report comes back as the status and the
-        // lines. With no library opened it says where to open one: no sample ships.
         let line = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, line, super::parts::TITLE, move |w| {
@@ -1813,9 +1733,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::parts::NO_THREAD);
             }
         });
-        // Beside it, the library part update (stage 114): a part pinned from the earlier of two
-        // opened releases of one library, placed twice and refreshed three-way against the newer
-        // release; accepted, then undone.
         let l = lab.clone();
         look::button(w, line, super::part_update::TITLE, move |w| {
             w.set(l.page, Page::Results);
@@ -1837,8 +1754,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::part_update::NO_THREAD);
             }
         });
-        // Beside them, the editable import (stage 076): the kiosk imported in a bounded worker as
-        // a pinned source, placed twice, one copy edited, reopened and inspected apart.
         let l = lab.clone();
         look::button(w, line, super::editable_import::TITLE, move |w| {
             w.set(l.page, Page::Results);
@@ -1860,11 +1775,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::editable_import::NO_THREAD);
             }
         });
-        // The typed ports page (stage 014): the native connection editor over fixture B42.
         look::button(w, line, ports::TITLE, move |w| w.set(page, Page::Ports));
-        // The furnished room (stage 041): Fiote furnishes a bounded room through the native
-        // command path and the operator continues by hand, on a scratch store, in a thread of
-        // its own.
         let furnish_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, furnish_row, super::furnish_room::TITLE, move |w| {
@@ -1890,8 +1801,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::furnish_room::NO_THREAD);
             }
         });
-        // The generated scene (stage 092): a Fiote worker's recipe for the village square,
-        // refused, repaired, laid out around the fountain, previewed, adopted and edited by hand.
         let l = lab.clone();
         look::button(w, furnish_row, super::scene_candidate::TITLE, move |w| {
             w.set(page, Page::Generate)
@@ -1916,8 +1825,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::scene_candidate::NO_THREAD);
             }
         });
-        // The observed layer (stage 097): Model once over the ceiling camera's window, an old
-        // calibration generation rejected, the layer adopted and reopened without frames.
         let l = lab.clone();
         look::button(w, furnish_row, super::observed_layer::TITLE, move |w| {
             w.set(l.page, Page::Results);
@@ -1939,8 +1846,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::observed_layer::NO_THREAD);
             }
         });
-        // The mounted panel (stage 025): a Sand mounted on a wall used as a panel, its focus
-        // given back to the canvas, reopened with one content identity, in a thread of its own.
         let panel_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, panel_row, super::mounted_panel::TITLE, move |w| {
@@ -1963,9 +1868,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::mounted_panel::NO_THREAD);
             }
         });
-        // The camera feeds (stage 094): two providers attached to a room through one interface,
-        // a 1080p feed on shared surfaces, the frustum following the room, a format change, a
-        // stall, revocations and a save with no frame, in a thread of its own.
         let l = lab.clone();
         look::button(w, panel_row, super::camera_feeds::TITLE, move |w| {
             w.set(page, Page::Cameras)
@@ -1990,8 +1892,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::camera_feeds::NO_THREAD);
             }
         });
-        // Beside it, the frame inspection (stage 095): Fiote and the native control inspect the
-        // doorway camera through one expiring frame reference; a revoked request is refused.
         let l = lab.clone();
         look::button(w, panel_row, super::frame_inspection::TITLE, move |w| {
             w.set(page, Page::Vision)
@@ -2016,8 +1916,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::frame_inspection::NO_THREAD);
             }
         });
-        // The inventory ledger (stage 104): a delivery tracked through the store's lot ledger,
-        // racing reservations, a 4/5 yield, a retried delivery and an offline Cell's share.
         let l = lab.clone();
         look::button(w, panel_row, super::inventory_ledger::TITLE, move |w| {
             w.set(page, Page::Inventory)
@@ -2042,8 +1940,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::inventory_ledger::NO_THREAD);
             }
         });
-        // Sun and water on a plot (stage 091a): a wall's noon shadow, a day's sun hours with a
-        // moved building, a valley's drainage and the poles, in a thread of its own.
         let l = lab.clone();
         look::button(w, panel_row, super::sun_water::BENCH, move |w| {
             w.set(l.page, Page::Results);
@@ -2065,8 +1961,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::sun_water::NO_THREAD);
             }
         });
-        // A city region download (stage 086): the Navigation panel's regional acquisition from a
-        // local source, interrupted, resumed and published, in a thread of its own.
         let l = lab.clone();
         look::button(w, panel_row, super::city_region::BENCH, move |w| {
             w.set(l.page, Page::Results);
@@ -2088,8 +1982,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::city_region::NO_THREAD);
             }
         });
-        // Two devices on one hosted place (stage 088): the editor's desktop and the visitor's
-        // phone walk the street, the ball is edited, the visitor revoked, the desktop reconnects.
         let l = lab.clone();
         look::button(w, panel_row, crate::hosted_visit::BENCH, move |w| {
             let (status, lines) = crate::hosted_visit::bench();
@@ -2098,8 +1990,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The place package writer (stages 089 and 093): the workspace packages the place
-        // castles open by their path, written from the supplied scene into the folder named here.
         let packages_row = look::row(w, shelf, 6.0);
         look::label(
             w,
@@ -2125,9 +2015,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The observed captures (stage 098): the registered views "Refresh an observed layer"
-        // reads on its schedule, written, changed and lost in the folder named here, and a day of
-        // minute updates through the layer's history.
         let captures_row = look::row(w, shelf, 6.0);
         look::label(
             w,
@@ -2171,9 +2058,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, &line);
             },
         );
-        // The deferred study methods each get a line of their own, kept inside the panel's 616 px.
-        // The circuit heat bench (stage 162): the B44 device's losses on its thermal ladder in
-        // the circuit's own group, against the exact piecewise-exponential reference.
         let study_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, study_row, super::circuit_heat::BENCH, move |w| {
@@ -2183,37 +2067,27 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // Counts by definition and mesh-measured quantities (stage 030a): fixture B49's room of
-        // lamp housings on the incremental engine, on a row of its own.
         let quantities_row = look::wrap_row(w, shelf);
         look::button(w, quantities_row, quantities::TITLE, move |w| {
             w.set(page, Page::Quantities)
         });
         let quantities_state = Rc::new(RefCell::new(quantities::Bench::default()));
         let quantities_revision = w.signal(0u64);
-        // Beside it, the exact takeoff (stage 063): fixture B50's door set measured by stage
-        // 062's kernel through the same rows, each takeoff kept by its revision.
         look::button(w, quantities_row, takeoff::TITLE, move |w| {
             w.set(page, Page::ExactTakeoff)
         });
         let takeoff_state = Rc::new(RefCell::new(takeoff::Bench::default()));
         let takeoff_revision = w.signal(0u64);
-        // Then board routing (stage 067): B43's output net routed from its schematic through a
-        // via, cross-selected in every view, with its closed forms.
         look::button(w, quantities_row, board_routing::TITLE, move |w| {
             w.set(page, Page::BoardRouting)
         });
         let routing_state = Rc::new(RefCell::new(board_routing::Bench::default()));
         let routing_revision = w.signal(0u64);
-        // Then draft work (stage 106): that takeoff bound to an installation recipe whose items
-        // make draft Needs and tasks, refreshed when the design changes.
         look::button(w, quantities_row, draft_work::TITLE, move |w| {
             w.set(page, Page::DraftWork)
         });
         let draft_work_state = Rc::new(RefCell::new(draft_work::Bench::default()));
         let draft_work_revision = w.signal(0u64);
-        // The character walk (stage 035): the supplied character walked through the starter room
-        // while another participant observes, in a thread of its own.
         let walk_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, walk_row, super::character_walk::TITLE, move |w| {
@@ -2236,9 +2110,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::character_walk::NO_THREAD);
             }
         });
-        // Joint loads from a measured motion (stage 179), on a line of its own inside the panel's
-        // 616 px: the fixture arm's elbow and shoulder moments by inverse dynamics, against the
-        // closed-form Lagrangian.
         let joint_loads_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, joint_loads_row, super::joint_loads::BENCH, move |w| {
@@ -2248,9 +2119,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // The attached garment (stage 177), on a line of its own inside the panel's 616 px: a knit
-        // panel on the mechanism's upper link, interactive then validated, against the closed-form
-        // drape.
         let garment_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, garment_row, super::garment::BENCH, move |w| {

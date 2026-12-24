@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
 pub(crate) struct Plan {
-    order: Vec<usize>, // original index -> elimination index
+    order: Vec<usize>,
     pattern: Vec<Vec<usize>>,
 }
 
@@ -19,7 +19,6 @@ impl Plan {
                 *v = i;
             }
         } else {
-            // Minimum-degree symbolic elimination on the MNA stamp graph.
             for k in 0..n {
                 let i = (0..n)
                     .filter(|&i| order[i] == usize::MAX)

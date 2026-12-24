@@ -217,7 +217,6 @@ impl Joint {
             self.doc().clone(),
             self.store.as_ref().map(ModelStore::revision),
         );
-        // The directory's lock goes with the store: closed first, then opened again.
         self.store = None;
         let store = match ModelStore::open_dir(&self.dir) {
             Ok((store, _)) => store,
@@ -476,7 +475,6 @@ mod tests {
         assert_eq!(stage.w().jobs.in_flight(), 0);
         assert_eq!(stage.w().jobs.stats.finished, 1);
 
-        // The discarded store is unlocked. The new placement still owns its store.
         let path = dir.path().join(SPEC.folder);
         let old = ModelStore::open_dir(&path.join(original.to_string()))
             .unwrap()

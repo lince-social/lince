@@ -52,8 +52,6 @@ impl Grip {
             .binding
             .as_ref()
             .map_or(shaft::TRAVEL_DEG, |s| s.travel_deg);
-        // One turn of the hand across 360 logical pixels spans the travel.
-        // The two physical stops are distinct from the electrical limits.
         let pixels = ((x - self.x) * 4.).round() / 4.;
         (self.angle + span * pixels / 360.).clamp(0., span)
     }

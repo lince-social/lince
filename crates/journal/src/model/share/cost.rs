@@ -258,7 +258,6 @@ pub fn fetching(wanted: Vec<(Hash, u64)>) -> Fetching {
     while !wanted.is_empty() {
         let asked: Vec<(Hash, u64)> = wanted.iter().take(MAX_FETCH).copied().collect();
         let n = asked.len() as u64;
-        // Tag, session, count, hashes.
         out.up = out
             .up
             .saturating_add(FRAME + 1 + PID + var_len(n) + HASH.saturating_mul(n));
@@ -271,7 +270,6 @@ pub fn fetching(wanted: Vec<(Hash, u64)>) -> Fetching {
             total = total.saturating_add(size);
             answered.push((hash, size));
         }
-        // Tag, count, then each hash and its bytes with their length.
         let body: u64 = answered
             .iter()
             .map(|(_, size)| HASH + var_len(*size) + size)
@@ -458,8 +456,6 @@ mod tests {
         assert_eq!(f.up, FRAME + 1 + PID + 1 + 2 * HASH);
         assert_eq!(f.down, FRAME + 1 + 1 + (HASH + 1 + 100) + (HASH + 2 + 200));
         assert_eq!(f.largest, f.down);
-        // Two chunks that do not fit one answer together take two rounds, the second asking
-        // again for what the first did not bring.
         let big = MAX_ANSWER as u64;
         let f = fetching(vec![([1; 32], big), ([2; 32], 10)]);
         assert_eq!(f.rounds, 2);

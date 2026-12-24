@@ -81,7 +81,6 @@ pub fn wanted(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<Wanted>> {
     if parts.len() > MAX_PARTS {
         return Err(format!("the sheet holds more than {MAX_PARTS} parts"));
     }
-    // Each sheet terminal's net, named as the board writer names it.
     let mut net_of: BTreeMap<PinId, String> = BTreeMap::new();
     if !parts.is_empty() {
         let projection = sheet.project(files, 1)?;
@@ -467,10 +466,8 @@ pub fn propose(
     let mut edits = Vec::new();
     let mut edited: BTreeMap<String, Seen> = BTreeMap::new();
     let mut swaps = Vec::new();
-    // Every pad-net difference of a matched placement: (placement uuid, reference, pad, from, to).
     let mut differences: Vec<(String, String, String, String, String)> = Vec::new();
     let mut removed: BTreeSet<String> = BTreeSet::new();
-    // The reference each placement that stays will carry.
     let mut staying: BTreeMap<String, String> = BTreeMap::new();
     let edit = |target: Target, change: Change| Edit {
         file: name.to_owned(),
@@ -588,8 +585,6 @@ pub fn propose(
         }
     }
 
-    // A net renamed with its copper: every board pad on `from` moves to `to`, and no board pad
-    // was on `to` before.
     let mut board_pads: BTreeMap<&str, usize> = BTreeMap::new();
     for p in board.placements() {
         for net in p.nets.values().filter(|n| !n.is_empty()) {
@@ -661,7 +656,6 @@ pub fn propose(
         ));
     }
 
-    // Placements whose symbol is gone. A board-only placement (no path) is the builder's own.
     for p in board.placements() {
         let Some(path) = p.path.as_deref() else {
             staying.insert(p.uuid.clone(), p.reference().unwrap_or("?").to_owned());
@@ -692,7 +686,6 @@ pub fn propose(
         ));
     }
 
-    // Parts the board does not carry yet.
     let mut occupied = obstacles(board, &removed);
     let mut added = Vec::new();
     for w in wanted.iter().filter(|w| !by_path.contains_key(w.path.as_str())) {

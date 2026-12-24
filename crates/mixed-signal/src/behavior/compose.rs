@@ -159,7 +159,6 @@ impl Draft {
         Ok(draft)
     }
     pub fn read(bytes: &[u8]) -> Result<Self, String> {
-        // Parse the original bytes before JSON normalization, including duplicate checks.
         parse(bytes).map_err(|e| e.to_string())?;
         Self::checked(serde_json::from_slice(bytes).map_err(|e| e.to_string())?)
     }
@@ -372,7 +371,6 @@ impl Draft {
                 nodes.remove(index);
             }
         }
-        // Keep the pinned source and rights, never inherit its validation.
         next["provenance"]["validation"] = json!("edited · awaiting comparison");
         Self::checked(next)
     }

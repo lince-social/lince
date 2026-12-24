@@ -316,7 +316,6 @@ fn dependency_order(doc: &Document) -> Vec<RevisionId> {
             }
         }
         if out.len() == before {
-            // A cycle: the rest in key order, which the document's own checks refuse.
             out.extend(doc.definitions.keys().filter(|k| !done.contains(k)));
             break;
         }
@@ -386,7 +385,6 @@ pub fn diff(held: &Document, next: &Document) -> std::io::Result<Vec<DocOp>> {
     if redefined {
         return Ok(rebuild(held, next));
     }
-    // A placement whose definition changed is removed and placed again.
     let replaced = |slot: &SlotId| match (held.placements.get(slot), next.placements.get(slot)) {
         (Some(h), Some(n)) => {
             h.definition != n.definition

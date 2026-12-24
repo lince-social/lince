@@ -232,8 +232,6 @@ async fn genai_adapter_sends_system_history_and_tool_results() {
     server.await.unwrap();
 }
 
-// Long-turn tests need successful calls. The separate no-progress guard
-// correctly stops a series of requests for unavailable tools after four.
 struct Progress;
 #[async_trait]
 impl Tool for Progress {

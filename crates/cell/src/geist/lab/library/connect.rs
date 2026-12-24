@@ -156,7 +156,6 @@ fn command(r:&Route,kind:Kind)->Result<Expr,String>{
     if let Decode::ArgMax(n)=r.decode {
         if n>16 {return Err("Use the native decoder for more than sixteen alternatives".into());}
         result=literal((n-1) as f64);
-        // First maximum wins. A later logit must be strictly larger.
         for rank in (0..n-1).rev() {
             let comparisons=(0..n).filter(|&i|i!=rank).map(|i|Expr::Not(Box::new(
                 Expr::Less(read(r.output+rank),read(r.output+i))
@@ -175,8 +174,6 @@ fn command(r:&Route,kind:Kind)->Result<Expr,String>{
     };
     if kind==Kind::Real {return Ok(result);}
     let rounded=Expr::Round(Box::new(result.clone()));
-    // Exact and clamped integer destinations reject fractions. A null
-    // result is intentionally outside the integer field and fails closed.
     let delta=Expr::Sub(Box::new(result),Box::new(rounded.clone()));
     Ok(Expr::If(Box::new(Expr::Equal(Box::new(delta),literal(0.))),Box::new(rounded),
         Box::new(Expr::Literal(Value::Null))))

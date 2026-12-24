@@ -112,7 +112,6 @@ fn fmi_thermal_comparison() {
 
     let output = tempfile::tempdir().unwrap();
     let path = output.path().join("Housing.ailuros");
-    // Only the result and the replay are embedded in this project.
     assert!(matches!(
         s.save_revision(&path, Expectation::absent()),
         Ok(SaveOutcome::Saved { .. })
@@ -373,8 +372,6 @@ fn an_external_fmu_exports_for_review_and_only_the_reviewed_revision_is_adopted(
     assert!(approved.verified_review().releasable(approved.base().unwrap()).is_err());
     assert!(approved.bytes_of(&package::path(&hash)).is_none());
 
-    // The reviewer has the fixture's source, keeps the archive external
-    // and records that decision against the exact inspected digest.
     let inventory = Inventory::from_json(approved.bytes_of(INVENTORY).unwrap()).unwrap();
     let mut item = inventory.items.into_iter().find(|item| item.id == id).unwrap();
     assert!(!item.included);
@@ -469,7 +466,6 @@ fn local_fmu_is_pinned_externally_then_kept_whole_and_withheld_from_a_recipient(
     assert_eq!(package::kept(&s, hash).unwrap(), bytes.as_slice());
     let output = tempfile::tempdir().unwrap();
     let path = output.path().join("Housing.ailuros");
-    // Incorporation into a draft cannot resolve the missing license.
     assert!(!s.verified_review().approved(&item, lince_ailuros_project::dependencies::Purpose::Project));
     assert!(matches!(
         s.save_revision(&path, Expectation::absent()),

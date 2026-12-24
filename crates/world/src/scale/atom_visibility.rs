@@ -62,7 +62,6 @@ fn rasterize(view: &ScaleView) -> Result<(Visibility, DepthIds), &'static str> {
         ..Default::default()
     };
     let mut covered = 0;
-    // Bound pathological near-coincident giant discs. Never report a partial count.
     let mut remaining = 128_000_000u64;
     for (id, &[xy, data]) in cloud.rows.iter().enumerate() {
         if data >> 31 != 0 {
@@ -87,8 +86,6 @@ fn rasterize(view: &ScaleView) -> Result<(Visibility, DepthIds), &'static str> {
             let mid = (c + 1.) * half - 0.5;
             let radius = radius * half;
             let lo = (mid - radius).ceil() as u32;
-            // The indexed quad includes its top and left edges. Pixel centres
-            // exactly on the bottom or right edge never run the fragment shader.
             let hi = (mid + radius).ceil() as u32;
             (lo.min(n)..hi.min(n), mid, radius)
         };

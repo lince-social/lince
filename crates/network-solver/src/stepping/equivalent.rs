@@ -150,8 +150,6 @@ impl Switchable {
                     ));
                 }
                 p.rail = r.load;
-                // The residual is unallocated. The loss and dissipation
-                // ports are withdrawn for this entire interval.
                 p.watts = [
                     p.supply * p.current,
                     p.rail * p.current,

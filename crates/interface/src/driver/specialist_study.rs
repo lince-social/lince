@@ -148,8 +148,6 @@ pub(super) fn open_with_projection<S: Study + 'static>(
                 if let Some(project) = projected {
                     let shared = Rc::new(RefCell::new(None::<super::study_observer::Sharing>));
                     let grant = shared.clone();
-                    // The last grant shown, kept after a revocation so a guest's read can be
-                    // tried with it again and be refused.
                     let shown_grant = Rc::new(RefCell::new(None::<(SocketAddr, String)>));
                     let remember = shown_grant.clone();
                     look::button(w, p, "Share retained force ranges", move |w| {
@@ -192,8 +190,6 @@ pub(super) fn open_with_projection<S: Study + 'static>(
                         shared.borrow_mut().take();
                         w.set(status, "Observation revoked.".into());
                     });
-                    // A guest on this host reading the snapshot with the displayed grant, as an
-                    // observer does: what the feed carries, or the refusal once it is revoked.
                     let observed = w.signal(Arc::<str>::from(""));
                     look::button(w, p, "Read shared force ranges", move |w| {
                         let Some((address, token)) = shown_grant.borrow().clone() else {
@@ -253,8 +249,6 @@ pub(super) fn open_with_projection<S: Study + 'static>(
                     },
                 );
             }
-            // Grants can appear here. Keep this live notice out of the
-            // copyable report, which only contains a completed worker answer.
             let has_grant = w.memo(move |w| w.get(status).starts_with("Observe on "));
             w.effect(move |w| {
                 if w.read(has_grant) {

@@ -53,7 +53,6 @@ impl Study for Method {
         let equilibrium = 0.5 * (lo + hi);
         lo = initial;
         hi = equilibrium;
-        // Integrate the independently separated ODE using Simpson quadrature, then invert elapsed time.
         for _ in 0..54 {
             let trial = 0.5 * (lo + hi);
             let dx = (trial - initial) / 128.;

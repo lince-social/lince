@@ -93,8 +93,6 @@ fn mesh(session: &Session, cache: &Products, i: usize) -> Measured<Product> {
 }
 
 fn check_mesh(product: &Product, x: f64) -> Measured<()> {
-    // The plug and both walls are rectangular solids. Read the refreshed
-    // triangles independently of the exact distance computation.
     let geometry = Mesh::decode(&product.bytes).ok_or("Unreadable mesh")?;
     let mut xs = geometry.positions.iter().map(|v| v[0]).collect::<Vec<_>>();
     xs.sort_by(f64::total_cmp);
@@ -135,9 +133,6 @@ fn sample(copies: usize, root: &std::path::Path, warm: bool) -> Measured<Value> 
     write_snapshot(&snapshot, &from, &Expectation::absent(), Limits::DEFAULT)?;
     let input_sha = super::file_sha256(&from)?;
     let (mut session, _) = Session::open(&mut Archive::open_path(&from)?, Limits::DEFAULT)?;
-    // Keep the two sizes independent. Warm profiles must hit the products
-    // written by the same exercise in the priming process, for both the
-    // original mesh and the repaired one. A cold profile must build each.
     let cache = Products::open(root.join(copies.to_string()))?;
     let expected_builds = u64::from(!warm);
     let mut targets = Vec::new();

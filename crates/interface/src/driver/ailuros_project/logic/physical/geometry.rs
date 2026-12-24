@@ -37,16 +37,12 @@ struct Context {
 impl Pick {
     fn context(self, w: &mut World, s: &Session) -> Result<Context, String> {
         let (p, mut c) = library::selected(w, s, self.f)?;
-        // The hand editor must still work while its own unsaved corrections
-        // invalidate the reviewed master. All other views remain pinned.
         c.views
             .retain(|k| !p.assets.get(k).is_some_and(|a| a.view == View::Geometry));
         let tech = Technology::read(s, &p, &c)?;
         let [mut cell, instance, q, mut key] =
             values(w, [self.master, self.instance, self.f.query, self.key]);
         let selected = if cell.is_empty() {
-            // The saved instance identity is useful during edits. Only
-            // current route evidence may supply a placement below.
             let r = Key::new(Physical::KIND, &string(w, self.f.id))?.historical::<Mapping>(s)?;
             let plan = &r.data.plan;
             let gate = plan.focus(&q, &instance)?;

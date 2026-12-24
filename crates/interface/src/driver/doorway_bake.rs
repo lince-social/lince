@@ -155,7 +155,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     let model = import_file(&source).map_err(|e| e.to_string())?;
     let source_points = positions(&model);
     let source_tris = triangles(&model);
-    // The mount as the import numbers it: the one vertex at (0.5, 2.25) m in the wall's plane.
     let mount = source_points
         .iter()
         .position(|p| {
@@ -167,8 +166,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     let mount_at = source_points[mount];
     let mut fields = vec![
         source.to_string_lossy().into_owned(),
-        // Half the faces: the 68 locked boundary vertices and the mount need at least 68
-        // triangles, so a quarter (64) cannot be reached and the form refuses it.
         "0.5".to_owned(),
         TOLERANCE.to_string(),
         format!("[[0,{mount}]]"),
@@ -182,7 +179,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     )];
 
     let apply = |action: &str, fields: &[String]| crate::mesh_bake::apply(action, fields);
-    // A quarter of the faces cannot be reached past the locks: refused, not kept silently.
     let mut quarter = fields.clone();
     quarter[1] = "0.25".to_owned();
     let unreachable = apply("Preview simplification", &quarter)

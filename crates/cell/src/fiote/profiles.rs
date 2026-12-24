@@ -11,8 +11,6 @@ struct SavedCheck {
     check: connection::Check,
 }
 
-// A model catalog belongs to the account. A successful program check
-// belongs to the precise launch, including the effective working folder.
 fn check_identity(connection: &Connection) -> Result<String, String> {
     match connection {
         Connection::Harness { config } => {
@@ -100,7 +98,6 @@ impl Host {
         }
     }
 
-    // Only use IDs from validated profiles, never a request's raw ID.
     fn check_path(&self, record: &str, profile: &Profile) -> Result<PathBuf, String> {
         Ok(self
             .path(record)?
@@ -155,8 +152,6 @@ impl Host {
         )
     }
 
-    // Starting sign-in or signing out invalidates the previous access check.
-    // Another program in the setup form must not erase the selected account's check.
     pub(super) async fn forget_agent_check(
         &self,
         record: &str,
@@ -217,8 +212,6 @@ impl Host {
             .iter_mut()
             .find(|profile| profile.id == selected)
             .ok_or("The selected connection no longer exists.")?;
-        // Off only stops answering: the connection stays selected and takes every edit. A Fiote
-        // whose settings name no provider has no connection left to keep.
         match (&mut profile.connection, saved.agent) {
             (Connection::Harness { config }, Some(current)) => *config = current,
             (Connection::Model { settings }, None) if !saved.settings.provider.0.is_empty() => {
@@ -267,8 +260,6 @@ impl Host {
                         "External tool connections use their scoped connection credentials.".into(),
                     );
                 }
-                // A reply being written finishes as it started; the next one uses no connection
-                // of this Cell.
                 let running = self.running.lock().await;
                 self.agents
                     .close_record_except(record, &runs::replies_of(&running, record))
@@ -295,11 +286,8 @@ impl Host {
         let _profile_lock = self.profile_lock.lock().await;
         self.record(record).await?;
         let mut profiles = self.profiles(record)?;
-        // Only a new check, test or sign-out writes a receipt. Selecting or
-        // editing a connection must not refresh the previous check's date.
         let mut new_check = None;
         let mut checked_launch = None;
-        // A saved connection's outcome, read back from storage.
         let mut saved = None;
         match request {
             connection::Request::Inspect => return self.status(record).await,
@@ -329,7 +317,6 @@ impl Host {
                 save(&self.directory.join("discovery.json"), &discovered)?;
             }
             connection::Request::Deselect => {
-                // A reply being written finishes as it started; the next one has no connection.
                 let running = self.running.lock().await;
                 self.agents
                     .close_record_except(record, &runs::replies_of(&running, record))
@@ -366,8 +353,6 @@ impl Host {
                 if let Connection::Model { settings } = &mut profile.connection {
                     self.catalog.validate(settings)?;
                 }
-                // The connection in use takes the edit at once, On or Off as the Fiote was. A
-                // reply being written finishes with what it started with.
                 let mut applied = None;
                 if profiles.selected.as_deref() == Some(&profile.id) {
                     let enabled = self
@@ -429,7 +414,6 @@ impl Host {
                 let applied = self
                     .apply_connection(record, &chosen, api_key, true)
                     .await?;
-                // The profile keeps what the Fiote stored, so both read back the same.
                 if let Some(stored) = &applied
                     && let Some(entry) = profiles.entries.iter_mut().find(|entry| entry.id == id)
                     && let Connection::Model { settings } = &mut entry.connection
@@ -441,7 +425,6 @@ impl Host {
                 }
                 profiles.selected = Some(id);
                 save(&self.profile_path(record)?, &profiles)?;
-                // An agent program or an outside connection keeps no settings to read back.
                 saved = Some(
                     applied
                         .map_or_else(|| "Saved".into(), |stored| self.read_back(record, &stored)),
@@ -452,8 +435,6 @@ impl Host {
                 account,
                 api_key,
             } => {
-                // A connection can be saved without being selected. Recheck
-                // the slot under the profile lock before writing the key.
                 let profile = profiles
                     .entries
                     .iter()
@@ -473,7 +454,6 @@ impl Host {
                 saved = Some("Key replaced.".into());
             }
             connection::Request::Logout { id } => {
-                // A reply being written finishes as it started; the next one is signed out.
                 let profile = profiles
                     .entries
                     .iter()
@@ -643,8 +623,6 @@ impl Host {
                 } else {
                     None
                 };
-                // An account can also be checked without selecting it. Its
-                // program must never supply controls for the selected one.
                 let active_program = match &profile.connection {
                     Connection::Harness { config }
                         if profiles.selected.as_ref() == Some(&profile.id)
@@ -656,8 +634,6 @@ impl Host {
                     }
                     _ => None,
                 };
-                // Keep the saved profile as the account identity. Only the
-                // launch uses the effective (possibly inherited) folder.
                 let mut launch = profile.clone();
                 if let Some(config) = active_program {
                     launch.connection = Connection::Harness {
@@ -693,8 +669,6 @@ impl Host {
             self.save_profile_check(record, checked_launch.as_ref().unwrap_or(profile), check)?;
         }
         let mut response = self.status(record).await?;
-        // A probe can target another account. In all other responses keep
-        // the selected account's last check, as on the next Inspect.
         if let Some(check) = new_check {
             response.connections.check = Some(check);
         }

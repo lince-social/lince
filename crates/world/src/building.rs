@@ -390,7 +390,6 @@ pub fn building() -> (Document, Structure) {
         door_key,
         window_key,
     ] = keys;
-    // `requires` lists keys in ascending order.
     let one = |k: RevisionId| vec![k];
     doc.definitions
         .insert(concrete, material("Concrete", "C30/37"));
@@ -453,7 +452,6 @@ pub fn building() -> (Document, Structure) {
         on(at3(1.9, 0.0, 0.2).turned_to(quarter)),
         [2.6, 0.2, 2.7],
     );
-    // An opening slides along its wall: the joint's z axis is the wall's x.
     let along = from_degrees([0.0, 90.0, 0.0]);
     let door = place(
         &mut doc,
@@ -573,7 +571,6 @@ mod tests {
         );
         assert_eq!(elevation(&doc, south).lines.len(), 8);
         assert!(relation::pose(&doc, ids.door, ALONG_WALL, 1.8, Writer::Author).is_err());
-        // The plan's lines: one rectangle per solid piece, four sides each.
         assert_eq!(plan_after.lines.len() % 4, 0);
     }
 }

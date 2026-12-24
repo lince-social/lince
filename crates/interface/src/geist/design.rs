@@ -38,7 +38,6 @@ use std::{
     time::Duration,
 };
 
-// The packaged desktop also registers the element-preserving model importer.
 fn launcher(scratch: &Path) -> Result<Launcher, String> {
     #[cfg(test)]
     if let Some(worker) = std::env::var_os("LINCE_MCP_TEST_BIN")

@@ -329,8 +329,6 @@ pub fn inspect(
                 && gaps.is_empty()
                 && all_match
             {
-                // Conservative homogeneous dielectric estimate. Surface
-                // microstrip also propagates through the surrounding air.
                 let er = reference
                     .above
                     .iter()

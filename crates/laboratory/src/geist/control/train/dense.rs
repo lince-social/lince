@@ -30,7 +30,6 @@ impl Layout {
         let mut size = 0;
         let mut layers = Vec::with_capacity(widths.len() - 1);
         for dims in widths.windows(2) {
-            // Bounded dimensions above keep these products inside u32.
             let (inputs, outputs) = (dims[0], dims[1]);
             let bias = size + inputs * outputs;
             layers.push(Layer {
@@ -88,7 +87,6 @@ impl Layout {
                 let (matrix, bias) = layer.slices(&mut params);
                 matrix.copy_from_slice(&weights[i]);
                 bias.copy_from_slice(&biases[i]);
-                // Undo output folding first. The order matters for a linear readout.
                 if i + 1 == self.layers.len() {
                     for ((row, b), scale) in matrix
                         .chunks_exact_mut(layer.inputs)
@@ -191,7 +189,6 @@ impl Scaling {
         for (col, &x) in cols.iter_mut().zip(values) {
             let delta = x - col.mean;
             col.mean += delta / count;
-            // Until finish(), scale stores the running sum of squares.
             let prior = if count == 1. { 0. } else { col.scale };
             col.scale = prior + delta * (x - col.mean);
         }
@@ -433,7 +430,6 @@ impl Adam {
         if !norm.is_finite() {
             return Err("Non-finite gradient norm".into());
         }
-        // Clip the L2 norm of the mean batch gradient at five.
         let denom = (count as f64).max(norm / 5.);
         for (i, (param, &g)) in params.iter_mut().zip(gradient).enumerate() {
             let g = g / denom;

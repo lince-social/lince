@@ -47,7 +47,6 @@ pub fn symmetric(a: &[f64], n: usize) -> Result<Eigen, String> {
     let mut d = vec![0.0; n];
     let mut e = vec![0.0; n];
     tridiagonalize(&mut v, &mut d, &mut e, n);
-    // The QL rotations act on eigenvector columns; transposed, they act on contiguous rows.
     let mut w = vec![0.0; n * n];
     for r in 0..n {
         for c in 0..n {
@@ -130,7 +129,6 @@ fn tridiagonalize(v: &mut [f64], d: &mut [f64], e: &mut [f64], n: usize) {
         }
         d[i] = h;
     }
-    // Accumulate the transformations.
     for i in 0..n - 1 {
         v[(n - 1) * n + i] = v[i * n + i];
         v[i * n + i] = 1.0;
@@ -189,7 +187,6 @@ fn diagonalize(w: &mut [f64], d: &mut [f64], e: &mut [f64], n: usize) -> Result<
                         "the eigenvalue solver did not converge for eigenvalue {l}"
                     ));
                 }
-                // The implicit shift.
                 let mut g = d[l];
                 let mut p = (d[l + 1] - g) / (2.0 * e[l]);
                 let mut r = p.hypot(1.0);
@@ -204,7 +201,6 @@ fn diagonalize(w: &mut [f64], d: &mut [f64], e: &mut [f64], n: usize) -> Result<
                     *di -= h;
                 }
                 f += h;
-                // The implicit QL transformation.
                 p = d[m];
                 let mut c = 1.0;
                 let mut c2 = c;
@@ -296,7 +292,6 @@ mod tests {
 
     #[test]
     fn the_second_difference_matrix_has_its_known_spectrum() {
-        // tridiag(-1, 2, -1) of order n: 2 − 2 cos(kπ/(n + 1)).
         let n = 7;
         let mut a = vec![0.0; n * n];
         for i in 0..n {
@@ -319,7 +314,6 @@ mod tests {
 
     #[test]
     fn a_dense_matrix_is_diagonalized_to_rounding() {
-        // A deterministic dense symmetric matrix with distinct and repeated structure.
         let n = 24;
         let mut a = vec![0.0; n * n];
         let mut x: u64 = 0x2545_F491_4F6C_DD1D;

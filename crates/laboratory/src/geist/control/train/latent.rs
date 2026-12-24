@@ -106,8 +106,6 @@ impl Projection {
         let stages = if self.inputs == self.states {
             vec![encoder, dynamics, readout]
         } else {
-            // Project only the observation columns into the frozen encoder.
-            // Keep the applied action, events and elapsed time unchanged.
             let select = |range: std::ops::Range<usize>| {
                 let n = range.len();
                 let source = range.map(|i| format!("x{i}")).collect::<Vec<_>>().join(",");

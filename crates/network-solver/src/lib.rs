@@ -338,8 +338,6 @@ pub fn groups(
     assemble(authority, revision, elements, references, &[])
 }
 
-// Nonempty links are supplied only by coupled::group, which requires
-// exactly one reference and therefore exactly one connected component.
 fn assemble(
     authority: u64,
     revision: u64,
@@ -360,8 +358,6 @@ fn assemble(
             nets.entry(node).or_default().push(i);
         }
     }
-    // A heat element joins the group of the element whose loss it carries, and that element
-    // joins the heat element's group: one group solves the circuit and its thermal ladder.
     let index: BTreeMap<ElementId, usize> = elements
         .iter()
         .enumerate()
@@ -385,7 +381,6 @@ fn assemble(
             linked.entry(i).or_default().push(j);
             linked.entry(j).or_default().push(i);
         }
-        // A regulator's output reads the voltage across its input element.
         if let Model::Regulator { input, .. } = e.model {
             let &j = index.get(&input).ok_or(Error::UnknownPort)?;
             if j == i {
@@ -511,9 +506,6 @@ impl Group {
                 );
             }
         }
-        // A Heat source transports the entire loss. Multiple probes may
-        // read it, but a second injection would create energy. Split the
-        // downstream thermal network instead. Also covers topology edits.
         let mut injected = BTreeSet::new();
         for (p, e) in ports.iter().zip(parts) {
             if let Model::Heat { source } = e.model {
@@ -537,8 +529,6 @@ impl Group {
                     }
                 }
             }
-            // A controlled source's rows depend on what its controller's current depends on:
-            // the controller's branch unknown, or its two terminals.
             if let Model::Controlled { source, .. } = e.model {
                 let k = ports
                     .iter()
@@ -561,7 +551,6 @@ impl Group {
                     }
                 }
             }
-            // A regulator's branch row reads the two terminals of its input element.
             if let Model::Regulator { input, .. } = e.model {
                 let k = ports
                     .iter()
@@ -866,7 +855,6 @@ impl Group {
                 return Err(Error::DuplicateInBatch(id));
             }
         }
-        // The candidate is a private clone; `self` is only written on acceptance.
         let mut s = self.get_state();
         let base = s.storage(&s.x);
         for &(id, model) in changes {

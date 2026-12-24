@@ -136,8 +136,6 @@ impl Host {
         body: String,
     ) -> Result<(), String> {
         self.check_call_agent(&target).await?;
-        // Private-conversation transport signs messages as the owner's identity.
-        // Keep the bot attribution and feedback guard even through that transport.
         let author = self.record(&target).await?;
         let name: String = author
             .head

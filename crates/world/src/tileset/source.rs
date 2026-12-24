@@ -129,8 +129,6 @@ impl Patch {
         )
     }
 
-    // A child samples no farther outside its parent than the parent's own
-    // grid spacing. Prune by that distance, even if this level misses the bump.
     fn near(&self, b: &Aabb) -> bool {
         let step = b.size() / (HEIGHT_GRID - 1) as f64;
         let margin = DVec3::new(step.x, step.y, 0.);
@@ -138,9 +136,6 @@ impl Patch {
             .intersects(&Aabb::new(b.min - margin, b.max + margin))
     }
 
-    // build::height_product and height_textures take centred differences.
-    // Only the outer row/column can sample outside the tile, at a full step
-    // from a vertex or half a step from the edge for a texel centre.
     fn affects(&self, b: &Aabb) -> bool {
         if self.reach().intersects(b) {
             return true;
@@ -433,7 +428,6 @@ impl Sources {
         layer.patches = Arc::from(patches);
         layer.revision = revision;
         let touched = patch.affected_tiles(&layer.tileset);
-        // Widen the vertical range first (R0487), then measure the touched tiles again.
         let mut tileset = (*layer.tileset).clone();
         let (lo, hi) = (tileset.bounds.min.z, tileset.bounds.max.z);
         let (lo, hi) = (lo.min(lo + height.min(0.0)), hi.max(hi + height.max(0.0)));
@@ -497,8 +491,6 @@ pub fn height_error(layer: &Layer, b: &Aabb) -> f32 {
     let i1 = ((b.max.x / s).floor().max(0.0) as usize).min(g.size[0] - 1);
     let j0 = (b.min.y / s).ceil().max(0.0) as usize;
     let j1 = ((b.max.y / s).floor().max(0.0) as usize).min(g.size[1] - 1);
-    // The same product-grid interpolation weights recur down each column
-    // and across each row. Keep the original operation order for both axes.
     let axis = |k: usize, min: f64, span: f64| {
         let p = k as f64 * s;
         let f = ((p - min) / span * (n - 1) as f64).clamp(0., (n - 1) as f64);
@@ -512,8 +504,6 @@ pub fn height_error(layer: &Layer, b: &Aabb) -> f32 {
         let top = &grid[row * n..][..n];
         let bottom = &grid[(row + 1) * n..][..n];
         for (i, &(x, col, tx, exact_x)) in (i0..=i1).zip(&columns) {
-            // At an exact source node bilinear sampling returns the original
-            // height. Non-binary spacings can round just off that node.
             let source = if exact_x && exact_y {
                 g.at(i, j) as f64
             } else {
@@ -622,7 +612,6 @@ mod tests {
         HeightGrid::new(2.0, [n, n], heights).unwrap()
     }
 
-    // Scalar reference: evaluate both bilinear surfaces anew at every source node.
     fn reference_error(layer: &Layer, b: &Aabb) -> f32 {
         let Data::Height(g) = &*layer.data else {
             unreachable!()
@@ -708,7 +697,6 @@ mod tests {
         let left = root.child(0).unwrap();
         let right = root.child(1).unwrap();
         let old = build(sources.layer(id).unwrap(), left).unwrap();
-        // The rightmost vertex at x=32 takes its derivative at x=31 and 33.
         let touched = sources.patch(id, [33., 16.], 0.25, 8.).unwrap();
         assert_eq!(touched, [root, left, right]);
         let layer = sources.layer(id).unwrap();
@@ -722,7 +710,6 @@ mod tests {
             assert_eq!(a.normal != b.normal, i == edge);
         }
         assert_eq!(old.textures[1], updated.textures[1]);
-        // The last texel centre samples x=32.5, between vertex samples.
         let touched = sources.patch(id, [32.5, 16.5], 0.25, 8.).unwrap();
         assert_eq!(touched, [root, left, right]);
         let layer = sources.layer(id).unwrap();
@@ -730,7 +717,6 @@ mod tests {
         assert_eq!(updated.vertices, textured.vertices);
         assert_ne!(updated.textures[1], textured.textures[1]);
         assert_eq!(layer.tile_revision(left), 3);
-        // Inside the neighbour's margin, but between all its normal samples.
         let touched = sources.patch(id, [32.25, 16.25], 0.1, 8.).unwrap();
         assert_eq!(touched, [root, right]);
         assert!(sources.layer(id).unwrap().current(left, textured.revision));
@@ -744,7 +730,6 @@ mod tests {
             .unwrap();
         let l = s.layer(id).unwrap();
         let t = &l.tileset;
-        // 256 units across, 32 quads a product: 8, 4 and 2 units between samples.
         assert_eq!(t.available_levels, 3);
         assert_eq!(t.count(), 1 + 4 + 16);
         let root = t.root();
@@ -781,7 +766,6 @@ mod tests {
         assert_eq!(l.tile_revision(far), 1);
         assert!(l.current(far, 1));
         assert!(!l.current(near, 1));
-        // The source is kept: the grid itself did not change.
         let Data::Height(g) = &*l.data else {
             panic!("a height layer");
         };

@@ -24,7 +24,6 @@ fn a_blank_sheet_project_is_one_root_sheet_and_no_board() {
     assert!(blank.is_blank_sheet());
     assert_eq!(blank.to_string(), "1 root sheet · 0 sub-sheets · no board");
 
-    // A second sheet nothing names as a child is a second root, and the project does not list it.
     let root = session.sources()["electronics/Head.kicad_sch"].bytes.clone();
     let root_uuid = SheetFile::parse("Head.kicad_sch", &root)
         .expect("the blank root parses")
@@ -44,7 +43,6 @@ fn a_blank_sheet_project_is_one_root_sheet_and_no_board() {
     );
     assert!(!two.is_blank_sheet());
 
-    // Once the root names it as its child, it is a sub-sheet and nothing is wrong.
     let mut parent = String::from_utf8(root).expect("a sheet is text");
     let end = parent.rfind(')').expect("the sheet closes");
     parent.insert_str(end, SHEET_NODE);
@@ -57,7 +55,6 @@ fn a_blank_sheet_project_is_one_root_sheet_and_no_board() {
     assert!(nested.problems.is_empty(), "{:?}", nested.problems);
     assert_eq!(nested.to_string(), "1 root sheet · 1 sub-sheet · no board");
 
-    // A board is counted, and a file that does not read as a sheet is named, never counted.
     session
         .stage_source(
             "electronics/Head.kicad_pcb",

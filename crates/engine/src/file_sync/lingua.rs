@@ -1352,9 +1352,6 @@ impl Engine {
                     .lingua_record(&uid)
                     .await?
                     .ok_or_else(|| invalid("Record disappeared during sync"))?;
-                // A different UID already declares this slug on disk. The
-                // import pass reported the conflict. Exporting by title here
-                // would introduce a second conflicting file on the next pass.
                 if record
                     .slug
                     .as_ref()

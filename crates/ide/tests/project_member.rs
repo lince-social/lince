@@ -128,7 +128,6 @@ fn a_project_member_opens_saves_and_closes_as_a_tab_with_no_file_grant() {
     assert_eq!(kept.tabs.len(), 1, "the tab is kept for a restart");
     assert_eq!(&*kept.tabs[0].source, KEY);
 
-    // Unsaved edits: closing asks, and "Save and close" closes once the project answered.
     editor::apply_edits(d.w(), &doc, 1, &[(0..0, "\n".to_owned())]);
     d.pump();
     d.click(Role::Button, "Close tab").expect("the Close tab button");
@@ -157,13 +156,11 @@ fn a_member_restored_before_its_project_opens_waits_and_the_tab_follows_the_sele
         "nothing empty is written over the member"
     );
 
-    // The project opens and gives the text.
     editor::fill(d.w(), &doc, TEXT);
     d.pump();
     assert_eq!(doc.borrow().text(), TEXT);
     assert!(!doc.borrow().loading() && !doc.borrow().dirty());
 
-    // Showing a member's tab tells the workspace; following a selection does not tell it back.
     assert!(ide.open_tab(d.w(), 1, OTHER.into(), "Cargo.toml".into()));
     d.pump();
     assert_eq!(*project.shown.borrow(), vec![OTHER.to_owned()]);

@@ -74,8 +74,6 @@ pub(super) fn expand(mut scene: Timeline, capture:&Capture) -> Timeline {
         Ok("100") => 100,
         _ => 1,
     };
-    // Use the same limit for both arms. A sparse opening frame cannot
-    // conceal the most complex frame later in a construction timeline.
     let largest = scene.frames.iter().flat_map(|f| [&f.main,&f.alternate])
         .max_by_key(|v|v.instances.len()).expect("nonempty prepared timeline");
     let peak = largest.instances.len();
@@ -85,7 +83,6 @@ pub(super) fn expand(mut scene: Timeline, capture:&Capture) -> Timeline {
     assert!(LIMIT.set(Admission{ requested, admitted:copies, peak, excessive }).is_ok());
     let passive = std::env::var("GEIST_SIDE").as_deref() == Ok("passive");
     for frame in &mut scene.frames {
-        // Preserve the main camera even for a cutaway normally shown closer.
         let source = if passive {
             Arc::new(ScaleView { instances:frame.alternate.instances.clone(), ..(*frame.main).clone() })
         } else {
@@ -107,16 +104,13 @@ struct Controls {
     controlled: bool,
     playback: std::cell::RefCell<playback::Playback>,
     clicks: Cell<u64>,
-    // Native button time, requested sample, drawn sample, Content turn, draw time.
     activations: std::cell::RefCell<Vec<[u64;5]>>,
     final_samples: Cell<u64>,
 }
 
 pub(super) fn attach(w: &mut World, layer: NodeIdx, position: Signal<f64>, alternate: Signal<bool>, timeline: Arc<Timeline>) {
-    // A measurement must never pin the last picture after its view closes.
     if !matches!(std::env::var("LINCE_GEIST_DISPLAY").as_deref(),Ok("motion"|"live"|"proxy"|"workflow")) { return; }
     if let Some(view) = LIMIT.get().and_then(|a|a.excessive.as_ref()) {
-        // The ordinary Stage owner must actually refuse the next whole copy.
         w.update_scale_view(layer, view.clone());
     }
     let live = w.signal(None::<Arc<Picture>>);

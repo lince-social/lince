@@ -251,8 +251,6 @@ pub(super) fn rack_drawing() -> portable::Drawing {
         targets: vec![("deck".into(), 1, 2, [3., 4.])],
         variants: BTreeMap::from([(
             "adjust".into(),
-            // The solver visits assessor first. Both actors command their
-            // own port zero, but only the caretaker has a site write grant.
             vec![
                 portable::Rule {
                     actor: "caretaker".into(),

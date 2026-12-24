@@ -75,8 +75,6 @@ pub fn of(sources: &BTreeMap<String, Staged>) -> Structure {
             }
         }
     }
-    // A child is named relative to its parent's folder; the project's own folder is tried too,
-    // so a hierarchy KiCad reads either way is counted the same.
     let mut children: BTreeSet<String> = BTreeSet::new();
     for (path, sheet) in &sheets {
         let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);

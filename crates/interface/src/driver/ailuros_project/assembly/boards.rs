@@ -435,7 +435,6 @@ mod tests {
         );
         let design = model::design("Divider", 0, &session, key).unwrap();
         let r1 = design.blocks.iter().find(|b| b.name == "R1").unwrap();
-        // The back face is 1.6 mm below the origin. R1 extends another 4.2 mm down.
         assert_eq!(r1.geometry, Geometry::Envelope);
         assert_eq!(r1.half[..2], [3., 2.]);
         assert!((r1.centre[2] + 3.7).abs() < 1e-9);
@@ -443,14 +442,10 @@ mod tests {
         let slab = &design.blocks[0];
         let areas: Vec<_> = slab.contours.iter().filter(|c| c.keepout).collect();
         assert_eq!(areas.len(), 1);
-        // Assembly y points up. Relative to the slab centre (20, -12.5, -0.8), the
-        // keepout starts at (5, -2.5, -0.8) on the back and ends at (15, -7.5, -0.8).
         assert!(areas[0].points.contains(&[5., -2.5, -0.8]));
         assert!(areas[0].points.contains(&[15., -7.5, -0.8]));
         assert!(design.holes.iter().any(|h| h.at == [10., -5.]));
 
-        // A rule area can cut a body away from the pad centres. Check it in the
-        // same frame as the measured body, even if the footprint origin stays clear.
         let file = BoardFile::parse(name, session.bytes_of(key).unwrap()).unwrap();
         let r1 = file.placement("9a510d2b-744a-40a6-aaeb-000000000101").unwrap();
         let frame = lince_ecad::kicad::frame::frame(&file).unwrap();

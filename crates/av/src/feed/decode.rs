@@ -454,7 +454,6 @@ impl Synthetic {
                 }
             }
         }
-        // Neutral chroma: the scene is grey.
         let chroma = h as usize * pitch;
         if let Some(rest) = out.get_mut(chroma..) {
             rest.fill(128);

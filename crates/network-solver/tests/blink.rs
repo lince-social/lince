@@ -108,7 +108,6 @@ fn edges(g: &mut Group, count: usize, horizon_ns: u64) -> Vec<(u64, bool)> {
         );
         assert_eq!(advance.reached_ns, fired[0].at_ns);
         high = !high;
-        // Change the driver on the next microstep at that time; the capacitor voltage carries.
         let held = g.volts(SENSE).unwrap();
         g.edit(
             g.revision(),
@@ -183,7 +182,6 @@ fn check_edges(marks: &[(u64, bool)], half: f64, total: f64) {
     let mut previous = 0;
     for (index, &(at_ns, on)) in marks.iter().enumerate() {
         let n = index + 1;
-        // Starting high, the first edge turns the lamp off, the second on, and so on.
         assert_eq!(
             on,
             n.is_multiple_of(2),
@@ -197,26 +195,19 @@ fn check_edges(marks: &[(u64, bool)], half: f64, total: f64) {
 
 #[test]
 fn blink_circuit() {
-    // The separate analytic calculation: τ = R1·C1 and each half-cycle lasts τ·ln 2.
     let tau = NOMINAL_R1 * 10e-6;
     let half = tau * 2_f64.ln();
     close(half, 0.5, 1e-3);
 
     let mut g = lamp(NOMINAL_R1);
-    // While high: 5 V at Q, 3 V across R2 and about 2 V across the LED at 10 mA.
     check_high(&g, NOMINAL_R1);
 
     let horizon = (3. * half * 1e9) as u64;
     let reference = edges(&mut g, 20, horizon);
     check_edges(&reference, half, 2e-3);
-    // Twenty edges later the lamp is high again, with the same readings.
     assert!(reference.last().unwrap().1);
     check_high(&g, NOMINAL_R1);
 
-    // A different display rate: the run stops at every frame of a 60 Hz display, and at every
-    // frame of a 1 kHz one. A request's end never cuts a solver step, so the edges are the same
-    // instants to the nanosecond, the lamp ends in the same checkpoint, and each frame's reading
-    // is the one a single request to that instant gives.
     for frame_ns in [16_666_667, 1_000_000] {
         let mut shown = lamp(NOMINAL_R1);
         let framed = edges_framed(&mut shown, 20, frame_ns);
@@ -226,7 +217,6 @@ fn blink_circuit() {
         check_high(&shown, NOMINAL_R1);
     }
 
-    // Halfway through a low interval the LED carries nothing.
     let mut low = lamp(NOMINAL_R1);
     edges(&mut low, 1, horizon);
     close(low.volts(Q).unwrap(), 0., 1e-9);
@@ -236,8 +226,6 @@ fn blink_circuit() {
     close(low.amps(LED).unwrap(), 0., 1e-6);
     close(low.amps(R2).unwrap(), 0., 1e-6);
 
-    // Double R1 by editing the lamp's own resistor: the period becomes 2 s and the edge checks
-    // repeat. A hard-coded animation would still blink at the old rate.
     let doubled = 2. * NOMINAL_R1;
     let slow_half = doubled * 10e-6 * 2_f64.ln();
     close(2. * slow_half, 2., 2e-3);
@@ -250,8 +238,6 @@ fn blink_circuit() {
     check_edges(&slow, slow_half, 2e-3);
     close(slow[1].0 as f64 * 1e-9, 2., 2e-3);
 
-    // Restore R1 on the same lamp: from the edge it is restored at, the original half-period
-    // returns.
     edited
         .edit(edited.revision(), R1, Model::Resistor { ohms: NOMINAL_R1 })
         .unwrap();
@@ -267,18 +253,14 @@ fn blink_circuit() {
 #[test]
 fn blink_drift() {
     let half = NOMINAL_R1 * 10e-6 * 2_f64.ln();
-    // 0.01 % of the nominal minute is the accumulated bound for this one-minute test.
     let minute_bound = 0.0001 * 60.;
     close(minute_bound, 0.006, 1e-12);
-    // The tested horizon travels with the comparison: 120 edges of the uninterrupted reference
-    // at the original resistance, then 60 edges after doubling it.
     for (ohms, count, period_half, deadline_ns) in [
         (NOMINAL_R1, 120_usize, half, 500_000_000_u64),
         (2. * NOMINAL_R1, 60, 2. * half, 1_000_000_000),
     ] {
         let mut g = lamp(ohms);
         let marks = edges(&mut g, count, (3. * period_half * 1e9) as u64);
-        // Run through the last required edge even if it is slightly late.
         assert_eq!(marks.len(), count, "{count} edges at {ohms} Ω");
         let mut worst = 0_f64;
         let mut previous = 0_u64;
@@ -286,22 +268,17 @@ fn blink_drift() {
         for (index, &(at_ns, _)) in marks.iter().enumerate() {
             let n = index + 1;
             let seconds = at_ns as f64 * 1e-9;
-            // Compared by index against the analytic half-period, signed error retained.
             let signed = seconds - n as f64 * period_half;
             worst = worst.max(signed.abs());
-            // The error in each interval, not only the accumulated one.
             close((at_ns - previous) as f64 * 1e-9, period_half, 1e-3);
-            // The tighter 2 ms limit still holds through edge 20.
             if n <= 20 {
                 close(seconds, n as f64 * period_half, 2e-3);
             }
-            // The rounded timer against its exact integer deadlines.
             close(
                 seconds,
                 (n as u64 * deadline_ns) as f64 * 1e-9,
                 minute_bound,
             );
-            // Changes inside the fixed minute are counted separately from the edge index.
             if at_ns <= 60_000_000_000 {
                 inside_the_minute += 1;
             }

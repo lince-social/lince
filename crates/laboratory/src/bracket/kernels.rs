@@ -684,7 +684,6 @@ impl std::fmt::Display for Selection {
 /// inside the precision verdict. Among those left, the most supported operations win, then the
 /// fewest [`Evidence::losses`], then the driver name, so the rule never depends on map order.
 pub fn select(comparison: &Comparison) -> Selection {
-    // Keyed by slug: `<slug>` for one shape, `<shape>/<slug>` for several.
     let mut by_driver: BTreeMap<String, Vec<(&String, &Evidence)>> = BTreeMap::new();
     for (key, record) in &comparison.records {
         if key.ends_with(REFERENCE_DRIVER) {
@@ -1058,7 +1057,6 @@ mod tests {
     use super::*;
     use crate::bracket::history::{Build, Patch};
 
-    // Exercise only the comparison protocol. No installed adapter is invoked.
     struct ProtocolProbe {
         driver: &'static str,
         operations: Vec<Operation>,
@@ -1195,7 +1193,6 @@ mod tests {
     fn the_analytic_plate_is_the_closed_form_of_the_carrier() {
         let plate = analytic_plate(80., 40., 8., 10.);
         assert!((plate.volume_mm3 - 24_971.6815).abs() < 1e-4, "{}", plate.volume_mm3);
-        // Two faces of 3200 − 25π mm², a 240 mm perimeter 8 mm high, and the bore's 10π × 8.
         let area = 2. * (3200. - 25. * std::f64::consts::PI)
             + 240. * 8.
             + 80. * std::f64::consts::PI;
@@ -1213,9 +1210,6 @@ mod tests {
     fn a_kernel_earns_four_separate_verdicts_against_the_closed_form() {
         let plate = analytic_plate(80., 40., 8., 10.);
         let mut evidence = probe_evidence("brepkit");
-        // The fixture has no STEP heal and its section trial fails, so the readback verdict
-        // fails and names the first of them, while topology, precision and redistribution pass
-        // on their own evidence.
         let q = evidence.qualify(Some(&plate), None, Some([0., 0., 1.]));
         assert_eq!(q.topology, Verdict::Passed);
         assert_eq!(q.precision, Verdict::Passed);
@@ -1231,7 +1225,6 @@ mod tests {
             ResultKind::Failed(why) if why == "fixture failure"
         ));
 
-        // The heal alone supported still leaves the failed section in the way.
         let support = |evidence: &mut Evidence, op: Operation| {
             evidence.results.get_mut(&op).unwrap().outcome = ResultKind::Supported;
         };
@@ -1244,8 +1237,6 @@ mod tests {
         );
         support(&mut evidence, Operation::Section);
         support(&mut evidence, Operation::HiddenLines);
-        // Supported operations are not yet a readback: the solid read back from the STEP must
-        // also have a volume, and that volume must be the closed form's.
         let q = evidence.qualify(Some(&plate), None, Some([0., 0., 1.]));
         assert!(
             matches!(&q.step_readback, Verdict::Failed(why) if why.contains("without a measured volume")),
@@ -1261,18 +1252,13 @@ mod tests {
         );
         assert!(q.precision.passed(), "the bored plate's own volume is still exact");
         evidence.readback_mm3 = Some(plate.volume_mm3 + 0.005);
-        // With the heal, the section and the hidden lines supported and the read-back solid
-        // within the limit, all four pass and only then is the kernel ready.
         let q = evidence.qualify(Some(&plate), None, Some([0., 0., 1.]));
         assert!(q.release_ready(), "{q:?}");
-        // A bore axis read back crooked fails the readback, and nothing else.
         let crooked = evidence.qualify(Some(&plate), None, Some([0.01, 0., 1.]));
         assert!(matches!(crooked.step_readback, Verdict::Failed(_)));
         assert!(crooked.topology.passed() && crooked.precision.passed());
-        // Without a closed form the precision is untried, which is not a pass.
         assert_eq!(evidence.qualify(None, None, None).precision, Verdict::Untested);
 
-        // A volume 0.02 mm³ off the closed form is over 04's 0.01 mm³ limit.
         let exact = evidence.volume_mm3.unwrap();
         evidence.volume_mm3 = Some(exact + 0.02);
         evidence.volume_error_mm3 = Some(1.);
@@ -1282,14 +1268,12 @@ mod tests {
             "{:?}",
             off.precision
         );
-        // Inside the limit but outside the adapter's own estimate is a failure too.
         evidence.volume_mm3 = Some(exact + 0.005);
         evidence.volume_error_mm3 = Some(1e-6);
         assert!(matches!(
             evidence.qualify(Some(&plate), None, None).precision,
             Verdict::Failed(_)
         ));
-        // The OCCT volume is a cross-check at the same limit, never a replacement for it.
         evidence.volume_mm3 = Some(exact);
         evidence.volume_error_mm3 = Some(1e-8);
         assert!(evidence.qualify(Some(&plate), Some(exact), None).precision.passed());
@@ -1298,7 +1282,6 @@ mod tests {
             Verdict::Failed(_)
         ));
 
-        // A resize that loses a face, neither modified nor deleted, fails the redistribution.
         let resize = evidence
             .results
             .get_mut(&Operation::Resize)
@@ -1322,7 +1305,6 @@ mod tests {
     /// plate whose operation sizes were left stale is refused before any operation runs.
     #[test]
     fn every_plain_plate_is_a_trial_with_its_own_closed_form() {
-        // The bracket's trial is the one every adapter has always received.
         let step = b"ISO-10303-21;synthetic protocol input";
         let bracket = trial_for("brepkit", step, BRACKET);
         assert_eq!(
@@ -1336,7 +1318,6 @@ mod tests {
             (81., 4., 2., 100., 4.)
         );
         assert_eq!(analytic_of(BRACKET), Ok(analytic_plate(80., 40., 8., 10.)));
-        // A rounded, shelled or lofted sketch has no closed form for the bored plate.
         for other in [
             Sketch { fillet: 4., ..BRACKET },
             Sketch { shell: 2., ..BRACKET },
@@ -1370,8 +1351,6 @@ mod tests {
         let bytes = adapter_method(&mut probe, step, &serde_json::to_vec(&trial).unwrap()).unwrap();
         assert_eq!(probe.operations, OPERATIONS);
         let evidence: Evidence = serde_json::from_slice(&bytes).unwrap();
-        // The fixture bores the plate it was given, so its volume is the wide plate's closed
-        // form, not the bracket's.
         let q = evidence.qualify(Some(&closed), None, None);
         assert!(q.precision.passed(), "{:?}", q.precision);
         let bracket_form = analytic_of(BRACKET).unwrap();
@@ -1403,21 +1382,16 @@ mod tests {
         let mut records = BTreeMap::new();
         let mut qualifications = BTreeMap::new();
         for shape in ["plate", "wide"] {
-            // brepkit: every operation supported, release-ready.
             records.insert(format!("{shape}/brepkit"), complete("brepkit"));
-            // truck: no rounding.
             let mut truck = complete("truck");
             truck.results.get_mut(&Operation::Fillet).unwrap().outcome =
                 ResultKind::Unavailable("No edge-rounding adapter".into());
             records.insert(format!("{shape}/truck"), truck);
-            // monstertruck: rounds and shells, but loses the loft.
             let mut monster = complete("monstertruck");
             monster.results.get_mut(&Operation::Loft).unwrap().outcome =
                 ResultKind::Refused("no loft".into());
             records.insert(format!("{shape}/monstertruck"), monster);
-            // arris: everything supported, but over the volume limit on the wide plate.
             records.insert(format!("{shape}/arris"), complete("arris"));
-            // The reference is complete too, and never selected.
             records.insert(format!("{shape}/occt"), complete("OCCT"));
             for slug in ["brepkit", "truck", "monstertruck", "arris", "occt"] {
                 qualifications.insert(format!("{shape}/{slug}"), ready());
@@ -1446,7 +1420,6 @@ mod tests {
                 .losses()
                 .contains(&"Loft refused · no loft".to_owned())
         );
-        // Nothing release-ready: nothing selected.
         let mut none = comparison;
         for q in none.qualifications.values_mut() {
             q.topology = Verdict::Untested;

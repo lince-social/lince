@@ -524,7 +524,6 @@ pub fn smallest_dependent(
                     first = Some(chosen);
                 }
             }
-            // The next combination of `size` of `n`, in lexicographic order.
             let Some(at) = (0..size)
                 .rev()
                 .find(|&i| index.get(i).copied() < Some(n - size + i))
@@ -629,7 +628,6 @@ mod tests {
         assert!(s.converged, "{s:?}");
         let half = std::f64::consts::FRAC_1_SQRT_2;
         assert!((s.x[0] - half).abs() < 1e-9 && (s.x[1] - half).abs() < 1e-9);
-        // Bounded below the root: the solve stops at the bound, unconverged.
         let s = solve(
             &Circle,
             vec![0.1, 0.1],
@@ -642,7 +640,6 @@ mod tests {
 
     #[test]
     fn the_overdetermined_block_holds_the_redundant_equations() {
-        // e0, e1 on x; e2 on y: e0 and e1 compete for x.
         let p = vec![vec![0], vec![0], vec![1]];
         let over = overdetermined(&p, 2);
         assert_eq!(over, vec![true, true, false]);
@@ -652,7 +649,6 @@ mod tests {
 
     #[test]
     fn the_smallest_dependent_set_prefers_the_focus() {
-        // Groups: a = {x}, b = {y}, c = {z}, d = {x, y} as two rows.
         let j = matrix(&[
             &[1.0, 0.0, 0.0],
             &[0.0, 1.0, 0.0],

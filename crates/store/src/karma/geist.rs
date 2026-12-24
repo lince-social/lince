@@ -142,8 +142,6 @@ pub async fn enqueue(
         binding: dispatch.binding,
         inputs: dispatch.inputs,
         input_digest: String::new(),
-        // Clock advancement and catch-up can carry a logical time far from
-        // the dispatch clock. Charge queue latency to the actual live budget.
         issued_at_ms: nucleus::execution::now().timestamp_millis(),
         ancestry: dispatch.ancestry,
     };
@@ -204,8 +202,6 @@ pub async fn enqueue(
     .execute(&mut **tx)
     .await?;
     if cycle {
-        // Refuse a cycle locally. Emitting another receipt event here would feed
-        // a receipt-triggered cycle even when its host was never called.
         sqlx::query("UPDATE effect_queue SET origin_uid = NULL, status = 'failed', result = 'Karma feedback cycle', attempts = 1, finished_at = ? WHERE uid = ?")
             .bind(&at).bind(&uid).execute(&mut **tx).await?;
         sqlx::query("INSERT INTO karma_effect_outcome(effect_uid, attempt, status, result, at) VALUES (?, 1, 'failed', 'Karma feedback cycle', ?)")

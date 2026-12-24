@@ -201,7 +201,6 @@ async fn run(
     newer: &LibraryCopy,
     lines: &mut Vec<String>,
 ) -> Result<String, String> {
-    // The first part whose revision differs between the two releases.
     let before = rows(older).await?;
     let after: BTreeMap<(String, String), Option<String>> = rows(newer)
         .await?
@@ -223,7 +222,6 @@ async fn run(
             )
         })?;
 
-    // Pinned and forked from the earlier release.
     let mut fork = Fork::new(package(older, &library, &key).await?)?;
     let pin = fork.pin();
     lines.push(format!(
@@ -237,7 +235,6 @@ async fn run(
         lines.push(format!("Pinned {} {path} · {}", kind.name(), short(sha)));
     }
 
-    // Two instances of one definition, both first terminals on GND.
     let part = fork.part()?;
     let mut doc = Document::new(114, circuit())?;
     doc.edit(1, |d| {
@@ -264,7 +261,6 @@ async fn run(
         mapping(&doc)?
     ));
 
-    // The newer release, fetched and reviewed.
     let upstream = package(newer, &library, &key).await?;
     lines.push(format!(
         "Upstream {} revision {} fetched from {}",
@@ -320,7 +316,6 @@ async fn run(
     ));
     let to = fork.pin().revision;
 
-    // Undone as a new revision.
     let revision = fork.undo(accepted, &mut doc)?;
     lines.push(format!(
         "Undone as document revision {revision}: pinned revision {}, {}",

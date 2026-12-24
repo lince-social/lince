@@ -881,7 +881,6 @@ mod tests {
             },
         );
         waiting.try_recv().unwrap();
-        // A failed completion keeps a call with no occupants in the retry set.
         assert!(calls.wait_if_idle().is_none());
         calls.active.clear();
         let mut waiting = calls.wait_if_idle().unwrap();

@@ -169,8 +169,6 @@ impl Study {
             {
                 return Err("identity split or merge requires review".into());
             }
-            // A fresh silhouette cannot reauthorize a withdrawn stem or
-            // transfer a timber grade to a differently measured billet.
             if prior.is_some_and(|old| !old.present) {
                 return Err(format!(
                     "T{id:02} was withdrawn. Review its return before reuse"
@@ -205,7 +203,6 @@ impl Study {
         }
         for t in &self.trees {
             if !trees.iter().any(|x| x.id == t.id) {
-                // An occluded or missed detection is not evidence of absence.
                 let mut unknown = t.clone();
                 if unknown.length_mm.take().is_some()
                     || unknown.grade != 0
@@ -362,8 +359,6 @@ impl Default for Study {
         for [x, y] in &sites {
             for j in 0..4 {
                 for i in 0..4 {
-                    // A terraced bank. Both orientations cover equally many upper
-                    // and lower cells. Elevations are the source, not cut volumes.
                     heights[(y + j) * size[0] + x + i] +=
                         if (i + j) % 2 == 0 { 2. } else { -4. / 3. };
                 }
@@ -375,9 +370,6 @@ impl Default for Study {
             sigma_m: 0.001,
         };
         let registration = Registration {
-            // This plot is 20 m wide. A 1 m reference triad at its corner
-            // amplifies angular error enough to consume the post trim budget.
-            // Tie both levels of the synthetic survey to its perimeter.
             controls: [
                 [0., 0., 0.],
                 [20., 0., 0.],
@@ -444,7 +436,6 @@ impl Default for Study {
         study
             .observe(&views, &BTreeSet::from([1, 2]))
             .expect("calibrated synthetic views");
-        // A separate grade survey is required to turn geometry into cuttable stock.
         for tree in &mut study.trees {
             tree.grade = 2;
         }
@@ -531,7 +522,6 @@ pub fn score_trees(
         if let Some((prior, other)) = seen.get(&id) {
             score.duplicates += 1;
             if *prior <= distance {
-                // Equal-distance duplicate labels remain unresolved.
                 if (*prior - distance).abs() <= 1e-9 && other.id != tree.id {
                     score.unmatched += 1;
                 }
@@ -795,8 +785,6 @@ impl Plan {
         for receipt in self.ledger.postings() {
             let change = &receipt.change;
             if change.inputs.iter().any(|p| lots.contains(&p.lot)) {
-                // If any consumed fraction is invalid the entire atomic
-                // transformation must be reissued, including a panel batch.
                 invalid.insert(change.transaction);
                 lots.extend(change.outputs.iter().map(|p| p.lot.id));
             }
@@ -1052,8 +1040,6 @@ fn cuttable(tree: &Tree, need: &Need, b: &Brief) -> bool {
         return false;
     };
     let start = b.trim_mm + b.kerf_mm;
-    // Reserve a three-sigma allowance against apparent height and taper.
-    // Keep the nominal dimensions in the material account.
     let allowance = 3. * tree.sigma_m;
     let usable = log.saturating_sub((allowance * 1000.).ceil() as u64);
     tree.present
@@ -1111,8 +1097,6 @@ impl Search<'_> {
             return accept(&self.selected);
         }
         let k = self.selected.len();
-        // Equal-length members have the same grade, section and eligibility.
-        // Enumerate combinations once instead of all post permutations.
         let first = if k > 0 && self.lengths[k] == self.lengths[k - 1] {
             self.choices[k]
                 .iter()
@@ -1181,9 +1165,6 @@ fn assign(
     if present.saturating_sub(needs.len()) < study.brief.retained_trees {
         return Err("retained canopy below minimum".into());
     }
-    // A cart needs a clear one-metre loading cell immediately after felling.
-    // Removing one stem cannot also remove another stem in the same cell,
-    // even when both were reserved for later cuts.
     let mut standing = BTreeMap::<Cell, Vec<u64>>::new();
     if study.mode == Mode::Sequential {
         for t in study.trees.iter().filter(|t| t.present) {
@@ -1346,8 +1327,6 @@ fn open_stock(
         if dry == 0 {
             continue;
         }
-        // Each measured stem carries an explicitly modeled residual crown and root
-        // system. The remaining unmeasured trees are outside this measured inventory.
         locations.insert(
             t.id,
             location(&format!("T{:02} base", t.id), t.at(), u64::MAX),
@@ -1424,8 +1403,6 @@ impl Work<'_> {
 
     fn post(&mut self, mut outputs: Vec<Product>, boundary: Boundary) -> Result<(), String> {
         for product in &mut outputs {
-            // A whole move preserves its measurement. Newly cut pieces carry
-            // a conservative share of all parent error bounds.
             if self.ledger.lot(product.lot.id).is_none() {
                 product.lot.uncertainty_g = product
                     .lot
@@ -1577,8 +1554,6 @@ fn panels(
     let floor = ground + if layout.stepped { 0.1 } else { 0. };
     let height = ((ground + 2.35 - floor) * 1000.).round() as u64;
     let mid = floor + height as f64 * 0.0005;
-    // The opening is one metre wide and two metres high. The course above
-    // the opening and the door have independent lot identities.
     for (name, at, size) in [
         ("Floor", [2., 1.5, floor], [4000, 3000, 20]),
         ("Roof", [2., 1.5, ground + 2.46], [4200, 3200, 20]),
@@ -1708,9 +1683,6 @@ fn grade(
 ) -> Result<Grade, String> {
     let mut terrain = s.elevations_m.clone();
     if s.topsoil_mm > 0 {
-        // The first material transfer spreads 12 m² of topsoil over 6 m².
-        // It precedes grading in the schedule, so a later change to the
-        // mineral surface cannot excuse flooding during this operation.
         let raised = 2. * s.topsoil_mm as f64 / 1000.;
         for cell in rectangle(layout.garden(), [2, 3]) {
             terrain[s.index(cell)] += raised;
@@ -1729,8 +1701,6 @@ fn grade(
             } else {
                 0.
             };
-        // The survey is piecewise constant over each cell. Triangulated source
-        // surfaces use earth::integrate to clip partial cells and sign changes.
         let diff = terrain[i] - z;
         volumes.cut_m3 += diff.max(0.);
         volumes.fill_m3 += (-diff).max(0.);
@@ -1809,7 +1779,6 @@ fn a_bed_or_pile_cannot_close_the_only_outlet_of_a_neighbouring_cell() {
         study.brief.max_ponding_m = 0.1;
         study.brief.max_extra_drain_cells = 10_000;
         let layout = Layout { site: study.sites[0], rotated: false, stepped: false };
-        // The basin initially drains west through the future bed or pile.
         for cell in rectangle([x - 1, y - 1], [3, 3]) {
             if cell != [x, y] && cell != [x - 1, y] {
                 let i = study.index(cell);
@@ -1891,8 +1860,6 @@ fn evaluate(
     let mut rejected = None;
     let mut attempts = BTreeSet::new();
     let search = assign(s, layout, &needs, expanded, stop, &mut |selection| {
-        // Permuting identical cuts does not change the residual stock. Avoid
-        // an expensive sunlight solve for every permutation of the same logs.
         let mut cuts: Vec<_> = selection
             .iter()
             .zip(&needs)
@@ -1925,7 +1892,6 @@ fn evaluate(
         return Err(reason);
     }
     if let Some(rejection) = rejected {
-        // This bounded fixture does not enumerate all felling orders or routes.
         return Err(format!(
             "{rejection} · {reason} · other sequences unexamined"
         ));
@@ -1963,8 +1929,6 @@ fn realize(
     } else {
         [x + 2, y.checked_sub(1).ok_or("door off plot")?]
     };
-    // Keep the finished access path outside the assembly and the occupied
-    // stockpile even when bulk transport itself is exempted.
     let mut occupied = obstacles.clone();
     occupied.insert(s.pile);
     occupied.extend(rectangle(layout.site, layout.pad()));
@@ -1996,7 +1960,6 @@ fn realize(
     };
     let mut members = Vec::new();
     let mut scenario = Scenario::new(&s.capture);
-    // A reserved tree still obstructs a cart up to its actual felling step.
     obstacles.extend(selected.iter().map(|&i| s.trees[i].at()));
     for (&index, need) in selected.iter().zip(needs) {
         let tree = &s.trees[index];
@@ -2066,8 +2029,6 @@ fn realize(
         }],
         Boundary::Import { shipment: 1 },
     )?;
-    // The bill is cut longest first. Installation reverses the dependency:
-    // every post must be supported and braced before the ridge is placed.
     for m in members
         .iter()
         .filter(|m| m.name != "Ridge")

@@ -8,7 +8,7 @@ use super::*;
 mod orbit;
 
 const SIZE: [u32; 2] = [440, 220];
-const PITCH: f64 = 110.; // pixels per Å
+const PITCH: f64 = 110.;
 
 /// Independent of the rasterizer: for each quantised grid coordinate, find
 /// the distance to its nearest sample on each axis. Bound the count at the
@@ -86,8 +86,6 @@ fn v2000_submission_preserves_disc_radii_and_oxygen_selection_across_reordering(
     let Some((mut stage, mut content)) = layers(1) else {
         return;
     };
-    // Read the actual three atom records, independently of the interface's
-    // format reader and picker. This fixture lies along x in the z=0 plane.
     let mut lines = include_str!("../../../../specimen/tests/data/example.sdf")
         .lines()
         .skip(3);
@@ -184,9 +182,6 @@ fn spherical_depth_and_first_row_ties_match_an_independent_ray_test() {
     let Some((mut stage, mut content)) = layers(1) else {
         return;
     };
-    // Two coincident carbon rows. Select only the later row to detect a
-    // GREATER_OR_EQUAL depth test. Hydrogen is 0.2 Å nearer but smaller,
-    // so its front hemisphere wins the centre and loses inside its own rim.
     let cloud = AtomCloud {
         origin: [0.; 3],
         extent: [0., 0., 1.],
@@ -232,7 +227,6 @@ fn spherical_depth_and_first_row_ties_match_an_independent_ray_test() {
             if let Some(id) = seen {
                 by_id[id] += 1;
             }
-            // Device subpixel rounding can change exact silhouette samples.
             if (d2.sqrt() - 0.42).abs() * PITCH < 0.01 {
                 boundary += 1;
             } else {
@@ -255,8 +249,6 @@ fn disjoint_bands_match_the_ordered_image_including_ties_selection_and_tail() {
     let mut rows = Vec::new();
     for band in 0..64u32 {
         let y = (band * 1024) << 16;
-        // Coincident carbon and oxygen must keep the first row. Select the
-        // nitrogen at the right of the middle band, and include a tail site.
         rows.extend([
             [y | 32768, 6 << 16],
             [y | 32768, 8 << 16],
@@ -273,8 +265,6 @@ fn disjoint_bands_match_the_ordered_image_including_ties_selection_and_tail() {
         submitted: Default::default(),
     };
     let (stats, image) = frame(&mut stage, &mut content, cloud.clone(), 0, "atom_bands");
-    // A missing row with its own Y breaks the bands without changing any
-    // visible site. Shift the selection by the same single row.
     rows.insert(0, [1 << 16, 1 << 31]);
     let reference = AtomCloud {
         rows: rows.into(),
@@ -289,8 +279,6 @@ fn disjoint_bands_match_the_ordered_image_including_ties_selection_and_tail() {
         stats.serial,
         "atom_ordered",
     );
-    // The bands centred at ±1 Å also cover half-discs at the two edges.
-    // Three bands each show the first carbon and the nitrogen, plus the tail.
     assert_eq!((stats.visible, stats.occluded, stats.clipped), (7, 3, 183));
     assert_eq!(
         (stats.visible, stats.pixels),

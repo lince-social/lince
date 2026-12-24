@@ -239,7 +239,6 @@ fn a_record_cut_short_is_dropped_whole() {
     assert_eq!(opened.replayed, 1);
     assert_eq!(reopened.revision(), acked.revision);
     assert_eq!(reopened.document(), &acked_doc);
-    // The interrupted request was never acknowledged: sent again, it applies now.
     let again = reopened.accept(&interrupted).expect("accepted");
     assert!(!again.replayed);
     assert_eq!(again.receipt.seq, acked.seq + 1);
@@ -286,11 +285,9 @@ fn the_same_content_gives_the_same_revision_along_two_histories() {
     assert_eq!(a.revision(), b.revision());
     let (p, q) = (nth_slot(&start, 10), nth_slot(&start, 700));
 
-    // History A: two moves.
     a.accept(&nudge(a.document(), p, 500, "a1")).expect("a1");
     a.accept(&nudge(a.document(), q, -500, "a2")).expect("a2");
 
-    // History B: other moves first, a placement made and removed, then the same end.
     b.accept(&nudge(b.document(), q, 9, "b1")).expect("b1");
     let extra = SlotId::generate();
     let placement = Placement {
@@ -459,7 +456,6 @@ fn an_assembly_placed_twice_is_overridden_undone_and_reopened() {
     ));
     assert_eq!(store.document().resolve(&b).expect("second screw"), second);
 
-    // Reopened with the override: it is kept, on the first occurrence only.
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
     let storage = MemStorage::new(survived);
@@ -471,7 +467,6 @@ fn an_assembly_placed_twice_is_overridden_undone_and_reopened() {
     );
     assert_eq!(store.document().resolve(&b).expect("second screw"), second);
 
-    // Undone as a new edit, then reopened: both screws are the definition's again.
     store.accept(&edit("undo-turn", undo)).expect("undone");
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
@@ -792,7 +787,6 @@ fn two_device_occurrences_keep_their_own_models_through_an_edit_undo_and_an_offl
         actor: None,
         ops,
     };
-    // The models first: the device requires them.
     let mut build: Vec<DocOp> = [ids.presence, ids.timed, ids.device]
         .into_iter()
         .map(|key| DocOp::Define {
@@ -839,7 +833,6 @@ fn two_device_occurrences_keep_their_own_models_through_an_edit_undo_and_an_offl
     assert_eq!(set.slots(), vec![ids.first]);
     assert!(changes.try_recv().is_err(), "one change set for one edit");
 
-    // Reopened offline: only this store is read.
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
     let storage = MemStorage::new(survived);
@@ -875,7 +868,6 @@ fn two_device_occurrences_keep_their_own_models_through_an_edit_undo_and_an_offl
     }
     assert_eq!(held.behavior_status(&a), doc::Status::Current);
 
-    // Undone as a new edit, snapshotted and reopened: the document is the generated one again.
     store.accept(&edit("undo-binding", undo)).expect("undone");
     store.snapshot().expect("snapshot");
     let revision = store.revision();
@@ -1033,7 +1025,6 @@ fn frames_that_declare_units_and_a_calibration_survive_a_crash_and_a_snapshot() 
             definition: definition.clone(),
         })
         .collect();
-    // Frame parents before their children.
     for slot in [
         ids.parent,
         ids.carrier,
@@ -1104,7 +1095,6 @@ fn frames_that_declare_units_and_a_calibration_survive_a_crash_and_a_snapshot() 
     store.accept(&edit("chain", chain_ops)).expect("chained");
     let expected = store.document().clone();
 
-    // A crash: the log brings every edit back.
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
     let storage = MemStorage::new(survived);
@@ -1118,7 +1108,6 @@ fn frames_that_declare_units_and_a_calibration_survive_a_crash_and_a_snapshot() 
     );
     assert_eq!(doc::NestedChain::find(store.document()), Some(chain));
 
-    // Undone as a new edit, snapshotted and reopened from the chunks.
     store
         .accept(&edit("undo-declare", undo_declared))
         .expect("undone");
@@ -1249,7 +1238,6 @@ fn placement_records_survive_a_crash_and_a_snapshot() {
         },
     ];
     let slots: Vec<SlotId> = combinations.iter().map(|_| SlotId::generate()).collect();
-    // The models first: the device requires them.
     let mut build: Vec<DocOp> = [ids.presence, ids.timed, ids.device]
         .into_iter()
         .map(|key| DocOp::Define {
@@ -1277,7 +1265,6 @@ fn placement_records_survive_a_crash_and_a_snapshot() {
         assert_eq!(&expected.placements[slot], placement);
     }
 
-    // A crash: the log's records read back.
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
     let storage = MemStorage::new(survived);
@@ -1285,7 +1272,6 @@ fn placement_records_survive_a_crash_and_a_snapshot() {
     let (mut store, _) = ModelStore::open(storage, chunks.clone()).expect("open");
     assert_eq!(store.document(), &expected);
 
-    // Removed and placed again, then snapshotted and reopened from the chunks.
     let both = slots[3];
     let was = store.document().placements[&both].clone();
     let remove = DocOp::Remove {
@@ -1353,8 +1339,6 @@ fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing
     let revision = store.revision();
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
-    // The reopened store writes to a disk of its own: the snapshot below is taken there, so the
-    // second crash must be of that disk, not of the first one.
     let storage = MemStorage::new(survived);
     let disk = Arc::clone(&storage.disk);
     let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
@@ -1372,7 +1356,6 @@ fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing
         [0.0, relation::CARRIAGE_STOP, relation::SHOULDER_HEIGHT]
     ));
 
-    // Refused before acceptance: nothing reaches the store.
     let seq = store.next_seq();
     let tie = relation::relation(
         "Tie",
@@ -1396,7 +1379,6 @@ fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing
         relation::add(store.document(), ids.carriage, pin.clone()),
         Err(relation::Diagnostic::OverConstrained { .. })
     ));
-    // The same relation sent by hand is refused by the store.
     let mut held = store.document().placements[&ids.carriage].relations.clone();
     let from = held.clone();
     held.push(pin);
@@ -1413,7 +1395,6 @@ fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing
     assert_eq!(store.next_seq(), seq);
     assert_eq!(store.document(), &posed);
 
-    // A snapshot reads back with the relations' column.
     store.snapshot().expect("snapshot");
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
@@ -1474,7 +1455,6 @@ fn an_edited_finish_reopens_with_its_history_and_its_mate() {
     assert_eq!(store.next_seq(), seq);
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
-    // The snapshot below is taken on the reopened store's own disk; crash that one.
     let storage = MemStorage::new(survived);
     let disk = Arc::clone(&storage.disk);
     let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
@@ -1725,7 +1705,6 @@ fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable(
         carried.metres()
     );
 
-    // Reopened from the log after a crash.
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
     let storage = MemStorage::new(survived);
@@ -1735,7 +1714,6 @@ fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable(
     assert_eq!(store.document().placements[&ids.sand].mount, Some(mount));
     assert_eq!(store.document().frame(ids.sand).expect("framed"), carried);
 
-    // Reopened from a snapshot: the mount column reads back.
     store.snapshot().expect("snapshot");
     let revision = store.revision();
     let survived = disk.lock().expect("disk").process_crash();
@@ -1748,7 +1726,6 @@ fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable(
     assert_eq!(store.document().placements[&ids.sand].mount, Some(mount));
     assert_eq!(store.document().frame(ids.sand).expect("framed"), carried);
 
-    // The wall removed: the mount detached with its last pose in the same edit.
     let wall = store.document().placements[&ids.wall].clone();
     store
         .accept(&edit(
@@ -1819,7 +1796,6 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
         saved.bytes
     );
 
-    // Reopened from the log after a crash.
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
     let storage = MemStorage::new(survived);
@@ -1834,7 +1810,6 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
         (mm(1_000), mm(900), mm(1_200), mm(1_200))
     );
 
-    // Reopened from a snapshot: the wall column reads back.
     store.snapshot().expect("snapshot");
     let revision = store.revision();
     let survived = disk.lock().expect("disk").process_crash();
@@ -1849,7 +1824,6 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
         Some(&opened_wall)
     );
 
-    // Undone: the inverse accepted as a new edit; a stale undo is refused.
     store.accept(&edit("undo", undo.clone())).expect("undone");
     assert_eq!(
         store.document().placements[&ids.wall].wall.as_ref(),
@@ -1866,7 +1840,6 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
         Some(&plain)
     );
 
-    // The opening again, then a longer wall: both reopen.
     let longer = opened_wall.with_length(mm(4_000)).expect("longer");
     store
         .accept(&edit(
@@ -1924,7 +1897,6 @@ fn a_placement_key_survives_a_crash_and_a_snapshot() {
         Some("head-test")
     );
 
-    // A second placement cannot take the same key: the store is unchanged.
     assert!(
         store
             .accept(&Edit {
@@ -1940,7 +1912,6 @@ fn a_placement_key_survives_a_crash_and_a_snapshot() {
     );
     assert_eq!(store.document(), &expected);
 
-    // The log reads it back after a crash.
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
     let storage = MemStorage::new(survived);
@@ -1948,7 +1919,6 @@ fn a_placement_key_survives_a_crash_and_a_snapshot() {
     let (mut store, _) = ModelStore::open(storage, chunks.clone()).expect("open");
     assert_eq!(store.document(), &expected);
 
-    // So do a snapshot's chunks, with the key in its own column after stage 005c's ten.
     store.snapshot().expect("snapshot");
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
@@ -1960,7 +1930,6 @@ fn a_placement_key_survives_a_crash_and_a_snapshot() {
         (1..=10).chain([25]).collect::<Vec<u8>>()
     );
 
-    // Taking it away is the plain document, byte for byte.
     store
         .accept(&Edit {
             request: Text::from("unname"),

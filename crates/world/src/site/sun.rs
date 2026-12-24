@@ -83,9 +83,6 @@ impl SunHours {
         if days == 0 || samples_per_day == 0 {
             return Err("empty sunlight interval");
         }
-        // Bound both worker visits and the persistent daylight mask cache
-        // before allocating. The limits admit a full season at 30-min steps
-        // on a 512² plot, even in polar daylight.
         let steps = u32::from(days) * u32::from(samples_per_day);
         let cell_visits = u64::from(steps) * grid.ground.len() as u64;
         if steps > 32_768 || cell_visits > 1 << 31 {
@@ -143,8 +140,6 @@ impl SunHours {
             let before = shadow(&self.grid, self.floor, sample, old);
             let after = shadow(&self.grid, self.floor, sample, new);
             for &i in before.symmetric_difference(&after) {
-                // Other buildings may still shade this receiver. Test just
-                // this ray, keeping persistent storage independent of shadows.
                 if self.buildings.iter().any(|(&other_id, &p)| {
                     other_id != id && blocks(&self.grid, sample.direction, p, i)
                 }) {
@@ -167,9 +162,6 @@ impl SunHours {
     }
 }
 
-// Sweep parallel digital rays from the sun-facing edge(s). Within each ray
-// the largest previously seen projected elevation is the terrain horizon.
-// Rounding shifts each row/column by at most half a cell across the ray.
 fn terrain_sweep(grid: &HeightGrid, sun: [f64; 3], count: &mut [usize]) -> Vec<u64> {
     let mut lit = vec![0; grid.ground.len().div_ceil(64)];
     let east_major = sun[0].abs() >= sun[1].abs();
@@ -211,7 +203,6 @@ fn terrain_sweep(grid: &HeightGrid, sun: [f64; 3], count: &mut [usize]) -> Vec<u
     lit
 }
 
-// Signed vertical travel interval for a ray inside one axis of the footprint.
 fn clip(origin: f64, slope: f64, lo: f64, hi: f64, enter: &mut f64, leave: &mut f64) -> bool {
     if slope == 0.0 {
         return origin >= lo && origin <= hi;
@@ -256,8 +247,6 @@ fn shadow(grid: &HeightGrid, floor: f64, sample: &Sample, proxy: Option<Proxy>) 
     if travel <= 0.0 {
         return cells;
     }
-    // Clip projected footprint one scanline at a time. Even very long,
-    // diagonal sunrise shadows visit just a strip across the plot.
     let rows = projected_range(p.min[1], p.end[1], 0.0, travel, sy, grid.height);
     for y in rows {
         let (mut near, mut far) = (0.0, travel);

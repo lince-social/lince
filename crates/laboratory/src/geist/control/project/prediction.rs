@@ -18,8 +18,6 @@ pub(super) struct Teacher {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     sources: Vec<super::ExampleSource>,
     model: Option<Model>,
-    // Only real observations need explicit ordinary values. Existing
-    // simulation sessions derive them from the original world as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     observed: Option<Vec<f64>>,
     session: Option<Session>,
@@ -408,8 +406,6 @@ impl Project {
             binding: source.problem.binding.clone(),
             goal: source.problem.goal.clone(),
         };
-        // Validate both shape and one ordinary step, with isolated memory.
-        // A malformed or out-of-range prediction leaves the fit recoverable.
         let mut probe = Simulation::new(&problem, None)?;
         probe.advance()?;
         self.cancel_prediction()?;

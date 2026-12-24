@@ -165,7 +165,6 @@ fn deleting_a_module_placement_drops_two_and_recomputes_nothing_else() {
         "no definition was recounted and no mesh remeasured"
     );
 
-    // Undo: the earlier results come back without running.
     undo.apply(&mut room.doc).expect("the undo applies");
     takeoff.sync(&room.doc, &Pick::Everything).expect("valid");
     let back = takeoff.table();
@@ -209,7 +208,6 @@ fn unloading_the_meshes_leaves_the_counts() {
         "no count ran"
     );
 
-    // A takeoff that never had a mesh counts the same.
     let mut bare = Takeoff::new(Recipe::parts());
     bare.sync(&room.doc, &Pick::Everything).expect("valid");
     assert_eq!(bare.count(room.housing), Count::Exact(5));
@@ -243,7 +241,6 @@ fn scale_reaches_the_measures_not_the_counts() {
     let table = takeoff.table();
     let housing = row(&table, room.housing);
     assert_eq!(housing.count, Count::Exact(5));
-    // Three at scale one, two at scale two: 3 + 2·4 areas, 3 + 2·8 volumes.
     assert_eq!(housing.area, Quantity::Known(1.5 * 11.0));
     assert!(close(known(housing.volume), 0.125 * 19.0));
 }
@@ -251,8 +248,6 @@ fn scale_reaches_the_measures_not_the_counts() {
 #[test]
 fn an_unknown_definition_keeps_the_count_open() {
     let mut engine: Engine<CountRules> = Engine::new();
-    // The room selects the module twice; the module holds a housing and a definition whose
-    // contents were never given.
     engine.set(
         Field::Selection(0),
         Value::Children(vec![

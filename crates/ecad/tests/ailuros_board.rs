@@ -64,7 +64,6 @@ fn board_from_sheet_islands() {
     let report = check(&doc, limits(), &[]).expect("checked");
     assert!(report.passes(&doc, limits()), "{:?}", report.findings);
 
-    // Delete the SENSE via: the front contact is isolated from the back copper.
     let revision = doc.revision();
     let restored = doc
         .edit(revision, |d| {
@@ -211,7 +210,6 @@ fn board_frames() {
     assert_eq!(copper[&3].0, [16_000_000, -7_540_000, 0], "the via");
     assert_eq!(copper[&3].1, (0, 1), "spanning both copper layers");
 
-    // Round trip: back to the board frame, within 0.001 mm.
     for (p, assembly) in &pads {
         let back = [assembly[0] + frame.origin_nm[0], -assembly[1] + frame.origin_nm[1]];
         let source = doc.design().select(*p).unwrap().board_at;
@@ -223,8 +221,6 @@ fn board_frames() {
         }
     }
 
-    // A non-right-angle part and a shifted export origin: the sides and spans are unchanged and
-    // the transform still applies the placement exactly once.
     let revision = doc.revision();
     doc.edit(revision, |d| {
         lince_ecad::routing::place_rotated(d, 3, [30_000_000, 7_540_000], 30_000, true)
@@ -363,7 +359,6 @@ fn power_path() {
     );
     assert_eq!(losses(&segments, 2.0)[0].0, at, "losses are placed by location");
 
-    // The routed copper of stage 11 follows the measurements, with its own revision and source.
     let board = divider_board().unwrap();
     let measured = [
         Measured {
@@ -404,7 +399,6 @@ fn power_path() {
     );
     assert!(path[..2].iter().all(|s| s.uuid.is_none()));
 
-    // A protoboard bench has no board: its measured path is the whole path.
     let bench = compile_paths(None, &Stackup::FR4, &measured).expect("the bench path");
     assert_eq!(bench.len(), 2);
     assert_eq!(bench, path[..2]);
@@ -418,7 +412,6 @@ fn power_path() {
         lince_network_solver::Model::Resistor { ohms } if ohms > 0.
     )));
 
-    // A selectable path calculation: one named segment instead of the whole net.
     let one = inspect_selected(board.design(), 2, &Stackup::FR4, &[2]).expect("one track");
     assert_eq!(one.tracks.len(), 1);
     assert!(one.vias.is_empty());
@@ -454,7 +447,6 @@ fn the_card_reopens_unchanged() {
     assert!(again.design().instances[&2].mirrored);
 }
 
-// ------------------------------------------------- flipping a placement between the faces
 
 /// The reference package of the worked example.
 fn divider_package() -> std::path::PathBuf {
@@ -545,9 +537,6 @@ fn flipping_r1_mirrors_the_stored_placement_and_returns() {
     let groups = declared_groups(&board);
     assert_eq!(groups.len(), 3, "three terminal groups on the accepted card");
 
-    // R1 is on the back, which is where the reference verifies the convention: the library
-    // footprint draws pad 2 at (0, -2.54) on F.Cu, F.Paste and F.Mask, and the placed R1 on
-    // B.Cu carries it at (0, 2.54) on B.Cu, B.Paste and B.Mask.
     let before = board.placement(&r1).expect("R1");
     assert_eq!(before.side, KiSide::Back);
     assert_eq!(before.rotation_mdeg, 0);
@@ -556,7 +545,6 @@ fn flipping_r1_mirrors_the_stored_placement_and_returns() {
     assert_eq!(pad.layers, ["B.Cu", "B.Paste", "B.Mask"]);
     let anchor = before.at;
 
-    // One flip to the front.
     let front_bytes = write_board(&original, &r1, Change::flip(anchor, 0, KiSide::Front))
         .unwrap_or_else(|why| panic!("{why}"));
     let front = BoardFile::parse("divider.kicad_pcb", &front_bytes).expect("the flipped board");
@@ -584,7 +572,6 @@ fn flipping_r1_mirrors_the_stored_placement_and_returns() {
         "the three terminal groups the board declares survive the flip"
     );
 
-    // And back again: the bytes are the ones the reference ships.
     let returned = write_board(&front_bytes, &r1, Change::flip(anchor, 0, KiSide::Back))
         .unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(
@@ -593,8 +580,6 @@ fn flipping_r1_mirrors_the_stored_placement_and_returns() {
         "flipping a placement twice returns the file byte for byte"
     );
 
-    // A through-hole placement keeps its drill: the hole passes through the board and is the
-    // same hole from either face.
     let drilled = write_board(&original, &j1, Change::flip([10_000_000, 5_000_000], 0, KiSide::Back))
         .unwrap_or_else(|why| panic!("{why}"));
     let back = BoardFile::parse("divider.kicad_pcb", &drilled).expect("J1 on the back");
@@ -618,8 +603,6 @@ fn flipping_r1_mirrors_the_stored_placement_and_returns() {
         );
     }
 
-    // The placement angle is negated by the flip, because mirroring the pad frame and turning
-    // it commute only that way.
     let turned = write_board(
         &original,
         &r1,
@@ -640,7 +623,6 @@ fn flipping_r1_mirrors_the_stored_placement_and_returns() {
     );
 }
 
-// ------------------------------------------------- a custom pad's real copper
 
 /// A board whose one surface placement carries a custom pad: a 1 mm square anchor at (10, 10) mm
 /// with a finger drawn as a primitive polygon that reaches 2.5 mm past the anchor's right edge,
@@ -714,8 +696,6 @@ fn a_custom_pad_carries_its_primitives_as_well_as_its_anchor() {
         "one island carrying two net names is the short this pad really has"
     );
 
-    // The same pad with nothing but its anchor rectangle: the finger is gone, the track reaches
-    // nothing, and no island carries two names at all.
     let islands = finger_islands("");
     assert_eq!(
         islands.len(),
@@ -734,7 +714,6 @@ fn a_custom_pad_carries_its_primitives_as_well_as_its_anchor() {
     );
 }
 
-// ------------------------------- a custom pad's curved primitives and its anchor shape
 
 /// The curve the finger board can be built from instead of its polygon: a cubic Bézier in the
 /// pad's own frame, from the pad origin out to (3, 0) mm with both control points a millimetre
@@ -809,7 +788,6 @@ fn a_custom_pad_built_from_a_gr_curve_reconstructs_within_its_stated_tolerance()
         polyline.len() - 1
     );
 
-    // The midpoint of a cubic is (P0 + 3 P1 + 3 P2 + P3) / 8, here (1.5, -0.75) mm.
     let middle = bezier_at(&control, 0.5);
     assert!(
         (middle[0] - 1_500_000.).abs() < 1. && (middle[1] + 750_000.).abs() < 1.,
@@ -820,7 +798,6 @@ fn a_custom_pad_built_from_a_gr_curve_reconstructs_within_its_stated_tolerance()
         gap <= CURVE_TOLERANCE as f64,
         "the flattened outline is {gap} nm from the curve at its midpoint, past {CURVE_TOLERANCE}"
     );
-    // And nowhere along the curve is it further than that.
     for step in 0..=200 {
         let t = f64::from(step) / 200.;
         let gap = gap_to_polyline(&polyline, bezier_at(&control, t));
@@ -830,8 +807,6 @@ fn a_custom_pad_built_from_a_gr_curve_reconstructs_within_its_stated_tolerance()
         );
     }
 
-    // The board that curve is drawn on. The anchor is a 1 mm square at (10, 10) mm and the track
-    // starts at (13, 10) mm, so nothing but the curve's far end can reach it.
     let pad = PadRef {
         footprint: "3c1f0e22-0000-4000-8000-000000000300".into(),
         pad: "1".into(),
@@ -865,10 +840,7 @@ fn a_custom_pad_built_from_a_gr_curve_reconstructs_within_its_stated_tolerance()
             .expect_err(expected);
         assert!(why.contains(expected), "{expected}: {why}");
     };
-    // Only `gr_curve` was added: a construct this codec still does not interpret is refused with
-    // its pad rather than flattened by guesswork.
     refused(CURVE.replace("gr_curve", "gr_blob"), "gr_blob");
-    // And a `gr_curve` that is not four points is not a cubic Bézier, so it is refused too.
     refused(
         r#"(primitives (gr_curve (pts (xy 0 0) (xy 1 -1) (xy 3 0)) (width 0.25)))"#.to_string(),
         "not the four control points",
@@ -942,8 +914,6 @@ fn a_circular_anchor_is_modelled_as_a_disc_and_an_unread_one_over_states() {
         "the pad's island does not reach the track: {round:?}"
     );
 
-    // The same pad on a rectangular anchor, and on an anchor this codec cannot read: both keep
-    // the full rectangle, whose corner the track does touch.
     for spelling in ["rect", "dogbone"] {
         let islands = anchor_islands(spelling);
         assert_eq!(
@@ -1021,7 +991,6 @@ fn a_moved_segment_keeps_its_identity_width_layer_and_net() {
     assert!(refused.contains("move segment addresses a track segment"), "{refused}");
 }
 
-// ------------------------------------------------- placing a whole library footprint
 
 /// A kept library footprint with more than pads: a courtyard, a fab outline, a hidden datasheet
 /// property and an identity on every item, as KiCad 10 writes them.
@@ -1220,7 +1189,6 @@ fn a_placed_library_footprint_keeps_its_courtyard_fab_outline_and_hidden_propert
     assert!(refused.contains("has no pad [\"3\"]"), "{refused}");
 }
 
-// ------------------------------------------------- the accepted outline, holes and placements
 
 /// The divider's frame, worked out from the board text by hand: the 40 × 25 mm `gr_rect`, J1's
 /// three plated 1 mm holes, the SENSE via at (16, 7.54) mm through both layers, and the three
@@ -1341,19 +1309,14 @@ fn a_drawn_outline_chains_its_arc_and_finds_its_cutouts_and_stray_holes() {
     let board = read(LEFT);
     let frame = frame(&board).unwrap_or_else(|why| panic!("{why}"));
 
-    // (30, 20), (30, 2), the arc's inner points, (28, 0), (0, 0) and (0, 20).
     assert_eq!(frame.outline.points.len(), ARC_SEGMENTS + 4);
     assert_eq!(frame.outline.items.len(), 5, "{:?}", frame.outline.items);
     assert_eq!(frame.outline.extent(), [[0, 0], [30_000_000, 20_000_000]]);
-    // The corner at (30, 0) is cut away: (29.9, 0.1) is 2.69 mm from the arc's centre at
-    // (28, 2), outside its 2 mm radius, while (29, 1) is 1.41 mm from it, inside.
     assert!(!frame.on_board([29_900_000, 100_000]));
     assert!(frame.on_board([29_000_000, 1_000_000]));
     assert!(frame.on_board([10_000_000, 10_000_000]));
 
     assert_eq!(frame.cutouts.len(), 2, "the circle and the footprint's rectangle");
-    // N1 at (20, 6) turned 90°: KiCad's turn takes local (x, y) to (y, −x), so the 2 × 1 mm
-    // rectangle stands 1 mm wide and 2 mm tall about its anchor.
     let notch = frame
         .cutouts
         .iter()
@@ -1370,7 +1333,6 @@ fn a_drawn_outline_chains_its_arc_and_finds_its_cutouts_and_stray_holes() {
             .find(|h| h.name == name)
             .unwrap_or_else(|| panic!("no hole {name}: {:?}", frame.holes))
     };
-    // J2 at (15, 12) turned 30°: pad (2, 0) lands at (15 + 2 cos 30°, 12 − 2 sin 30°).
     let slot = hole("J2.1");
     assert_eq!(slot.at, [16_732_051, 11_000_000]);
     assert_eq!(slot.hole, DrillHole::Oval([1_000_000, 2_000_000]));

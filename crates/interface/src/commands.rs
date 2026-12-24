@@ -740,9 +740,6 @@ const TABLE: [(&str, &str, Scope, &str, bool); 158] = [
         "Mod+Shift+9",
         false,
     ),
-    // Older desktop IDs still work in saved bindings and the palette. The
-    // default chords belong to item.move-to-workspace-* above, so removing
-    // one of those bindings must not silently re-enable it via this alias.
     (
         "item.workspace-1",
         "Move item to workspace 1",
@@ -1058,7 +1055,6 @@ const TABLE: [(&str, &str, Scope, &str, bool); 158] = [
         "",
         false,
     ),
-    // Append new commands to preserve the wire id of every existing entry.
     (
         "item.behavior",
         "Behavior for the selection",

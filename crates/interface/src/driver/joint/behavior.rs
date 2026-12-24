@@ -56,8 +56,6 @@ struct Live {
     seen: u64,
     arm: SlotId,
     hinge: Hinge,
-    // The swing feature is time since accepted torque, independent of the
-    // impulse cooldown. Persist it even if the controller is disconnected.
     last_torque_ns: Option<u64>,
     policy_root: Option<Digest>,
     prepared: Option<Policy>,
@@ -160,9 +158,6 @@ impl Joint {
             step: live.hinge.preview().at_ns / MS,
             grant: access.grant,
         };
-        // The joint's persistent history is the ModelStore. The local Desk
-        // resolves a single coordinate against the same native design owner
-        // used for delegated previews. It receives no topology authority.
         let mut desk = Desk::default();
         let prepared = desk
             .offer_design(
@@ -203,7 +198,6 @@ impl Joint {
             .detail
             .as_deref()
             .and_then(|s| {
-                // Existing shoulder receipts carry just the inverse.
                 let note = s
                     .strip_prefix("design/1/")
                     .and_then(|rest| rest.split_once('#').map(|(_, note)| note))
@@ -678,8 +672,6 @@ impl Live {
             .as_ref()
             .or(self.prepared.as_ref())
             .ok_or("No policy loaded")?;
-        // Rehearse from this exact state. The active path must reproduce the
-        // angle, work, timing and last accepted input before moving the trial.
         let (shadow, last) = policy.simulate(doc, self, lifetime, false)?;
         let trial = shadow.preview();
         if branch.head()? != Some(root) {

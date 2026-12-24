@@ -172,8 +172,6 @@ fn trace(
     let mut snapshot = None;
     let mut environment = 0.;
     let cap = path.body.capacity();
-    // This comparison pass precedes admission. While the substitute owns
-    // a live answer the comparison supplies no power or heat to the run.
     for i in 0..=powers.len() {
         if i > 0 {
             let mut q = [0.; 2];
@@ -290,7 +288,6 @@ fn trace(
                 for after in &mut samples[i..] {
                     after.environment += shift
                 }
-                // A sample exactly on the return boundary uses the replay.
                 answers
                     .answer(
                         &format!("{}.peak", SIDE[side]),

@@ -267,7 +267,6 @@ pub(crate) fn workspace_controls(
             .take(160)
             .map(|p| {
                 let mut v = inspect(w, p, modal, ids.get(&p.node));
-                // Names and states are observations, never general action handles.
                 if let Some(object) = v.as_object_mut() {
                     for key in ["members", "events", "paste_types"] {
                         object.remove(key);
@@ -365,8 +364,6 @@ pub(super) fn invoke(w: &mut World, call: &Call, apply: bool) -> Result<Value, S
             Set { .. } | Hover { .. } | Focus | Wheel { .. } | Insert { .. } | Replace { .. }
         ) && !h.navigates;
     if !apply {
-        // A field can change without rebuilding its row. Include its current
-        // value as well as the incarnation. Focus can move to the review UI.
         let mut state = describe(w, &p, w.has_live_modal());
         if let Some(fields) = state.as_object_mut() {
             fields.remove("focused");

@@ -67,7 +67,6 @@ fn memory_follows_the_surface_not_the_volume() {
     let big = block(1.0);
     let small = block(0.5);
     let (b, s) = (big.budget(), small.budget());
-    // Surfaces grow four times from the half-metre block to the metre block; volumes eight.
     let ratio = b.band_bricks as f64 / s.band_bricks as f64;
     assert!(
         (3.0..5.0).contains(&ratio),
@@ -80,14 +79,11 @@ fn memory_follows_the_surface_not_the_volume() {
         b.bytes,
         b.dense_bytes
     );
-    // Interior bricks cost their entry, not their samples.
     assert!(
         b.bytes - b.band_bricks * b.bytes_per_band_brick
             <= b.solid_bricks * std::mem::size_of::<(BrickKey, Brick)>() * 2
     );
-    // Empty space costs nothing.
     assert!(big.brick(BrickKey([40, 40, 40])).is_none());
-    // D08.6: bytes per square metre of surface at the fixture's resolution.
     let mut f = big;
     let mut p = Products::new();
     let ex = p.update(&mut f);
@@ -135,12 +131,9 @@ fn a_second_carve_extracts_only_the_bricks_it_touched_and_borders_close() {
             );
         }
     }
-    // The bowl's bricks were not touched.
     let (bowl_brick, _) = BrickKey::of_sample([50, 50, 70]);
     assert!(!ex.extracted.contains(&bowl_brick));
-    // Borders: every edge closed, every shared cell at the same bits.
     assert_eq!(p.border_faults(), 0);
-    // The products extracted step by step are the products extracted afresh.
     let mut fresh = Products::new();
     let mut g = f.clone();
     fresh.rebuild(&mut g);
@@ -148,7 +141,6 @@ fn a_second_carve_extracts_only_the_bricks_it_touched_and_borders_close() {
     for (k, b) in fresh.bricks() {
         assert_eq!(p.get(*k).map(|x| &x.mesh), Some(&b.mesh), "{k:?}");
     }
-    // Collider swaps were queued for the step boundary.
     assert!(!p.take_swaps().is_empty());
     assert!(p.take_swaps().is_empty());
 }
@@ -172,14 +164,10 @@ fn a_capsule_rests_on_the_carved_floor() {
         rest.normal
     );
     assert!(rest.clearance < 0.002);
-    // A little lower it would overlap the floor.
     let (a, b) = FIGURE.segment(rest.feet - Vec3::Z * 0.005);
     let c = capsule_contact(&f, &p, a, b, FIGURE.radius).expect("lower, it touches");
     assert!(c.depth > 0.002 && c.normal.z > 0.9);
 
-    // Walking toward the bowl: its rim is a vertical wall (the sphere's centre is on the top), so
-    // the span voxelisation finds no floor flat enough there and the figure stops at the rim,
-    // standing on the top.
     let route = Route {
         from: [0.1, 0.5],
         to: [0.9, 0.5],
@@ -196,8 +184,6 @@ fn a_capsule_rests_on_the_carved_floor() {
     }
     at_rest(&f, &p, &w.path);
 
-    // A shallow hollow, its sides at most 37° (a sphere of 50 cm whose centre is 40 cm above the
-    // top: 10 cm deep), is walked across: down to its floor and up the other side.
     let mut f = block(1.0);
     f.apply(Edit {
         op: Op::Subtract,
@@ -252,7 +238,6 @@ fn at_rest(f: &DistanceField, p: &Products, path: &[super::query::Rest]) {
 fn a_protected_opening_stays_open_and_its_walls_hold_a_capsule() {
     let mut f = block(1.0);
     f.apply(opening());
-    // An addition over the opening does not close it.
     f.apply(Edit {
         op: Op::Add,
         shape: Shape::Sphere {
@@ -275,7 +260,6 @@ fn a_protected_opening_stays_open_and_its_walls_hold_a_capsule() {
             );
         }
     }
-    // A capsule in the passage against its wall at y = 0.45 cannot enter it.
     let c = capsule_contact(
         &f,
         &p,
@@ -321,9 +305,7 @@ fn undo_restores_the_field_from_its_edit_log() {
     assert!(f.same_samples(&after_corner));
     assert!(!f.redo(), "nothing more to redo");
 
-    // Applying edits one by one and replaying the log give the same bits.
     assert!(f.rebuilt().same_samples(&f));
-    // An edit after an undo drops what could be redone.
     assert!(f.undo());
     f.apply(opening());
     assert!(!f.log().can_redo());
@@ -360,7 +342,6 @@ fn save_and_reopen_from_the_log() {
         g.same_samples(&f),
         "what was undone can be redone after reopening"
     );
-    // Bricks as chunks of the store read back the same.
     for (k, b) in f.bricks() {
         let chunk = f.chunk(*k).expect("a held brick has a chunk");
         assert_eq!(DistanceField::read_chunk(&chunk), Some((*k, b.clone())));
@@ -407,13 +388,11 @@ fn a_ray_picks_the_surface_and_queries_answer_in_the_band() {
     assert!((t - 1.0).abs() < 0.001, "t = {t}");
     assert!(n.z > 0.99);
     assert!(f.ray(Vec3::new(2.0, 2.0, 2.0), Vec3::Z, 3.0).is_none());
-    // A small sphere against the samples alone.
     let c = f
         .sphere_contact(Vec3::new(0.5, 0.5, 1.01), 0.015)
         .expect("a touch");
     assert!((c.depth - 0.005).abs() < 0.001 && c.normal.z > 0.99);
     assert!(f.sphere_contact(Vec3::new(0.5, 0.5, 1.1), 0.015).is_none());
-    // The frame places field points in the world: 100 units a metre.
     let mut g = DistanceField::new(
         Frame {
             origin: WorldPos::from_units([10.0, 0.0, 0.0]),
@@ -545,7 +524,6 @@ fn the_kernel_gathers_the_diagonals_of_the_plane_across_brick_edges() {
             t.activate(BrickKey([x, y, 0]));
         }
     }
-    // Small whole numbers, so the sums are exact.
     let mut rng = Rng::new(46);
     for y in 0..24 {
         for x in 0..24 {

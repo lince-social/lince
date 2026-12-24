@@ -280,7 +280,6 @@ impl Closure {
         Ok(bytes)
     }
 
-    // ---------------------------------------------------------------- the tree form
 
     /// Add one reviewed member **at its project-relative path**, so a tool that expects a tree —
     /// a Cargo project with its manifest, lockfile and `src/` beside each other — sees one. The
@@ -447,7 +446,6 @@ impl Closure {
             let parts: Vec<&str> = path.split('/').collect();
             let mut at = root.to_path_buf();
             for part in &parts[..parts.len() - 1] {
-                // Checked again here, so this loop is safe to read on its own.
                 if part.is_empty() || *part == "." || *part == ".." || part.contains('\\') {
                     return Err(Excess::Path {
                         path: path.clone(),
@@ -590,7 +588,6 @@ pub fn admit(
         }
     }
     if native(capability) {
-        // Served by a registered Rust method packaged with Lince: there is nothing to select.
         return Ok(());
     }
     let Some(adapter) = crate::tool::adapter(capability) else {
@@ -623,11 +620,8 @@ mod tests {
         closure.add("divider.kicad_sch", b"(kicad_sch)".to_vec()).expect("sheet");
         closure.add("divider.kicad_pro", b"{}".to_vec()).expect("project");
         assert_eq!(closure.names(), ["divider.kicad_sch", "divider.kicad_pro"]);
-        // Declaration order, not name order.
         assert_eq!(closure.len(), 2);
-        // No folder is ever read: a sibling that was never added is simply not there.
         assert!(closure.get("salary.txt").is_none());
-        // A name that cannot travel is refused.
         assert!(closure.add("../escape", Vec::new()).is_err());
         assert!(closure.add("two words", Vec::new()).is_err());
         assert!(closure.add("divider.kicad_sch", Vec::new()).is_err());

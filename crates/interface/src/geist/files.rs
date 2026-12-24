@@ -128,7 +128,6 @@ pub(super) fn invoke(grants:&FileGrants, intent:Intent, op:FileOp, cancelled:imp
 #[derive(Clone)]
 pub(super) struct Service {
     grants: FileGrants,
-    // A cancelled receiver does not return capacity until its worker exits.
     slots: Arc<tokio::sync::Semaphore>,
 }
 

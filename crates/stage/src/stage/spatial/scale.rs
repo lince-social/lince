@@ -454,7 +454,6 @@ impl<H: Host> Stage<H> {
         }
         self.gfx.want_world_pipelines();
         let layers = &mut self.spatial.scale;
-        // Content can already draw the slot while the worker creates its target.
         if !layers.views.contains_key(&slot) {
             self.tables.surfaces.write(slot, SurfaceGpu::default());
         }
@@ -568,7 +567,6 @@ const ATOM_QUAD: [u16; 6] = [0, 1, 2, 0, 2, 3];
 
 struct AtomLayout {
     rows: Weak<[[u32; 2]]>,
-    // Cache a failed scan too. Camera and extent checks remain per view.
     bands: Option<AtomBands>,
 }
 
@@ -644,9 +642,6 @@ impl AtomBands {
         let extent = f64::from(atoms.extent[1]);
         let half_height = 0.5 * f64::from(view.size[1]);
         let gap = extent * f64::from(self.min_gap) / 65535. - 2. * f64::from(self.max_radius);
-        // Bound roundoff on both edges through UNORM decoding, cell-relative
-        // coordinates, projection, radius scale and viewport. Reserve another
-        // quarter pixel for raster snapping (at least four subpixel bits).
         let magnitude = f64::from(delta).abs() * lince_world::coords::CELL
             + f64::from(origin_y.abs())
             + extent
@@ -832,7 +827,6 @@ impl Batch {
             self.opaque = self.commands.len() as u32;
             return true;
         }
-        // Keep the producer's depth order within each group.
         for transparent in [false, true] {
             for instance in view
                 .instances
@@ -910,7 +904,6 @@ pub(crate) fn record(
     layers.recorded_bytes = 0;
     layers.recorded_atoms = layers.atoms.clone();
     for (&slot, entry) in layers.views.iter_mut().filter(|(_, e)| e.dirty) {
-        // A failed submission may have left the first picture in the CPU table.
         if entry.submitted.is_none() && entry.recording.is_some() {
             surfaces.write(slot, SurfaceGpu::default());
         }
@@ -958,7 +951,6 @@ pub(crate) fn record(
             bytemuck::cast_slice(&b.packed)
         };
         let [w, h] = layer.size;
-        // The light and default material tables do not vary with the camera.
         let world = layers.lighting.get_or_insert_with(|| {
             let mut world = Box::new(World::new());
             world.set_light(
@@ -1006,8 +998,6 @@ pub(crate) fn record(
             let rec = enc.world_recorder()?;
             crate::gpu::world::shadow_maps_init(&rec, wb);
         }
-        // fs_scale_opaque relies on the single plain lit material, light 0,
-        // disabled ground and shadows above. Atom layers are always exclusive.
         let pass = if view.atoms.is_some() {
             OpaquePass::Atoms
         } else if b.opaque as usize == b.commands.len() {
@@ -1026,8 +1016,6 @@ pub(crate) fn record(
             [w, h],
             pass,
         )?;
-        // A deferred upload or rejected mesh leaves the target uninitialised.
-        // Publish only once the pass transitions it to shader-read layout.
         if entry.submitted.is_none() {
             surfaces.write(
                 slot,
@@ -1038,8 +1026,6 @@ pub(crate) fn record(
             run.drawn = if view.atoms.is_some() {
                 b.drawn_atoms()
             } else {
-                // The mesh batch emits one command per object. Count only complete
-                // draws with distinct, consecutive object references.
                 b.commands
                     .iter()
                     .enumerate()
@@ -1069,8 +1055,6 @@ mod tests {
     use lince_wire::scale::ScaleOrbit;
 
     fn band_view(width: u32) -> ScaleView {
-        // Two complete blocks, wrapping around the Y range between rows, and
-        // an incomplete tail. Match the pitch of a 100 x 100 x 100 carbon grid.
         let positioned = (2 * ATOMS_PER_INSTANCE + 5) * width;
         let rows = (0..positioned)
             .map(|i| {
@@ -1164,9 +1148,9 @@ mod tests {
             let mut changed = view.clone();
             let rows = Arc::make_mut(&mut changed.atoms.as_mut().unwrap().rows);
             match n {
-                0 => rows[200][0] = 0,                // a broken run in block two
-                1 => rows.copy_within(192..195, 195), // duplicate band
-                _ => rows[200][1] = 0,                // larger radius consumes the margin
+                0 => rows[200][0] = 0,
+                1 => rows.copy_within(192..195, 195),
+                _ => rows[200][1] = 0,
             }
             assert_eq!(bands(&mut batch, &changed), (1, 0));
         }
@@ -1300,7 +1284,6 @@ mod tests {
         run.score(&timing, start + period / 2);
         assert!(!run.prepare(&mut target, 2, start + period / 2));
         assert_eq!(run.held, Some(2));
-        // One expired camera, one recorded but never submitted, one late.
         assert!(run.prepare(&mut target, 3, start + period * 2));
         assert_eq!(target.cell[0], 2);
         assert!(run.prepare(&mut target, 4, start + period * 3));

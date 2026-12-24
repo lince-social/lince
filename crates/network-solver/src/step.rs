@@ -6,7 +6,6 @@ use crate::{Error, Group, Model, Node, RegulatorMode, State, linear::Plan};
 #[derive(Clone, Copy)]
 enum Mode<'a> {
     Dc,
-    // With zero diagonal time, impose the stored V or I as an initial condition.
     Stage {
         history: &'a [f64],
         diagonal_seconds: f64,
@@ -51,7 +50,6 @@ fn newton(
         for (i, (&p, &m)) in s.ports.iter().zip(&s.models).enumerate() {
             let v = p.voltage(&x);
             if let Model::Regulator { input, law } = m {
-                // The branch current enters at a; the row is the condition that holds now.
                 a.add(p.a, p.branch, 1.);
                 a.add(p.b, p.branch, -1.);
                 let (q, delivered) = regulator_terms(s, input, p, &x)?;
@@ -105,7 +103,6 @@ fn newton(
                 a.add(p.branch, p.branch, through);
                 a.rhs(p.branch, rhs);
             } else if let Model::Heat { source } = m {
-                // The source's loss, linearised about its present voltage, injected from a to b.
                 let k = s
                     .ports
                     .binary_search_by_key(&source, |q| q.id)
@@ -121,8 +118,6 @@ fn newton(
                 a.rhs(p.a, -bias);
                 a.rhs(p.b, bias);
             } else if let Model::Controlled { source, gain } = m {
-                // `gain` times the controller's current, from a to b: its branch unknown, or
-                // its conduction linearised about its present voltage.
                 let k = s
                     .ports
                     .binary_search_by_key(&source, |q| q.id)
@@ -177,8 +172,6 @@ fn newton(
         let mut fraction = 1_f64;
         let mut converged = true;
         for &m in &s.models {
-            // A heat or controlled element is converged once the voltage it was linearised
-            // about holds.
             if let Model::Heat { source } | Model::Controlled { source, .. } = m
                 && let Ok(k) = s.ports.binary_search_by_key(&source, |q| q.id)
             {
@@ -188,7 +181,6 @@ fn newton(
             }
         }
         for (&p, &m) in s.ports.iter().zip(&s.models) {
-            // A regulator is converged once the condition it was stamped with still holds.
             if let Model::Regulator { input, law } = m {
                 let law = law.scaled(source);
                 let (q, was) = regulator_terms(s, input, p, &x)?;
@@ -293,8 +285,6 @@ fn settled(s: &State, x: &[f64]) -> bool {
     if let Some(dc) = &s.equilibrium {
         return scaled_distance(x, dc, 1e-12, 1e-10) <= 1.;
     }
-    // Memory can hold a constant even when DC has infinitely many solutions
-    // (for example, an isolated charged capacitor). Require exactly zero rate.
     s.models.iter().zip(&s.ports).all(|(m, p)| match m {
         Model::Capacitor { .. } => x[p.branch.unwrap()] == 0.,
         Model::Inductor { .. } => p.voltage(x) == 0.,
@@ -302,8 +292,6 @@ fn settled(s: &State, x: &[f64]) -> bool {
     })
 }
 
-// The same two-stage L-stable, stiffly accurate tableau advances MNA storage or chemical
-// concentrations. Each domain supplies its own stage residual and history rate.
 pub(crate) fn sdirk2(
     mut history: Vec<f64>,
     x: &[f64],
@@ -596,7 +584,6 @@ fn resolve_tick(
     mut coarse: Vec<f64>,
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<f64>, Error> {
-    // The caller has already compared one stage pair to two half steps.
     for parts in [4, 8, 16, 32, 64, 128, 256, 512] {
         let dt = RESOLUTION_NS as f64 * 1e-9 / f64::from(parts);
         let mut fine = s.x.clone();
@@ -724,8 +711,6 @@ fn run(
 ) -> Result<(State, u64, Vec<Fired>), Error> {
     let mut steps = 0;
     let mut fired = Vec::new();
-    // A step taken against other monitors may end at a crossing nobody watches any more: the run
-    // starts again from where the group stands.
     if s.pending.as_ref().is_some_and(|p| p.armed != armed) {
         s.pending = None;
     }

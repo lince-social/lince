@@ -91,7 +91,6 @@ pub async fn readable(store: &Store, person: &str) -> Result<HashSet<String>, Pr
             .into_iter()
             .map(|record| record.uid)
             .collect::<Vec<_>>();
-            // Read rules select taggable Records; their threads and messages follow them.
             result.extend(with_conversations(store, &roots, &ceiling).await?);
         } else {
             result.extend(ceiling);
@@ -111,8 +110,6 @@ pub(crate) async fn with_conversations(
     roots: &[String],
     ceiling: &HashSet<String>,
 ) -> Result<HashSet<String>, ProteinError> {
-    // The concepts each feature accepts, not `feature_read`'s `feature:` selector token, which
-    // since 1883ec2b1 matched no stored assertion, so no conversation was ever admitted.
     let mut accepted = Vec::new();
     for feature in ["thread", "message"] {
         let binding = feature_binding(&store.pool, feature).await?;

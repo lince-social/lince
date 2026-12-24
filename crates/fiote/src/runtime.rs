@@ -258,8 +258,6 @@ impl TextOutput for Prefix<'_> {
             if text.len() > MAX_CONTEXT_BYTES {
                 return Err("The reply exceeds the text limit.".into());
             }
-            // A draft often describes the previous sketch while the model
-            // is still calling tools. Publish the verified result instead.
             return Ok(());
         }
         let combined = if self.text.is_empty() {
@@ -310,8 +308,6 @@ async fn turn(
     previous_calls.extend(output.executed_calls().await?);
     let mut call_ids = HashSet::new();
     let mut text = String::new();
-    // One visual observation belongs to the next inference only. Do not
-    // serialize it to chat history, receipts, traces, or compaction input.
     let mut workspace_frame: Option<Message> = None;
     let mut rejected_changes = std::collections::VecDeque::new();
     let mut workspace_attempts = WorkspaceAttempts::default();
@@ -394,8 +390,6 @@ async fn turn(
         }
         progress.update(&reply.text).await?;
         if reply.calls.is_empty() && (wording.is_some() || unverified_edit) {
-            // A rejection is authoritative even when the request needed
-            // other tools as well and never used the narrow menu.
             reply.text = wording.as_ref().map_or_else(
                 || {
                     "I couldn't verify the last canvas edit. Check the steps before retrying."
@@ -433,10 +427,7 @@ async fn turn(
                 Ok(text)
             };
         }
-        // A final text response is usable even at the limit. Avoid starting
-        // a tool batch that cannot be followed by another model step.
         budget.check()?;
-        // Check the entire batch before executing its first tool.
         let tool_limit = budget.limit.limits().0 * 4;
         if call_ids.len().saturating_add(reply.calls.len()) > tool_limit {
             return Err(format!(
@@ -464,8 +455,6 @@ async fn turn(
                     "Stopped by you. Completed Record and file operations remain saved.".into(),
                 );
             }
-            // Preserve the provider's actual call in history. The journal
-            // and the workspace must agree on the edit we submit.
             let correction = confirmed_wording(&messages);
             let kept_edits = correction.is_some();
             if let Some(edit) = correction {
@@ -486,8 +475,6 @@ async fn turn(
             } else if op.as_deref() == Some("edit")
                 && !requested.permits_replacement(&call.arguments["pieces"])
             {
-                // from_text is a freshness check. It cannot grant a model
-                // permission to replace a hand edit, even with all tools open.
                 Some(
                     "A note was edited on the canvas. Nothing changed. Retry the whole edit leaving out notes marked edited_since_write unless the person explicitly names the current and replacement words.",
                 )
@@ -518,8 +505,6 @@ async fn turn(
             let failed = result["ok"] == false || result["result"]["success"] == false;
             errors.record(failed);
             evidence.record(&call.name, &result);
-            // Even without a usable prior turn (e.g. after compaction),
-            // recognize a literal follow-up from a fresh consented read.
             if wording.is_none()
                 && single
                 && inspect_current
@@ -592,9 +577,6 @@ async fn turn(
             output.update(&summary).await?;
             return Ok(summary);
         }
-        // A provider can alternate between two invalid versions of an
-        // edit under fresh call IDs. Check after recording both results
-        // so a stopped reply leaves no unfinished calls in the journal.
         if let Some(rejected) = rejected_change(&messages) {
             if rejected_changes.contains(&rejected) {
                 if rejected.0["op"] == "inspect" {
@@ -659,9 +641,6 @@ impl WorkspaceAttempts {
     fn record(&mut self, write: bool, result: &Value) {
         let view = &result["result"];
         if result["ok"] == true && view["replayed"] != true {
-            // Saving a reusable component can leave the canvas unchanged.
-            // Replaying an earlier receipt or rewriting the same words can't
-            // buy another round of retries.
             let saved = write && view["if_copy_requested"]["op"] == "add";
             let mut progress = saved;
             if let Some(revision) = view["revision"].as_str() {
@@ -695,8 +674,6 @@ fn wording_retry(messages: &[Message], failure: &Value) -> Option<Value> {
     {
         return None;
     }
-    // Use only the immediately preceding inspection in this turn. Never
-    // infer intent across a change of revision, subject or operation.
     let [
         ..,
         Message::Assistant { calls: read, .. },
@@ -750,8 +727,6 @@ fn wording_retry(messages: &[Message], failure: &Value) -> Option<Value> {
         if old["edited_since_write"] != true && old["text"] != text {
             words.push(json!({"id":id, "text":text}));
         }
-        // A model may reuse the compact creation form. Resolve the button
-        // by its actual link, never by the spelling of its generated ID.
         if let Some(label) = item.get("button") {
             let label = label.as_str().filter(|s| !s.trim().is_empty())?;
             let mut linked = current

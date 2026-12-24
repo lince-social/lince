@@ -8,8 +8,6 @@ use std::{fs::File, io::Read};
 pub(super) fn begin(case: &mut super::case::Case) -> Result<Value, String> {
     let mut installation = record(image()?);
     if case.steps.iter().any(|l| l.text.contains("{fresh}")) {
-        // Chosen after reading the executable. A recorded trial can be
-        // reproduced by substituting the reported nonce in its recipe.
         let mut id = [0; 8];
         getrandom::fill(&mut id).map_err(|e| e.to_string())?;
         let fresh = format!("{:016x}", u64::from_be_bytes(id));
@@ -41,8 +39,6 @@ fn fill(case: &mut super::case::Case, fresh: &str) -> Result<(), String> {
 
 fn image() -> Result<String, String> {
     lince_worker::seccomp::offline_interface()?;
-    // The installation pathname can be replaced while the suite is
-    // running. This handle still names the image the kernel started.
     digest(std::path::Path::new("/proc/self/exe"))
 }
 

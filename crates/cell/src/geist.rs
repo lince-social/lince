@@ -120,21 +120,15 @@ impl Host {
     }
 }
 
-// An Engine subject may live directly in args instead of Call.subject.
-// Match whole pointer segments, including replacement of a selector's parent.
-// Native owners still check the values, revisions and request identities.
 fn engine_selector(member: &str, path: &str) -> bool {
     let mut keys = path.split('/').skip(1);
     match (member, keys.next()) {
         (_, Some("action" | "target" | "subject" | "record" | "uid"))
         | ("set-record-stock-limit", Some("person"))
         | ("canvas", Some("canvas")) => true,
-        // A group is keyed by Record UID. Only the amounts are parameters.
         ("add-quantity-group-exact", Some("changes")) => keys.next().is_none(),
         ("canvas", Some("request")) => match keys.next() {
             None | Some("operation" | "workspace" | "placement") => true,
-            // Scene operations carry document and object handles. Move's
-            // displacement is the value, including its individual axes.
             Some("query") => !matches!(
                 (keys.next(), keys.next(), keys.next()),
                 (Some("edit"), Some("operation"), Some("metres"))
@@ -167,9 +161,6 @@ fn engine_selector(member: &str, path: &str) -> bool {
 }
 
 fn validate_engine_selection(call: &Call) -> Result<(), String> {
-    // Engine resolves a slug on each use. For a saved write that can run
-    // without another review, the user must have selected a stable Record.
-    // The owner still resolves each UID and checks access at execution.
     let uid = |s: &str| nucleus::valid_uid(s.trim_start_matches('@'), "r");
     let selected = |field: &str| {
         if call.subject.is_empty() {
@@ -186,8 +177,6 @@ fn validate_engine_selection(call: &Call) -> Result<(), String> {
         "add-quantity-group-exact" => call.args["changes"].as_object()
             .is_some_and(|changes| changes.keys().all(|key| uid(key))),
         "canvas" => {
-            // The only connected Canvas can change between invocations.
-            // Preserve implicit selection for inspection and direct interaction.
             if !call.args["canvas"].as_str().is_some_and(|id| nucleus::valid_uid(id, "canvas"))
                 && serde_json::from_value::<nucleus::canvas::Request>(call.args["request"].clone())
                     .map_err(error)?.is_mutation()
@@ -234,8 +223,6 @@ impl Context<'_> {
             if a.call.owner == "geist" && a.call.member == "invoke"
                 && !a.slots.is_empty() && matches!(&draft.runtime, Runtime::Graph(g) if !g.retain)
             {
-                // Child tickets have their own durable history. An ephemeral
-                // input must not silently become a retained nested event.
                 let binding = serde_json::from_value(a.call.args["binding"].clone()).map_err(error)?;
                 let child = self.store.get(&binding)?;
                 if !matches!(&child.draft.runtime, Runtime::Graph(g) if !g.retain) {
@@ -392,8 +379,6 @@ impl Context<'_> {
             endpoints: Default::default(),
             started_by: None,
         };
-        // Warm and validate before withdrawing any current authorization.
-        // The new revision has no authority until deliberately enabled.
         if previous.is_some() {
             self.prepare_graph(&head).await?;
             #[cfg(target_os="linux")]
@@ -416,8 +401,6 @@ impl Context<'_> {
         }
         if self.grant_key(&head.draft)?!=grant {return Err("Provider changed during preparation".into());}
         archive::write(&self.store.folder(&binding.uid).join(format!("draft-{revision}.json")),&head.draft)?;
-        // A reader sees one complete head. Stale replies cannot address a
-        // different revision while retire wakes any outstanding providers.
         self.store.save(&head)?;
         let mut result=head.summary();
         if let Some(old)=prior.as_mut() {
@@ -466,8 +449,6 @@ impl Context<'_> {
                     }
                 }
                 self.arm(&h, &reads)?;
-                // Reserve the event route before granting authority. A racing
-                // capture must still match the persisted epoch to run.
                 if self.actor.is_none() { self.host.events.register(&h)?; }
                 if let Err(reason) = self.store.save(&h) {
                     if self.actor.is_none() { self.host.events.remove(&id); }
@@ -573,8 +554,6 @@ impl engine::geist::Host for Host {
                 if query.len()>256 {return Err("Use a shorter search".into());}
                 let term=query.to_lowercase();
                 if let Some(selection) = selection {
-                    // Capture task-local authority before leaving the request
-                    // executor. Archive I/O never runs on the input dispatcher.
                     let origin = engine::operation_origin::current_fiote();
                     let store = ctx.store.clone();
                     return tokio::task::spawn_blocking(move || {

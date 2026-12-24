@@ -279,8 +279,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // The project's entry point as an IDE tab read from this project, with no file grant;
-        // saving there stages it here (`members`).
         let v = view.clone();
         look::button(w, row, "Edit in IDE · main.rs", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -528,8 +526,6 @@ fn pin_map(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             Err(why) => return Arc::from(why),
         };
         let session = shared.session.borrow();
-        // The sheet's actual nets (Ailuros 10). Without a readable net list a wired build is
-        // refused, and the reason the list could not be read is said with it.
         let nets = super::circuit::net_names(&session);
         Arc::from(match target_and_pins(&session, &controller) {
             Ok((target, _, pins)) => match fw::wired(&target, &pins, nets.as_ref().ok()) {
@@ -760,7 +756,6 @@ mod tests {
             add_in(&mut session, slot, &placement, "Head").expect_err("one project a placement");
         assert!(again.contains("already has"), "{again}");
 
-        // An existing folder is never overwritten, and a refused add stages nothing.
         let other = other_slot.to_string();
         session
             .stage_source("firmware/head-2/Cargo.toml", b"[package]\n".to_vec(), lince_ailuros_package::Role::Source)
@@ -772,7 +767,6 @@ mod tests {
         assert_eq!(session.bytes_of(fw::PATH).map(<[u8]>::to_vec), before);
         assert!(session.bytes_of("firmware/head-2/pins.json").is_none());
 
-        // The target and the pins, as the Inspector edits them, with the sources digest moving.
         let digest = sources_now(&session, &controller);
         let (target, chip, _) = target_and_pins(&session, &controller).expect("readable");
         assert_eq!((target.transport.as_str(), chip), ("wired", Chip::Esp32C3));
@@ -782,7 +776,7 @@ mod tests {
         let main = member(&session, &controller, "src/main.rs").unwrap();
         apply_pins(&mut session, &controller, mapped.clone()).expect("staged");
         let updated = String::from_utf8(member(&session, &controller, "src/main.rs").unwrap()).unwrap();
-        assert!(updated.contains("let pin_indicator = peripherals.GPIO9; // output"));
+        assert!(updated.contains("let pin_indicator = peripherals.GPIO9;"));
         assert!(!updated.contains("peripherals.GPIO8"));
         session.undo().unwrap();
         assert_eq!(member(&session, &controller, "pins.json").unwrap(), pins);
@@ -845,20 +839,17 @@ mod tests {
         assert!(note.contains("esp32c3") && note.contains(&missing), "{note}");
         assert!(note.contains("Run host tests") && note.contains("Edit in IDE"), "{note}");
 
-        // Edit in IDE: its save stages the edit in the project, with Undo.
         let path = controller.path("src/sample.rs");
         let edited = super::super::members::text_in(&session, &path).expect("the source reads")
             + "\n// edited with no emulator\n";
         assert!(super::super::members::stage_in(&mut session, &path, &edited).expect("staged"));
         assert_eq!(session.bytes_of(&path), Some(edited.as_bytes()));
 
-        // The host tests and the target build are asked of the edited source.
         let host = build::host_tests_spec(&session, &controller).expect("host tests stay");
         assert_eq!(host.settings["files"][&path], edited.as_str());
         let built = build::spec(&session, &controller).expect("the target build stays");
         assert_eq!(built.settings["files"][&path], edited.as_str());
 
-        // The emulator of the portable half speaks for its own chip only.
         emulation::emulator_for(emulation::EMULATED).expect("the RV32I subset is emulated");
     }
 }

@@ -62,8 +62,6 @@ pub(in crate::geist) fn describe() -> Value {
     })
 }
 
-// Retain fixed-size commitments only. No caller names, queries, private rows,
-// serialized snapshots, deferred work, or owner leases survive this request.
 #[derive(Clone, Copy)]
 struct Cursor {
     id: Stamp,
@@ -89,8 +87,6 @@ impl Cursors {
         slots.retain(|s| s.expires > now);
         let key = stamp(&id)?;
         let at = slots.iter().position(|s| s.id == key && s.caller == caller).ok_or(STALE)?;
-        // Consume a changed grant or query as well. A revoked authorization
-        // cannot be restored by replaying a continuation after regranting.
         let cursor = slots.swap_remove(at);
         if cursor.grant != grant || cursor.query != query {
             return Err(STALE.into());
@@ -120,8 +116,6 @@ async fn grant(ctx: &Context<'_>) -> Result<Stamp, String> {
         .filter(|p| p.permits("record:read")).ok_or(UNAVAILABLE)?;
     let access = store::auth::person_access_on(&mut tx, actor).await.map_err(error)?
         .ok_or(UNAVAILABLE)?;
-    // Effective permission names alone can match again after revocation.
-    // Pin every role's revision in the same transaction as the access filter.
     let roles = store::sqlx::query_as::<_, (i64, i64, Option<i64>)>(
         "WITH roles(id) AS (
             SELECT role_id FROM person_access WHERE person_uid = ? AND role_id IS NOT NULL
@@ -167,12 +161,8 @@ fn bounded_query(part: &Part) -> Result<(), String> {
 
 async fn project(ctx: &Context<'_>, part: &Part) -> Result<Value, String> {
     let Some(saved) = &part.saved else {
-        // Exactly the same single-owner operation as direct discovery. No
-        // generic read, arbitrary action, or nested mixed invocation is added.
         return owners::discover(ctx.engine, ctx.actor, part.owner.clone(), part.query.clone()).await;
     };
-    // The binding belongs to this actor's private archive. Check sharing just
-    // as Inspect does before retrieving any saved query or output metadata.
     if let Some((agent, thread)) = engine::operation_origin::current_fiote() {
         ctx.permit_assistant(&agent, &thread, &Request::Inspect { binding: saved.binding.clone() })?;
     }
@@ -224,9 +214,6 @@ pub(in crate::geist) async fn page(ctx: &Context<'_>, args: Value) -> Result<Val
     let pins: Vec<_> = q.mixed.iter().map(|part| attachment(ctx, part)).collect::<Result<_, _>>()?;
     let mut entries = Vec::new();
     let mut revisions = Vec::new();
-    // Revalidate the entire authorized vector before releasing another page,
-    // including dependencies outside its requested range. Work is capped by
-    // PARTS and the explicit sampling window. Never trust old page content.
     tokio::time::timeout(window, async {
         for (i, part) in q.mixed.iter().enumerate() {
             let value = project(ctx, part).await.map_err(|_| if prior.is_some() { STALE } else { UNAVAILABLE })?;
@@ -251,7 +238,6 @@ pub(in crate::geist) async fn page(ctx: &Context<'_>, args: Value) -> Result<Val
     let mut reply = json!({"version":1, "owner":"native", "kind":"sampled",
         "sample_us":elapsed.as_micros() as u64,"revisions":revisions,
         "entries":entries, "coverage":"complete", "cursor":null});
-    // Charge the final envelope including every owner stamp and continuation.
     loop {
         let count = reply["entries"].as_array().ok_or(STALE)?.len();
         if count == 0 { return Err(SMALLER.into()); }

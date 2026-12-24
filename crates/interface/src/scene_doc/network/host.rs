@@ -54,7 +54,6 @@ struct Room {
     operator: Principal,
     local: Pid,
     ids: [SlotId; 2],
-    // Admission survives a lost connection, only on this authenticated node.
     admitted: BTreeMap<(PeerId, bool), Principal>,
     links: BTreeMap<Pid, Link>,
     pointers: Pointers,
@@ -138,7 +137,6 @@ impl Room {
             per_principal: Some(32 << 20),
             total: Some(512 << 20),
         });
-        // Give the local cursor a relay handle. The local view reads the store directly.
         let ask = Peer::new(Interest::all()).enter(
             None,
             Terms {
@@ -180,8 +178,6 @@ impl Room {
         );
     }
 
-    // These controls apply exclusively to the dedicated, closed workspace
-    // created above. Never rewrite general workspace policies or suspend areas.
     async fn set_role(&mut self, cell: &Cell, uid: String, role: Option<Role>) -> Result<()> {
         let principal = Principal::Identified(person(&uid)?);
         let request = |command| engine::actions::Action::Workspace {
@@ -318,7 +314,6 @@ impl Room {
         let principal = match who {
             DocumentPrincipal::Identified(uid) => Principal::Identified(person(&uid)?),
             DocumentPrincipal::Visitor => {
-                // Each visitor has a stable ledger but cannot choose another node's identity.
                 let mut id = [0; 16];
                 id.copy_from_slice(&conn.remote_id().as_bytes()[..16]);
                 Principal::Visitor(Pid(u128::from_be_bytes(id)))
@@ -366,8 +361,6 @@ impl Room {
         };
         match &ask {
             Ask::Join { token, terms, .. } => {
-                // The reliable exchange never needs a caller-supplied join id.
-                // In particular a second node cannot claim a live session by replaying one.
                 if terms.request.is_some() || self.links.contains_key(&frame.link) {
                     return refuse(Refused::Session);
                 }
@@ -419,8 +412,6 @@ impl Room {
         bytes
     }
 
-    // Re-read workspace and login grants before delivering unsolicited updates,
-    // and when the Cell announces a policy or identity change.
     async fn refresh(&mut self, all: bool) {
         let ids = self.links.keys().copied().collect::<Vec<_>>();
         for id in ids {
@@ -444,8 +435,6 @@ impl Room {
                     .into_iter()
                     .any(|u| link.pushes.try_send(u).is_err())
             {
-                // Do not buffer an unbounded stream behind a slow connection.
-                // Rejoining will request the difference from the held revision.
                 self.close(id);
             }
         }

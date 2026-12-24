@@ -538,8 +538,6 @@ async fn native_stream_outlives_the_old_deadline_but_not_five_minutes_of_silence
             )
             .await
         });
-        // Establish the socket on real time. Advance only while the server
-        // is deliberately waiting for permission to finish the same stream.
         tokio::time::timeout(Duration::from_secs(10), early.notified())
             .await
             .unwrap();

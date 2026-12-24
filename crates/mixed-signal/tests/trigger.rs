@@ -142,11 +142,9 @@ fn document(trigger: Value) -> Vec<u8> {
 
 #[test]
 fn schmitt_trigger() {
-    // The trigger is not a primitive: the registry refuses it, the definition carries it apart.
     assert!(behavior::primitive("schmitt").is_err());
     assert!(behavior::primitive(KIND).is_err());
 
-    // Stored and read back through the behavior reader, the continuous trigger runs the lamp.
     let stored = serde_json::to_value(blink(Input::Continuous)).unwrap();
     let read = parse(&document(stored.clone())).unwrap();
     read.check(&Limits::default()).unwrap();
@@ -161,8 +159,6 @@ fn schmitt_trigger() {
     close(g.volts(SENSE).unwrap(), 5. / 3., 1e-9);
     check_high(&g, &t);
 
-    // Twenty edges, each half-cycle τ ln 2 within 1 ms and the total within 2 ms, alternating
-    // off and on; each crossing at its own threshold, the opposite one armed next.
     let half = NOMINAL_R1 * 10e-6 * std::f64::consts::LN_2;
     close(half, 0.5, 1e-3);
     let first = t.run_to(&mut g, 2_250 * MS).unwrap();
@@ -188,12 +184,10 @@ fn schmitt_trigger() {
     close(previous as f64 * 1e-9, 20. * half, 2e-3);
     check_high(&g, &t);
 
-    // From the checkpoint at 2.25 s the same sixteen edges come back, exactly.
     g.set_state(&state).unwrap();
     t.restore(checkpoint);
     assert_eq!(t.run_to(&mut g, 10_250 * MS).unwrap().edges, rest.edges);
 
-    // Halfway through a low interval (edge 5 at 2.5 s) Q is at RET and the LED is dark.
     g.set_state(&state).unwrap();
     t.restore(checkpoint);
     let low = t.run_to(&mut g, 2_750 * MS).unwrap();
@@ -201,8 +195,6 @@ fn schmitt_trigger() {
     assert!(matches!(t.next(), Next::Falling(v) if (v - 5. / 3.).abs() < 1e-12));
     check_low(&g, &t);
 
-    // The sampled receiver of 13 is a separate test: non-inverting, its own thresholds and
-    // clock, starting low, a virtual input with no loading and a 100 Ω load on Q.
     let mut sampled = blink_definition(Input::Sampled {
         period_seconds: 1e-3,
     });
@@ -266,7 +258,6 @@ fn schmitt_trigger() {
         t.run_to(&mut g, tick - MS / 2).unwrap();
         g.edit(g.revision(), STIMULUS, Model::Voltage { volts })
             .unwrap();
-        // Between ticks nothing is read: the new level waits for the sample.
         expect(&g, &t, before);
         let run = t.run_to(&mut g, tick).unwrap();
         for edge in &run.edges {
@@ -277,8 +268,6 @@ fn schmitt_trigger() {
         before = level;
     }
 
-    // The controller supply removed: no logic level, Q at RET, and a level on the input past
-    // the rising threshold is not read as one.
     g.edit(g.revision(), BATTERY, Model::Voltage { volts: 0. })
         .unwrap();
     g.edit(g.revision(), STIMULUS, Model::Voltage { volts: 4. })
@@ -289,8 +278,6 @@ fn schmitt_trigger() {
     assert_eq!((t.output(), t.next()), (None, Next::Power));
     close(g.volts(Q).unwrap(), 0., 1e-9);
     close(g.amps(LOAD).unwrap(), 0., 1e-9);
-    // Restored at 7.25 ms, it starts from its declared state and reads the input again one period
-    // later.
     g.edit(g.revision(), BATTERY, Model::Voltage { volts: 5. })
         .unwrap();
     let back = t.run_to(&mut g, 7_500_000).unwrap();
@@ -306,7 +293,6 @@ fn schmitt_trigger() {
     );
     expect(&g, &t, Level::High);
 
-    // Threshold order, kind, ports and drive are refused by name before anything runs.
     let refused = |change: &dyn Fn(&mut Value)| -> Result<(), Error> {
         let mut trigger = stored.clone();
         change(&mut trigger);
@@ -346,7 +332,6 @@ fn schmitt_trigger() {
     let never = json!({"sampled": {"period_seconds": 0.0}});
     assert!(refused(&|x: &mut Value| x["input"] = never.clone()).is_err());
     assert!(refused(&|x: &mut Value| x["power"]["minimum_volts"] = json!(-1.0)).is_err());
-    // The synthetic LED is the lamp's: exactly 10 mA at 2 V, lit only above 5 mA.
     let Model::Diode {
         saturation_amps,
         thermal_volts,

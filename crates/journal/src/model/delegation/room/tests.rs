@@ -136,7 +136,6 @@ fn fiote_furnishes_the_room_a_request_is_cancelled_and_the_operator_continues_by
         .clone();
     assert_eq!(d.scope, vec![f.ids.room]);
 
-    // What Fiote sees: the room and the rug, the permitted assets, and no edit of the room.
     let offer = f
         .desk
         .inspect(&f.store, Some(&f.delegation))
@@ -178,7 +177,6 @@ fn fiote_furnishes_the_room_a_request_is_cancelled_and_the_operator_continues_by
         );
     }
 
-    // Three requests wait side by side, each with its own context of the selection.
     let sofa = queue(&mut f, "a sofa against the back wall");
     let table = queue(&mut f, "a table on the rug");
     let lamp = queue(&mut f, "a lamp in the corner");
@@ -197,7 +195,6 @@ fn fiote_furnishes_the_room_a_request_is_cancelled_and_the_operator_continues_by
     }
     assert!(matches!(table.context, Some(Served::Delta(_))));
 
-    // Fiote places the sofa and the table; the native controls are not held meanwhile.
     let placed_sofa = answer(&mut f, &sofa, at(10, 42)).expect("the sofa is accepted");
     let placed_table = answer(&mut f, &table, at(20, 15)).expect("the table is accepted");
     let sofa_slot = placed_sofa.created[0];
@@ -216,7 +213,6 @@ fn fiote_furnishes_the_room_a_request_is_cancelled_and_the_operator_continues_by
     let scope = &f.desk.delegation(&f.delegation).expect("delegation").scope;
     assert!(scope.contains(&sofa_slot) && scope.contains(&table_slot));
 
-    // The lamp's request is cancelled: its late answer changes nothing.
     f.desk.cancel(&lamp.request).expect("cancelled");
     assert!(f.desk.pending().is_empty());
     let before = f.store.revision();
@@ -226,7 +222,6 @@ fn fiote_furnishes_the_room_a_request_is_cancelled_and_the_operator_continues_by
     ));
     assert_eq!(f.store.revision(), before);
 
-    // The operator moves the table Fiote created, by hand.
     let moved = f
         .desk
         .native(
@@ -240,7 +235,6 @@ fn fiote_furnishes_the_room_a_request_is_cancelled_and_the_operator_continues_by
     assert_eq!(moved.receipt.actor, None, "the local operator");
     assert!((x(&f.store, table_slot) - 2.4).abs() < 1e-12);
 
-    // Saved and reopened.
     let desk_file = f.path.join("delegations");
     f.desk.save(&desk_file).expect("saved");
     f.store.snapshot().expect("snapshot");
@@ -260,7 +254,6 @@ fn fiote_furnishes_the_room_a_request_is_cancelled_and_the_operator_continues_by
     assert!((x(&store, table_slot) - 2.4).abs() < 1e-12);
     assert!(desk.pending().is_empty(), "waiting requests are not kept");
 
-    // Fiote continues in the reopened room, and so does the operator.
     let ask = desk
         .queue(&store, &f.delegation, "a lamp in the corner", None)
         .expect("queued after the reopen");
@@ -332,7 +325,6 @@ fn answers_outside_the_room_or_its_assets_change_nothing_and_native_use_goes_on(
         Err(Refused::OutOfScope(s)) if s == f.ids.hall
     ));
 
-    // A piece Fiote places is moved out of the room by Fiote: refused.
     let ask = queue(&mut f, "a sofa");
     let sofa = answer(&mut f, &ask, at(10, 42)).expect("the sofa is accepted");
     let after_sofa = f.store.revision();
@@ -353,7 +345,6 @@ fn answers_outside_the_room_or_its_assets_change_nothing_and_native_use_goes_on(
         "refused answers use no edit"
     );
 
-    // No provider: nothing is asked, and the native controls place and move in the room.
     assert!(matches!(
         f.desk.delegate_with(&mut f.store, &f.delegation, None),
         Err(Refused::NoProvider)
@@ -429,7 +420,6 @@ fn concurrent_requests_keep_their_rooms_and_results_apart() {
         "each request offers its own room"
     );
 
-    // Answered out of order, each lands in its own room.
     let hall_sofa = answer(&mut f, &in_hall, at(10, 10)).expect("the hall's sofa");
     let living_table = answer(&mut f, &living[3], at(20, 20)).expect("a living room table");
     let doc = f.store.document();
@@ -444,7 +434,6 @@ fn concurrent_requests_keep_their_rooms_and_results_apart() {
     assert_eq!(hall_sofa.delegation.as_ref(), Some(&other));
     assert_eq!(f.desk.pending().len(), MAX_WAITING - 1);
 
-    // A living room request may not place in the hall.
     let wrong = Operation::Place {
         asset: f.ids.table,
         parent: Some(f.ids.hall),
@@ -456,7 +445,6 @@ fn concurrent_requests_keep_their_rooms_and_results_apart() {
             .is_err()
     );
 
-    // Asked the stage 012 way, a request supersedes every waiting one of its delegation.
     f.desk.ask(&f.store, &f.delegation).expect("asked");
     assert_eq!(
         f.desk

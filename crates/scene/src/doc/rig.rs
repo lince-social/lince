@@ -261,7 +261,6 @@ pub fn two_bone(doc: &Document, chain: &Chain, target: [f64; 3]) -> Result<Solve
         return Err(RigError::NotTwoBone);
     }
     let base = base(doc, chain);
-    // The first joint's frame: everything is read in it.
     let frame = base.compose(&first.base);
     let into = relation::inverted(&frame);
     let link = base.compose(&joint_pose(first, 0.0));
@@ -325,7 +324,6 @@ pub fn two_bone(doc: &Document, chain: &Chain, target: [f64; 3]) -> Result<Solve
         }
     }
     let Some((_, q)) = best else {
-        // Both elbow solutions lie behind the limits.
         let stretched = [wrap(heading - phi1), wrap(-phi2)];
         let clamped: Vec<f64> = stretched
             .iter()
@@ -503,7 +501,6 @@ fn joint(
 /// the jib, its tip 10 cm on. Every coordinate starts at zero, the reference pose.
 pub fn posable_models() -> (Document, Posable) {
     let (mut doc, copies) = super::character::starter_character();
-    // Turned so that a joint's z axis is the parent's y: a quarter turn about x.
     let about_y = from_degrees([-90.0, 0.0, 0.0]);
     let shoulder = joint(
         "Shoulder",
@@ -606,7 +603,6 @@ mod tests {
         ] {
             assert!(relation::residual(&doc, slot) < relation::TOLERANCE);
         }
-        // The hand hangs 55 cm out along x from the shoulder; the tip 1 m out at 80 cm high.
         assert!(near(
             effector(&doc, &arm, &[0.0, 0.0]),
             [0.55, 0.2, 1.4],
@@ -638,7 +634,6 @@ mod tests {
             "{s:?}"
         );
         assert!(within(&arm, &s.values));
-        // The crane is not a two-bone limb.
         let crane = chain(&doc, ids.extension, TIP).expect("the crane");
         assert_eq!(two_bone(&doc, &crane, target), Err(RigError::NotTwoBone));
     }

@@ -230,8 +230,6 @@ fn board_from_sheet() {
         .expect("the sheet")
         .to_vec();
 
-    // Add the board: one new source and J1.2's binding rebound to it, the bench map retained as
-    // the earlier implementation.
     let preview = session
         .add_board_from_sheet_with(&record_plan())
         .expect("the board is proposed");
@@ -250,8 +248,6 @@ fn board_from_sheet() {
         .expect("the board is staged")
         .to_vec();
 
-    // The binding follows the new board: the card's footprint and pad UUIDs are gone, and J1.2's
-    // sheet binding now reaches J1's new footprint and its pad 2, found through the symbol.
     let rebound = session
         .bytes_of(BINDING)
         .expect("J1.2's binding")
@@ -281,14 +277,12 @@ fn board_from_sheet() {
         "the sheet binding is unchanged"
     );
 
-    // Before routing, every pin is its own island: nets are attributes, not copper.
     assert_eq!(
         copper_groups(&proposed).len(),
         7,
         "seven unrouted terminals"
     );
 
-    // The placements, pads and nets equal the board the plan publishes.
     let published = placed(&card_board());
     assert_eq!(
         placed(&proposed),
@@ -296,7 +290,6 @@ fn board_from_sheet() {
         "the proposal is the Record's card"
     );
 
-    // Route as the Record does; the copper then forms exactly the sheet's three groups.
     let preview = session
         .preview(&record_routing())
         .expect("the routing previews");
@@ -321,7 +314,6 @@ fn board_from_sheet() {
         "and the published card forms the same ones"
     );
 
-    // Delete the SENSE via: J1.2 is isolated from R1.2 and R2.1.
     let preview = session
         .preview(&Edit::Sheet(KicadEdit {
             file: "divider.kicad_pcb".to_owned(),
@@ -336,7 +328,6 @@ fn board_from_sheet() {
     assert!(open.contains(&(group(&["J1.2"]), 1)), "{open:?}");
     assert!(open.contains(&(group(&["R1.2", "R2.1"]), 1)), "{open:?}");
 
-    // Restore it, then bridge SENSE to RET at R1.2 (Divider.lingua): one island, two nets.
     session.undo().expect("the via is restored");
     assert_eq!(session.bytes_of(BOARD), Some(routed.as_slice()));
     let preview = session
@@ -356,7 +347,6 @@ fn board_from_sheet() {
     );
     session.undo().expect("the bridge is removed");
 
-    // Reopen after the repair: the board, the original bench map, the sheet and J1.2's binding.
     let scratch = tempdir().expect("a scratch directory");
     let destination = scratch.path().join("Divider.ailuros");
     session
@@ -390,8 +380,6 @@ fn board_from_sheet() {
 #[test]
 fn a_board_is_not_proposed_from_what_the_sheet_does_not_say() {
     let session = sheet_only();
-    // A symbol the plan does not place is refused by name, and so is a placement for a part the
-    // sheet does not carry.
     let mut plan = record_plan();
     plan.placements.remove("R2");
     match session.add_board_from_sheet_with(&plan) {
@@ -411,14 +399,12 @@ fn a_board_is_not_proposed_from_what_the_sheet_does_not_say() {
         Err(Error::Unsupported { reason, .. }) => assert!(reason.contains("R9"), "{reason}"),
         other => panic!("expected a refusal naming R9, got {other:?}"),
     }
-    // A board that already exists is not proposed twice.
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let (with_board, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     assert!(matches!(
         with_board.add_board_from_sheet(),
         Err(Error::Unsupported { reason, .. }) if reason.contains("already carries a board")
     ));
-    // The default proposal places every symbol on the front, one row, and stays editable.
     let preview = session
         .add_board_from_sheet()
         .expect("a starting layout is proposed");
@@ -470,11 +456,7 @@ fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
 
     let mut session = sheet_only();
     session.install_writer(Discipline::Bench, lince_ailuros_project::bench::writer);
-    // The card supplies the contact table. The experiment supplies the
-    // conductive strips, plus one unused row for the disconnected lead.
     let mut strips = LayoutDoc::strips("divider-board", 8, "ABCDE", 2_540_000).unwrap();
-    // The card connects rows 2 to 6 and 3 to 7 with these two wires.
-    // Contact rows alone are endpoints and do not short strips.
     for (id, part) in [(1, "W1"), (2, "W2")] {
         strips.define_jumper(id, lince_ailuros_project::bench::JumperDoc {
             part: part.to_owned(),
@@ -496,7 +478,6 @@ fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
         .expect("the bench map")
         .to_vec();
 
-    // Custom: the board joins the same project; the contact map is retained.
     let preview = session
         .add_board_from_sheet_with(&record_plan())
         .expect("the board is proposed");
@@ -516,7 +497,6 @@ fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
     assert_eq!(custom[0].sheet_digest, custom[1].sheet_digest, "one sheet, one revision");
     let board_before = custom[1].differences.clone();
 
-    // Move R2's second lead to a strip nothing else occupies.
     let layout = LayoutDoc::read(session.bytes_of("bench/layout.json").expect("the layout"))
         .expect("the layout reads");
     let table = Contacts::read(&contacts).expect("the map reads");
@@ -561,7 +541,6 @@ fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
 #[test]
 fn a_typed_plan_chooses_the_stack_the_outline_and_each_footprint() {
     let mut session = sheet_only();
-    // A second footprint for a resistor, through-hole and 5.08 mm long, in the project's library.
     let alternative = "(footprint \"R_Alt\" (version 20260206) (generator \"lince\")\n  \
         (layer \"F.Cu\")\n  \
         (property \"Reference\" \"REF**\" (at 0 -2 0) (layer \"F.SilkS\")\n    \
@@ -581,8 +560,6 @@ fn a_typed_plan_chooses_the_stack_the_outline_and_each_footprint() {
         .expect("the footprint previews");
     session.apply(staged).expect("the footprint is staged");
 
-    // Refusals, each naming the part: a footprint J1's three pins do not all land on, a part the
-    // sheet does not carry, an outline too narrow for the first part of the row, a third stack.
     for (fields, named) in [
         (["2", "60", "25", "J1=Ailuros:R_Test"], "J1"),
         (["2", "60", "25", "R9=Ailuros:R_Test"], "R9"),
@@ -624,22 +601,18 @@ fn a_typed_plan_chooses_the_stack_the_outline_and_each_footprint() {
         ])
     );
     let ours = placed(&bytes);
-    // J1's lands reach 0.9 mm around pads at y 0 to 5.08 mm: the row starts 5 mm in, so its anchor
-    // is 5.9 mm from the left, and the lands are centred on the 25 mm outline's middle.
     assert_eq!(ours["J1"].1, [5_900_000, 9_960_000]);
     assert!(ours.values().all(|(mirror, ..)| !mirror), "the row is on the front");
     assert!(
         ours["J1"].1[0] < ours["R1"].1[0] && ours["R1"].1[0] < ours["R2"].1[0],
         "in reference order"
     );
-    // The chosen footprint is copied whole: its courtyard travels with it.
     let text = String::from_utf8(bytes.clone()).expect("the board is text");
     assert_eq!(
         text.matches("(layer \"F.CrtYd\")").count(),
         1,
         "R_Alt's courtyard is on the board"
     );
-    // The chosen footprint carries the nets the published board gives R1's pins.
     let nets = |p: &Placed, r: &str| -> BTreeMap<String, String> {
         p[r].2.iter().map(|(pad, (_, net))| (pad.clone(), net.clone())).collect()
     };
@@ -737,8 +710,6 @@ fn a_hierarchical_sheet_becomes_a_board_with_the_board_views_nets() {
     let preview = session
         .add_board_from_sheet_with(&plan)
         .expect("the hierarchy is proposed");
-    // J1's symbol is not on the new hierarchy, so J1.2's binding cannot follow the board: it is
-    // reported by name and its layout fields are cleared rather than left naming the card's pad.
     assert_eq!(preview.sources, board_and_binding());
     let lost = preview
         .findings
@@ -749,7 +720,6 @@ fn a_hierarchical_sheet_becomes_a_board_with_the_board_views_nets() {
     session.apply(preview).expect("it is adopted");
     let bytes = session.bytes_of(BOARD).expect("the board").to_vec();
 
-    // Per placement: its footprint, its instance path and its pads' nets.
     type Summary = BTreeMap<String, (String, Option<String>, BTreeMap<String, String>)>;
     let ours: Summary = BoardFile::parse("divider.kicad_pcb", &bytes)
         .expect("the board parses")
@@ -763,10 +733,6 @@ fn a_hierarchical_sheet_becomes_a_board_with_the_board_views_nets() {
         })
         .collect();
 
-    // Read off the two sheets by hand. The connected groups, by smallest terminal (sheet path,
-    // symbol UUID, pin): pod-left's FB at the root's sheet port a1, pod-right's at a2, the bare
-    // wire at R3.2 (c3), then V5, whose terminals all sit in the pods. R3.1 and R4.2 touch
-    // nothing and carry no net. So the bare wire is the third group: `Net-3`.
     const ROOT: &str = "22222222-0000-4000-8000-000000000";
     const POD_R: &str = "11111111-0000-4000-8000-00000000000a";
     let left = format!("/{ROOT}0a1");

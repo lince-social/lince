@@ -92,8 +92,6 @@ impl Study for Method {
                 (value - g * x * (h - x) / (2. * mu)).abs()
             })
             .fold(0., f64::max);
-        // Uniform trapezoidal integration of the parabola loses 1/n²
-        // of the exact flux. The momentum residual bounds the nodal error.
         let comparison = [
             crate::study_input::comparison("Momentum", fine.residual, g * tol, "Pa/m"),
             crate::study_input::comparison(

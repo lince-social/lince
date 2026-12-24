@@ -436,8 +436,6 @@ pub fn board(dx_nm: i64) -> Result<BoardChange, String> {
     let original = doc.edit(revision, |d| {
         routing::unroute(d, ground);
         routing::place(d, 5, [x, old[1]], 0)?;
-        // Same-net copper can meet. Two drilled lands still require distinct mechanical
-        // clearance, even if an electrical short check would consider them equivalent.
         for (&terminal, pad) in &d.parts[&d.instances[&5].part].terminals {
             let a = d
                 .select(ecad::Pin {
@@ -590,8 +588,6 @@ pub fn reach(
     if !required_nm.is_finite() {
         return Err("invalid acceleration".into());
     }
-    // The rotation axis is parallel to gravity. The payload's vertical
-    // reaction is supported by the rail and exerts no moment about it.
     let model = Pendulum {
         mass_kg: payload_kg,
         length_m: radius_m,
@@ -706,8 +702,6 @@ pub(super) fn inspect_trial(
     .map_err(|e| format!("{e:?}"))?;
     doc::apply_all(&mut doc, &changes).map_err(|e| format!("{e:?}"))?;
     let shoulder_residual = relation::residual(&doc, ids.arm);
-    // The gripper has its own prismatic coordinate in the carriage frame.
-    // Use the scene owner's relation edit and pose solver for both transactions.
     let parent_pose = doc.placements[&ids.arm].pose.clone();
     let jaw = lince_scene::ids::SlotId::generate();
     let definition = doc.placements[&ids.carriage].definition;
@@ -764,8 +758,6 @@ pub(super) fn inspect_trial(
         cantilever_deflection(0., 10., 1., 0.04, 0.06)?,
         cantilever_deflection(std::f64::consts::FRAC_PI_2, 10., 1., 0.04, 0.06)?,
     ];
-    // Anonymous previews are private to this exact assembly. The worker
-    // carries the resolved experiment, including its delegated permissions.
     let (links, transfer) = insertion::exercise(source, experiment.unwrap_or(source), stop)?;
     let shoulder_load = [
         reach(relation::CARRIAGE_STOP, 1., 5., 0.5)?,
@@ -993,7 +985,6 @@ mod tests {
     fn reachable_pose_cannot_certify_a_loaded_motion_or_an_unavailable_process() {
         let evidence = inspect().unwrap();
         let (doc, ids) = relation::arm_mechanism();
-        // At 5 rad/s² the unloaded target at 100 ms is 0.025 rad.
         let pose =
             relation::pose(&doc, ids.arm, "Shoulder", 0.025, relation::Writer::Author).unwrap();
         assert!(!pose.is_empty());

@@ -253,8 +253,6 @@ impl Device {
             let file = session.require_current(&path)?;
             sheet.insert(path, file.digest.clone());
         }
-        // Each behavior link pins an exact file, including all its ports.
-        // A model edit can change the network without touching a sheet.
         for (_, _, path, digest) in run.circuit.checked.model_inputs() {
             if session.require_current(path)?.digest != digest {
                 return Err(format!("the circuit's linked model changed at {path}"));
@@ -608,9 +606,6 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 .collect()
         },
         move |w, parent, key: &String| {
-            // Two controllers can produce identical rows at the same index.
-            // Keep the pin or placement in the key so a reused row still selects
-            // the controller that produced it.
             let mut parts = key.splitn(3, '\u{1f}').skip(1);
             let object = parts.next().and_then(|id| id.parse::<ObjectRef>().ok());
             let text = parts.next().unwrap_or(key.as_str());
@@ -754,8 +749,6 @@ mod tests {
         runs.select(&a);
         runs.selected().unwrap().check_inputs(&session).unwrap();
 
-        // A circuit edit affects both controllers, even though neither
-        // program nor the left controller's pin map changed.
         let sheet = "electronics/divider.kicad_sch";
         let mut updated = session.bytes_of(sheet).unwrap().to_vec();
         updated.push(b'\n');

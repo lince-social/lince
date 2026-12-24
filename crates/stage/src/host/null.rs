@@ -127,8 +127,6 @@ impl NullHost {
             enabled:true, scale:output.scale, position:None, adaptive_sync:false,
             adaptive_sync_capable:true, rotation:super::magnify::QuarterTurn::Normal,
         }).collect());
-        // A second refresh rate lets Stage exercise the real transactional
-        // trial and its rollback without replacing the headless frame buffers.
         self.modes = self.descs.iter().map(|d| {
             let rate = (1e12 / d.period_ns.max(1) as f64).round() as u32;
             let alternate = if rate == 30_000 {60_000} else {30_000};

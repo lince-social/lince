@@ -3084,7 +3084,6 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        // Camera motion can change density without changing a visible row or LOD.
         self.tell_window_outputs();
     }
 
@@ -3107,7 +3106,6 @@ impl<H: Host> Stage<H> {
                     continue;
                 };
                 on |= 1 << o;
-                // Bound the requested buffer by the compositor's supported dimensions.
                 let h = self.shell.placements.half_ext[win.row as usize];
                 let extent = (2.0 * h[0].max(h[1])).max(1.0);
                 let pose = &self.shell.placements.resolved[win.row as usize];

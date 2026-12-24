@@ -75,7 +75,7 @@ fn repair_has_named_sources_and_revision() {
     let undo = doc
         .edit(1, |d| {
             d.disconnect(pin(3, 1));
-            d.board.copper.remove(&6); // through via
+            d.board.copper.remove(&6);
             d.board.copper.insert(
                 12,
                 Copper {

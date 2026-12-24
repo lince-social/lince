@@ -610,8 +610,6 @@ mod tests {
         let here = trail(&session, "vendor-erc");
         assert!(here.contains(&format!("holds · {}", record.path)), "{here}");
 
-        // Saved, then reopened from the archive alone: the ledger and its outputs are gone, and
-        // the decision still follows to the same inputs.
         let dir = std::env::temp_dir().join(format!("lince-kept-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
         let file = dir.join("kept.ailuros");

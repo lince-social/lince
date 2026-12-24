@@ -535,7 +535,6 @@ fn a_read_write_folder_grant_makes_the_folders_a_new_file_needs_and_only_inside_
     assert!(matches!(save("src/../../escape/new.txt"), SaveOutcome::Refused(_)));
     assert!(matches!(save("../escape/new.txt"), SaveOutcome::Refused(_)));
     assert!(!dir.path().join("escape").exists(), "nothing was made outside");
-    // A file where a folder of the path would be is not replaced.
     assert!(matches!(save("src/filters/mod.rs/deeper.rs"), SaveOutcome::Refused(_)));
 
     #[cfg(unix)]

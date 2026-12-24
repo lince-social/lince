@@ -80,8 +80,6 @@ pub(super) fn resolve(
             editor: "kicad-sheet",
         });
     }
-    // The table names leads by annotation. A duplicate label cannot
-    // establish which physical lead is in a socket.
     let contact = || -> Result<String, String> {
         if sheet.terminal(&label)? != &pin {
             return Err(format!("The label {label} no longer names this terminal"));

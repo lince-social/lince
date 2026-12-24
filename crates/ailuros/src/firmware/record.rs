@@ -142,7 +142,6 @@ pub fn credential(path: &str, bytes: &[u8]) -> Option<String> {
         let Some(word) = WORDS.iter().find(|word| name.contains(*word)) else {
             continue;
         };
-        // A value is a quoted, non-empty literal after the separator (`: &str =` included).
         let quoted = value
             .split('"')
             .nth(1)
@@ -210,9 +209,6 @@ pub fn staged(
     }
     members.push((controller.path(&format!("{BUILD}{DEBUG_ELF}")), elf.clone()));
     let merged = take(MERGED)?;
-    // A valid digest for each separate output is insufficient: a different
-    // aggregate could otherwise be kept beside the verified images. Re-read
-    // the actual flash map and require the exact three positions and bytes.
     if merged.len() as u64 > u64::from(record.artifact.flash_bytes)
         || outputs.get("image.bin").is_some_and(|bytes| bytes != merged)
     {
@@ -712,7 +708,6 @@ mod tests {
                 .contains("private key")
         );
         assert!(credential("c.json", b"{\n  \"token\": \"abc\"\n}").is_some());
-        // A name with no value, and an empty one, carry nothing.
         assert_eq!(credential("a.rs", b"let password = read_password();\n"), None);
         assert_eq!(credential("b.toml", b"psk = \"\"\n"), None);
         assert_eq!(credential("c.rs", b"// the token stream\n"), None);

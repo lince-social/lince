@@ -39,9 +39,6 @@ const STUDY: &str = concat!(
     "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
 );
 
-// ---------------------------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------------------------
 
 /// The payload of one container: member paths with their exact bytes.
 type Payload = Vec<(String, Vec<u8>)>;
@@ -122,7 +119,6 @@ fn divider(revision: &str) -> Snapshot {
                 .remove(field)
                 .unwrap_or_else(|| panic!("the card binding names {field}"));
         }
-        // The script's `json.dumps(value, indent=2, sort_keys=True) + "\n"`.
         let mut text = serde_json::to_string_pretty(&fields).expect("the binding serializes");
         text.push('\n');
         binding.bytes = text.into_bytes();
@@ -286,9 +282,6 @@ fn publish(snapshot: &Snapshot, destination: &Path, expect: &Expectation) -> Rec
     write_snapshot(snapshot, destination, expect, Limits::DEFAULT).expect("the write completes")
 }
 
-// ---------------------------------------------------------------------------------------------
-// The three reference revisions
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn package_recovery_reference_revisions_share_one_project_and_sheet() {
@@ -362,8 +355,6 @@ fn package_recovery_reads_the_published_examples() {
         assert_eq!(package.entry().as_str(), ENTRY);
         assert_eq!(package.role(package.entry()), Some(Role::Source));
 
-        // The published manifest is what this crate writes: sorted keys, two-space indentation and
-        // a final newline, so reading and writing it back reproduces its bytes.
         let mut bytes = Vec::new();
         archive
             .open(MANIFEST_NAME)
@@ -393,18 +384,13 @@ fn package_recovery_reads_the_published_dependency_inventory() {
         published.to_json().expect("it serializes"),
         String::from_utf8(bytes).expect("the inventory is UTF-8")
     );
-    // Both published entries carry established terms; neither blocks adoption.
     assert!(published.unresolved().is_empty());
 
-    // The entry the Record uses as its review example does block adoption.
     let reviewed = inventory();
     assert_eq!(reviewed.unresolved().len(), 1);
     assert_eq!(reviewed.unresolved()[0].id, "ngspice");
 }
 
-// ---------------------------------------------------------------------------------------------
-// One mutated condition per copy
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn package_recovery_duplicate_manifest_field() {
@@ -470,8 +456,6 @@ fn package_recovery_case_folding_collision() {
     let mutated = manifest.replacen("    {\n", &entry, 1);
     members.push((colliding.to_owned(), bytes));
     members.sort();
-    // A case-sensitive scratch directory holds both names, so the unpacked reader meets the same
-    // pair the archive carries and must refuse it for the same reason.
     let (packed, unpacked) = validate_both(&mutated, &members, Limits::DEFAULT);
     assert_eq!(
         packed,
@@ -497,7 +481,6 @@ fn package_recovery_path_escape() {
     ] {
         assert_eq!(PackagePath::new(name), Err(expected.clone()), "{name}");
 
-        // The same name inside a manifest is refused with the same reason.
         let (manifest, members) = parts(&divider("bench-1"));
         let escaped = name.replace('\\', "\\\\");
         let mutated = manifest.replacen("assembly/bindings.json", &escaped, 1);
@@ -514,7 +497,6 @@ fn package_recovery_path_is_not_normalized() {
     let decomposed = "mechanical/plac\u{0327}a.json";
     let composed = "mechanical/pla\u{00e7}a.json";
 
-    // The writer's door normalizes, and both spellings arrive at the one composed path.
     assert_eq!(
         PackagePath::new(decomposed).expect("normalized").as_str(),
         composed
@@ -525,12 +507,10 @@ fn package_recovery_path_is_not_normalized() {
     );
     assert_eq!(PackagePath::new(decomposed), PackagePath::new(composed));
 
-    // The archive's door refuses the decomposed spelling by name rather than rewriting it.
     assert_eq!(
         PackagePath::read(decomposed),
         Err(Error::PathNotNormalized(decomposed.to_owned()))
     );
-    // The precomposed spelling of the same word needs no rewriting and is admitted at both doors.
     assert!(PackagePath::read(composed).is_ok());
 }
 
@@ -550,12 +530,10 @@ fn package_recovery_nfc_composes_collides_and_leaves_ascii_alone() {
         one.as_str()
     );
 
-    // Differing only by composition, and by case on top of it, the two still fold to one name.
     let upper = PackagePath::new("bench/CAFE\u{0301}.csv").expect("the upper-case spelling");
     assert!(collides(&upper, &one), "{upper} and {one} name one file");
     assert_eq!(case_fold(upper.as_str()), case_fold(one.as_str()));
 
-    // ASCII is untouched by either door: the same bytes in, the same bytes out.
     for ascii in ["bench/contacts.csv", "a/b/c.json", "revision.txt"] {
         assert_eq!(PackagePath::new(ascii).expect("ASCII").as_str(), ascii);
         assert_eq!(
@@ -583,11 +561,8 @@ fn package_recovery_a_case_collision_is_refused_before_anything_is_written() {
         path("bench/caf\u{00e9}.csv"),
         Member::plain(Role::Source, b"one\n".to_vec()),
     );
-    // Published on its own it is an ordinary member: one name, no collision.
     publish(&snapshot, &destination, &Expectation::absent());
 
-    // Its upper-case twin folds onto it. The decomposed spelling is used on the way in to show
-    // that normalization happens first and the collision is found after it, not instead of it.
     let mut colliding = divider("card-1");
     colliding.members.insert(
         path("bench/caf\u{00e9}.csv"),
@@ -768,7 +743,6 @@ fn package_recovery_unsupported_version() {
     assert_eq!(packed, Err(Error::UnsupportedVersion(2)));
     assert_eq!(unpacked, packed);
 
-    // An unrecognized version stays available for inspection: the members can still be listed.
     let mut archive = Archive::from_bytes(pack(&mutated, &members)).expect("the archive opens");
     assert_eq!(inspect_version(&mut archive), Ok(2));
     let names = archive.members().expect("the members list");
@@ -821,7 +795,6 @@ fn package_recovery_unsupported_format() {
 
 #[test]
 fn package_recovery_unsupported_compression() {
-    // Only an archive can carry a compression method; an unpacked project cannot represent this.
     let (manifest, members) = parts(&divider("bench-1"));
     let mut bytes = pack(&manifest, &members);
     forge_method(&mut bytes, 12);
@@ -836,7 +809,6 @@ fn package_recovery_unsupported_compression() {
 
 #[test]
 fn package_recovery_second_manifest() {
-    // Only an archive can carry one name twice; an unpacked project cannot represent this.
     let (manifest, mut members) = parts(&divider("bench-1"));
     members.push((
         "manifest.jsox".to_owned(),
@@ -872,9 +844,6 @@ fn package_recovery_missing_manifest() {
     assert_eq!(validate_directory(root.path(), Limits::DEFAULT), expected);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Exactly at, and one beyond, each injected bound
-// ---------------------------------------------------------------------------------------------
 
 /// A snapshot of `count` members, each `size` bytes, with the entry among them.
 fn sized(count: usize, size: usize, name_len: usize) -> Snapshot {
@@ -994,9 +963,6 @@ fn package_recovery_manifest_size_bound() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Links, which neither reader follows
-// ---------------------------------------------------------------------------------------------
 
 #[cfg(unix)]
 #[test]
@@ -1018,14 +984,9 @@ fn package_recovery_link_member_is_refused() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Writing, rejection and the four interruption points
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn package_recovery_buffered_and_streamed_writes_match_the_reference_archive() {
-    // Many short headers fit the staging buffer. A single large payload
-    // and an archive with many long names each require the streaming path.
     for snapshot in [sized(100, 1024, 24), sized(1, 300_000, 12), sized(640, 8, 200)] {
         let (_scratch, destination) = destination();
         let (manifest, members) = parts(&snapshot);
@@ -1103,7 +1064,6 @@ fn package_recovery_a_stale_writer_cannot_replace_newer_work() {
     );
     let before = std::fs::read(&destination).expect("the destination reads");
 
-    // A second writer still holding the first revision may not overwrite the second.
     assert_eq!(
         write_snapshot(
             &divider("study-3"),
@@ -1129,7 +1089,6 @@ fn package_recovery_reading_a_project_is_not_authority_to_overwrite_it() {
     publish(&divider("bench-1"), &destination, &Expectation::absent());
     let before = std::fs::read(&destination).expect("the destination reads");
 
-    // A caller that states no expectation is asking to create, never to replace.
     assert_eq!(
         write_snapshot(
             &divider("card-2"),
@@ -1185,7 +1144,6 @@ fn package_recovery_interrupted_before_replacement_keeps_the_original() {
             "before replacement the original survives"
         );
 
-        // At the uncertain boundary the complete surviving snapshot is named by digest.
         let recovery = recover(&destination, Limits::DEFAULT).expect("recovery identifies one");
         assert_eq!(recovery.surviving, original);
         assert_eq!(recovery.surviving_at, destination);
@@ -1295,9 +1253,6 @@ fn package_recovery_discarding_refuses_an_unrelated_path() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Round trips
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn package_recovery_no_op_round_trip_is_byte_stable() {
@@ -1382,9 +1337,6 @@ fn package_recovery_archive_and_directory_agree_on_a_valid_revision() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Every accepted result reopens in a fresh process
-// ---------------------------------------------------------------------------------------------
 
 /// Set in the child process only: the list of surviving archives it must reopen.
 const CHILD_LIST: &str = "AILUROS_PACKAGE_RECOVERY_CHILD_LIST";
@@ -1467,7 +1419,6 @@ fn package_recovery() {
     let scratch_path = scratch.path().to_path_buf();
     let mut accepted = Vec::new();
 
-    // The three reference revisions.
     for revision in ["bench-1", "card-2", "study-3"] {
         let snapshot = divider(revision);
         let destination = scratch.path().join(format!("{revision}.ailuros"));
@@ -1480,7 +1431,6 @@ fn package_recovery() {
         accepted.push(Accepted::of(&format!("{revision}.ailuros"), &snapshot));
     }
 
-    // A changed member replaces the revision it was read from.
     let destination = scratch.path().join("Head.ailuros");
     publish(&divider("card-2"), &destination, &Expectation::absent());
     let mut changed = divider("card-3");
@@ -1494,7 +1444,6 @@ fn package_recovery() {
     keep_survivor(&destination, installation.path(), "changed.ailuros");
     accepted.push(Accepted::of("changed.ailuros", &changed));
 
-    // A missing input is refused, and the changed revision is what survives.
     let mut missing = divider("study-4");
     missing
         .members
@@ -1519,7 +1468,6 @@ fn package_recovery() {
     );
     accepted.push(Accepted::of("after-missing-input.ailuros", &changed));
 
-    // An interrupted write immediately before replacement leaves the changed revision.
     let study = divider("study-3");
     let outcome = write_snapshot_interrupted(
         &study,
@@ -1533,7 +1481,6 @@ fn package_recovery() {
     keep_survivor(&destination, installation.path(), "interrupted.ailuros");
     accepted.push(Accepted::of("interrupted.ailuros", &changed));
 
-    // An interruption after the durable replacement leaves the new snapshot.
     let outcome = write_snapshot_interrupted(
         &study,
         &destination,
@@ -1552,7 +1499,6 @@ fn package_recovery() {
     keep_survivor(&destination, installation.path(), "replaced.ailuros");
     accepted.push(Accepted::of("replaced.ailuros", &study));
 
-    // A second writer still holding card-3 cannot replace study-3.
     assert!(matches!(
         write_snapshot(
             &divider("card-4"),

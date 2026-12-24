@@ -160,7 +160,6 @@ pub fn transfer(source: &dyn RangeSource, staging: &Path, gate: &Gate) -> Transf
             return run;
         }
     };
-    // The manifest first: a partial staging folder is a package that says what it lacks.
     let mut entries = index.entries();
     entries.sort_by_key(|e| e.hash != index.root());
     for entry in entries {
@@ -201,7 +200,6 @@ pub fn transfer(source: &dyn RangeSource, staging: &Path, gate: &Gate) -> Transf
         ));
         return run;
     }
-    // Complete: the kept index has done its work. If it cannot be removed it stays harmless.
     let _ = fs::remove_file(staging.join(INDEX_FILE));
     run
 }

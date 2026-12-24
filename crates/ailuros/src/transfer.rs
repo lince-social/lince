@@ -37,14 +37,12 @@ mod tests {
         assert!(transfer.retire().is_err());
         transfer.snapshot(verified("r9")).unwrap();
         transfer.begin_retirement().unwrap();
-        // Interrupted mid-retirement: the record is all that survives.
         let resumed = Transfer::restore(&transfer.record().unwrap()).unwrap();
         assert_eq!(resumed.state, TransferState::WriterRetiring);
         assert_eq!(resumed.last_acknowledged().unwrap().revision, "r9");
         let mut resumed = resumed;
         assert!(resumed.cancel("link lost").is_err());
         resumed.retire().unwrap();
-        // Interrupted after retirement: ownership is still uncertain.
         let after = Transfer::restore(&resumed.record().unwrap()).unwrap();
         assert_eq!(after.writer_host(), None);
         assert_eq!(after.writer, Generation(1));

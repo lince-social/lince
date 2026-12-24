@@ -53,7 +53,6 @@ fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, query: &str, s: &Value)
     }
     p.know_me(w, list);
     let mut rows: Vec<Row> = serde_json::from_value(list["rows"].clone()).unwrap_or_default();
-    // A pin sent and not yet in this answer still shows; one the answer has is done.
     p.pins.borrow_mut().retain(|thread, pinned| {
         match rows.iter_mut().find(|r| r.thread == *thread) {
             Some(r) if r.pinned != *pinned => {
@@ -79,12 +78,10 @@ fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, query: &str, s: &Value)
         arrival.waiting.replace(Some(rows));
         return;
     }
-    // What waited answered this query or an older one: these rows replace it.
     arrival.waiting.take();
     if !same_query {
         arrival.answers.replace(query.to_owned());
     }
-    // The shown thread got new messages while it is open: they are read.
     let shown = p.thread.borrow().clone();
     if w.peek(p.page) == Some(Page::Conversation)
         && let Some(row) = rows.iter().find(|r| r.thread == shown)
@@ -120,8 +117,6 @@ fn activity_line(r: &Row, at: &str) -> String {
     } else if r.words.is_empty() {
         r.source_title.clone()
     } else if r.activity() == "stopped" && r.words.strip_prefix("Stopped · ") == Some(at) {
-        // The title line already shows this minute. Keep a different stop
-        // time, including when the title shows a weekday instead.
         "Stopped".into()
     } else {
         r.said()
@@ -153,7 +148,6 @@ fn spoken(r: &Row, title: &str, second: &str, at: &str) -> String {
 /// ones, then the rest, under their Records' titles when grouped.
 fn entries(rows: &[Row], group: bool) -> Vec<Entry> {
     let out = grouped(rows, group);
-    // A side thread goes right under the thread it was delegated from, when that one is listed.
     let listed = |id: &str| {
         out.iter()
             .any(|e| matches!(e, Entry::Thread(r) if r.thread == id))
@@ -298,11 +292,9 @@ fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
             offset: 0,
             ..w.get(panel.query)
         };
-        // Hidden, the list asks for nothing; shown again, it reads once more.
         if !w.read(shown) {
             return;
         }
-        // This workspace: the Records placed where the person is now, read each time it asks.
         if query.workspace.is_some() {
             query.workspace = Some(w.untrack(workspace_records));
         }
@@ -310,8 +302,6 @@ fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
             return;
         };
         let id = w.run(Some(panel.item), None, &format!("{THREADS}{body}"));
-        // Each query has its own run, and only this run's answers are taken: an answer to a
-        // query left behind never lands. Rows held for an older query are dropped.
         if *arrival.answers.borrow() != body {
             arrival.waiting.take();
         }
@@ -382,8 +372,6 @@ fn step(p: &Rc<Panel>, w: &mut World, nav: &Nav, from: &str, by: isize) -> bool 
 /// The list of threads: headings and rows, only the visible ones built.
 fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     let (rows, query) = (p.rows, p.query);
-    // A local desktop decision is visible only to this computer. Keep its
-    // indication out of the shared thread state and hold moves on hover.
     let item = p.item;
     let hovered = w.signal(false);
     let requests = w.signal(Vec::new());
@@ -398,8 +386,6 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     let lines = w.memo(move |w| {
         let group = w.get(query).group;
         let mut rows = w.get(rows);
-        // Mark every face, leaving the oldest request's name on the row
-        // to match the decision currently offered above the message.
         for (thread, record) in w.get(requests).into_iter().rev() {
             if let Some(row) = Rc::make_mut(&mut rows)
                 .iter_mut()
@@ -472,7 +458,6 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
         let lines = w.read(lines);
         let n = lines.len() as u32;
         let threads = listed(&lines).len();
-        // Until the list's first answer it does not claim to be empty.
         let said = if w.get(loaded) {
             format!("{threads} thread{}", if threads == 1 { "" } else { "s" })
         } else {
@@ -526,7 +511,6 @@ fn heading(w: &mut World, row: NodeIdx, name: &str) {
 /// shown one has a slim accent bar at its left edge. A thread that needs the person or has a new
 /// reply has its title in bold.
 fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
-    // A side thread sits indented under the thread it was delegated from.
     let indent = if r.parent_thread.is_some() { 16. } else { 0. };
     let line = w.node(
         row,
@@ -549,7 +533,6 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
             .h(Sizing::Fill(1.)),
         Visual::NONE,
     );
-    // Not the person themself, unless they are alone here.
     let me = w.peek(p.me).unwrap_or_default();
     let others: Vec<Person> = r
         .participants
@@ -596,9 +579,6 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     } else {
         r.title.as_str()
     };
-    // A wrapped title used to push the activity (or source) out of the
-    // 44 px row. Keep both labels to one line, with the full text still
-    // available in the accessible name and tooltip.
     let one_line = |w: &mut World, parent, size: f32, colour, text: &str| {
         let slot = line_slot(w, parent, size);
         w.label(
@@ -626,7 +606,6 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     look::make_button(w, line, Some(title.into()), move |w| {
         panel.open_thread(w, &source, &id);
     });
-    // Under the pointer the row takes a neutral tint, and the faces' ring takes it too.
     w.on_hover(line, move |w, n, over| {
         let ground = if over { ROW_HOVER } else { SIDE };
         w.set_visual(
@@ -638,7 +617,6 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         );
         faces::reground(w, faces, ground);
     });
-    // Hover or focus shows the last message.
     let tip: Arc<str> = if r.preview.is_empty() {
         title.into()
     } else {
@@ -647,7 +625,6 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     w.rows.handlers.entry(line).or_default().tooltip = Some(tip);
     let said: Arc<str> = spoken(r, title, &second, &at).into();
     let preview: Option<Arc<str>> = (!r.preview.is_empty()).then(|| r.preview.as_str().into());
-    // Up and Down move between threads, Home and End to the first and last; Enter opens.
     let (panel, keys, id) = (p.clone(), nav.clone(), r.thread.clone());
     w.rows.handlers.entry(line).or_default().key_mods = Some(Rc::new(
         move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, _: bool| {
@@ -670,7 +647,6 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         p.want_row.take();
         w.set_focus(Some(line));
     }
-    // A row built again (its thread changed or moved) keeps the keyboard it had.
     let panel = p.clone();
     w.on_cleanup(move |w| {
         let mut built = panel.built.borrow_mut();
@@ -692,7 +668,6 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     let (panel, id, stop) = (p.clone(), r.thread.clone(), nav.stop);
     w.effect(move |w| {
         w.get(panel.conversation);
-        // The shown thread keeps its bar on its own details.
         let shown = matches!(w.get(panel.page), Page::Conversation | Page::Details)
             && *panel.thread.borrow() == id;
         let tab = w.read(stop) == id;
@@ -734,7 +709,6 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
             _ => (),
         });
     });
-    // What the filters can choose: every Record and participant seen in the list.
     let known: Rc<RefCell<(BTreeMap<String, String>, BTreeMap<String, String>)>> = Rc::default();
     let rows = p.rows;
     let seen = known.clone();
@@ -806,10 +780,8 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                     });
                 });
             }
-            // Each filter needs the full sidebar width, including its popup.
             let filters = look::column(w, slot, 4.);
             for record in [true, false] {
-                // Record, Protein, participant, then this workspace (Fiote.md, Sidebar).
                 if !record {
                     protein(w, filters, query, proteins);
                 }
@@ -861,7 +833,6 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
     w.effect(move |w| {
         let q = w.get(query);
         let total = w.get(total);
-        // Before the list's first answer nothing is found or missing yet.
         if !w.get(loaded) {
             return;
         }
@@ -895,7 +866,6 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
         if active.is_empty() && q.search.is_empty() {
             return;
         }
-        // Nothing found: says where, with the way out; never the first-use page.
         if total == 0 {
             let said = if active.is_empty() {
                 format!("No threads match “{}”", q.search)
@@ -1005,8 +975,6 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         };
         panel.open_page(w, before);
     });
-    // The way back names the thread as its row says once the row arrives, else as its header
-    // last showed it.
     let panel = p.clone();
     w.effect(move |w| {
         let rows = w.get(panel.rows);
@@ -1033,8 +1001,6 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     });
     let mut buttons = vec![back];
     for (section, name) in settings::SECTIONS {
-        // The whole line is the target (Fiote.md, Look): the button, its hover and its name are
-        // the line's, the selected bar inside it.
         let n = w.node(
             nav,
             NodeKind::Box,
@@ -1062,8 +1028,6 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         );
         let panel = p.clone();
         look::make_button(w, n, Some(name.into()), move |w| {
-            // Explicit navigation starts at the list, even after visiting another
-            // section. Direct links and Connect's return path still open a detail.
             settings::root(&panel, w, section);
             panel.open_page(w, Page::Settings(section))
         });
@@ -1123,7 +1087,6 @@ pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name:
     let drawer = p.drawer;
     let n = icon_plain(w, parent, Icon::Sidebar, name, move |w| w.set(drawer, true));
     p.drawer_button.set(n);
-    // The heading after it starts 8 px on (its row has no gap of its own).
     if w.rows.children(parent).count() == 1 {
         w.node(
             parent,

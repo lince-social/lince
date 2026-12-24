@@ -469,10 +469,6 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
     let mut review = Vec::new();
     let mut used = BTreeSet::new();
     let mut visits = 0usize;
-    // Process measured range before triangulation, even if its packet
-    // arrived last. An unmeasured ray can then join that observation
-    // without a false "no baseline" finding. Keep the input fingerprint
-    // in capture order and the derived association in camera order.
     let mut views=views.iter().collect::<Vec<_>>();
     views.sort_by_key(|v|v.id);
     let mut candidates=Vec::new();
@@ -570,8 +566,6 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
                 let e = &view.detections[m];
                 let (_, z) = view.project(local).ok_or("unprojectable feature")?;
                 let unit = z * fit.scale / view.focal_px;
-                // A repeated view is correlated evidence. Do not shrink the
-                // error by adding identical observations.
                 sigma = sigma.max(unit * e.sigma_px);
                 depth |= e.depth.is_some();
                 rays.push(view.ray(e).normalize());
@@ -587,7 +581,6 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
                 }
             }
             if !depth {
-                // Triangulated range uncertainty grows at shallow parallax.
                 let mut separation = 0.0_f64;
                 for (i, ray) in rays.iter().enumerate() {
                     for other in &rays[i + 1..] {
@@ -615,8 +608,6 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
                     height_m = Some(low);
                 }
             }
-            // At a repeated height keep the narrower section. A second camera
-            // cannot produce a duplicate radial slice of the same stem.
             profile_m.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
             profile_m.dedup_by(|a, b| {
                 if (a[0] - b[0]).abs() > 1e-7 {
@@ -642,8 +633,6 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
             });
         }
     }
-    // Recover a stable initial numbering from source primitives. Subsequent
-    // captures use the prior tracks, never this ordinal for reassociation.
     subjects.sort_by_key(|s|s.primitives.first().copied());
     let mut claimed = BTreeSet::new();
     for (index,subject) in subjects.iter_mut().enumerate() {

@@ -129,8 +129,6 @@ impl Structure {
     }
 
     fn accept(&mut self, ops: Vec<DocOp>) -> Result<(), String> {
-        // An earlier controller edit may have changed a wall or opening's
-        // size since the joint limits were authored.
         let mut preview = self.doc().clone();
         lince_scene::doc::apply_all(&mut preview, &ops).map_err(|(_, e)| e.to_string())?;
         Self::validate_model(&preview)?;
@@ -250,7 +248,6 @@ impl Bench for Structure {
             .into_iter()
             .find(|w| w.slot == self.south);
         let plan = building::plan(doc, PLAN_CUT);
-        // The south wall's line of the plan, the one the door is in.
         let south_plan = south.as_ref().map_or_else(String::new, |w| {
             let gaps = w
                 .openings

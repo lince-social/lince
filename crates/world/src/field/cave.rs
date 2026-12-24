@@ -168,22 +168,18 @@ pub fn authored() -> Vec<Edit> {
     let sky = BLOCK.z + 0.2;
     vec![
         add_box(Vec3::ZERO, BLOCK),
-        // Open ground before the cave.
         carve_box(
             Vec3::new(-out, -out, FLOOR),
             Vec3::new(OVERHANG[0], BLOCK.y + out, sky),
         ),
-        // The chamber under the roof, between its side walls.
         carve_box(
             Vec3::new(CHAMBER[0], WALL, FLOOR),
             Vec3::new(CHAMBER[1], BLOCK.y - WALL, UNDER),
         ),
-        // Under the overhang: the roof's front, free on three sides.
         carve_box(
             Vec3::new(OVERHANG[0], -out, FLOOR),
             Vec3::new(OVERHANG[1], BLOCK.y + out, UNDER),
         ),
-        // Open ground past the cliff.
         carve_box(
             Vec3::new(CLIFF[1], -out, FLOOR),
             Vec3::new(BLOCK.x + out, BLOCK.y + out, sky),
@@ -780,7 +776,6 @@ mod tests {
         assert!(!intrudes(&face, &open, KEEP));
         let far = inside.map(|p| p + Vec3::X);
         assert!(!intrudes(&far, &open, KEEP));
-        // A large triangle crossing the box with no vertex inside: its middle is deep inside.
         let across = [
             Vec3::new(-0.3, 0.0, -0.3),
             Vec3::new(0.3, 0.0, -0.3),
@@ -801,27 +796,22 @@ mod tests {
         assert_eq!(cave.products().border_faults(), 0);
         let s = cave.survey();
         passes(&s, "carved");
-        // Two surfaces at one horizontal place: the floor under the overhang and its top.
         assert_eq!(s.overhang.len(), 2, "{:?}", s.overhang);
-        // The samples' span voxelisation agrees.
         let spans = cave
             .field()
             .walkable(OVERHANG_AT[0], OVERHANG_AT[1], &FIGURE);
         assert_eq!(spans.len(), 2, "{spans:?}");
 
-        // Filling over the passage: being protected, it stays open.
         let ex = cave.apply(fill_passage());
         assert!(!ex.extracted.is_empty(), "the cliff grew");
         assert!(cave.field().distance(PASSAGE_CENTRE) > 0.0);
         passes(&cave.survey(), "filled");
-        // The overhang reaches further: two surfaces there too.
         cave.apply(extend_overhang());
         let s = cave.survey();
         passes(&s, "extended");
         let further = product_column(cave.support(), 0.2531, ROUTE_Y);
         assert_eq!(further.len(), 2, "{further:?}");
 
-        // Reopened from the log's text: the same samples, the same survey.
         let text = cave.text();
         let mut reopened = Cave::open(&text).expect("the log reads back");
         assert!(reopened.field().same_samples(cave.field()));
@@ -836,7 +826,6 @@ mod tests {
         );
         let (a, b) = (r.passage.unwrap_or_default(), s.passage.unwrap_or_default());
         assert!((a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4);
-        // Undo after reopening takes back the two edits, never the authored cave.
         assert!(reopened.undo().is_some());
         assert!(reopened.undo().is_some());
         assert!(reopened.undo().is_none());
@@ -863,8 +852,6 @@ mod tests {
         }
         passes(&cave.survey(), "coarsest");
 
-        // The full products of the revision before, arriving late, are refused: the simplified
-        // support stays in use.
         let keys: Vec<BrickKey> = cave.published.keys().copied().collect();
         let mut refused = 0;
         for key in &keys {
@@ -879,10 +866,8 @@ mod tests {
         cave.boundary();
         assert_eq!(cave.support().triangle_count(), s.after);
 
-        // An edit at the coarsest setting: still open, still walkable.
         cave.apply(fill_passage());
         passes(&cave.survey(), "filled at the coarsest setting");
-        // The reduced setting keeps the passage clear too.
         cave.set_detail(Detail::Reduced);
         let shapes = openings(cave.field());
         assert_eq!(intrusions(cave.support(), &shapes, KEEP), 0);

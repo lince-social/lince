@@ -44,7 +44,6 @@ fn rc_sweep_checks_both_sides_of_the_pole_and_linearizes_a_diode_at_its_operatin
         saturation_amps: 1e-12,
         thermal_volts: 0.026,
     };
-    // 1 mA drawn into OUT biases the diode; it is its conductance there, beside R and C.
     let bias = Model::Current { amps: 1e-3 };
     let nonlinear = circuit(&[
         (1, 0, SOURCE),
@@ -53,7 +52,6 @@ fn rc_sweep_checks_both_sides_of_the_pole_and_linearizes_a_diode_at_its_operatin
         (2, 0, diode),
         (0, 2, bias),
     ]);
-    // By bisection: 1 mA = V/1 kΩ + IS·(e^(V/VT) − 1).
     let (mut low, mut high) = (0_f64, 1_f64);
     for _ in 0..200 {
         let v = 0.5 * (low + high);
@@ -107,7 +105,6 @@ fn calibrated_two_port_is_reciprocal_from_either_side() {
             (load, 0, z),
         ]);
         let v = ports.ac(7_957_747.154_594_767, 1, &[drive, load]).unwrap();
-        // The matched generator launches half its open-circuit voltage.
         let reflection = (2. * v[0].real - 1. - 0.4).hypot(2. * v[0].imag - 0.2);
         let transmission = (2. * v[1].real - 0.6).hypot(2. * v[1].imag + 0.2);
         assert!(reflection <= 1e-7, "S{drive}{drive} error {reflection}");

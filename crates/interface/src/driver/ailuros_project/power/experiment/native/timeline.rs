@@ -25,8 +25,6 @@ pub(super) struct Results {
     timing: Vec<String>,
     inputs: Vec<String>,
     changes: Vec<Change>,
-    // A watched value is recorded only when it changes. Keep the actual
-    // communication points to distinguish flat intervals from missing data.
     boundaries: Vec<u64>,
     withdrawn: BTreeMap<String, u64>,
     incidents: Vec<String>,
@@ -85,7 +83,6 @@ impl Results {
                 return Err("Review the assembly clock sample order and type.".into());
             }
             prior = Some(key);
-            // Only the final microstep has a nonzero duration.
             let v = c.value.parse::<f64>().map_err(|_| "Invalid port sample.")?;
             if !v.is_finite() { return Err("Non-finite clock output.".into()) }
             samples.insert(c.ns, v);
@@ -97,8 +94,6 @@ impl Results {
             {
                 return Err("A cumulative energy trace needs the full ordered clock interval.".into());
             }
-            // A change-only journal omits flat readings, including the
-            // reading at the end of an idle period before a new load.
             for &at in &self.boundaries {
                 if let Some((_, &held)) = samples.range(..=at).next_back() {
                     samples.entry(at).or_insert(held);
@@ -767,7 +762,6 @@ mod tests {
             .value
             .parse::<f64>()
             .unwrap();
-        // 20 Ω push-pull output driving the 100 kΩ pad pull-down.
         assert!((level - 3.3 * 100000. / 100020.).abs() < 1e-4);
     }
     #[test]

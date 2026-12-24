@@ -95,8 +95,6 @@ impl Engine {
         if !request.validates() {
             return Err(invalid("Damaged Geist delivery"));
         }
-        // The worker can stop after committing the receipt but before updating
-        // the generic queue. Recover from the local receipt without reinvoking.
         let stored = store::sqlx::query(
             "SELECT reply, sample_uid, observed_at IS NULL AS needs_observation FROM karma_geist_delivery
              WHERE effect_uid = ? AND invocation_id = ? AND input_digest = ?"
@@ -139,8 +137,6 @@ impl Engine {
                 return Err(invalid("Invalid Geist receipt or confidence"));
             }
             self.access_scope(true, async {
-                // The accepted action may itself have changed an observed
-                // value. Check ownership again without undoing its receipt.
                 self.validate_karma_delivery(&request, request.binding.signal.is_some(), None).await?;
                 let signer = self.signer.lock().await.clone();
                 let mut tx = store::write_tx(&self.store.pool).await?;
@@ -179,8 +175,6 @@ impl Engine {
         }).await
     }
 
-    // Observe after commit. Retrying an interrupted reaction uses the same
-    // Fact UID and therefore the same ordinary Rule application keys.
     async fn observe_karma_sample(&self, fact: nucleus::Fact) -> Result<(), EngineError> {
         let uid = fact.uid.clone();
         let now = nucleus::execution::now();

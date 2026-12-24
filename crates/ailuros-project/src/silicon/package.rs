@@ -437,7 +437,6 @@ impl Computer {
             .ok_or("Rate the shared supply in amperes.")?;
         let mut max_amps = f64::INFINITY;
         let mut limit_warning = None;
-        // Piecewise linear derating has its extrema at an end or a knot.
         let temps = ambient_c.into_iter().chain(
             limit
                 .temperature
@@ -488,8 +487,6 @@ fn margin(
     pins: &BTreeMap<String, Bond>,
     skew: f64,
 ) -> Margin {
-    // Launch at the board for an input, capture at the board for an
-    // output. Internal launch and capture share a clock entry delay.
     let i = usize::from(setup);
     let change = if let Some(pin) = pins.get(&p.start) {
         pin.delay_ns[i] - clock[1 - i]

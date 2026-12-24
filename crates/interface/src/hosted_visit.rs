@@ -439,7 +439,6 @@ fn replay() -> Result<(String, Vec<String>), String> {
     let mut outside = Vec::new();
     let text = |e: Refused| e.to_string();
 
-    // The cost card before joining, then the join: the bytes fetched are the estimate.
     for d in [&mut desktop, &mut phone] {
         let (items, bytes) = estimate(&s.server, d.principal, 0.0, d.page).map_err(text)?;
         d.walk_to(&mut s.server, 0.0).map_err(text)?;
@@ -456,7 +455,6 @@ fn replay() -> Result<(String, Vec<String>), String> {
         ));
     }
 
-    // Both walk to the house, each with its own view and detail.
     let mut now = 0.0;
     for x in [5.0, 10.0, 15.0, 20.0] {
         now += 1.0;
@@ -477,7 +475,6 @@ fn replay() -> Result<(String, Vec<String>), String> {
         interior_seen(&phone)
     ));
 
-    // The editor moves the ball; the visitor's input is refused.
     let told = s.move_ball(EDITOR, 1.0)?;
     let mut refreshed = Vec::new();
     for d in [&mut desktop, &mut phone] {
@@ -496,7 +493,6 @@ fn replay() -> Result<(String, Vec<String>), String> {
         Ok(_) => outside.push("the visitor's edit".to_string()),
     }
 
-    // The visitor's grant is revoked: its next request is refused and it holds nothing.
     s.server.revoke(VISITOR);
     let after = phone.walk_to(&mut s.server, phone.at);
     let (held, items) = phone.held();
@@ -507,8 +503,6 @@ fn replay() -> Result<(String, Vec<String>), String> {
     ));
     phone.connected = false;
 
-    // The desktop disconnects; the host moves the ball; the desktop reconnects and fetches only
-    // what changed.
     desktop.connected = false;
     s.move_ball(HOST, -2.0)?;
     now += 4.0;
@@ -524,7 +518,6 @@ fn replay() -> Result<(String, Vec<String>), String> {
         outside.push("the reconnect".to_string());
     }
 
-    // The desktop walks on to the end of the street.
     for x in [25.0, 30.0, 35.0] {
         now += 1.0;
         desktop.walk_to(&mut s.server, x).map_err(text)?;
@@ -569,7 +562,6 @@ mod tests {
         let (items, bytes) = estimate(&s.server, EDITOR, 20.0, 64).unwrap();
         assert_eq!(d.walk_to(&mut s.server, 20.0).unwrap(), items);
         assert_eq!(d.fetched, bytes);
-        // Walking again fetches nothing it already holds.
         assert_eq!(d.walk_to(&mut s.server, 20.0).unwrap(), 0);
     }
 

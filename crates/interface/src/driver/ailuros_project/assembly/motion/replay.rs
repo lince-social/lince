@@ -172,9 +172,6 @@ pub(super) fn controls<const N: usize>(w: &mut World, view: &Rc<Castle>, form: &
             ).map(|job| (k, job))
         });
         match result {
-            // A replay writes a new timeline, even when all samples agree.
-            // Record the new receipt after checking the checkpoint, exactly
-            // as Run does. A refused checkpoint leaves the prior run current.
             Ok((key, job)) => studies::jobs::submit_study(
                 w, &v, &shared, Motion::TITLE, Motion::BUDGET_MS, key, job,
             ),

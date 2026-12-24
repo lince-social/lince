@@ -75,8 +75,6 @@ impl Capture {
             }
             (Evidence::Wind(report), Subject::Wind | Subject::WindTrial(_)) => {
                 let candidate = report.candidates.get(index).ok_or("no such wind branch")?;
-                // Reconstruct the bounded grid from the current permissions. Neither a
-                // forged score nor an injected branch can authorize a live redesign.
                 if !live.campaign(&experiment)?.permits(index, candidate)? {
                     return Err("failed, altered or unauthorized wind branch".into());
                 }
@@ -254,8 +252,6 @@ pub fn revalidate(m: &Manifest, current: &Subject) -> Result<(), String> {
 pub fn reopen(branch: &Branch<'_>, root: Digest) -> Result<Capture, String> {
     let bytes = branch.product(root, Product::Evidence)?;
     let mut capture: Capture = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    // product() already checked the immutable blob against this generation.
-    // A plain deserialization never grants publication authority.
     capture.report.pin()?;
     let manifest = branch.manifest(root)?;
     let experiment = capture.input.subject.resolve(capture.input.draft.clone())?;
@@ -266,11 +262,6 @@ pub fn reopen(branch: &Branch<'_>, root: Digest) -> Result<Capture, String> {
     {
         return Err("evidence does not match the selected experiment".into());
     }
-    // Site preparation already replays the chosen layout and reconstructs
-    // furnishings, ledger and reservations. Compare that single reconstruction
-    // against the stored product bytes rather than running a second search.
-    // Regenerate the selected products from the pinned input. An independent
-    // digest per blob cannot detect mixing different candidates from one run.
     let selected = branch.product(root, Product::Selection)?;
     let index = serde_json::from_slice(&selected).map_err(|e| e.to_string())?;
     let expected = capture.prepare(

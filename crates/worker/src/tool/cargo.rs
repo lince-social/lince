@@ -194,20 +194,11 @@ pub fn host() -> Option<&'static str> {
 pub const BUILD: Adapter = Adapter {
     id: "cargo.build",
     program: "cargo",
-    // 1.93.0 is the toolchain the ESP32-C3 project pins (`RUST_TOOLCHAIN` in
-    // `crates/ailuros/src/project/c3.rs`); its `build` arguments are the ones above, unchanged.
     reviewed: &["1.90.0", "1.91.0", "1.92.0", "1.93.0"],
     arguments: &[
         Arg::Word("build"),
         Arg::Word("--locked"),
-        // The namespace has no interfaces, so nothing can be fetched; this makes Cargo say that
-        // in its own words, and keeps a build script that starts Cargo itself offline too.
         Arg::Word("--offline"),
-        // The firmware trail builds the release profile and records it in the artifact
-        // (`PROFILE` in `crates/ailuros/src/project/c3.rs`), and the profile is what decides the
-        // directory the ELF lands in: `target/<triple>/release/<binary>`, which is where the
-        // image step then reads it from. A build whose profile did not match the artifact's would
-        // record a profile it had not built.
         Arg::Word("--release"),
         Arg::Word("--target"),
         Arg::Choice {
@@ -215,20 +206,12 @@ pub const BUILD: Adapter = Adapter {
             allowed: TARGETS,
         },
         Arg::Word("--manifest-path"),
-        // The staged tree's entry point: a real `Cargo.toml`, with `Cargo.lock` and `src/` beside
-        // it, written at those paths by `Closure::stage_into`.
         Arg::Input(MANIFEST),
-        // The project's own configuration: Cargo would not find it from the staging folder it
-        // runs in. See [`PROJECT_CONFIG`].
         Arg::Word("--config"),
         Arg::Input(PROJECT_CONFIG),
-        // The source replacement this adapter wrote itself, given last: `--config` files merge
-        // left to right, so a locked dependency is resolved from the declared vendored directory
-        // and from nowhere else, whatever the project's configuration says.
         Arg::Word("--config"),
         Arg::Input(VENDORED_CONFIG),
     ],
-    // A tree, not handles: each name is the project-relative path the member is staged at.
     inputs: &[MANIFEST, LOCKFILE, TOOLCHAIN_FILE, PROJECT_CONFIG],
     needs: &[
         "the pinned toolchain and the selected target's standard library, already installed",
@@ -249,42 +232,22 @@ pub const BUILD: Adapter = Adapter {
         "a destination for the target directory it leaves, outside its staging folder, because \
          the linked program is in it and nothing inside that folder outlives the job",
     ],
-    // The compiler, the standard libraries and the linker Cargo starts. Read and execute: Cargo
-    // execs `rustc`, which execs the linker driver. Nothing under a home directory is named, so
-    // no Cargo configuration file, credential file or registry token is reachable. The one
-    // addition at run time is the selected toolchain's own `rustc` and `lib/` ([`toolchain`]):
-    // for a rustup toolchain that is `~/.rustup/toolchains/<name>/{bin/rustc,lib}`, never
-    // `~/.cargo` and never a whole home directory.
-    //
-    // An entry that is absent on a host is left out of the grant rather than refused
-    // (`readable_here`), and an entry that is **missing from this list** shows up as the tool
-    // failing to start — never as a quiet widening. That is the safe direction, and it is why
-    // this list is read from the top when a build will not start.
     runtime: &[
-        // The toolchain: `rustc`, every target's standard library, and the bundled linkers
-        // (`rust-lld`, `gcc-ld`) a `riscv32imc-unknown-none-elf` link uses.
         "/usr/lib/rustlib",
         "/usr/bin/rustc",
         "/usr/bin/cargo",
-        // The C toolchain a build script that compiles C needs, and the linker driver a hosted
-        // target links with. `cc` reads headers, so the system include tree is named too.
         "/usr/bin/cc",
         "/usr/bin/ld",
         "/usr/bin/ar",
         "/usr/lib/gcc",
         "/usr/libexec/gcc",
         "/usr/include",
-        // Rust's `Command::output` opens it as the standard input of every program Cargo and
-        // `rustc` start; without it that start fails "Permission denied". Read only: a device
-        // with nothing in it, and not a program the kernel will execute.
         "/dev/null",
     ],
     stdout: STDOUT,
     stderr: STDERR,
     from_stdout: None,
     unsupported: crate::tool::supported,
-    // One declared output, and it is a directory: the target directory, never adopted by hash,
-    // moved out of staging to the destination the caller named ([`crate::tool::PRODUCES_A_DIRECTORY`]).
     outputs: &[TARGET_DIR],
     max_output_bytes: 0,
     validate: crate::tool::nothing,
@@ -544,19 +507,12 @@ pub const VENDOR: Adapter = Adapter {
     reviewed: &["1.90.0", "1.91.0", "1.92.0", "1.93.0"],
     arguments: &[
         Arg::Word("vendor"),
-        // The locked graph, or nothing: a vendor run that would change `Cargo.lock` is refused by
-        // Cargo itself, so the set that is fetched is the set the project already committed to.
         Arg::Word("--locked"),
         Arg::Word("--manifest-path"),
         Arg::Input(MANIFEST),
-        // Each package in a directory named with its version. A flag, not a value: the directory
-        // that follows is `cargo vendor`'s positional argument.
         Arg::Word("--versioned-dirs"),
         Arg::Output(VENDOR_DIR),
     ],
-    // A tree, not handles: each name is the project-relative path the member is staged at. The
-    // sources travel with it — Cargo parses a manifest's targets, so a project without its `src/`
-    // is not a project it can resolve.
     inputs: &[MANIFEST, LOCKFILE],
     needs: &[
         "the pinned toolchain, already installed: this runs `cargo` itself and writes no \
@@ -579,16 +535,9 @@ pub const VENDOR: Adapter = Adapter {
          credential helpers and transports, to the one job in Lince that has a network, and buy \
          nothing. A graph that needs it is a graph this capability refuses",
     ],
-    // What a fetch opens beyond the loader: the trust roots a TLS connection verifies against and
-    // the files a name lookup reads. Read-only, by path, and nothing under a home directory — a
-    // credential file or a registry token is unreachable whatever a configuration says. As for
-    // `BUILD`, the selected toolchain's own `rustc` and `lib/` are added at run time
-    // ([`toolchain`]), and nothing else of that installation.
     runtime: &[
         "/usr/bin/cargo",
         "/usr/bin/rustc",
-        // The standard input of the `rustc -vV` Cargo asks before it reads the lockfile, as for
-        // `BUILD`.
         "/dev/null",
         "/etc/ssl/certs",
         "/etc/ca-certificates",
@@ -602,8 +551,6 @@ pub const VENDOR: Adapter = Adapter {
     stderr: STDERR,
     from_stdout: None,
     unsupported: crate::tool::supported,
-    // One declared output, and it is a directory: never adopted by hash, moved out of staging to
-    // the destination the caller named ([`crate::tool::PRODUCES_A_DIRECTORY`]).
     outputs: &[VENDOR_DIR],
     max_output_bytes: 0,
     validate: crate::tool::nothing,
@@ -631,7 +578,6 @@ pub const VENDOR: Adapter = Adapter {
 /// variable and no `CARGO_REGISTRIES_*` token.
 pub const VENDOR_ENVIRONMENT: &[(&str, &str)] = &[
     ("PATH", "/usr/bin"),
-    // Plain text in the captures a reviewer reads back.
     ("CARGO_TERM_COLOR", "never"),
 ];
 
@@ -652,11 +598,7 @@ pub const VENDOR_STAGING_ENVIRONMENT: &[(&str, &str)] =
 /// kernel.
 pub const ENVIRONMENT: &[(&str, &str)] = &[
     ("PATH", "/usr/bin"),
-    // The namespace has no interfaces, and `--offline` already says so in `argv`. This says it
-    // again where a build script that starts Cargo itself will read it: argv does not travel,
-    // the environment does.
     ("CARGO_NET_OFFLINE", "true"),
-    // Plain text in the captures a reviewer reads back.
     ("CARGO_TERM_COLOR", "never"),
 ];
 
@@ -697,7 +639,6 @@ pub fn build_script(inv: &Invocation) -> Option<String> {
     if let Some(why) = declares_build_script(&manifest) {
         return Some(why);
     }
-    // A `build.rs` beside the manifest is a build script even when the manifest never says so.
     if inv.input_dir().join("build.rs").is_file() {
         return Some(
             "its tree carries build.rs beside the manifest, which Cargo runs as a build script \
@@ -826,7 +767,6 @@ mod tests {
         assert!(TARGETS.contains(&"xtensa-esp32s3-espidf"));
         assert!(BUILD.arguments.contains(&Arg::Word("--locked")));
         assert!(BUILD.arguments.contains(&Arg::Word("--offline")));
-        // The profile decides where the ELF lands, and the firmware artifact records it.
         assert!(BUILD.arguments.contains(&Arg::Word("--release")));
         let allowed = BUILD
             .arguments
@@ -840,7 +780,6 @@ mod tests {
             })
             .expect("the target is a closed set");
         assert_eq!(allowed, TARGETS);
-        // No argument, input or output of this adapter names a port, a device or a write.
         for arg in BUILD.arguments {
             if let Arg::Word(word) = arg {
                 assert!(
@@ -849,11 +788,8 @@ mod tests {
                 );
             }
         }
-        // The image is collected separately: what a build leaves is its target directory, moved
-        // out whole, and the image step reads the linked program from it.
         assert_eq!(BUILD.outputs, [TARGET_DIR]);
         assert_eq!(BUILD.produces_a_directory(), Some(TARGET_DIR));
-        // The project's own configuration is read, and the adapter's replacement comes after it.
         let configs: Vec<&Arg> = BUILD
             .arguments
             .iter()
@@ -875,7 +811,6 @@ mod tests {
 
     #[test]
     fn a_graph_that_runs_a_build_script_is_named_and_one_without_is_not() {
-        // The two ways a manifest asks for one, and the one way it declines.
         assert!(
             declares_build_script("[package]\nname = \"head\"\nbuild = \"build.rs\"\n")
                 .expect("a build key")
@@ -898,7 +833,6 @@ mod tests {
             None,
             "a package that declines a build script declares none"
         );
-        // A commented-out key declares nothing; a `#` inside a value is part of the value.
         assert_eq!(
             declares_build_script("[package]\n# build = \"build.rs\"\nname = \"head\"\n"),
             None
@@ -908,7 +842,6 @@ mod tests {
                 .expect("a build key")
                 .contains("build.rs")
         );
-        // A `build` key outside [package] is a different key altogether.
         assert_eq!(
             declares_build_script("[profile.release]\nbuild = \"whatever\"\n"),
             None
@@ -919,13 +852,9 @@ mod tests {
 
     #[test]
     fn a_build_declares_that_it_runs_what_it_writes_and_an_environment_without_a_home() {
-        // The one grant, declared here and nowhere else, and never a refusal any more.
         assert!(BUILD.runs_what_it_writes());
         assert!(BUILD.note.contains("staging"), "{}", BUILD.note);
 
-        // Nothing in the environment names a home directory, and no value escapes staging: the
-        // four writable locations a build needs are plain folder names the launcher makes inside
-        // the staging tree.
         for (name, value) in ENVIRONMENT {
             assert!(*name != "HOME", "a build is given no home directory");
             assert!(!value.contains('$'), "{name}: no variable is expanded");
@@ -944,8 +873,6 @@ mod tests {
             ["CARGO_HOME", "RUSTUP_HOME", "CARGO_TARGET_DIR", "TMPDIR"],
             "every writable location a build looks for is inside its own staging tree"
         );
-        // The toolchain tree that carries rust-lld, which is what links a bare-metal RISC-V
-        // binary, and the C toolchain a build script that compiles C needs.
         for path in ["/usr/lib/rustlib", "/usr/bin/rustc", "/usr/bin/cc", "/usr/include"] {
             assert!(BUILD.runtime.contains(&path), "{path} must be declared");
         }
@@ -957,24 +884,18 @@ mod tests {
 
     #[test]
     fn a_vendor_job_fetches_the_locked_graph_and_keeps_no_credential_within_reach() {
-        // The Cargo-blessed way to make an offline dependency set, run as itself.
         assert_eq!(VENDOR.program, "cargo");
         assert!(VENDOR.arguments.contains(&Arg::Word("vendor")));
         assert!(VENDOR.arguments.contains(&Arg::Word("--locked")));
         assert!(VENDOR.arguments.contains(&Arg::Word("--versioned-dirs")));
         assert!(VENDOR.arguments.contains(&Arg::Output(VENDOR_DIR)));
         assert!(VENDOR.arguments.contains(&Arg::Input(MANIFEST)));
-        // It is the one capability granted a network, and it never runs what it writes: a fetch
-        // compiles nothing.
         assert!(VENDOR.needs_network());
         assert!(!VENDOR.runs_what_it_writes());
         assert!(!BUILD.needs_network());
-        // Its one output is the directory, which is never adopted by hash.
         assert_eq!(VENDOR.produces_a_directory(), Some(VENDOR_DIR));
         assert_eq!(VENDOR.max_output_bytes, 0);
 
-        // No credential is within reach: a Cargo home inside staging, no $HOME, and nothing the
-        // environment could expand into one.
         for (name, value) in VENDOR_ENVIRONMENT {
             assert!(*name != "HOME", "a fetch is given no home directory");
             assert!(!value.contains('$') && !value.contains('~'), "{name}: {value}");
@@ -1000,10 +921,8 @@ mod tests {
             assert!(path.starts_with('/'), "{path} is not an absolute path");
             assert!(!path.contains("..") && !path.contains("home"), "{path}");
         }
-        // The build's unavailable answer names the step that produces what it is missing.
         assert!(NEEDS_A_VENDORED_REGISTRY.contains("cargo.vendor"));
         assert!(NEEDS_A_VENDORED_REGISTRY.contains("cargo vendor"));
-        // Nothing in either Cargo capability reaches a device.
         for arg in VENDOR.arguments {
             if let Arg::Word(word) = arg {
                 assert!(

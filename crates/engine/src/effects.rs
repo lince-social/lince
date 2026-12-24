@@ -109,8 +109,6 @@ impl Engine {
         for effect in effects {
             crate::rule_runtime::execution_checkpoint(false).await?;
             if effect.kind == "geist" && !self.karma_geist_ready() {
-                // Keep the original pending intent until the production host
-                // is installed. The setter wakes this worker.
                 continue;
             }
             if database_only && !database_effect(&effect) && !self.controlled_effect(&effect) {
@@ -173,8 +171,6 @@ impl Engine {
         self.effects_changed
             .send_modify(|revision| *revision = revision.wrapping_add(1));
         self.resume_command_query(&effect.payload).await?;
-        // A Geist outcome is already recorded in the private delivery
-        // table. A public copy on its target could disclose observations.
         if effect.kind != "geist"
             && let Some(origin) = &effect.origin_uid
         {

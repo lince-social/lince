@@ -120,7 +120,6 @@ pub(super) fn start_location(
     return Some(handle.spawn(async move {
         loop {
             cell.engine.wait_for_device_location().await;
-            // Keep the portal retry delay, then recheck grants and lease expiry.
             tokio::time::sleep(Duration::from_secs(1)).await;
             let sources: Vec<_> = cell
                 .engine
@@ -329,7 +328,6 @@ async fn rest(
 }
 #[cfg(test)]
 pub(crate) async fn compose_for_test(cell:CellRuntime,id:MutationId,request:Request)->Reply {
-    // Only a pure, in-memory composer can leave the detached fixture.
     assert!(matches!(request,Request::Transfer(ui::transfer::Command::Compose{..})));
     let (mut runs,mut heard)=super::runs::Runs::new();
     runs.start(id,false,move |ctx|Box::pin(execute(cell,Sessions::default(),false,request,ctx)));

@@ -104,14 +104,12 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     let files = sheet_only();
     let sheet = ProjectSheet::read(&files).unwrap_or_else(|why| panic!("{why}"));
 
-    // ---- the plan is read and refused by name -------------------------------------------------
     assert!(BoardPlan::parse("3", "40", "20", "").is_err(), "3 layers");
     assert!(BoardPlan::parse("2", "0", "20", "").is_err(), "no width");
     assert!(BoardPlan::parse("2", "40", "20", "R1").is_err(), "no footprint named");
     let plan = BoardPlan::parse("2 layers", "40", "20", "").expect("a plan");
     assert_eq!(plan.stack, Stack::Two);
 
-    // ---- added: placements and nets as worked out by hand ------------------------------------
     let (file, board) = support::placed(
         &files,
         Stack::Two.copper(),
@@ -145,7 +143,6 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
         let (placement, pad) = board_pad(&board, label).expect("a pad");
         assert_eq!(placement.pad_at(pad), at, "{label}");
     }
-    // A pad answers to its own sheet pin, through the placement's path.
     let (r2, _) = board_pad(&board, "R2.1").expect("a pad");
     assert_eq!(
         board.cross_probe(PadRef {
@@ -156,7 +153,6 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     );
     assert!(!connected(&board, "SENSE"), "nothing is routed yet");
 
-    // ---- SENSE across both layers ------------------------------------------------------------
     let route = |net: &str, from: &str, to: &str, layers: (&str, &str), via: Option<[i64; 2]>| {
         RouteRequest {
             net: net.to_owned(),
@@ -209,7 +205,6 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     assert!(connected(&routed, "SENSE"), "J1.2, R1.2 and R2.1 joined in copper");
     assert!(!connected(&routed, "VIN"), "VIN is still to be laid");
 
-    // ---- R2 flipped: its surface lands are on the back, R2.2 mirrored -------------------------
     assert_eq!(
         picked(&routed, [mm("18.6"), mm("11.27")], Side::Top).as_deref(),
         Some("R2.1")
@@ -252,7 +247,6 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
             && err.ends_with("its part is flipped to the back"),
         "{err}"
     );
-    // The flipped pad still answers to its own sheet pin.
     let (r2, _) = board_pad(&flipped, "R2.2").expect("a pad");
     assert_eq!(
         flipped.cross_probe(PadRef {
@@ -282,7 +276,6 @@ fn a_four_layer_board_shows_its_cross_section() {
     )
     .unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(board.copper_layers(), ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]);
-    // A through-hole land reaches the inner layers; a surface land does not.
     let (_, j1) = board_pad(&board, "J1.2").expect("a pad");
     assert_eq!(j1.copper_layers(&board.copper_layers()).len(), 4);
     let (_, r1) = board_pad(&board, "R1.2").expect("a pad");

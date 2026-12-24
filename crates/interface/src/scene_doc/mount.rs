@@ -193,7 +193,6 @@ fn mount_error(e: MountError) -> String {
 
 /// A new store of the wall and the Sand in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
-    // The store there is closed first: it holds the folder's lock.
     *s = State::default();
     let opened = (|| {
         if dir.exists() {
@@ -393,7 +392,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
         view::Action::PutBack => {
             let doc = document(s)?;
             let part = named(doc, WALL).ok_or(view::NO_WALL)?;
-            // Where the Sand's support stood when its mount last resolved, else the fixture's place.
             let pose = sand(doc)
                 .and_then(|slot| sand_mount(doc, slot))
                 .filter(|m| !m.attached)

@@ -415,7 +415,6 @@ fn build(
         if (!prior_organ.is_empty() && prior_organ != organ)
             || (!prior_person.is_empty() && prior_person != who)
         {
-            // Forget the run by id before its reply can update a different viewer.
             if let Some(id) = c.panel.pending.take() {
                 w.forget_run(id);
             }
@@ -442,8 +441,6 @@ fn build(
     let (kept, c) = (p.transfer, ctx.clone());
     w.effect(move |w| {
         let mut f = w.get(c.form);
-        // Save the editor text, including partially typed numbers, without committing
-        // fields, rotating the request id, or replacing a focused editor as it changes.
         if f["step"].is_number() {
             for (idx, editor) in w.get(c.editors) {
                 if let Some((text, _)) = w.field_value(editor)

@@ -135,7 +135,6 @@ impl Host {
 
     pub(in crate::fiote) async fn logout_agent(&self, record: &str) -> Result<(), String> {
         self.record(record).await?;
-        // A reply being written finishes as it started; its session closes when it ends.
         let running = self.running.lock().await;
         if self
             .agents

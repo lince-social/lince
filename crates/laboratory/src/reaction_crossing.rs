@@ -50,7 +50,6 @@ fn study(s: States) -> Result<Value, String> {
     }
     let (q, barrier) = crossing(l, g);
     let exact = (l + g).powi(2) / (4. * l);
-    // Both partial derivatives of the normal-region barrier are positive.
     let (_, lo) = crossing(l - dl, g - dg);
     let (_, hi) = crossing(l + dl, g + dg);
     let profile: Vec<_> = (0..=32)

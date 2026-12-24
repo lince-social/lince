@@ -162,9 +162,6 @@ fn verified(s: &Session, r: &Rebuild) -> Result<Verified, String> {
     {
         return Err("Finish the observed head exchange in Physical units.".into());
     }
-    // Reconciliation deliberately allows historical installations to be
-    // inspected. A new capability claim must still describe the assembly
-    // and firmware that actually passed the held-out trial.
     h.build.current(s)?;
     same_configuration(s, &h)?;
     sequence::ready(s, &h)?;

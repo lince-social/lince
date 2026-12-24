@@ -272,7 +272,6 @@ pub fn build(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<u8>
             .add_at(&path, bytes)
             .map_err(|e| format!("The emulation package cannot travel: {}", e.words()))?;
     }
-    // No dependency, so the declared vendored registry is an empty folder and nothing is fetched.
     let vendored = scratch.join("emulation-vendored");
     let built = scratch.join("emulation-target");
     for folder in [&vendored, &built] {

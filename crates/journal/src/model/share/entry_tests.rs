@@ -71,7 +71,6 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
     let (mut host, ids) = bracket(Caps::default());
     let mut wire = Wire::default();
 
-    // Admission: the editor's whole projection, live.
     let (who, token) = editor(&mut host);
     let mut peer = Peer::new(Interest::all());
     let d = describe(&mut host, &who, &mut peer, Some(&token));
@@ -114,8 +113,6 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
     );
     assert_eq!(peer.document(), Some(host.store().document()));
 
-    // Downgrade: a network budget a byte under the whole projection enters the public one,
-    // which shows no Record and edits nothing.
     let (who, token) = editor(&mut host);
     let mut peer = Peer::new(Interest::all());
     let d = describe(&mut host, &who, &mut peer, Some(&token));
@@ -150,7 +147,6 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
         Refused::ReadOnly
     );
 
-    // Downgrade by memory, and without live updates when the continuing budget is nil.
     let (who, token) = editor(&mut host);
     let mut peer = Peer::new(Interest::all());
     let d = describe(&mut host, &who, &mut peer, Some(&token));
@@ -170,8 +166,6 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
         }
     );
 
-    // Partial entry: everything fits but live updates; the session is not pushed edits and is
-    // brought forward when it asks.
     let quiet = Budget {
         continuing: 0,
         ..ROOMY
@@ -195,7 +189,6 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
     send(&mut host, &who, &mut peer, ask, &mut wire).expect("synced");
     assert_eq!(peer.document(), Some(host.store().document()));
 
-    // Refusal: a network budget smaller than any profile's entry. Nothing is asked of the host.
     let (who, token) = editor(&mut host);
     let mut peer = Peer::new(Interest::all());
     let d = describe(&mut host, &who, &mut peer, Some(&token));
@@ -246,7 +239,6 @@ fn b33_the_hosts_cap_downgrades_or_refuses_and_a_join_past_it_changes_nothing() 
         }
     );
 
-    // The whole projection asked for anyway: refused before anything changes.
     let epoch = host.policy().epoch;
     let whole = peer.enter(Some(&token), named("join-whole"));
     assert_eq!(
@@ -269,7 +261,6 @@ fn b33_the_hosts_cap_downgrades_or_refuses_and_a_join_past_it_changes_nothing() 
     );
     assert_eq!(host.account(&who), None, "nothing reserved or charged");
 
-    // The same invitation enters the public projection within the cap.
     let ask = a.join.clone().expect("a join");
     send(&mut host, &who, &mut peer, ask, &mut Wire::default()).expect("joined");
     let account = host.account(&who).expect("an account");
@@ -277,7 +268,6 @@ fn b33_the_hosts_cap_downgrades_or_refuses_and_a_join_past_it_changes_nothing() 
     assert_eq!(account.entries, 1);
     assert_eq!(host.left(&who), Some(0));
 
-    // Under a cap below even the public projection, a newcomer is refused.
     host.set_caps(Caps {
         per_principal: Some(public - 1),
         total: None,
@@ -321,7 +311,6 @@ fn b33_simultaneous_joins_cannot_spend_the_same_capacity() {
         total: Some(total),
     });
 
-    // Both ask before either joins: each sees room for itself.
     let da = describe(&mut host, &a_who, &mut a_peer, Some(&a_pass));
     let db = describe(&mut host, &b_who, &mut b_peer, Some(&b_pass));
     assert_eq!((da.left, db.left), (Some(total), Some(total)));
@@ -332,8 +321,6 @@ fn b33_simultaneous_joins_cannot_spend_the_same_capacity() {
     };
     assert_eq!((a.admission, b.admission), (admitted, admitted));
 
-    // The first is admitted and reserves its chunks at once; the second finds too little left
-    // and changes nothing.
     let welcome = host.serve(&a_who, &a.join.clone().expect("a join"), NOW);
     assert_eq!(host.account(&a_who).map(|x| x.reserved), Some(one));
     assert_eq!(
@@ -346,7 +333,6 @@ fn b33_simultaneous_joins_cannot_spend_the_same_capacity() {
     assert_eq!(host.account(&b_who), None);
     assert_eq!(host.policy().admitted.len(), 1);
 
-    // The first finishes its entry within its reservation.
     let Next::Ask(fetch) = a_peer.receive(&welcome).expect("welcomed") else {
         panic!("a fetch");
     };
@@ -380,8 +366,6 @@ fn a_lost_welcome_answer_or_receipt_is_neither_charged_nor_applied_twice() {
     )
     .expect("joined");
 
-    // The welcome is lost, the connection kept: the same join again is the same session.
-    // The invitation allows one use and is redeemed once; nothing is reserved or counted again.
     let (who, token) = editor(&mut host);
     let mut peer = Peer::new(Interest::all());
     let ask = peer.enter(Some(&token), named("join-lost"));
@@ -403,8 +387,6 @@ fn a_lost_welcome_answer_or_receipt_is_neither_charged_nor_applied_twice() {
     assert_eq!(host.policy().epoch, epoch, "not redeemed again");
     assert_eq!(host.participants().len(), 2);
 
-    // The answer of chunks is lost: asked again, the same chunks come and are not charged
-    // again.
     let Next::Ask(fetch) = peer.receive(&again).expect("welcomed") else {
         panic!("a fetch");
     };
@@ -416,8 +398,6 @@ fn a_lost_welcome_answer_or_receipt_is_neither_charged_nor_applied_twice() {
     assert_eq!((account.charged, account.resent), (charged, charged));
     assert_eq!(peer.document(), Some(host.store().document()));
 
-    // The welcome is lost with the connection: the same join opens a session in place of the
-    // closed one and does not redeem the used invitation again.
     let (other, other_token) = editor(&mut host);
     let mut late = Peer::new(Interest::all());
     let ask = late.enter(Some(&other_token), named("join-closed"));
@@ -437,8 +417,6 @@ fn a_lost_welcome_answer_or_receipt_is_neither_charged_nor_applied_twice() {
         "the invitation was redeemed once"
     );
 
-    // A receipt is lost with the connection. After reconnecting, the draft is sent again and
-    // answered with the first receipt: applied once, counted once, pushed to the visitor once.
     let before = host.store().seen();
     let op = moved(peer.document().expect("a replica"), ids.first, 450);
     let ask = peer.submit("move-once", vec![op]).expect("a session");
@@ -517,7 +495,6 @@ fn a_preflight_discloses_nothing_unauthorized_and_entry_rechecks_what_changed() 
         host.policy().admitted.is_empty(),
         "a preflight redeems nothing"
     );
-    // The invitation changes between the estimate and the entry: visitors are turned off.
     let a = peer.assess(&d, Some(&pass), "visitor-join", &ROOMY);
     host.set_visitors(false);
     let ask = a.join.clone().expect("a join");
@@ -533,8 +510,6 @@ fn a_preflight_discloses_nothing_unauthorized_and_entry_rechecks_what_changed() 
     );
     assert_eq!(host.account(&visitor), None);
 
-    // The document grows between the estimate and the entry: a join limited to the chunk bytes
-    // estimated is refused and the invitation stays unused; estimated again, it enters.
     let mut editing = Peer::new(Interest::all());
     let d = describe(&mut host, &who, &mut editing, Some(&token));
     let estimated = editing.assess(&d, Some(&token), "probe", &ROOMY).cards[0].payload;
@@ -642,8 +617,6 @@ fn the_cost_shown_before_joining_agrees_with_the_bytes_then_transferred() {
         join_and_measure(&mut host, &editor, &mut editing, Some(&token), "editor");
     agree(&card, transferred);
 
-    // The visitor leaves; ten edits later the host keeps the ops of four only: it comes back
-    // to the missing chunks by hash, the rest reused.
     assert!(host.close(visiting.session().expect("a session")));
     visiting.disconnect();
     for i in 0..10 {
@@ -666,8 +639,6 @@ fn the_cost_shown_before_joining_agrees_with_the_bytes_then_transferred() {
     );
     assert_eq!(visiting.revision(), Some(host.projection(Role::Visitor)));
 
-    // The editor heard of the ten edits, leaves, and comes back after two more: to operations,
-    // fetching nothing.
     deliver(&mut host, &editor, &mut editing, &mut Wire::default()).expect("delivered");
     assert!(host.close(editing.session().expect("a session")));
     editing.disconnect();

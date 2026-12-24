@@ -137,7 +137,6 @@ fn occurrences_make_one_assembly_numbered_in_order() {
     );
     let at = root_mm(&doc, b);
     assert!(near(at[0], 100.0, 1e-9) && near(at[1], 50.0, 1e-9) && near(at[2], 0.0, 1e-9));
-    // A, B and one revision of the assembly.
     assert_eq!(doc.definitions.len(), 3, "{:?}", doc.definitions.keys());
     assert!(model::add_occurrence(&doc, A, ["1000000", "0", "0"].map(d), d("0")).is_err());
 }
@@ -304,7 +303,6 @@ fn a_board_is_boxed_over_its_accepted_frame_and_its_holes_are_axes() {
         .expect_err("an open outline is refused");
     assert!(open.contains("has no accepted outline"), "{open}");
 
-    // Two of it, the second 100 mm along x.
     let mut doc = Document::new();
     add(&mut doc, key, ["0", "0", "0"], "0");
     add(&mut doc, key, ["100", "0", "0"], "0");
@@ -315,7 +313,6 @@ fn a_board_is_boxed_over_its_accepted_frame_and_its_holes_are_axes() {
         &model::poses(&doc, p, &Travel::new()).expect("placed"),
         &designs,
     );
-    // An axis picked over H1 is H1's; beside it, the face's nearest edge as before.
     let top = model::pick(&all, [25.5, -15.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Axis)
         .map(|pick| model::bored(pick, &designs))
         .expect("the first board's top");
@@ -329,7 +326,6 @@ fn a_board_is_boxed_over_its_accepted_frame_and_its_holes_are_axes() {
         .map(|pick| model::bored(pick, &designs))
         .expect("the first board's top");
     assert!(matches!(beside.kind, model::PickKind::Axis { .. }), "{:?}", beside.kind);
-    // A face pick over the hole stays a face.
     let face = model::pick(&all, [25.5, -15.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Face)
         .map(|pick| model::bored(pick, &designs))
         .expect("the first board's top");
@@ -367,7 +363,6 @@ fn a_ray_picks_the_nearest_face_where_it_meets_it() {
     assert!(near(top.point_mm[2], 8.0, 1e-9));
     let bottom = model::pick(&all, [100.0, 50.0, -1000.0], [0.0, 0.0, 1.0], PickMode::Face).expect("a face");
     assert_eq!((bottom.number, bottom.face), (2, Face { axis: 2, positive: false }));
-    // From the side, along +x at A's height: A's −x face at x = −40.
     let side = model::pick(&all, [-1000.0, 0.0, 4.0], [1.0, 0.0, 0.0], PickMode::Face).expect("a face");
     assert_eq!((side.number, side.face), (1, Face { axis: 0, positive: false }));
     assert!(near(side.point_mm[0], -40.0, 1e-9));
@@ -542,7 +537,6 @@ fn removal_steps_are_taken_in_order() {
     assert!(model::removal_text(&over).starts_with(
         "occurrence 2 along (0, 0, 1) for 10 mm, then (1, 0, 0) for 60 mm: no collision"
     ));
-    // Lifted only 5 mm, B's right face meets C after 5 + 20 = 25 mm of travel, 5 mm up.
     let low = model::removal(&all, 2, &[([0.0, 0.0, 1.0], 5.0), ([1.0, 0.0, 0.0], 60.0)])
         .expect("checked");
     let hit = low.first.as_ref().expect("a collision");
@@ -553,7 +547,6 @@ fn removal_steps_are_taken_in_order() {
     assert!(model::removal(&all, 2, &[([0.0, 0.0, 0.0], 5.0)]).is_err());
 }
 
-// ---- 05 "Build the assembly", first checkbox: nesting, picks, freedoms, conflicts, STEP. ----
 
 /// Every design of `doc`: the three parts and each subassembly expanded from them.
 fn with_subassemblies(doc: &Document) -> BTreeMap<String, Design> {
@@ -624,7 +617,6 @@ fn a_subassembly_holds_its_occurrences_where_they_stood_and_is_placed_again() {
     let all = nested_boxes(&doc, &Travel::new());
     assert!(close(named(&all, 3, "mechanical/b.json body").centre, [100.0, -50.0, 2.5], 1e-9));
     assert!(close(named(&all, 3, "mechanical/c.json body").centre, [35.0, -100.0, 13.0], 1e-9));
-    // One design for the subassembly, placed twice.
     assert_eq!(
         doc.definitions
             .values()
@@ -639,7 +631,6 @@ fn a_subassembly_holds_its_occurrences_where_they_stood_and_is_placed_again() {
     assert!(model::make_subassembly(&doc, p, "other", &[]).is_err());
     assert!(model::make_subassembly(&doc, p, "", &[1]).is_err());
     assert!(model::add_occurrence(&doc, "subassembly:none", ["0", "0", "0"].map(d), d("0")).is_err());
-    // A subassembly inside a subassembly: occurrences 1 and 2 (A and the pair) as "all".
     group(&mut doc, "all", &[1, 2]);
     let all = nested_boxes(&doc, &Travel::new());
     let numbers: Vec<usize> = model::members(&doc, placement(&doc)).iter().map(|m| m.number).collect();
@@ -890,7 +881,6 @@ fn the_step_placements_are_the_definitions() {
     assert!(text.contains("FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF"));
     assert!(text.ends_with("ENDSEC;\nEND-ISO-10303-21;\n"));
 
-    // The data section as id -> body.
     let entities: BTreeMap<usize, String> = text
         .lines()
         .filter_map(|l| {
@@ -981,22 +971,6 @@ fn the_step_placements_are_the_definitions() {
     assert_eq!(text.matches("=PRODUCT(").count(), 5);
 }
 
-// ---- 05 "Build the assembly", second checkbox: the connection and the ordered release. ----
-//
-// Millimetres, each part centred on its own origin with its base on z = 0:
-//   - base 80 × 40 × 8 at the origin: z 0 to 8;
-//   - pod 20 × 10 × 5 at (0, 0, 8): x −10 to 10, y −5 to 5, z 8 to 13 — the leaving part,
-//     inserted along −z;
-//   - plug 4 × 4 × 4 at (12, 0, 8): x 10 to 14, z 8 to 12, against the pod's right face;
-//   - bridge 30 × 10 × 4 at (5, 0, 40): x −10 to 20, y −5 to 5, z 40 to 44 (a blocked screw).
-// Step 1: the t10 driver, 6 × 6 × 80, its tip reaching screw-1 at (−5, 0, 13) along −z over
-// 50 mm: it ends at z 13 to 93 and starts at z 63 to 143, x −8 to −2. Past the base alone its
-// least clearance is the 13 − 8 = 5 mm to the base's top; under the bridge its tip meets the
-// bridge's top, z 44, after 63 − 44 = 19 mm. Step 2: fingers 20 × 15 × 4 reaching the latch at
-// (−10, 0, 10.5) along +x over 30 mm, then 2 mm of latch travel: z 8.5 to 12.5, 0.5 mm over the
-// base all the way. Step 3: the plug pulled 15 mm along +x, resting on the base and leaving the
-// pod: least clearance 0. Step 4: the pod lifted 60 mm, back along its insertion, resting on the
-// base: least clearance 0; under the bridge its top, z 13, meets it at z 40 after 27 mm.
 
 fn release_designs() -> BTreeMap<String, Design> {
     [
@@ -1105,7 +1079,6 @@ fn release_checks_the_tool_fingers_plug_and_leaving_part_at_each_step() {
          least clearance 0 mm"
     );
 
-    // The bridge over the screw: the driver meets it after 19 mm, the pod after 27 mm.
     add(&mut doc, "mechanical/bridge.json", ["5", "0", "40"], "0");
     let blocked = model::release(&all(&doc), 2, &up, &release, &number_of).expect("checked");
     let tool = blocked[0].found.as_ref().and_then(|r| r.first.clone()).expect("the driver hits");
@@ -1116,14 +1089,12 @@ fn release_checks_the_tool_fingers_plug_and_leaving_part_at_each_step() {
     assert!(near(pod.travel_mm, 27.0, 1e-3), "{pod:?}");
     assert!(model::release_text(&blocked, 0.2).starts_with("blocked at step 1 · step 1 t10 undoing screw-1: first collision after 19 mm"));
 
-    // Leaving sideways instead of back along its insertion is a finding of its own.
     let sideways = model::release(&all(&doc), 2, &[([1.0, 0.0, 0.0], 5.0)], &release, &number_of)
         .expect("checked");
     assert_eq!(
         sideways[3].finding.as_deref(),
         Some("it leaves along (1, 0, 0), not back along its insertion (0, 0, 1)")
     );
-    // An order that leaves the screw holding is refused before any path is swept.
     let mut early = release.clone();
     early.steps.remove(0);
     let refused = model::release(&all(&doc), 2, &up, &early, &number_of).unwrap_err();

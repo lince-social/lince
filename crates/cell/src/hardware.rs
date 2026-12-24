@@ -64,7 +64,6 @@ fn usb(bus: &Path) -> std::io::Result<Vec<Device>> {
         let dir = entry.path();
         let name = entry.file_name();
         let Some(port) = name.to_str() else { continue };
-        // One row per physical peripheral, not a row for each USB interface.
         if !port.contains('-') || port.contains(':') || !dir.join("idVendor").is_file() {
             continue;
         }

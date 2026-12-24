@@ -19,8 +19,6 @@ async fn threads_include_keeps_an_empty_thread_without_a_message_predicate() {
     .await
     .unwrap();
 
-    // `message-in` is a built-in meaning, so no Cell lacks the message predicate any more; the
-    // thread still has no message.
     assert!(
         store::concepts::resolve(&e.store.pool, "message-in")
             .await
@@ -310,7 +308,6 @@ async fn role_read_rules_admit_the_conversation_of_a_readable_record() {
     for parent in [&open, &hidden, &elsewhere] {
         messages.push(e.act(message(parent), None).await.unwrap().created.unwrap());
     }
-    // The visibility ceiling still bounds the conversation: a hidden thread admits nothing.
     store::sqlx::query(
         "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)
          VALUES (?, 'actor', ?, ?, 'hidden')",

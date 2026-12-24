@@ -257,8 +257,6 @@ pub(in crate::session) fn only_when(
     mut shown: impl FnMut(&mut World) -> bool + 'static,
 ) {
     let parent = w.rows.parent[n as usize];
-    // What came before it when it was made: it goes back after the nearest of those still
-    // shown, so lines hidden and shown in any order keep the order they were made in.
     let first = w.rows.prev[n as usize];
     BORN_AFTER.with(|b| b.borrow_mut().insert(n, first));
     w.on_cleanup(move |_| {
@@ -295,7 +293,6 @@ pub(in crate::session) fn only_when(
             if w.owners.contains_key(&n) {
                 w.moved_owners.insert(n);
             }
-            // Assistive technology hears the parent's children change.
             w.sem_dirty.insert(parent);
             w.sem_dirty.insert(n);
             let b = w.rows.content_boundary(parent);
@@ -379,9 +376,6 @@ fn closed_as(
     mut answer: impl FnMut(&mut World) -> Arc<str> + 'static,
     build: impl Fn(&mut World, NodeIdx) + 'static,
 ) -> NodeIdx {
-    // As a section, its target reaches 4 above and below its title, drawn back so the title
-    // keeps a section title's place: 24 after what comes before, like any section. As a row of
-    // a list, it is a whole row: at least 30 high, so rows of them are on a 30 px pitch.
     let (size, pull, high) = if as_row {
         (look::BODY, 0., look::BUTTON_MIN_H)
     } else {
@@ -430,7 +424,6 @@ fn closed_as(
     w.effect(move |w| {
         let shown = w.get(open);
         w.untrack(|w| {
-            // Closed, the body is empty and takes no space; open, it starts 8 under the title.
             w.set_layout(
                 body,
                 LayoutStyle {
@@ -479,8 +472,6 @@ pub(in crate::session) fn line(w: &mut World, parent: NodeIdx, caption: &str) ->
         },
         Visual::NONE,
     );
-    // The caption's text starts where a value control's does (its padding and edge), at any
-    // text size, so the two share a line.
     let cap = w.node(
         row,
         NodeKind::Box,
@@ -871,8 +862,6 @@ pub(in crate::session) fn back(
             ..Default::default()
         },
     );
-    // A page opened from a row or a button that went with its list: the keyboard goes to the
-    // way back.
     let item = w.rows.item[n as usize];
     if w.focus.is_none() && w.stage_focus == Some(item) {
         w.set_focus(Some(n));
@@ -1103,7 +1092,6 @@ pub(in crate::session) fn hinted_with(
         Visual::NONE,
     );
     let f = field(w, over, name, "", max);
-    // Where the field's own text starts: its padding and a one-pixel edge.
     let edge = [FIELD_PAD + 1., FIELD_PAD_Y + 1.];
     w.bound_label(
         over,
@@ -1246,7 +1234,6 @@ pub(super) fn row_target(
 }
 
 pub(super) fn row_contents(w: &mut World, n: NodeIdx, r: &Row) -> NodeIdx {
-    // 32 high with one line, 44 with two (Fiote.md, Row): a button in it fits inside.
     let height = if r.detail.is_empty() { 32. } else { 44. };
     w.set_layout(
         n,
@@ -1258,7 +1245,6 @@ pub(super) fn row_contents(w: &mut World, n: NodeIdx, r: &Row) -> NodeIdx {
                 .align(Align::Start, Align::Centre)
         },
     );
-    // Every row keeps the bar's place, so the chosen one's words do not move.
     w.node(
         n,
         NodeKind::Box,
@@ -1271,7 +1257,6 @@ pub(super) fn row_contents(w: &mut World, n: NodeIdx, r: &Row) -> NodeIdx {
             ..Visual::NONE
         },
     );
-    // With two lines, the state and the button sit on the title's line, not between the two.
     let slot = w.node(
         n,
         NodeKind::Box,
@@ -1292,7 +1277,6 @@ pub(super) fn row_contents(w: &mut World, n: NodeIdx, r: &Row) -> NodeIdx {
         let size = if r.detail.is_empty() { 24. } else { 32. };
         crate::session::faces::face(w, slot, id, &r.title, "", 0, *fiote, size);
     }
-    // With two lines, the title's text starts where a button's does (its 5 of padding).
     let top = if r.detail.is_empty() { 0. } else { 5. };
     let texts = w.node(
         slot,
@@ -1658,8 +1642,6 @@ fn menu(
         })
     };
     let shown = rows.clone();
-    // Provider refreshes can reorder or remove the current result. Hold
-    // its key, never an index or a node that can be recycled.
     let focused_key = Rc::new(RefCell::new(None::<String>));
     let remembered = focused_key.clone();
     let current_rows = rows.clone();
@@ -1673,8 +1655,6 @@ fn menu(
         remembered.replace(key);
     });
     let choose = pick.clone();
-    // Only the typed text: a press on a row moves the focus out of the search, and the rows
-    // must stay the same nodes until its release chooses.
     let query = typed(w, search);
     w.effect(move |w| {
         let query = w.read(query);
@@ -1959,8 +1939,6 @@ pub(in crate::session) fn download_titled(
         });
     });
     guard(w, b);
-    // The row's one step is Download, Cancel or Check; importing a folder is the other way,
-    // closed under it.
     let import = Rc::new(import);
     let model = name.to_owned();
     closed_as(

@@ -127,8 +127,6 @@ pub(crate) fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String),
             true,
             Some(&mut map),
         );
-        // No level: the simplifier ran out of collapses the locks and the tolerance allow before
-        // the target. Said, not baked silently at full detail.
         let Some(level) = reduced.first() else {
             return Err(format!(
                 "Mesh {mi}: {} of {} faces is not reachable while its open boundaries, seams, mounts and the {tolerance} m tolerance hold; nothing was reduced. Raise the target fraction or the tolerance",

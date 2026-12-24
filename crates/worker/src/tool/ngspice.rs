@@ -58,12 +58,9 @@ pub const BATCH: Adapter = Adapter {
          command runs before the deck",
         "the device models the deck's cards name, as declared members of the same closure",
     ],
-    // Its loader and libraries only. `/usr/share/ngspice` is left out on purpose: `spinit` lives
-    // there, and this adapter exists to make sure no command runs before the deck.
     runtime: &[],
     stdout: STDOUT,
     stderr: STDERR,
-    // The `print` block is the captured standard output, not a file the tool wrote.
     from_stdout: Some("print.txt"),
     unsupported: supported,
     outputs: &["print.txt"],
@@ -400,13 +397,10 @@ mod tests {
             BATCH.arguments,
             &[Arg::Word("-b"), Arg::Input("deck")] as &[Arg]
         );
-        // The `print` block is the result, and it is the captured standard output: the shim writes
-        // it to a file, so it is a declared output with a reader of its own.
         assert_eq!(BATCH.outputs, ["print.txt"]);
         assert_eq!(BATCH.from_stdout, Some("print.txt"));
         assert!(validate_print("print.txt", b"v(sense) = 2.5\n").is_ok());
         assert!(validate_print("print.txt", b"No. of Data Rows : 1\n").is_err());
-        // Its own share tree is never readable: `spinit` lives there.
         assert!(
             !crate::tool::declared_readable(&BATCH)
                 .iter()
@@ -438,10 +432,7 @@ mod tests {
         assert!(built.starts_with("Lince generated deck\n"));
         assert!(built.contains("\nop\n") && built.contains("print v(sense) i(vtest)"));
         assert!(built.ends_with(".endc\n.end\n"));
-        // The gate is about *imported* decks: it names this generated one too, which is right —
-        // a deck that already carries a control section is never run as somebody else's.
         assert!(refuses_imported_control(&built).is_some());
-        // A name that is not a bounded identifier never becomes a command.
         let hostile = deck("R1 1 0 1k\n", &[Command::Print(vec!["v(a); shell rm".into()])]);
         assert!(!hostile.contains("shell"));
     }

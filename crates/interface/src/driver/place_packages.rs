@@ -101,7 +101,6 @@ fn write_all(folder: &Path, lines: &mut Vec<String>) -> Result<(), String> {
     if !folder.is_dir() {
         return Err(format!("{} is not a folder", folder.display()));
     }
-    // The host's packages: everything it owns, the scene public.
     let Supplied {
         mut catalogue,
         profile,
@@ -140,7 +139,6 @@ fn write_all(folder: &Path, lines: &mut Vec<String>) -> Result<(), String> {
         true,
     )?);
 
-    // One scene generated, regenerated and edited by hand.
     let Supplied {
         mut catalogue,
         profile,

@@ -122,7 +122,6 @@ pub fn activity(
                     .values()
                     .find(|v| v.name == l.components[instance].cell)
             {
-                // Effective internal switched capacitance of the selected cell.
                 cells += factor * cell.capacitance_ff;
             }
         }

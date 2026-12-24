@@ -17,8 +17,6 @@ static STAGING: OnceLock<PathBuf> = OnceLock::new();
 const MARKER: &str = "seventh-feature-started";
 
 fn worker(mode: &str, scratch: &Path) -> ExitCode {
-    // This launcher runs one job at a time with a private scratch root.
-    // Resolve its single staging directory before entering Landlock.
     let mut dirs = fs::read_dir(scratch).unwrap();
     let staging = dirs.next().unwrap().unwrap().path();
     assert!(dirs.next().is_none());
@@ -121,7 +119,6 @@ fn main() -> ExitCode {
     assert_eq!(history.stats(), stats);
     assert_eq!(serde_json::to_vec(history.accepted()).unwrap(), kept);
     assert!(fs::read_dir(scratch.path()).unwrap().next().is_none());
-    // The failed attempts may not contribute even their completed prefixes.
     assert_eq!(history.rebuild(&features, &normal, &fresh()).unwrap(), 10);
     features[9] = b"bore=16".to_vec();
     assert_eq!(history.rebuild(&features, &normal, &fresh()).unwrap(), 1);

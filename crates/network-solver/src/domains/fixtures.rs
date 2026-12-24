@@ -188,7 +188,6 @@ pub fn stock(ns: u64) -> Result<Vec<Reading>, Error> {
     )])
 }
 
-// These two B54 reference networks do not register motor or thermal providers.
 pub fn cooling(ns: u64) -> Result<Vec<Reading>, Error> {
     let g = run(&[capacity(1, 1, 2., 40.), resistance(2, 1, 0, 1.)], ns)?;
     let expected = 293.15 + 40. * (-(ns as f64) * 0.5e-9).exp();

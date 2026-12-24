@@ -46,7 +46,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     let failed = |f: Failure| why(f).to_owned();
     let mut lines = Vec::new();
 
-    // Driven, focus lost, discarded: nothing written.
     let grant = Fence(1);
     let mut trial = Trial::start(&doc, REVISION, ids.first, grant).map_err(failed)?;
     trial.input(grant, 1, [1, 0, 0]).map_err(failed)?;
@@ -79,7 +78,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         }
     ));
 
-    // Driven and kept: one guarded move, applied and undone.
     let mut trial = Trial::start(&doc, REVISION, ids.second, grant).map_err(failed)?;
     trial.input(grant, 1, [0, 1, 0]).map_err(failed)?;
     trial.advance(1.).map_err(failed)?;
@@ -109,7 +107,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         }
     ));
 
-    // Revoked mid-trial: held input cleared, old grants refused.
     let mut trial = Trial::start(&doc, REVISION, ids.first, grant).map_err(failed)?;
     trial.input(grant, 1, [1, 0, 0]).map_err(failed)?;
     trial.advance(1.).map_err(failed)?;

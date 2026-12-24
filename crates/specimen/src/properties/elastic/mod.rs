@@ -67,7 +67,6 @@ fn kelvin_rotation(axes: Rotation) -> Result<M> {
 #[derive(Clone, Debug)]
 struct Components {
     kelvin: M,
-    // Bulk and the two shears in the *crystal* frame. Retain under rotation.
     cubic: Option<[f64; 3]>,
 }
 impl Components {

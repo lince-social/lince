@@ -48,7 +48,6 @@ pub struct Aggregate {
     pub self_consistent: Option<Moduli>,
 }
 
-// Projection onto hydrostatic and deviatoric Kelvin subspaces.
 fn project(m: M) -> (f64, f64) {
     let hydro = m.fixed_view::<3, 3>(0, 0).sum() / 3.;
     (hydro, m.trace() - hydro)
@@ -57,13 +56,10 @@ fn project(m: M) -> (f64, f64) {
 fn hs_shear(k: Jet, a: Jet, b: Jet, reference: Jet) -> Jet {
     let z = reference * ((k * 9. + reference * 8.) / (k + reference * 2.)) * (1. / 6.);
     let one = Jet::new(1., 0.);
-    // Harmonic mean of the two shear eigenmodes shifted by comparison medium z.
     let denom = (one / (a + z)) * 0.4 + (one / (b + z)) * 0.6;
     one / denom - z
 }
 
-// Unique positive root of the Hershey–Kröner cubic. Scale to avoid cubing
-// quantities in Pa. The tangent follows by implicit differentiation.
 fn self_consistent(k: Jet, a: Jet, b: Jet) -> Result<Jet> {
     let scale = k.v.max(a.v).max(b.v);
     let k = k * (1. / scale);

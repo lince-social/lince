@@ -53,8 +53,6 @@ pub(super) async fn exercise(engine: &Arc<Engine>, owner: &dyn Owner, out: &mut 
         let wire = host.clone();
         tokio::spawn(async move { wire.serve().await })
     };
-    // Use the exact length-prefixed frames of the Live client. The fixture
-    // needs to observe both halves of the challenge and the replay refusal.
     macro_rules! write {
         ($stream:expr, $frame:expr) => {{
             let request = &$frame;

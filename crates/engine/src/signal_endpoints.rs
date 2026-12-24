@@ -599,9 +599,6 @@ impl Engine {
         );
         let mut payload = json!({"sample": reading.value, "signal_endpoint": reading.endpoint, "credential_epoch": reading.credential_epoch, "sequence": reading.sequence, "issued_at": reading.issued_at, "fingerprint": fingerprint,
             "proof": proof});
-        // A signed device reading (`/ailuros/readings`) is placed on the receiver's monotonic
-        // clock, with its bounds, any reason it cannot serve control and the run of the clock it
-        // lies on (Ailuros 16).
         if token_digest.is_none() {
             let received = self.ailuros_receiver.receive(
                 &endpoint.uid,

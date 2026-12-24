@@ -60,8 +60,6 @@ fn the_session_dispatches_scene_ops_through_one_guarded_journal_edit() {
     .expect("a placement ref");
     assert!(session.resolve(&placement).is_err(), "nothing is placed yet");
 
-    // A placement of a definition the document does not hold is refused at preview, naming the
-    // op, and nothing is issued.
     let orphan = vec![DocOp::Place {
         slot: SlotId::generate(),
         placement: Placement::new(SceneRevisionId::generate(), Pose::IDENTITY),
@@ -75,8 +73,6 @@ fn the_session_dispatches_scene_ops_through_one_guarded_journal_edit() {
     }
     let generation = session.generation();
 
-    // A definition published by another document has no version 1 encoding: refused by name at
-    // preview, before anything is issued.
     let (_, _, mut imported) = define_and_place("Imported pod");
     if let DocOp::Define { definition, .. } = &mut imported[0] {
         definition.source = Some(DocumentId::generate());
@@ -90,8 +86,6 @@ fn the_session_dispatches_scene_ops_through_one_guarded_journal_edit() {
     }
     assert_eq!(session.generation(), generation);
 
-    // Define and place: one preview, one guarded edit, both objects targeted, and the scene's own
-    // source restaged with them.
     let preview = session
         .preview(&Edit::Scene(ops))
         .expect("the scene edit previews");
@@ -106,7 +100,6 @@ fn the_session_dispatches_scene_ops_through_one_guarded_journal_edit() {
         SelectedSource::Scene(placement.clone())
     );
 
-    // Undo removes both through their inverses and restores the source; redo puts them back.
     session.undo().expect("undo");
     assert!(session.resolve(&placement).is_err());
     assert!(session.resolve(&definition).is_err());
@@ -114,8 +107,6 @@ fn the_session_dispatches_scene_ops_through_one_guarded_journal_edit() {
     session.redo().expect("redo");
     assert!(session.resolve(&placement).is_ok());
 
-    // The scene travels: the save writes it, and the archive carries the definition and the
-    // placement under the ids the edit gave them.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Head.ailuros");
     assert!(matches!(
@@ -136,7 +127,6 @@ fn the_session_dispatches_scene_ops_through_one_guarded_journal_edit() {
     assert_eq!(scene["placements"][0]["slot"], slot.to_string());
     assert_eq!(scene["placements"][0]["definition"], key.to_string());
 
-    // A fresh session over the archive alone holds the same design.
     drop(session);
     let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
     let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
@@ -156,7 +146,6 @@ fn a_selection_comes_back_after_reopen_through_its_text_form_when_it_still_resol
     ));
     let bytes = std::fs::read(&path).expect("the archive");
 
-    // What the archive carries, read without the package reader.
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).expect("a ZIP");
     let mut text = String::new();
     zip.by_name("manifest.json")
@@ -173,7 +162,6 @@ fn a_selection_comes_back_after_reopen_through_its_text_form_when_it_still_resol
     assert!(listed.contains(&"electronics/Head.kicad_sch"));
     assert!(!listed.contains(&"electronics/Head.kicad_pcb"));
 
-    // The view keeps its selection as text; the text carries an occurrence path too.
     let sheet = ObjectRef::source(&opened.project, "electronics/Head.kicad_sch").expect("a ref");
     let board = ObjectRef::source(&opened.project, "electronics/Head.kicad_pcb").expect("a ref");
     let inside = ObjectRef::new(
@@ -193,7 +181,6 @@ fn a_selection_comes_back_after_reopen_through_its_text_form_when_it_still_resol
         .collect();
     assert_eq!(read, vec![sheet.clone(), board.clone(), inside.clone()]);
 
-    // A fresh session over the archive alone: what still resolves comes back, the rest is named.
     drop(session);
     let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
     let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
@@ -249,7 +236,6 @@ fn observed_replacement() {
     submit(&mut session, Edit::Service {
         slot: empty, at: 11, action: Action::PowerDown,
     }).unwrap();
-    // At 12 this serial was still fitted to the first placement.
     assert!(session.preview(&Edit::Service {
         slot: empty, at: 12, action: Action::Fit("A".into()),
     }).is_err());
@@ -268,7 +254,6 @@ fn observed_replacement() {
     );
     assert!(session.preview(&step(15, Action::Return)).is_err());
 
-    // Neither whole-file replacement nor an ordinary drawing may bypass service.
     assert!(session.unstage_source(PATH).is_none());
     assert!(session.unstage_source("assembly/scene.json").is_none());
     assert!(

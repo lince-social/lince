@@ -26,7 +26,6 @@ pub struct Grant {
     expires_ns: u64,
     calibration: u64,
     public_scores: bool,
-    // Include indirect capture dependencies, not just the immediate input.
     captured_squares: Vec<ItemId>,
     withdrawal: Option<Arc<AtomicBool>>,
     open: Open,
@@ -154,8 +153,6 @@ impl Session for LiveFeed {
             let mut feeds = self.feeds.try_lock().map_err(|_| "Camera feed unavailable")?;
             self.route.acquire(&mut feeds, index, &audio, now_ns)?
         };
-        // A slow processor never prevents the owner from pumping, closing
-        // or revoking a source after the frame has been copied.
         let frame=self.route.pipeline().finish(sample,now_ns);
         if !self.route.current() {
             self.route.pipeline().revoke();
@@ -167,7 +164,6 @@ impl Session for LiveFeed {
 
 impl Drop for LiveFeed {
     fn drop(&mut self) {
-        // This runs on the session worker, never on the audio or Stage loop.
         let mut feeds = self.feeds.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let _ = self.route.retire(&mut feeds);
     }

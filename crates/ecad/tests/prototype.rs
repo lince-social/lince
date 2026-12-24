@@ -144,7 +144,6 @@ fn rerouting_crossings_reconnecting_and_solder() {
         &d,
         &wire(1, "bb.A1", "socket.post1", vec![[15 * PITCH, 0]]),
     );
-    // Two insulated wires deliberately share an interior routing point.
     apply(
         &mut p,
         &d,

@@ -313,7 +313,6 @@ impl RadialMesh {
             .cloned()
             .ok_or(MeshError::Missing)?;
         let face_key = base.name.key();
-        // Every name it would make is free, so it fails before it changes anything.
         let n = base.corners.len();
         let mut names = vec![
             Name {
@@ -407,7 +406,6 @@ pub fn slab_and_wall() -> (RadialMesh, usize) {
     ];
     let mut v = Vec::with_capacity(points.len());
     for (i, p) in (0u64..).zip(points) {
-        // Eight distinct names: cannot fail.
         if let Ok(k) = m.vertex(p, Name::given(1, i)) {
             v.push(k);
         }
@@ -440,10 +438,8 @@ mod tests {
         let uses = m.radial(shared);
         assert_eq!(uses.len(), 3, "{uses:?}");
         assert!(!m.manifold(shared));
-        // The slab's two halves run the edge opposite ways; the wall is the third use.
         let forward = uses.iter().filter(|u| u.forward).count();
         assert!(forward == 1 || forward == 2, "{uses:?}");
-        // Every other edge of the slab's outline bounds one face.
         let outline = m.edge_between(0, 1).expect("edge");
         assert_eq!(m.radial(outline).len(), 1);
     }
@@ -463,7 +459,6 @@ mod tests {
             role: Role::Cap,
         };
         assert_eq!(m.find(cap_name.key()), Some(Element::Face(out.cap)));
-        // The shared edge now bounds the slab's two halves and the side raised from it.
         let uses = m.radial(shared);
         assert_eq!(uses.len(), 3);
         let shared_key = m.edges[shared].name.key();
@@ -476,7 +471,6 @@ mod tests {
             panic!("the side raised from the shared edge is found by its name");
         };
         assert!(uses.iter().any(|u| u.face == side));
-        // The same operation on an identical mesh names everything the same.
         let (mut twin, twin_shared) = slab_and_wall();
         let twin_wall = twin.radial(twin_shared)[2].face;
         let twin_out = twin
@@ -489,7 +483,6 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(names(&m, &out.sides), names(&twin, &twin_out.sides));
-        // A side is a quad, wound outward: its normal points away from the wall's plane.
         let f = &m.faces[side];
         assert_eq!(f.corners.len(), 4);
     }

@@ -149,7 +149,6 @@ impl TableMemory for GpuTableMemory {
         let Some(base) = self.buffer.mapped() else {
             return Err(MappedError::Unmapped);
         };
-        // Mirror append-only text entries on the CPU at publication. No GPU reads.
         if let Some(copy) = &self.copy {
             copy.write_bytes(offset, bytes)?;
         }

@@ -54,8 +54,6 @@ use lince_worker::{
     Limit, Limits, MIB, Outcome, Probe, Requirement, Staging, ToolJob, cgroup, frame,
 };
 
-// The reference host unpacks the CI test and its worker side by side.
-// An ordinary Cargo test always uses Cargo's binary, even if a sibling exists.
 fn reference_host() -> bool {
     std::env::var_os("LINCE_TEST_SIBLING_WORKER").as_deref() == Some(std::ffi::OsStr::new("1"))
 }
@@ -104,9 +102,6 @@ fn system_paths() -> Vec<PathBuf> {
     .map(PathBuf::from)
     .filter(|path| path.exists())
     .collect();
-    // On NixOS /bin/sh and the three utilities used by these shell
-    // fixtures live outside the usual bin and lib directories. Resolve
-    // only those executables and their loaders, just as the adapter does.
     for name in [
         "/bin/sh",
         "/run/current-system/sw/bin/chmod",
@@ -128,8 +123,6 @@ fn job() -> ToolJob {
     ToolJob {
         program: PathBuf::from("/bin/sh"),
         argv: vec!["-c".into(), "exit 0".into()],
-        // Replaced by `run_tool` with the staging folder it makes: a caller cannot know it, which
-        // is why a tool names what it writes relative to its working directory.
         work: PathBuf::from("/nonexistent/replaced-by-the-launcher"),
         stdout: "stdout".into(),
         stderr: "stderr".into(),
@@ -155,13 +148,8 @@ fn tool_request(name: &str, inputs: Vec<Input>, outputs: Vec<String>) -> ToolReq
         requirement: Requirement::LabelTrusted,
         outputs,
         staging_env: Vec::new(),
-        // The default for every tool: a staging folder that is writable and not executable. Only
-        // a capability that declares it compiles a program and then runs it ever sets this.
         runs_what_it_writes: false,
-        // And the default for every job of any kind: a network namespace of its own, with no
-        // interfaces. Only a capability that declares a dependency fetch ever sets this.
         needs_network: false,
-        // No declared output of this job is a directory.
         produces: None,
     }
 }
@@ -204,7 +192,6 @@ fn tag<T: serde::Serialize>(value: &T) -> u8 {
     bytes[4]
 }
 
-// ------------------------------------------------------------------ the instruction on the wire
 
 #[test]
 fn a_tool_job_round_trips_through_the_frame_codec_and_keeps_every_older_tag() {
@@ -223,7 +210,6 @@ fn a_tool_job_round_trips_through_the_frame_codec_and_keeps_every_older_tag() {
     };
     assert_eq!(job.check(), Ok(()));
 
-    // Through the crate's own codec, in the frame the shim actually reads.
     let mut bytes = Vec::new();
     let written =
         frame::write(&mut bytes, &ToWorker::Run(Job::Tool(job.clone()))).expect("written");
@@ -233,12 +219,9 @@ fn a_tool_job_round_trips_through_the_frame_codec_and_keeps_every_older_tag() {
         panic!("a tool job came back as something else");
     };
     assert_eq!(back, job);
-    // Every word reaches the shim exactly as the adapter wrote it: no quoting, no splitting, no
-    // substitution of any kind.
     assert_eq!(back.argv[2], "--exit-code-violations");
     assert_eq!(back.argv, job.argv);
 
-    // The jobs that were there before keep the tags they had; a tool is the one after them.
     assert_eq!(tag(&Job::Digest { input: 0 }), 0);
     assert_eq!(tag(&Job::Probe(Probe::Spin)), 2);
     assert_eq!(
@@ -288,7 +271,6 @@ fn a_capture_name_a_shared_capture_and_a_relative_program_are_each_refused() {
     );
 }
 
-// ------------------------------------------------------------------ refused before anything runs
 
 #[test]
 fn more_inputs_than_the_limit_are_refused_before_any_shim_is_started() {
@@ -336,7 +318,6 @@ fn a_missing_hold_under_confinement_leaves_the_tool_unrun_and_adopts_nothing() {
     let scratch = tempfile::tempdir().expect("scratch");
     let root = scratch.path().join("store");
     let mut store = ContentDir::new(&root).expect("store");
-    // Without a cgroup base, memory, CPU and the process count are held nowhere.
     let launcher = launcher(&scratch.path().join("workers"))
         .with_cgroups(Err("no delegated cgroup in this test".into()));
     let mut request = tool_request("no-cgroup", Vec::new(), vec!["report".into()]);
@@ -421,8 +402,6 @@ fn kicad_workers_inherit_only_the_reserved_cpu() {
         request.requirement = Requirement::Confined;
         request.limits = adapter.limits;
         request.readable = system_paths();
-        // Query the shim's inherited mask after exec. nproc can report the
-        // cgroup quota even when all host CPUs are visible to the process.
         request.job = Job::Tool(ToolJob {
             argv: vec!["-c".into(), "exec /usr/bin/taskset -pc $$".into()],
             ..job()
@@ -437,7 +416,6 @@ fn kicad_workers_inherit_only_the_reserved_cpu() {
     }
 }
 
-// ------------------------------------------------------------------ the exit a tool reaches
 
 #[test]
 fn numeric_exits_complete_unless_the_kernel_recorded_a_limit() {
@@ -448,7 +426,6 @@ fn numeric_exits_complete_unless_the_kernel_recorded_a_limit() {
         len: 3,
     }];
 
-    // A violation found: `kicad-cli --exit-code-violations` exits non-zero when it worked.
     let (outcome, status) = tool_outcome(ExitStatus::from_raw(3 << 8), none, "", outputs.clone());
     assert_eq!(status, Some(3));
     assert_eq!(
@@ -463,7 +440,6 @@ fn numeric_exits_complete_unless_the_kernel_recorded_a_limit() {
         "a non-zero exit from a tool is a finding, not a failure"
     );
 
-    // A clean exit takes the very same path.
     let (clean, status) = tool_outcome(ExitStatus::from_raw(0), none, "", outputs.clone());
     assert_eq!(status, Some(0));
     assert!(matches!(
@@ -471,8 +447,6 @@ fn numeric_exits_complete_unless_the_kernel_recorded_a_limit() {
         Outcome::Completed(JobResult::Tool { status: 0, .. })
     ));
 
-    // The process can exit between the last poll and the pidfd notification.
-    // Even a successful exit must not publish a partial result in that race.
     let full = cgroup::Counters {
         process_limit_hits: 1,
         ..none
@@ -515,12 +489,9 @@ fn a_capture_past_the_cap_is_cut_at_the_cap_and_says_so() {
     assert_eq!(bytes.len(), MAX_CAPTURE, "cut at the cap, not past it");
     assert!(truncated, "a cut capture says it was cut, never silently");
 
-    // A tool that captured nothing reads as nothing, not as an error.
     assert_eq!(capture(&dir.path().join("absent")), (Vec::new(), false));
 }
 
-// ------------------------------------------------------------------ the whole path, on a kernel
-// that holds it
 
 #[test]
 fn a_real_run_completes_a_non_zero_exit_lists_what_it_left_and_adopts_only_the_declared() {
@@ -538,8 +509,6 @@ fn a_real_run_completes_a_non_zero_exit_lists_what_it_left_and_adopts_only_the_d
         program: sh,
         argv: vec![
             "-c".into(),
-            // One declared output, one undeclared file, a word on each stream, and the non-zero
-            // exit of a tool that found something.
             "printf 'violations: 1\\n' > report; printf 'junk' > scratch.tmp; \
              echo said; echo trouble >&2; exit 3"
                 .into(),
@@ -554,13 +523,11 @@ fn a_real_run_completes_a_non_zero_exit_lists_what_it_left_and_adopts_only_the_d
     assert_eq!(report.status, Some(3));
     assert_eq!(outputs.len(), 1, "one declared output was produced");
 
-    // Only the declared output was adopted, by hash.
     assert_eq!(report.adopted.len(), 1);
     assert_eq!(report.adopted[0].name, "report");
     assert_eq!(report.adopted[0].hash, blake3::hash(b"violations: 1\n"));
     assert_eq!(store_names(&root), [report.adopted[0].hash.to_hex().as_str()]);
 
-    // The undeclared file is named back to the caller and reached no store.
     assert!(
         report.staged.contains(&"scratch.tmp".to_string()),
         "the whole listing comes back: {:?}",
@@ -571,12 +538,10 @@ fn a_real_run_completes_a_non_zero_exit_lists_what_it_left_and_adopts_only_the_d
         "the shim's own captures are not the tool's staged files"
     );
 
-    // Both streams were captured to files inside the staging folder, and read back bounded.
     assert_eq!(String::from_utf8_lossy(&report.stdout), "said\n");
     assert_eq!(String::from_utf8_lossy(&report.stderr), "trouble\n");
     assert!(!report.stdout_truncated && !report.stderr_truncated);
 
-    // And the staging tree is gone: nothing a tool wrote outlives its run.
     assert_eq!(
         fs::read_dir(scratch.path().join("workers"))
             .into_iter()
@@ -588,7 +553,6 @@ fn a_real_run_completes_a_non_zero_exit_lists_what_it_left_and_adopts_only_the_d
     );
 }
 
-// ------------------------------------------------------------------ the one declared grant
 
 /// A tool that writes a program into its own staging folder, makes it executable and runs it:
 /// exactly what `cargo build` does with a build script, in two lines of shell.
@@ -597,8 +561,6 @@ fn writes_then_runs(sh: PathBuf) -> Job {
         program: sh,
         argv: vec![
             "-c".into(),
-            // Exit 7 is reachable only by exec'ing the file this script just wrote. Anything else
-            // — the kernel denying the exec above all — leaves a different status behind.
             "printf '#!/bin/sh\nexit 7\n' > prog && chmod 0755 prog && ./prog".into(),
         ],
         ..job()
@@ -614,8 +576,6 @@ fn only_a_declared_tool_may_run_what_it_wrote_and_the_limits_held_are_the_same()
     let scratch = tempfile::tempdir().expect("scratch");
     let launcher = launcher(&scratch.path().join("workers"));
 
-    // Without the declaration: the staging folder is writable and not executable, so the kernel
-    // denies the exec of the program the tool just wrote.
     let mut plain = tool_request("plain", Vec::new(), Vec::new());
     plain.readable = system_paths();
     plain.job = writes_then_runs(sh.clone());
@@ -638,7 +598,6 @@ fn only_a_declared_tool_may_run_what_it_wrote_and_the_limits_held_are_the_same()
         "a tool that does not declare it must not run what it wrote"
     );
 
-    // With it: the same shell, the same script, the same everything else — and the program runs.
     let mut declared = tool_request("cargo.build", Vec::new(), Vec::new());
     declared.readable = system_paths();
     declared.job = writes_then_runs(sh);
@@ -663,8 +622,6 @@ fn only_a_declared_tool_may_run_what_it_wrote_and_the_limits_held_are_the_same()
         declared.lines()
     );
 
-    // The grant is not a missing hold, and it refuses nothing: the six limits and their holds are
-    // the same two runs over.
     assert_eq!(granted.missing(), ordinary.missing());
     assert_eq!(granted.entries().len(), 6);
     assert_eq!(granted.files.is_held(), ordinary.files.is_held());
@@ -676,8 +633,6 @@ fn only_a_declared_tool_may_run_what_it_wrote_and_the_limits_held_are_the_same()
         declared.outcome.words()
     );
 
-    // The program the tool wrote actually ran. A host whose shell cannot write and mark a file
-    // (no `chmod`, a shell without `printf`) proves nothing here and says so, loudly.
     if declared.status != Some(7) {
         return skip(
             test,
@@ -688,7 +643,6 @@ fn only_a_declared_tool_may_run_what_it_wrote_and_the_limits_held_are_the_same()
             ),
         );
     }
-    // And nothing it wrote outlived the job.
     assert_eq!(
         fs::read_dir(scratch.path().join("workers"))
             .into_iter()
@@ -717,7 +671,6 @@ fn a_file_moves_between_two_folders_of_its_own_staging_tree() {
     request.readable = system_paths();
     request.job = Job::Tool(ToolJob {
         program: sh,
-        // Exit 7 only once the link across the two folders exists.
         argv: vec![
             "-c".into(),
             "mkdir a b && printf x > a/f && ln a/f b/f && exit 7".into(),
@@ -806,8 +759,6 @@ fn a_job_that_declared_no_network_reports_none_and_is_confined() {
         "{:?}",
         report.lines()
     );
-    // The namespace itself is the launcher's doing, and on a kernel that gave it one the limit is
-    // held and nothing is missing on its account.
     if enforcement.network.is_held() {
         assert!(
             !enforcement.missing().contains(&"network"),
@@ -819,8 +770,6 @@ fn a_job_that_declared_no_network_reports_none_and_is_confined() {
 
 #[test]
 fn the_grant_is_exactly_one_access_bit_and_no_other_access_carries_it() {
-    // The fourth access is the staging access plus the one bit that lets a program written there
-    // be run from there. The three a tool is otherwise given are untouched.
     assert_eq!(
         Access::ReadWriteExecute.bits(),
         Access::ReadWrite.bits() | (Access::Execute.bits() & !Access::Read.bits())
@@ -839,8 +788,6 @@ fn the_grant_is_exactly_one_access_bit_and_no_other_access_carries_it() {
         0,
         "a read-only path never gains execution"
     );
-    // Four accesses, and only the fourth both writes and executes. A worker and every other tool
-    // are given the second, which the assertion above pins to a set without EXECUTE.
     let names: Vec<String> = [
         Access::Read,
         Access::ReadWrite,
@@ -867,7 +814,6 @@ fn a_staging_variable_points_inside_the_staging_folder_and_nowhere_else() {
     let workers = scratch.path().join("workers");
     let launcher = launcher(&workers);
 
-    // A name that would leave the staging tree is refused before anything is started.
     let mut escaping = tool_request("escape", Vec::new(), Vec::new());
     escaping.staging_env = vec![("CARGO_HOME".into(), "../elsewhere".into())];
     let escaping = run(&launcher, escaping);
@@ -877,8 +823,6 @@ fn a_staging_variable_points_inside_the_staging_folder_and_nowhere_else() {
     }
     assert!(!workers.exists(), "nothing was made on disk");
 
-    // A plain name becomes a folder inside this job's own staging tree, and the tool is told its
-    // absolute path. The tool prints it; the path must be under the launcher's scratch folder.
     let mut request = tool_request("home", Vec::new(), Vec::new());
     request.readable = system_paths();
     request.staging_env = vec![("CARGO_HOME".into(), "cargo-home".into())];
@@ -907,9 +851,6 @@ fn a_staging_variable_points_inside_the_staging_folder_and_nowhere_else() {
 fn a_registered_method_can_never_obtain_an_executable_staging_folder() {
     let test = "a_registered_method_can_never_obtain_an_executable_staging_folder";
     let scratch = tempfile::tempdir().expect("scratch");
-    // A worker, not a tool: `bounded-worker`, which confines itself with the staging access and
-    // reads no argument that could change it. There is no field on a `Request` that asks for
-    // more, and the launcher adds `--executable-staging` on the tool path alone.
     let launcher = Launcher::new(shim(), vec![CHILD_COMMAND.into()], scratch.path());
     let file = fs::File::open("/dev/null").expect("/dev/null");
     let limits = Limits {
@@ -946,7 +887,6 @@ fn a_registered_method_can_never_obtain_an_executable_staging_folder() {
         !enforcement.staging.is_executable(),
         "and nothing on this path can ask for it"
     );
-    // The confinement a method reports is the one it always reported.
     if enforcement.files.is_held() {
         assert!(
             enforcement
@@ -980,7 +920,6 @@ fn the_filter_admits_sockets_only_for_the_capability_that_declares_the_grant() {
     let scratch = tempfile::tempdir().expect("scratch");
     let launcher = launcher(&scratch.path().join("workers"));
 
-    // Without the grant: the filter that always was, and no word about an exception.
     let mut plain = tool_request("plain", Vec::new(), Vec::new());
     plain.readable = system_paths();
     plain.job = Job::Tool(ToolJob {
@@ -1002,7 +941,6 @@ fn the_filter_admits_sockets_only_for_the_capability_that_declares_the_grant() {
     );
     assert_eq!(ordinary.interfaces, Interfaces::None);
 
-    // With it: the same shim and the same program, one word more on its argument list.
     let mut fetch = tool_request("cargo.vendor", Vec::new(), Vec::new());
     fetch.readable = system_paths();
     fetch.job = Job::Tool(ToolJob {
@@ -1031,15 +969,12 @@ fn the_filter_admits_sockets_only_for_the_capability_that_declares_the_grant() {
         said.contains("as `cargo.vendor` declares"),
         "and the capability that declared it: {said}"
     );
-    // Three kinds fewer end the process, and not one more: the exception is sockets, not a
-    // blanket.
     let (before, after) = (
         refused_kinds(&ordinary.system_calls).expect("a count"),
         refused_kinds(&granted.system_calls).expect("a count"),
     );
     assert_eq!(before - after, 3, "{} → {}", words, said);
 
-    // It is still a confined job in every other respect, and the grant is not a missing hold.
     assert_eq!(
         granted.interfaces,
         Interfaces::Declared {
@@ -1122,10 +1057,6 @@ fn worker_failure_cancels_before_dispatch_during_execution_and_during_output() {
     use lince_worker::launcher::{CANCELLATION_BUDGET, Cause};
     use std::time::Instant;
 
-    // In Actions this process is alone in its leaf, beside the workers,
-    // under a fresh, capped parent. The parent measures simultaneous use
-    // including charges for the kernel and cache. Separate high-water marks
-    // cannot be added to obtain this number.
     let measured = std::env::var_os("LINCE_STOP_TRIAL").is_some();
     let group = cgroup::own_cgroup().expect("cgroup v2");
     let parent = group.parent().expect("a delegated cgroup");

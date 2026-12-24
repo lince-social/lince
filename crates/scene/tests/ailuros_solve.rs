@@ -141,8 +141,6 @@ fn base() -> Base {
         pod,
         wheel,
     };
-    // The pod's seat 100 mm left of the base's origin and 50 mm up meets the pod's own seat
-    // 50 mm above its origin: the pod's origin stands at (0, 0.1, 0) in the assembly.
     b.add(mate(
         MateKind::Fixed,
         side(
@@ -154,8 +152,6 @@ fn base() -> Base {
         side(vec![pod], "seat", [0.0, 0.0, 0.05], [0.0, 0.0, 0.0, 1.0]),
         0,
     ));
-    // The axle 20 mm out and 35 mm up on the pod, its z axis turned to the pod's +y (−90° about
-    // x), and the wheel's hub at the wheel's origin.
     b.add(mate(
         MateKind::Revolute,
         side(vec![pod], "axle", [0.0, 0.02, 0.035], turn(0, -90.0)),
@@ -198,34 +194,25 @@ fn placements_are_solved_from_the_mates_and_a_loop_that_does_not_close_names_its
     )
     .expect("the base solves");
 
-    // The assembly maps (x, y) to (1 − y, 2 + x). The pod's origin (0, 0.1, 0) in the assembly
-    // is (0.9, 2, 0) in the root frame, whatever its slot says.
     let pod = &solved.poses[&vec![b.pod]];
     assert!(close(pod.metres(), [0.9, 2.0, 0.0]), "{:?}", pod.metres());
-    // The hub stands on the axle: (0, 0.12, 0.035) in the assembly, (0.88, 2, 0.035) in the root.
     let wheel = &solved.poses[&vec![b.wheel]];
     assert!(
         close(wheel.metres(), [0.88, 2.0, 0.035]),
         "{:?}",
         wheel.metres()
     );
-    // Turned 90° on the axle, a rim point 10 mm along the wheel's x goes from the pod's +x to
-    // its −z: 10 mm under the hub.
     let rim = wheel.apply([0.01, 0.0, 0.0]);
     assert!(close(rim, [0.88, 2.0, 0.025]), "{rim:?}");
-    // At zero travel the same point stays level, along the root's +y (the pod's +x).
     let rest = solve(&b.doc, b.placement, &ground, &BTreeMap::new()).expect("at rest");
     let rim = rest.poses[&vec![b.wheel]].apply([0.01, 0.0, 0.0]);
     assert!(close(rim, [0.88, 2.01, 0.035]), "{rim:?}");
 
-    // Remaining freedoms: none for the pod, the axle's one for the wheel; 6 × 2 − (6 + 5) = 1
-    // for the whole assembly.
     assert_eq!(solved.chain_freedoms[&vec![b.pod]], 0);
     assert_eq!(solved.chain_freedoms[&vec![b.wheel]], 1);
     assert_eq!(solved.mobility, 1);
     assert!(solved.unreached.is_empty());
 
-    // A travel beyond the axle's ±90° stops, and so does one for the fixed seat.
     assert_eq!(
         solve(
             &b.doc,
@@ -249,8 +236,6 @@ fn placements_are_solved_from_the_mates_and_a_loop_that_does_not_close_names_its
         Err(SolveError::Travel { .. })
     ));
 
-    // A stop on the base meant to hold the wheel where the axle puts it at rest, but drawn 1 mm
-    // off: the loop base → pod → wheel → base does not close, and all three mates are named.
     let mut off = base();
     let blocked = mate(
         MateKind::Fixed,
@@ -290,8 +275,6 @@ fn placements_are_solved_from_the_mates_and_a_loop_that_does_not_close_names_its
     );
     assert!(conflict.angle_deg < 1e-6);
 
-    // With 2 mm of play admitted at the stop the loop closes; the stop locks the axle and repeats
-    // the seat, so the count goes negative: over-constrained by five.
     let mut loose = base();
     let relaxed = mate(
         MateKind::Fixed,
@@ -318,7 +301,6 @@ fn placements_are_solved_from_the_mates_and_a_loop_that_does_not_close_names_its
     )
     .expect("within the play");
     assert_eq!(closed.mobility, 6 * 2 - (6 + 5 + 6));
-    // The solve only reads: the document keeps the slot poses it was authored with.
     let held = &loose.doc.placements[&loose.placement];
     assert_eq!(held.mates.len(), 3);
 }

@@ -80,8 +80,6 @@ impl Layout {
                 active[offset + (left - x) as usize..offset + (right - x) as usize].fill(false);
             }
         }
-        // Check both sheet runs and openings, including at either boundary.
-        // Mirroring a pattern must not change whether it satisfies the deck.
         for (lines, length, stride, pitch) in [(n, w, n, 1usize), (w, n, 1, n)] {
             for line in 0..lines {
                 let mut gap = 0;
@@ -136,10 +134,6 @@ impl Layout {
             return Err("disconnected terminal or floating sheet".into());
         }
 
-        // Unit potential across the two bars. A square contributes one unit of
-        // normalized conductance, a half cell at an electrode contributes two.
-        // The matrix-free five-point operator is symmetric positive definite on
-        // the connected sheet. Reuse all scratch vectors across CG iterations.
         let apply = |v: &[f64], out: &mut [f64]| {
             for (i, cell) in out.iter_mut().enumerate() {
                 if !active[i] {

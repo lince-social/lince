@@ -149,8 +149,6 @@ impl Policy {
                 }
                 let elapsed = u64::try_from(start.elapsed().as_nanos())
                     .map_err(|_| "Service clock overflow")?;
-                // The owner clock is frozen during this synchronous call.
-                // Check wall latency independently without advancing it.
                 if elapsed >= request.deadline_ns - time {
                     s.cancel(feature, time, request.ticket)?;
                     return Err("External policy exceeded the decision interval".into());

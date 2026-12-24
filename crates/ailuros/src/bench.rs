@@ -201,9 +201,7 @@ impl Profile {
     /// What a scalar head's decimal reading counts, as its firmware sends it; `None` for a camera.
     pub fn reading_unit(self) -> Option<&'static str> {
         match self {
-            // The C3 starter's `src/sample.rs`: raw 12-bit counts, kept apart from calibration.
             Profile::Esp32C3 => Some("ADC counts (12-bit, 0–4095, uncalibrated)"),
-            // The ESP-IDF scalar workflow sends the decimal configured on the device.
             Profile::Esp32S3 => Some("the decimal configured on the device, no unit stated"),
             Profile::UsbCamera | Profile::GoouuuEsp32S3Cam => None,
         }
@@ -322,7 +320,6 @@ impl Interface {
                 max_frame: Some(Interface::CAMERA_MAX_FRAME),
                 measure: None,
             },
-            // The content type the Signal streams of scalar values carry.
             Kind::Scalar => Interface {
                 placement: placement.to_owned(),
                 kind,
@@ -1161,7 +1158,6 @@ impl Bindings {
                 binding.session
             ));
         }
-        // A microcontroller's sample is signed by the bound device; a USB camera's is not signed.
         let (device, key_epoch, signal, camera) = match (binding.host(), sample.signer) {
             (Host::Controller, Some((device, key_epoch))) => {
                 if binding.device.as_deref() != Some(device) {
@@ -1335,7 +1331,6 @@ impl Bindings {
             kind,
             session,
             retention: Retention::Nothing,
-            // The new unit inherits no correction: its own is measured for it.
             correction: None,
         };
         binding.check()?;
@@ -1582,7 +1577,6 @@ impl Quantity {
     pub fn units(self) -> &'static [(&'static str, f64, f64)] {
         match self {
             Quantity::Temperature => &[("K", 1.0, 0.0), ("°C", 1.0, 273.15)],
-            // One litre a minute is 10⁻³ m³ in 60 s.
             Quantity::Airflow => &[("m³/s", 1.0, 0.0), ("L/min", 1.0 / 60_000.0, 0.0)],
             Quantity::Inertial => &[("m/s², rad/s", 1.0, 0.0)],
             Quantity::Counts | Quantity::Frames => &[],
@@ -1759,8 +1753,6 @@ pub struct Correction {
     pub curve: Vec<[f64; 2]>,
 }
 
-// Every point is checked finite before a curve is kept ([`Correction::check`]), so equality on
-// one is reflexive.
 impl Eq for Correction {}
 
 impl Correction {
@@ -2063,8 +2055,6 @@ mod tests {
         let back = KeptSample::read(&json).unwrap();
         assert_eq!((back.sequence, back.session, back.unit.as_str()), (7, 1, "A"));
         assert_eq!(back.receiver, Some(timing));
-        // Ailuros 16: the sample names its calibration revision and its validity bounds, by
-        // hand: from 1 900 000 000 250 000 000 − 500 000 ns, for 2 × 0.5 ms + 100 ms.
         assert_eq!(
             back.calibration.as_deref(),
             Some("U installed from 1 · no pose calibration")
@@ -2086,7 +2076,6 @@ mod tests {
             assert!(!text.contains(secret), "the record carries no {secret}");
         }
 
-        // A new unit in the placement keeps the interface the placement expects.
         let before = bindings.interface("p1").unwrap().clone();
         bindings.bind("p1", CAM, &camera("e_2", "B"), "B").unwrap();
         assert_eq!(bindings.interface("p1"), Some(&before));
@@ -2123,7 +2112,6 @@ mod tests {
         assert_eq!(Profile::UsbCamera.host(), Host::Workspace);
 
         let mut bindings = Bindings::default();
-        // A USB camera is no Karma device, and a microcontroller is no camera of the computer.
         let karma = Profile::UsbCamera.admit(&camera("e_1", "A")).unwrap_err();
         assert!(karma.contains("is no Karma device"), "{karma}");
         let local = Profile::Esp32C3.admit(&usb("USB Camera")).unwrap_err();
@@ -2154,8 +2142,6 @@ mod tests {
         assert_eq!(bindings.interface("p2").unwrap().max_frame, None);
         assert_eq!(bindings.interface("p2").unwrap().content_type, "text/decimal");
 
-        // The S3's device is refused under the C3's profile; the C3 enrolled as its own device
-        // binds, as the next session, and is told what stayed with the S3.
         let moved = bindings
             .bind("p2", Profile::Esp32C3, &head("e_s3", "S", Some("scalar")), "C")
             .unwrap_err();
@@ -2169,13 +2155,11 @@ mod tests {
         let note = Profile::left_behind(Profile::Esp32S3, Profile::Esp32C3).unwrap();
         assert!(note.contains("pins") && note.contains("firmware images"), "{note}");
         assert_eq!(Profile::left_behind(Profile::Esp32C3, Profile::Esp32C3), None);
-        // A camera placement takes no scalar head.
         let scalar = bindings
             .bind("p1", Profile::Esp32C3, &head("e_x", "X", None), "X")
             .unwrap_err();
         assert!(scalar.contains("expects a camera"), "{scalar}");
 
-        // Written as schema 2, read back as written; nothing local to this computer is kept.
         let bytes = bindings.bytes().unwrap();
         let text = String::from_utf8(bytes.clone()).unwrap();
         assert!(text.contains(SCHEMA));
@@ -2192,7 +2176,6 @@ mod tests {
                 .contains("no Karma device or Signal")
         );
 
-        // Schema 1, as the first Bind device wrote it, is the camera board's migration case.
         let old = br#"{"schema": "lince.bench-devices/1", "bindings": [{"placement": "p1",
             "device": "e_1", "unit": "A", "signal": "r_e_1", "kind": "camera", "session": 1,
             "retention": "nothing"}], "interfaces": [{"placement": "p1", "kind": "camera",
@@ -2267,7 +2250,6 @@ mod tests {
         let text = String::from_utf8(json).unwrap();
         assert!(!text.contains("\"device\""), "{text}");
 
-        // Schema 1, as the first Keep sample wrote it.
         let old = br#"{"schema": "lince.bench-sample/1", "placement": "p1", "unit": "A",
             "device": "e_1", "key_epoch": 3, "signal": "r_e_1", "session": 1, "sequence": 7,
             "captured_at_ms": 1, "content_type": "image/jpeg", "file": "sequence-7.jpg",

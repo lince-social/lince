@@ -286,7 +286,6 @@ mod tests {
                 reply.stopped = false;
             }
             if sample.sequence != 0 {
-                // Queue a stale reply first. It cannot replace the current one.
                 self.packets.extend(
                     wire::Reply {
                         sequence: sample.sequence - 1,
@@ -307,7 +306,6 @@ mod tests {
 
     impl Read for Fixture {
         fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
-            // Frames may span reads, including the stale/current boundary.
             let n = bytes.len().min(7);
             self.packets.read(&mut bytes[..n])
         }

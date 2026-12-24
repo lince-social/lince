@@ -219,8 +219,6 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         let row = look::row(w, p, 4.);
         (ms, bind, row)
     });
-    // The editors are the draft. Read them at the moment of the action, even
-    // when the last preview predates a change or a repair.
     for (i, &(ms, bind, row)) in fields.iter().enumerate() {
         let name = names[i];
         for label in [

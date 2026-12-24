@@ -103,8 +103,6 @@ impl FmuDomain {
             return Err("Invalid serialized FMU state".into());
         }
 
-        // Only now may model code see the supplied bytes. The worker
-        // returns a fresh handle owned by this instance alone.
         let result = self
             .host
             .get_mut()

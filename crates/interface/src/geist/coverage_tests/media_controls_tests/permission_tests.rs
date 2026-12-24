@@ -25,8 +25,6 @@ fn nondelegable(stage:&mut StageDouble) {
     let row = w.rows.parent[allow as usize];
     assert_eq!(w.rows.parent[revoke as usize],row);
     assert_eq!(w.rows.part_keys.get(&row).unwrap().as_ref(),"geist-authority");
-    // Discover the exact stale addresses a client could have saved before
-    // this row became protected. Restore protection before any dispatch.
     let protection = w.rows.part_keys.remove(&row).unwrap();
     let stale = control::catalog(w,EDITOR).unwrap();
     w.rows.part_keys.insert(row,protection);
@@ -126,7 +124,6 @@ async fn protected_media_permission_follows_one_current_reviewed_cell_delivery()
         assert!(media_controls::consume(d.w(),&checked,&binding,&key).is_err());
         assert_eq!(send(&mut d,&engine,invoke).await["sequence"],review["sequence"]);
         assert!(!d.w().store.out.iter().any(|r| matches!(r,Bus::Run{..})));
-        // Recreate the same controls under the same placement identity.
         let mut reuse = json!({"do":"invoke","binding":binding,"ticket":"replace"});
         let next = send(&mut d,&engine,reuse.take()).await;
         media_controls::permit(d.w(),&call,binding.clone(),"replace".into(),&next).unwrap();

@@ -57,7 +57,6 @@ struct Unit {
 struct Event {
     at: u64,
     phase: Phase,
-    // At removal this names the interval that ended. None means powered down while empty.
     unit: Option<Unit>,
 }
 
@@ -178,8 +177,6 @@ impl Log {
                 )));
             }
             let earlier = &doc.placements[&slot].service.earlier;
-            // Every removal after the first observation closes exactly one interval.
-            // Inventory that predates observations can only precede this entire suffix.
             let mut intervals = earlier.iter().rev();
             for event in events.iter().rev().filter(|e| e.phase == Phase::Removed) {
                 let matches = intervals.next().zip(event.unit.as_ref()).is_some_and(|(i, u)| {

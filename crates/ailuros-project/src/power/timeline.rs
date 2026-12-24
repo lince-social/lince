@@ -722,8 +722,6 @@ impl Solver<'_> {
             };
             l.amps = amps.unwrap_or(0.0) * factor(&part);
         }
-        // A converter starting draws its own startup peak at its input, beside what its loads
-        // add, where it otherwise draws its idle draw.
         for c in &mut r.converters {
             if starting(&c.part) {
                 match &c.startup_amps {
@@ -778,8 +776,6 @@ impl Solver<'_> {
                 }
             }
         }
-        // The account's own startup limits take every peak at once; the phase's instant is
-        // what is solved here. A load that is off has no rail to keep.
         let off_rails: Vec<String> = a
             .loads
             .iter()
@@ -1021,7 +1017,6 @@ pub fn report(
         }
     };
 
-    // Each declared assumption alone between its ends, everything else nominal and fresh.
     let base = scenarios.first().and_then(Scenario::run);
     let mid = capacity.as_ref().ok().map(|([low, high], _)| (low + high) / 2.0);
     let runtime_at = |run: Option<&Run>, joules: Option<f64>| -> Option<f64> {

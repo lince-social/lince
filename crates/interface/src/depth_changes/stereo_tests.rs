@@ -36,9 +36,6 @@ impl Drop for Tap<'_> {
     }
 }
 
-// With 30 px focal length and 0.4 m baseline the static 4 m plane has 3 px
-// disparity. Shift a horizontal band to a known nearer depth, keeping the
-// registration anchors above and below it on the original plane.
 fn pair(disparity: u32, cancel_on_right: bool) -> Result<Input, String> {
     let (mut input, _) = tests::fixture(0);
     let devices = [1, 2];
@@ -72,8 +69,6 @@ fn pair(disparity: u32, cancel_on_right: bool) -> Result<Input, String> {
             error_ns: Ok(0),
             index: at,
         };
-        // A stale left frame must be returned before matching the next one
-        // exactly on the permitted 20 ms boundary.
         let frames = if !cancel_on_right && id == devices[0] {
             VecDeque::from([frame(9_999_999), frame(50_000_000)])
         } else {

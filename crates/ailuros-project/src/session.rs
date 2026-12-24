@@ -574,7 +574,6 @@ impl Session {
         }
         session.entry = entry;
         session.capabilities = default_capabilities(&session.registry);
-        // The first sources are the journal's first source root, beside the empty design.
         session.journal_staged("new")?;
         session.write_state()?;
         let opened = session.opened();
@@ -610,9 +609,6 @@ impl Session {
         let (manifest, contents) = Package::read_verified(source, limits)?;
         let project = ProjectId(manifest.project.clone());
         let revision = RevisionId(manifest.revision);
-        // The scene design comes back from its own source before anything else opens: a version
-        // 1 file is read whole and validated, and a newer one is kept exactly as it arrived,
-        // read-only, with the design left empty rather than half read.
         let registry = Registry::standard();
         let document = match manifest.files.iter().zip(&contents)
             .find(|(file, _)| file.path.as_str() == crate::scene::PATH)
@@ -646,24 +642,17 @@ impl Session {
         session.verify_revision(&revision)?;
         derivation::restore(&mut session.staged)?;
         session.preview_revision.take();
-        // The snapshot's sources become the journal's source root beside the design read from
-        // them, so the journal holds one set of sources and every cache below is rebuilt from it.
         session.journal_staged("open")?;
         session.base = Some(revision.clone());
         session.exported = Some(revision.clone());
         session.exported_members = session.staged.clone();
         session.history = vec![revision.clone()];
-        // The opened snapshot is a saved revision of this home: kept, so it can be exported
-        // again after later saves, and named in the recoverable draft state.
         let members = session.staged.clone();
         session.record_saved(&revision, &members)?;
         session.exported_at = Some(session.store.seen());
         session.write_state()?;
         session.review = session.rebuild_review();
         session.capabilities = default_capabilities(&session.registry);
-        // Every cache is rebuilt from the snapshot's own sources: each derived member declares the
-        // inputs it was made from, so the dependency graph comes back without the originating
-        // journal or any of its caches.
         let derived: Vec<(String, BTreeMap<String, String>)> = session
             .staged
             .iter()
@@ -878,7 +867,6 @@ impl Session {
             return false;
         }
         match &evidence.key {
-            // verified_for compares all source pins to the same current input graph.
             ObjectKey::Source { path } => self.staged.contains_key(path),
             ObjectKey::Result { .. } => self.evidence.get(evidence).is_some_and(|ran| {
                 self.evidence_is_current(ran) && self.ledger.current(&ran.target) == Some(evidence)
@@ -1165,9 +1153,6 @@ impl Session {
                 }
                 Ok(self.scene_resolved(object))
             }
-            // A serialized unit resolves when the design holds any interval of it, current or
-            // earlier: its history is the unit's, wherever it stands now. It links to the
-            // placement it is installed at now, or says it is installed nowhere.
             ObjectKey::Unit { serial } => {
                 let document = self.store.document();
                 if document.history_of(serial).is_empty() {
@@ -1193,9 +1178,6 @@ impl Session {
                 Ok(resolved)
             }
             ObjectKey::Source { path } => {
-                // A source reference names a file of this revision: resolving it answers that the
-                // revision carries it, how big it is, and which editor owns it. It is the one key
-                // every discipline shares, so it is answered here rather than per family.
                 let staged = self
                     .staged
                     .get(path)
@@ -1584,12 +1566,8 @@ impl Session {
         if self.specs.contains_key(&running.id) {
             return Err(Error::Refused(format!("Run {} is already in flight.", running.id)));
         }
-        // The newest run is what the target's work now waits for: an earlier stop or failure is
-        // no longer its newest word.
         self.failed.remove(&target);
         self.stopped.remove(&target);
-        // Each run of a target is a newer request than every run before it: only the newest
-        // started may land current, so an earlier one arriving late never replaces it.
         self.ledger.advance(&target);
         self.ledger
             .start(&running, &target, &experiment, &spec);
@@ -1643,9 +1621,6 @@ impl Session {
         }
         let changed = pending.is_some_and(|spec| self.provider_changed(spec));
         if !self.has(reply.running.kind.id()) || changed {
-            // Access is rechecked at publication, not only at execution: a grant revoked between
-            // completion and adoption must not adopt. The lease is returned and the last good
-            // result stays current.
             self.ledger.forget(&reply.running);
             self.runs.remove(&reply.running.id);
             self.specs.remove(&reply.running.id);
@@ -1658,8 +1633,6 @@ impl Session {
                 },
             });
         }
-        // Current only while everything it read still holds: its files, the object fields it
-        // read and every result it consumed.
         let evidence = self.runs.remove(&reply.running.id);
         let spec = self.specs.remove(&reply.running.id);
         let now_current = match &evidence {
@@ -1705,8 +1678,6 @@ impl Session {
             self.engine.set(slot, Fact(digest.clone()));
         }
         let frozen = fact_of(&read);
-        // What it consumes and which fields it reads stay; the fields are frozen again at the
-        // values read now.
         let (fields, consumes, delivery) = match self.tracked.get(target) {
             Some(tracked) => (
                 tracked
@@ -1762,7 +1733,6 @@ impl Session {
                 stale.push(target);
             }
         }
-        // A field it read moved, or a result it consumed went stale: stale too, transitively.
         let mut direct: BTreeSet<ObjectRef> = stale.into_iter().collect();
         direct.extend(self.fields_moved());
         direct.extend(self.stale_targets(&self.staged));
@@ -1864,10 +1834,7 @@ impl Session {
             return Err(Error::Refused(format!("{path} is already occupied. Preserve the observation and choose a new name.")));
         }
         let staged = Staged::new(bytes, role);
-        // The journal names the new bytes first; a refusal stages nothing.
         let changes = self.source_changes(std::iter::once((path.as_str(), Some(&staged))))?;
-        // Record the evidence role before the journal can publish the bytes.
-        // A crash between the two leaves no observation to claim.
         self.write_role_intent(&path, Some(&staged))?;
         self.journal_changes("stage", &changes)?;
         self.put_staged(&path, staged);
@@ -1922,9 +1889,6 @@ impl Session {
         }
         crate::fmi::package::admit(self, &path, &bytes, Role::Derived, None)?;
         crate::silicon::sharing::allow(self,&path,&bytes,&inputs).map_err(Error::Refused)?;
-        // A family that is itself derived reads its bytes and its inputs before they are staged:
-        // a STEP export or a 3MF build must read, and must name the mechanical source it was
-        // made from ([`crate::exchange::check_inputs`]).
         if let Some(handler) = self.registry.handler(&path)
             && handler.family().role == Role::Derived
         {
@@ -1964,7 +1928,6 @@ impl Session {
 
     /// Remove one staged source, for a caller restoring a revision that no longer carries it.
     pub fn unstage_source(&mut self, path: &str) -> Option<Staged> {
-        // An older drawing cannot erase the observations that keep a unit out of service.
         if self.protects_observation(path) || crate::acceptance::campaign::reserved(path)
             || self.staged.get(path).is_some_and(|m| m.role == Role::Evidence) {
             return None;
@@ -2296,9 +2259,6 @@ impl Session {
         for (path, member) in &self.staged {
             review.bind_payload(path, &member.digest);
         }
-        // The recorded decisions come back with the revision they were recorded against. A
-        // document that cannot be restored leaves every item undecided, which blocks adoption
-        // rather than passing it: an unreadable decision is no decision.
         if let Some(decisions) = self.first_under("requirements/", "decisions.json")
             && let Some(staged) = self.staged.get(&decisions)
         {
@@ -2314,7 +2274,6 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         if self.owns_home {
-            // Only the process-local journal home this session created. Never project data.
             let _ = std::fs::remove_dir_all(&self.home);
         }
     }

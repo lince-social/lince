@@ -43,7 +43,6 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
     );
     reference.show().expect("the detail");
 
-    // Found in two views: in front in both, and picked back at its middle.
     for view in [View::Side, View::Top] {
         let found = reference
             .locate(&rig, &pose, view, "Biceps brachii")
@@ -58,7 +57,6 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
             assert_eq!(picked.behind, ["S01", "S03"], "humerus, then triceps");
         }
     }
-    // The ulna is behind the radius from the side, and in front from above.
     let side = reference
         .locate(&rig, &pose, View::Side, "Ulna")
         .expect("located");
@@ -68,7 +66,6 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
         .expect("located");
     assert_eq!(top.behind, None);
 
-    // Annotated on the structure, privately.
     let biceps = reference
         .annotate(
             &rig,
@@ -88,7 +85,6 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
     assert_eq!(biceps.pose, pose.rotations);
     assert_eq!(biceps.detail, reference.header.detail);
 
-    // A point between the radius and the ulna is ambiguous until one is chosen.
     let elbow = joint_world(&rig, &pose, ELBOW);
     let between = elbow.apply(Vec3::new(0.12, 0.0, 0.0));
     assert_eq!(
@@ -123,7 +119,6 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
     assert_eq!(ulna.joint, "Elbow");
     assert!(close(ulna.anchor, Vec3::new(0.12, 0.0, 0.0)));
 
-    // The hand is not covered: the correspondence is missing, and so is the note's coverage.
     let thumb = joint_world(&rig, &pose, WRIST).apply(Vec3::new(0.11, 0.024, 0.0));
     assert_eq!(
         reference.correspond(&rig, &pose, thumb),
@@ -154,7 +149,6 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
         Ok(Correspondence::Outside("forearm".into()))
     );
 
-    // The detail hidden: the annotations stay and follow the pose through their joints.
     reference.hide();
     assert_eq!(
         reference.locate(&rig, &pose, View::Top, "Ulna"),
@@ -173,7 +167,6 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
         joint_world(&rig, &straight, SHOULDER).apply(biceps.anchor)
     ));
 
-    // Reopened: read back the same, recovered against the same pack and rig.
     let text = annotations_text(reference.annotations());
     let read = read_annotations(&text).expect("read back");
     assert_eq!(read, reference.annotations());
@@ -215,7 +208,6 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
         .expect("annotated after the reopen");
     assert_eq!(next.id, 4, "numbered after the restored ones");
 
-    // Another pack version without the ulna, and a rig of another revision.
     let changed = pack_text()
         .replace(
             "pack lince-upper-limb-reference 1",

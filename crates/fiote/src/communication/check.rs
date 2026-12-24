@@ -117,7 +117,6 @@ pub async fn probe_account(
         Connection::Harness { config } => probe_program(config, &mut check, &mut program).await,
         Connection::Model { settings } => {
             check.capabilities = Capabilities::model();
-            // An account is checked without a model: listing its models is what the check is for.
             let mut settings = settings.clone();
             match catalog
                 .validate_account(&mut settings)
@@ -267,7 +266,6 @@ mod tests {
             endpoint: endpoint.clone(),
             ..Default::default()
         };
-        // A Fiote's settings need a model; an account does not.
         assert_eq!(
             catalog.validate(&mut account.clone()),
             Err("Enter a model name.".to_string())
@@ -303,7 +301,6 @@ mod tests {
                 ("plain-3", "plain-3")
             ]
         );
-        // A context window in tokens becomes a limit in bytes, as the ChatGPT catalog's does.
         assert_eq!(models[1].context_budget_bytes, Some(32768 * 3));
         assert_eq!(models[0].context_budget_bytes, None);
         assert_eq!(

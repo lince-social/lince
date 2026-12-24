@@ -509,7 +509,6 @@ fn abrupt_client_disconnect_retires_its_mapped_toplevel_once() {
     let (gone, id) = mapped(&mut h);
     let (mut other, survivor) = mapped(&mut h);
     let owner = gone.id;
-    // Lose the socket without sending any Wayland destructor requests.
     rustix::net::shutdown(&gone.conn, rustix::net::Shutdown::Both).expect("disconnect");
     drop(gone);
     assert!(pump_when_ready(&mut h, Duration::from_secs(5)));
@@ -519,8 +518,6 @@ fn abrupt_client_disconnect_retires_its_mapped_toplevel_once() {
     assert!(h.comp.tree(id).is_none());
     assert!(h.comp.window_tree(id).is_empty());
 
-    // Another client still receives events. Include this extra dispatch in
-    // the counts so a delayed duplicate teardown cannot pass unnoticed.
     assert_eq!(h.comp.surface_client(survivor), Some(other.id));
     assert_eq!(h.comp.window_root(survivor), Some(survivor));
     h.comp.close_toplevel(survivor);

@@ -317,10 +317,6 @@ fn distribute(
     mut leftover: f32,
     axis: usize,
 ) {
-    // A wrapping row has already packed each line using natural widths. A
-    // share can expand a column, but taking back space its fixed children
-    // need would paint (and hit) those children over the next control.
-    // Plain rows and columns start their Fill allocations at zero.
     let mut open: SmallVec<[(usize, f32, f32); 8]> =
         fills.iter().map(|&(k, weight)| (k, weight, sizes[k])).collect();
     for _ in 0..fills.len() {
@@ -347,8 +343,6 @@ fn distribute(
         if adjustment == 0.0 {
             break;
         }
-        // A floor and a ceiling can bind in the same pass. Freeze only
-        // the side that still binds after the remaining shares change.
         let mut taken = 0.0;
         open.retain(|&mut (k, weight, _)| {
             let delta = sizes[k] - share(weight);

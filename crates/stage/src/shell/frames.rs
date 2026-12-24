@@ -106,9 +106,6 @@ impl FrameRequests {
         if pending.back().is_some_and(|&(t, _)| t == turn) {
             pending.pop_back();
         }
-        // Keep enough for every in-flight presentation and a bounded
-        // history for a hidden item. A newer write supersedes an older
-        // write that never reached a frame.
         if pending.len() == crate::stage::RECENT_FRAMES {
             pending.pop_front();
         }

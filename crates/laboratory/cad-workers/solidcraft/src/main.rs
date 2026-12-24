@@ -18,8 +18,6 @@ const ID: (&str, &str) = (
 
 fn subtract(stock: &Solid, mut tool: Solid, tol: f64) -> Cut {
     tool.not();
-    // Stock and tool are disjoint input topologies. Only the patched API
-    // knows which faces were actually split when it made the result.
     let (solid, origins) =
         ops::and_with_history(stock, &tool, tol).ok_or("SolidCraft Boolean failed")?;
     let Some(origins) = origins else {
@@ -28,8 +26,6 @@ fn subtract(stock: &Solid, mut tool: Solid, tol: f64) -> Cut {
     if origins.faces.len() != solid.face_iter().count() {
         return Err("Incomplete SolidCraft face history".into());
     }
-    // Handles are local to each operation. Map stock face i+1 to output
-    // indices above the stock range, retaining ids for untouched faces.
     let n = stock.face_iter().count() as u64;
     let mut history = History::default();
     for i in 1..=n {

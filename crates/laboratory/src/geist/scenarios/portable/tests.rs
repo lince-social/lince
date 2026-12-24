@@ -15,8 +15,6 @@ fn chair_policy_moves_to_a_different_owner_only_after_review_and_releases_it() {
     table.dynamics = "m0=x1+0.01*(0.6*x2-x3-120*x0-10*x1)/8; x0+0.01*m0,m0,x2".into();
     table.readings[2].0 = "rail force".into();
     table.actions[0].0 = "foot brace".into();
-    // A second identical load after release separates active stabilization
-    // from any permanent change to the structure.
     table.events = vec![
         (10, "rail force".into(), 20.),
         (30, "rail force".into(), -20.),

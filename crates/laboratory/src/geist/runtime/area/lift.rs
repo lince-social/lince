@@ -272,8 +272,6 @@ impl LiftGroup {
                 claim,
                 channels: vec![channel],
             }];
-            // An unrelated lease was also admitted by this owner and is
-            // retired synchronously by update or release, never by a sibling.
             let won = leases
                 .resolve(
                     now,
@@ -422,7 +420,6 @@ mod tests {
             else {
                 panic!("no lift")
             };
-            // Two overlapping world-up fields share a bounded receiver.
             let weight = observation.mass_kg * 9.81;
             let mut effects = [
                 (1, [0., 0., weight], 4.),
@@ -466,8 +463,6 @@ mod tests {
         assert!(halfway.0.speed_m_s > 0. && halfway.1 > 0.);
         assert!(owner.measure(excluded).unwrap().0.speed_m_s < 0.);
 
-        // The moving boundary cuts A's hold in half without undoing
-        // velocity or affecting B. Changing a label is irrelevant.
         owner
             .update(revision(2), field(0.8), Selection::Inside, &candidates)
             .unwrap();
@@ -518,8 +513,6 @@ mod tests {
             .unwrap();
         assert_ne!(fresh.ticket.binding, old.ticket.binding);
         assert!(owner.answer(replacement, access.actor, delayed, 0).is_err());
-        // The same controller is valid on the second board, but refuses its
-        // heavier namesake. The old reply cannot steal this new ticket.
         assert_eq!(
             hover(&mut calls, replacement, fresh, heavier),
             Err("board outside hover envelope")

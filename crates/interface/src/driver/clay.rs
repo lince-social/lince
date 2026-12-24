@@ -393,7 +393,6 @@ fn change(w: &mut World, clay: &Rc<Clay>, what: Change) {
                         .last()
                         .map(|e| field.reach_of(e))
                         .unwrap_or_default();
-                    // The block itself is the first edit: it is not undone.
                     if field.log().applied().len() > 1 {
                         field.undo();
                     }
@@ -595,7 +594,6 @@ fn builder(clay: Rc<Clay>) -> Builder {
             "The square is the block's top, one metre wide. Drag through it to carve; each carve extracts again only the bricks it changed.",
         );
 
-        // The carving square, with the brush's ring.
         let pad = w.node(
             frame,
             NodeKind::Box,
@@ -693,7 +691,6 @@ fn builder(clay: Rc<Clay>) -> Builder {
         let pad_item = w.rows.item[pad as usize];
         w.hit_dirty.insert(pad_item);
 
-        // The controls.
         let line = look::row(w, frame, 6.0);
         let brush = clay.brush;
         look::bound_button(
@@ -741,7 +738,6 @@ fn builder(clay: Rc<Clay>) -> Builder {
         look::status(w, frame, CHECK, move |w| w.get(check));
         look::status(w, frame, FIGURE_STATUS, move |w| w.get(figure));
 
-        // The brick outline view: one square per column of bricks, darker for more bricks.
         let view = w.node(
             frame,
             NodeKind::Box,

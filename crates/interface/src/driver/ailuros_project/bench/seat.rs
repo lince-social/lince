@@ -385,8 +385,6 @@ pub(crate) fn sheet_spots(
     units: usize,
     beyond: i64,
 ) -> Vec<[i64; 2]> {
-    // `beyond`: the right edge of what the same change set already places, which the staged
-    // sheet does not hold yet.
     let mut right = beyond.max(0);
     for instance in sheet.symbols() {
         right = right.max(instance.at[0]);
@@ -489,7 +487,6 @@ pub(crate) fn insertion_beyond(
         .last()
         .map_or(beyond, |spot| spot[0] + candidate.reach_nm);
     let mut edits = Vec::new();
-    // The symbol UUID of each unit placed.
     let mut placed: BTreeMap<u8, String> = BTreeMap::new();
     for (unit, at) in candidate.units.iter().zip(spots) {
         let kicad = SheetEdit::PlaceSymbol {
@@ -513,13 +510,7 @@ pub(crate) fn insertion_beyond(
         placed.insert(*unit, minted);
         edits.push(Edit::Sheet(kicad));
     }
-    // The occurrence's own placement key, minted apart from any symbol: a binding keeps it when
-    // the reference is renamed, and a new symbol given a reused reference gets a new one, so it
-    // can never inherit the old occurrence's model.
     let occurrence = identities.next();
-    // One port per symbol pin, named by its pin number, each bound to the unit it is drawn in
-    // (a pin every unit shares, to the first unit): the records `assembly/bindings` keeps per
-    // occurrence and port (02).
     let first_unit = placed.values().next().cloned().ok_or_else(|| {
         format!(
             "{} draws no unit, so there is nothing to place",
@@ -554,8 +545,6 @@ pub(crate) fn insertion_beyond(
         .iter()
         .filter_map(|l| l.hole.clone().map(|hole| (l.pin.clone(), hole)))
         .collect();
-    // The new symbol is drawn earlier in this change set, so the seat names it by the UUID its
-    // first unit was minted with: the guard resolves it against the sheet as drawn by then.
     let placed = Occurrence::At {
         sheet_path: ROOT_PATH.to_owned(),
         symbol: first_unit,
@@ -671,8 +660,6 @@ pub(crate) fn seating(
             preview.problems().join("; ")
         ));
     }
-    // The occurrence: the one this part's sheet pins are already bound to (a part seated before
-    // and taken off keeps its key, and so its model), else a new placement key.
     let bound = crate::driver::experiment::view::live::bindings_of(session)?;
     let owners: BTreeSet<&str> = bound
         .records()
@@ -701,8 +688,6 @@ pub(crate) fn seating(
                  the lead has a sheet pin to bind"
             )
         })?;
-        // A connector can already name pin 2 "sense". Preserve that
-        // port and use it for the model instead of creating a numeric alias.
         let mut named = bound.records().filter(|b| {
             b.occurrence == occurrence && b.sheet_pin().as_ref() == Some(id) && !b.signal(session.scene())
         });
@@ -739,8 +724,6 @@ pub(crate) fn seating(
             },
         }));
     }
-    // The model selection insertion would write for the same symbol, unless the occurrence (seated
-    // before and taken off) already has one, which may carry the builder's own overrides.
     let libraries = super::libraries::collect(session);
     if let Some(candidate) = libraries
         .parts
@@ -757,8 +740,6 @@ pub(crate) fn seating(
         .iter()
         .filter_map(|l| l.hole.clone().map(|hole| (l.pin.clone(), hole)))
         .collect();
-    // The seat itself is accepted on the bench's prototype, the guard, which writes one contact
-    // row per lead where the pose puts it: the rows the preview showed.
     edits.push(Edit::Bench(seat_command(sheet_instance(&drawn)?, &part, pose)?));
     Ok(Insertion {
         edit: Edit::Batch(edits),
@@ -843,7 +824,6 @@ pub(crate) fn terminal_holes(
             };
             (part, pin.clone())
         }
-        // An occurrence port: the sheet pin its binding names.
         ObjectKey::Port { occurrence, port } => {
             let bound = crate::driver::experiment::view::live::bindings_of(session)?;
             let Some(pin) = bound.get(occurrence, port).and_then(|b| b.sheet_pin())
@@ -1012,7 +992,6 @@ pub(crate) mod tests {
         let j1 = candidate(&session, "J1_Test");
         let part = j1.part.as_ref().expect("J1_Test imports");
 
-        // Unturned the column of pads goes down the letters: one strip, so shorted, said, allowed.
         let p = preview(&layout, &contacts, part, &pose("A10", 0, false)).expect("previews");
         assert_eq!(holes(&p), [Some("A10"), Some("B10"), Some("C10")]);
         assert!(p.leads.iter().all(|l| l.seat == Seat::Free));
@@ -1023,13 +1002,11 @@ pub(crate) mod tests {
         assert!(p.ready());
         assert!(p.leads[0].first && !p.leads[1].first);
 
-        // Three quarter turns: (x, y) → (y, −x), so +2.54 mm in y becomes +2.54 mm in x.
         let p = preview(&layout, &contacts, part, &pose("A10", 3, false)).expect("previews");
         assert_eq!(holes(&p), [Some("A10"), Some("A11"), Some("A12")]);
         assert_eq!(p.leads[2].at, [11 * 2_540_000, 7_620_000]);
         assert!(p.shorted.is_empty() && p.ready());
 
-        // One quarter turn goes the other way.
         let p = preview(&layout, &contacts, part, &pose("A10", 1, false)).expect("previews");
         assert_eq!(holes(&p), [Some("A10"), Some("A9"), Some("A8")]);
     }
@@ -1042,14 +1019,12 @@ pub(crate) mod tests {
         let j1 = candidate(&session, "J1_Test");
         let part = j1.part.as_ref().expect("J1_Test imports");
 
-        // The example's own J1 holds A1–A3.
         let p = preview(&layout, &contacts, part, &pose("A1", 3, false)).expect("previews");
         assert_eq!(p.leads[0].seat, Seat::Blocked("J1.1".to_owned()));
         assert_eq!(p.leads[2].seat, Seat::Blocked("J1.3".to_owned()));
         assert!(!p.ready());
         assert!(p.problems()[0].contains("pin 1 → A1 is blocked: J1.1 is there"));
 
-        // From A29 the third lead would be number 31, which the board does not have.
         let p = preview(&layout, &contacts, part, &pose("A29", 3, false)).expect("previews");
         assert_eq!(holes(&p), [Some("A29"), Some("A30"), None]);
         assert_eq!(
@@ -1057,7 +1032,6 @@ pub(crate) mod tests {
             Seat::Incompatible("the board has no hole at (76.2 mm, 7.62 mm)".to_owned())
         );
 
-        // R_Test's pads are surface lands: no lead of it goes into a hole.
         let r = candidate(&session, "R_Test");
         let p = preview(
             &layout,
@@ -1071,7 +1045,6 @@ pub(crate) mod tests {
             Seat::Incompatible(why) if why.contains("surface land")
         )));
 
-        // A hole that is not on the board.
         let p = preview(&layout, &contacts, part, &pose("Z99", 0, false)).expect("previews");
         assert_eq!(p.refusals, ["the board has no hole Z99"]);
     }
@@ -1083,15 +1056,12 @@ pub(crate) mod tests {
         let contacts = contacts_of(&session).expect("reads");
         let j1 = candidate(&session, "J1_Test");
         let part = j1.part.as_ref().expect("J1_Test imports");
-        // (0, 2.54) reflected is (0, −2.54), which two quarter turns also give.
         assert_eq!(flip_equals(part), Some(2));
         let flipped = preview(&layout, &contacts, part, &pose("A10", 3, true)).expect("previews");
         let turned = preview(&layout, &contacts, part, &pose("A10", 1, false)).expect("previews");
         assert_eq!(holes(&flipped), holes(&turned));
         assert!(flipped.refusals.is_empty());
 
-        // An L of three through-hole leads: reflected, (0, 2.54) goes to (0, −2.54) while
-        // (2.54, 0) stays, and no quarter turn does both.
         let lead = |pin: &str, at: Point| Terminal {
             label: pin.to_owned(),
             pin: pin.to_owned(),
@@ -1170,7 +1140,6 @@ pub(crate) mod tests {
         assert_eq!(j2.lib_id, "Ailuros:J1_Test");
         assert_eq!(j2.footprint.as_deref(), Some("Ailuros:J1_Test"));
         assert_eq!(j2.at, [119_380_000, 50_800_000]);
-        // No pin of J2 lands on anything already drawn.
         let mut drawn: BTreeSet<Point> = BTreeSet::new();
         for s in sheet.symbols().iter().filter(|s| s.reference != "J2") {
             for (_, at, _) in sheet.pin_anchors(s).expect("anchors") {
@@ -1191,8 +1160,6 @@ pub(crate) mod tests {
             );
         }
 
-        // A second one is J3, with identities of its own: the session's source never mints one
-        // twice.
         let second = insert(&mut session, "A20");
         assert_eq!(second.reference, "J3");
         let sheet =
@@ -1206,8 +1173,6 @@ pub(crate) mod tests {
                 .expect("placed")
         };
         assert_ne!(uuid("J2"), uuid("J3"));
-        // Each occurrence has a placement key of its own, apart from its symbol, and one bound
-        // port per pin: (key, pin) → (root, its symbol, that pin).
         let held = bindings(&session);
         for (r, first_hole) in [("J2", "A10"), ("J3", "A20")] {
             let on: Vec<&Binding> = held
@@ -1229,7 +1194,6 @@ pub(crate) mod tests {
         let keys: BTreeSet<&str> = held.iter().map(|b| b.occurrence.as_str()).collect();
         assert_eq!(keys.len(), 3, "head-test, J2's and J3's: {keys:?}");
 
-        // Undo takes the whole insertion back: the symbol and its three leads.
         session.undo().expect("undoes");
         let contacts = contacts_of(&session).expect("reads");
         assert_eq!(contacts.socket_of("J3", "1"), None);
@@ -1253,8 +1217,6 @@ pub(crate) mod tests {
         )
         .expect_err("A1 is taken");
         assert!(blocked.contains("blocked: J1.1 is there"), "{blocked}");
-        // A symbol the project's library does not hold is staged, and the sheet codec refuses it
-        // when the edit is previewed, by name: nothing is written.
         let mut absent = j1.clone();
         absent.lib_id = "Ailuros:J9_Test".to_owned();
         let staged = insertion(
@@ -1396,7 +1358,6 @@ pub(crate) mod tests {
             },
         );
 
-        // New component: the header and the resistor, each accepted as one change set.
         let files = LibraryFiles::resolve(
             session.bytes_of("electronics/sym-lib-table"),
             session.bytes_of("electronics/fp-lib-table"),
@@ -1434,7 +1395,6 @@ pub(crate) mod tests {
             );
         }
 
-        // The sheet tools: Place symbol three times, then Label net on every terminal.
         for (lib_id, reference, value, x) in [
             ("Ailuros:Conn_3", "J1", "Conn_3", 25_400_000),
             ("Ailuros:R_TH", "R1", "10k", 50_800_000),
@@ -1461,7 +1421,6 @@ pub(crate) mod tests {
             }
         }
 
-        // Use offered board.
         let (_, bytes) = propose(&session, &Change::Offered).expect("the offered board");
         apply(
             &mut session,
@@ -1555,7 +1514,6 @@ pub(crate) mod tests {
             seat_at(&mut session, &mut ids, "R1", "B1"),
             Ok(pairs(&[("1", "B1"), ("2", "B4")]))
         );
-        // A lead on a taken hole refuses the whole seating, by name.
         let blocked = seat_at(&mut session, &mut ids, "R2", "A4").expect_err("A4 is J1's");
         assert!(
             blocked.contains("R2 was not seated: pin 1 → A4 is blocked: J1.2 is there"),
@@ -1571,7 +1529,6 @@ pub(crate) mod tests {
             "seating writes nothing on the sheet"
         );
 
-        // The bench joins exactly the sheet's three nets.
         let mut expected: Vec<BTreeSet<String>> = NETS
             .iter()
             .map(|(_, t)| t.iter().map(|s| (*s).to_owned()).collect())
@@ -1601,7 +1558,6 @@ pub(crate) mod tests {
         assert!(rigid, "every seated part derives a rigid seat");
         assert_eq!(differ, 0);
 
-        // One occurrence per part, one port per pin, each bound to its own sheet pin.
         let parts = ProjectSheet::read(&kicad_files(&session))
             .expect("reads")
             .parts()
@@ -1640,7 +1596,6 @@ pub(crate) mod tests {
         assert_eq!(keys.len(), 3);
         assert_eq!(held_by(&session).len(), 7, "one record per pin");
 
-        // The resistors' selections, as insertion writes them; none for the header.
         let one = |set: BTreeSet<String>| set.into_iter().next().expect("one occurrence");
         let pinned =
             lince_ailuros_project::session::sha256_hex(session.bytes_of(MODEL).expect("the model"));
@@ -1671,7 +1626,6 @@ pub(crate) mod tests {
         expected_selections.sort_by(|a, b| a.occurrence.cmp(&b.occurrence));
         assert_eq!(chosen(&session), expected_selections);
 
-        // Refusals write nothing.
         let again = seat_at(&mut session, &mut ids, "J1", "A10").expect_err("seated");
         assert!(
             again.contains("J1 is already seated (pin 1 in A1"),
@@ -1680,7 +1634,6 @@ pub(crate) mod tests {
         let absent = seat_at(&mut session, &mut ids, "R9", "A10").expect_err("not drawn");
         assert!(absent.contains("the sheet holds no R9"), "{absent}");
 
-        // R1 taken off and seated elsewhere keeps its occurrence and adds no record.
         let before = occurrence_of(&held_by(&session), "R1");
         apply(
             &mut session,
@@ -1713,7 +1666,6 @@ pub(crate) mod tests {
             "D1 and D4 are on the same strips"
         );
 
-        // Undo takes the seating back whole.
         session.undo().expect("undoes");
         let contacts = contacts_of(&session).expect("reads");
         assert_eq!(contacts.socket_of("R1", "1"), None);

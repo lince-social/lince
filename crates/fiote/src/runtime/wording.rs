@@ -214,15 +214,11 @@ impl Wording {
         }
         let after = view["pieces"].as_array()?;
         let previous = self.inspected.replace(view.clone())?;
-        // A model may update the note and its button in separate edits.
-        // Only accumulate across revisions that we verified ourselves.
         let before = self.before_edit.get_or_insert(previous);
         self.partial = None;
         let mut changed = 0;
         let mut button = false;
         let mut kept = false;
-        // Summarize the desktop readback, never the model's draft. Do not
-        // copy private canvas text, even a hand-edited note, into the thread.
         for old in before["pieces"].as_array()? {
             let placement = old["placement"].as_str()?;
             let saved = after
@@ -257,9 +253,6 @@ impl Wording {
         if kept {
             reply.push_str(" Your other edit is still in place.");
         }
-        // The provider may change the button first. Neither order is
-        // complete until the readback contains all requested words at
-        // the original placements, with the original button links.
         for goal in &self.goals {
             let Some(saved) = after.iter().find(|p| goal.matches(p)) else {
                 self.partial =

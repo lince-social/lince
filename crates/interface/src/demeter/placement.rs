@@ -94,8 +94,6 @@ impl Castle {
         if !self.active(w) {
             return;
         }
-        // Mounting and polling refresh the catalogue automatically. Capturing
-        // unchanged fields here would turn every placeholder into a saved draft.
         if let Err(reason) = self.capture(w, !matches!(op, Operation::Refresh)) {
             w.set(self.note, reason.into());
             if !controller::can_navigate_with_invalid_draft(&op) {
@@ -282,8 +280,6 @@ impl Castle {
                 if !status_only {
                     let _ = c.capture(w, false);
                 }
-                // Suggested references from the first catalogue are defaults
-                // until the user starts editing. Preserve any pending save.
                 let state = c.state.borrow();
                 let initial_catalog = matches!(ticket.kind, Reply::Catalog)
                     && !state.ready

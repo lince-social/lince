@@ -56,7 +56,6 @@ fn timed_light(on_ns: Time, off_ns: Time, starts_on: bool) -> Checked {
     let first = f.push(Op::Const(Value::Bool(starts_on), Ty::Bool));
     let on_for = f.push(seconds(on_ns).op());
     let off_for = f.push(seconds(off_ns).op());
-    // After an edge, wait out the interval of the state the light has just taken.
     let wait = f.push(Op::Select(flipped, on_for, off_for));
     let opening = f.push(Op::Select(first, on_for, off_for));
     f.react(
@@ -189,12 +188,10 @@ fn the_same_input_after_the_committed_edge_keeps_the_on_event_then_off() {
     a.set_input(power, Value::Bool(true)).expect("power on");
     a.run_to(0);
 
-    // Advance through the deadline first: the edge is committed at that time.
     a.run_to(SECOND);
     assert_eq!(a.value(light), Some(Value::Bool(true)), "the on event");
     assert_eq!(a.now(), SECOND);
 
-    // Only then deliver power off, which takes the next microstep of the same instant.
     a.set_input(power, Value::Bool(false)).expect("power off");
     a.run_to(SECOND);
 
@@ -231,18 +228,15 @@ fn step_one_advance_and_a_replayed_checkpoint_agree_on_that_order() {
         ),
     ];
     for (prepare, expected) in runs {
-        // Step: the next due instant alone, again and again.
         let (mut stepped, _, _) = prepare();
         while stepped.next_due().is_some_and(|t| t <= 2 * SECOND) {
             stepped.step();
         }
         stepped.run_to(2 * SECOND);
 
-        // One advance over the whole interval.
         let (mut batched, _, _) = prepare();
         batched.run_to(2 * SECOND);
 
-        // A checkpoint taken before the interval, run, restored and run again.
         let (mut replayed, _, _) = prepare();
         let checkpoint: Snapshot = replayed.get_state();
         replayed.run_to(2 * SECOND);
@@ -279,7 +273,6 @@ fn committed_run() -> (Activity, PortId, End) {
     a.set_input(power, Value::Bool(true)).expect("power on");
     a.run_to(0);
     a.queue_input(QueuedInput {
-        // Microstep 1 of the deadline: after the edge of microstep 0 has been committed.
         at: Stamp::new(SECOND, 1, SOURCE_INPUT),
         port: power,
         value: Value::Bool(false),
@@ -301,7 +294,6 @@ fn queueing_refuses_the_present_instant_a_full_queue_and_a_duplicate() {
         source: HALL_POWER,
     };
 
-    // At or before the present instant: refused rather than applied late.
     assert_eq!(
         a.queue_input(at(0)),
         Err(Refusal::Past { now: 0, asked: 0 })
@@ -315,7 +307,6 @@ fn queueing_refuses_the_present_instant_a_full_queue_and_a_duplicate() {
         })
     );
 
-    // A duplicate: the same instant, port and source.
     let id = a.queue_input(at(SECOND)).expect("the first");
     assert_eq!(
         a.queue_input(at(SECOND)),
@@ -323,7 +314,6 @@ fn queueing_refuses_the_present_instant_a_full_queue_and_a_duplicate() {
             what: "a queued input of that instant, port and source"
         })
     );
-    // Another channel at the same instant is not a duplicate.
     a.queue_input(QueuedInput {
         source: Source(2),
         ..at(SECOND)
@@ -331,12 +321,10 @@ fn queueing_refuses_the_present_instant_a_full_queue_and_a_duplicate() {
     .expect("another channel");
     assert_eq!(a.queued().len(), 2);
 
-    // Withdrawn before its instant, it is gone from the agenda as well as the queue.
     assert!(a.cancel_queued(id), "the first was still queued");
     assert!(!a.cancel_queued(id), "and only once");
     assert_eq!(a.queued().len(), 1);
 
-    // Full: at most MAX_QUEUED_INPUTS of them at once.
     for channel in 0..MAX_QUEUED_INPUTS as u32 {
         let queued = a.queue_input(QueuedInput {
             source: Source(100 + channel),
@@ -374,7 +362,6 @@ fn cutting_power_cancels_the_next_edge_and_re_enabling_starts_a_full_interval() 
     assert_eq!(a.value(light), Some(Value::Bool(true)), "on from time 0");
     assert_eq!(a.next_due(), Some(SECOND));
 
-    // Cut power 400 ms into the on interval.
     a.run_to(400_000_000);
     a.set_input(power, Value::Bool(false)).expect("power off");
     a.run_to(400_000_000);
@@ -389,7 +376,6 @@ fn cutting_power_cancels_the_next_edge_and_re_enabling_starts_a_full_interval() 
         "counted as cancelled, not as a live timer"
     );
 
-    // Restore power at 900 ms: a new on interval, at its full length.
     a.run_to(900_000_000);
     a.set_input(power, Value::Bool(true))
         .expect("power on again");
@@ -409,7 +395,6 @@ fn cutting_power_cancels_the_next_edge_and_re_enabling_starts_a_full_interval() 
         "a fresh generation beside the one that was cancelled"
     );
 
-    // And it keeps blinking from there, on its own deadlines.
     a.run_to(2 * SECOND);
     assert_eq!(a.value(light), Some(Value::Bool(false)));
     assert_eq!(a.next_due(), Some(2_900_000_000));
@@ -428,8 +413,6 @@ fn burst(per_advance: u32) -> Activity {
         let port = a.expose(power, "enabled").expect("expose");
         a.set_input(port, Value::Bool(true)).expect("power on");
     }
-    // Power them all on under the whole budget, so every variant starts from one state; the
-    // budget under test applies to the burst of edges that follows.
     a.run_to(0);
     a.set_budget(Budget {
         per_instant: 1_000,
@@ -444,7 +427,6 @@ fn detail_binding() {
     unrestricted.run_to(1_500_000_000);
     assert_eq!(unrestricted.next_due(), Some(2 * SECOND));
 
-    // Two events per advance: the same burst, split across many advances.
     let mut restricted = burst(2);
     let mut advances = 0;
     while restricted.next_due().is_some_and(|t| t <= 1_500_000_000) {
@@ -503,7 +485,6 @@ fn a_bounded_master_batch_never_reports_the_clock_past_an_undelivered_event() {
     assert_eq!(bounded.state_hashes(), unrestricted.state_hashes());
     assert_eq!(bounded.next_due(), Some(2 * SECOND));
 
-    // A budget of nothing and an instant already passed are refused, not silently accepted.
     assert_eq!(
         bounded.advance_batched(to, Batch { budget: 0 }),
         Err(Refusal::Full {
@@ -587,14 +568,12 @@ fn isolation_one_of_256_copies_loses_power_and_the_rest_keep_blinking() {
             .map(|&(_, light)| a.value(light) == Some(Value::Bool(true)))
             .collect()
     };
-    // Every copy is on from time 0 and off at 500 ms, on at 1 s.
     assert!(lights(&a).iter().all(|&on| on));
     a.run_to(1_250_000_000);
     assert!(lights(&a).iter().all(|&on| on), "on again since 1 s");
     let live_before = a.generations().live;
     assert_eq!(live_before, 256, "one live timer per copy");
 
-    // Cut power to one copy at 1.25 s: dark at once, and its 1.5 s edge is cancelled.
     a.set_input(copies[CUT].0, Value::Bool(false))
         .expect("power off");
     a.run_to(1_250_000_000);
@@ -610,7 +589,6 @@ fn isolation_one_of_256_copies_loses_power_and_the_rest_keep_blinking() {
         "no pending edge for the cut copy, counted as cancelled"
     );
 
-    // At 1.5 s the other 255 turn off on their own deadlines; the cut copy has nothing to do.
     a.run_to(1_500_000_000);
     assert!(lights(&a).iter().all(|&on| !on));
     a.run_to(2_000_000_000);
@@ -622,8 +600,6 @@ fn isolation_one_of_256_copies_loses_power_and_the_rest_keep_blinking() {
         "the rest on at 2 s"
     );
 
-    // Restore power at 2.1 s: a new on interval at its full length, so the next off edge is at
-    // 2.6 s, while the others turn off at 2.5 s and on at 3 s.
     a.run_to(2_100_000_000);
     a.set_input(copies[CUT].0, Value::Bool(true))
         .expect("power on again");

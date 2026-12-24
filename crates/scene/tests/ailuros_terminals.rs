@@ -124,7 +124,6 @@ fn a_terminal_has_no_direction_and_names_its_quantities() {
     );
     assert_eq!(video.signal_direction(), Some(Direction::Output));
 
-    // Every domain answers with the quantities the solver's domains name.
     let quantities: Vec<(&str, &str)> = TerminalKind::ALL
         .into_iter()
         .map(|k| (k.across(), k.through()))
@@ -247,7 +246,6 @@ fn required_fixture() -> Required {
         provenance: Provenance::Authored,
         parameters: vec![
             ParameterSpec::new(text("gear"), text("1"), dec(1, 0), dec(10, 0), dec(4, 0)),
-            // No default: the builder must give the supply voltage before this model stands.
             ParameterSpec {
                 name: text("supply"),
                 unit: text("V"),
@@ -338,7 +336,6 @@ fn a_parameter_with_no_default_is_required_and_stays_unresolved() {
         "the missing value is absent, not zero"
     );
 
-    // Given, in name order, it is accepted.
     let mut parameters = defaults;
     parameters.push(Parameter {
         name: text("supply"),
@@ -427,7 +424,6 @@ fn the_sixty_fifth_selection_is_refused_and_every_choice_is_kept() {
     );
     assert_eq!(doc, before, "every existing choice is preserved");
     assert_eq!(doc.validate(), Ok(()));
-    // The 64th stands and reads back by its occurrence path.
     let last = Occurrence {
         placement: slot,
         path: vec![slots[MAX_SELECTIONS - 1]],
@@ -536,7 +532,6 @@ fn a_mate_keeps_its_paired_frames_and_its_travel_is_checked() {
     assert!(!held.fit_open(), "both sides are modelled or unclaimed");
     assert_eq!(doc.validate(), Ok(()));
 
-    // A revolute mate's limits are enforced as exact decimals.
     assert!(held.limits.holds(dec(45, 0)));
     assert!(held.limits.holds(dec(-900, 1)));
     assert!(!held.limits.holds(dec(120, 0)));
@@ -639,7 +634,6 @@ fn a_mate_against_a_measured_envelope_leaves_the_fit_claim_open() {
     );
     assert_eq!(doc.validate(), Ok(()));
 
-    // A box whose minimum exceeds its maximum is no measurement.
     let inverted = Mate {
         b: Attachment {
             envelope: Some(Envelope::Measured {
@@ -819,7 +813,6 @@ fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() 
     assert_eq!(doc.installed_at("PD-0001"), Some(left));
     assert_eq!(doc.validate(), Ok(()));
 
-    // The same unit cannot also be fitted on the right.
     let before = doc.clone();
     let elsewhere = Installation {
         from: 200,
@@ -833,7 +826,6 @@ fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() 
     );
     assert_eq!(doc, before);
 
-    // Moving it: the interval where it was ends, and a new one begins. Both in one edit.
     let ended = fitted.ended(200);
     let move_it = [
         install(left, Some(fitted.clone()), Some(ended.clone())),
@@ -852,8 +844,6 @@ fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() 
     assert_eq!(doc.placements[&left].installed(), None);
     assert_eq!(doc.validate(), Ok(()));
 
-    // Fitting it on the right before ending the left interval is refused, and the edit as a
-    // whole leaves the document as it was.
     apply_all(&mut doc, &undo).expect("undone");
     assert_eq!(doc, before);
     let wrong_order = [
@@ -869,7 +859,6 @@ fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() 
     );
     assert_eq!(doc, before);
 
-    // Cloning the design creates no physical stock.
     let clone = RevisionId::generate();
     let mut copy = definition("Drive pod", DefinitionKind::Part, BTreeMap::new());
     copy.part = object;
@@ -885,7 +874,6 @@ fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() 
     assert_eq!(doc.installed_at("PD-0001"), Some(left));
     assert_eq!(doc.validate(), Ok(()));
 
-    // An installation that ends before it began, and one with no unit, are refused.
     let cases = [
         (
             Installation {
@@ -938,7 +926,6 @@ fn detail_scope() {
         path: Vec::new(),
     };
 
-    // 256 placements of the one lamp definition, none holding a selection.
     let lamps = slot_ids(256);
     for slot in &lamps {
         DocOp::Place {
@@ -948,7 +935,6 @@ fn detail_scope() {
         .apply(&mut doc)
         .expect("placed");
     }
-    // One explicit exception on lamp 7.
     DocOp::Select {
         slot: lamps[7],
         path: Vec::new(),
@@ -968,7 +954,6 @@ fn detail_scope() {
         }
     }
 
-    // Two lamps under one fixture, chosen apart.
     let pair = slot_ids(2);
     let fixture = RevisionId::generate();
     let lamp = |definition| Slot {
@@ -1008,7 +993,6 @@ fn detail_scope() {
     assert_eq!(doc.behavior(&under(vec![pair[0]])), Some(&presence));
     assert_eq!(doc.behavior(&under(vec![pair[1]])), None, "its neighbour inherits");
 
-    // One placement of 65 lamps: 64 overrides, the last replaced, the 65th refused.
     let rack = slot_ids(MAX_SELECTIONS + 1);
     let racked = RevisionId::generate();
     define(

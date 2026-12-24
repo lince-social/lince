@@ -1,18 +1,31 @@
 //! Bind the Rust peripheral values that the generated C3 programs actually
 //! consume. The Inspector edits only these named declarations and the ADC
 //! pad type. The compiler sees the exact same bytes as the IDE and archive.
-use super::{Chip, Pin, PinBindings, Result};
-use crate::firmware::role_word;
+use super::{Chip, Pin, PinBindings, PinRole, Result, starter_bindings};
+use crate::firmware::{isolated_bindings, motion_bindings, role_word};
+use std::{collections::BTreeMap, sync::LazyLock};
+
+static ADAPTER_ROLES: LazyLock<BTreeMap<String, PinRole>> = LazyLock::new(|| {
+    [starter_bindings(), isolated_bindings(), motion_bindings()]
+        .into_iter()
+        .flat_map(|bindings| bindings.by_signal)
+        .map(|(name, pin)| (name, pin.role))
+        .collect()
+});
 
 fn declaration(name: &str, pin: &Pin) -> Result<String> {
     if name.contains('-') {
         return Err(format!("Use a Rust identifier for the signal `{name}`."));
     }
-    Ok(format!(
-        "let pin_{name} = peripherals.GPIO{}; // {}",
-        pin.gpio,
-        role_word(pin.role)
-    ))
+    if let Some(&role) = ADAPTER_ROLES.get(name)
+        && role != pin.role
+    {
+        return Err(format!(
+            "The adapter requires `{name}` to be {}.",
+            role_word(role)
+        ));
+    }
+    Ok(format!("let pin_{name} = peripherals.GPIO{};", pin.gpio))
 }
 
 fn sensor_type(pin: &Pin) -> String {
@@ -144,7 +157,7 @@ pub fn check(main: &[u8], pins: &PinBindings) -> Result<()> {
             .by_signal
             .get("sensor")
             .ok_or("The ADC needs a sensor pin.")?;
-        if sensor.role != super::PinRole::Analog {
+        if sensor.role != PinRole::Analog {
             return Err("The sensor pad must be analog.".into());
         }
         unique(source, &sensor_type(sensor))?;
@@ -158,7 +171,7 @@ pub fn remap(main: &[u8], old: &PinBindings, new: &PinBindings) -> Result<Vec<u8
     check(main, old)?;
     new.validate(Chip::Esp32C3)?;
     let source = std::str::from_utf8(main).map_err(|_| "src/main.rs must be UTF-8")?;
-    let mut changes = std::collections::BTreeMap::new();
+    let mut changes = BTreeMap::new();
     for (name, was) in &old.by_signal {
         let now = new
             .by_signal

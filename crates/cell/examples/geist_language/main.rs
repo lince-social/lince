@@ -32,8 +32,6 @@ fn main() -> std::process::ExitCode {
         .build()
         .unwrap()
         .block_on(trial(revision));
-    // The workflow keeps only generated measurements with no model files,
-    // account state, keys, private archives or conversation history.
     println!("{}", serde_json::to_string(&result).unwrap());
     std::process::ExitCode::SUCCESS
 }
@@ -96,7 +94,6 @@ async fn trial(revision: String) -> serde_json::Value {
         let answer = raw.lock().unwrap().take().expect("No language model output");
         let proof = expected.proof(&receipt);
         assert_eq!(proof, *reference);
-        // Cursor reads, retry and replay must all preserve the original result.
         assert_eq!(experiment::read(&tools, tool(&tools, expected.invoke(&ticket)).await).await, receipt);
         let replay = operator(&engine, json!({"do":"replay","binding":expected.binding,
             "ticket":ticket})).await;

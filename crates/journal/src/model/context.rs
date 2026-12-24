@@ -372,8 +372,6 @@ impl Session {
             return Ok(*a);
         }
         if self.aliases.contains_key(key) {
-            // Same visible bytes can now refer to a replacement occurrence.
-            // Send the identity table again instead of an empty delta.
             self.snapshots.clear();
             self.latest = None;
         }
@@ -721,7 +719,6 @@ impl Session {
             end = end.saturating_add(1);
         }
         if end < b.members.len() && end == start {
-            // MIN_CAP leaves room for one member of any size: this cannot happen.
             return Err(Refused::Cap);
         }
         if end == b.members.len() {

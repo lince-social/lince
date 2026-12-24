@@ -139,7 +139,6 @@ fn bundled() -> (Catalogue, Profile) {
 }
 /// An empty world under the bracket scene's grant: no documents but its own scene, no payloads.
 fn fictional_world() -> (Catalogue, Profile) {
-    // Avoid generating the bundled terrain, meshes and scan for an empty destination.
     let document = Document::new();
     let profile = Profile {
         name: "Fictional world".into(),
@@ -493,7 +492,6 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
         holder.document = fragment;
         profile.scene = holder.document.id;
         profile.name = format!("Fragment of {}", holder.name);
-        // Scene-wide terrain has no selected bounds; only element-owned geometry/support travels.
         src.payloads.retain(|p| p.owner != original.pid());
         src.documents.remove(&original);
         src.documents.insert(profile.scene, holder);
@@ -603,7 +601,6 @@ mod tests {
         let mut v: Vec<String> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();
         v[0] = at("East");
         v[5] = at("West");
-        // The slab crosses both brackets while excluding their placement origins.
         v[1] = "[[0.01,-1,-1],[0.03,1,1],[0,0,0]]".into();
         v[4] = at("fragment");
         let (_, report) = apply("Extract fragment", &v).unwrap();

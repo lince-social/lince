@@ -40,7 +40,6 @@ impl Trial {
             && to != self.room.actor()
             && to == cell
         {
-            // A proxy has no surface or input API. Collision consumes the move.
             self.reaction = format!("Bumped mounted application #{window}.");
         } else if to != self.room.actor()
             && let Some(proxy) = self.obstacles.get(&to)
@@ -60,8 +59,6 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
     let spec = e.spec;
     let previous = Rc::new(std::cell::Cell::new(None::<(ItemId, NodeIdx, u32)>));
     let restore = previous.clone();
-    // The scope's signals are already gone at cleanup. Preserve the HUD lease
-    // separately, including runs entered while there was no previous focus.
     let active = Rc::new(std::cell::Cell::new(false));
     let leaving = active.clone();
     let leave = Rc::new(move |w: &mut World| {
@@ -87,8 +84,6 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
             w.untrack(|w| end(w));
         }
     });
-    // A window can be unmounted and remounted between two keys. Clear its
-    // proxy in event order so the board and collision test agree immediately.
     w.on_shell(Rc::new(move |w, event| {
         if let ShellEvent::WindowUnmounted { window } = event
             && let Some(mut trial) = w.peek(run).flatten()
@@ -100,8 +95,6 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
         }
     }));
     let a = areas.clone();
-    // A member: an element the Dynamics reports inside the Area's drawn shape. Membership is
-    // kept by the Area's physics id, not by the item that draws it.
     let member = move |w: &World, id: ItemId| {
         w.items.contains_key(&id)
             && w.area_id(area, 0)
@@ -188,9 +181,6 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
             w.set_focus(Some(board));
         }
     });
-    // Stage can report the old item's focus loss a turn before the pointer
-    // press on Enter. Keep its return target across that handoff. A real blur,
-    // an explicit clear within the item, or keyboard navigation supersedes it.
     w.effect(move |w| {
         let focus = w.focus_tracked();
         if active.get() || (focus == Some(enter) && !w.focus_by_keyboard) {

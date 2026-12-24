@@ -146,8 +146,6 @@ impl Verified {
             index:0, parent:None, actor, transaction,
         })?;
         let mut review=self.review(branch,store,None,actor,transaction)?;
-        // Durations from the worker are observations of this dispatch only.
-        // Exclude them from the durable decision and its approval digest.
         let mut capture=room.clone();
         capture.elapsed_ms=0;
         let saved=Occupied {version:1,extents_m:extents_m.clone(),capture};

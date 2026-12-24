@@ -21,7 +21,6 @@ use lince_ailuros_project::session::{
 use lince_ailuros_project::{Error, Generation, ProjectId};
 use tempfile::tempdir;
 
-// --- injected runners -------------------------------------------------------------------------
 
 /// A runner that serves exactly the kinds it is given and reports every other unavailable.
 struct Only {
@@ -93,7 +92,6 @@ impl Jobs for NoProvider {
     }
 }
 
-// --- discipline writer used by the edit-impact rows -------------------------------------------
 
 /// Restage exactly the source an [`Edit::Material`] names, which is what a discipline's own editor
 /// does: it produces new bytes for its own file and nothing else.
@@ -122,7 +120,6 @@ fn install_restage(session: &mut Session) {
     }
 }
 
-// --- fixtures ---------------------------------------------------------------------------------
 
 /// A valid, empty local symbol library.
 const SYMBOLS: &[u8] = b"(kicad_symbol_lib (version 20251024) (generator \"lince\"))\n";
@@ -166,14 +163,12 @@ fn read_of(session: &Session, paths: &[&str]) -> BTreeMap<String, String> {
         .collect()
 }
 
-// --- blank_project ------------------------------------------------------------------------------
 
 #[test]
 fn blank_project() {
     let destinations = tempdir().expect("a scratch directory");
     let first = destinations.path().join("Head.ailuros");
 
-    // Create a sheet. A blank project is a valid KiCad project before any component exists.
     let (mut session, opened) =
         Session::new_project("Head", Seed::Sheet).expect("a blank sheet project");
     assert_eq!(opened.project, ProjectId("Head".to_owned()));
@@ -187,7 +182,6 @@ fn blank_project() {
     );
     assert_blank_kicad_project(&session);
 
-    // Save twice. The second save states what it expects to replace.
     let first_save = session
         .save_revision(&first, Expectation::absent())
         .expect("the first save runs");
@@ -202,7 +196,6 @@ fn blank_project() {
         .expect("the second save runs");
     assert!(matches!(second_save, SaveOutcome::Saved { .. }));
 
-    // Drop every view, then the session, then reopen through a granted reader.
     let one = session.attach();
     let two = session.attach();
     assert_eq!(session.views(), 2, "two views, one session");
@@ -224,7 +217,6 @@ fn blank_project() {
     assert_eq!(boards(&session), 0, "and still no board");
     assert_blank_kicad_project(&session);
 
-    // Add a component: one more valid local library.
     session
         .stage_source(
             "electronics/Local.kicad_sym",
@@ -233,7 +225,6 @@ fn blank_project() {
         )
         .expect("the component library stages");
 
-    // A destination that holds something this save did not read is never overwritten.
     let revoked = session
         .save_revision(
             &first,
@@ -247,7 +238,6 @@ fn blank_project() {
         other => panic!("expected a destination conflict, got {other:?}"),
     }
 
-    // The draft is preserved and the last readable file is intact.
     assert!(
         session
             .sources()
@@ -265,7 +255,6 @@ fn blank_project() {
         "nothing partial was published"
     );
 
-    // Revoke write access to the destination itself, and try to save over what it holds.
     let before = std::fs::read(&first).expect("the last readable file reads");
     let revoked_access = Revoked::new(destinations.path());
     let refused = session.save_revision(&first, Expectation::at("Head", &revision.0));
@@ -293,7 +282,6 @@ fn blank_project() {
     );
     assert_eq!(session.base(), Some(&revision), "nothing was adopted");
 
-    // Grant a new destination and recover the edit.
     let granted = tempdir().expect("a newly granted directory");
     let second = granted.path().join("Head-granted.ailuros");
     let recovered = session
@@ -405,7 +393,6 @@ fn boards(session: &Session) -> usize {
         .count()
 }
 
-// --- reopening needs neither the originating journal nor its caches ----------------------------
 
 #[test]
 fn a_reopened_snapshot_rebuilds_its_caches_from_its_own_sources() {
@@ -415,7 +402,6 @@ fn a_reopened_snapshot_rebuilds_its_caches_from_its_own_sources() {
     session
         .stage_source("bench/contacts.csv", CONTACTS.to_vec(), Role::Source)
         .expect("the contact table stages");
-    // A derived member names the actual inputs it was made from.
     let inputs = vec!["bench/contacts.csv".to_owned()];
     session
         .stage_source(
@@ -437,7 +423,6 @@ fn a_reopened_snapshot_rebuilds_its_caches_from_its_own_sources() {
         .expect("the revision saves");
     drop(session);
 
-    // A fresh process with no original scratch files: only the archive.
     let mut archive = Archive::open_path(&path).expect("the archive opens");
     let (session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     let tracked = session.tracked_results();
@@ -521,7 +506,6 @@ fn a_preview_tracks_every_member_even_when_only_a_reference_role_changes() {
         assert_eq!(session.journal_sources().unwrap()[path], original);
     }
 
-    // Restoring the exact graph restores the earlier preview's input.
     session.apply(intact).expect("the original revision is back");
     let mut edited = original;
     edited.extend_from_slice(b"-r2");
@@ -529,7 +513,6 @@ fn a_preview_tracks_every_member_even_when_only_a_reference_role_changes() {
     assert_eq!(session.journal_sources().unwrap()[path], edited);
 }
 
-// --- a valid unfamiliar source survives an unrelated edit byte for byte -------------------------
 
 #[test]
 fn a_valid_unfamiliar_source_survives_an_unrelated_edit_byte_for_byte() {
@@ -567,7 +550,6 @@ fn a_valid_unfamiliar_source_survives_an_unrelated_edit_byte_for_byte() {
     );
 }
 
-// --- ailuros_recovery -----------------------------------------------------------------------
 
 #[test]
 fn ailuros_recovery() {
@@ -586,12 +568,10 @@ fn ailuros_recovery() {
         )
         .expect("the material set stages");
 
-    // Two views observe one session.
     let first_view = session.attach();
     let second_view = session.attach();
     assert_eq!(session.views(), 2);
 
-    // A stale preview is refused with an explanation of what to re-read.
     let project = session.project().clone();
     let stale = session
         .preview(&Edit::Material {
@@ -613,7 +593,6 @@ fn ailuros_recovery() {
         "the refusal says what to re-read: {rebase}"
     );
 
-    // A save, then a reconciliation: the destination holds exactly what this session wrote.
     let saved = session
         .save_revision(&path, Expectation::absent())
         .expect("the save runs");
@@ -628,9 +607,6 @@ fn ailuros_recovery() {
         other => panic!("expected the destination to be ours, got {other:?}"),
     }
 
-    // A staging sibling left behind by an interrupted write does not disturb a complete
-    // destination: the complete snapshot still wins and nothing is deleted. The four interruption
-    // points themselves belong to `package_recovery`, which owns the interruption seam.
     let leftover = destinations.path().join("Head.ailuros.staging");
     std::fs::write(&leftover, b"not a package").expect("the leftover is written");
     match session.reconcile(&path).expect("the reconciliation runs") {
@@ -639,8 +615,6 @@ fn ailuros_recovery() {
     }
     assert!(leftover.exists(), "and nothing is deleted");
 
-    // With no complete snapshot at the destination, the surviving one is identified rather than
-    // guessed.
     std::fs::remove_file(&path).expect("the destination is removed");
     match session.reconcile(&path).expect("the reconciliation runs") {
         Reconciled::Indeterminate { surviving } => assert!(!surviving.is_empty()),
@@ -648,7 +622,6 @@ fn ailuros_recovery() {
     }
     std::fs::remove_file(&leftover).expect("the leftover is removed");
 
-    // Competing content with the same project identity surfaces a destination conflict.
     let other_path = destinations.path().join("Head-other.ailuros");
     session
         .save_revision(&other_path, Expectation::absent())
@@ -664,7 +637,6 @@ fn ailuros_recovery() {
         SaveOutcome::Conflicted(Conflict::Destination { .. })
     ));
 
-    // A draft recovers separately from any saved snapshot.
     let draft = destinations.path().join("Head.draft");
     session.save_draft(&draft).expect("the draft is written");
     session
@@ -672,8 +644,6 @@ fn ailuros_recovery() {
         .expect("and recovers over the current head");
     assert!(session.draft_is_empty());
 
-    // An older run delivered after the circuit changed lands as superseded and changes no newer
-    // verdict.
     let runner = Only::new(&[JobKind::NativeDc]);
     session.offer(&runner);
     let read = read_of(&session, &["bench/contacts.csv"]);
@@ -753,13 +723,11 @@ fn completed(running: &Running) -> Reply {
     }
 }
 
-// --- edit_impact ------------------------------------------------------------------------------
 
 #[test]
 fn edit_impact() {
     let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
     install_restage(&mut session);
-    // The published card's board, so moving J1 is a real placement edit through the KiCad codec.
     let card_board = members_of(std::path::Path::new(CARD_ARCHIVE))
         .remove("electronics/divider.kicad_pcb")
         .expect("the card carries its board");
@@ -789,7 +757,6 @@ fn edit_impact() {
             .unwrap_or_else(|why| panic!("{path} stages: {why}"));
     }
 
-    // Eight results, each reading exactly what it read.
     let graph: &[(&str, &[&str])] = &[
         ("as-wired", &["bench/contacts.csv"]),
         ("as-drawn", &["electronics/Head.kicad_sch"]),
@@ -807,7 +774,6 @@ fn edit_impact() {
     session.refresh();
     session.take_stats();
 
-    // | Change under test | What must change | What should survive |
     let rows: &[(&str, &str, &[&str], &[&str])] = &[
         (
             "wire W1 to the wrong strip",
@@ -848,8 +814,6 @@ fn edit_impact() {
     ];
 
     for (row, path, must_change, must_survive) in rows {
-        // KiCad boards and model selections are written by their native codecs; every other
-        // family by the discipline writer this test installs.
         let applied = match *path {
             "electronics/Head.kicad_pcb" => {
                 let preview = session
@@ -908,8 +872,6 @@ fn edit_impact() {
             );
         }
 
-        // The incremental result and the cache-free reconstruction agree at the same revision:
-        // `refresh` debug-asserts that for every query it recomputes.
         let stale = session.refresh();
         let stats = session.take_stats();
         assert_eq!(
@@ -926,13 +888,11 @@ fn edit_impact() {
             );
         }
 
-        // Undo and redo replay the complete edit.
         let undone = session.undo().expect("the edit undoes");
         assert_eq!(undone.changed, applied.changed);
         let redone = session.redo().expect("and redoes");
         assert_eq!(redone.changed, applied.changed);
 
-        // Re-freeze so the next row starts from a current baseline.
         refreeze(&mut session, graph);
         session.refresh();
         session.take_stats();
@@ -952,7 +912,6 @@ fn refreeze(session: &mut Session, graph: &[(&str, &[&str])]) -> BTreeMap<String
     out
 }
 
-// --- worker_failure ---------------------------------------------------------------------------
 
 #[test]
 fn revoked_or_replaced_providers_stop_only_their_own_runs_before_a_regrant() {
@@ -1040,7 +999,6 @@ fn worker_failure() {
         .stage_source("bench/contacts.csv", CONTACTS.to_vec(), Role::Source)
         .expect("the contact table stages");
 
-    // A missing provider is reported, not attempted.
     let missing = NoProvider;
     session.offer(&missing);
     let read = read_of(&session, &["bench/contacts.csv"]);
@@ -1070,7 +1028,6 @@ fn worker_failure() {
         "no lease is taken for a job that never started"
     );
 
-    // An over-expanded input set is refused before dispatch, naming the excess.
     let mut oversized = spec.clone();
     for index in 0..40 {
         oversized
@@ -1085,7 +1042,6 @@ fn worker_failure() {
         other => panic!("expected a refusal naming the excess, got {other:?}"),
     }
 
-    // With a provider, one good result lands and stays readable through every later failure.
     let runner = Only::new(&[JobKind::NativeDc]);
     session.offer(&runner);
     let good = session.run(spec.clone(), &runner).expect("the run starts");
@@ -1103,7 +1059,6 @@ fn worker_failure() {
     )
     .expect("complete");
 
-    // A hung child, an oversized output, a cancellation and a malformed reply all publish nothing.
     let failures: Vec<Outcome> = vec![
         Outcome::Failed("the child exceeded its wall-clock budget and was terminated".to_owned()),
         Outcome::Failed("the output exceeded the staged-artifact bound".to_owned()),
@@ -1137,7 +1092,6 @@ fn worker_failure() {
         );
     }
 
-    // Cancellation returns the lease even when the runner has already finished.
     let cancelled = session.run(spec.clone(), &runner).expect("the run starts");
     session
         .stop_with(&cancelled, &runner)
@@ -1148,7 +1102,6 @@ fn worker_failure() {
         other => panic!("a cancelled run adopts nothing, got {other:?}"),
     }
 
-    // Revocation between completion and adoption publishes nothing and returns the lease.
     let revoked = session.run(spec, &runner).expect("the run starts");
     session.offer(&NoProvider);
     match session.deliver(completed(&revoked)) {
@@ -1166,7 +1119,6 @@ fn worker_failure() {
     );
 }
 
-// --- study_limits -----------------------------------------------------------------------------
 
 #[test]
 fn study_limits() {
@@ -1179,7 +1131,6 @@ fn study_limits() {
         )
         .expect("the recipe stages");
 
-    // The part has only a nominal DC model, so only the DC evidence can be produced here.
     let runner = Only::new(&[JobKind::NativeDc]);
     session.offer(&runner);
     let read = read_of(&session, &["experiments/knob.json"]);
@@ -1195,7 +1146,6 @@ fn study_limits() {
         (JobKind::Fmi, "knob-lifetime"),
     ];
 
-    // The supported result is admitted.
     let plan = session.plan(&dc).expect("the plan is described");
     assert!(plan.available(), "the DC model is supported here");
     assert_eq!(plan.model, "native circuit graph");
@@ -1205,7 +1155,6 @@ fn study_limits() {
         other => panic!("expected a current result, got {other:?}"),
     };
 
-    // Each missing capability is named, and nothing is promoted to answer for it.
     for (kind, experiment) in asked {
         let spec = JobSpec::new(
             *kind,
@@ -1248,7 +1197,6 @@ fn study_limits() {
         );
     }
 
-    // The physical decision stays open: the milestone cannot close while capabilities are unrun.
     let report = session.check(None).expect("the checks run");
     let reasons = close_milestone(&[report], &["capability", "results"])
         .expect_err("the milestone cannot close");
@@ -1259,9 +1207,6 @@ fn study_limits() {
         "the open capabilities are listed: {reasons:?}"
     );
 
-    // A temperature-dependent property with explicit bounds: two rows, each valid over its own
-    // interval. An endpoint is answered by its row; a point outside every interval, or in the gap
-    // between them, is out of domain — never extrapolated or interpolated.
     use lince_specimen::properties::pack::{Kind, Pack, Resolution};
     let row = |id: &str, kelvin: [f64; 2], ohm_m: f64| {
         serde_json::json!({
@@ -1297,7 +1242,6 @@ fn study_limits() {
     }
 }
 
-// --- independent_handoff ------------------------------------------------------------------------
 
 #[test]
 fn independent_handoff() {
@@ -1366,7 +1310,6 @@ fn independent_handoff() {
         .save_revision(&release, Expectation::absent())
         .expect("the release saves");
 
-    // A recipient with no optional services, no local libraries and no access token.
     let recipient = Recipient {
         id: "second builder".to_owned(),
         operations: vec!["repeat the divider comparison".to_owned()],
@@ -1401,7 +1344,6 @@ fn independent_handoff() {
         "the editable sources travel"
     );
 
-    // A delivery that would carry an access token is refused outright.
     let with_token = Recipient {
         tokens: true,
         ..recipient.clone()
@@ -1411,8 +1353,6 @@ fn independent_handoff() {
         Err(Error::Refused(_))
     ));
 
-    // A second copy withholds the required dependency: the affected operation is named, adoption
-    // is blocked, and editing stays available.
     let mut second = session.fork("Head-copy").expect("the fork is made");
     assert!(
         second.origin().is_some(),
@@ -1423,7 +1363,6 @@ fn independent_handoff() {
         .review_mut()
         .record(decision)
         .expect("the copy carries the same recorded decision");
-    // Then the required dependency is withheld from this copy: its decision is invalidated.
     let invalidated = second.review_mut().invalidate("ngspice");
     assert_eq!(invalidated, vec!["ngspice".to_owned()]);
     let withheld = second
@@ -1444,7 +1383,6 @@ fn independent_handoff() {
     assert_eq!(check.status, Status::Blocked);
     assert!(check.reason.is_some());
 
-    // Editing stays available even while adoption is blocked.
     install_restage(&mut second);
     second
         .stage_source(
@@ -1455,7 +1393,6 @@ fn independent_handoff() {
         .expect("a source stages");
     touch(&mut second, "materials/copper.json", "-r2");
 
-    // Saving stays possible, and reports the block separately from the bytes it wrote.
     let blocked_save = second
         .save_revision(
             &destinations.path().join("Head-copy.ailuros"),
@@ -1474,14 +1411,12 @@ fn independent_handoff() {
         "the exported revision advances even when adoption does not"
     );
 
-    // The previous release stays usable.
     let mut previous = Archive::open_path(&release).expect("the previous release still opens");
     let listed = Session::inspect(&mut previous, Limits::DEFAULT).expect("and still inspects");
     assert!(listed.verified);
     assert_eq!(listed.project, ProjectId("Head".to_owned()));
 }
 
-// --- package_recovery through the session ---------------------------------------------------
 
 /// An export interrupted at any of the four points discards no local edit. Before the replacement
 /// the original survives and the session says the destination is older than what it staged; after
@@ -1558,7 +1493,6 @@ fn package_recovery_an_interrupted_export_keeps_local_edits() {
         discard_temporaries(&path, &recovery.stale_temporaries).expect("discard the leftover");
     }
 
-    // Interrupted after the durable replacement, before the receipt was recorded.
     let outcome = session
         .save_revision_interrupted(
             &path,
@@ -1583,7 +1517,6 @@ fn package_recovery_an_interrupted_export_keeps_local_edits() {
         "an unrecorded receipt adopts nothing on its own"
     );
 
-    // The retry names what survived, and lands the same revision.
     let retried = match session
         .save_revision(&path, Expectation::at("Head", &receipt.revision))
         .expect("the retry runs")
@@ -1700,11 +1633,8 @@ fn package_recovery_project_contents_preview_and_no_partial_import() {
         "the inventory is listed before opening"
     );
 
-    // Opened, the unfamiliar deck is kept byte for byte and no edit may rewrite it.
     let mut archive = Archive::open_path(std::path::Path::new(STUDY)).expect("the study opens");
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
-    // A materials editor is installed; nothing that owns experiments is. Its writer still tries to
-    // rewrite the deck its region names.
     session.install_writer(Discipline::Materials, restage);
     let deck = member("experiments/divider.cir");
     let project = session.project().clone();
@@ -1722,7 +1652,6 @@ fn package_recovery_project_contents_preview_and_no_partial_import() {
         Some(deck.as_slice())
     );
 
-    // One corrupt member refuses the whole archive, names the member and imports nothing.
     let mut bytes = std::fs::read(STUDY).expect("the study reads");
     let contacts = member("bench/contacts.csv");
     let at = bytes
@@ -1748,7 +1677,6 @@ fn package_recovery_project_contents_preview_and_no_partial_import() {
     );
 }
 
-// --- 01-project: one project, one revision, one set of bytes --------------------------------
 
 /// The published examples, which an earlier writer (the script in `Divider.lingua`) produced.
 const CARD_ARCHIVE: &str = concat!(
@@ -1803,7 +1731,6 @@ fn a_same_identity_archive_with_other_content_is_a_conflict() {
         other => panic!("expected a saved revision, got {other:?}"),
     };
 
-    // Another program writes the same project and revision labels over different bytes.
     let mut archive = Archive::open_path(&ours).expect("our archive opens");
     let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
     let mut theirs = Snapshot::from_package(&package, &mut archive).expect("it reads whole");
@@ -1844,8 +1771,6 @@ fn a_same_identity_archive_with_other_content_is_a_conflict() {
         other => panic!("expected a conflict, got {other:?}"),
     }
 
-    // The other archive replaces ours on disk; a save that expects our revision refuses to
-    // overwrite it, and the local edit stays.
     std::fs::copy(&other, &ours).expect("the external change lands");
     let external = std::fs::read(&ours).expect("it reads");
     session
@@ -1894,7 +1819,6 @@ fn an_earlier_saved_revision_with_other_content_is_a_conflict() {
         other => panic!("expected a saved revision, got {other:?}"),
     };
 
-    // Another program rewrites the first revision's bytes under the same labels.
     let mut archive = Archive::open_path(&first_path).expect("our archive opens");
     let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
     let mut theirs = Snapshot::from_package(&package, &mut archive).expect("it reads whole");
@@ -1911,7 +1835,6 @@ fn an_earlier_saved_revision_with_other_content_is_a_conflict() {
     write_snapshot(&theirs, &forged, &Expectation::absent(), Limits::DEFAULT)
         .expect("the other archive is written");
 
-    // This home moves on to a second revision, so the first is no longer the exported one.
     session
         .stage_source(
             "electronics/Local.kicad_sym",
@@ -1930,7 +1853,6 @@ fn an_earlier_saved_revision_with_other_content_is_a_conflict() {
     assert_ne!(first, second);
     assert_eq!(session.exported(), Some(&second));
 
-    // Our own first revision is no conflict; the rewritten one is, naming the differing file.
     let mut ours = Archive::open_path(&first_path).expect("our first archive opens");
     let listed = Session::inspect(&mut ours, Limits::DEFAULT).expect("it inspects");
     assert_eq!(listed.revision, first);
@@ -1964,7 +1886,6 @@ fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
         .save_revision(&path, Expectation::absent())
         .expect("the save runs");
 
-    // The same project with its sheet declaring a KiCad 5 file version.
     let mut archive = Archive::open_path(&path).expect("our archive opens");
     let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
     let mut older = Snapshot::from_package(&package, &mut archive).expect("it reads whole");
@@ -1982,7 +1903,6 @@ fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
     member.bytes = format!("{}20171130{}", &text[..at], &text[end..]).into_bytes();
     let original = member.bytes.clone();
     let sheet = sheet_path.as_str().to_owned();
-    // A legitimate older project still identifies the exact bytes it contains.
     let mut members = session.sources().clone();
     members.insert(sheet.clone(), Staged::new(original.clone(), member.role));
     older.revision = lince_ailuros_project::session::revision_of(
@@ -1992,7 +1912,6 @@ fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
     write_snapshot(&older, &older_path, &Expectation::absent(), Limits::DEFAULT)
         .expect("the older archive is written");
 
-    // Inspected: editing that sheet is reported unavailable, with the reason.
     let mut archive = Archive::open_path(&older_path).expect("it opens");
     let listed = Session::inspect(&mut archive, Limits::DEFAULT).expect("it inspects");
     assert!(
@@ -2004,7 +1923,6 @@ fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
         listed.unavailable
     );
 
-    // Opened: kept byte for byte, and the only member this build reads without editing.
     let mut archive = Archive::open_path(&older_path).expect("it opens");
     let (mut opened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     assert_eq!(opened.bytes_of(&sheet), Some(original.as_slice()));
@@ -2014,7 +1932,6 @@ fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
         "{read_only:?}"
     );
 
-    // Saved by this build: the older sheet travels unchanged.
     let again = scratch.path().join("Head-again.ailuros");
     opened
         .save_revision(&again, Expectation::absent())
@@ -2033,14 +1950,12 @@ fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
 fn one_package_version_admits_protoboard_board_and_both() {
     let scratch = tempdir().expect("a scratch directory");
 
-    // A protoboard only.
     let (mut bench, _) = Session::new_project("Bench", Seed::Protoboard).expect("a protoboard");
     let bench_path = scratch.path().join("Bench.ailuros");
     bench
         .save_revision(&bench_path, Expectation::absent())
         .expect("the protoboard saves");
 
-    // A board only: the card without its bench map.
     let mut archive = Archive::open_path(std::path::Path::new(CARD_ARCHIVE)).expect("the card");
     let (mut board, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     board
@@ -2051,7 +1966,6 @@ fn one_package_version_admits_protoboard_board_and_both() {
         .save_revision(&board_path, Expectation::absent())
         .expect("the board saves");
 
-    // The same project with its bench map and without its board.
     let mut archive = Archive::open_path(std::path::Path::new(CARD_ARCHIVE)).expect("the card");
     let (mut unboarded, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     unboarded
@@ -2062,7 +1976,6 @@ fn one_package_version_admits_protoboard_board_and_both() {
         .save_revision(&unboarded_path, Expectation::absent())
         .expect("the protoboard without a board saves");
 
-    // Both: the card exactly as the earlier writer published it, saved by this one untouched.
     let mut archive = Archive::open_path(std::path::Path::new(CARD_ARCHIVE)).expect("the card");
     let (mut both, opened) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     let both_path = scratch.path().join("Both.ailuros");
@@ -2227,11 +2140,9 @@ fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
             "{path} is at its logical path"
         );
     }
-    // A file a tool keeps beside the project, which no manifest names.
     let local = workspace.join("electronics/divider.kicad_prl");
     std::fs::write(&local, b"{ \"board\": {} }\n").expect("a local file");
 
-    // Opened and edited in the workspace, packed as a new revision.
     let mut directory = Directory::new(&workspace).expect("the working directory");
     let (mut session, reopened) = Session::open(&mut directory, Limits::DEFAULT).expect("opens");
     assert_eq!(reopened.base.as_ref(), Some(&chosen));
@@ -2267,7 +2178,6 @@ fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
         other => panic!("expected a saved revision with unavailable tools, got {other:?}"),
     };
 
-    // Written back: the workspace names the new revision, holds the edit, keeps the local file.
     let project = session.project().0.clone();
     session
         .unpack_revision(&revision, &workspace, Expectation::at(&project, &chosen.0))
@@ -2284,7 +2194,6 @@ fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
     let (mut again, reopened) = Session::open(&mut directory, Limits::DEFAULT).expect("reopens");
     assert_eq!(reopened.base.as_ref(), Some(&revision), "it stays editable at the new revision");
 
-    // A member edited outside Lince is refused by name, and nothing is written.
     let sheet = workspace.join("electronics/divider.kicad_sch");
     let mut outside = std::fs::read(&sheet).expect("the sheet");
     outside.extend_from_slice(b"\n");
@@ -2356,7 +2265,6 @@ fn package_recovery_a_changed_pad_and_a_changed_resistor_invalidate_their_result
         (session, copper, ideal, deck)
     };
 
-    // Copy one: a pad of J1 is assigned another net.
     let (mut pads, copper, ideal, deck) = open();
     let board = BoardFile::parse(
         "divider.kicad_pcb",
@@ -2397,7 +2305,6 @@ fn package_recovery_a_changed_pad_and_a_changed_resistor_invalidate_their_result
         "the reference-deck result stays current"
     );
 
-    // Copy two: R2's value changes on the sheet.
     let (mut values, copper, ideal, deck) = open();
     let sheet = SheetFile::parse(
         "divider.kicad_sch",
@@ -2432,7 +2339,6 @@ fn package_recovery_a_changed_pad_and_a_changed_resistor_invalidate_their_result
         "the reference-deck result stays current"
     );
 
-    // The pad copy is saved over study-3; the value copy, still holding study-3, cannot replace it.
     let scratch = tempdir().expect("a scratch directory");
     let destination = scratch.path().join("Divider.ailuros");
     std::fs::copy(STUDY_ARCHIVE, &destination).expect("the study is the destination");
@@ -2597,7 +2503,6 @@ fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen
         .unpack_revision(&chosen, &workspace, Expectation::absent())
         .expect("the chosen revision unpacks");
 
-    // Edited in Lince and saved as a new revision.
     let mut directory = Directory::new(&workspace).expect("the working directory");
     let (mut session, _) = Session::open(&mut directory, Limits::DEFAULT).expect("opens");
     let project = session.project().0.clone();
@@ -2614,7 +2519,6 @@ fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen
         .clone();
     let second = lince_ailuros_project::RevisionId(second);
 
-    // Meanwhile another program edits the sheet and writes its own copper file.
     let sheet = workspace.join("electronics/divider.kicad_sch");
     let ours_sheet = std::fs::read(&sheet).expect("the sheet");
     let mut theirs_sheet = ours_sheet.clone();
@@ -2625,7 +2529,6 @@ fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen
     std::fs::write(workspace.join("materials/copper.json"), &theirs_copper)
         .expect("an external file");
 
-    // Both conflicts, each with both alternatives and the digests they were judged by.
     let expect = || Expectation::at(&project, &chosen.0);
     let conflicts = session
         .unpack_conflicts(&second, &workspace, expect())
@@ -2647,7 +2550,6 @@ fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen
     assert_eq!(copper_choice.ours.as_deref(), Some(ours_copper.as_slice()));
     assert_eq!(copper_choice.theirs.as_deref(), Some(theirs_copper.as_slice()));
 
-    // Unchosen, nothing is written; keeping only one still writes nothing.
     assert!(matches!(
         session.unpack_revision(&second, &workspace, expect()),
         Err(Error::Package(_))
@@ -2658,7 +2560,6 @@ fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen
     ));
     assert_eq!(std::fs::read(&sheet).expect("kept"), theirs_sheet);
 
-    // The outside copper is taken into the draft as one undoable edit and saved.
     let copper_choice = copper_choice.clone();
     let sheet_choice = sheet_choice.clone();
     session
@@ -2677,7 +2578,6 @@ fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen
         .clone();
     let third = lince_ailuros_project::RevisionId(third);
 
-    // The sheet moves again after it was shown: keeping Lince's version over it is refused.
     let mut again = theirs_sheet.clone();
     again.extend_from_slice(b"\n");
     std::fs::write(&sheet, &again).expect("another external edit");
@@ -2687,8 +2587,6 @@ fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen
     ));
     assert_eq!(std::fs::read(&sheet).expect("kept"), again);
 
-    // Shown again and kept: Lince's sheet is written, the taken copper stays, and the workspace
-    // names the new revision.
     let conflicts = session
         .unpack_conflicts(&third, &workspace, expect())
         .expect("the workspace is read");
@@ -2727,7 +2625,7 @@ fn a_snapshot_uses_each_bounded_verified_stream_exactly_once() {
             self.archive.members()
         }
         fn declared_size(&self, _: &str) -> package::Result<Option<u64>> {
-            Ok(Some(1)) // Deliberately unrelated to the number of bytes actually read.
+            Ok(Some(1))
         }
         fn open(&mut self, path: &str) -> package::Result<Box<dyn Read + '_>> {
             assert!(self.opened.insert(path.to_owned()), "reopened {path} after checking it");

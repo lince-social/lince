@@ -374,7 +374,6 @@ fn change(s: &mut State, make: impl FnOnce(SlotId) -> Change) -> Result<String, 
 fn run(s: &mut State, action: &Action, dir: &Path) -> Result<String, String> {
     match action {
         Action::Open => {
-            // The store there is closed first: it holds the folder's lock.
             *s = State::default();
             if dir.exists() {
                 std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
@@ -648,8 +647,6 @@ mod tests {
         assert_eq!(v.compare, "The two copies differ in: Jacket material.");
         assert!(v.shared.contains("unchanged, as supplied"));
 
-        // The other copy changed alike shares the variant; the bag's attachment and size follow
-        // its declaration.
         let second = caption_of(&v.copies, "Character copy 2");
         run(&mut s, &second, &dir).expect("selected");
         assert_eq!(run(&mut s, &wool, &dir), Ok(changed(2, How::Merged)));

@@ -341,7 +341,6 @@ impl Host {
         let mut found: BTreeMap<String, Gathered> = BTreeMap::new();
         for choice in self.fiote_choices().await? {
             let record = choice.record;
-            // A Fiote whose saved connections cannot be read still shows what it uses.
             let profiles = self.profiles(&record).unwrap_or_default();
             let mut using = None;
             for profile in profiles.entries {
@@ -369,7 +368,6 @@ impl Host {
                     entry.checked = Some((at, check));
                 }
             }
-            // What the Fiote uses now, also when it saved no connection for it.
             if let Some(connection) = self
                 .load(&record)
                 .ok()
@@ -442,7 +440,6 @@ impl Host {
     /// choices among them.
     async fn describe(&self, gathered: &Gathered, preferences: &Preferences) -> Account {
         let mut account = gathered.account.clone();
-        // A failed check made before the credential was saved was about an earlier one.
         let mut saved_at = None;
         match &gathered.connection {
             Connection::Model { settings } => {
@@ -489,7 +486,6 @@ impl Host {
                 } else {
                     AccountState::Ready
                 };
-                // A custom endpoint's name already says where it is.
                 if account.hint.is_empty() {
                     account.hint = if native || !settings.account.is_empty() {
                         masked(&settings.account)
@@ -518,8 +514,6 @@ impl Host {
             account.catalog_at = check.settings["catalog_at"].as_str().map(str::to_owned);
             account.catalog_stale = check.settings["catalog_stale"] == true;
             let current = saved_at.is_none_or(|saved| saved <= *at);
-            // Retain the model list after rotating an API key. Only a
-            // response using the new key can confirm that it works.
             let replaced_key =
                 !current && account.auth_kind == Some(fiote::adapters::AuthKind::ApiKey);
             if !replaced_key {
@@ -529,7 +523,6 @@ impl Host {
                 }
             }
             if !replaced_key && account.state == AccountState::Ready {
-                // Only a real answer earns "Answered"; a listed catalog proves no entitlement.
                 if check.ready && check.stage == Stage::Inference {
                     account.state = AccountState::Answered;
                 } else if !check.ready && current {
@@ -663,7 +656,6 @@ impl Host {
             .connection_record
             .or_else(|| entry.account.used_by.first().cloned())
             .ok_or("This account is no longer attached to a Fiote.")?;
-        // Read the matching launch on this record, including its own directory.
         if let Some(current) = self.load(&record)?
             && current.agent.is_none()
             && credentials::slot(&current.settings) == id
@@ -709,7 +701,6 @@ impl Host {
                 .map(|(at, _)| at);
             (profile, previous)
         };
-        // A deleted checkout does not prevent account discovery.
         if let Connection::Model { settings } = &mut profile.connection {
             settings.directory.clear();
         }
@@ -800,8 +791,6 @@ impl Host {
                 .then_with(|| a.hint.cmp(&b.hint))
                 .then_with(|| a.id.cmp(&b.id))
         });
-        // Two addresses can share the same masked form. A short, local slot
-        // fingerprint distinguishes the rows without exposing either address.
         for group in accounts.chunk_by_mut(|a, b| a.provider == b.provider && a.hint == b.hint) {
             if group.len() > 1 && group[0].provider == fiote::communication::auth::PROVIDER {
                 for a in group {
@@ -810,8 +799,6 @@ impl Host {
                 }
             }
         }
-        // A gateway may serve several catalogs at different paths on one
-        // host. Show the path only when the host alone would be ambiguous.
         for group in accounts.chunk_by_mut(|a, b| a.provider_label == b.provider_label) {
             if group.len() > 1
                 && group[0].provider_label == custom_label(&group[0].provider, &group[0].endpoint)
@@ -875,8 +862,6 @@ impl Host {
                 } else {
                     return Err("Check this account to list its models or enter a model identifier in Providers.".into());
                 };
-                // Thinking, speed and context stay this Fiote's; configuring fits them to the
-                // model and says what changed.
                 Connection::Model {
                     settings: Settings {
                         enabled,
@@ -912,7 +897,6 @@ impl Host {
         let stored = self
             .apply_connection(record, &connection, None, enabled)
             .await?;
-        // The connection keeps what the Fiote stored, so both read back the same.
         let connection = match (connection, &stored) {
             (Connection::Model { .. }, Some(stored)) => Connection::Model {
                 settings: Settings {
@@ -1049,8 +1033,6 @@ impl Host {
         let check =
             fiote::communication::check::probe(&profile, &self.catalog, credential.as_ref()).await;
         {
-            // A slow probe must not reattach a catalog after the account was
-            // removed or the connection was repurposed.
             let _lock = self.profile_lock.lock().await;
             if !self
                 .profiles(record)?
@@ -1064,8 +1046,6 @@ impl Host {
             self.retain_catalog(&account, &mut persisted).await?;
             self.save_profile_check(record, &profile, &persisted)?;
         }
-        // Connecting does not opt into an old model when discovery failed
-        // or the refreshed catalog was empty. A typed ID is a separate choice.
         if !check.ready {
             return Ok(format!(
                 "{label} is kept, but its models could not be listed: {}",

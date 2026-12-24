@@ -24,7 +24,6 @@ fn sampled_gate() {
     );
     assert!(Receiver::new(3.0, 1.5, false).is_err(), "a reversed window");
 
-    // The switch the level drives: 5 V across a 100 Ω load.
     let switch = DrivenSwitch::B44;
     let components = [
         Element {
@@ -56,7 +55,6 @@ fn sampled_gate() {
         "open: {open} A"
     );
 
-    // The level is applied to the next microstep, not to the step just solved.
     switch
         .drive(&mut group, 3, true)
         .expect("the receiver drives the switch");
@@ -73,7 +71,6 @@ fn sampled_gate() {
     assert!((switch.ohms(true) - 0.1).abs() < 1e-12);
     assert!((switch.ohms(false) - 1e12).abs() < 1.0);
 
-    // Restore after the second sample and repeat, then remove the controller supply.
     let mut again = Receiver::new(1.5, 3.0, false).unwrap();
     assert!(!again.sample(2.8));
     assert!(again.sample(3.0));
@@ -90,7 +87,6 @@ fn sampled_gate() {
     assert_eq!(again.unpowered(), None, "the declared unpowered state");
     assert!(again.state, "and the sample never reached the state");
 
-    // The B44 gate stays as the regression.
     assert!(gate_state(false, 3.0));
     assert!(!gate_state(false, 2.8));
     assert!(gate_state(true, 2.0));
@@ -121,7 +117,6 @@ fn an_equivalent_states_what_it_covers_and_what_it_refuses() {
         "a covered request is not refused"
     );
 
-    // Any two terminals over any window inside the measurable range.
     let named = Terminals(vec!["OUT".into(), "RET".into()]);
     let narrow = identify_at(&named, (60., 300.)).expect("a narrower window");
     assert_eq!(narrow.covers.terminals, ["OUT", "RET"]);
@@ -171,7 +166,6 @@ fn a_bound_model_names_its_outputs() {
     );
     assert!(bind_model(&d, 1, "", &[("out", Direction::Out)]).is_err());
 
-    // The prepared B43 package still binds and still names its output.
     let fixture = Package::fixture().expect("the B43 regression");
     assert_eq!(fixture.outputs(), ["out"]);
     assert_eq!(fixture.model(), "movement-contact/1");

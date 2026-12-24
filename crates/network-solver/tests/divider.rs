@@ -49,7 +49,6 @@ fn loaded_probe_recovers_the_ideal_reading_without_changing_the_nets() {
     let mut g = board(1000., 1000.);
     let board_nets: Vec<(u64, u64, u64)> = g.elements().iter().map(|e| (e.id, e.a, e.b)).collect();
 
-    // Ideal probe: 2.500000 V, and −2.500000 mA into the source's positive terminal.
     close(g.volts(SENSE).unwrap(), 2.500_000, 1e-3);
     close(g.amps(SUPPLY).unwrap(), -0.002_500_000, 1e-6);
     assert!(
@@ -58,14 +57,12 @@ fn loaded_probe_recovers_the_ideal_reading_without_changing_the_nets() {
     );
     close(-g.amps(SUPPLY).unwrap(), 0.002_500_000, 1e-6);
 
-    // A 1 kΩ meter puts R2 in parallel with itself: 500 Ω, 5/3 V and −10/3 mA.
     g.insert(g.revision(), element(RMETER, SENSE, RET, r(1000.)))
         .unwrap();
     close(1000. * 1000. / 2000., 500., 1e-12);
     close(g.volts(SENSE).unwrap(), 5. / 3., 1e-3);
     close(g.amps(SUPPLY).unwrap(), -10. / 3. * 1e-3, 1e-6);
 
-    // Removing the meter recovers the first result, and the three board nets are untouched.
     g.remove(g.revision(), RMETER).unwrap();
     close(g.volts(SENSE).unwrap(), 2.500_000, 1e-3);
     close(g.amps(SUPPLY).unwrap(), -0.002_500_000, 1e-6);
@@ -78,15 +75,10 @@ fn loaded_probe_recovers_the_ideal_reading_without_changing_the_nets() {
 
 #[test]
 fn divider_tolerance() {
-    // Three quantities kept apart: the component spread, the measurement uncertainty of a
-    // reading, and the solver's own numerical tolerance. Only the last one is applied to the
-    // analytic comparison below.
-    let component_spread = 0.01; // ±1 % on each 1 kΩ endpoint
-    let measurement_uncertainty = 0.002; // ±2 mV on a stated reading
-    let numerical_tolerance = 0.001; // 1 mV on the solver against the analytic value
+    let component_spread = 0.01;
+    let measurement_uncertainty = 0.002;
+    let numerical_tolerance = 0.001;
 
-    // All four combinations of endpoints. For a monotone divider these are worst-case bounds;
-    // a random sweep inside the spread cannot establish them, only sample them.
     let endpoints = [990., 1010.];
     close(endpoints[0], 1000. * (1. - component_spread), 1e-9);
     close(endpoints[1], 1000. * (1. + component_spread), 1e-9);
@@ -117,8 +109,6 @@ fn divider_tolerance() {
         );
     }
 
-    // A reading is a stated interval against those bounds: inside, outside, or straddling the
-    // boundary and leaving the decision open.
     let verdict = |reading: f64| -> &'static str {
         let (low, high) = (
             reading - measurement_uncertainty,
@@ -149,7 +139,6 @@ fn bridge_from_blank() {
     const BRIDGE: u64 = 5;
     const RAIL: u64 = 3;
 
-    // An ideal 6 V source; 2 kΩ above A with 3 kΩ below it, and 3 kΩ above B with 2 kΩ below.
     let network = |ohms: [f64; 5], bridge_to: Option<u64>| {
         let mut parts = vec![
             element(SUPPLY, RAIL, RET, Model::Voltage { volts: 6. }),
@@ -165,13 +154,10 @@ fn bridge_from_blank() {
     };
     let nominal = [2000., 3000., 3000., 2000., 6000.];
 
-    // No bridge: two independent dividers.
     let open = network(nominal, None);
     close(open.volts(A).unwrap(), 3.6, 1e-3);
     close(open.volts(B).unwrap(), 2.4, 1e-3);
 
-    // Each unloaded side has a 1.2 kΩ source resistance; the 1.2 V difference divides by
-    // 1.2 kΩ + 6 kΩ + 1.2 kΩ = 8.4 kΩ.
     close(2000. * 3000. / 5000., 1200., 1e-9);
     let bridged = network(nominal, Some(B));
     close(bridged.volts(A).unwrap(), 24. / 7., 1e-3);
@@ -179,17 +165,13 @@ fn bridge_from_blank() {
     close(bridged.amps(BRIDGE).unwrap(), 1.2 / 8400., 1e-6);
     close(bridged.amps(BRIDGE).unwrap(), 1e-3 / 7., 1e-6);
 
-    // One end moved to an empty row: the bridge carries nothing and both sides recover.
     let moved = network(nominal, Some(EMPTY));
     close(moved.volts(A).unwrap(), 3.6, 1e-3);
     close(moved.volts(B).unwrap(), 2.4, 1e-3);
     close(moved.amps(BRIDGE).unwrap(), 0., 1e-6);
 
-    // Seeded variation of the five positive resistances, with the two open voltages and source
-    // resistances recomputed independently. The first failing input is retained.
     let mut seed = 0x5156_1BF1_u64;
     let mut next = || {
-        // A deterministic 64-bit xorshift, so the sweep is the same on every machine.
         seed ^= seed << 13;
         seed ^= seed >> 7;
         seed ^= seed << 17;

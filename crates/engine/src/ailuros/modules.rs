@@ -267,15 +267,12 @@ impl Seen {
         });
         c.device.capabilities.insert(capability.into());
         c.device.running.insert(format!("{} input", capability));
-        // The first publication starts the timer. Its bytes arrived before
-        // the measured interval and cannot count toward the observed rate.
         if !continuing {
             return;
         }
         c.device.running.insert("Device loop".into());
         c.last = now;
         c.bytes = c.bytes.saturating_add(size as u64);
-        // A measured lower bound, never the advertised speed of an address.
         let interval = now.saturating_duration_since(c.first);
         if interval >= Duration::from_secs(1) {
             let kbps = u128::from(c.bytes) * 8_000_000 / interval.as_nanos();

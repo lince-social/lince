@@ -393,8 +393,6 @@ impl SiteIndex {
             complete, limited_by,
             next: (!complete && slices < 256).then(|| self.cursor(index, slices)),
         };
-        // Include the actual envelope. The cursor may appear when dropping a
-        // final row and its encoded size depends on the authentication bytes.
         while let Some(excess)= (fingerprint(&page,65536)?.1 as usize)
             .checked_sub(cap).filter(|n|*n>0)
         {
@@ -431,8 +429,6 @@ impl SiteQuery {
         {
             return Err("Choose a nonempty local region and at least one visible field".into());
         }
-        // A conservative byte-token upper bound is available even if the
-        // host has no tokenizer. Leave space for the caller's requested reply.
         let cap = self.bytes.min(self.token_limit.saturating_sub(self.reply_tokens));
         if !(1..=256).contains(&self.limit) || !(1024..=32768).contains(&self.bytes)
             || self.task.trim().is_empty() || self.task.len() > 4096 || cap < 1024

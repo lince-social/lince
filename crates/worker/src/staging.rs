@@ -193,7 +193,6 @@ mod tests {
             Output { name: name.into(), hash: *blake3::hash(&bytes).as_bytes(), len: bytes.len() as u64 }
         }).collect();
         let both_staged = || root.join("two").exists() && root.join("one").exists();
-        // Interrupt a read of the second file, with the first already verified.
         let polls = std::cell::Cell::new(0);
         let result = adopt_unless(root, &files, &mut store, &|| {
             polls.set(polls.get() + 1);

@@ -160,8 +160,6 @@ impl Observation {
             value,
             unit,
         };
-        // Refuse unhandled components, coding, qualifiers and other content
-        // rather than silently dropping part of a clinical document.
         if observation.fhir(pack)? != data {
             return Err(error.into());
         }
@@ -318,7 +316,6 @@ fn edit(
     let row = look::wrap_row(w, slot);
     let timeline = look::status(w, slot, "Private timeline", move |w| w.get(history));
     if let Some(role) = w.rows.semantics.get_mut(&timeline) {
-        // Keep the timeline readable on request, without a live announcement.
         role.live = None;
     }
     let date = look::field(
@@ -341,8 +338,6 @@ fn edit(
         "Only copy a result you intend to share. The clipboard makes the latest observation for this person and structure, including their identifier, available to other programs.",
     );
     let fhir = look::field(w, slot, "Lince FHIR R4 Observation JSON", "", 8192);
-    // Do not expose imported identifiers and values to generic field readers,
-    // selection copying or the input method's surrounding-text buffer.
     if let Some(field) = w.fields.get_mut(&fhir) {
         field.field.secret = true;
     }

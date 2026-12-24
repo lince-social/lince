@@ -117,7 +117,6 @@ fn crossing_and_two_edges_share_one_order_and_restore() {
         true,
     ));
     let crossing = c.next_due().unwrap();
-    // τ = 1 kΩ × 1 µF. The high threshold is half of the 5 V supply.
     near(crossing as f64, 1e6 * 2f64.ln(), 200.);
     c.schedule(crossing, 10, Logic::Low).unwrap();
     c.schedule(crossing, 3, Logic::Low).unwrap();
@@ -165,8 +164,6 @@ fn crossing_and_two_edges_share_one_order_and_restore() {
         trace
     );
 
-    // Closed-form discharge into the two parallel 10 Ω drains against the
-    // 1 kΩ pull-up. The Schmitt receiver retains high down to 1.5 V.
     let v0 = c.voltage().unwrap();
     let final_v = 5. * 5. / 1005.;
     let tau_ns = 1e3 * 1000. * 5. / 1005.;
@@ -255,7 +252,7 @@ fn reads_and_snapshot_midstep_leave_future_crossing_unchanged() {
 #[test]
 fn failed_driver_candidate_rolls_back_and_parks() {
     let mut d = driver(7, OutputStage::OpenDrain, Logic::Z);
-    d.on_ohms = f64::from_bits(1); // Its reciprocal cannot be stamped.
+    d.on_ohms = f64::from_bits(1);
     let mut c = circuit(fixture(vec![d], true, false));
     let before = c.get_state();
     c.schedule(50, 7, Logic::Low).unwrap();

@@ -72,16 +72,11 @@ impl Network {
             let (s, c) = (phase * std::f32::consts::TAU).sin_cos();
             row.copy_from_slice(&[gain * c, 0., gain * rate_scale * s, -gain * threshold]);
         }
-        // Both imitation and policy gradients need to resolve the direction
-        // of motion when only one pulse is enough to reverse it. Otherwise
-        // the actor may hold a constant torque at a static displacement.
-        // Leave four seeded units and train all coefficients in every layer.
         let dt = super::swing::PERIOD_NS as f32 * 1e-9;
         let pulse_speed = dt * Pulse::Positive.torque() as f32;
         for (row, pulses) in policy.weights.chunks_exact_mut(4).skip(24).zip([1., -1., 10., -10.]) {
             row.copy_from_slice(&[0., 0., 2. / (pulses * pulse_speed), 0.]);
         }
-        // Start stochastic collection with support for all three choices.
         for weight in &mut policy.weights[5 * H + W3..5 * H + B3] {
             *weight *= 0.05;
         }
@@ -90,8 +85,6 @@ impl Network {
 
     pub(super) fn reinforcement(seed: u64) -> Self {
         let mut policy = Self::swing(seed);
-        // Equal prior mass for inaction and an intervention. Within the
-        // latter, both directions begin with the same prior.
         policy.weights[5 * H + B3 + Pulse::Pass as usize] = std::f32::consts::LN_2;
         policy
     }

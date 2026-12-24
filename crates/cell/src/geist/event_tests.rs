@@ -134,8 +134,6 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     assert_eq!(trace.children[0].attempts.len(), 1);
     assert_eq!(trace.children[0].receipt, Some(0));
 
-    // Reopen the earlier two-file format first. It has the index and
-    // dispatching receipt but no dedicated slot.
     let receipts = binding.join("history").join(id.revision.to_string());
     let intent = receipts.join("event-intent");
     let sealed = std::fs::read(&intent).unwrap();
@@ -148,8 +146,6 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     ctx.store.save(&initial).unwrap();
     assert_eq!(ctx.store.get(&id).unwrap().pending.as_deref(), Some(ticket));
 
-    // Interrupt the single-action path after its owner effect, before
-    // writing either the ordinary history receipt or the sequence index.
     let receipt_path = receipts.join(nucleus::fact::sha256_hex(ticket.as_bytes()));
     let first_index = binding.join("sequence/1");
     std::fs::remove_file(&receipt_path).unwrap();
@@ -166,7 +162,6 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     assert_eq!(ctx.store.list().unwrap(), json!([recovered.summary()]));
     let history = ctx.store.history(&recovered, 0).unwrap();
     assert_eq!(history[0]["uncertain_destination"], trace.children[0].key);
-    // An abandoned reservation for the same sequence cannot hide it.
     let mut abandoned = trace.clone();
     abandoned.ticket = "event:abandoned".into();
     ctx.store.reserve_index(&abandoned).unwrap();
@@ -182,8 +177,6 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
         Some((id.clone(), ticket.to_owned())));
     assert!(ctx.store.get_for_adoption(&id).unwrap().1);
 
-    // Crash after the terminal receipt and once more after its successor.
-    // Reserving the successor must first checkpoint the recovered head.
     ctx.store.save(&initial).unwrap();
     assert!(!ctx.store.get_for_adoption(&id).unwrap().1);
     let checkpoint = ctx.store.before_reservation(&id).unwrap();
@@ -195,8 +188,6 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     assert_ne!(next[0]["ticket"], ticket);
     assert_eq!(level().await.unwrap(), DecimalValue::from_integer(2));
 
-    // A client saw the first head just before another interruption. Even if
-    // neither head survived, the first receipt must lead to the second intent.
     let next_ticket = next[0]["ticket"].as_str().unwrap();
     let second_path = receipts.join(nucleus::fact::sha256_hex(next_ticket.as_bytes()));
     let terminal = std::fs::read(&second_path).unwrap();
@@ -236,8 +227,6 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     }
     assert_eq!(history[1]["ticket"], next[0]["ticket"]);
 
-    // The deadline elapsed while the intent was being made durable. No owner
-    // was contacted, so refusal must retire the attempt without uncertainty.
     trace.sequence = 3;
     trace.ticket = "event:expired".into();
     trace.status = "prepared".into();
@@ -259,7 +248,6 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     assert_eq!(refusal[0]["dispositions"][0]["attempts"], 0);
     assert_eq!(level().await.unwrap(), DecimalValue::from_integer(2));
 
-    // The attachment still exists, but its capture guard no longer matches.
     changed.ticket = "event:changed".into();
     changed.sequence = 4;
     changed.expires_at_ms = now() + 10_000;
@@ -321,8 +309,6 @@ async fn isolated_provider_sessions() {
     #[derive(Clone,Copy,Debug)]
     enum Reply { Healthy, Stale, WrongRevision, Repeat, WrongSession, Mixed, TooMany, Disconnected }
     use Reply::*;
-    // Each row requires a fresh negotiation. Only complete valid results
-    // permit a second request on the same connection.
     let rounds = [(Healthy,2), (Stale,2), (WrongRevision,1), (Repeat,1), (WrongSession,1),
         (Mixed,1), (TooMany,1), (Disconnected,1), (Healthy,2)];
     async fn receive(stream:&mut UnixStream)->Value {
@@ -394,7 +380,6 @@ async fn isolated_provider_sessions() {
                         _ => {}
                     }
                 }
-                // The full progress allowance still permits a final result.
                 for i in 1..=64 { send(&mut stream,progress(i * 15_625)).await; }
                 req["outputs"]=json!({"ready":true});
                 if n+1==count && matches!(last,Stale) { req["ticket"]=json!("another"); }
@@ -431,7 +416,6 @@ async fn isolated_provider_sessions() {
             };
             assert!(expected,"{last:?}: {reason}");
             assert!(ctx.store.get(&id).unwrap().pending.is_none());
-            // Repeating the failed ticket does not spend the returned credit.
             assert_eq!(ctx.invoke(id.clone(),ticket,Value::Null,false,None).await.unwrap_err(),
                 "Private decision");
         }

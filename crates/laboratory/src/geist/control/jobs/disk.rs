@@ -355,8 +355,6 @@ impl Job {
     }
 
     pub fn read(&self) -> Result<Run, String> {
-        // Pin the checkpoint file while the head is stable. Source data is
-        // immutable and shared across every generation.
         let (head, source, checkpoint) = {
             let _lease = self.lock()?;
             let head = self.head()?;

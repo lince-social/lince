@@ -41,7 +41,6 @@ impl Sampler {
 
     fn new() -> Sampler {
         Sampler {
-            // In the reverse of the interface's order, so a port index cannot match by accident.
             ports: vec![
                 lince_kernel::Port::output("out", Ty::Bool),
                 lince_kernel::Port::input("in", Ty::Bool),
@@ -260,12 +259,10 @@ fn coupled_timing_records_cycles_divergence_and_evidence_on_one_clock() {
             (at(1_000), "driven.value", Value::Int(5)),
         ]
     );
-    // Both edges are journalled with their own stamps, between the updates at 0 and 200 ns.
     let edges: Vec<Time> = run.authority.journal().map(|a| a.stamp.time).collect();
     assert_eq!(edges, vec![100, 150]);
     assert!(run.authority.incidents().is_empty(), "no overrun, no failed settle");
 
-    // Device cycles and time.
     let times = run.device_times();
     let sampler = &times[&SAMPLER];
     assert_eq!(sampler.cycles, 40, "1 µs of 25 ns cycles");
@@ -277,8 +274,6 @@ fn coupled_timing_records_cycles_divergence_and_evidence_on_one_clock() {
     assert_eq!(mechanics.time_of(1), None);
     assert!(mechanics.line().contains("driven by events alone"));
 
-    // The two edges, 50 ns apart: resolved on the 25 ns timebase, not by the event-driven
-    // mechanics.
     let timing = run.timing(&[SAMPLER], 50).expect("timing");
     assert!(timing.evidenced(), "{:?}", timing.lines());
     let timing = run.timing(&[SAMPLER, TIMER], 50).expect("timing");
@@ -292,14 +287,12 @@ fn coupled_timing_records_cycles_divergence_and_evidence_on_one_clock() {
     assert!(!run.timing(&[SAMPLER], 25).expect("timing").evidenced());
     assert!(run.timing(&[DeviceId(9)], 50).is_err());
 
-    // Replay from the checkpoint at 75 ns: the same changes at the same stamps.
     let first: Vec<Sample> = run.authority.samples().to_vec();
     run.authority.restore(&checkpoint).expect("restore");
     run.authority.advance_to(1_000).expect("replay");
     assert_eq!(run.authority.samples(), first.as_slice());
     assert_eq!(first_divergence(&first, run.authority.samples(), 0.0), None);
 
-    // The fall moved to 175 ns: the first divergent signal is the sampler's output at 175 ns.
     let (late, _) = pulse(175);
     let divergence =
         first_divergence(&first, late.authority.samples(), 0.0).expect("the runs differ");

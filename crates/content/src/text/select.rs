@@ -50,8 +50,6 @@ impl World {
     /// source for a click followed by Ctrl+C, including any Markdown syntax.
     /// Register each block with selectable_block as it is materialised.
     pub fn copyable_text(&mut self, group: NodeIdx, fallback: impl Fn(&mut World) + 'static) {
-        // A single readout can be both the group and the selectable label.
-        // Leave existing controls and their shortcuts intact.
         if self.fields.contains_key(&group)
             || self.rows.semantics.get(&group).is_some_and(|s| s.secret)
             || self.rows.text.contains_key(&group) && !self.can_select_text(group)
@@ -61,7 +59,6 @@ impl World {
         let handler = self.rows.handlers.entry(group).or_default();
         let previous = handler.key_mods.take();
         handler.key_mods = Some(Rc::new(move |w, n, key, mods, repeat| {
-            // Ignore lock state when matching Ctrl+C on desktop keyboards.
             if !matches!(key, 0x63 | 0x43)
                 || !mods.has(Mods::CTRL)
                 || mods.0 & (Mods::ALT | Mods::SHIFT | Mods::SUPER) != 0

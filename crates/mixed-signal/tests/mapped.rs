@@ -94,7 +94,6 @@ fn a_clock_through_an_rc_reaches_a_schmitt_input_at_the_analytic_instants() {
     part.clock("clk", START, PERIOD, HIGH, 3).unwrap();
     let log = part.run_to(START + 3 * PERIOD).unwrap();
 
-    // The capacitor relaxes towards the Low source until the first rise, then alternates.
     let (high, low, tau) = thevenin();
     let mut volts = relax(0., low, START as f64 * 1e-9, tau);
     let mut expected = Vec::new();
@@ -114,10 +113,8 @@ fn a_clock_through_an_rc_reaches_a_schmitt_input_at_the_analytic_instants() {
         let error = (seen.at_ns as f64 * 1e-9 - seconds).abs();
         assert!(error < 2e-6, "{seen:?} against {seconds} s: {error} s");
     }
-    // The first rise is 0.925 ms after the clock edge: τ ln 2.5, not the edge itself.
     assert!(log[0].at_ns > START + 900_000);
 
-    // The same run asked for in 1 ms frames reports the same instants.
     let mut framed = rc_part(Vec::new());
     framed.clock("clk", START, PERIOD, HIGH, 3).unwrap();
     let mut pieces = Vec::new();
@@ -129,7 +126,6 @@ fn a_clock_through_an_rc_reaches_a_schmitt_input_at_the_analytic_instants() {
     assert_eq!(pieces, log);
     assert_eq!(framed.checkpoint(), part.checkpoint());
 
-    // A clock is refused whole: a high time outside the period, or on an input.
     assert!(matches!(
         part.clock("clk", part.now(), 10, 10, 1),
         Err(Refusal::InvalidPin { .. })
@@ -156,7 +152,6 @@ fn a_conversion_reports_the_sample_instant_after_its_delay() {
                 delay_ns: DELAY,
             },
         ),
-        // A 3-bit converter on the supply, whose full scale is below 5 V, saturates.
         terminal(
             "rail",
             SUPPLY,
@@ -169,7 +164,6 @@ fn a_conversion_reports_the_sample_instant_after_its_delay() {
     ]);
     part.drive(1_000_000, "clk", Logic::High).unwrap();
     part.convert(1_500_000, "adc").unwrap();
-    // The output falls between the sample and the delivery, and a second conversion follows.
     part.drive(1_520_000, "clk", Logic::Low).unwrap();
     part.convert(1_560_000, "adc").unwrap();
     part.convert(1_560_000, "rail").unwrap();
@@ -185,7 +179,6 @@ fn a_conversion_reports_the_sample_instant_after_its_delay() {
     let at_fall = relax(at_rise, high, 0.52e-3, tau);
     let second = relax(at_fall, low, 0.04e-3, tau);
     let ideal = |volts: f64| volts / 5. * 1024.;
-    // Neither sample sits near a code boundary, so the floor is unambiguous.
     for volts in [sampled, second] {
         let fraction = ideal(volts).fract();
         assert!((0.05..0.95).contains(&fraction), "{volts} V");
@@ -221,7 +214,6 @@ fn a_conversion_reports_the_sample_instant_after_its_delay() {
             },
         ]
     );
-    // The delay is real: at delivery the node no longer holds the sampled voltage.
     let delivered = relax(at_fall, low, 0.18e-3, tau);
     assert!(ideal(delivered).floor() < ideal(sampled).floor() - 10.);
     assert!(matches!(
@@ -278,7 +270,6 @@ fn line(to_supply: &[f64], to_ret: &[f64]) -> f64 {
 #[test]
 fn pull_up_high_impedance_and_contention_on_arbitrary_terminals() {
     let mut part = bus();
-    // Released and high impedance: only the pull-up and the leakage set the line.
     let released = line(&[4700., OFF, OFF], &[OFF, OFF]);
     assert!((part.volts("sda_in").unwrap() - released).abs() < 1e-9);
     assert_eq!(part.level("sda_in").unwrap(), Logic::High);
@@ -286,7 +277,6 @@ fn pull_up_high_impedance_and_contention_on_arbitrary_terminals() {
 
     part.drive(1_000, "sda_out", Logic::Low).unwrap();
     part.drive(2_000, "other", Logic::High).unwrap();
-    // Release both at the same instant: one revision, one reading.
     part.drive(3_000, "sda_out", Logic::High).unwrap();
     part.drive(3_000, "other", Logic::Z).unwrap();
     let input = part.terminal("sda_in").unwrap();
@@ -302,8 +292,6 @@ fn pull_up_high_impedance_and_contention_on_arbitrary_terminals() {
     let pulled = line(&[4700., OFF, OFF], &[10., OFF]);
     assert!((part.volts("sda_in").unwrap() - pulled).abs() < 1e-9);
 
-    // Contention: 25 Ω up against 10 Ω down settles between the thresholds, so the receiver
-    // keeps its last reading.
     assert!(part.run_to(2_500).unwrap().is_empty());
     let fought = line(&[4700., 25., OFF], &[10., OFF]);
     assert!((0.8..2.).contains(&fought), "{fought} V");
@@ -321,7 +309,6 @@ fn pull_up_high_impedance_and_contention_on_arbitrary_terminals() {
     assert!((part.volts("sda_in").unwrap() - released).abs() < 1e-9);
     assert_eq!(part.group().revision(), revision + 3);
 
-    // A checkpoint replays the same readings.
     let mut again = bus();
     let start = again.checkpoint();
     again.drive(1_000, "sda_out", Logic::Low).unwrap();
@@ -534,7 +521,6 @@ fn decoded(pull_ohms: f64, ack: bool) -> Vec<(u64, Event)> {
 
 #[test]
 fn a_sensor_transaction_decodes_from_the_actual_line_levels() {
-    // 4.7 kΩ and 100 pF: τ = 470 ns, well inside each 5 µs half bit.
     let events = decoded(4700., true);
     let kinds: Vec<&Event> = events.iter().map(|(_, e)| e).collect();
     assert_eq!(
@@ -550,17 +536,13 @@ fn a_sensor_transaction_decodes_from_the_actual_line_levels() {
         ],
         "{events:?}"
     );
-    // The start is read when SDA falls through 30 %: 10 Ω on 100 pF, about a nanosecond.
     assert!((10_000..=10_010).contains(&events[0].0), "{events:?}");
-    // The stop is read when SDA rises through 70 % from the 10 Ω / 4.7 kΩ divider level, by hand
-    // τ·ln((3.3 − v0) / (3.3 − 2.31)) after the release at 115 µs, not at the command itself.
     let tau = 4700. * LINE_FARADS;
     let held = BUS_VOLTS * ON / (ON + 4700.);
     let rise_ns = tau * ((BUS_VOLTS - held) / (BUS_VOLTS - I2C_HIGH)).ln() * 1e9;
     let stop = events[2].0 as f64 - 115_000.;
     assert!((stop - rise_ns).abs() < 5., "stop {stop} ns after release, by hand {rise_ns} ns");
 
-    // With no sensor answering, the ninth clock reads the released line: no acknowledgement.
     let unanswered = decoded(4700., false);
     assert_eq!(
         unanswered[1].1,
@@ -571,9 +553,6 @@ fn a_sensor_transaction_decodes_from_the_actual_line_levels() {
         }
     );
 
-    // The same commands behind a 470 kΩ pull-up: τ = 47 µs, so a released SCL never reaches 70 %
-    // within its 5 µs high time and the receivers never see a clock. The decoder reads the lines,
-    // not the commands, so it finds a start and nothing complete after it.
     let slow = decoded(470e3, true);
     assert_eq!(slow.first().map(|(_, e)| e), Some(&Event::Start), "{slow:?}");
     assert!(
@@ -652,7 +631,6 @@ fn the_part_is_a_coupled_domain_with_its_edges_at_their_instants() {
     };
     assert!(v < 1.5, "{v} V after the fall");
 
-    // A snapshot from before the run replays the same edges.
     let after = part.state_hash();
     part.set_state(&start).unwrap();
     assert_eq!(part.now(), 0);

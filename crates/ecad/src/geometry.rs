@@ -33,7 +33,6 @@ impl Land {
                 let t = cross(c, d, a) as f64 / denom as f64;
                 std::array::from_fn(|i| (a[i] as f64 + t * (b[i] - a[i]) as f64).round() as i64)
             } else {
-                // Collinear overlap includes at least one of the four endpoints.
                 [a, b, c, d]
                     .into_iter()
                     .find(|p| intersects(*p, *p, a, b) && intersects(*p, *p, c, d))
@@ -61,7 +60,6 @@ impl Land {
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .unwrap();
-        // The repair marker is midway between the nearest facing copper edges.
         let r1 = self.diameter as f64 / 2.;
         let r2 = other.diameter as f64 / 2.;
         let t = ((distance + r1 - r2) / (2. * distance)).clamp(0., 1.);
@@ -155,7 +153,6 @@ pub fn spacing_with(a: &Land, a_outline: &[Point], b: &Land, b_outline: &[Point]
         }
     }
     let (edge, left, right) = best;
-    // The repair marker is midway between the nearest facing copper edges.
     let t = if edge > 0. {
         ((edge + a_reach - b_reach) / (2. * edge)).clamp(0., 1.)
     } else {
@@ -163,7 +160,6 @@ pub fn spacing_with(a: &Land, a_outline: &[Point], b: &Land, b_outline: &[Point]
     };
     let location = std::array::from_fn(|i| (left[i] + (right[i] - left[i]) * t).round() as i64);
     let gap = edge - a_reach - b_reach;
-    // One area wholly inside the other has a positive edge distance and no clearance at all.
     let swallowed = (a_outline.len() >= 3 && contains(a_outline, probe(b, b_outline)))
         || (b_outline.len() >= 3 && contains(b_outline, probe(a, a_outline)));
     (if swallowed { -gap.abs() } else { gap }, location)
@@ -221,7 +217,6 @@ fn meeting(a: Point, b: Point, c: Point, d: Point) -> [f64; 2] {
         let t = cross(c, d, a) as f64 / denom as f64;
         return std::array::from_fn(|i| a[i] as f64 + t * (b[i] - a[i]) as f64);
     }
-    // Collinear overlap includes at least one of the four endpoints.
     [a, b, c, d]
         .into_iter()
         .find(|p| intersects(*p, *p, a, b) && intersects(*p, *p, c, d))

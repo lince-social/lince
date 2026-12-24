@@ -150,8 +150,6 @@ fn sagitta(radius_nm: i64, chords: usize) -> f64 {
 /// same ring rather than two approximations of it.
 pub fn circle_chords(radius_nm: i64) -> (usize, ChordBound) {
     let bound = MAX_SAGITTA_NM as f64;
-    // n >= pi / acos(1 - eps / r) solves r (1 - cos(pi / n)) = eps; the floor covers r <= eps,
-    // where no chord count is needed at all.
     let estimate = if radius_nm > MAX_SAGITTA_NM {
         let step = (1. - bound / radius_nm as f64).acos();
         let exact = std::f64::consts::PI / step;
@@ -164,8 +162,6 @@ pub fn circle_chords(radius_nm: i64) -> (usize, ChordBound) {
         MIN_CIRCLE_CHORDS
     };
     let mut chords = estimate.div_ceil(4) * 4;
-    // The estimate is trigonometry in floating point; these two walks make the answer the exact
-    // least multiple of four that clears the bound, as this reader measures it.
     while chords > MIN_CIRCLE_CHORDS && sagitta(radius_nm, chords - 4) <= bound {
         chords -= 4;
     }
@@ -239,7 +235,6 @@ fn rout_point(s: &str) -> Result<Point> {
         .strip_prefix('X')
         .and_then(|s| s.split_once('Y'))
         .ok_or_else(|| format!("invalid rout point {s:?}"))?;
-    // The delivery states y up; the board frame this review compares in runs y down.
     Ok([mm_nm(x)?, -mm_nm(y)?])
 }
 
@@ -268,7 +263,6 @@ fn plated(s: &str) -> Result<(Holes, BTreeSet<Slot>)> {
     let mut holes = Holes::new();
     let mut slots = BTreeSet::new();
     let mut selected = None;
-    // The current point while rout mode lasts, and while the tool is down the stroke's end.
     let mut rout: Option<Point> = None;
     let mut down: Option<Option<Point>> = None;
     for line in records.lines() {
@@ -732,7 +726,6 @@ fn convex_union(shapes: &[&Drawn]) -> Result<()> {
             return Err("primitives turned by more than one rotation".into());
         }
     }
-    // Centre rectangles alone are a cross unless they are all the one rectangle.
     let Some(r) = radius else {
         return if bars.windows(2).all(|pair| pair[0] == pair[1]) {
             Ok(())
@@ -743,8 +736,6 @@ fn convex_union(shapes: &[&Drawn]) -> Result<()> {
     if r <= 0 {
         return Err("a corner circle of no radius".into());
     }
-    // A corner disc of the rounded rectangle `w` by `h` sits at (±(w/2 - r), ±(h/2 - r)), so the
-    // rectangle it rounds follows from the disc: w = 2|x| + 2r and h = 2|y| + 2r.
     let [x, y] = [discs[0][0].abs(), discs[0][1].abs()];
     let (w, h) = (2 * x + 2 * r, 2 * y + 2 * r);
     let corners: BTreeSet<[i64; 2]> = [[x, y], [-x, y], [-x, -y], [x, -y]].into_iter().collect();
@@ -754,9 +745,6 @@ fn convex_union(shapes: &[&Drawn]) -> Result<()> {
             "corner circles at {stated:?} nm, not the {corners:?} nm of a {w} by {h} nm rounded rectangle"
         ));
     }
-    // Every centre rectangle that has area has to be present, and no other one may be. A member
-    // of the construction with no area is not written at all, here or by the writer: the
-    // reduction dropped it before this proof ever saw it.
     let crossed: BTreeSet<[i64; 2]> = [[w - 2 * r, h], [w, h - 2 * r]]
         .into_iter()
         .filter(|size| size[0] > 0 && size[1] > 0)
@@ -861,7 +849,6 @@ fn product(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64
 }
 /// A signed decimal number or a `$k` instantiation argument.
 fn factor(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64> {
-    // A minus directly on a decimal is that decimal's sign; anywhere else it is refused below.
     let negative = bytes.get(*at) == Some(&b'-')
         && bytes
             .get(*at + 1)
@@ -1080,8 +1067,6 @@ fn apertures(tools: &str) -> Result<BTreeMap<&str, Figure>> {
         let (id, shape) = definition.split_at(split);
         let (kind, args) = shape.split_once(',').unwrap_or((shape, ""));
         let figure = match macros.get(kind) {
-            // The macro is drawn in the delivery's y-up frame: reflected into the board frame,
-            // with its vertex order reversed so the ring keeps its turning sense.
             Some(statements) => Figure::Outline(
                 instantiate(kind, statements, args)?
                     .into_iter()
@@ -1165,7 +1150,6 @@ fn copper(s: &str, top: bool, strokes: &mut Vec<Stroke>) -> Result<()> {
     let mut regions = 0;
     let mut lines = records.lines().peekable();
     while let Some(record) = lines.next() {
-        // A filled region takes no aperture at all: its own net attribute opens the record.
         if let Some(net) = record
             .strip_prefix("%TO.N,")
             .and_then(|l| l.strip_suffix("*%"))
@@ -1226,8 +1210,6 @@ fn copper(s: &str, top: bool, strokes: &mut Vec<Stroke>) -> Result<()> {
                 false,
             )
         };
-        // A macro aperture dragged along a track sweeps a shape no outline of this reader
-        // states, so it is refused rather than measured as the aperture standing still.
         if !flash && matches!(shape, Figure::Outline(_)) {
             return Err(format!(
                 "a macro aperture drawn as a track from {start:?} µm is not read"
@@ -1284,7 +1266,6 @@ fn mask(s: &str, top: bool) -> Result<Vec<(Point, Vec<Point>)>> {
                 "the mask artwork carries more openings than the {MAX_RECORDS} record limit"
             ));
         }
-        // A mask opening may be a filled region as much as a flash; it carries no net either way.
         if record == "G36*" {
             regions += 1;
             if regions > MAX_REGIONS {
@@ -1323,7 +1304,6 @@ fn mask(s: &str, top: bool) -> Result<Vec<(Point, Vec<Point>)>> {
     Ok(out)
 }
 
-// CSV subset of the board profile. Quoted cells can contain commas and escaped quotes.
 fn csv(text: &str, header: &str) -> Result<Vec<[String; 6]>> {
     let mut lines = text.lines();
     if lines.next() != Some(header) {
@@ -1400,7 +1380,6 @@ fn assembly(design: &Design, bom: &str, placements: &str) -> Result<()> {
             .remove(reference.as_str())
             .ok_or("unknown or duplicate placement")?;
         let face = if i.mirrored { "Bottom" } else { "Top" };
-        // The list states y up and every turn reversed with it, as KiCad's position file does.
         if footprint != design.parts[&i.part].footprint
             || [mm(&x)?, -mm(&y)?] != point(i.board_at)?
             || mdeg(&angle)?
@@ -1492,8 +1471,6 @@ fn land_outline(land: &crate::Land, rotation_mdeg: i32) -> Result<Vec<Point>> {
         crate::Land::RoundRect { size, radius } => {
             reduce("a rounded land", &rounded(*size, *radius, rotation_mdeg)?)?
         }
-        // No aperture of this reader is an outlined standard land: an outlined pad is read from
-        // the board polygon the document states for it, which arrives already turned.
         crate::Land::Polygon { outline } => {
             outline.iter().copied().map(point).collect::<Result<_>>()?
         }
@@ -1600,9 +1577,6 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
     let mut exposed: BTreeMap<Terminal, bool> = BTreeMap::new();
     let mut pads = BTreeMap::new();
     let mut terminals = BTreeMap::new();
-    // The terminal each delivered contact belongs to, named as its first contact is. A
-    // terminal's contacts are joined inside its package, so a repeated ground or an exposed pad
-    // is one node with the terminal's first pad, whatever copper the board adds between them.
     let mut package: BTreeMap<Terminal, Terminal> = BTreeMap::new();
     let mut terminal_count = 0;
     for (&instance, i) in &d.instances {
@@ -1615,9 +1589,6 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
                 i.label.clone(),
                 crate::fabrication::contact_name(t, 0, &t.resolved_contacts()[0]).to_owned(),
             );
-            // Every package contact of the terminal is a land of its own, re-derived here from
-            // the document: the first under the terminal's symbol pin, each further one under
-            // its own package pad.
             for (k, c) in t.resolved_contacts().iter().enumerate() {
                 let pin = (
                     i.label.clone(),
@@ -1629,23 +1600,17 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
                 let board_at =
                     crate::contact_at(i, c.offset).ok_or("a pad outside the board frame")?;
                 let at = point(board_at)?;
-                // A slot is routed along the centre line the document places it on; only a
-                // round hole is drilled at the land.
                 if c.hole.routed() {
                     let slot = crate::contact_slot(i, c).ok_or("a slot outside the board frame")?;
                     let [a, b] = slot.ends;
                     let ends = if a <= b { [a, b] } else { [b, a] };
                     expected_slots.insert((ends, um(slot.width)?), pin.clone());
                 } else if c.hole.drill() > 0 {
-                    // A round hole is drilled at its own centre, which a drill offset moves off
-                    // the land.
                     let centre =
                         crate::contact_hole_at(i, c).ok_or("a hole outside the board frame")?;
                     expected.insert(point(centre)?, um(c.hole.drill())?);
                 }
                 let land = &c.land;
-                // An outlined land is delivered as its own board polygon about the flash point,
-                // which the document states directly; nothing of the writer is consulted for it.
                 let local: Vec<Point> = match land {
                     crate::Land::Polygon { .. } => crate::contact_land_outline(i, c)
                         .into_iter()
@@ -1729,8 +1694,6 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
         };
         sets.join(layer(true)?, layer(false)?);
     }
-    // A slot conducts through the board where its land surrounds it on both faces: the pin's
-    // flash on each face has to hold both round ends of the slot whole.
     for ((ends, width), pin) in &expected_slots {
         let face = |top: bool| -> Result<usize> {
             strokes
@@ -1748,9 +1711,6 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
         };
         sets.join(face(true)?, face(false)?);
     }
-    // The package joins a terminal's further contacts to its first: each flash of a repeated
-    // ground or an exposed pad is one node with the first flash of the terminal it belongs to.
-    // Flashes of one contact are still joined only by the copper and holes read above.
     let mut first_flash: BTreeMap<&Terminal, usize> = BTreeMap::new();
     for (idx, s) in strokes.iter().enumerate() {
         if let Some(pin) = &s.pin {
@@ -1786,9 +1746,6 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
             return Err(format!("open copper on {} at {pin:?}", d.nets[&id].name));
         }
     }
-    // A filled region declares a net it cannot prove. Where it reaches a terminal group the two
-    // names have to agree, and where it reaches none it founds a group of its own so that its
-    // copper is still accounted for. It is never counted as a net's connection.
     let mut poured: BTreeMap<usize, &str> = BTreeMap::new();
     for (idx, s) in strokes.iter().enumerate() {
         if !s.region {
@@ -1835,9 +1792,6 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
             }
         }
     }
-    // The solder mask, against the copper it has to open over. Every delivered land is a land
-    // the comparison above already proved equal to the one the revision states, so measuring the
-    // mask against the delivered flash measures it against the revision.
     let mut lands: BTreeMap<bool, Vec<(Terminal, Point, Vec<Point>, bool)>> = BTreeMap::new();
     for s in &strokes {
         if let (Some(pin), Some(shape)) = (&s.pin, &s.shape) {
@@ -1858,8 +1812,6 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
             if !*open || delivered.iter().any(|(_, opening)| covers(opening, land)) {
                 continue;
             }
-            // An opening that holds the land's centre is there and too small; none at all is a
-            // land the mask never opened over, or opened over on the other face only.
             return Err(
                 match delivered.iter().find(|(_, o)| covers(o, &[*centre])) {
                     Some((at, _)) => format!(
@@ -1958,8 +1910,6 @@ fn scan(text: &str, limits: &ReadLimits) -> Result<Vec<Node>> {
     xml_chars(text)?;
     let mut reader = Reader::from_str(text);
     let config = reader.config_mut();
-    // A mismatched close is an error, never silence; an empty element stays one event; a lone
-    // `&` is ill-formed rather than literal text.
     config.check_end_names = true;
     config.allow_unmatched_ends = false;
     config.expand_empty_elements = false;
@@ -1970,11 +1920,8 @@ fn scan(text: &str, limits: &ReadLimits) -> Result<Vec<Node>> {
     loop {
         match reader.read_event().map_err(refusal)? {
             Event::Eof => break,
-            // A DTD is a declaration this reader has no business honouring, whatever it says.
             Event::DocType(_) => return Err("doctype declaration or DTD refused".into()),
             Event::CData(_) => return Err("markup declaration refused".into()),
-            // Text is not read, but a reference inside it is still resolved, so an unknown
-            // entity is refused by name rather than passing as an empty string.
             Event::GeneralRef(reference) => {
                 resolve(&reference)?;
             }
@@ -1992,7 +1939,6 @@ fn scan(text: &str, limits: &ReadLimits) -> Result<Vec<Node>> {
                 open(&mut nodes, &stack, &start, limits)?;
             }
             Event::End(_) => {
-                // `check_end_names` already proved this closes the open element.
                 stack.pop();
             }
             Event::Decl(decl) => {
@@ -2041,7 +1987,6 @@ fn open(
         attrs,
         children: Vec::new(),
     });
-    // The one edge the tree keeps: the enclosing element gains this one as a child.
     if let Some(p) = parent {
         nodes[p].children.push(index);
     }
@@ -2226,7 +2171,6 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
             xml_nm(place.attr("y").ok_or("a location without y")?)?,
         ])
     };
-    // The turn an `Xform` child states, zero where there is none, and its mirror.
     let xform = |n: &Node| -> Result<(i32, bool)> {
         match child(n, "Xform").map(|c| &nodes[c]) {
             None => Ok((0, false)),
@@ -2237,7 +2181,6 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
         }
     };
 
-    // The copper stack: conductor layers by the stackup's sequence.
     let conductors: Vec<&str> = named(&nodes, "Layer")
         .filter(|l| l.attr("layerFunction") == Some("CONDUCTOR"))
         .map(|l| {
@@ -2273,7 +2216,6 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
         .map(|(i, (_, _, name))| (*name, i))
         .collect();
     let bottom = index.len() - 1;
-    // Each drill layer and the copper span its `Span` names; the whole stack where it names none.
     let mut drills: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     for layer in named(&nodes, "Layer").filter(|l| l.attr("layerFunction") == Some("DRILL")) {
         let name = layer.attr("name").ok_or("a layer without a name")?;
@@ -2309,8 +2251,6 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
         out.placements.push((reference.to_owned(), at, turn, side));
     }
 
-    // Copper, layer by layer, as geometry. The net attribute is recorded beside it, never used
-    // to join two pieces. Every hole's centre line joins the copper it passes through.
     let mut pieces: Vec<Piece> = Vec::new();
     let mut owners: Vec<Option<String>> = Vec::new();
     let mut spans: Vec<([Point; 2], (usize, usize))> = Vec::new();
@@ -2353,10 +2293,6 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                                 }
                             }
                         }
-                        // The schema's SlotCavity: a Location, an optional Xform and one feature,
-                        // which this reader takes as an Oval. Its long axis, turned by the stated
-                        // rotation in the document's own frame, is the centre line the plated
-                        // barrel runs along.
                         "SlotCavity" => {
                             let name = item.attr("name").ok_or("a slot without a name")?;
                             let at = location(item, &format!("slot {name}"))?;
@@ -2428,10 +2364,6 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                 match item.name.as_str() {
                     "Pad" => {
                         let at = location(item, "a pad")?;
-                        // The orientation the pad's Xform states, in the document's own frame,
-                        // where it and the position are both reversed. It turns the primitive's
-                        // own extent below, and it is kept beside the pad so that
-                        // [`blocks_release`] can compare it against the document.
                         let (stated_turn, _) = xform(item)?;
                         let shape = kids(item)
                             .into_iter()
@@ -2447,7 +2379,6 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                                 let name = format!("{part}.{pin}");
                                 out.nets.entry(net.clone()).or_default().insert(name.clone());
                                 out.pads.push((name.clone(), at, on));
-                                // An outline is stated already turned: it has no angle of its own.
                                 if shape.name != "Contour" {
                                     out.pad_rotations.push((name.clone(), stated_turn));
                                 }
@@ -2734,9 +2665,6 @@ fn review(readback: &Readback, doc: &Document, connectivity: bool, requires_d356
             Some(_) => (),
         }
     }
-    // The turn each placement states, against the one its board pose takes in the delivery's
-    // reversed frame. A wrong turn keeps every pad centre the file states and still tells an
-    // assembler to put the package down the wrong way round.
     for (reference, _, stated, _) in &readback.placements {
         if let Some(expected) = expected_rotation.get(reference.as_str())
             && stated.rem_euclid(360_000) != *expected
@@ -2750,17 +2678,8 @@ fn review(readback: &Readback, doc: &Document, connectivity: bool, requires_d356
             );
         }
     }
-    // Transformed pad centres, in one frame. A reflection about an unchanged origin keeps every
-    // summary and still moves the copper.
     let mut expected_pads = BTreeMap::new();
-    // And the orientation each land actually has on the board, re-derived here from the
-    // document's own placement and land angles. A delivery that states a land's angle inside its
-    // own footprint keeps every position, every face and every net name intact, so this is the
-    // only comparison that can show the stated angle wrong.
     let mut expected_turn = BTreeMap::new();
-    // Every package contact is a pad the delivery has to carry: the first under the terminal's
-    // symbol pin, each further one, a repeated ground or an exposed pad, under its own package
-    // pad. `package` names the terminal each contact belongs to, by its first contact's name.
     let mut package: BTreeMap<String, String> = BTreeMap::new();
     for (&instance, i) in &d.instances {
         for (&terminal, t) in &d.parts[&i.part].terminals {
@@ -2832,8 +2751,6 @@ fn review(readback: &Readback, doc: &Document, connectivity: bool, requires_d356
             );
         }
     }
-    // Slots. IPC-D-356A cannot state one, so a board with a slot is not released, by pad; and the
-    // slot the IPC-2581 delivery states has to be the slot the document places.
     let mut expected_slots = BTreeMap::new();
     for i in d.instances.values() {
         for t in d.parts[&i.part].terminals.values() {
@@ -2870,8 +2787,6 @@ fn review(readback: &Readback, doc: &Document, connectivity: bool, requires_d356
         }
     }
     for (name, at, size, turn) in &readback.slots {
-        // An oval taller than it is wide is the same slot a quarter turn round, and an axis
-        // half a turn round is the same axis.
         let (size, turn) = if size[1] > size[0] {
             ([size[1], size[0]], turn + 90_000)
         } else {
@@ -2907,14 +2822,12 @@ fn review(readback: &Readback, doc: &Document, connectivity: bool, requires_d356
         );
     }
     if connectivity {
-        // Declared nets against the accepted revision.
         let mut intended: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for net in d.nets.values() {
             for pin in &net.pins {
                 if let (Some(i), Some(s)) = (d.instances.get(&pin.instance), d.select(*pin)) {
                     let named = intended.entry(net.name.clone()).or_default();
                     named.insert(format!("{}.{}", i.label, s.symbol_pin));
-                    // A terminal's further contacts carry its net under their own pads.
                     if let Some(t) = d
                         .parts
                         .get(&i.part)
@@ -2927,7 +2840,6 @@ fn review(readback: &Readback, doc: &Document, connectivity: bool, requires_d356
                 }
             }
         }
-        // An unconnected contact is not a net: it is left out of both comparisons.
         let delivered: BTreeMap<String, BTreeSet<String>> = readback
             .nets
             .iter()
@@ -2940,12 +2852,7 @@ fn review(readback: &Readback, doc: &Document, connectivity: bool, requires_d356
                 intended.keys().cloned().collect(),
             );
         }
-        // Physical continuity. Net assignments alone cannot prove it: the islands come from copper.
         let declared: BTreeSet<BTreeSet<String>> = delivered.values().cloned().collect();
-        // The package joins a terminal's contacts: copper islands that hold contacts of one terminal
-        // are one group, as a repeated ground and its exposed pad are one node inside the part. The
-        // islands themselves still come from the copper alone. Merged groups never share a terminal,
-        // so each island joins every group it shares one with and the result is the closure.
         let owner = |name: &String| package.get(name).cloned().unwrap_or_else(|| name.clone());
         let mut merged: Vec<BTreeSet<String>> = Vec::new();
         for island in &readback.groups {

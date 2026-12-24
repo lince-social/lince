@@ -209,7 +209,6 @@ fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation()
     let placed = &d.scene.placements[&id];
     assert_eq!(kind(placed), Some(crate::demeter::KIND));
     assert_eq!(placed.natural, entry.size);
-    // The selected Organ blocks the spot immediately right of this Fiote.
     assert_eq!(placed.pos.to_units(), [636., 80., 0.]);
     assert!(!s.pieces.ids.values().any(|p| *p == id));
     assert_eq!(
@@ -247,7 +246,6 @@ fn native_placement_is_exact_and_undo_preserves_manual_changes() {
     assert!(change(&mut d, &mut s, &lib, undo).is_err());
     assert_eq!(d.scene.placements[&id].natural[0], entry.size[0] + 100.);
 
-    // Even at its original size, the editor can contain a person's work.
     d.scene.placements.get_mut(&id).unwrap().natural = entry.size;
     let (_, Setting::Text(raw)) = d
         .scene
@@ -401,7 +399,6 @@ fn a_second_inspection_does_not_authorize_restoring_old_note_text() {
             .clone()
     };
     assert_eq!(piece(&current, "milk")["edited_since_write"], true);
-    // Even with a fresh revision, the provider can resend its earlier list.
     let mut edit = json!({"op":"edit","request_id":"rename","revision":current["revision"],"pieces":[
         {"id":"fruit","text":"Pears"},
         {"id":"buy","text":"Buy pears"},
@@ -541,7 +538,6 @@ fn a_button_cannot_guess_between_labels_or_use_another_group_or_a_note() {
             "Gate 12",
             json!([{"id":"a","kind":"text","text":"Gate 123","group":"g"}]),
         ),
-        // Valid ids must keep their usual meaning even if a label has the same text.
         (
             "missing",
             json!([{"id":"a","kind":"text","text":"missing","group":"g"}]),
@@ -594,7 +590,6 @@ fn linked_squares_need_a_visible_label_before_the_card_reaches_the_canvas() {
     let error = change(&mut d, &mut s, &library, clear.clone()).unwrap_err();
     assert!(error.contains("visible label"));
     assert_eq!(s.inspect(&d.scene).unwrap(), labelled);
-    // A plain shape can be blank. It cannot become a button without a label.
     clear["pieces"][0]["target"] = json!("");
     let plain = change(&mut d, &mut s, &library, clear).unwrap();
     let relink = json!({
@@ -791,8 +786,6 @@ fn an_automatic_list_keeps_each_button_with_its_note_even_across_columns() {
     let library = castles::Library::new(dir.path());
     for (title, wraps) in [(56, false), (100, true)] {
         let (mut d, mut s) = setup();
-        // A local model sent both notes first and gave both buttons the
-        // same caption. The target determines which button goes where.
         change(
             &mut d,
             &mut s,
@@ -956,7 +949,6 @@ fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
         change(&mut d, &mut s, &library, up).unwrap()["replayed"],
         true
     );
-    // Moving focus to the critique must not redirect a named group save.
     d.view.selected = BTreeSet::from([note]);
     let save = json!({"op":"save","request_id":"save","group":"entry","name":"Contact entry"});
     assert_eq!(
@@ -992,8 +984,6 @@ fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
             panic!()
         };
         assert_eq!(reopened.placements[&t].group, p.group);
-        // Both copies need a full line even in Pink (26 px per inset
-        // without a local padding choice). Check the unstyled detail too.
         for item in [p.pid, t] {
             let json = super::super::setting(&reopened, item, crate::theme::ITEM_KEY).unwrap();
             let style = crate::theme::tokens_of(json).unwrap();
@@ -1414,8 +1404,6 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     assert_eq!(results[2]["count"], 2);
     assert_eq!(results[3]["verified"], true);
     assert_eq!(results[3]["pieces"].as_array().unwrap().len(), 6);
-    // Ask in a new turn. Inspection is completed on the Content thread,
-    // so keep it moving, without granting access a second time.
     tokio::time::timeout(Duration::from_secs(12), async {
         loop {
             let state = host
@@ -1432,8 +1420,6 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     })
     .await
     .unwrap();
-    // A sketch grant alone must not insert a native Castle. Declining a
-    // named placement leaves the first grant and all earlier pieces intact.
     crate::areas::placed(stage.w(), 1, anchor);
     turn(stage.w(), (record.clone(), thread.clone()), false, Some(1));
     let refused_placement = engine.ask_workspace(
@@ -1508,8 +1494,6 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     assert_eq!(placed["result"]["pieces"], latest["pieces"]);
     let mut edit = edit;
     edit["revision"] = latest["revision"].clone();
-    // A second speaker in the *same* thread must appear by name and ask
-    // separately. Stopping it must leave the original grant intact.
     assert!(
         engine
             .ask_workspace("research", "research", "Research", &thread, edit.clone())

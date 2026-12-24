@@ -68,7 +68,6 @@ async fn a_kept_part_lands_in_the_project_library_and_a_blank_sheet_places_it() 
     let parts = kept(&[("Resistors", "R-10K-0805"), ("Resistors", "R-4K7-0805")]).await;
     let mut project = blank();
 
-    // The first row brings its symbol and its footprint.
     let library = files(&project);
     let first = ok(parts[0].library_edits(&library, None));
     assert_eq!(first.len(), 2, "{first:?}");
@@ -76,7 +75,6 @@ async fn a_kept_part_lands_in_the_project_library_and_a_blank_sheet_places_it() 
     let footprint = library.footprint_file("R_0805_Round");
     let held = project[&footprint].bytes().to_vec();
 
-    // A second row sharing that footprint adds only its symbol; the same row again is refused.
     let second = ok(parts[1].library_edits(&files(&project), Some(held.as_slice())));
     assert_eq!(second.len(), 1, "{second:?}");
     ok(edit::apply(&mut project, &second));
@@ -86,7 +84,6 @@ async fn a_kept_part_lands_in_the_project_library_and_a_blank_sheet_places_it() 
     let other = parts[0].library_edits(&files(&project), Some(&b"(footprint \"other\")"[..]));
     assert!(other.is_err());
 
-    // A blank sheet places both: one definition copied for each, each naming its footprint.
     let root = "divider.kicad_sch";
     let before = String::from_utf8(project[root].bytes().to_vec()).unwrap();
     assert!(before.contains("(lib_symbols)"), "the blank sheet carries no definition");

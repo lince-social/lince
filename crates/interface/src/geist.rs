@@ -88,8 +88,6 @@ impl Owner for Desktop {
         if insight::background(&intent) {
             return self.insight.run(intent).await;
         }
-        // Normal owner requests cannot exhaust cancellation capacity. Keep
-        // the reservation with the posted task, including after a timeout.
         let release = matches!(&intent, Intent::Release(_));
         let (_permit, cancellation) = if release {
             let reserved = tokio::time::timeout(Duration::from_secs(5), self.releases.clone().acquire_owned())
@@ -114,8 +112,6 @@ impl Owner for Desktop {
             } else if features::handles(&intent) {
                 features::dispatch(w, intent, sender);
             } else if crate::driver::bench_castle::owner::handles(&intent) {
-                // Release belongs to every desktop route. The bench handles
-                // its own cancellation and completes the shared reply.
                 if let Intent::Release(binding) = &intent {
                     media::release(w, binding);
                     sync::release(w, binding);

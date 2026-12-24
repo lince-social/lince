@@ -74,8 +74,6 @@ struct Editor {
     page: Signal<usize>,
 }
 
-// Materialize the text on the request task. Do not expand it to a Vec<char>
-// or walk through every preceding page when the user advances one page.
 fn pages(value: Value) -> (Arc<Value>, Arc<str>) {
     let text = if value.as_object().is_some_and(|m| m.len() > 64) {
         value.to_string()
@@ -163,8 +161,6 @@ impl Editor {
 
     fn update(self, w: &mut World, f: impl FnOnce(&World, &mut Value) -> Result<(), String>) {
         let result = parse(w, self.draft).and_then(|mut d| {
-            // Validate the editable JSON before any helper indexes through it.
-            // Bad nested maps and slots must leave the original text intact.
             nucleus::geist::Draft::deserialize(&d).map_err(|e| e.to_string())?;
             f(w, &mut d)?;
             serde_json::from_value::<nucleus::geist::Draft>(d.clone())
@@ -222,8 +218,6 @@ impl Editor {
 }
 
 pub(super) fn karma(w:&mut World, p:NodeIdx, draft:lince_life::karma::BehaviorDraft) {
-    // The embedded editor has exactly the same authority as the standalone
-    // one. No automation may grant itself access via a different entry point.
     let p=look::column(w,p,6.);
     w.part_key(p,"geist-authority");
     let shortcuts=look::column(w,p,4.);

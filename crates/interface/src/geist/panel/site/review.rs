@@ -339,8 +339,6 @@ fn cell(v: &Value) -> Option<[usize;2]> {
     Some([v[0].as_u64()? as usize, v[1].as_u64()? as usize])
 }
 
-// Keep the number of drawing nodes bounded independently of the survey.
-// An aggregate cell is labelled with the highest-priority feature it contains.
 fn plot(w: &mut World, p: NodeIdx, s: Site, origin: &Value, plan: &Value, step: Option<&Value>, at: u64) {
     let Some([width, height]) = cell(&origin["size"]) else { return };
     if !(1..=256).contains(&width) || !(1..=256).contains(&height) { return; }

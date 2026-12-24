@@ -92,7 +92,6 @@ fn follow_a_moving_box_release_it_and_find_its_source_and_pose_unchanged() {
     assert_eq!(l.anchor.source, Source::Follow);
     let d = subject.radius() * FOLLOW_RADII;
     let distance = (d * d + (d * FOLLOW_RISE).powi(2)).sqrt();
-    // A useful distance at the box's scale: four bounding radii behind, a little above.
     assert!((l.anchor.at.y - d).abs() < 1e-9 && (l.anchor.at.z - d * FOLLOW_RISE).abs() < 1e-9);
     let mut moved = 0;
     for frame in 0..=300u64 {
@@ -110,7 +109,6 @@ fn follow_a_moving_box_release_it_and_find_its_source_and_pose_unchanged() {
             off_axis(&c, p.pos) < 2e-3,
             "frame {frame}: looking at the box"
         );
-        // Behind it: on the side opposite its heading (its −Y), turned with it.
         let behind = p.rot.rotate(Vec3::Y).as_dvec3();
         assert!((c.pos - p.pos).dot(behind) > 0.9 * d, "frame {frame}");
     }
@@ -118,7 +116,6 @@ fn follow_a_moving_box_release_it_and_find_its_source_and_pose_unchanged() {
         moved, 300,
         "every frame of the round moved the camera, the first did not"
     );
-    // The box went round; its accepted source and pose did not move.
     assert!((circuit(150).pos - circuit(0).pos).length() > 200.0);
     nav.release().expect("released");
     assert_eq!(nav.camera(), initial, "back to the view before, exactly");
@@ -133,7 +130,6 @@ fn follow_a_moving_box_release_it_and_find_its_source_and_pose_unchanged() {
 fn observe_from_a_declared_viewpoint_or_from_the_bounds_object_or_world_relative() {
     let mut nav = flying();
     let initial = nav.camera();
-    // The lamp's author declared its viewpoint: the camera stands there in its frame.
     let lamp = lamp();
     let a = anchor(&lamp, Look::Observe);
     assert_eq!(a.source, Source::Declared);
@@ -142,19 +138,16 @@ fn observe_from_a_declared_viewpoint_or_from_the_bounds_object_or_world_relative
     let p = lamp_pose();
     let want = p.pos + p.rot.rotate_d(DVec3::new(0.0, -10.0, 70.0));
     assert!((nav.camera().pos - want).length() < 1e-6);
-    // Looking along the lamp's −Y, 0.3 rad down.
     let ahead = p.rot.rotate(Vec3::new(0.0, -1.0, 0.0));
     let f = nav.camera().forward();
     assert!((f.z - (-0.3f32).sin()).abs() < 1e-4, "{f:?}");
     let flat = Vec3::new(f.x, f.y, 0.0).normalize_or_zero();
     assert!(flat.dot(ahead) > 0.9999, "{flat:?} {ahead:?}");
 
-    // The box declares none: the anchor is the top of its bounds, looking along its −Y.
     let subject = moving_box();
     let b = anchor(&subject, Look::Observe);
     assert_eq!(b.source, Source::Bounds);
     assert_eq!(b.at, DVec3::new(0.0, 0.0, 20.0 + ABOVE));
-    // Object-relative, the camera turns with the box; looking again keeps the view to return to.
     nav.look(Look::Observe, Orientation::Object, &subject, circuit(0))
         .expect("observe");
     let turned0 = nav.camera().orient;
@@ -162,7 +155,6 @@ fn observe_from_a_declared_viewpoint_or_from_the_bounds_object_or_world_relative
     assert_ne!(nav.camera().orient, turned0);
     let p = circuit(50);
     assert!((nav.camera().pos - (p.pos + DVec3::new(0.0, 0.0, 30.0))).length() < 1e-6);
-    // World-relative, it keeps its orientation and its offset while the box goes round.
     nav.look(Look::Observe, Orientation::World, &subject, circuit(50))
         .expect("observe");
     let held = nav.camera().orient;
@@ -175,7 +167,6 @@ fn observe_from_a_declared_viewpoint_or_from_the_bounds_object_or_world_relative
     nav.release().expect("released");
     assert_eq!(nav.camera(), initial);
 
-    // A subject with no usable bounds, or an unreadable pose, is refused; nothing changes.
     let flat = Observed {
         half: Vec3::new(10.0, 0.0, 10.0),
         ..subject
@@ -209,7 +200,6 @@ fn an_observed_subject_at_rest_moves_nothing_and_input_is_held() {
     }
     assert_eq!(nav.camera(), camera);
     assert_eq!(nav.moved(), moved);
-    // The walk and flight keys move nothing while looking.
     let forward = command::camera_bit(command::CAMERA_FORWARD).unwrap_or(0);
     let input = CameraInput {
         held: forward,
@@ -220,7 +210,6 @@ fn an_observed_subject_at_rest_moves_nothing_and_input_is_held() {
     let room = room::doorway_room(true);
     assert!(!nav.frame(&room, &input, FRAME_NS, 1.0));
     assert_eq!(nav.camera(), camera);
-    // Released, the same input flies.
     nav.release().expect("released");
     assert!(nav.frame(&room, &input, FRAME_NS, 1.0));
 }
@@ -243,7 +232,6 @@ fn losing_the_subject_or_access_holds_the_view_until_release() {
         assert!(!nav.track(loss));
         assert_eq!(nav.status(), Some(status));
         assert_eq!(nav.camera(), held, "no jump");
-        // Poses that still arrive are not read.
         for frame in 31..=60 {
             assert!(!nav.track(Sighting::At(circuit(frame))));
         }
@@ -254,7 +242,6 @@ fn losing_the_subject_or_access_holds_the_view_until_release() {
         assert_eq!(nav.status(), None);
     }
 
-    // From Walk, release returns to Walk with its feet.
     let room = room::doorway_room(true);
     let mut nav = flying();
     nav.switch(&room, Mode::Walk).expect("walk");

@@ -186,8 +186,6 @@ async fn edits(engine: &Engine, out: &mut Receipts) {
         "unavailable grant",
     )
     .await;
-    // A region grant has its own principal. Its aliases must be stable on
-    // replay but unlinkable to the owner's page, even for the very same part.
     let actor = nucleus::json::sha256(&("private", None::<String>, branch)).unwrap();
     let principal = nucleus::json::sha256(&(actor, key.as_str().unwrap())).unwrap();
     let owner_alias = digest(&("region/v1", actor, 1u64)).unwrap();
@@ -340,8 +338,6 @@ async fn generation(engine: &Engine, out: &mut Receipts) {
     assert_eq!(reply.world.parts[&7].centre_m, world.parts[&7].centre_m);
     assert_eq!(reply.world.revision, world.revision + 1);
 
-    // A valid private request alone does not identify a saved branch. Keep
-    // the original world, then advance its head while a proposal is held.
     let branch = "garden generation";
     let base = Request::new(world, vec![Operation::Audit]);
     let create = command(engine, branch, &json!({"do":"preview","input":base})).await.unwrap();

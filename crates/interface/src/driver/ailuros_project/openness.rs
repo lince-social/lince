@@ -214,7 +214,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 "Withhold dependency",
                 Edit::Dependency(DependencyChange::Invalidate { item: item.clone() }),
             );
-            // Withheld only when the edit applied; otherwise its refusal stands as said.
             let said = {
                 let session = shared.session.borrow();
                 session
@@ -278,7 +277,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 "Cite as evidence",
                 Edit::Dependency(DependencyChange::Record(Box::new(decision))),
             );
-            // Recorded only when the edit applied; otherwise its refusal stands as said.
             let recorded = shared
                 .session
                 .borrow()
@@ -822,7 +820,6 @@ pub(crate) fn native_check(
         Err(Error::Refused(failed.join("; ")))
     };
     super::workload::job();
-    // Through the kept-results runner, so `Keep result` can store what it answered.
     let landed = super::kept::run_local(session, spec, move |_| outputs)
         .map_err(|e| e.to_string())?;
     if !failed.is_empty() {
@@ -913,7 +910,6 @@ mod tests {
             assert!(text.contains(beside), "{beside} in {text}");
         }
 
-        // A decision names its author, and an obligation is one the review knows.
         let unnamed =
             accepting("vendor-erc", "subscription", "electronics", "paid", "").expect("typed");
         let refused =
@@ -940,7 +936,6 @@ mod tests {
         );
         assert!(text.contains("accepted by builder · obligations subscription · evidence 0 of 0"));
 
-        // Nothing has run for the native check yet: refused, naming why.
         let target = ObjectRef::new(
             session.project().clone(),
             Vec::new(),
@@ -958,7 +953,6 @@ mod tests {
         };
         assert!(holding(&session, &elsewhere).unwrap_err().contains("another project"));
 
-        // The native comparison runs and its current result is cited: adoption passes.
         assert!(
             session.implementations().expect("compared").iter().all(|i| i.passed()),
             "the example's implementations agree with its sheet"
@@ -972,7 +966,6 @@ mod tests {
         assert!(said.contains("holds it"), "{said}");
         assert!(said.ends_with("adoption in Custom is not blocked"), "{said}");
 
-        // A file it read moves: the citation stops holding, and adoption is blocked again.
         let read = session.evidence(&result).expect("evidence").read.clone();
         let moved = read.keys().next().expect("a read file").clone();
         let mut bytes = session.bytes_of(&moved).expect("staged").to_vec();
@@ -1064,7 +1057,6 @@ mod tests {
         };
         assert!(session.prepare_handoff(&with_token).is_err(), "a token never travels");
 
-        // A second copy withholds the required dependency.
         let mut copy = session.fork("Handoff copy").expect("the copy is forked");
         assert!(copy.origin().is_some());
         assert!(
@@ -1097,7 +1089,6 @@ mod tests {
         assert_eq!(check.status, Status::Blocked);
         assert!(check.reason.is_some());
 
-        // Editing stays available, and saving reports the block apart from the bytes it wrote.
         let other = declared(
             "probe-lib",
             "MIT",
@@ -1124,7 +1115,6 @@ mod tests {
             other => panic!("expected a blocked adoption, got {other:?}"),
         }
 
-        // The previous release stays usable, with its decision.
         let bytes = std::fs::read(&release).expect("the release is read back");
         let previous = super::super::validated(bytes, "release.ailuros")
             .expect("the previous release opens")

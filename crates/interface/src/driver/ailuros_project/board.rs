@@ -501,7 +501,6 @@ pub(super) fn selected_terminal(
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Board");
 
-    // Add board from sheet: the stack, the outline and the footprints.
     let row = look::wrap_row(w, section);
     let stack = field(w, row, "Stack", "2", 40.);
     let width = field(w, row, "Board outline width", "60", 60.);
@@ -534,7 +533,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The board view, both faces.
     let drawing = w.image_canvas(DRAWING);
     let n = w.image(
         section,
@@ -564,7 +562,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                             let picked =
                                 match selected_terminal(&files, selected.as_ref(), &path, &board) {
                                     Ok(Some((pads, _))) if !pads.is_empty() => pads,
-                                    // A pad of a part the sheet does not resolve is still boxed.
                                     _ => selected_pad(&shared, &path).into_iter().collect(),
                                 };
                             draw(&board, &picked)
@@ -631,7 +628,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             }).unwrap_or_else(|e| e))
         });
     }
-    // The fabrication process the board is checked against, and the cross-section's planes.
     let row = look::wrap_row(w, section);
     let chosen_name = field(w, row, "Process", DEFAULT_PROCESS, 140.);
     {
@@ -756,8 +752,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             })
         });
     }
-    // The rule check and the delivery read the same staged board bytes the routing above edits,
-    // each stamped with the one revision they were read from.
     let reports = Rc::new(RefCell::new(PanelReports::default()));
     for (index, label) in ["Board rules", "Board fabrication"].into_iter().enumerate() {
         let reports = reports.clone();
@@ -780,7 +774,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Route a net across layers.
     let row = look::wrap_row(w, section);
     let net = field(w, row, "Net", "SENSE", 70.);
     let from = field(w, row, "From pad", "J1.2", 50.);
@@ -806,8 +799,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 };
                 let request = RouteRequest {
                     net: if t[0].trim().is_empty() {
-                        // Bench proposals can assign a generated name. Resolve it from the pad
-                        // and let route_net verify both endpoints and both layers as usual.
                         let (part, pad) = lince_ecad::kicad::new_board::board_pad(&board, t[1].trim())?;
                         part.nets.get(&pad.number).cloned()
                             .ok_or_else(|| format!("{} has no assigned net", t[1].trim()))?
@@ -836,8 +827,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Route by selecting: the picked pad to the nearest pad of its net its copper does not
-        // reach, or every remaining connection of the selected track's net or of the Net typed.
         let v = view.clone();
         look::button(w, row, "Route selection", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -893,7 +882,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Lay one free track: the bridge a builder draws, or a repair.
     let row = look::wrap_row(w, section);
     let ends = [
         field(w, row, "Track from X", "", 50.),
@@ -912,7 +900,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let [named, layer, wide, spacing] =
                 [net, first, track, grid].map(|f| look::field_text(w, f));
             let laid = the_board(&shared).and_then(|(_, name, board)| {
-                // Each end is caught by a pad, a via or a track end near it, else by the grid.
                 let ends = [
                     snapped(
                         &board,
@@ -962,8 +949,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Pick a track or a via, then lock, unlock, remove, bend, drag or push aside it or its whole
-    // route; each is one guarded edit the project's Undo takes back whole.
     let row = look::wrap_row(w, section);
     let track_x = field(w, row, "Track X", "", 50.);
     let track_y = field(w, row, "Track Y", "", 50.);
@@ -1042,7 +1027,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Copper pours with thermal reliefs, and keepouts.
     let row = look::wrap_row(w, section);
     let pour_net = field(w, row, "Pour net", "RET", 60.);
     let pour_layers = field(w, row, "Pour layers", "F.Cu", 70.);
@@ -1101,7 +1085,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // The zone whose outline holds the Track X, Track Y point.
         let v = view.clone();
         look::button(w, row, "Remove zone", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -1145,7 +1128,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Pick a pad on either face, flip a part, and jump to the sheet pin.
     let row = look::wrap_row(w, section);
     let pick_x = field(w, row, "Pick X", "", 50.);
     let pick_y = field(w, row, "Pick Y", "", 50.);
@@ -1270,7 +1252,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Draw the board's shape: its outline, its cutouts and its mounting holes.
         let row = look::wrap_row(w, section);
         let shape = field(w, row, "Shape", "0,0; 40,0; 40,25; 0,25", 160.);
         for (label, cut) in [("Draw outline", false), ("Add cutout", true)] {
@@ -1361,8 +1342,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Bring the board to the sheet: preview what changed, then accept it as one guarded
-        // edit or carry a swap the board made back to the sheet instead.
         let row = look::wrap_row(w, section);
         let held: Rc<RefCell<Option<Held>>> = Rc::default();
         let shown = w.signal(0u64);
@@ -1691,9 +1670,6 @@ pub(super) fn route_selection(
     width: i64,
     ids: &mut Identities,
 ) -> Result<(Vec<kicad_edit::Edit>, String), String> {
-    // Removing a track or undoing its creation leaves the shared selection
-    // pointing at its old identity. Only a *present* track or via can take
-    // precedence over the Net field. A present item with no net must refuse.
     let net_of = |uuid: &str| {
         board
             .segments()
@@ -2004,7 +1980,6 @@ pub(super) fn remove_zone(
     name: &str,
     at: Point,
 ) -> Result<(Vec<kicad_edit::Edit>, String), String> {
-    // The smallest zone holding the point: a keepout drawn over a pour is found inside it.
     let contour = |z: &lince_ecad::kicad::board::Zone| frame::Contour {
         points: z.outline.clone(),
         items: Vec::new(),
@@ -3109,7 +3084,6 @@ pub(super) fn pose_part(
             side: placement.side,
         },
     }];
-    // Where each pad lands at the new pose: the stored pad frame turned by the new angle.
     let copper = board.copper_layers();
     let landed = |point: Point, layer: &str| {
         placement
@@ -3189,7 +3163,6 @@ pub(super) fn draw(board: &BoardFile, picked: &[PadRef]) -> Arc<[u8]> {
             canvas.disc(c, fit.length(via.size / 2).max(2), colour, false);
             canvas.plot(c[0], c[1], colour);
         }
-        // A pour's outline in the face's colour, a keepout's in the edge's.
         for zone in board.zones() {
             if !zone.copper_layers(&copper).contains(layer) {
                 continue;
@@ -3272,7 +3245,6 @@ mod tests {
         let published = sheet_only();
         let (mut session, _) = Session::new_project("Divider", Seed::Sheet).unwrap();
 
-        // The published library: J1_Test and R_Test with their footprints.
         let library = LibraryFiles::resolve(
             session.bytes_of("electronics/sym-lib-table"),
             session.bytes_of("electronics/fp-lib-table"),
@@ -3315,7 +3287,6 @@ mod tests {
         }
         apply(&mut session, Edit::Batch(copies.into_iter().map(Edit::Sheet).collect()));
 
-        // The divider drawn with the sheet tools, where the published sheet draws it.
         let mut ids = Identities::seeded("board-from-sheet");
         for (lib_id, reference, value, at) in [
             ("Ailuros:J1_Test", "J1", "J1_Test", [30_480_000, 50_800_000]),
@@ -3375,8 +3346,6 @@ mod tests {
             section_text(&board),
             "F.Cu 0.035 mm: no tracks · core 1.53 mm · B.Cu 0.035 mm: no tracks"
         );
-        // The frame 05 and 19 share: the typed 40 × 20 mm rectangle, J1's three plated holes and
-        // the three placements as written, all on the front at 0°.
         assert_eq!(
             frame_text(&board),
             "outline 40 × 20 mm over 4 point(s), no cutout · 3 hole(s): 3 plated pad hole(s), 0 \
@@ -3416,8 +3385,6 @@ mod tests {
         };
         assert!(!draw(&flipped, std::slice::from_ref(&picked)).is_empty());
 
-        // The selected terminal follows either selection onto the flipped part's back: R2's
-        // sheet pin 1 and R2's pad 1 both name pad 1 of the R2 placement.
         let sheet_files = super::super::circuit::kicad_files(&session);
         let r2_pin = lince_ecad::kicad::circuit::ProjectSheet::read(&sheet_files)
             .and_then(|sheet| sheet.parts())
@@ -3448,7 +3415,6 @@ mod tests {
             selected_terminal(&sheet_files, Some(&by_pad), &path, &flipped),
             Ok(expected)
         );
-        // Move part: R2 to (30, 10) mm on the back it was flipped to; its pads keep their nets.
         let to = [mm_to_nm("30", "x").expect("x"), mm_to_nm("10", "y").expect("y")];
         let moved = move_part(&flipped, &file, "R2", to).expect("a move");
         let mut files = BTreeMap::from([(
@@ -3473,7 +3439,6 @@ mod tests {
             Err("the board has no part \"R9\"".to_owned())
         );
 
-        // A pad of another board names nothing here.
         let elsewhere = ObjectKey::BoardPad {
             board: "electronics/other.kicad_pcb".to_owned(),
             footprint: picked.footprint.clone(),
@@ -3496,8 +3461,6 @@ mod tests {
     fn a_board_from_the_sheet_is_routed_across_layers_and_jumps_to_its_pin() {
         let mut session = drawn_divider();
 
-        // Add board from sheet: two layers, 40 mm by 20 mm, the footprints the symbols name,
-        // proposed by the project's writer and accepted as the Board proposal.
         let (path, name) = add_and_accept(&mut session, ["2", "40", "20", ""]);
         let read = |session: &Session| {
             BoardFile::parse(&name, session.bytes_of(&path).expect("the board")).expect("it reads")
@@ -3508,8 +3471,6 @@ mod tests {
         let again = add_board(&session, &["2", "40", "20", ""].map(str::to_owned))
             .expect_err("a board is added once");
         assert!(again.contains("already carries a board"), "{again}");
-        // Each placement with its whole library footprint and its pads' sheet nets, read from the
-        // applied board: the row is J1, R1, R2 across the middle of the 40 × 20 mm outline.
         assert_eq!(
             placed_text(&board),
             "J1 Ailuros:J1_Test at (5.9, 7.46) mm: 1 VIN, 2 SENSE, 3 RET; R1 Ailuros:R_Test at \
@@ -3519,7 +3480,6 @@ mod tests {
         let text = board_text(&name, &board);
         assert!(text.contains("SENSE open in 3 pieces"), "{text}");
 
-        // Route SENSE from J1.2 on the back, through a via, to R1.2 on the front.
         let pad_at = |board: &BoardFile, reference: &str, number: &str| {
             let placement = board
                 .placements()
@@ -3551,7 +3511,6 @@ mod tests {
             "the via joins the two faces: {section}"
         );
 
-        // Pick J1.2 from the back and jump to its sheet pin.
         let Ok(Some((uuid, pad, reference))) = pick_pad(&routed, j1_2, Side::Bottom) else {
             panic!("J1.2 is a through-hole land, so the back reaches it");
         };
@@ -3562,7 +3521,6 @@ mod tests {
         let sheet = super::super::circuit::sheet(&session).unwrap();
         assert_eq!(sheet.terminal("J1.2").unwrap(), &pin);
 
-        // Undo takes the whole route back.
         session.undo().unwrap();
         assert!(section_text(&read(&session)).contains("F.Cu 0.035 mm: no tracks"));
         assert!(read(&session).vias().is_empty());
@@ -3663,7 +3621,6 @@ mod tests {
             .to_vec();
         let (path, file) = add_and_accept(&mut session, ["2", "40", "25", ""]);
         assert_eq!((path.as_str(), file.as_str()), (CARD_BOARD, CARD_NAME));
-        // Nets are names on pads, not copper: every terminal is its own piece until routed.
         let unrouted = copper_of(&session);
         assert!(unrouted.starts_with("6 difference(s) from the sheet · "), "{unrouted}");
         let sense = "open: sheet net SENSE lands on 3 pieces of copper: J1.2 | R1.2 | R2.1";
@@ -3710,10 +3667,7 @@ mod tests {
             )
         );
 
-        // The bench map stays the earlier implementation, byte for byte.
         assert_eq!(session.bytes_of("bench/contacts.csv"), Some(contacts.as_slice()));
-        // Adding the board remaps the binding by its stable sheet terminal.
-        // The stored placement must now be the new J1, even after routing.
         let board = board_in(&session);
         let sheet = super::super::circuit::sheet(&session).unwrap();
         let pin = sheet.terminal("J1.2").unwrap();
@@ -3741,7 +3695,6 @@ mod tests {
             .to_vec();
         assert_eq!(copper_of(&session), ROUTED);
 
-        // Delete the SENSE via: J1.2 is left alone on its piece of copper.
         let (edit, which) = remove_via(&board_in(&session), CARD_NAME, [16_000_000, 7_540_000])
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(which, "the SENSE via at (16, 7.54) mm");
@@ -3756,7 +3709,6 @@ mod tests {
             open.segments().iter().filter(|s| s.net.as_deref() == Some("SENSE")).count() == 3,
             "the SENSE tracks are all still there and still named SENSE"
         );
-        // The isolated contact, inspected: picked on the front where J1.2 is, it is J1's pad 2.
         let (_, pad, reference) = pick_pad(&open, [10_000_000, 7_540_000], Side::Top)
             .expect("the copper reads")
             .expect("a pad is there");
@@ -3766,12 +3718,10 @@ mod tests {
             Err("no via at (16, 7.54) mm".to_owned())
         );
 
-        // Restore it: the board is the card's again.
         session.undo().expect("the via is restored");
         assert_eq!(session.bytes_of(CARD_BOARD), Some(routed.as_slice()));
         assert_eq!(copper_of(&session), ROUTED);
 
-        // Bridge SENSE to RET with a track named SENSE: a short, though no name changed.
         let bridge = add_track(
             &board_in(&session),
             CARD_NAME,
@@ -3815,7 +3765,6 @@ mod tests {
             "a layer the stack does not have is refused"
         );
 
-        // Repair, save and reopen.
         session.undo().expect("the bridge is removed");
         assert_eq!(session.bytes_of(CARD_BOARD), Some(routed.as_slice()));
         let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -3835,8 +3784,6 @@ mod tests {
         assert_eq!(reopened.bytes_of(CARD_BOARD), Some(routed.as_slice()));
         assert_eq!(copper_of(&reopened), ROUTED);
 
-        // Each, independently. The original bench map: its bytes, and the sockets of the SENSE
-        // leads read from it alone.
         assert_eq!(reopened.bytes_of("bench/contacts.csv"), Some(contacts.as_slice()));
         let map = lince_ailuros_project::bench::Contacts::read(
             reopened.bytes_of("bench/contacts.csv").expect("the bench map"),
@@ -3852,7 +3799,6 @@ mod tests {
             ["J1.2", "R1.2", "R2.1"].map(socket),
             [Some("A2".to_owned()), Some("B6".to_owned()), Some("D2".to_owned())]
         );
-        // The bottom-side placement: both resistors flipped onto the back, J1 on the front.
         let board = board_in(&reopened);
         let faces: Vec<(String, Placed, bool)> = board
             .placements()
@@ -3867,7 +3813,6 @@ mod tests {
                 ("R2".to_owned(), Placed::Back, true),
             ]
         );
-        // J1.2's binding: found from its sheet terminal, on J1's pad 2, the pad it stored.
         assert_eq!(
             bindings_of(&reopened),
             "head-test.sense → J1.2 on the front · stored pad agrees"
@@ -3899,7 +3844,6 @@ mod tests {
         assert!(delivered.contains("read back: 3 package(s), "), "{delivered}");
         assert!(delivered.contains(", 7 terminal(s), 3 net(s), "), "{delivered}");
 
-        // A mounting hole: an unplated pad the copper does not see.
         let (edit, reference) = add_mounting_hole(
             &routed,
             CARD_NAME,
@@ -3934,8 +3878,6 @@ mod tests {
             assert!(!rules.contains("physical findings"), "{rules}");
             let delivered = fabrication_text(board);
             assert!(delivered.starts_with(&format!("IPC-2581C read back · {shape}")), "{delivered}");
-            // Three connector drills, one via, one unplated mounting hole. Its
-            // centre is in board coordinates, after the A-to-B frame change.
             assert!(delivered.contains("5 drill(s) · 3 copper group(s) · unplated hole width 3.2 mm at (36, 21) mm"), "{delivered}");
             assert!(delivered.contains("separate files unavailable"), "{delivered}");
             assert!(!delivered.contains("release blocked"), "{delivered}");
@@ -3970,7 +3912,6 @@ mod tests {
         .map(|_| ());
         assert_eq!(near, Err("it would cut into J1.1".to_owned()));
 
-        // A cutout: refused over a pad, drawn clear of the copper, then removed.
         let over = add_cutout(
             &holed,
             CARD_NAME,
@@ -4001,7 +3942,6 @@ mod tests {
         apply(&mut session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
         assert!(frame::outline(&board_in(&session)).expect("a frame").1.is_empty());
 
-        // The outline: refused when it leaves J1 off the board, then redrawn with a cut corner.
         let off = draw_outline(
             &board_in(&session),
             CARD_NAME,
@@ -4239,7 +4179,6 @@ mod tests {
                 && [s.start, s.end] == [[10_000_000, 7_540_000], [21_000_000, 7_540_000]]
         }));
 
-        // A whole route removed, then the net routed by its name.
         let board = board_in(&session);
         let (vin, _) = pick_track(&board, [15_000_000, 5_000_000], "B.Cu")
             .unwrap_or_else(|e| panic!("{e}"));
@@ -4249,7 +4188,6 @@ mod tests {
         apply_all(&mut session, edits);
         assert_eq!(remaining_of(&session), "1 left · VIN J1.1 – R1.1 11 mm");
         let board = board_in(&session);
-        // The editor still holds the identity just picked for Remove.
         let removed = ObjectKey::Copper { board: CARD_BOARD.to_owned(), uuid: vin };
         let refused = route_selection(&board, CARD_NAME, CARD_BOARD, Some(&removed), " ", 250_000, &mut ids)
             .expect_err("a removed track is no longer a route choice");
@@ -4340,7 +4278,6 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"));
         apply_all(&mut session, edits);
 
-        // Bend RET at (20, 12) mm: one track keeps its identity to the corner, one runs on.
         let board = board_in(&session);
         let (ret, _) = pick_track(&board, [20_000_000, 10_080_000], "B.Cu")
             .unwrap_or_else(|e| panic!("{e}"));
@@ -4376,7 +4313,6 @@ mod tests {
         assert!(board_in(&session).segments().iter().any(|s| s.uuid == ret));
         assert_eq!(copper_of(&session), ROUTED);
 
-        // Drag the via 0.5 mm down: both SENSE tracks that end on it follow.
         let board = board_in(&session);
         let (via, words) = pick_track(&board, [16_000_000, 7_540_000], "")
             .unwrap_or_else(|e| panic!("{e}"));
@@ -4399,7 +4335,6 @@ mod tests {
         );
         assert_eq!(copper_of(&session), ROUTED);
 
-        // Drag the whole RET route 1 mm down from its corner: the ends on J1.3 and R2.2 stay.
         let route_to = TrackTyped {
             grab: ["20".to_owned(), "12".to_owned()],
             to: ["20".to_owned(), "13".to_owned()],
@@ -4436,8 +4371,6 @@ mod tests {
         apply_all(&mut session, edits);
         let board = board_in(&session);
         let said = pour::pours_text(&board, ROUTER.edge);
-        // An imported edit may change a zone before the pour is recomputed.
-        // Every physical consumer must flag that revision as stale.
         {
             use lince_ecad::kicad::finished::Finished;
             let mut changed = board.source().clone();
@@ -4471,7 +4404,6 @@ mod tests {
             })
             .collect();
         assert!(!rects.is_empty());
-        // Distance from a rectangle to the box [x0, x1] × [y0, y1].
         let apart = |r: &[f64; 4], [x0, y0, x1, y1]: [f64; 4]| {
             let dx = (r[0] - x1).max(x0 - r[2]).max(0.0);
             let dy = (r[1] - y1).max(y0 - r[3]).max(0.0);
@@ -4497,7 +4429,6 @@ mod tests {
         let reached = islands.iter().find(|i| i.pads.contains(&j13)).expect("J1.3 lies on copper");
         assert!(reached.items.iter().any(|i| matches!(i, lince_ecad::kicad::board::ItemRef::Zone(..))));
 
-        // A keepout forbidding pours empties its rectangle in the same edit.
         let edits = add_keepout(&board, CARD_NAME, "F.Cu", "25,15; 35,20", "pours", &mut ids)
             .unwrap_or_else(|e| panic!("{e}"));
         apply_all(&mut session, edits);
@@ -4510,7 +4441,6 @@ mod tests {
             assert!(!(x0 < 35_000_000 && x1 > 25_000_000 && y0 < 20_000_000 && y1 > 15_000_000), "{p:?}");
         }
 
-        // A keepout forbidding tracks across RET's path refuses the route by name.
         let (ret, _) = pick_track(&board, [20_000_000, 10_080_000], "B.Cu").unwrap_or_else(|e| panic!("{e}"));
         let (edits, _) = track_op(TrackOp::Remove, &board, CARD_NAME, &ret, &typed("route"), &mut ids)
             .unwrap_or_else(|e| panic!("{e}"));
@@ -4579,7 +4509,6 @@ mod tests {
         assert_eq!(chosen(&session).unwrap_or_else(|e| panic!("{e}")).from, None);
 
         assert_eq!(reports.read(&session, CARD_BOARD, &routed), &first);
-        // A rule-only change must invalidate both panels despite identical board bytes.
         let path = "electronics/divider.kicad_dru";
         session.stage_source(path, b"(version 1)\n(rule".to_vec(), lince_ailuros_package::Role::Source).unwrap();
         let blocked = reports.read(&session, CARD_BOARD, &routed);
@@ -4588,7 +4517,6 @@ mod tests {
         session.unstage_source(path).unwrap();
         assert_eq!(reports.read(&session, CARD_BOARD, &routed), &first);
 
-        // Four layers from the sheet: the standard four-layer cross-section, no tracks yet.
         let mut session = drawn_divider();
         let (path, name) = add_and_accept(&mut session, ["4", "40", "20", ""]);
         let read = |session: &Session| {

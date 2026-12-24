@@ -158,7 +158,6 @@ fn segment(
             )
         });
         if until <= now {
-            // Crossing closer than the representable time resolution.
             if end == pre {
                 return Err("The storage clock cannot resolve this interval.".into());
             }
@@ -181,8 +180,6 @@ fn segment(
             total.below_reserve_s += dt
         }
         let mut left = flow.served;
-        // Units may work concurrently on one task. Its energy adds, but its
-        // duration and time in deficit count each elapsed interval once.
         let mut loads = a.loads.iter().peekable();
         while let Some(&(task, _)) = loads.peek().copied() {
             let mut wanted = 0.;

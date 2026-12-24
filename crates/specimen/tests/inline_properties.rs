@@ -38,7 +38,6 @@ fn ideal_density_uses_single_cell_orbits_and_propagates_systematic_mass_errors()
     let mut cell = read_cif(&exact_others).unwrap();
     let masses = BTreeMap::from([(6, measured(12., 0.1)), (8, measured(16., 0.2))]);
     let d = derive(&cell, evidence(), &masses).unwrap();
-    // One special site and a half-occupied two-member orbit at gamma=120°.
     let unit = 1000. / (0.602214076 * 100. * 3_f64.sqrt());
     close(d.kg_m3, 28. * unit, 1e-10);
     let sigma = unit
@@ -74,7 +73,6 @@ const ID: [[f64; 3]; 3] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
 
 #[test]
 fn isotropic_control_and_first_order_uncertainties() {
-    // Lamé lambda=20 GPa and G=30 GPa. All stiffnesses share a 1% scale error.
     let input = Stiffness::measured_cubic([80., 20., 30.], "GPa", &[[0.8, 0.2, 0.3]]).unwrap();
     let report = input.report(ID, evidence()).unwrap();
     let estimates = report.random;

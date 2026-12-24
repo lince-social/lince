@@ -19,8 +19,6 @@ impl Host {
         Ok(())
     }
 
-    // Keep the original handshake even if this agent needs sign-in before
-    // creating a session. The login button must talk to that same program.
     pub(in crate::fiote) async fn keep_checked_program(
         &self,
         record: &str,

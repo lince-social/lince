@@ -125,7 +125,6 @@ fn a_practice_step_accepts_only_its_own_confirmation() {
         ($($operation:ident),+) => {
             static STEPS:&[Step]=&[$(Step{slug:stringify!($operation),subject:"handbook",
                 operation:Some(Operation::$operation)}),+];
-            // A new confirmation type needs to participate here too.
             fn slug(op:Operation)->&'static str {
                 match op {$(Operation::$operation=>stringify!($operation)),+}
             }

@@ -280,14 +280,12 @@ mod tests {
         assert_eq!((read.project.as_str(), read.revision.as_str()), ("Head", "r1"));
         assert_eq!(read.members["bench/contacts.csv"], contacts);
 
-        // A member changed after the inventory was written.
         let changed = zipped(&[
             ("manifest.json", &inventory),
             ("bench/contacts.csv", b"hole,lead\nA3,J1.2\n"),
             ("bench/layout.json", layout),
         ]);
         assert!(super::read(&changed).unwrap_err().contains("hashes to"));
-        // A declared member missing, and one nobody declared.
         let missing = zipped(&[("manifest.json", &inventory), ("bench/contacts.csv", contacts)]);
         assert!(super::read(&missing).unwrap_err().contains("declared but not in the archive"));
         let stray = zipped(&[
@@ -297,7 +295,6 @@ mod tests {
             ("notes.txt", b"x"),
         ]);
         assert!(super::read(&stray).unwrap_err().contains("not declared"));
-        // A flipped byte inside a member fails its CRC before any digest is read.
         let mut flipped = whole.clone();
         let at = flipped
             .windows(contacts.len())
@@ -305,7 +302,6 @@ mod tests {
             .expect("the member's bytes");
         flipped[at] ^= 1;
         assert!(super::read(&flipped).unwrap_err().contains("CRC-32"));
-        // Not an archive at all.
         assert!(super::read(b"plain text").is_err());
     }
 }

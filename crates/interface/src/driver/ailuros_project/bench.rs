@@ -239,7 +239,6 @@ pub(crate) fn writer(
 
 /// The Protoboard group, the Parts group that stages a part on it, then the Bench group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
-    // What the Parts group draws over the Protoboard view's holes, and the holes a drag drops on.
     let overlay = parts::Overlay::new(w);
     protoboard::controls(w, body, view, &overlay);
     parts::controls(w, body, view, &overlay);
@@ -305,7 +304,6 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         "Type a value with its unit and press Enter to see its parsed quantity; Apply typed entry \
          commits what is shown.",
     ));
-    // The text each field's quantity was last shown for: only that text is ever committed.
     let shown: Rc<RefCell<BTreeMap<&'static str, String>>> = Rc::default();
     for ((name, _, _), field) in FIELDS.into_iter().zip(fields) {
         let shown = shown.clone();
@@ -350,18 +348,13 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 if let Some(&position)=committed.get("position") {
                     lines.push(shared.work.experiment.position(w,position));
                 }
-                // The knob body's angle reaches the circuit only through a bound shaft.
                 if let Some(degrees) = committed.get("angle_deg").copied() {
                     lines.push(format!(
                         "Shaft angle: {}",
                         shared.work.experiment.knob_body(w, degrees)
                     ));
                 }
-                // Only what parsed and was shown is committed. A field that did not parse leaves
-                // its previous value in place rather than becoming a default.
                 shared.work.values.borrow_mut().extend(committed);
-                // The contact a lead or a probe acts on is the one selection this session shares,
-                // set by the mounted named-nets view; this Castle exposes no second `Contact`.
                 let hole = match shared.selected().map(|object| object.key) {
                     Some(lince_ailuros_project::objects::ObjectKey::Contact { hole }) => hole,
                     _ => String::new(),
@@ -373,8 +366,6 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                             .to_owned(),
                     );
                 } else {
-                    // The project's own board answers, never a drawn grid: a hole is joined to
-                    // what its authored conductive group says.
                     lines.push(format!(
                         "Contact {hole}: {}",
                         protoboard::conductor_of(&shared.session.borrow(), &hole)
@@ -529,7 +520,6 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             v.say(w, said);
         });
     }
-    // Isolation (Blink): the acted-on copy loses its supply, or has it back; no other copy moves.
     for (label, on) in [("Cut power", false), ("Restore power", true)] {
         let v = view.clone();
         look::button(w, row, label, move |w| {
@@ -549,8 +539,6 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
-    // The separate controls (Fidelity): stop and start, freeze and release, replay and stop
-    // replay, each on the acted-on copy alone; Pause and Use simpler behavior are elsewhere.
     for label in [
         "Stop copy",
         "Start copy",
@@ -576,7 +564,6 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
-    // Cost (Blink): detailed against timed on lamps apart from the room, on this machine.
     {
         let v = view.clone();
         look::button(w, row, "Measure cost", move |w| {
@@ -589,8 +576,6 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
-    // Reopen (Package, `detail_reopen`): the room saved mid-run in the project, nothing started
-    // on opening; Resume brings each copy back at its phase, or Reset starts them again.
     use super::lamps::Restore;
     for label in ["Save room", "Review saved circuit revision", "Restore paused", "Resume room", "Resume without solver", "Reset room"] {
         let v = view.clone();
@@ -612,9 +597,6 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
-    // Change the design (Blink): one copy forks its timing part — R1 typed in Commodity, or
-    // obtained in Custom from a strip's material — while every other copy keeps its revision and
-    // schedule; its estimate is rechecked, and its two alternatives compared, before acceptance.
     caption(w, row, "Fork R1");
     let fork_r1 = look::input(
         w,
@@ -642,7 +624,6 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         "10 mm, 1 mm, 10 µm, 20 °C",
         48,
     );
-    // Behavior: a timed light fitted to measured light changes, half of them held out.
     caption(w, row, "Measured edges");
     let measured = look::input(
         w,
@@ -762,8 +743,6 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            // One code path for a builder's copy and for a case's room: a placement of the one
-            // shared definition, with private state. Nothing bypasses it.
             let said = super::duplicate(w, &shared, 1);
             v.say(w, said);
         });
@@ -835,7 +814,6 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 if paused { " · paused" } else { "" }
             );
             Arc::from(match super::lamps::selected_copy(&shared) {
-                // One copy on its own: its own changes first, then the room's.
                 Some(index) => format!(
                     "{} light change(s) emitted by copy {} · {total} across {copies} copy(ies) · \
                      {tail}",
@@ -861,7 +839,6 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Package: the room checkpoint the project holds, and whether the room runs.
         let v = view.clone();
         super::value(w, section, "Room checkpoint", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -878,7 +855,6 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Fidelity: the typed interface of each alternative the acted-on copy can run.
         let v = view.clone();
         super::value(w, section, "Alternatives", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -901,7 +877,6 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Blink: the acted-on copy's timing part, its inputs and what its comparison covers.
         let v = view.clone();
         super::value(w, section, "Copy circuit", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -917,7 +892,6 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Workbench: the acted-on copy's scope, interval by interval with its model.
         let v = view.clone();
         super::value(w, section, "Lamp scope", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -933,7 +907,6 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // 12: what the room's power accounting can say, counted once per lamp.
         let v = view.clone();
         super::value(w, section, "Lamp power", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -965,8 +938,6 @@ fn to_sheet(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            // The groups are inferred from the board's own conductive groups and the contact
-            // table, exactly as Accept sheet infers them; nothing is assumed about the board.
             let previewed = {
                 let session = shared.session.borrow();
                 protoboard::board_of(&session).and_then(|board| {
@@ -998,8 +969,6 @@ fn to_sheet(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             } else {
                 format!(", left open: {}", proposal.open.join(", "))
             };
-            // What Accept sheet would write, from scratch identities: nothing is minted or
-            // written here.
             let accepting = super::sheet::accept(
                 &shared.session.borrow(),
                 &mut lince_ecad::kicad::Identities::seeded("proposal preview"),
@@ -1032,10 +1001,6 @@ fn to_sheet(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     "Press Propose sheet from bench first: there is nothing accepted blindly.",
                 );
             }
-            // Only explicit acceptance writes. The proposal is rebuilt from the board and the
-            // contact table as they stand now, as one guarded change set that Undo takes back
-            // whole; the placements, the jumper endpoints and the physical discrepancy live in the
-            // board and the contact table and survive it.
             let accepted =
                 super::sheet::accept(&shared.session.borrow(), &mut super::identities(&shared));
             match accepted {

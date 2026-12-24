@@ -28,8 +28,6 @@ pub const SURFACES: usize = 4;
 /// The doorway camera: 2.5 m up in the room's frame, looking down 30° toward +X. Its pose is the
 /// estimator's (DCV.5), its intrinsics calibrated at 1080p, its rolling shutter known.
 pub fn doorway() -> Descriptor {
-    // Optical +Z forward: turn it to look along the room's +X, roll it so the picture's down is
-    // the room's down, then tilt it down in its own frame.
     let face_x = about([0.0, 1.0, 0.0], 90.0);
     let level = about([1.0, 0.0, 0.0], -90.0);
     let tilt = about([1.0, 0.0, 0.0], -30.0);

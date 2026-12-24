@@ -26,9 +26,6 @@ pub struct References {
     pub density: Option<Comparison>,
 }
 
-// _chemical_formula_sum uses element/count pairs (e.g. "Ca C O3").
-// Fractional occupancies are allowed. Reject structural formulas and charge
-// suffixes here: interpreting them as element counts changes the reference.
 fn unit_content(formula: &str, z: f64) -> Result<BTreeMap<u8, f64>> {
     if !z.is_finite() || z <= 0.0 {
         return Err("positive formula units Z required".into());

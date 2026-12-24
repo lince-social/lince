@@ -108,21 +108,16 @@ fn hole_is(d: &Design, reference: &str, pad: &str, at: [f64; 2]) {
 #[test]
 fn every_land_of_a_board_file_sits_where_kicad_delivers_it() {
     let d = layout().design;
-    // A footprint at 30° whose pad states no angle: the land lies unturned on the board.
     land_is(&d, "A1", "1", [10., 5.], [2., 1.], 0.);
-    // A pad that states 60° in a footprint at 30°: 60° on the board, not 90°.
     land_is(&d, "G1", "1", [4., 12.], [2., 1.], 60.);
-    // A footprint at 90°: its rectangular land 3 by 2, unturned inside it, stands upright.
     land_is(&d, "D1", "1", [10., 19.5], [2., 3.], 0.);
     land_is(&d, "D1", "2", [10., 17.], [2., 1.], 120.);
-    // Back footprints at 30°, 90°, 45° and 270°, with lands turned inside them.
     land_is(&d, "C1", "1", [20., 15.], [2., 1.], 30.);
     land_is(&d, "L1", "1", [20., 8.], [1., 2.], 0.);
     land_is(&d, "L1", "2", [21., 5.], [2., 1.], 120.);
     land_is(&d, "E1", "1", [30., 20.], [2., 1.], 60.);
     land_is(&d, "M1", "1", [34., 16.], [1., 2.], 0.);
     land_is(&d, "M1", "2", [32.5, 18.5], [2., 1.], 345.);
-    // Lands off the origin of a footprint at 30°, on each face.
     land_is(&d, "P1", "1", [14., 10.], [2., 1.], 30.);
     land_is(&d, "P1", "2", [16.598_076, 8.5], [2., 1.], 60.);
     land_is(&d, "Q1", "1", [5., 20.], [2., 1.], 30.);
@@ -151,7 +146,6 @@ fn a_drill_offset_moves_the_copper_and_leaves_the_hole() {
     hole_is(&d, "D1", "1", [10., 20.]);
     round_land_is(&d, "H1", "1", [20.446_410, 20.973_205]);
     hole_is(&d, "H1", "1", [20., 21.]);
-    // A round hole moved off its land is not a slot: it is drilled, never routed.
     for (reference, pad) in [("B1", "1"), ("D1", "1"), ("H1", "1")] {
         let p = pin(&d, reference, pad);
         let t = &d.parts[&d.instances[&p.instance].part].terminals[&p.terminal];
@@ -175,7 +169,6 @@ fn an_oval_drill_is_a_slot_turned_with_its_pad() {
         "KiCad routes K1.1 along {expected:?} nm, Lince along {ends:?}"
     );
     assert_eq!((slot.width, slot.length), (1_000_000, 2_000_000));
-    // B1.2's slot is unturned: a horizontal rout 1 mm long about the pad.
     let slot = d.slot_at(pin(&d, "B1", "2")).expect("B1.2 is slotted");
     let mut ends = slot.ends;
     ends.sort();

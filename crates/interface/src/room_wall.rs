@@ -213,7 +213,6 @@ impl Exhibit {
     }
 
     pub(crate) fn open(&mut self) -> Result<String, String> {
-        // The store there is closed first: it holds the folder's lock.
         self.store = None;
         self.undo.clear();
         self.redo.clear();
@@ -266,7 +265,6 @@ impl Exhibit {
             None => "beyond the room".to_owned(),
         };
         let s = w.surface(1).map_err(|e| e.to_string())?;
-        // A sight line from `from` (room units) along `dir`, in the wall's frame.
         let ahead = |from: DVec3, dir: [f64; 3]| {
             let p = [from.x / 100.0, from.y / 100.0, from.z / 100.0];
             let a = unapply(&pose, p);
@@ -396,7 +394,6 @@ impl Exhibit {
     }
 
     pub(crate) fn reopen(&mut self) -> Result<String, String> {
-        // A reopened store starts its undo afresh, as the Scene document's sections do.
         self.store = None;
         self.undo.clear();
         self.redo.clear();

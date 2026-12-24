@@ -217,8 +217,6 @@ fn mates_and_harness_endpoints_travel_in_the_scene_and_solve_after_reopen() {
     ));
     let bytes = std::fs::read(&path).expect("the archive");
 
-    // What the archive carries, read without the code under test. Frames and limits travel; no
-    // mesh does: a view derives what it draws from the parts' own sources.
     let raw = member(&bytes, scene::PATH);
     assert!(!raw.contains("mesh") && !raw.contains("triangles"), "{raw}");
     let text: serde_json::Value = serde_json::from_str(&raw).expect("JSON");
@@ -249,7 +247,6 @@ fn mates_and_harness_endpoints_travel_in_the_scene_and_solve_after_reopen() {
     assert_eq!(harness["ends"][0][1]["path"][0], b.cap.to_string());
     assert_eq!(harness["rating"], serde_json::Value::Null);
 
-    // A fresh session over the archive alone.
     drop(session);
     let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
     let (reopened, _) = Session::open(&mut archive, PackageLimits::DEFAULT).expect("it reopens");
@@ -398,7 +395,6 @@ fn removal_steps_read_back_exactly_and_what_they_cannot_be_is_refused() {
         "removals[0].steps[0] holds \"speed\"",
     );
     refused(&|v| v["schema"] = "ailuros.removals/3".into(), "ailuros.removals/3");
-    // Version 1 holds no release: a `release` in it is refused, not half read.
     refused(
         &|v| v["removals"][0]["release"] = serde_json::json!({}),
         "removals[0] holds \"release\"",
@@ -488,8 +484,6 @@ fn a_release_keeps_its_connection_and_refuses_an_order_that_leaves_a_fastener_ho
          press tab 2 mm; 3. take the part out"
     );
 
-    // The part leaving before the screw is undone, the latch never pressed, the part not last,
-    // and a fastener whose tool is not described: each refused by name.
     let order = |steps: Vec<Act>| Release {
         steps,
         ..release.clone()
@@ -546,7 +540,6 @@ fn removal_steps_are_saved_under_assembly_and_reopen() {
     session.apply(preview).expect("they apply");
     assert_eq!(session.bytes_of(scene::PATH), Some(scene_before.as_slice()));
 
-    // Bytes that do not read as removal steps are refused before anything is staged.
     let broken = session.preview(&Edit::Source {
         path: removals::PATH.to_owned(),
         bytes: b"{\"schema\": \"ailuros.removals/1\", \"removals\": [], \"extra\": 1}".to_vec(),

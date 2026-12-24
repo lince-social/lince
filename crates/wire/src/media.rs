@@ -412,7 +412,6 @@ pub fn fits(len: usize, need: usize) -> bool {
 struct Frame {
     mem: Memory,
     pts: MediaNs,
-    // Optional producer correlation, never a presentation timestamp.
     sequence: u64,
     until_ns: Ns,
     damage: [u32; 4],

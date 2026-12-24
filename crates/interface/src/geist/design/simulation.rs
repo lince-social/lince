@@ -71,8 +71,6 @@ pub(super) fn describe() -> Value {
     })
 }
 
-// Destructure the actual worker and the two private session inputs. The
-// caller selects a record alongside an Edit, never inside its mutation.
 fn signatures() -> Value {
     use engine::{actions::Action,record_change::Mutation};
     use proposal::Edit;
@@ -232,7 +230,6 @@ async fn read(session:Option<&Session>, input:Input) -> Result<Value,String> {
         Input::Request(r) => {
             let mut value=serde_json::to_value(request(&session.peer,*r).await?).map_err(error)?;
             if value["kind"]=="ready" {
-                // Never expose a real invitation outside the sandbox.
                 value["pairing"]=json!("companion");
                 value["paired"]=json!(session.companion.is_some());
             }
@@ -370,8 +367,6 @@ pub(super) async fn dispatch(registry:&Registry, intent:Intent) -> Result<Value,
         return Err("Too many pending private simulation receipts".into());
     }
     let key=name(&(&binding,&ticket))?;
-    // Reserve before crossing the worker boundary. Dropped callers cannot
-    // silently run the action a second time after an ambiguous commit.
     state.receipts.insert(key.clone(),Receipt {
         binding:binding.clone(), request:name(&(&fingerprint,&guard))?, expires,
         result:Err("Simulation interrupted. Inspect its status and review afresh.".into()),

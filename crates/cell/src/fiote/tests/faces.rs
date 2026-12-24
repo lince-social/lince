@@ -29,7 +29,6 @@ async fn a_fiote_picture_is_copied_into_the_fiote_folder_and_shown_on_its_face()
         std::fs::read(&kept).unwrap(),
         std::fs::read(photo()).unwrap()
     );
-    // The Fiote's page and its face in a thread show the same picture.
     assert_eq!(
         host.handle(Request::Inspect {
             record: design.clone()
@@ -51,7 +50,6 @@ async fn a_fiote_picture_is_copied_into_the_fiote_folder_and_shown_on_its_face()
     assert_eq!(face.kind, ParticipantKind::Fiote);
     assert_eq!(face.picture, status.picture);
 
-    // What is not a picture of at most 2 MiB, or not a file, is refused and changes nothing.
     let text = root.path().join("note.png");
     std::fs::write(&text, "not a picture").unwrap();
     let large = root.path().join("large.png");
@@ -69,7 +67,6 @@ async fn a_fiote_picture_is_copied_into_the_fiote_folder_and_shown_on_its_face()
     assert!(picture(&host, &thread, Some(photo())).await.is_err());
     assert_eq!(host.fiote_picture(&design), status.picture);
 
-    // None clears it, and the copy goes.
     let status = picture(&host, &design, None).await.unwrap();
     assert_eq!(status.picture, None);
     assert!(!kept.exists());
@@ -130,7 +127,6 @@ async fn a_person_shows_the_avatar_of_their_published_profile_and_the_list_names
         .unwrap()
         .thread_list
         .unwrap();
-    // The local person's own messages are known by this id.
     let me = listed.me.clone().unwrap();
     let mine = store::records::get_extension(
         &host.engine.store.pool,
@@ -163,7 +159,6 @@ async fn a_person_shows_the_avatar_of_their_published_profile_and_the_list_names
     let shown = PathBuf::from(face.picture.unwrap());
     assert!(shown.is_absolute());
     assert_eq!(std::fs::read(shown).unwrap(), avatar);
-    // A Fiote without a chosen picture shows its initials.
     let research_face = row(&listed.rows, &thread)
         .participants
         .iter()

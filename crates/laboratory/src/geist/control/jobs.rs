@@ -161,7 +161,6 @@ pub fn starter(
     snapshot.validate()?;
     let mut binding = Binding::direct(&snapshot.schema, period_ns);
     if binding.senses.is_empty() {
-        // The event itself can be the observation for a payloadless command.
         binding.senses.push(super::Sense {
             source: super::Observation::Constant(1.),
             ..super::Sense::port(0)
@@ -174,8 +173,6 @@ pub fn starter(
         }
     }
     if binding.outputs == 0 {
-        // A read-only owner may teach a classifier, embedding or proposal.
-        // A downstream decoder needs a separately approved action mapping.
         binding.outputs = rows
             .iter()
             .find(|row| !row.target.is_empty())
@@ -242,8 +239,6 @@ impl Queue {
                 if run.head.status != Status::Completed || data.schema != project.snapshot()?.schema {
                     return Err("Finish the forecast on its original owner generation".into());
                 }
-                // This is an inert candidate. Keep the sealed optimizer
-                // paired with the original weights in the private job.
                 let raw = project.model.take().ok_or("Missing forecast model")?;
                 project.model = Some(data.transition_model(raw)?);
                 project.session = None;
@@ -287,9 +282,6 @@ impl Queue {
         endpoint: Option<&Endpoint>,
     ) -> Result<Value, String> {
         use Operation::*;
-        // Stopping and inspection do not compete with training for
-        // capacity. Every other operation reserves once, before reopening
-        // an entire trajectory, contacting a provider, or claiming an epoch.
         match &op {
             List => return self.list(),
             Inspect { id, after } => return self.job(id)?.events(*after),
@@ -300,8 +292,6 @@ impl Queue {
             _ => {}
         }
         let slot = &mut Block::acquire(launcher, cancel)?;
-        // Binary leaves first pass the isolated runtime and golden probes.
-        // Subsequent epochs reopen the immutable, content-addressed source.
         let mut imports = match &op {
             Create { project, .. } | TrainInForecast { project, .. } => project.imported_models(),
             _ => vec![],
@@ -492,8 +482,6 @@ impl Queue {
                 let first = a.assess(slot, cancel, include_exam)?;
                 let second = b.assess(slot, cancel, include_exam)?;
                 if matches!(a.method, Method::Settling) {
-                    // Assess uses the same fixed starts, step sizes and external
-                    // disturbances in the same order for every optimizer seed.
                     return Ok(json!({
                         "left":first, "right":second, "paired_by":"scenario",
                     }));

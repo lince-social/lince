@@ -321,7 +321,6 @@ mod tests {
         assert!((at(10.0) / at(1000.0) - 100.0).abs() < 1e-3);
         let f = 1080.0 / (2.0 * (0.5f64).tan());
         assert!((at(1000.0) as f64 - f / 1000.0).abs() < 1e-3);
-        // Seen edge-on from the side, a surface tile counts a quarter.
         let mut side = v;
         side.eye = DVec3::new(-100.0, 0.5, 0.0);
         let full = side.error_px(1.0, &b, None);
@@ -344,7 +343,6 @@ mod tests {
             }]
         );
         assert!(out.wants.is_empty());
-        // Close: the root refines, its children are asked for, and the root is still drawn.
         sel.select(&set, &looking_down(300.0), &only_root, &mut out);
         assert_eq!(
             out.draws,
@@ -355,13 +353,11 @@ mod tests {
         );
         assert_eq!(out.wants.len(), 4);
         assert!(out.wants.iter().all(|w| w.class == Class::Refine));
-        // Two children usable: the root leaves their quadrants out and they are drawn.
         let some = |t: TileId| t.level() == 0 || (t.level() == 1 && t.child_index() < 2);
         sel.select(&set, &looking_down(300.0), &some, &mut out);
         let root = out.draws.iter().find(|d| d.tile == set.root()).unwrap();
         assert_eq!(root.mask, 0b0011);
         assert_eq!(out.draws.iter().filter(|d| d.tile.level() == 1).count(), 2);
-        // Everything usable: the root is no longer drawn.
         let all = |_: TileId| true;
         sel.select(&set, &looking_down(300.0), &all, &mut out);
         assert!(!out.draws_tile(set.root()));
@@ -374,7 +370,6 @@ mod tests {
         let all = |_: TileId| true;
         let root_px =
             |h: f64| looking_down(h).error_px(64.0, &set.bounds_of(set.root()), Some(Vec3::Z));
-        // Find the height where the root's error is exactly the threshold.
         let (mut lo, mut hi) = (1.0f64, 1.0e7f64);
         for _ in 0..80 {
             let mid = (lo * hi).sqrt();
@@ -386,11 +381,9 @@ mod tests {
         }
         let edge = lo;
         let mut out = Selection::default();
-        // Slightly above the threshold: not refined coming from far away …
         let mut sel = Selector::new();
         sel.select(&set, &looking_down(edge * 0.95), &all, &mut out);
         assert!(out.draws_tile(set.root()));
-        // … but refined from close up, and kept refined at the same place.
         let mut sel = Selector::new();
         sel.select(&set, &looking_down(edge * 0.5), &all, &mut out);
         assert!(!out.draws_tile(set.root()));
@@ -416,7 +409,6 @@ mod tests {
         let set = ground(Refine::Replace);
         let mut sel = Selector::new();
         let mut out = Selection::default();
-        // Low over one corner, looking straight down: most of the ground is outside the view.
         let cam = Camera::from_yaw_pitch(
             DVec3::new(64.0, 64.0, 40.0),
             0.0,

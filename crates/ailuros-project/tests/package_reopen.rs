@@ -218,7 +218,6 @@ fn timer_edges(activity: &Activity) -> usize {
 /// present, and resume through exactly one edge.
 #[test]
 fn detail_reopen() {
-    // --- the installation that saves ------------------------------------------------------
     let saving = tempdir().expect("a scratch directory for the saving installation");
     let journal_a = tempdir().expect("the saving installation's own journal home");
     let path = saving.path().join("Room.ailuros");
@@ -238,8 +237,6 @@ fn detail_reopen() {
     let model_hash = session.read_set()["experiments/room.json"].clone();
     let assembly_hash = session.read_set()["materials/lamp.json"].clone();
 
-    // "Save mid-blink." The checkpoint records exact model and input compatibility and the
-    // simulated instant it holds, and it names the inputs it was made from and what made it.
     session
         .stage_derived(
             "experiments/room-checkpoint.json",
@@ -261,7 +258,6 @@ fn detail_reopen() {
     drop(session);
     drop(journal_a);
 
-    // --- another installation, without the original caches ---------------------------------
     let elsewhere = tempdir().expect("a second installation");
     let journal_b = tempdir().expect("its own journal home");
     let carried = elsewhere.path().join("Room.ailuros");
@@ -274,7 +270,6 @@ fn detail_reopen() {
         "nothing but the one file is present at the second installation"
     );
 
-    // Inspection answers without opening the project and without executing anything.
     let mut probe = Archive::open_path(&carried).expect("the archive opens for inspection");
     let inventory = Session::inspect(&mut probe, Limits::DEFAULT).expect("it inspects");
     assert_eq!(inventory.project, ProjectId("Room".to_string()));
@@ -301,8 +296,6 @@ fn detail_reopen() {
     );
     drop(probe);
 
-    // "Opening the file starts nothing." There is no run handle to have: opening takes no job
-    // runner at all, so there is nothing for it to start.
     let mut archive = Archive::open_path(&carried).expect("the archive opens");
     let (mut reopened, opened) = Session::open_in(journal_b.path(), &mut archive, Limits::DEFAULT)
         .expect("the snapshot opens on an installation that has never seen it");
@@ -317,8 +310,6 @@ fn detail_reopen() {
         "and scheduled no run"
     );
 
-    // "No live authority travels." The bytes grant nothing: every computation is reported
-    // unavailable, with its reason, rather than quietly served.
     for kind in KINDS {
         let capability = reopened
             .capabilities()
@@ -337,7 +328,6 @@ fn detail_reopen() {
         );
     }
 
-    // A detailed solve is refused before dispatch, by name and with the reason.
     let read = BTreeMap::from([(
         "experiments/room.json".to_string(),
         reopened.read_set()["experiments/room.json"].clone(),
@@ -373,8 +363,6 @@ fn detail_reopen() {
         "and still nothing is scheduled"
     );
 
-    // The `ailuros.fidelity/1` entry round-trips, and the unfamiliar member is preserved with an
-    // explanation rather than dropped or converted.
     let bytes = reopened
         .bytes_of("experiments/room.json")
         .expect("the policy is staged")
@@ -419,8 +407,6 @@ fn detail_reopen() {
         "and written back unchanged on reopen"
     );
 
-    // "Repeat without a detailed solver. Keep inspection and a permitted functional run
-    // available. Deny a request for unsupported internal readings."
     let functional = BTreeSet::from(["light".to_string()]);
     assert!(
         fidelity::replaceable(&policy, &functional).is_ok(),
@@ -448,10 +434,6 @@ fn detail_reopen() {
         "resolved at the revision that was opened"
     );
 
-    // --- Resume ------------------------------------------------------------------------------
-    //
-    // The compatibility decision first: the digests the checkpoint was taken on against the
-    // digests this revision carries.
     let checkpoint = checkpoint_of(
         reopened
             .bytes_of("experiments/room-checkpoint.json")
@@ -471,7 +453,6 @@ fn detail_reopen() {
         "a checkpoint whose model and assembly still match may be resumed"
     );
 
-    // Restore the simulated instant, the owner, the phase, the pending deadline and the inputs.
     let (mut hall, power, light) = lamp(&policy.settings);
     hall.set_input(power, Value::Bool(true))
         .expect("hall power is on, as the policy's one input says");
@@ -492,8 +473,6 @@ fn detail_reopen() {
         "with the next edge pending at 500 ms"
     );
 
-    // Elapsed wall time is not simulated time: a run that went far past the edge is discarded
-    // and the resumed run stands exactly where the checkpoint says.
     hall.run_to(4 * FIRST_EDGE_NS);
     let elapsed = hall.now();
     assert!(elapsed > SAVED_AT_NS, "the discarded run did advance");
@@ -516,7 +495,6 @@ fn detail_reopen() {
         "and the pending deadline"
     );
 
-    // "Advance through the next edge exactly once."
     let before = timer_edges(&hall);
     let advanced = hall.run_to(FIRST_EDGE_NS);
     assert_eq!(advanced.reached, FIRST_EDGE_NS, "the clock stands at the edge");
@@ -536,7 +514,6 @@ fn detail_reopen() {
         "and the off interval is armed at its full length"
     );
 
-    // "Ignore elapsed wall time." Asking again at the same simulated instant advances nothing.
     let again = hall.run_to(FIRST_EDGE_NS);
     assert_eq!(again.work, 0, "no wall clock moves a simulated instant");
     assert_eq!(
@@ -546,8 +523,6 @@ fn detail_reopen() {
     );
     assert_eq!(hall.now(), FIRST_EDGE_NS, "the clock did not move either");
 
-    // "With missing state offer an explicit reset." State that does not belong to this activity
-    // is refused by name; the reset is a separate, deliberate step, never a fallback.
     let missing = Activity::new("Hall lamp", 64);
     assert_eq!(
         hall.set_state(&missing.get_state()),
@@ -563,9 +538,6 @@ fn detail_reopen() {
         "with the light dark until power arrives again"
     );
 
-    // --- change the material revision --------------------------------------------------------
-    //
-    // "Change the material revision and reject the old checkpoint."
     reopened
         .stage_source("materials/lamp.json", material("2"), Role::Source)
         .expect("the material revision changes");
@@ -591,7 +563,6 @@ fn detail_reopen() {
         other => panic!("expected the old checkpoint to be rejected, found {other:?}"),
     }
 
-    // A changed model digest is rejected on its own terms and named apart from the assembly.
     let other_model = compiled_at("not-the-digest-this-checkpoint-was-taken-on", &changed);
     match other_model.admits(&checkpoint) {
         Err(Refusal::StaleCheckpoint { what, .. }) => assert_eq!(
@@ -601,7 +572,6 @@ fn detail_reopen() {
         other => panic!("expected a stale model, found {other:?}"),
     }
 
-    // A rejected checkpoint leaves the recipe runnable: nothing is silently reused.
     assert!(
         reopened.bytes_of("experiments/room.json").is_some(),
         "the recipe is still there to run afresh"

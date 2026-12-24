@@ -72,7 +72,6 @@ impl Request {
                 {
                     return Self::default();
                 }
-                // A request about the format of the answer isn't a second task.
                 let rest = &words_lc[i + 1..];
                 let format_only = matches!(rest.first(), Some(&("only" | "apenas" | "solo")))
                     && !rest.iter().any(|w| matches!(*w, "to" | "para" | "a"));
@@ -83,8 +82,6 @@ impl Request {
             let mut start = 0;
             for end in 0..=words.len() {
                 if end < words.len() {
-                    // "Milk and honey" is one label, "and its button"
-                    // starts a second change to the same item.
                     if !matches!(words_lc[end], "and" | "e" | "y")
                         || !next_action(&words_lc[end + 1..])
                     {
@@ -117,7 +114,6 @@ impl Request {
                 *i > 0 && matches!(**w, "to" | "with" | "as" | "por" | "para" | "a" | "→")
             })
             .map(|(i, _)| (i, i + 1))
-            // "rename its button Hide fruit"
             .or_else(|| {
                 clause
                     .iter()

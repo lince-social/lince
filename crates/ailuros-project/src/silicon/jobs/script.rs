@@ -11,8 +11,6 @@ pub(super) fn layout(k: &Kit, c: &Selection, site: &str) -> Result<String, Strin
         return Err("Use a plain placement site name.".into());
     }
     let r = &k.routing;
-    // The first operating point is the one used for physical synthesis.
-    // Time the same routed netlist separately with each library.
     Ok(format!(
         r#"set inputs [file dirname [info script]]
 # The technology LEF also owns the placement SITE for the cell library.

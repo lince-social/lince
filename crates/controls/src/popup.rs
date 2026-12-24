@@ -118,8 +118,6 @@ pub fn open_at(
         return None;
     }
     w.region_of(anchor)?;
-    // Popups are placements of their own. Carry the trigger's privacy
-    // boundary into the new root, including on rebuild and nested menus.
     let mut parent = anchor;
     let mut build = build;
     while w.rows.is_live(parent) {
@@ -446,8 +444,6 @@ fn wrap(w: &mut World, n: NodeIdx, f: &Rc<dyn Fn(&mut World)>, wrapped: &Wrapped
     let f = f.clone();
     let key: KeyHandler = Rc::new(move |w: &mut World, node, ks, repeat| {
         if ks == lince_content::text::keys::keysym::ESCAPE {
-            // A nested menu can still have focus on its trigger. Give that
-            // control the first Escape before dismissing its parent.
             if w.rows
                 .semantics
                 .get(&node)

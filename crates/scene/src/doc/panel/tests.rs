@@ -39,7 +39,6 @@ fn typing_needs_the_focus_and_escape_gives_it_back_to_the_canvas() {
     let (doc, ids, mut content) = mounted();
     let eye = [0.3, 1.2, 0.0];
     let ahead = [0.0, 0.0, -1.0];
-    // Keys before any click go to the canvas, not the panel.
     assert!(matches!(
         content.key(Focus::Canvas, ids.sand, Key::Text("x".into())),
         Err(PanelError::NotFocused)
@@ -67,10 +66,8 @@ fn typing_needs_the_focus_and_escape_gives_it_back_to_the_canvas() {
         content.text, "Hello, wall",
         "the canvas's keys did not reach the panel"
     );
-    // A click beside the panel leaves the focus with the canvas.
     let (focus, at) = click(&doc, ids.sand, &mut content, back, [2.0, 1.2, 0.0], ahead).unwrap();
     assert_eq!((focus, at), (Focus::Canvas, None));
-    // Clicks map to the panel's pixels from its top left.
     let off = hit(&doc, ids.sand, SIZE, [0.4, 1.25, 0.0], ahead).unwrap();
     assert!(close(off.expect("on the panel"), [300.0, 100.0]), "{off:?}");
 }
@@ -90,7 +87,6 @@ fn the_content_keeps_its_identity_through_a_reopen_a_resize_and_a_remount() {
     content
         .key(focus, ids.sand, Key::Text("Notes".into()))
         .unwrap();
-    // Reopened: the same Record, the same instance, the lifecycle counted on, not restarted.
     let back = Content::decode(&content.encode()).expect("reads back");
     assert_eq!(back, content);
     assert_eq!(
@@ -98,14 +94,11 @@ fn the_content_keeps_its_identity_through_a_reopen_a_resize_and_a_remount() {
         (ids.content, 7, 1)
     );
     let mut content = back;
-    // Resized on its face: the pixels follow, the identity stays; sizes off the face's bounds
-    // are refused.
     content.resize([0.8, 0.45]).unwrap();
     assert_eq!(content.pixels(), [800, 450]);
     assert_eq!(content.lifecycle.resized, 1);
     assert!(matches!(content.resize([0.0, 1.0]), Err(PanelError::Size)));
     assert!(matches!(content.resize([5.0, 1.0]), Err(PanelError::Size)));
-    // Unmounted: it stays where it was, no longer a panel to click.
     let before = doc.frame(ids.sand).unwrap();
     let ops = unmount(&doc, ids.sand, &mut content).unwrap();
     apply_all(&mut doc, &ops).expect("unmounted");
@@ -124,7 +117,6 @@ fn the_content_keeps_its_identity_through_a_reopen_a_resize_and_a_remount() {
         ),
         Err(PanelError::NotMounted)
     ));
-    // Mounted again where it stands: the same content, counted.
     let op = remount(
         &doc,
         ids.sand,
@@ -170,7 +162,6 @@ fn turning_the_wall_carries_the_panel_and_its_input_mapping() {
         "{:?}",
         pose.metres()
     );
-    // The old ray misses; one from in front of the turned face lands at the centre.
     assert_eq!(
         hit(&doc, ids.sand, SIZE, [0.3, 1.2, 0.0], [0.0, 0.0, -1.0]).unwrap(),
         None
@@ -198,7 +189,6 @@ fn drawing_follows_the_projected_density_and_stops_when_unseen() {
     assert_eq!(buffer_scale(&pose, ahead(2.0), 1000.0), 0.5);
     assert_eq!(buffer_scale(&pose, ahead(0.1), 1000.0), MAX_BUFFER_SCALE);
     assert_eq!(buffer_scale(&pose, ahead(100.0), 1000.0), MIN_BUFFER_SCALE);
-    // Seen at 60° off its normal from a metre: half the density.
     let oblique = [at[0] + 60f64.to_radians().sin(), at[1], at[2] + 0.5];
     assert_eq!(buffer_scale(&pose, oblique, 1000.0), 0.5);
     let eye = Eye {
@@ -234,7 +224,6 @@ fn drawing_follows_the_projected_density_and_stops_when_unseen() {
         callbacks(&pose, content.size, &behind_the_wall, false),
         Callbacks::FacingAway
     );
-    // Popups: inside, moved inside, or over the canvas when larger than the panel.
     let panel = content.pixels();
     assert_eq!(
         popup(panel, [10, 10], [100, 50]),

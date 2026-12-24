@@ -135,7 +135,6 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for Parent {
             let (reader, writer) = std::io::pipe().unwrap();
             source.send("text/plain".into(), writer.as_fd());
             parent.pasted = Some(reader);
-            // A second application copies new text while the window is running.
             source.cancelled();
             let offer = client
                 .create_resource::<wl_data_offer::WlDataOffer, _, Self>(handle, 3, ())

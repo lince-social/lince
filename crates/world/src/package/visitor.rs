@@ -55,7 +55,6 @@ pub fn publish(
             break;
         }
     }
-    // A Record or Room link has no anonymous-read proof in a model package.
     for p in root.placements.values_mut() {
         p.record = None
     }

@@ -16,9 +16,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 const INTERVAL: u64 = 20 * MS;
-// In 60 seconds a 20 ms cadence takes 3001 samples. The fastest
-// firmware contributes under 1200 additional edges, plus up to 512 edits
-// and their expiries and at most nine edges per 800 ms greeting.
 const CAPACITY: usize = 8192;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -287,8 +284,6 @@ pub struct VisitTrial {
 }
 
 fn access(will: Will) -> Access {
-    // These are stable aliases for a private, in-process trial. No external
-    // tickets from this deterministic fixture are ever exposed for acceptance.
     Access {
         trial: 1,
         branch: 1,
@@ -739,8 +734,6 @@ impl VisitTrial {
         } else if self.memory.host.active() {
             self.decide(entered, last_exit, pushed)?;
         }
-        // A discrete impulse changes the rates at the next interval's start.
-        // It cannot turn a previous continuous crossing into a fresh one.
         self.memory.sync.previous = Some((
             now,
             self.left.motion(&self.clock),
@@ -764,9 +757,6 @@ impl VisitTrial {
         {
             return Err("visit boundary must be a valid 1 ms step");
         }
-        // An ordinary advance performs no per-tick cloning. On exceptional
-        // failure, roll the whole call back from its deterministic, already
-        // committed prefix. This includes the host, timers and counters.
         let prior = self.now();
         let log_len = self.memory.trace.log.len();
         let evaluations = self.memory.trace.evaluations;

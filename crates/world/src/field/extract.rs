@@ -284,7 +284,6 @@ fn extract(field: &DistanceField, key: BrickKey) -> Option<Extracted> {
         return None;
     }
     let o = key.origin();
-    // The samples −1 ..= 8 on each axis, from the brick and its 26 neighbours.
     let mut halo = [0f32; H * H * H];
     let at = |i: usize, j: usize, k: usize| i + H * (j + H * k);
     for k in 0..H {
@@ -300,7 +299,6 @@ fn extract(field: &DistanceField, key: BrickKey) -> Option<Extracted> {
         }
     }
     let h = field.sample();
-    // Cells −1 ..= 7 on each axis: index c + 1.
     const C: usize = SIDE + 1;
     let mut vertex_of = [u32::MAX; C * C * C];
     let mut vertices: Vec<Vertex> = Vec::new();
@@ -332,8 +330,6 @@ fn extract(field: &DistanceField, key: BrickKey) -> Option<Extracted> {
     for k in 0..SIDE {
         for j in 0..SIDE {
             for i in 0..SIDE {
-                // Sample (i, j, k) of the brick is halo (i + 1, j + 1, k + 1); its cell index is
-                // also i + 1 (cell c starts at sample c).
                 let p = [i + 1, j + 1, k + 1];
                 let v0 = halo[at(p[0], p[1], p[2])];
                 for axis in 0..3 {
@@ -358,7 +354,6 @@ fn extract(field: &DistanceField, key: BrickKey) -> Option<Extracted> {
                         vert(c11, &mut vertices, &mut cells),
                         vert(c01, &mut vertices, &mut cells),
                     ];
-                    // In this order the quad faces +axis: right when the inside is behind it.
                     if v0 < 0.0 {
                         indices.extend_from_slice(&[quad[0], quad[1], quad[2]]);
                         indices.extend_from_slice(&[quad[0], quad[2], quad[3]]);

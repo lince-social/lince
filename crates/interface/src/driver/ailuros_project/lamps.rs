@@ -159,9 +159,6 @@ impl Circuit {
             .map_err(|e| format!("the lamp circuit does not solve: {e:?}"))?;
         if solved.len()!=1{return Err("The supply and lamp must form one electrical group".into())}
         let mut group = solved.remove(0);
-        // Local voltage error alone accumulates phase drift on the slower
-        // material revision. Bound the step in units of the actual RC time
-        // constant, independently of view ticks, before the first crossing.
         let limit = (self.tau_ns() / 32.) as u64;
         group.limit_step_ns(limit.max(1))
             .map_err(|e| format!("the lamp cannot resolve the RC interval: {e:?}"))?;
@@ -743,8 +740,6 @@ impl Lamps {
                 approved.review()?;
             }
             let c = fork.as_ref().map_or(circuit, |f| f.circuit);
-            // Saved timed on a machine without a solver but approved in detail: here, where the
-            // circuit can run, it comes back in detail from its phase.
             let saved = match (&copy.model, copy.approved) {
                 (SavedModel::Timed { remaining_ns }, Some(Approved::Detailed)) if solver => {
                     let elapsed = (c.half_ns() - *remaining_ns as f64).max(0.0);
@@ -766,7 +761,6 @@ impl Lamps {
                         origin_ns: t0,
                     }
                 }
-                // Armed below, once the lamp holds its index.
                 SavedModel::Timed { .. } => Behavior::Stopped,
                 SavedModel::Unpowered => Behavior::Unpowered,
                 SavedModel::Stopped => Behavior::Stopped,
@@ -1283,8 +1277,6 @@ impl Lamps {
                 .to_owned(),
             cost: self.measured.map(|(_, t)| t),
         };
-        // Behavior line 64: the same revision's equivalent for its external terminals — the
-        // timer, a checked kernel activity, with the current it draws, never a diode model.
         let equivalent = Interface {
             alternative: "terminal-equivalent".to_owned(),
             inputs: timed.inputs.clone(),
@@ -1420,14 +1412,10 @@ impl Lamps {
     /// The interval model takes lamp `index` over: its cycle energy counted once, its electrical
     /// load removed.
     fn interval_takes_over(&mut self, index: usize) -> Result<(), String> {
-        // The terminal equivalent is a load at the terminals: its current is drawn, not
-        // estimated, so it stays one electrical load and nothing is counted besides.
         if self.lamps.get(index).is_some_and(|l| l.equivalent) {
             self.accounting.release(&Self::object(index), true);
             return Ok(());
         }
-        // An estimate waiting for its recheck is not replaced silently; the detailed load still
-        // leaves, and nothing is counted for the copy until `Recheck estimate`.
         if self.accounting.awaiting(&Self::object(index)).is_some() {
             self.accounting.release(&Self::object(index), false);
             return Ok(());
@@ -1637,7 +1625,6 @@ impl Lamps {
         });
         self.arm(index, now.saturating_add(self.half_ns));
         self.mark(index, now, Model::Timed);
-        // A copy placed timed is the interval model's from its start: counted once, no load.
         self.accounting.release(&Self::object(index), false);
         let _ = self.interval_takes_over(index);
         index
@@ -1756,7 +1743,6 @@ impl Lamps {
             Behavior::Detailed { group, .. } => group.amps(BATTERY).ok().map(f64::abs),
             Behavior::Timed { .. } if lamp.equivalent => Some(self.equivalent_amps(index, lamp.on)),
             Behavior::Timed { .. } | Behavior::Stopped => None,
-            // No supply, no demand: the one electrical figure an unpowered lamp states exactly.
             Behavior::Unpowered => Some(0.0),
         }
     }
@@ -1833,7 +1819,6 @@ impl Lamps {
         {
             return Some(head.stamp.time);
         }
-        // A cancelled edge at the head must not wake the room.
         self.lamps
             .iter()
             .filter_map(|l| match l.behavior {
@@ -1845,8 +1830,6 @@ impl Lamps {
 
     /// Arms lamp `index`'s timer at `due` with a fresh generation.
     fn arm(&mut self, index: usize, due: u64) {
-        // Editing faster than simulated time advances must not grow the
-        // queue forever. Leave a small batch to drain at normal speed.
         if self.agenda.len() >= self.lamps.len().saturating_add(budget::STALE) {
             self.agenda.compact_retired();
         }
@@ -1917,7 +1900,6 @@ impl Lamps {
                 break;
             }
             if delivered == budget {
-                // The head's instant is not all delivered: the clock stands just before it.
                 reached = head.stamp.time.saturating_sub(1).max(self.at_ns);
                 early = true;
                 break;
@@ -1934,7 +1916,6 @@ impl Lamps {
             let Some(lamp) = self.lamps.get_mut(index) else {
                 continue;
             };
-            // A retired or superseded generation is dropped here and changes nothing.
             let Behavior::Timed {
                 due_ns,
                 generation: live,
@@ -1952,7 +1933,6 @@ impl Lamps {
                 lamp.trace.remove(0);
             }
             lamp.trace.push(due_ns);
-            // A replayed trace sets the next interval; otherwise the timed half-period.
             let interval = match &mut lamp.replay {
                 Some((intervals, next)) if !intervals.is_empty() => {
                     let interval = intervals[*next % intervals.len()];
@@ -1992,8 +1972,6 @@ impl Lamps {
             if group.time_ns() >= target {
                 continue;
             }
-            // The trigger switches on the next microstep of each crossing it locates; the
-            // capacitor's charge carries.
             let run = trigger
                 .run_to(group, target)
                 .map_err(|e| format!("the lamp circuit stopped solving: {e:?}"))?;
@@ -2013,7 +1991,6 @@ impl Lamps {
                     .amps(LED)
                     .map_err(|e| format!("the LED cannot be read: {e:?}"))?,
             );
-            // One newly solved sample of the battery's current, for the scope.
             if let Ok(amps) = group.amps(BATTERY) {
                 if lamp.samples.len() == SCOPE_SAMPLES {
                     lamp.samples.remove(0);
@@ -2114,7 +2091,6 @@ impl Lamps {
         budget::admit(self.len(), self.solvers() + 1, available)?;
         let remaining = due.saturating_sub(now) as f64;
         let circuit = self.circuit_of(index);
-        // A pending edge armed on an earlier timing part can lie further off than this half-cycle.
         let elapsed = (circuit.half_ns() - remaining).max(0.0);
         let sense = circuit.voltage_after(elapsed, on);
         let (group, trigger) = circuit.group(sense, on, 13 + index as u64)?;
@@ -2122,7 +2098,6 @@ impl Lamps {
             return Err(budget::CANCELLED.to_owned());
         }
         self.agenda.retire_timer(index as u32, TIMER, generation);
-        // The circuit takes the lamp back: the interval estimate leaves, the load returns.
         self.accounting.release(&Self::object(index), true);
         self.lamps[index].replay = None;
         self.lamps[index].behavior = Behavior::Detailed {
@@ -2149,7 +2124,6 @@ impl Lamps {
         if matches!(lamp.behavior, Behavior::Unpowered) {
             return Ok(());
         }
-        // No supply: neither a load nor an estimate stays counted for it.
         self.accounting.release(&Self::object(index), false);
         let lamp = &mut self.lamps[index];
         if lamp.on {
@@ -2256,7 +2230,6 @@ impl Lamps {
             if matches!(lamp.behavior, Behavior::Stopped | Behavior::Unpowered) {
                 return Err("Start the copy or restore power before freezing its light.".into());
             }
-            // A second press leaves the original held sample alone.
             lamp.frozen.get_or_insert(lamp.on);
         } else {
             lamp.frozen = None;
@@ -2543,7 +2516,6 @@ pub(crate) fn cost(
 ) -> Result<Cost, String> {
     let mut detailed = Vec::with_capacity(repeats);
     let mut timed = Vec::with_capacity(repeats);
-    // Alternated, so neither behavior always runs on a warmer cache.
     for pair in 0..repeats {
         for is_timed in [pair % 2 == 1, pair % 2 == 0] {
             let run = one_run(circuit, is_timed, duration_ns, idle_ns)?;
@@ -2580,7 +2552,6 @@ pub(crate) fn cost(
             return Err(format!("Return {} lost the light or its single interval estimate", cycle + 1));
         }
     }
-    // A retired edge leaves the queue when its instant passes; a period later none is left.
     now += 2 * lamps.half_ns;
     lamps.advance(now)?;
     let at_rest = (
@@ -2660,8 +2631,6 @@ pub(crate) fn run(w: &mut World, shared: &Rc<Shared>) {
         return;
     }
     let at = now(shared);
-    // In batches: a burst due at one instant is taken in turns, and what is left wakes the room
-    // again at once (`schedule` finds it due).
     let advanced = shared.work.lamps.borrow_mut().advance_bounded(at, BATCH);
     if let Err(why) = &advanced {
         shared.work.paused_at.set(Some(shared.work.lamps.borrow().at_ns()));
@@ -2669,8 +2638,6 @@ pub(crate) fn run(w: &mut World, shared: &Rc<Shared>) {
         w.notices.push(Arc::from(format!("The lamps stopped: {why}")));
     }
     let backlog = advanced.as_ref().map_or(0, |r| r.backlog);
-    // An ordinary tick publishes in full. Only a burst with work
-    // left after this batch needs to consult the display clock.
     let wall_ns = if backlog == 0 { 0 } else { lince_wire::time::real_ns() };
     let refresh = refresh_due(&shared.work.backlog_update, backlog, wall_ns);
     publish_batch(w, shared, refresh);
@@ -2750,8 +2717,6 @@ fn schedule(w: &mut World, shared: &Rc<Shared>) {
         }
     };
     let Some(next) = next else { return };
-    // The work lands after the view that started it may have gone: the session owns its lamps, and
-    // finds them again by its project.
     let project = shared.project.clone();
     let id = w.after(next.saturating_sub(at), move |w| {
         if let Some(shared) = super::shared_of(w, &project) {
@@ -3034,7 +2999,6 @@ pub(crate) fn strip_fork(
     let revision = library
         .revision(&assigned)
         .ok_or_else(|| format!("the project holds no material {}", assigned.identity()))?;
-    // The electrical property the revision accepted: a conductivity, else a resistivity.
     let (name, property) = ["electrical_conductivity", "electrical_resistivity"]
         .into_iter()
         .find_map(|name| revision.properties.get(name).map(|p| (name, p)))
@@ -3053,8 +3017,6 @@ pub(crate) fn strip_fork(
             .unwrap_or("no electrical property there")
             .to_owned()
     })?;
-    // Typed by kind (06 line 26): a thermal unit is refused, a resistivity inverted, and zero or
-    // invalid conductivity is no conductor at DC.
     let unit = property.unit.as_str();
     let typed = match (name, unit) {
         (_, "W/(m K)" | "W/m/K" | "W/(m·K)") => pack::Property::Conductivity {
@@ -3304,8 +3266,6 @@ pub(crate) fn resume_room(
     let t0 = checkpoint.at_ns;
     let mut lamps = Lamps::from_checkpoint(circuit, &checkpoint, t0, solver, &resolve)?;
     if mode == Restore::Review {
-        // Compare a held physical checkpoint even after the original inputs
-        // have changed. An invalid graph is reported by review_saved below.
         let _ = lamps.observe(&shared.session.borrow());
         revision::review_saved(
             &mut lamps, &shared.session.borrow(), placements.iter().map(|p|p.to_text()).collect(),
@@ -3387,8 +3347,6 @@ pub(crate) fn reset_room(w: &mut World, shared: &Rc<Shared>) -> Result<String, S
     let circuit = source.as_ref().map_or(Circuit::BLINK, |s| s.circuit);
     let mut lamps = Lamps::new(circuit);
     lamps.source = source;
-    // A reset never imports a previous phase. An unchanged physical
-    // reference can retain its reviewed comparison.
     if lamps.physical() && timed {
         let previous = shared.work.lamps.borrow();
         previous.fresh()?;
@@ -3527,7 +3485,6 @@ pub(crate) fn follow(
         ));
     }
     for (index, placement) in room.placements.iter().enumerate() {
-        // An unpowered copy holds nothing to release; a stopped one was released already.
         if !holds(placement)
             && lamps.stopped(index) == Some(false)
             && lamps.powered(index) == Some(true)
@@ -3698,19 +3655,15 @@ mod tests {
         let lamp = lamps.add(0).unwrap();
         assert_eq!(lamps.solvers(), 1);
         lamps.advance(250 * MS).unwrap();
-        // 250 ms: light on, capacitor about 2.642977 V, next edge near 500 ms.
         assert_eq!(lamps.on(lamp), Some(true));
         close(lamps.sense(lamp).unwrap(), 2.642977, 1e-3);
         assert_eq!(lamps.edges(lamp), Some(0));
         lamps.time(lamp, 250 * MS).unwrap();
         assert_eq!(lamps.solvers(), 0, "the timer releases the group");
         close(lamps.due(lamp).unwrap() as f64, 500. * MS as f64, 2. * MS as f64);
-        // Between deadlines nothing is processed and nothing is integrated.
         let (events, steps) = (lamps.events(), lamps.steps());
         assert_eq!(lamps.advance(499 * MS).unwrap(), 0);
         assert_eq!((lamps.events(), lamps.steps()), (events, steps));
-        // 3.75 s: light off, seven edges delivered since startup, capacitor rebuilt about
-        // 2.357023 V; the timer's pending edge is retired, not left live.
         lamps.advance(3_750 * MS).unwrap();
         assert_eq!(lamps.edges(lamp), Some(7));
         assert_eq!(lamps.on(lamp), Some(false));
@@ -3720,13 +3673,11 @@ mod tests {
         assert_eq!(lamps.live_timers(), 0);
         assert_eq!(lamps.cancelled_timers(), 1);
         assert_eq!(lamps.solvers(), 1);
-        // 4 s: the eighth edge turns the light on exactly once, located by the solver.
         lamps.advance(3_990 * MS).unwrap();
         assert_eq!(lamps.edges(lamp), Some(7));
         lamps.advance(4_010 * MS).unwrap();
         assert_eq!(lamps.edges(lamp), Some(8));
         assert_eq!(lamps.on(lamp), Some(true));
-        // While on, the battery delivers about 10 mA to the LED plus R1's current.
         let amps = lamps.supply_amps(lamp).unwrap();
         assert!((0.0095..0.0115).contains(&amps), "{amps} A");
     }
@@ -3845,7 +3796,6 @@ mod tests {
         let events = lamps.events();
         assert_eq!(lamps.advance(60_450 * MS).unwrap(), 0);
         assert_eq!(lamps.events(), events);
-        // A copy added later on the timed behavior starts on and keeps its own count.
         let late = lamps.add_timed(60_450 * MS);
         lamps.advance(61_000 * MS).unwrap();
         assert_eq!(lamps.edges(late), Some(1));
@@ -3923,7 +3873,6 @@ mod tests {
         assert_eq!(lamps.live_timers(), 255, "the other 255 continue on events");
         lamps.time(5, 2_700 * MS).unwrap();
         assert_eq!(lamps.solvers(), 0, "returning releases the circuit");
-        // 12: one estimate counted per powered timed lamp, no electrical load left behind.
         assert_eq!(lamps.accounting().counted().len(), 256);
         assert!(lamps.accounting().electrical_loads().is_empty());
         assert_eq!(lamps.live_timers(), 256);
@@ -4000,8 +3949,6 @@ mod tests {
         for turn in 0..240 {
             let reached = room.advance_bounded(to, BATCH).unwrap();
             assert_eq!(reached.emitted, BATCH as u64);
-            // Each light has exactly one pending entry until its last
-            // deadline. Count the agenda, not all later recurrences.
             let delivered = (turn + 1) * BATCH as u64;
             assert_eq!(reached.backlog as u64, (15_360 - delivered).min(256));
             assert!(reached.at_ns >= at);
@@ -4244,8 +4191,6 @@ mod tests {
             strip[3] = degrees;
             strip_fork(&library, "sensor@B", strip, Circuit::BLINK)
         };
-        // L / (width × thickness) = 10⁶ m⁻¹. The three conductivities
-        // are 9, 10 and 11 S/m, respectively.
         for (t, sigma) in [(10., 9.), (20., 10.), (30., 11.)] {
             close(at(t).unwrap().circuit.r1_ohms, 1_000_000. / sigma, 1e-6);
         }
@@ -4289,7 +4234,6 @@ mod tests {
         let hot = strip_fork(&library, "sense-strip@B", [10e-3, 1e-3, 10e-6, 120.0], Circuit::BLINK);
         assert!(hot.unwrap_err().contains("never extrapolated"));
         assert!(strip_fork(&library, "sense-strip@C", STRIP, Circuit::BLINK).is_err());
-        // A thermal value under the electrical name is refused by its unit.
         let mut thermal = lince_specimen::properties::library::Library::default();
         {
             use lince_specimen::properties::library::Change;
@@ -4340,13 +4284,11 @@ mod tests {
         assert!(lamps.accounting().counted().contains_key("copy 2"));
         assert!(lamps.fork_text(one).contains("comparison stale"), "{}", lamps.fork_text(one));
         assert!(lamps.accept_comparison(one).unwrap_err().contains("stale"));
-        // Detail and back does not check it: the estimate waits for its recheck.
         lamps.detail(one, 1_300 * MS).unwrap();
         lamps.time(one, 1_400 * MS).unwrap();
         assert!(lamps.accounting().ask("copy 1", Question::CycleEnergy).is_err());
         assert!(lamps.accounting().electrical_loads().is_empty(), "its load left all the same");
 
-        // In Custom the same change comes from the strip's material.
         let mut library = lince_specimen::properties::library::Library::default();
         strip_revision(&mut library, "B", 6.931_471_805_6);
         let strip = strip_fork(&library, "sense-strip@B", STRIP, Circuit::BLINK).unwrap();
@@ -4363,7 +4305,6 @@ mod tests {
         lamps.accept_comparison(one).unwrap();
         assert!(lamps.fork_text(one).contains("accepted"), "{}", lamps.fork_text(one));
 
-        // The other copy: the room's revision, its 500 ms schedule, its estimate untouched.
         lamps.advance(4_000 * MS).unwrap();
         let other = &lamps.lamps[two].trace;
         assert_eq!(other[..other_before.len()], other_before[..]);
@@ -4372,7 +4313,6 @@ mod tests {
         }
         assert!(lamps.fork_text(two).contains("the room's timing part"));
         close(lamps.accounting().counted()["copy 2"].value, 0.025_083_333, 1e-6);
-        // The forked copy's edges now come a second apart.
         let mine = &lamps.lamps[one].trace;
         let last = mine[mine.len() - 1] - mine[mine.len() - 2];
         assert_eq!(last, 1_000 * MS);
@@ -4395,8 +4335,6 @@ mod tests {
         let detailed = lamps.add(0).unwrap();
         let timed = lamps.add_timed(0);
         let saved = lamps
-            // The first placement overrides the room in detail. The second
-            // inherits the room's approved timer, as in detail_reopen.
             .checkpoint(1_250 * MS, Some("definition".into()), true, &placements(2))
             .unwrap();
         let bytes = saved.write();
@@ -4417,7 +4355,6 @@ mod tests {
         let crossed = back.lamps[detailed].trace[0];
         close(crossed as f64, (t0 + 250 * MS) as f64, 2.0 * MS as f64);
         assert_eq!(back.lamps[timed].edges, lamps.lamps[timed].edges + 1);
-        // Nothing of the earlier run travels: one live timer, the timed copy's.
         assert_eq!(back.live_timers(), 1);
     }
 
@@ -4447,7 +4384,6 @@ mod tests {
         close(first as f64, (t0 + 250 * MS) as f64, MS as f64);
         assert!(back.fork_text(forked).contains("sense-strip@B"));
         assert!(back.scope_text(detailed).contains("timed"), "{}", back.scope_text(detailed));
-        // The forked copy still waits for its recheck: saving did not check it.
         assert!(back.accounting().awaiting("copy 2").is_some());
 
         let mut changed = lince_specimen::properties::library::Library::default();
@@ -4483,7 +4419,6 @@ mod tests {
         let other = back.power_text(8);
         assert!(other.contains("timed light") && other.contains("cycle energy"), "{other}");
         assert!(other.contains("peak-demand-model"), "{other}");
-        // Each copy kept its own phase: copy k was placed k ms after the first.
         for k in [0usize, 100, 255] {
             let first = back.lamps[k].trace[0];
             assert_eq!(first, t0 + ((1_500 + k as u64 - 1_300) * MS));
@@ -4554,7 +4489,6 @@ mod tests {
         assert!(lamps.fork_text(copy).contains("light timing only"), "{}", lamps.fork_text(copy));
         assert_eq!(lamps.half_of(other), 500 * MS);
 
-        // The held-out half drifts 3 ms per interval: refused, the fitted model stays.
         let mut drifting = steady[..5].to_vec();
         for k in 1..=4 {
             drifting.push(drifting[4] + k * 1_004 * MS);
@@ -4573,7 +4507,6 @@ mod tests {
         assert!(measured_edges("0, ms").is_err());
         assert!(measured_edges("1e300 ms").is_err());
 
-        // A builder's assumption reads as one; the comparison is a separate verdict.
         let doubled = typed_fork("144269.504 Ω", Circuit::BLINK).unwrap();
         lamps.compare(other).unwrap();
         lamps.fork(other, 40 * MS, doubled).unwrap();
@@ -4641,7 +4574,6 @@ mod tests {
         let on = lamps.supply_amps(copy).unwrap();
         close(on, lit, 0.5e-3);
         assert!(lamps.power_text(copy).contains("terminal equivalent"));
-        // The light alone: the load leaves and its energy is counted once instead.
         lamps.set_equivalent(copy, false).unwrap();
         assert!(lamps.supply_amps(copy).is_none(), "the timed light promises no current");
         assert!(lamps.accounting().electrical_loads().is_empty());
@@ -4660,7 +4592,6 @@ mod tests {
         let forked = lamps.add_timed(0);
         let doubled = typed_fork("144269.504 Ω", Circuit::BLINK).unwrap();
         lamps.fork(forked, 100 * MS, doubled).unwrap();
-        // The room is pinned to its timer; copy 1 holds its own override in detail.
         let first = lamps.checkpoint(1_250 * MS, None, true, &placements(2)).unwrap();
         assert_eq!(first.copies[copy].approved, Some(Approved::Detailed));
         assert_eq!(first.copies[forked].approved, Some(Approved::Timed));
@@ -4680,7 +4611,6 @@ mod tests {
             Lamps::from_checkpoint(Circuit::BLINK, &second, 9_000 * MS, true, &no_strip).unwrap();
         assert_eq!(home.solvers(), 1, "back in detail where the circuit can run");
         assert_eq!(home.half_of(forked), 1_000 * MS);
-        // Saved at 2.1 s of a run whose edge fell at 2.25 s: the next crossing 150 ms on.
         home.advance(9_000 * MS + 160 * MS).unwrap();
         let crossed = home.lamps[copy].trace[0];
         close(crossed as f64, (9_000 + 150) as f64 * MS as f64, 2.0 * MS as f64);
@@ -4718,20 +4648,16 @@ mod tests {
         let half = lamps.half_of(two);
         assert_eq!(lamps.half_of(one), half, "one definition, one timing part");
 
-        // Drive copy 1 alone.
         let own = typed_fork("144269.504 Ω", Circuit::BLINK).unwrap();
         lamps.fork(one, 300 * MS, own.clone()).unwrap();
         assert_ne!(lamps.half_of(one), half);
         assert_eq!(lamps.half_of(two), half);
         assert_eq!(lamps.sense(two), Some(charge), "the same node names, another group");
-        // Its undo: Keep old revision puts copy 1 back; copy 2 never moved.
         lamps.keep_old(one, 300 * MS).unwrap();
         assert_eq!(lamps.half_of(one), half);
         assert_eq!(lamps.sense(two), Some(charge));
         lamps.fork(one, 300 * MS, own).unwrap();
 
-        // A third copy is placed, then the session's Undo takes its placement back and Redo
-        // returns it: the room follows, and the first two copies are untouched.
         let present: RefCell<BTreeSet<String>> = RefCell::new(BTreeSet::new());
         let third = placement();
         lamps.add_timed(300 * MS);
@@ -4756,7 +4682,6 @@ mod tests {
         assert_eq!(lamps.sense(two), Some(charge));
         assert_eq!(lamps.half_of(two), half);
 
-        // Reopen from the saved bytes: copy 2 comes back with its own charge and timing part.
         let saved = lamps
             .checkpoint(300 * MS, Some("definition".into()), false, &placements(3))
             .unwrap();
@@ -4767,7 +4692,6 @@ mod tests {
         assert_eq!(back.half_of(two), half);
         assert_ne!(back.half_of(one), half, "copy 1 keeps its own timing part");
 
-        // Replay copy 2's own trace: its recorded interval, and copy 1's part stays its own.
         back.time(two, t0).unwrap();
         back.advance(t0 + 1_800 * MS).unwrap();
         assert!(back.replay(two, true).unwrap() >= 1);
@@ -4778,7 +4702,6 @@ mod tests {
         assert_eq!(back.half_of(two), half);
         assert_ne!(back.half_of(one), half);
 
-        // A placement deleted from inside the room stops its copy by name, never renumbering.
         present.borrow_mut().remove(&room.placements[1].to_text());
         let said = follow(&mut room, &mut lamps, &holds, 300 * MS).unwrap();
         assert!(said[0].starts_with("copy 2 is stopped"), "{said:?}");

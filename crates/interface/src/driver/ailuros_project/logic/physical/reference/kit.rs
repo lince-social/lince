@@ -84,8 +84,6 @@ fn cells() -> (Library, Models) {
     (cells, models)
 }
 
-// A SPACINGTABLE also has WIDTH rows. Its first column is a threshold,
-// not the nominal width of the conductor.
 fn scalar(body: &str, key: &str) -> f64 {
     let mut found = body.lines().filter_map(|line| {
         let field = line.trim().strip_prefix(key)?.strip_suffix(';')?.trim();
@@ -102,9 +100,6 @@ fn routing_width_is_independent_of_spacing_table_thresholds() {
     assert_eq!(scalar(layer, "WIDTH "), 0.8);
 }
 
-// Match the published LEF defaults. The study uses nominal widths and a
-// conservative grid for display. OpenROAD receives the complete LEF and
-// RCX model, including the spacing tables, unchanged.
 fn layers(tech: &[u8]) -> (Stack, Rules) {
     let mut layers = BTreeMap::new();
     let mut vias = BTreeMap::new();

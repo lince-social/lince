@@ -3,9 +3,6 @@
 use super::*;
 use std::sync::OnceLock;
 
-// Exhaustive matching also checks positional independence from Rust enum
-// order. The wire discriminator is supplied explicitly and verified against
-// the independent source catalogue and the live session fixtures.
 macro_rules! frames {
     ($frame:ident { $($name:literal => $variant:ident { $($field:ident:$ty:ty),+ $(,)? }),+ $(,)? }) => {{
         const _: fn($frame) = |frame| match frame {

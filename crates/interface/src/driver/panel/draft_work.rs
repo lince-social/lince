@@ -88,7 +88,6 @@ impl Bench {
     }
 
     fn add_panel(&mut self) {
-        // The refresh in flight on the old takeoff when the panel is added.
         let late = self.begin();
         let x = self.set.panels.len().saturating_add(self.added.len()) as f64;
         let op = DocOp::Place {

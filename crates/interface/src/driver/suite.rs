@@ -172,7 +172,6 @@ fn frozen(
         temperature: temperature.word(),
         ..Default::default()
     };
-    // The caches each measured case was seen to start with, before its process began.
     let mut seen: Vec<(String, String)> = Vec::new();
     for (file, case) in cases {
         if !measured(case) {
@@ -363,7 +362,6 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
             }
             "--report" => {
                 let file = PathBuf::from(args.next().ok_or("--report needs a file")?);
-                // A test-run report is kept outside the design, never written as a project.
                 if file.extension().is_some_and(|x| x.eq_ignore_ascii_case("ailuros")) {
                     return Err("--report names a project file: a test-run report is kept outside the design".into());
                 }
@@ -1311,8 +1309,6 @@ pub fn select(
     );
     let rules = requirements::tie(&requirements::declared()?, &interface)?;
     if matches!(selection, AILUROS | AILUROS_PAINTED) {
-        // Every checklist item of the Ailuros pages in scope is mapped to its claims and tests
-        // (`Verification.lingua`); an unmapped item or a stale mapping stops the selection.
         let names: std::collections::BTreeSet<String> =
             all.iter().map(|c| c.name.clone()).collect();
         super::verification::embedded(&names).map_err(|problems| {
@@ -1322,9 +1318,6 @@ pub fn select(
             )
         })?;
         if selection == AILUROS_PAINTED {
-            // A null-host pass leaves the painted steps open. Pick them from the
-            // actual bundled recipes so that adding a picture needs no second list.
-            // Performance runs have their own clock and measurement boundaries.
             let mut names = std::collections::BTreeSet::from([requirements::MANDATORY]);
             for c in all.iter().filter(|c| {
                 tagged(c, "interface") || tagged(c, "lifecycle") || tagged(c, AILUROS_JOURNEY)
@@ -1351,8 +1344,6 @@ pub fn select(
                 .cloned());
             return Ok((chosen, rules));
         }
-        // The tie above covered the whole fast suite; what runs is the mandatory case, then the
-        // Ailuros fast cases, then the journeys — each exactly once, in the bundled order.
         let mut chosen: Vec<Case> = vec![mandatory.clone()];
         for tag in [AILUROS_FAST, AILUROS_JOURNEY] {
             for case in all.iter().filter(|c| tagged(c, tag)) {
@@ -1493,7 +1484,6 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
         read.push(("Divider-study.ailuros".to_owned(), sha256(super::ailuros_project::STUDY_EXAMPLE)));
     }
     if let Some((folder, upstream)) = &case.library {
-        // Only in the run's scratch HOME (set by `spawn`), never the user's.
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|h| made_here(&h.join("x")))
@@ -1521,7 +1511,6 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
         read.push((relative.to_string_lossy().into_owned(), sha256(&bytes)));
     }
     if let Some(file) = &case.schema1 {
-        // Only in the run's scratch HOME (set by `spawn`), never the user's.
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|h| made_here(&h.join("x")))
@@ -1534,7 +1523,6 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
         read.push(("b43.json".into(), sha256(B43)));
     }
     if let Some(folder) = &case.kicad {
-        // Only in the run's scratch HOME (set by `spawn`), never the user's.
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|h| made_here(&h.join("x")))
@@ -1542,7 +1530,6 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
         read.extend(super::ailuros_project::kicad::place_sample(&home.join(folder))?);
     }
     if !case.folders.is_empty() {
-        // Only in the run's scratch HOME (set by `spawn`), never the user's.
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let home = home
             .filter(|h| made_here(&h.join("x")))
@@ -1608,7 +1595,6 @@ fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), 
     if case.providers.is_empty() {
         return Ok(());
     }
-    // Only in the run's scratch HOME (set by `spawn`), never the user's.
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let home = home
         .filter(|h| made_here(&h.join("x")))
@@ -1628,8 +1614,6 @@ fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), 
                 )
             })?;
         if program == "kicad-cli" {
-            // Retain the same sibling modules the configured CLI loads
-            // in place. Hash each separately with the other provider inputs.
             use lince_worker::tool::kicad;
             let real = found.canonicalize().map_err(|e| format!("{}: {e}", found.display()))?;
             for engine in kicad::engines(&kicad::NETLIST) {
@@ -1649,8 +1633,6 @@ fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), 
                 .find(|layout| helpers.ends_with(layout))
                 .ok_or_else(|| format!("unknown Icarus layout at {}", helpers.display()))?;
             let dest = folder.join(layout);
-            // The compiler and runtime usually share the installation. Preserve the
-            // sibling ivl, ivlpp, configuration and VPI files once, in filename order.
             if !dest.exists() {
                 std::fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
                 let mut entries = std::fs::read_dir(&helpers)
@@ -1797,7 +1779,6 @@ fn mint_grants(
     if case.grants.is_empty() {
         return Ok(());
     }
-    // Only in the run's scratch HOME (set by `spawn`), never the user's.
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let home = home
         .filter(|h| made_here(&h.join("x")))
@@ -1935,7 +1916,6 @@ fn data_config(config: &Config, case: &Case) -> Result<Config, String> {
     let Some(folder) = &case.data else {
         return Ok(config.clone());
     };
-    // Only in the run's scratch HOME (set by `spawn`), never the user's.
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let home = home
         .filter(|h| made_here(&h.join("x")))
@@ -2017,14 +1997,12 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     if o.patient {
         case.patience = 0.0;
     }
-    // Off: the owners count nothing, and each workload interval is timed alone.
     super::ailuros_project::workload::instrument(o.instrumented);
     for line in &mut case.steps {
         if let case::Step::CompareBoards { warm } = &mut line.step {
             *warm = o.temperature != Temperature::Cold;
         }
     }
-    // Mixed: the background room comes first, then the case's own steps, unchanged.
     if o.temperature == Temperature::Mixed && measured(&case) {
         let prelude = case::parse("cases/background-room", BACKGROUND_PRELUDE)?;
         let own = std::mem::take(&mut case.steps);
@@ -2036,7 +2014,6 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     if o.temperature == Temperature::Mixed && measured(&case) {
         staged.push(("background-room".into(), super::verification::sha256(BACKGROUND_PRELUDE.as_bytes())));
     }
-    // The case's own model provider, from before the program starts until the case ends.
     let provider = if case.scripted_provider {
         let provider = super::provider::Scripted::start()?;
         provider.fill(&mut case);
@@ -2073,8 +2050,6 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),
     };
     if measured(&case) {
-        // Ask each child about its own features and embedded input. A
-        // baseline can be a different image from the parent driving it.
         result["measurement"] = json!({
             "optimized": !cfg!(debug_assertions),
             "measure": cfg!(feature = "measure"),
@@ -2239,7 +2214,6 @@ fn spawn_as(
     }
     command.env("LINCE_DRIVER_RECIPE_SHA256", &case.source_sha256);
     command.arg(file).stdout(std::process::Stdio::null());
-    // A recipient is a clean installation: its own HOME, holding only what it was granted.
     let own = profile_at.map_or_else(|| profile_root(case, dir, o), Path::to_path_buf);
     let env = profile(&own);
     let bank = o.root.join("verified-inputs");
@@ -2255,7 +2229,6 @@ fn spawn_as(
     for (name, value) in env {
         command.env(name, value);
     }
-    // A case's scripted provider is on this computer: never through a proxy.
     for var in ["NO_PROXY", "no_proxy"] {
         let mut hosts = std::env::var(var).unwrap_or_default();
         if !hosts.is_empty() {
@@ -2266,8 +2239,6 @@ fn spawn_as(
     }
     lince_stage::gpu::driver_env::remove_from(&mut command);
     if measured(case) {
-        // A fresh case directory resets the scene, but the measured
-        // process needs its own priming run's actual Stage caches.
         command.env_remove("LINCE_STAGE_PIPELINE_CACHE");
         command.env("LINCE_STAGE_CACHE_DIR", home.join(".cache/stage"));
     }
@@ -2354,8 +2325,6 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     if o.one.is_some() {
         return one(config, o);
     }
-    // A child may be the other half of a paired comparison. Only the
-    // candidate driving the report is expected to carry this revision.
     if let (Some(expected), Some(actual)) = (o.revision.as_deref(), option_env!("LINCE_REVISION"))
         && expected != actual
     {
@@ -2398,8 +2367,6 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let case = case::read(&file)?;
         cases.push((file, case));
     }
-    // Every case's producers run before it in this run; one the selection lacks is added, only to
-    // supply the input, and reported as such.
     let mut supplying: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     if cases.iter().any(|(_, c)| !c.after.is_empty()) {
         let chosen: Vec<Case> = cases.iter().map(|(_, c)| c.clone()).collect();
@@ -2428,7 +2395,6 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             true,
         ));
     }
-    // Fingerprint executables once, before starting any clocks or priming.
     let binaries = if cases.iter().any(|(_, c)| measured(c)) {
         let candidate = offline::digest(Path::new("/proc/self/exe"))?;
         let baseline = o.baseline.as_deref().map(offline::digest).transpose()?;
@@ -2466,8 +2432,6 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             continue;
         }
         let measuring = measured(case);
-        // Paired trials against the baseline: each run in a folder and each version in a scratch
-        // profile of its own, primed first when the temperature asks for populated caches.
         if measuring && let Some(baseline) = &o.baseline {
             let exe = std::env::current_exe().map_err(|e| e.to_string());
             let mut first: Option<serde_json::Value> = None;
@@ -2481,8 +2445,6 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 };
                 let word = version.word();
                 let run = root.join(format!("case-{i}-a{attempt}-t{trial}-{word}"));
-                // A profile per run, unless the case reads a producer's files from the shared
-                // HOME (`after`) or is a recipient with its own installation.
                 let own = o.root.join(format!("profile-{}-{word}-a{attempt}-t{trial}", case.name));
                 let own = (case.after.is_empty() && !case.recipient).then_some(own);
                 if let Err(e) = std::fs::create_dir_all(&run) {
@@ -2512,17 +2474,12 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 }
                 result
             });
-            // A repeated measurement can resolve noise. It cannot erase a
-            // timeout or a correctness failure in either set of runs.
             let mut result = first.unwrap_or_else(|| json!({ "case": case.name, "file": file }));
             super::trials::finish(&mut result, report, file);
             result["rules"] = json!(rules.get(&case.name));
             results.push(result);
             continue;
         }
-        // Warm and mixed: an unmeasured priming run of the same case, from a case folder of its
-        // own, populates the profile's caches; the measured run then starts from the same
-        // starting revision and state in a fresh folder.
         if measuring && o.temperature != Temperature::Cold {
             let priming = root.join(format!("case-{i}-priming"));
             let primed = std::fs::create_dir_all(&priming)
@@ -2560,7 +2517,6 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         }
         result["rules"] = json!(rules.get(&case.name));
         result["directory"] = json!(dir);
-        // Run only to supply a later case's input, not because the selection asked for it.
         if let Some(dependents) = supplying.get(&case.name) {
             result["supplies"] = json!(dependents);
         }
@@ -2579,7 +2535,6 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 file.display()
             );
         }
-        // The case's other failures (the first is said above, as the Laboratory reads it).
         for later in result
             .get("failures")
             .and_then(serde_json::Value::as_array)
@@ -2620,10 +2575,8 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     if !rules.is_empty() && !o.cases.is_empty() {
         check_recipes(&cases, &mut results, &bundled()?);
     }
-    // Credited only where a tie's whole journey ran, in order, and passed.
     let tied = requirements::report(&rules, &results);
     let reproduce = reproduced(&cases, &results);
-    // The cost marks the cases took, credited only on the recorded reference installation.
     let phases = super::cost::phases(&results);
     let cost = (!phases.is_empty() || o.reference.is_some()).then(|| {
         let frozen = frozen(&cases, &results, &o.root, o.temperature);
@@ -2652,22 +2605,12 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         "total": cases.len(),
         "stopped": stopped,
         "cases": results,
-        // Each requirement with the document and Record it comes from, whether it is tied to its
-        // case or only proposed, and whether this run credits it: a journey that passes credits no
-        // proposed requirement, and half a journey credits nothing.
         "requirements": tied,
-        // CPU time, memory and transition peaks, `measured` or `open` with every reason.
         "cost": cost,
-        // Ailuros's own workloads: each interval with its deadline counts and, instrumented, its
-        // owners' event and job counts; never one of the ten Workspace workflows.
         "workloads": super::ailuros_project::workload::gathered(&results),
         "instrumentation": if o.instrumented { "on" } else { "off" },
-        // The Ailuros verification record: each checklist item's claims and how each is checked,
-        // a planned test and a trial named as such.
         "verification": verification_report(o, &results)?,
-        // What each case reproduces from: kept here, in the test-run report, never in a design.
         "reproduce": reproduce,
-        // How to run what needs its own build or limit, and what this run did not measure.
         "notes": notes(&cases),
         "ms": started.elapsed().as_secs_f64() * 1e3,
         "kept": keep.then(|| root.clone()),
@@ -2701,7 +2644,6 @@ mod tests {
         staged.extend(kicad::place_sample(&pcb).unwrap());
         let result = json!({"case":"parts","passed":true,"staged":staged});
 
-        // The report must not reread the case or a database edited in the window.
         let sql = std::fs::read(dir.join("parts.sqlite")).unwrap();
         std::fs::write(dir.join("parts.sqlite"), b"later").unwrap();
         std::fs::write(&file, "case changed\nkey Tab\n").unwrap();
@@ -2787,14 +2729,12 @@ mod tests {
         let o = args(&["--suite", "showoff", "--patient"]).expect("patient");
         assert!(o.patient);
         assert_eq!(o.reference, None);
-        // Paired trials: five unless asked, against the named baseline program.
         assert_eq!((o.baseline.as_deref(), o.trials), (None, super::super::trials::TRIALS));
         let o = args(&["--suite", "ailuros-scale", "--baseline", "/b/lince-interface", "--trials", "7"])
             .expect("a baseline");
         assert_eq!((o.baseline.as_deref(), o.trials), (Some(Path::new("/b/lince-interface")), 7));
         assert!(args(&["--suite", "ailuros-scale", "--trials", "0"]).is_err());
         assert!(args(&["--suite", "ailuros-scale", "--baseline"]).is_err());
-        // Instrumentation on unless turned off for the cross-check.
         assert!(o.instrumented);
         let off = args(&["--suite", "ailuros-scale", "--instrumentation", "off"]).expect("off");
         assert!(!off.instrumented);
@@ -2803,7 +2743,6 @@ mod tests {
             .expect("a reference");
         assert_eq!(o.reference.as_deref(), Some(Path::new("/r/reference.json")));
         assert!(args(&["--suite", "ailuros-scale", "--reference"]).is_err());
-        // How a measured case starts: cold unless asked; a wrong word is refused by name.
         assert_eq!(args(&["--suite", "ailuros-scale"]).expect("cold").temperature, Temperature::Cold);
         let o = args(&["--suite", "ailuros-scale", "--temperature", "mixed"]).expect("mixed");
         assert_eq!(o.temperature, Temperature::Mixed);
@@ -2827,7 +2766,6 @@ mod tests {
         assert_eq!(failures[2]["first_failure_line"], json!(4));
         assert_eq!(r["failure"]["line"], json!(4));
         assert_eq!(r["failure"]["reason"], json!("no button “A”"));
-        // A crash before any failure is the case's one failure.
         let r = without_result("x", file, "", "stopped".into());
         assert_eq!(r["failures"].as_array().map(Vec::len), Some(1));
         assert_eq!(r["failures"][0]["after_failure"], json!(false));
@@ -2951,7 +2889,6 @@ mod tests {
         let (edit, _) = select(&all, "edit").expect("edit");
         assert!(edit.iter().any(|c| c.name == "edit_panel_usable_bounds"));
         assert!(select(&all, "nothing-tagged-so").is_err());
-        // Each mapping's requirement is reported with the document it was read from.
         let (_, rules) = select(&all, "all").expect("the whole suite");
         for tied in rules.values().flatten() {
             let stated_in = if tied["record_uid"] == json!("r_3GWVNS7CR7DSMGT4NQ26GKJ8D3") {
@@ -2989,11 +2926,9 @@ mod tests {
     fn the_ailuros_selection_ties_the_fast_suite_then_runs_the_journeys_last() {
         let all = bundled().expect("every bundled case reads");
         let (chosen, rules) = select(&all, AILUROS).expect("the Ailuros selection may start");
-        // The tie covers the whole fast interface suite, not only what this selection runs.
         assert_eq!(rules[requirements::MANDATORY].len(), 2);
         assert!(rules.contains_key("edit_panel_usable_bounds"));
         let names: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
-        // A case that needs separately installed tools runs only where they were installed.
         assert!(!names.contains(&"ailuros_tools_provider"), "{names:?}");
         assert!(!names.contains(&"ailuros_physical_provider"), "{names:?}");
         assert!(!names.contains(&"ailuros_fmu"), "{names:?}");
@@ -3137,7 +3072,6 @@ mod tests {
             ],
             "the phase journeys and installed studies come last"
         );
-        // Once each, and the room of lamps is not in it.
         let mut once = names.clone();
         once.sort_unstable();
         once.dedup();
@@ -3146,7 +3080,6 @@ mod tests {
             !names.contains(&"blink_room"),
             "the room is measured on its own"
         );
-        // The fast cases join the common interface run; the journeys and the room do not.
         let (everything, _) = select(&all, "all").expect("the whole suite");
         let run: Vec<&str> = everything.iter().map(|c| c.name.as_str()).collect();
         for case in fast {
@@ -3200,8 +3133,6 @@ mod tests {
         ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
         }
-        // `all` is unchanged for every other case: the Protein case first, then every bundled
-        // interface case once, in bundled order, whether or not it belongs to Ailuros.
         let interface: Vec<&str> = all
             .iter()
             .filter(|c| c.tags.iter().any(|t| t == "interface"))
@@ -3210,14 +3141,9 @@ mod tests {
             .collect();
         assert_eq!(run[0], requirements::MANDATORY);
         assert_eq!(&run[1..], &interface[..], "all runs the interface cases in order");
-        // A free-form tag runs its cases but ties nothing, which is why `ailuros` is a selection:
-        // the journeys' own tag starts no tie and no Protein case.
         let (journeys, untied) = select(&all, AILUROS_JOURNEY).expect("the journeys' tag");
         assert!(untied.is_empty(), "a tag ties nothing");
         assert_ne!(journeys[0].name, requirements::MANDATORY);
-        // The Ailuros Record has its UID, so its five ties landed together with their `covers`
-        // lines (`Authoring.lingua`): each of the five cases claims exactly its own requirement,
-        // every other Ailuros case claims none, and nothing is left proposed.
         let tied = [
             ("ailuros_project_round_trip", "ailuros-project-format"),
             ("ailuros_native_bench", "ailuros-native-bench"),
@@ -3287,7 +3213,6 @@ mod tests {
             "{:?}",
             scale[1]
         );
-        // A selection without the room of lamps claims neither note.
         assert!(with(AILUROS).is_empty(), "no virtual clock, no open cost");
         assert!(with("all").is_empty());
     }
@@ -3329,7 +3254,6 @@ mod tests {
                 .cloned()
                 .unwrap_or_else(|| panic!("{name} is bundled"))
         };
-        // Every Ailuros case that opens another case's files names it.
         let producers = [
             ("ailuros_independent_handoff_reopen", "ailuros_independent_handoff"),
             ("ailuros_kept_result_reopen", "ailuros_kept_result"),
@@ -3370,8 +3294,6 @@ mod tests {
         for (dependent, producer) in producers {
             assert_eq!(named(dependent).after, [producer], "{dependent}");
         }
-        // Every `after` names a bundled case that comes before it, so the bundled selections keep
-        // their order and add nothing.
         for (i, case) in all.iter().enumerate() {
             for producer in &case.after {
                 let at = all.iter().position(|c| c.name == *producer);
@@ -3387,7 +3309,6 @@ mod tests {
             assert!(planned.iter().all(|(_, s)| s.is_empty()), "{selection} supplies nothing");
         }
 
-        // Alone, a dependent gets its producers first, each marked with what it supplies.
         let plan = |names: &[&str]| -> Vec<(String, Vec<String>)> {
             let chosen: Vec<Case> = names.iter().map(|n| named(*n)).collect();
             supplied(&all, &chosen)
@@ -3411,7 +3332,6 @@ mod tests {
                 owned("ailuros_blank_project_recovered", &[]),
             ]
         );
-        // One producer for two dependents runs once and names both.
         assert_eq!(
             plan(&["ailuros_commodity_reopen", "ailuros_custom"]),
             [
@@ -3420,13 +3340,11 @@ mod tests {
                 owned("ailuros_custom", &[]),
             ]
         );
-        // A selected producer written after its dependent moves before it and stays selected.
         assert_eq!(
             plan(&["ailuros_project_reopen", "ailuros_project_round_trip"]),
             [owned("ailuros_project_round_trip", &[]), owned("ailuros_project_reopen", &[])]
         );
 
-        // An unknown producer or a cycle stops the run before anything starts.
         let read = |name: &str, source: &str| {
             case::parse(&format!("cases/{name}"), source).expect("the case reads")
         };
@@ -3440,7 +3358,6 @@ mod tests {
         let e = supplied(&all, &[a, b]).expect_err("a cycle");
         assert!(e.contains("a case cannot supply its own input"), "{e}");
 
-        // A producer that did not pass, or did not run, refuses its dependent by name.
         let custom = named("ailuros_custom");
         let ran = |passed: bool| [json!({ "case": "ailuros_commodity", "passed": passed })];
         assert_eq!(unverified(&custom, &ran(true)), None);
@@ -3451,7 +3368,6 @@ mod tests {
 
     #[test]
     fn a_mixed_run_places_its_room_apart_and_each_temperature_names_its_caches() {
-        // The background room: placed under its own title, and every lookup after it in there.
         let prelude = case::parse("cases/background-room", BACKGROUND_PRELUDE).expect("it reads");
         assert_eq!(prelude.steps[0].step, case::Step::BackgroundRoom);
         for line in prelude.steps.iter().skip(1) {
@@ -3463,7 +3379,6 @@ mod tests {
                 line.text
             );
         }
-        // A measured case runs in a profile of its own; an unmeasured one in the shared HOME.
         let all = bundled().expect("every bundled case reads");
         let blink = all.iter().find(|c| c.name == "blink_room").expect("the room");
         let plain = all.iter().find(|c| !measured(c) && !c.recipient).expect("a plain case");
@@ -3471,7 +3386,6 @@ mod tests {
         let dir = o.root.join("case-0");
         assert_eq!(profile_root(blink, &dir, &o), o.root.join("profile-blink_room"));
         assert_eq!(profile_root(plain, &dir, &o), o.root);
-        // What each measured case was seen to start with is what the record freezes.
         let cases = vec![(PathBuf::from(&blink.path), blink.clone())];
         let seen = |state: &str| vec![json!({ "case": "blink_room", "cache_state": state })];
         let warm = frozen(&cases, &seen("populated"), &o.root, Temperature::Warm);
@@ -3480,7 +3394,6 @@ mod tests {
         assert_eq!((cold.cache_state.as_str(), cold.temperature), ("empty", "cold"));
         let unseen = frozen(&cases, &[], &o.root, Temperature::Cold);
         assert!(unseen.cache_state.starts_with("not observed"), "{}", unseen.cache_state);
-        // An empty cache folder reads empty; one with anything in it, populated.
         let home = std::env::temp_dir().join(format!("lince-cache-{}", std::process::id()));
         assert_eq!(cache_state(&home), "empty");
         std::fs::create_dir_all(home.join(".cache/lince")).expect("a cache");
@@ -3503,7 +3416,6 @@ mod tests {
             "{e}"
         );
         assert!(unique_names(&doubled[..1]).is_ok());
-        // The bundled table itself has no duplicate.
         assert!(bundled().is_ok());
     }
 }

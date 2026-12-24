@@ -193,8 +193,6 @@ pub(crate) fn invoke(w: &mut World, item: ItemId, call: &Call, apply: bool) -> R
     let guard = nucleus::json::sha256_hex(&(call, studio.id.ulid(), ticket, replacing))
         .map_err(|e| e.to_string())?;
     if !apply {
-        // In particular, nested file, service and Fiote operations must
-        // never lose their review by going through the enclosing edit.
         return Ok(json!({"guard":guard,"review":true}));
     }
     let accepted = studio.enqueue(w, action)?;

@@ -80,7 +80,6 @@ impl Bracket {
         {
             return Err("Invalid identity, dimensions or bracket mesh size.".into());
         }
-        // Every oriented edge of the closed body has exactly one reverse.
         let mut edges = BTreeSet::<(u32, u32)>::new();
         for &[a, b, c] in &self.triangles {
             for (i, j) in [(a, b), (b, c), (c, a)] {
@@ -103,8 +102,6 @@ impl Bracket {
         let stamp = label(created)?;
         let id = self.id;
         let accessory = self.global_id();
-        // Domain-separated, stable IFC relationship IDs. Never replace the
-        // native product ID with a STEP line number or a geometry hash.
         let related = |key: u128| guid(id ^ (key.wrapping_mul(0x9e3779b97f4a7c15) << 64) ^ key);
         let points = self
             .xyz_mm
@@ -187,8 +184,6 @@ END-ISO-10303-21;
         if text.len() > MAX_FILE {
             return Err("IFC exceeds 1 MiB.".into());
         }
-        // Check cardinalities before general relationship expansion. The
-        // two mesh rows alone can exceed a kilobyte in this exchange.
         let rows = split(text, b';')?;
         if rows.len() != 42
             || rows.iter().any(|r| {
@@ -259,8 +254,6 @@ END-ISO-10303-21;
                 n.parse::<u32>().ok()?.checked_sub(1)
             })?,
         };
-        // Reject changed placements, units, relation targets, unrecognized
-        // attributes and extra entities instead of silently losing them.
         if part.write(&created)? != text {
             return Err(
                 "Unsupported IFC layout or inconsistent references. Use the native bracket export."

@@ -184,7 +184,6 @@ pub fn pose_error(
             ));
         };
         let px = ((predicted[0] - s.pixel[0]).powi(2) + (predicted[1] - s.pixel[1]).powi(2)).sqrt();
-        // The marked pixel's line of sight, carried to the point's own depth.
         let ray = k.ray(s.pixel);
         let marked = [ray[0] * seen[2], ray[1] * seen[2], seen[2]];
         points.push(PointError {
@@ -421,8 +420,6 @@ mod tests {
         assert!((e.rms_px - (64.0f64 / 3.0).sqrt()).abs() < 1e-9);
         assert_eq!(e.worst_point(), 2);
 
-        // The same marks in a half-size frame: the lens is scaled, so the miss halves in pixels
-        // and stays 10 mm.
         let half: Vec<Sighting> = off
             .iter()
             .map(|s| Sighting {
@@ -484,7 +481,6 @@ mod tests {
         let [x, y, z] = fitted.camera.at;
         assert!((x - 0.010).abs() < 1e-7 && y.abs() < 1e-7 && (z - 1.0).abs() < 1e-7, "{fitted:?}");
         assert!((fitted.moved_m - 0.010).abs() < 1e-7 && fitted.turned_deg < 1e-4);
-        // Read in the mounting frame (camera +X is base +X), the calibration is 10 mm along +X.
         let calibration = relative(&overhead(), &fitted.camera);
         assert!((calibration.at[0] - 0.010).abs() < 1e-7, "{calibration:?}");
         assert!(calibration.at[1].abs() < 1e-7 && calibration.at[2].abs() < 1e-7);

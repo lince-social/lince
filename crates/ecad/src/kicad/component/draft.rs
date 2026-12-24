@@ -91,7 +91,6 @@ impl ComponentDraft {
                 copy.join(&pin.number, host)?;
             }
         }
-        // A builder may add a visible pin after a stack. Preserve the original display order.
         let order: BTreeMap<_, _> = self
             .pins
             .iter()
@@ -131,7 +130,6 @@ impl ComponentDraft {
         if let Some(r) = self.reserve {
             copy.reserve_space(&inside(r.clearance)?, &inside(r.removal)?)?;
         }
-        // Rebinding to the checked model and its digest belongs to the behavior reader.
         if let Some(link) = &self.model {
             if !link.file.starts_with("experiments/")
                 || !link.file.ends_with(".json")

@@ -62,8 +62,6 @@ impl Route {
             if let topology::Job::Physical(job) = e.into_inner() {
                 (job.reply)(Err("Physical Workspace is busy".into()))
             }
-            // A lost release cannot leave an armed pointer waiting for a
-            // subsequent pinch. The next installation tick will blank it.
             self.station.stop();
         }
     }
@@ -193,7 +191,6 @@ pub(super) fn apply(
     s.hand = Some(marker);
     let outcome = adapter::apply(host, s, input, scene, snap)?;
     if phase == model::Phase::End {
-        // The release has been decided. The next hover will position the marker.
         s.hand = None;
     }
     let what = match phase {

@@ -89,8 +89,6 @@ impl Mapped {
         }
         self.forecast = match crossed {
             Some(at) => Some(at),
-            // Nothing crosses before the next input: no forecast needed. With no input queued, a
-            // network still moving gets a communication point at the window's end.
             None if queued.is_none() && !settled => Some(horizon),
             None => None,
         };
@@ -218,15 +216,12 @@ impl Stepping for Mapped {
         let work = match self.run_to(target) {
             Ok(log) => u32::try_from(log.len()).unwrap_or(u32::MAX),
             Err(refused) => {
-                // A refused advance publishes nothing: the part returns to where it was.
                 if self.restore(&before).is_ok() {
                     self.fault = Some(refused);
                 }
                 0
             }
         };
-        // Only a coupled master reads the forecast, so only its advances pay for locating it:
-        // a caller of `run_to` alone never does.
         self.predict();
         Advanced {
             reached: self.now(),
@@ -249,7 +244,6 @@ impl Stepping for Mapped {
             .map_err(|_| StepError::ForeignSnapshot)
     }
     fn state_hash(&self) -> u64 {
-        // FNV-1a over little-endian words, the same on every machine.
         let mut h = Fnv(0xcbf2_9ce4_8422_2325);
         h.u64(self.group.fingerprint());
         for t in &self.terminals {

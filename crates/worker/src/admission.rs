@@ -169,7 +169,6 @@ mod tests {
         assert!(over.to_string().contains("core limit"));
         assert_eq!(pool.free(), before);
 
-        // An unrelated reservation stays usable while another is refused.
         let held = pool.reserve(&Limits { memory: cap - 1, cores: 1, ..limits }).unwrap();
         assert_eq!(pool.free(), Free { memory: 1, cores: 1 });
         let refused = pool.reserve(&limits).unwrap_err();

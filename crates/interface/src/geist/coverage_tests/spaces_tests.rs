@@ -427,8 +427,6 @@ async fn maps(dir: &Path, host: &mut Private, cases: &mut Cases) {
     assert!(outcome.as_ref().is_err_and(|e| e.contains("grant expired")));
     assert!(!target.join("site").exists());
     respond(d.w(), id, outcome);
-    // No external server is configured. Validate the actual method and
-    // parameters at the provider boundary, including the offline outcome.
     for (name, args) in [
         ("Search", json!({"query":"Test plaza"})),
         ("Reverse", json!({"point":point})),
@@ -450,16 +448,11 @@ async fn maps(dir: &Path, host: &mut Private, cases: &mut Cases) {
     respond(d.w(), id, outcome);
     d.click(Role::Button, "Draw area").unwrap();
     let view=d.find(Role::Button,"Map. Drag or use arrow keys to pan. Plus and minus zoom. D draws an area. Enter picks a point. Escape clears.").unwrap();
-    // Use the mounted viewport's keyboard path. A raw pointer press in
-    // StageDouble does not synthesize the compositor's value gesture.
     d.w().set_focus(Some(view));
     d.pump();
     for key in [0xff0d, 0xff53, 0xff54, 0xff0d] {
         d.press(key);
     }
-    // Panning itself refreshes the visible map. Inspect those requests
-    // before arming the download so the empty-outbox assertion below
-    // checks the review alone. Neither refresh may write or use location.
     for event in d.w().store.out.drain(..) {
         if let Bus::Run { spec, .. } = event
             && let Some(input) = spec.strip_prefix(castle::VIEW)
@@ -475,7 +468,6 @@ async fn maps(dir: &Path, host: &mut Private, cases: &mut Cases) {
     let (id, spec) = check(&mut d, cases, "space-view/Download", Value::Null);
     let task: Task = serde_json::from_str(spec.strip_prefix(castle::VIEW).unwrap()).unwrap();
     assert!(matches!(task,Task::Download{area,camera} if area.valid() && camera.valid()));
-    // Exercise cancellation without starting tile transfers.
     d.click(Role::Button, "Cancel download").unwrap();
     assert!(
         d.w()

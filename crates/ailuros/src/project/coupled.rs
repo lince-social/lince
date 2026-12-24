@@ -333,8 +333,6 @@ impl Coupled {
             (e.a, e.b) == (wiring.supply, wiring.reference)
                 || (e.b, e.a) == (wiring.supply, wiring.reference)
         };
-        // A sheet that already sources its supply net keeps its own source; a second ideal
-        // source across the same nodes would make the network singular.
         if !elements
             .iter()
             .any(|e| matches!(e.model, Model::Voltage { .. }) && spans(e))

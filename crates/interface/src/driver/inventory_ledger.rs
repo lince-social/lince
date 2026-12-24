@@ -96,7 +96,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
     let raw = lot("supplier-17");
     let output = lot("batch");
 
-    // The supplier receipt.
     let receipt = op(
         "receipt",
         &raw,
@@ -119,7 +118,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         r.revision
     ));
 
-    // Two reservations race on the same stock.
     let (a, b) = (reserve("a", &raw, 61, None), reserve("b", &raw, 61, None));
     let (ra, rb) = tokio::join!(
         inventory::accept(&s.pool, OWNER, HOST, &a, 2),
@@ -138,7 +136,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         "Two reservations of 61 kg raced: 1 accepted, 1 refused ({refusal}) · available {available} kg · reserved {reserved} kg"
     ));
 
-    // Milled at a yield of 4/5.
     let mill = op(
         "mill",
         &raw,
@@ -175,7 +172,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
             .join(" and ")
     ));
 
-    // A partial delivery, retried.
     inventory::accept(
         &s.pool,
         OWNER,
@@ -197,8 +193,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
     let first = inventory::accept(&s.pool, OWNER, HOST, &deliver, 5)
         .await
         .map_err(e)?;
-    // A delivery receipt must survive loss of the original connection and pool.
-    // Reopen this scratch ledger before retrying the same request.
     s.pool.close().await;
     drop(s);
     let s = Store::open(&url).await.map_err(e)?;
@@ -223,7 +217,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         retry.revision
     ));
 
-    // Conservation over the authoritative ledger.
     let (revisions, unbalanced): (i64, i64) = sqlx::query_as(
         "SELECT COUNT(*), COALESCE(SUM(net != 0), 0) FROM (SELECT SUM(delta) AS net FROM inventory_posting GROUP BY revision)",
     )
@@ -254,7 +247,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         .collect();
     lines.push(format!("Origins of the batch · {}", trace.join(" ← ")));
 
-    // A Cell reserves offline from its allotment and reconnects.
     let host = Store::open_memory().await.map_err(e)?;
     let cell = Store::open_memory().await.map_err(e)?;
     let stock = lot("field-stock");
@@ -309,7 +301,6 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
                 .map_err(e)?;
             replays.push(if r.replay { "replayed" } else { "accepted" });
         }
-        // The acknowledgement is lost the first time: the Cell reconnects and sends it again.
         if learned == 4 {
             for queued in &queue {
                 offline::acknowledge(&cell.pool, queued).await.map_err(e)?;

@@ -6,8 +6,6 @@ use lince_content::{
 };
 
 fn activate(w: &mut World, role: Role, name: &str) {
-    // Menus are built as separate popup items. Exercise the owned handler
-    // before returning to the editor, including the actual selected index.
     let node = w
         .rows
         .semantics

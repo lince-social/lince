@@ -37,7 +37,6 @@ fn drawn_u() -> ComponentDraft {
     ok(u.add_pin("1", "IN", "input", "left"));
     ok(u.add_pin("2", "OUT", "output", "right"));
     ok(u.add_pin("3", "GND", "power_in", "left"));
-    // GND leaves the signal unit for a unit of its own, first place on the left there.
     assert_eq!(
         u.set_unit("3", "2"),
         Ok("pin 3 is now drawn in unit 2, place 1 of its left side".to_owned())
@@ -53,7 +52,6 @@ fn drawn_u() -> ComponentDraft {
         ok(u.add_pad(number, "smd", "rect", x, y, w, h, ""));
     }
     ok(u.measure_outline("4", "3", "0", "0"));
-    // The repeated ground and the exposed pad join GND; joining onto a stacked pin finds GND.
     assert_eq!(
         u.join("5", "3"),
         Ok("pad 5 now lands on GND with pin 3: a hidden pin 5 is stacked under it, so pads 3, 5 \
@@ -165,7 +163,6 @@ fn a_stacked_pin_an_unused_pad_and_a_unit_gap_are_refused_by_name() {
     }
     assert_eq!(u, before, "a refusal changes nothing");
 
-    // KiCad numbers units without gaps: GND moved to unit 3 leaves unit 2 empty.
     ok(u.set_unit("3", "3"));
     assert!(
         u.findings().contains(
@@ -176,7 +173,6 @@ fn a_stacked_pin_an_unused_pad_and_a_unit_gap_are_refused_by_name() {
         "{:?}",
         u.findings()
     );
-    // Removing GND takes the pins stacked under it; pads 3, 5 and EP then wait for a pin.
     let mut v = drawn_u();
     ok(v.remove_pin("3"));
     assert_eq!(v.pins.len(), 2);
@@ -210,8 +206,6 @@ fn the_map_is_written_as_kicad_reads_it_and_read_back_from_the_library_alone() {
     ok(edit::apply(&mut project, &edits));
     let reopened = bytes(&project);
 
-    // KiCad's file: two unit symbols; pins 5 and EP hidden, passive and on pin 3's point; the
-    // alternate on pin 1; the unused pad and the model ports as hidden properties.
     let library = ok(SymbolLibrary::parse(
         "Ailuros.kicad_sym",
         &reopened["Ailuros.kicad_sym"],
@@ -239,15 +233,12 @@ fn the_map_is_written_as_kicad_reads_it_and_read_back_from_the_library_alone() {
         symbol.property(MODEL_PINS_PROPERTY).map(|p| p.value.as_str()),
         Some("1=A,2=Y,3=G")
     );
-    // The link's digest pins the model file's bytes beside its revision.
     assert_eq!(
         symbol.property(MODEL_DIGEST_PROPERTY).map(|p| p.value.as_str()),
         Some(U_TEST_DIGEST)
     );
-    // Read back from the symbol alone, the terminals are the drawn ones.
     assert_eq!(ok(symbol_terminals(symbol, "Ailuros.kicad_sym")), u.terminals());
 
-    // The library reader takes the part from the project's bytes with no manifest beside them.
     let part = ok(local_part(&reopened, "Ailuros:U_Test", "Ailuros:U_Test"));
     assert_eq!(part.terminals.len(), 4, "four functions, not six contacts");
     let ground = &part.terminals[&3];
@@ -360,7 +351,6 @@ fn sheet_with_u(u: &ComponentDraft) -> BTreeMap<String, Source> {
         place(2, 76_200_000, "Ailuros:U_Test", uuids[1].clone()),
     ];
     ok(edit::apply(&mut project, &units));
-    // A unit placed twice, or another symbol under U1, is a reused label, not a further unit.
     for (unit, lib_id) in [(2, "Ailuros:U_Test"), (3, "Ailuros:U_Other")] {
         let err = edit::apply(
             &mut project.clone(),
@@ -369,7 +359,6 @@ fn sheet_with_u(u: &ComponentDraft) -> BTreeMap<String, Source> {
         .expect_err("refused");
         assert!(err.contains("reference designator \"U1\" is already placed"), "{err}");
     }
-    // The definition was copied once, and each placement names the footprint it gives.
     let source = &project[root];
     let block = source.child_named(0, "lib_symbols").expect("lib_symbols");
     let defined: Vec<&str> = source
@@ -423,7 +412,6 @@ fn a_sheet_joins_the_stacked_pins_and_the_board_gives_their_pads_one_net() {
         .collect();
     assert_eq!(grounds, [["3", "5", "EP"]], "the ground pins are one net, the rest dangle");
 
-    // The board as the project's writer makes it: U_Test copied whole, each pad on its pin's net.
     let (_, board) = ok(support::placed(
         &files,
         &["F.Cu", "B.Cu"],

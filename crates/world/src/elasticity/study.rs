@@ -96,7 +96,6 @@ pub fn axial(
             });
         }
     };
-    // Both regions must still resolve: a deleted face is an unresolved reference, not an empty set.
     let supported = entities(mesh, &mount.support)?;
     let pulled = entities(mesh, &mount.loaded)?;
     if supported.is_empty() || pulled.is_empty() {
@@ -154,7 +153,6 @@ pub fn axial(
             limit: format!("{} elements", mount.settings.max_elements),
         });
     }
-    // Two-node bar elements along x, the support's node held at zero.
     let element_m = length_mm * 1e-3 / n as f64;
     let stiffness = young_pa * area_mm2 * 1e-6 / element_m;
     let mut diagonal = vec![0.0_f64; n + 1];

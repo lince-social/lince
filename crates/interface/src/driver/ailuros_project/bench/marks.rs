@@ -61,7 +61,6 @@ pub(crate) fn of(session: &Session, selected: &ObjectKey) -> Result<Option<Marke
             let Some((_, contacts)) = circuit::bench(session)? else {
                 return Ok(None);
             };
-            // A jumper end or an empty hole is no terminal of the sheet.
             match contacts.occupied().get(hole.as_str()) {
                 Some(label) => sheet()?.terminal(label).ok().cloned(),
                 None => None,
@@ -263,7 +262,6 @@ mod tests {
 
     #[test]
     fn the_strip_and_the_net_are_two_marks_and_a_wrong_row_disagrees() {
-        // Right row: R2.1 at B2 is on R1.2's strip and its net; nothing disagrees.
         let right = marks_project("B2");
         let marked = of(&right, &r1_2(&right))
             .expect("it reads")
@@ -280,8 +278,6 @@ mod tests {
         );
         assert!(marked.line.ends_with("they agree"), "{}", marked.line);
 
-        // Wrong row: R2.1 at B4. The strip stays row 2, B2 is an empty strip hole, and B4 is on
-        // the intended net only: a disagreement, named in the line.
         let wrong = marks_project("B4");
         let marked = of(&wrong, &r1_2(&wrong))
             .expect("it reads")
@@ -305,7 +301,6 @@ mod tests {
             marked.line
         );
 
-        // The contact R1.2's lead is in selects the same terminal; an empty hole selects none.
         let by_contact = of(
             &wrong,
             &ObjectKey::Contact {
@@ -327,7 +322,6 @@ mod tests {
 
     #[test]
     fn a_lead_the_board_joins_and_the_sheet_does_not_disagrees() {
-        // R2.2 is not on R1.2's net; its lead at C2 shares R1.2's strip.
         let mut session = marks_project("B2");
         run(
             &mut session,

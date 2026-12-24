@@ -338,8 +338,6 @@ pub fn field(
 /// the editor's default input limit.
 #[track_caller]
 pub fn named_field(w: &mut World, parent: NodeIdx, caption: &str, name: &str) -> NodeIdx {
-    // A wrapping line must never strand the caption on the previous line
-    // or interleave a group of captions with unrelated answers.
     let parent = match w.layout_of(parent).dir {
         Dir::Row | Dir::Wrap => column(w, parent, INPUT_PAD),
         _ => parent,
@@ -383,7 +381,6 @@ pub fn named_sized_field(
         w.effect(move |w| {
             w.track_theme();
             let theme = w.theme_of(item);
-            // Only the cap is in resolved pixels. Content scales the padding.
             let cap = columns as f32 * INPUT * 0.65 * theme.font()
                 + 2.0 * (INPUT_PAD * theme.padding() + theme.length(EDGE));
             w.set_layout(field, layout.max_w(cap.ceil()));
@@ -616,7 +613,6 @@ pub fn choice(
             Visual {
                 fill,
                 radius: RADIUS,
-                // Reserve the same space in every state so the label stays put.
                 border: LINE,
                 border_colour: if active { ink } else { 0 },
                 shadow: None,

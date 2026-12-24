@@ -236,7 +236,6 @@ fn kept_line(session: &Session, kept: &Reported, line: fn(&Report) -> String) ->
 
 /// The timeline's controls and answers, mounted in the Power group under the account.
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambient: NodeIdx) {
-    // One phase.
     let row = look::wrap_row(w, section);
     let phase_fields = [
         ("Phase", "", 90.),
@@ -288,7 +287,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambie
         });
     }
 
-    // A load's range.
     let row = look::wrap_row(w, section);
     let range_fields = [
         ("Ranged load", "", 60.),
@@ -313,7 +311,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambie
         });
     }
 
-    // The battery's capacity range.
     let row = look::wrap_row(w, section);
     let capacity_fields = [
         ("Capacity low (Wh)", "", 60.),
@@ -337,7 +334,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambie
         });
     }
 
-    // The pack fresh and degraded.
     let row = look::wrap_row(w, section);
     let pack_fields = [
         ("Fresh internal resistance (Ω)", "", 60.),
@@ -372,7 +368,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambie
         });
     }
 
-    // The report.
     let row = look::wrap_row(w, section);
     {
         let v = view.clone();
@@ -491,7 +486,6 @@ mod tests {
 
     impl Hand {
         fn new(e: f64, ri: f64, f: f64) -> Hand {
-            // (U1, U3) while the phase lasts, (U1, U3) at its start, seconds, once.
             let phases = [
                 ((0.5 * f, 0.2), Some((1.2 * f, 0.5)), 2.0, true),
                 ((0.01 * f, 0.2), None, 10.0, false),
@@ -572,7 +566,6 @@ mod tests {
         set_load_draws_in(&mut session, "U3", None, figure(0.5)).unwrap();
         set_source_limits_in(&mut session, figure(1.8), None).unwrap();
 
-        // Refusals: an unknown kind, a load nobody stated, a boot that repeats, no phase.
         let nap = state_phase_in(&mut session, "nap", "nap", 1.0, 1, ["U1", "", ""], "plan");
         assert!(nap.unwrap_err().contains("no phase kind"));
         let ghost = state_phase_in(&mut session, "x", "idle", 1.0, 1, ["U9", "", ""], "plan");
@@ -595,7 +588,6 @@ mod tests {
             assert!(said.starts_with(&format!("Phase {name} stated ({kind}")), "{said}");
         }
 
-        // U3's idle draw is unknown: every total that needs it waits for it.
         let r = report_in(&session, None).unwrap();
         let line = r.timeline_line();
         assert!(line.contains("U3's idle draw (drive)"), "{line}");
@@ -607,7 +599,6 @@ mod tests {
         );
         set_load_draws_in(&mut session, "U3", figure(0.002), None).unwrap();
 
-        // The declared ranges and the degraded pack, each refused out of its bounds.
         let refused = state_load_range_in(&mut session, "U1", 1.1, 1.2, "estimate");
         assert!(refused.unwrap_err().contains("not a range around its stated draws"));
         state_load_range_in(&mut session, "U1", 0.8, 1.2, "motor datasheet spread").unwrap();
@@ -621,7 +612,6 @@ mod tests {
         assert_eq!(r.scenarios.len(), 6, "low, nominal and high loads, fresh and degraded");
         assert!(r.missing.is_empty(), "all six kinds are stated");
 
-        // The nominal timeline, fresh pack, phase by phase.
         let nominal = Hand::new(5.0, 0.1, 1.0);
         let Outcome::Run(run) = &r.scenario(Corner::Nominal, false).unwrap().outcome else {
             panic!("the nominal corner runs: {:?}", r.scenarios[0].outcome);
@@ -639,7 +629,6 @@ mod tests {
         assert!(run.breaches.is_empty(), "{:?}", run.breaches);
         assert!(near(run.cycle_s, 60.0) && near(run.once_s, 3.0));
 
-        // Over every corner, in the report's order: loads nominal, ×0.8, ×1.2; fresh, degraded.
         let corners = [
             Hand::new(5.0, 0.1, 1.0),
             Hand::new(5.0, 0.1, 0.8),
@@ -661,18 +650,15 @@ mod tests {
             assert_eq!(name, PHASES[k].0);
             assert!(near(least, hand_least) && near(most, hand_most), "{name}");
         }
-        // Shortest: high loads, degraded pack keeping 80 % of 8 Wh. Longest: low loads, 10 Wh.
         let [short, long] = r.runtime().unwrap();
         assert!(near(short.0, corners[5].runtime(0.8 * 8.0 * 3600.0)), "{short:?}");
         assert!(near(long.0, corners[1].runtime(10.0 * 3600.0)), "{long:?}");
         assert!(short.1.starts_with("high loads, degraded pack, 6.4000 Wh"), "{}", short.1);
         assert!(r.runtime_line().contains("a degraded pack keeps 80%"));
-        // The high, degraded corner breaches U1's least rail and the pack's 1.8 A at boot.
         let line = r.timeline_line();
         assert!(line.contains("high loads, degraded pack, the start of boot: U1 rail"), "{line}");
         assert!(line.contains("removable battery J1 current: 1.9400 A against at most 1.8 A"));
 
-        // What dominates: each assumption alone between its ends, at 9 Wh and nominal loads.
         let mid = 9.0 * 3600.0;
         let u1 = (corners[1].runtime(mid) - corners[2].runtime(mid)).abs();
         let capacity = (nominal.runtime(8.0 * 3600.0) - nominal.runtime(10.0 * 3600.0)).abs();
@@ -685,13 +671,11 @@ mod tests {
         for (swing, hand) in r.dominant.iter().zip([u1, capacity, pack]) {
             assert!(near(swing.runtime_s.unwrap(), hand), "{swing:?} {hand}");
         }
-        // U1's start peak moves from 0.96 A to 1.44 A beside U3's 0.5 A.
         assert!(near(r.dominant[0].peak_a.unwrap(), (1.2 - 0.8) * 1.2));
         let line = r.dominant_line();
         assert!(line.starts_with("1. U1 draws ×0.8 to ×1.2 (motor datasheet spread) moves"));
         assert!(line.contains("U3: no range is declared"), "{line}");
 
-        // Kept with the project: the timeline reads back whole.
         let kept = PowerRecord::read(session.bytes_of(record::PATH)).unwrap();
         let names: Vec<&str> = kept.timeline.phases.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, PHASES.map(|p| p.0));
@@ -700,7 +684,6 @@ mod tests {
         assert_eq!(kept.timeline.pack.as_ref().unwrap().capacity_factor, 0.8);
         assert_eq!(kept.timeline.capacity.as_ref().unwrap().low_wh, 8.0);
 
-        // A changed input makes the kept report stale until it is reported again.
         let reported = Reported {
             project: session.project().clone(),
             read: inputs(&session).unwrap(),

@@ -716,8 +716,6 @@ fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
         |s| format!("Physics: {}", on_off(s.physics)),
         |s| Setting::Physics(!s.physics),
     );
-    // A path can be wider than the entire Edit panel. Keep the action
-    // visible and expose the current file on hover, focus and through access.
     let reload = look::button(w, row, "Reload workspace settings", {
         let m = m.clone();
         move |_w| m.push(Op::ReloadWorkspaceSettings)

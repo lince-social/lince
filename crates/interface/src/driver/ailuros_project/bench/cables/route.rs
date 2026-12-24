@@ -197,8 +197,6 @@ impl Physical<'_> {
             socket(sheet, self.contacts, &a)?,
             socket(sheet, self.contacts, &b)?,
         ];
-        // Include permanent solder bridges, but never let the jumper
-        // being checked establish its own agreement.
         let groups = self.layout.conductors(None);
         let matches = actual.iter().zip(expected).all(|(hole, want)| {
             groups.get(hole.as_str()).zip(groups.get(want)).is_some_and(|(p, q)| p == q)

@@ -52,8 +52,6 @@ fn face_id(s: Shape) -> Option<u64> {
     Face::try_from(s).ok().map(key)
 }
 
-// Use only native relations. A retained face keeps its identity when the
-// same handle actually occurs in the result. Never rematch by distance.
 fn history(p: &Provenance, inputs: &[Face], outputs: &[Face]) -> History {
     let mut h = History::default();
     for origin in p.origins_recorded() {
@@ -156,7 +154,6 @@ impl Arris {
                 }
                 if op == Operation::BoreBoolean {
                     self.bored = Some(out.0);
-                    // First-order geometric uncertainty, not a kernel error bound.
                     answer.mass = Some((p.volume, p.area * m.precision().default_tolerance));
                 }
                 answer.detail = format!(
@@ -230,7 +227,6 @@ impl Arris {
                 let wide = self.wide.ok_or("Resize unavailable")?;
                 let before = top(m, wide)?;
                 inputs = m.faces(wide)?;
-                // The offset plane leaves the bore wholly inside one half.
                 let plane = Frame::new(
                     Point3::new(t.resize_mm * 0.25, 0., 0.),
                     Vec3::x(),

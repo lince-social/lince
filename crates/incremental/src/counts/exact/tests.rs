@@ -93,7 +93,6 @@ fn adding_one_instance_changes_the_exact_count_and_keeps_both_takeoffs() {
         "the parts recipe lists the parts, not the handle pair"
     );
 
-    // Four panels, independently: 900 × 40 × 2100 mm each.
     let panel = row(&old, set.panel);
     assert_eq!(panel.count, Count::Exact(4));
     assert!(close(known(panel.length), 3.6));
@@ -103,13 +102,11 @@ fn adding_one_instance_changes_the_exact_count_and_keeps_both_takeoffs() {
         panel.provenance,
         Provenance::Exact(history_digest(&panel_shape()))
     );
-    // Eight brackets, two on each panel, not counted twice through their frame parents.
     let bracket = row(&old, set.bracket);
     let one = solid(&bracket_shape());
     assert_eq!(bracket.count, Count::Exact(8));
     assert!(close(known(bracket.area), 8.0 * one.area));
     assert!(close(known(bracket.volume), 8.0 * one.volume));
-    // Four handles through two handle pairs: counted, never measured.
     let handle = row(&old, set.handle);
     assert_eq!(handle.count, Count::Exact(4));
     assert_eq!(handle.area, Quantity::Unknown(Missing::MeshUnloaded));
@@ -143,7 +140,6 @@ fn adding_one_instance_changes_the_exact_count_and_keeps_both_takeoffs() {
         "no definition was recounted and nothing remeasured: {log:?}"
     );
 
-    // Both takeoffs stay readable, and they differ by the panel's line alone.
     assert!(kept.keep(new.clone()));
     assert!(!kept.keep(new.clone()), "an unchanged takeoff is kept once");
     assert_eq!(kept.len(), 2);
@@ -156,7 +152,6 @@ fn adding_one_instance_changes_the_exact_count_and_keeps_both_takeoffs() {
     assert_eq!(deltas[0].before.map(|r| r.count), Some(Count::Exact(4)));
     assert_eq!(deltas[0].after.map(|r| r.count), Some(Count::Exact(5)));
 
-    // Undo: the old takeoff comes back whole.
     undo.apply(&mut set.doc).expect("the undo applies");
     takeoff
         .sync_exact(&set.doc, &Pick::Everything, &reference)
@@ -210,7 +205,6 @@ fn an_ambiguous_selection_stays_listed_for_repair() {
     assert!(placements.contains(&odd));
     assert_ne!(table.revision, before.revision);
 
-    // Repaired: the panel's history is one again, its measure comes back.
     repair.apply(&mut set.doc).expect("the repair applies");
     takeoff
         .sync_exact(&set.doc, &Pick::Everything, &reference)
@@ -219,7 +213,6 @@ fn an_ambiguous_selection_stays_listed_for_repair() {
     assert!(repaired.repair.is_empty());
     assert_eq!(repaired, before);
 
-    // A picked placement deleted since: named, not dropped in silence.
     let gone = set.panels[3];
     let was = set.doc.placements[&gone].clone();
     let mut children = Vec::new();
@@ -339,7 +332,6 @@ fn scale_reaches_exact_lengths_areas_and_volumes() {
     assert!(close(known(panel.length), 0.9 * 5.0));
     assert!(close(known(panel.area), 4.02 * 7.0));
     assert!(close(known(panel.volume), 0.0756 * 11.0));
-    // Its brackets stand in its frame: scaled with it.
     let one = solid(&bracket_shape());
     assert!(close(
         known(row(&table, set.bracket).volume),

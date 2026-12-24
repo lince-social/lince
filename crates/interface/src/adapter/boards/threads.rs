@@ -216,8 +216,6 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
                     {
                         step["workspace_recheck"] = uid.into();
                     }
-                    // Match the local approval by both IDs, never by a display
-                    // name or by the tool transcript's separate thread.
                     if private.is_none() && t["status"] == "in_progress"
                         && let Some(author) = author
                     {

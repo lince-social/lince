@@ -436,7 +436,6 @@ impl Wall {
                 let first = vertex_count(&s)?;
                 s.vertices
                     .extend([[a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z]]);
-                // Counter-clockwise seen from +Z; the back looks along −Z.
                 let corners = if role == Role::Front {
                     [first, first + 1, first + 2]
                 } else {
@@ -750,7 +749,6 @@ pub fn room_wall() -> (Document, RoomWall) {
     );
     let turn = from_axes([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]);
     let pose = Pose::at(ROOM_WALL_AT.map(Coordinate::binary)).turned_to(turn);
-    // Positive dimensions within bounds: cannot fail.
     let wall = Wall::new(Length::mm(3_400), Length::mm(2_600), Length::mm(300)).ok();
     doc.placements.insert(
         ids.wall,

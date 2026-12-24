@@ -90,8 +90,6 @@ impl SeatReader {
             for mime in mimes {
                 source.offer(mime.to_string());
             }
-            // Content offers UTF-8. Some clients request only plain text or
-            // the XWayland spelling of the same encoding.
             if mimes.iter().any(|s| s.eq_ignore_ascii_case(TEXT_MIMES[0])) {
                 for alias in &TEXT_MIMES[1..=2] {
                     if !mimes.iter().any(|s| s.eq_ignore_ascii_case(alias)) {
@@ -198,7 +196,6 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for SeatState {
                 }
             }
             wl_data_device::Event::Enter { .. } => {
-                // A drag offer shares this device but isn't a clipboard selection.
                 if let Some((drag, _)) = c.pending.take() {
                     drag.destroy();
                 }
@@ -216,7 +213,6 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for SeatState {
                         offer.destroy();
                     }
                 }
-                // The compositor echoes our own offer. Keep the local fast path.
                 if c.source.is_none() {
                     c.events.push_back(ClipboardEvent::Selection(types));
                 }

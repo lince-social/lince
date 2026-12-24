@@ -595,8 +595,6 @@ impl Drawing {
                         e(i)
                     ));
                 }
-                // The removed piece runs from the last crossing before the pick to the first
-                // after it, around the circle; the arc kept runs the other way.
                 let after = around
                     .iter()
                     .find(|x| x.0 > t0)
@@ -938,7 +936,6 @@ fn residuals(
         Curve::Line { a, b } => (pt(a), pt(b)),
         _ => ([0., 0.], [1., 0.]),
     };
-    // Signed distance of `q` from the line through `l`.
     let off = |l: usize, q: [f64; 2]| {
         let (a, b) = ends(l);
         cross(sub(b, a), sub(q, a)) / norm(sub(b, a)).max(1e-12)
@@ -991,7 +988,6 @@ fn residuals(
                         } else {
                             let (r1, r2) = (radius(*a), radius(*b));
                             let dist = norm(sub(centre(*a), centre(*b)));
-                            // Inside one another the tangency is internal, else external.
                             if dist < r1.max(r2) {
                                 dist - (r1 - r2).abs()
                             } else {
@@ -1255,8 +1251,6 @@ pub fn analyse(
     let (x, conflict, taken) = if fine {
         (whole.x, None, owners)
     } else {
-        // Add the constraints in order, after the arcs' own equations: the first that does not
-        // hold with those before it names the conflicting set.
         let mut taken: Vec<Owner> = owners
             .iter()
             .copied()
@@ -1274,8 +1268,6 @@ pub fn analyse(
                 continue;
             }
             let repeats = solved.worst <= MET;
-            // The rows' dependency: the residuals at a least-squares minimum, or the left null
-            // vector of the Jacobian when they agree.
             let m = solved.rows.len();
             let weights: Vec<f64> = if repeats {
                 let j = jacobian(d, &u, &vals, &trial, &solved.x, m);
@@ -1334,7 +1326,6 @@ pub fn analyse(
         }
         (x, found, taken)
     };
-    // What is left free at the solution of everything that holds.
     let m = residuals(d, &u, &vals, &taken, &x).len();
     let j = jacobian(d, &u, &vals, &taken, &x, m);
     let (r, eigenvalues, eigenvectors) = rank(&j);
@@ -1482,7 +1473,6 @@ mod tests {
         ]);
         assert_eq!(d.points.len(), 4);
         let free = analyse(&d, &plain).unwrap();
-        // Four points, eight unknowns, nothing constrained: eight freedoms.
         assert_eq!(free.freedoms, 8);
         let d = [
             "fix p1 = 0, 0",
@@ -1504,8 +1494,6 @@ mod tests {
         for (got, want) in done.points.iter().zip([[0., 0.], [80., 0.], [80., 40.], [0., 40.]]) {
             assert!((got[0] - want[0]).abs() < 1e-6 && (got[1] - want[1]).abs() < 1e-6, "{got:?}");
         }
-        // A second width contradicts the first and the sides; suppressing either width repairs
-        // it, and restoring it brings the conflict back.
         let d = d.apply(&parse_op("distance p4 p3 = 82 mm").unwrap()).unwrap();
         let conflict = analyse(&d, &plain).unwrap().conflict.expect("a conflict");
         assert!(!conflict.repeats);
@@ -1515,7 +1503,6 @@ mod tests {
         assert!(analyse(&repaired, &plain).unwrap().conflict.is_none());
         let restored = repaired.apply(&Op::Restore(7)).unwrap();
         assert!(analyse(&restored, &plain).unwrap().conflict.is_some());
-        // The same width twice agrees but repeats.
         let twice = repaired.apply(&parse_op("distance p4 p3 = 80 mm").unwrap()).unwrap();
         let repeat = analyse(&twice, &plain).unwrap().conflict.expect("a repeat");
         assert!(repeat.repeats);
@@ -1535,11 +1522,8 @@ mod tests {
         ]);
         let a = analyse(&d, &plain).unwrap();
         assert_eq!(a.freedoms, 0);
-        // By hand: 50 mm at 60° ends at (25, 43.3013).
         assert!((a.points[2][0] - 25.).abs() < 1e-6);
         assert!((a.points[2][1] - 25. * 3f64.sqrt()).abs() < 1e-6);
-        // A circle of radius 10 tangent to the horizontal line through the origin: its centre
-        // ends 10 mm above it.
         let t = drawn(&[
             "line 0,0 50,0",
             "circle 20,14 r 9",
@@ -1550,9 +1534,7 @@ mod tests {
         ]);
         let a = analyse(&t, &plain).unwrap();
         assert!((a.points[2][1] - 10.).abs() < 1e-6, "{:?}", a.points[2]);
-        // The centre can still slide along the line: one freedom.
         assert_eq!(a.freedoms, 1);
-        // Two points symmetric about a vertical line.
         let s = drawn(&[
             "line 0,-10 0,10",
             "fix p1 = 0, -10",
@@ -1580,7 +1562,6 @@ mod tests {
         for (got, want) in ends.iter().zip([[0., 0.], [30., 0.], [60., 0.], [100., 0.]]) {
             assert!((got[0] - want[0]).abs() < 1e-9 && (got[1] - want[1]).abs() < 1e-9);
         }
-        // The new ends p7 and p8 stay on e2 and e3, the lines they were cut against.
         assert!(t.constraints.iter().any(|c| c.rule == Rule::On { p: 6, curve: 1 }));
         assert!(t.constraints.iter().any(|c| c.rule == Rule::On { p: 7, curve: 2 }));
         assert!(d.apply(&parse_op("trim e2 at 30,5").unwrap()).is_ok());
@@ -1588,7 +1569,6 @@ mod tests {
         assert!(lone.apply(&parse_op("trim e1 at 5,0").unwrap()).is_err());
         let c = drawn(&["circle 0,0 r 10", "line -20,0 20,0"]);
         let arc = c.apply(&parse_op("trim e1 at 0,10").unwrap()).unwrap();
-        // The upper half is cut: the arc kept runs counter-clockwise from (−10, 0) to (10, 0).
         match arc.curves[0] {
             Curve::Arc { start, end, .. } => {
                 assert!((arc.points[start][0] + 10.).abs() < 1e-9);

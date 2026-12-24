@@ -173,7 +173,6 @@ impl Chart {
 /// The unit quaternion of the rotation whose matrix has columns `x`, `y` and `z` (a right-handed
 /// orthonormal frame).
 pub fn from_axes(x: [f64; 3], y: [f64; 3], z: [f64; 3]) -> Rotation {
-    // m[row][column]
     let (m00, m01, m02) = (x[0], y[0], z[0]);
     let (m10, m11, m12) = (x[1], y[1], z[1]);
     let (m20, m21, m22) = (x[2], y[2], z[2]);
@@ -245,7 +244,6 @@ impl Surface {
             return Err(Unresolved::FaceRemoved);
         }
         let n = unit(sum).ok_or(Unresolved::NotFlat)?;
-        // Flat: every triangle faces the same way and every corner stands on one plane.
         for t in self.triangles.iter().filter(|t| t.face == face) {
             let [a, b, c] = self.corners(t).ok_or(Unresolved::FaceRemoved)?;
             if let Some(own) = unit(cross(sub(b, a), sub(c, a)))
@@ -391,7 +389,6 @@ pub fn wall(size: [f64; 3], cuts: u32, revision: u64) -> Surface {
     let y = [0.0, 1.0, 0.0];
     let z = [0.0, 0.0, 1.0];
     let neg = |a: [f64; 3]| scaled(a, -1.0);
-    // (face, name, outward normal, axis a, axis b, half extents along a and b): a × b = normal.
     let mut faces = vec![
         (FRONT, "Front", z, hz, x, y, [hx, hy]),
         (BACK, "Back", neg(z), hz, neg(x), y, [hx, hy]),
@@ -530,7 +527,6 @@ mod tests {
                 .values()
                 .all(|f| *f == Fate::Unchanged)
         );
-        // The same index in the new triangulation is another triangle, on another face.
         let point = [0.3, 0.2, 0.05];
         let (index, w) = coarse.barycentric(point).expect("on the front");
         assert_eq!(coarse.triangles[index].face, FRONT);
@@ -547,7 +543,6 @@ mod tests {
             .filter(|t| t.face == FRONT)
             .flat_map(|t| t.corners)
             .collect();
-        // Push the front's middle vertex out of its plane.
         let chart = bent.chart(FRONT).expect("flat first");
         if let Some(i) = lifted
             .iter()

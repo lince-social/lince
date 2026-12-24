@@ -20,8 +20,6 @@ fn ppo_keeps_sampled_choice_and_owner_bounded_action_separate() {
     let plant = scene.physical(settings(json!({"max_force_n":2.}))).unwrap();
     let problem = plant.project(1_000_000, 4).unwrap().problem;
     let mut choices = vec![vec![0.; problem.binding.outputs]; 2];
-    // Each component fits its channel. Only the owner can see that the
-    // two together exceed the body's force cap.
     choices[0][..2].copy_from_slice(&[2., 2.]);
     choices[1][..2].copy_from_slice(&[2., -2.]);
     let report = ppo::Request {
@@ -59,8 +57,6 @@ fn root_area_and_drive_share_the_same_bound_with_or_without_named_fields() {
             let run =
                 trial::constant(&p.problem, &[Command { port: 1, value: 2. }], || false).unwrap();
             let last = run.frames.last().unwrap();
-            // The orthogonal wave and drive have norm 2.5 N. The shared
-            // limit scales both by 0.8 and preserves the drive's attribution.
             assert!((last.state[6] - 0.0012).abs() < 1e-7);
             assert!((last.state[7] - 0.0016).abs() < 1e-7);
             assert!((last.ordinary[6] - 0.0015).abs() < 1e-7);
@@ -158,7 +154,6 @@ fn nested_area_controls_share_limits_and_real_body_readback_across_solvers() {
         assert!((last.action[0] - 4. / 3.).abs() < 1e-12);
         assert_eq!(last.action[gain], 1.);
         assert!(result.motion.unwrap().bounded >= 4);
-        // Re-offering the serialized plant preserves the exact same policy schema.
         let frozen: motion::Plant =
             serde_json::from_slice(&serde_json::to_vec(&plant).unwrap()).unwrap();
         assert_eq!(frozen.snapshot().unwrap().schema, schema);

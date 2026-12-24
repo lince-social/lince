@@ -283,8 +283,6 @@ impl Session {
             (None, None) => SaveState::Unsaved {
                 sources: self.staged.len(),
             },
-            // The destination holds a revision this session never adopted: an interrupted save
-            // that `Check destination` found published, or another writer's.
             (None, Some(destination)) => SaveState::Diverged {
                 draft: None,
                 destination,

@@ -191,7 +191,6 @@ pub(super) fn component(
         |number: &str| chosen.is_some_and(|t| t.pins.iter().any(|n| n == number));
     let pad_chosen =
         |number: &str| chosen.is_some_and(|t| t.pads.iter().any(|n| n == number));
-    // The symbol, left: each unit's body and every pin out to its connection point, y up.
     let [hw, hh] = [draft.body[0] / 2, draft.body[1] / 2];
     let reach = PIN_LENGTH + 1;
     let units: std::collections::BTreeSet<u8> = draft.pins.iter().map(|p| p.unit).collect();
@@ -228,7 +227,6 @@ pub(super) fn component(
             }
         }
     }
-    // The package, right: the measured outline and every land, y down from the anchor.
     let mut lo = [0i64, 0];
     let mut hi = [0i64, 0];
     let mut grow = |[a, b]: [[i64; 2]; 2]| {
@@ -247,7 +245,6 @@ pub(super) fn component(
         grow(*extent);
     }
     let package = Fit::new(lo, hi, [180.0, 172.0], [380, 96], false);
-    // The courtyard: a double box, so it is told from the outline by shape as well as colour.
     if let Some([a, b]) = courtyard {
         let (a, b) = (package.at(a), package.at(b));
         canvas.rect(a, b, RESERVE, false);
@@ -257,7 +254,6 @@ pub(super) fn component(
         let [a, b] = outline.extent();
         canvas.rect(package.at(a), package.at(b), OUTLINE, false);
     }
-    // The aligned body: its footprint crossed corner to corner, as a 3D body is marked in plan.
     if let Some([a, b]) = body {
         let (a, b) = (package.at(a), package.at(b));
         canvas.rect(a, b, BODY, false);
@@ -285,7 +281,6 @@ pub(super) fn component(
         if let Some(drill) = pad.drill {
             canvas.disc(centre, package.length(drill / 2).max(1), BACKGROUND, true);
         }
-        // Left open by design: crossed, so it is told from a pad still waiting for a pin.
         if pad.unused {
             let (pa, pb) = (package.at(a), package.at(b));
             canvas.line(pa, pb, OUTLINE);
@@ -297,7 +292,6 @@ pub(super) fn component(
         }
         centres.push((pad.number.clone(), centre));
     }
-    // The map: one line from each pin that lands on a pad to that pad's centre.
     for (number, tip) in &tips {
         if let Some((_, centre)) = centres.iter().find(|(pad, _)| pad == number) {
             canvas.line(*tip, *centre, LINK);
@@ -343,7 +337,6 @@ pub(super) fn sheet(preview: Option<&SheetPreview>, chosen: Option<&DraftTermina
     let shorted: Vec<&String> = preview.shorted.iter().flatten().collect();
     for pin in &preview.pins {
         let at = fit.at(pin.anchor);
-        // The pin runs from its anchor to the body edge it faces.
         if let Some([blo, bhi]) = edges {
             let p = pin.anchor;
             let to = if p[0] < blo[0] {

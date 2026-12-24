@@ -100,7 +100,6 @@ async fn setup(dir: &Path) -> (Fork, Document, Package) {
         "the untouched fork is the pinned part"
     );
 
-    // Two instances of one definition.
     let mut doc = Document::new(114, circuit()).unwrap();
     doc.edit(1, |d| {
         catalogue::place(d, PART, part.clone(), 1, instance("D1", 10_000_000))?;
@@ -116,7 +115,6 @@ async fn setup(dir: &Path) -> (Fork, Document, Package) {
         "the pinned revision maps only the anode"
     );
 
-    // One local mapping: the cathode to model pin K. Both instances see it.
     let revision = fork
         .edit(
             &mut doc,
@@ -151,7 +149,6 @@ async fn setup(dir: &Path) -> (Fork, Document, Package) {
     );
     assert_eq!(doc.revision(), 3);
 
-    // The source publishes revision 2.
     fixture::upstream(dir).await.unwrap();
     let upstream = led(dir).await;
     assert_eq!(upstream.entry.revision.as_deref(), Some("2"));
@@ -223,7 +220,6 @@ async fn a_conflicting_refresh_is_resolved_without_remapping_by_name() {
     );
     assert_eq!(review.conflicts().count(), 1);
 
-    // Renamed pins keep their terminals: matched by number, not by name.
     assert_eq!(
         review.renamed,
         [
@@ -233,7 +229,6 @@ async fn a_conflicting_refresh_is_resolved_without_remapping_by_name() {
     );
     assert!(review.added.is_empty() && review.removed.is_empty());
 
-    // Unsettled: refused, nothing written.
     assert_eq!(
         review.problems(),
         ["choose upstream or local for pin 1 model pin"]
@@ -246,7 +241,6 @@ async fn a_conflicting_refresh_is_resolved_without_remapping_by_name() {
         "source files are not forked locally"
     );
 
-    // Keeping the local cathode while taking upstream's anode would map K twice.
     review.choose(&model("1"), Choice::Local).unwrap();
     assert_eq!(
         review.problems(),
@@ -290,12 +284,10 @@ async fn a_conflicting_refresh_is_resolved_without_remapping_by_name() {
         serde_json::to_value(&doc.design().parts[&PART]).unwrap()
     );
 
-    // The fork reopens offline with its pin and its local layer.
     let saved = fork.save().unwrap();
     let reopened = Fork::reopen(&saved).unwrap();
     assert_eq!(reopened.pin(), fork.pin());
     assert_eq!(reopened.local(), fork.local());
-    // A packed file whose hash no longer matches is refused.
     let marker = "\"sha256\":\"";
     let at = String::from_utf8_lossy(&saved)
         .rfind(marker)
@@ -305,7 +297,6 @@ async fn a_conflicting_refresh_is_resolved_without_remapping_by_name() {
     damaged[at] = if damaged[at] == b'0' { b'1' } else { b'0' };
     assert!(Fork::reopen(&damaged).is_err());
 
-    // Refreshing against the same upstream again only lists the kept local mappings.
     let again = fork.review(&upstream, &doc, PART).unwrap();
     assert_eq!(again.changes.len(), 2, "{:?}", again.changes);
     assert!(again.changes.iter().all(|c| c.outcome == Outcome::Local));
@@ -376,7 +367,6 @@ async fn stale_reviews_and_undos_are_refused() {
     assert!(stale.contains("compare again"), "{stale}");
     assert_eq!(doc.revision(), 4);
 
-    // The local field edit stays local: it kept its value through the refresh.
     let mut review = fork.review(&upstream, &doc, PART).unwrap();
     let colour = review.change(&Key::Field("Colour".into())).unwrap();
     assert_eq!(colour.outcome, Outcome::Local);
@@ -388,7 +378,6 @@ async fn stale_reviews_and_undos_are_refused() {
         ["field Colour: pinned red → local deep red"]
     );
 
-    // A later local edit: the accept can no longer be undone blindly.
     fork.edit(
         &mut doc,
         PART,
@@ -402,7 +391,6 @@ async fn stale_reviews_and_undos_are_refused() {
     assert!(refused.contains("undo refused"), "{refused}");
     assert_eq!(doc.revision(), 6);
 
-    // Another part is not this part's upstream.
     let mut cat = Catalogue::open(
         &dir.path().join("parts.kicad_dbl"),
         fixture::profile().unwrap(),

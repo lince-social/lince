@@ -117,8 +117,6 @@ fn admit<'a>(air: &Air, p: &'a Duct) -> Result<Resistance<'a>, String> {
     })
 }
 
-// Every non-ambient node conserves mass. A component disconnected by a
-// blockage gets a gauge of its own and cannot contribute fresh air.
 pub fn solve(air: &Air, ducts: &[Duct]) -> Result<Flow, String> {
     if !(1e-6..=0.1).contains(&air.viscosity_pa_s)
         || !(0.01..=2000.).contains(&air.density_kg_m3)
@@ -185,7 +183,6 @@ pub fn solve(air: &Air, ducts: &[Duct]) -> Result<Flow, String> {
             }
         }
     }
-    // The reduced conductance matrix is symmetric positive definite.
     for k in 0..n {
         let p = a[k][k];
         if !positive(p) {

@@ -211,8 +211,6 @@ impl Driver {
     }
 
     async fn pause(&self, run: &Run) {
-        // No fallback endpoint. If the pinned socket is gone the worker's
-        // own idle guard pauses the last checkpoint independently.
         if tokio::time::timeout(PING, run.command(&self.store, "Pause"))
             .await
             .is_ok_and(|r| r.is_ok())
@@ -250,8 +248,6 @@ impl Driver {
                 self.pause(&run).await;
                 return;
             }
-            // A lost response is never retried as a mutation. Read the
-            // original instance and adopt only its acknowledged cursor.
             let reply = match state.take() {
                 Some(value) => value,
                 None => match tokio::time::timeout(
@@ -261,7 +257,7 @@ impl Driver {
                 .await
                 {
                     Ok(Ok(v)) => v,
-                    _ => return, // leave the marker for a bounded later scan
+                    _ => return,
                 },
             };
             if reply["id"] != run.job || reply["status"] != "Running" {
@@ -422,7 +418,6 @@ pub(in crate::geist) async fn recover(resources: &Resources, root: PathBuf) -> R
         let Ok(driver) = Driver::claim(resources, &store, &job) else {
             continue;
         };
-        // A manual restart might have replaced this file after enumeration.
         let Some(latest) = archive::load::<Run>(&path)? else {
             continue;
         };
@@ -430,8 +425,6 @@ pub(in crate::geist) async fn recover(resources: &Resources, root: PathBuf) -> R
             continue;
         }
         if latest.recover_until < now() {
-            // Remote execution never advances without a caller. Close stale
-            // markers after the maximum block and idle windows have elapsed.
             let _ = std::fs::remove_file(&path);
             continue;
         }

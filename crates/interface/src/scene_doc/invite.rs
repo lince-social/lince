@@ -427,7 +427,6 @@ fn editor_move(s: &mut State, step_mm: i128) -> Result<f64, String> {
 pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<String, String> {
     match action {
         view::Action::Host => {
-            // The store there is closed first: it holds the folder's lock.
             *s = State::default();
             *s = host(dir)?;
             Ok(view::HOSTED.into())
@@ -443,7 +442,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
             if *on {
                 Ok(view::VISITORS_ALLOWED.into())
             } else {
-                // Its session was closed with the policy's change.
                 s.visitor = None;
                 Ok(view::VISITORS_STOPPED.into())
             }
@@ -638,7 +636,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
             if guest.joined {
                 return Err(view::GUEST_ALREADY.into());
             }
-            // Asked once more just before joining: the cost shown is what this join moves.
             assess(host, guest)?;
             let a = guest.assessment.as_ref().ok_or(view::NO_GUEST)?;
             let (Some(ask), Some(card), Some((profile, live))) =

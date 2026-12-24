@@ -278,7 +278,6 @@ pub(crate) fn dispatch(
     std::thread::Builder::new()
         .name("kicad-check".into())
         .spawn(move || {
-            // A check stopped while it was held never runs: nothing is exported or adopted.
             let outcome = if stopped_while_held(&stop) {
                 Outcome::Cancelled
             } else {
@@ -376,7 +375,6 @@ fn compared(files: &BTreeMap<String, Vec<u8>>, netlist: &[u8]) -> Result<String,
         .map(|nodes| nodes.iter().map(|(r, p)| format!("{r}.{p}")).collect())
         .collect();
     let realized = sheet.realized(&groups);
-    // KiCad's netlist lists components only: a power symbol's pin is no node of it.
     let component = |pin: &lince_ecad::kicad::sheet::PinId| {
         sheet.label(pin).is_some_and(|label| !label.starts_with('#'))
     };
@@ -486,7 +484,6 @@ mod tests {
         let agrees = compared(&files, &xml(&groups)).expect("a verdict");
         assert!(agrees.starts_with("KiCad agrees with the sheet"), "{agrees}");
 
-        // One terminal moved to another net: named, with what it joined and what it left.
         let mut moved = groups.clone();
         let terminal = moved[0].pop().expect("a terminal");
         moved[1].push(terminal.clone());
@@ -495,13 +492,11 @@ mod tests {
         assert!(disagrees.contains(&format!("{terminal} ")), "{disagrees}");
         assert!(disagrees.contains("joined to"), "{disagrees}");
 
-        // A lead the sheet does not have is named, never dropped.
         let mut extra = groups.clone();
         extra[0].push("Z9.1".to_owned());
         let unknown = compared(&files, &xml(&extra)).expect("a verdict");
         assert!(unknown.contains("the sheet has no terminal Z9.1"), "{unknown}");
 
-        // A netlist that does not read is no verdict.
         assert!(compared(&files, b"<html/>").is_err());
     }
 
@@ -526,7 +521,6 @@ mod tests {
         erc.expect = spec.expect.clone();
         assert!(frozen(&erc).is_err());
 
-        // Bytes other than the frozen ones are never run.
         let mut altered = spec.clone();
         altered.settings["sheet_text"] = serde_json::json!("(kicad_sch)");
         let refused = frozen(&altered).expect_err("not the frozen sheet");
@@ -536,7 +530,6 @@ mod tests {
             Err(Error::Unavailable { .. })
         ));
 
-        // The verdict reads exactly what KiCad read.
         let groups = groups_of(&divider());
         assert!(
             verdict(&spec, &xml(&groups))
@@ -575,7 +568,6 @@ mod tests {
             }
         }
         let runner = Counting(std::cell::Cell::new(0), "first");
-        // What the Castle does on open: read and validate the archive, then offer the runner.
         let mut example = super::super::super::validated(
             super::super::super::EXAMPLE.to_vec(),
             super::super::super::EXAMPLE_NAME,
@@ -583,7 +575,6 @@ mod tests {
         .expect("the published example");
         example.session.offer(&runner);
         assert_eq!(runner.0.get(), 0, "opening ran a job");
-        // Only an explicit request dispatches, and exactly once.
         let asked = spec(&example.session).expect("the Divider's check");
         let running = example.session.run(asked, &runner).expect("the check starts when asked");
         assert_eq!(runner.0.get(), 1);

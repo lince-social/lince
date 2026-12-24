@@ -155,7 +155,6 @@ fn the_selected_assembly_compiles_into_nodes_and_refuses_an_open_return_and_a_si
         ]
     };
 
-    // Whole: two electrical nodes and one signal, head before host.
     let whole = rig(
         host(),
         head(),
@@ -190,7 +189,6 @@ fn the_selected_assembly_compiles_into_nodes_and_refuses_an_open_return_and_a_si
     let head_id = whole.graph.nodes[0].device;
     assert_eq!(signal.from.device, head_id, "the head writes SENSE");
 
-    // The socket lacks GND: an open return at the head.
     let open = rig(
         host(),
         head(),
@@ -208,7 +206,6 @@ fn the_selected_assembly_compiles_into_nodes_and_refuses_an_open_return_and_a_si
     );
     assert!(open.text().contains("open"), "{}", open.text());
 
-    // A command back closes an instantaneous cycle of directed signals.
     let cycle = rig(
         host(),
         head(),

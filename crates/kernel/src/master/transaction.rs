@@ -328,7 +328,6 @@ impl Master {
                 self.sources.deadlines = self.sources.deadlines.saturating_add(1);
             }
             work = work.saturating_add(result.work);
-            // An early return stands the run at an earlier boundary: go on from there.
             if result.reached == t {
                 return Ok(Advanced { reached: t, work });
             }
@@ -413,8 +412,6 @@ impl Master {
                     if let Err(error) = self.load_point_except(&before, Some(domain)) {
                         return Err(self.unwind(&before, error));
                     }
-                    // A different, earlier stop rolled the previous candidate
-                    // back. It may stop again later, when that event is real.
                     accepted = Some((domain, stop));
                     target = stop;
                 }
@@ -502,7 +499,6 @@ impl Master {
                 }
                 let trips = e.domain.guard_trips();
                 let done = e.domain.advance_to(time);
-                // A lost worker or a refused step reached nothing, whatever it reports.
                 if let Some(reason) = e.domain.advance_failure() {
                     return Err(SettleError::Failed {
                         domain: id as DomainId,
@@ -517,8 +513,6 @@ impl Master {
                         path: e.domain.guard_path(),
                     });
                 }
-                // An early return is checked here and accepted only by `checked_point`: it must
-                // have made progress, stopped strictly before the point and stand where it says.
                 if let Some(stop) = e.domain.early_return() {
                     let why = if stop <= from {
                         Some("it made no progress")
@@ -545,8 +539,6 @@ impl Master {
                         },
                     });
                 }
-                // A budgeted advance may need another round. It must
-                // expose the pending work before anyone can use its output.
                 if done.reached != e.domain.now()
                     || done.reached < from || done.reached > time
                     || done.reached < time && (done.work == 0
@@ -557,8 +549,6 @@ impl Master {
                         at: point,
                     });
                 }
-                // Work done and work still due here: the domain spent its own budget before the
-                // point was complete. It gets another round; the overrun is kept to be reported.
                 let overran = (id as DomainId, point);
                 if done.work > 0
                     && e.domain.next_due().is_some_and(|due| due <= time)
@@ -569,14 +559,12 @@ impl Master {
                 }
                 work = work.saturating_add(done.work);
             }
-            // Complete local zero-delay work before freezing outputs.
             if self.next_due().is_some_and(|due| due <= point) {
                 continue;
             }
             if cancelled() {
                 return Err(SettleError::Cancelled { at: point });
             }
-            // Freeze every output before writing any receiver in this round.
             staged.clear();
             for (index, wire) in self.wires.iter().enumerate() {
                 let Some(value) = self.entries[wire.from.0 as usize]
@@ -601,9 +589,6 @@ impl Master {
                     work,
                 });
             }
-            // If a selector changed locally but an upstream wire can also
-            // change it now, withhold that output until both inputs settle.
-            // Include transitive dependencies through unchanged intermediates.
             if staged.len() > 1 {
                 if let Some(graph) = graph.as_deref_mut() {
                     graph.defer(staged);
@@ -621,8 +606,6 @@ impl Master {
                 last = Some(self.wires[index]);
             }
         }
-        // Work still due here when the rounds ran out is a domain behind its own budget, not an
-        // exchange that would not converge: say which.
         if let Some(domain) = self.entries.iter().position(|e| {
             e.mode == Mode::Running
                 && e
@@ -1064,7 +1047,6 @@ mod tests {
             Err(StepError::NotAnInput(port))
         }
         fn output(&self, port: PortId) -> Option<Value> {
-            // A level of 1 from 200 ns on, so the stopper integrates something.
             (port == 0).then_some(Value::Real(if self.now >= 200 { 1.0 } else { 0.0 }))
         }
         fn advance_to(&mut self, t: Time) -> Advanced {
@@ -1126,17 +1108,12 @@ mod tests {
         let done = master.try_advance_to(1_000).unwrap();
         assert_eq!(done.reached, 1_000);
         assert_eq!(master.now(), 1_000);
-        // The ticker had reached 400 when the stopper came back at 350: it went back to 300,
-        // reached 350 with everyone, and only then 400 again. 400 is reached once.
         assert_eq!(
             reached(&master, ticker),
             [100, 200, 300, 350, 400, 500, 600, 700, 800, 900, 1_000]
         );
-        // One event, processed once, at the agreed boundary.
         let stopper_domain = master.domain(stopper).unwrap();
         assert_eq!(stopper_domain.output(2), Some(Value::Int(1)));
-        // By hand: the level is 1 from the exchange at 200 ns, so the stopper integrates 1 over
-        // 200..1000 ns — 800 — split at 350 and never counted twice across the boundary.
         assert_eq!(stopper_domain.output(1), Some(Value::Real(800.0)));
         assert_eq!(master.take_early(), [(stopper, 350)]);
     }
@@ -1180,7 +1157,6 @@ mod tests {
                 reason: "the worker ended on signal 6".to_string(),
             }
         );
-        // The last complete point stays inspectable.
         assert_eq!(master.now(), 400);
         assert_eq!(reached(&master, ticker), [100, 200, 300, 400]);
     }
@@ -1203,8 +1179,6 @@ mod tests {
         master.try_advance_to(300).unwrap();
         let before = master.state_hashes();
         let wakes = master.wake_sources();
-        // The first three polls enter the point and run the two domains.
-        // Cancel on the first peer of the retry at the earlier target.
         let mut polls = 0;
         let result = master.try_advance_until(400, || {
             polls += 1;
@@ -1431,7 +1405,6 @@ impl PreparedBoundary<'_> {
                     self.master.sources.deadlines.saturating_add(1);
             }
             work = work.saturating_add(advanced.work);
-            // The checked fallback may stop at an earlier, agreed boundary.
             if advanced.reached == until {
                 return Ok(Advanced { reached: until, work });
             }
@@ -1440,7 +1413,6 @@ impl PreparedBoundary<'_> {
 
     fn point(&mut self, at: Time, inputs: &[Input]) -> Result<Advanced, SettleError> {
         let Some(undo) = &mut self.undo else {
-            // The checked fallback: an advance accepts a validated early return there.
             if inputs.is_empty() {
                 return self.master.checked_point(at);
             }
@@ -1663,7 +1635,6 @@ impl Transaction<'_> {
                 });
             }
         };
-        // The due inputs are settled; they are never staged, or delivered, a second time.
         self.staged.clear();
         self.settled = done.work;
         let previous = self.owner.replace(to);

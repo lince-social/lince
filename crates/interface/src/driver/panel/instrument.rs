@@ -143,8 +143,6 @@ impl Instrument {
                     let Some(reply) = reply.upgrade() else { return };
                     let mut b = reply.borrow_mut();
                     let stopped = b.cancel.take().is_some_and(|stop| stop.requested());
-                    // After atomic publication, a completed WAV and its receipt
-                    // must still be discoverable even if Cancel arrived late.
                     if stopped && !(matches!(self.task, Task::ConvertAudio(_)) && result.is_ok()) {
                         b.status = if matches!(self.task, Task::StreamAudio(_)) {
                             "Paused. Device grants released.".into()
@@ -308,8 +306,6 @@ mod tests {
     #[test]
     fn cancelled_avr_worker_cannot_publish_a_late_reply_over_the_trace() {
         static RUNNING: AtomicBool = AtomicBool::new(false);
-        // Run the AVR method in the panel's waiter. Hold the second reply
-        // until Cancel reaches the worker token, even if the method finishes.
         fn worker(action: &str, input: &str, cancel: &Cancel) -> Rows {
             let second = action == avr_gpio::PANEL.actions[1];
             let source = if second {

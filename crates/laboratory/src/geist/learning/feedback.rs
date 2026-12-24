@@ -379,8 +379,6 @@ impl Study {
             queue.answer(shown.request, vote.judge, vote.preference)?;
         }
         let next = self.next.map(|pair| show(&mut queue, pair)).transpose()?;
-        // Rank by policy only when every provided trial of that policy is
-        // feasible. A later qualifying clip cannot hide an earlier failure.
         let failed: std::collections::BTreeSet<_> = self
             .candidates
             .iter()

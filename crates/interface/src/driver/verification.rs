@@ -112,8 +112,6 @@ pub struct Entry {
 }
 
 impl Entry {
-    // Capability descriptions often span several clauses, including commas.
-    // Both the group and the exact item are safe, stable CLI arguments.
     fn group(&self) -> &str {
         let page = operation(&self.item);
         match page.split_once('-') {
@@ -539,9 +537,6 @@ pub fn summary(record: &Record) -> serde_json::Value {
             *kinds.entry(claim.kind.as_str()).or_default() += 1;
             let (how, name) = named(&claim.test);
             *tests.entry(how).or_default() += 1;
-            // Digest the declared recipe independently of any evidence a
-            // run might later produce. Actual case and artifact digests
-            // live with that run in reproduce().
             let recipe = serde_json::to_vec(&(
                 &entry.item, &entry.record, &entry.fixture, &claim.positive, &claim.failure,
                 how, &name,
@@ -671,7 +666,6 @@ fn outcomes(test: &Test, evidence: &Evidence) -> (String, Vec<bool>) {
                 .iter()
                 .filter(|r| r["case"].as_str() == Some(name.as_str()))
                 .filter(|r| r["refused"] != serde_json::json!(true))
-                // Only runs a step decided: a pass, or a failure at a line.
                 .filter_map(|r| match r["passed"].as_bool() {
                     Some(true) if missing_observation(r).is_none() => Some(true),
                     Some(false) if r["failure"]["line"].is_number() => Some(false),
@@ -852,7 +846,6 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
                     "passed": passed,
                     "closes": why.is_empty(),
                     "why_not": why,
-                    // Every item stays listed under its release, whichever release it moved to.
                     "items": items,
                 }),
             )
@@ -989,8 +982,6 @@ pub fn reproduce(
             }))
         })
         .collect();
-    // Successful snapshots are step details. Failure screenshots live with
-    // the list of divergences, including those after the first failure.
     let artifacts: BTreeMap<String, String> = steps
         .flat_map(|step| [step["picture"].as_str(), step["detail"]["picture"].as_str()])
         .chain(result["failures"].as_array().into_iter().flatten().map(|f| f["picture"].as_str()))
@@ -1073,7 +1064,6 @@ mod tests {
         let extra = page("Authoring.lingua").lines()
             .find(|line| line.contains("tests with no checkbox of their own")).unwrap();
         names.extend(quoted(extra.split_once("their own:").unwrap().1.split_once(". Use").unwrap().0));
-        // Separate reference checks outside the operation table.
         names.extend(["fmi_thermal_comparison", "sheet_instances", "study_limits", "independent_handoff"]);
         names.extend(quoted(page("11-boards.lingua")).filter(|s| s.contains('_') && s.len() > 35
             && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')));
@@ -1153,7 +1143,6 @@ mod tests {
         assert_eq!(record["checks"][0]["comparison"]["observed"], 2.49);
         assert_eq!(record["checks"][0]["comparison"]["within"], 0.02);
         assert!(!record.to_string().contains(&dir.to_string_lossy().to_string()));
-        // A run that never reached a deciding step has no divergence to name.
         let undecided = serde_json::json!({ "case": "c", "passed": false, "failure": { "reason": "no record" } });
         assert!(reproduce(0, "c", &sha256(b""), &[], &[], &undecided)["first_divergence"].is_null());
     }
@@ -1258,7 +1247,6 @@ mod tests {
             }
         }
         assert_eq!(record.items.len() + unmapped.len(), items.len(), "every item mapped or listed");
-        // Without its cases, every claim a case checks is refused by name.
         let none = BTreeSet::new();
         let refused = embedded(&none).expect_err("no case is bundled");
         assert!(refused.iter().any(|p| p.contains("no bundled case is named ailuros_commodity")));
@@ -1452,20 +1440,14 @@ mod tests {
             t["optional"].as_array().unwrap().iter().filter_map(|o| o["reason"].as_str()).collect();
         assert!(reasons.contains(&TRIAL) && reasons.contains(&"logic is investigated later"));
         assert_eq!(t["milestones"]["commodity"]["closes"], false);
-        // A log for another revision is stale: outstanding, never passed.
         let t = at(Some(&old), &none);
         assert_eq!(row(&t, "process")["stale"], 1);
         assert_eq!(row(&t, "process")["passed"], 0);
-        // Without a log a Rust claim is unrun.
         assert_eq!(row(&at(None, &none), "process")["unrun"], 1);
-        // A design that depends on logic makes the optional item required; its planned test is
-        // blocked until written.
         let logic: BTreeSet<String> = ["logic".to_owned()].into();
         let t = at(Some(&current), &logic);
         assert_eq!(t["counts"]["22-logic"]["calculation"]["blocked"], 1);
 
-        // All current and passing closes; one unmapped item or one unexplained difference keeps
-        // it open.
         let passing: Record = serde_json::from_str(&format!(
             r#"{{"items":[{{"item":"13-circuits.lingua#a","record":"r","action":"a","module":"m",
             "ui":"u","capability":"solve","fixture":"f","release":"commodity","claims":[{}]}}]}}"#,
@@ -1553,11 +1535,9 @@ mod tests {
             let c = check(&r, &items, &known);
             [c.problems, c.unmapped].concat().join("\n")
         };
-        // Unmapped, and a stale key.
         let p = problems(parse(vec![entry("Page.lingua#000000000000", "r_PAGE", vec![
             claim("process", r#"{"case":"good_case"}"#)], "")]));
         assert!(p.contains("is not mapped") && p.contains("stale mapping"), "{p}");
-        // Unknown tests, an unsplit item, a calculation standing for building, a wrong Record.
         let p = problems(parse(vec![
             entry(&k0, "r_OTHER", vec![claim("calculation", r#"{"case":"missing"}"#)], ""),
             entry(&k1, "r_PAGE", vec![claim("process", r#"{"rust":{"file":"f.rs","name":"nope"}}"#)], ""),
@@ -1571,7 +1551,6 @@ mod tests {
         ] {
             assert!(p.contains(wanted), "{wanted} in {p}");
         }
-        // An empty field and an unknown kind.
         let empty = parse(vec![
             entry(&k0, "r_PAGE", vec![claim("authoring", r#"{"case":"good_case"}"#),
                 claim("guess", r#"{"case":"good_case"}"#)], ""),

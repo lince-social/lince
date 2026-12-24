@@ -12,9 +12,6 @@ mod grants;
 mod arguments;
 mod candidates;
 
-// The internally tagged command buffers JSON keys as strings. Decode its
-// project payload with serde_json's map-key handling so native u64 identities
-// survive the round trip through the Cell, including nested ledger entries.
 fn project_payload<'de, D, T>(reader: D) -> Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -26,7 +23,6 @@ where
 #[derive(Deserialize)]
 #[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
 enum Edit {
-    // Empty struct variants honor deny_unknown_fields on internally tagged input.
     Example {},
     Inspect {
         head: Option<Digest>,
@@ -336,9 +332,6 @@ impl Context<'_> {
                         return Ok(json!({"head":next,"undid":head}));
                     }
                     Edit::Preview { head, input } => {
-                        // A detached project can carry valid placement guards of
-                        // its own. Bind the offer to the actual saved selection
-                        // before exposing it to a potentially slow generator.
                         let generates = input.steps.iter()
                             .any(|s| matches!(s.operation, project::Operation::Generate { .. }));
                         if (generates || head.is_some()) && head != parent {

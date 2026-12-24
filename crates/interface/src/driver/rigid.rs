@@ -267,7 +267,6 @@ impl Rigid {
         let Some(turn) = self.rig.turn(1) else {
             return "No arm to read.".to_owned();
         };
-        // A limit is held within the solver's tolerance: the coordinate kept is within it.
         let turn = match self.rig.fixture().hinges.first().and_then(|h| h.limits) {
             Some([lo, hi]) => turn.clamp(lo, hi),
             None => turn,
@@ -469,7 +468,6 @@ mod tests {
         r.act(RUN, &[]);
         assert!(r.rig.turn(1).unwrap_or(0.0) <= std::f64::consts::FRAC_PI_2 + 0.08);
         assert_eq!(r.act(PAUSE, &[]), "Paused");
-        // Paused, the world takes no step by itself ("Run" resumes it; "Step" takes one).
         assert!(r.rig.paused());
         assert_eq!(r.rig.run(60), 0);
         let tick = r.rig.tick();

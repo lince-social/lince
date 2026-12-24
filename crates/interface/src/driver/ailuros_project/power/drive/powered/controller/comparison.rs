@@ -69,8 +69,6 @@ fn score(name: &str, p: &Plan, m: &Model, record: Record) -> Result<Metric, Stri
     let mut integral = 0.;
     let mut saturated_ns = 0;
     let l = p.limits(&m.rig, m.identity)?;
-    // Evaluate both variants against the delivered route, including any
-    // time spent ramping or stopped, not against their filtered targets.
     for (i, t) in record.ticks.iter().enumerate() {
         let end = record.ticks.get(i + 1).map_or(record.end_ns, |v| v.ns);
         if t.saturated.contains(&true) {

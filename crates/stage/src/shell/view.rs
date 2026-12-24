@@ -1204,7 +1204,6 @@ mod tests {
                         (right, -71., right + 2., -70.),
                         (120., top - 2., 121., top),
                         (120., bottom, 121., bottom + 2.),
-                        // Both endpoints are offscreen, the edge spans the view.
                         (left, top, right, bottom),
                     ] {
                         let r = DRect { x0, y0, x1, y1 };

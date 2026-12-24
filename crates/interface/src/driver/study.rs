@@ -913,7 +913,6 @@ fn builder(study: Rc<Study>) -> Builder {
             "A protein opened as its own study. Run study measures its alpha-carbon geometry against the trans-peptide reference and computes elastic-network normal modes at the control cutoff (15 Å) and the one chosen, each compared with the file's B-factors, in a bounded worker. Harmonic fluctuations only: no folding or dynamics is inferred.",
         );
 
-        // The specimen.
         let line = look::row(w, frame, 6.0);
         let source = study.source.borrow().clone();
         let field = look::input(
@@ -944,7 +943,6 @@ fn builder(study: Rc<Study>) -> Builder {
             "Leave the field empty for the synthetic hairpin. Choose 1UBQ or enter a PDBx/mmCIF path to compare deposited alpha-carbon B-factors.",
         );
 
-        // The conditions.
         let line = look::row(w, frame, 6.0);
         let (cutoff, s) = (study.cutoff, study.clone());
         look::bound_button(
@@ -1066,7 +1064,6 @@ fn builder(study: Rc<Study>) -> Builder {
             s.sharing.borrow_mut().take();
             w.set(s.status, Arc::from("Observation revoked."));
         });
-        // A participant on the same host, as `observe_study` is: it holds only the grant.
         let line = look::wrap_row(w, frame);
         let s = study.clone();
         look::button(w, line, "Connect observer", move |w| {
@@ -1140,7 +1137,6 @@ fn builder(study: Rc<Study>) -> Builder {
         look::status(w, frame, OBSERVER, move |w| w.get(observed));
         let requests = study.requests;
         look::status(w, frame, OBSERVER_REQUESTS, move |w| w.get(requests));
-        // The run.
         let line = look::row(w, frame, 6.0);
         let s = study.clone();
         look::button(w, line, "Run study", move |w| run(w, &s));
@@ -1156,7 +1152,6 @@ fn builder(study: Rc<Study>) -> Builder {
         let specimen_line = study.specimen_line;
         look::status(w, frame, SPECIMEN, move |w| w.get(specimen_line));
 
-        // The B-factor profile, one picture.
         let plot = w.node(
             frame,
             NodeKind::Box,
@@ -1198,7 +1193,6 @@ fn builder(study: Rc<Study>) -> Builder {
                         ..Default::default()
                     },
                 );
-                // Once the picture is decoded and has its slot, the latest plot goes to it.
                 let natural = w.image_natural(n);
                 let s = shown.clone();
                 let key = *key;

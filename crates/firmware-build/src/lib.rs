@@ -351,7 +351,6 @@ pub fn inspect(elf: &[u8]) -> Result<Requirements, Unsupported> {
                     &segments,
                     &mut requirements,
                 )?,
-                // After a jump the next word is reached from somewhere else.
                 0x6f | 0x67 => registers = unknown,
                 0x63 | 0x0f | 0x73 => {}
                 _ => registers[rd] = None,
@@ -434,12 +433,9 @@ mod inspection_tests {
                 .reason()
                 .contains("0x60004000")
         );
-        // A store through a register the adapter cannot resolve is counted,
-        // not refused: the emulator decides it at run time.
         let open = compile("sw x2,4(x1)\nebreak").unwrap();
         assert_eq!(inspect(open.elf()).unwrap().unresolved, 1);
         certifies("laboratory-rv32i").unwrap();
-        // A Cargo project's files are the Program's isolated jobs, never this assembler's.
         for name in ["src/main.rs", "Cargo.toml", "firmware/head/Cargo.lock", "main.c"] {
             assert!(refuses(name).unwrap().contains(ROLE), "{name}");
         }

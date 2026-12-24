@@ -337,8 +337,6 @@ impl Request {
         }
         let final_work = self.compare.iter().map(|id|shapes[id].work).max().unwrap_or_default();
         work = work.saturating_add(final_work.saturating_mul(horizon).saturating_mul(self.withheld.into()));
-        // Both branches evaluate the objective. A predictive world also
-        // advances a private transition model in each baseline and trial.
         work = work.saturating_add(owner_work.saturating_mul(horizon).saturating_mul(trials));
         let steps = p.charge(trials)?;
         if steps>b.solver_steps || work>b.scalar_work {
@@ -370,8 +368,6 @@ impl Request {
         let mut mean = 0.;
         let mut feasible = true;
         for i in 0..count {
-            // Sampling has its own domain. No model, topology or candidate ID
-            // influences the start, even if a validation leader is removed.
             let bytes = fingerprint(&("campaign/v1",self.seed,split,i),1024)?.0;
             let start = u64::from_le_bytes(bytes[..8].try_into().unwrap());
             let mut worst_abs_command = 0f64;
@@ -388,8 +384,6 @@ impl Request {
                 for x in plant.levels() { worst_abs_command = worst_abs_command.max(x.abs()); }
                 Ok(())
             },stop)?;
-            // Every pre-action boundary is represented above. Include the
-            // final settled observation, passive sample and physical report.
             trace.update(&fingerprint(&c,64<<20)?.0);
             let frame = c.frames.last().ok_or("Missing terminal observation")?;
             let g = &self.problem.goal;
@@ -487,9 +481,6 @@ impl Request {
         let frozen = best(&self.compare,&validation);
         let withheld = frozen.as_ref().map(|id|
             self.evaluate(id,&models[id],Split::Test,self.withheld,&abort)).transpose()?;
-        // A failed exam does not cause a runner-up to see the same exam.
-        // Prediction-only comparisons are still useful for planning, but
-        // cannot authorize or mint a controller for the real owner.
         let prediction_only = matches!(&self.problem.world,World::Prediction{..});
         let package = if let Some(exam) = &withheld && exam.feasible && !prediction_only {
             let mut project = Project::new(self.problem.world.clone())?;

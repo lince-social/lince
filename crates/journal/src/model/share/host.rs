@@ -196,8 +196,6 @@ fn touched(ops: &[DocOp], doc: &Document) -> Option<Vec<u64>> {
             }
             DocOp::Place { placement, .. } => cells.push(cell_of(&placement.pose)),
             DocOp::Remove { was, .. } => cells.push(cell_of(&was.pose)),
-            // Hiding an occurrence, editing a support and relating a part (stage 034) change what
-            // the placement shows where it stands: its cell, as an override does.
             DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
@@ -213,8 +211,6 @@ fn touched(ops: &[DocOp], doc: &Document) -> Option<Vec<u64>> {
             | DocOp::Service { slot, .. }
             | DocOp::Key { slot, .. }
             | DocOp::Shape { slot, .. } => cells.push(cell_of(&doc.placements.get(slot)?.pose)),
-            // Mounting moves the placement onto a face of its support, like a move: the cell it
-            // stands in and the cells of the supports it leaves and joins.
             DocOp::Mount { slot, from, to } => {
                 cells.push(cell_of(&doc.placements.get(slot)?.pose));
                 for mount in [from, to].into_iter().flatten() {
@@ -653,7 +649,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             return false;
         };
         self.release(&s.principal, s.reserved);
-        // Its presence ends with it (stage 015): the others hear it is gone.
         let open: Vec<Pid> = self.sessions.keys().copied().collect();
         self.relay.ended(session, &open);
         true
@@ -714,7 +709,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         now: u64,
     ) -> Result<Answer, Refused> {
         let role = self.entitled(principal, token.as_ref(), now)?;
-        // Redeeming the invitation moves the epoch the welcome names.
         let epoch = if token.is_some() {
             self.policy.epoch.saturating_add(1)
         } else {
@@ -798,7 +792,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         if let Some(session) = retry
             && self.owns(principal, session)
         {
-            // The welcome was lost and the session kept: it is answered again.
             let grant = self.admitted(principal, session)?;
             if let Some(s) = self.sessions.get_mut(&session) {
                 s.interest = interest;
@@ -815,12 +808,9 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         if self.sessions.len() >= MAX_SESSIONS {
             return Err(Refused::Full);
         }
-        // A request seen before redeemed its invitation then: the policy admits its principal
-        // now, or no longer does.
         let token = if retry.is_some() { None } else { token };
         let role = match self.entitled(principal, token.as_ref(), now) {
             Err(Refused::Expired) => {
-                // An expired invitation is forgotten.
                 if let Some(token) = &token {
                     let digest = tree::digest(&token.0);
                     self.invitations.retain(|i| i.digest != digest);
@@ -834,7 +824,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             .narrow(Grant::compile(principal, role, 0, None).read);
         let known = self.known(read, held);
         let update = self.plan(read, known)?;
-        // Checked before anything changes: a refusal redeems, reserves and charges nothing.
         let needed = self.unpaid(principal, &update.missing);
         if let Some(limit) = terms.limit
             && needed > limit
@@ -875,8 +864,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             ledger.account.entries = ledger.account.entries.saturating_add(1);
         }
         self.reserved = self.reserved.saturating_add(needed);
-        // Redeeming changed the policy, not the document: the plan stands unless the grant
-        // reads otherwise than the role it was made for.
         let reads = self.sessions.get(&session).map(Session::reads);
         let update = match reads {
             Some(reads) if reads != read => {
@@ -1216,8 +1203,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             view.push_bytes = view.push_bytes.saturating_add(len(bytes.len()));
             if let Some(s) = self.sessions.get_mut(&id) {
                 if s.outbox.len() >= MAX_OUTBOX {
-                    // The session is far behind: what it holds is no longer known, and its
-                    // next sync carries the whole difference.
                     s.outbox.clear();
                     s.held = None;
                     continue;
@@ -1252,8 +1237,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             total += bytes.len();
             out.push((hash, bytes.clone()));
         }
-        // Each chunk is charged to the principal once: what it was served before (a lost
-        // answer, a reconnect) is metered as sent again.
         let paid = self.ledgers.get(principal).map(|l| &l.chunks);
         let mut fresh = 0u64;
         let mut resent = 0u64;

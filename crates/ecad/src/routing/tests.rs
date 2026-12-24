@@ -64,7 +64,6 @@ fn a_net_routed_through_a_via_is_cross_selected_and_undone() {
     let report = check(&doc, limits(), &[]).expect("checked");
     assert!(report.passes(&doc, limits()), "{:?}", report.findings);
 
-    // The indicator's anode, picked in each view, is one terminal.
     let d1 = pin(5, 1);
     let design = doc.design();
     assert_eq!(
@@ -93,7 +92,6 @@ fn a_net_routed_through_a_via_is_cross_selected_and_undone() {
     assert_eq!(seen.board_at, [20_000_000, 10_000_000]);
     assert_eq!(seen.copper.len(), 3, "both tracks and the via reach it");
 
-    // Undo the last segment: the bottom track goes, the indicator and the connector stand alone.
     let revision = doc.revision();
     let previous = undo.pop().expect("the last segment's undo");
     doc.edit(revision, |d| {
@@ -139,13 +137,11 @@ fn a_route_keeps_its_net_and_its_faces() {
     .expect("unrouted");
     let mut design = doc.design().clone();
     let [first, _, last] = b43_drive_segments();
-    // Not on a land of DRIVE.
     let stray = Route {
         from: [16_000_000, 12_000_000],
         ..first.clone()
     };
     assert!(route(&mut design, &stray).is_err());
-    // From the top track's end straight onto the bottom face: no via.
     route(&mut design, &first).expect("the first segment");
     let before: Vec<Id> = design.board.copper.keys().copied().collect();
     assert!(route(&mut design, &last).is_err());
@@ -189,14 +185,11 @@ fn the_inspector_gives_closed_forms() {
     assert_eq!(forms.vias.len(), 1);
     let near = |a: f64, b: f64| (a - b).abs() <= 1e-9 * b.abs();
     assert!(near(forms.length_m, 0.010));
-    // ρ L / (w t): 2 mm and 8 mm of 0.3 mm by 35 µm copper.
     let track = |l: f64| 1.724e-8 * l / (0.3e-3 * 35e-6);
-    // The barrel: 25 µm plating in a 0.3 mm drill, 1.6 mm long.
     let barrel = PI * 25e-6 * (0.3e-3 - 25e-6);
     let via = 1.724e-8 * 1.6e-3 / barrel;
     assert!(near(forms.resistance, track(0.002) + track(0.008) + via));
     assert!((forms.resistance - 0.017696).abs() < 1e-6);
-    // IPC-2221, external: 0.048 · 10^0.44 · (16.28 mil²)^0.725 ≈ 0.999 A for the tracks.
     let mil2: f64 = 25.4e-6 * 25.4e-6;
     let tracks = 0.048 * 10f64.powf(0.44) * (0.3e-3 * 35e-6 / mil2).powf(0.725);
     assert!(forms.capacity.is_some_and(|c| near(c, tracks)));
@@ -220,15 +213,12 @@ fn the_inspector_gives_closed_forms() {
 #[test]
 fn footprints_keep_their_terminals_and_the_outline() {
     let mut design = b43().design().clone();
-    // J2's single terminal is the driver's first: the footprint keeps it.
     assign(&mut design, 6, 4).expect("pin 1 kept");
     assert_eq!(design.instances[&6].part, 4);
-    // The threshold's four terminals do not fit a one-terminal part.
     assert!(assign(&mut design, 3, 6).is_err());
     assert_eq!(design.instances[&3].part, 3);
     place(&mut design, 6, [26_000_000, 0], 0).expect("inside the outline");
     assert_eq!(design.instances[&6].board_at, [26_000_000, 0]);
-    // Its pads stand on x = 29.8 mm with a 0.5 mm radius: past the 30 mm edge.
     assert!(place(&mut design, 6, [29_800_000, 0], 0).is_err());
     assert!(place(&mut design, 6, [26_000_000, 0], 4).is_err());
 }

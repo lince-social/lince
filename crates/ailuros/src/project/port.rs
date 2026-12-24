@@ -612,7 +612,6 @@ mod tests {
         let at = kept.iter().position(|k| k == "board.json").unwrap();
         let board = &reviewed.kept_with_device[at];
         assert!(board.why.contains("16 MiB") && board.why.contains("ov2640"), "{}", board.why);
-        // Every file of the old project is accounted for exactly once or under its folder.
         let accounted = reviewed.left.len()
             + reviewed.unreviewed.len()
             + old
@@ -627,7 +626,6 @@ mod tests {
                 .count();
         assert_eq!(accounted, old.files.len());
 
-        // Inside the old project, nothing is written.
         let inside = write(&old_root, &reviewed, &old_root.join("rust")).unwrap_err();
         assert!(inside.contains("outside the old project"), "{inside}");
         assert_eq!(snapshot(&old_root), before);
@@ -646,14 +644,11 @@ mod tests {
             Review::read(&std::fs::read(port_root.join(FILE)).unwrap()).unwrap(),
             reviewed
         );
-        // The port is the C3's: its own board profile, and no file of the S3 project.
         assert_eq!(crate::project::board(&port_root).unwrap().chip, "esp32c3");
         for kept in ["sdkconfig.defaults", "iroh", "components", "lince-firmware.json"] {
             assert!(!port_root.join(kept).exists(), "{kept}");
         }
 
-        // A change of the builder's own withdraws the reviewed port it feeds, by name, and a
-        // review taken before the change writes nothing.
         let protocol = old_root.join("components/lince_core/protocol.c");
         let mut changed = std::fs::read(&protocol).unwrap();
         changed.extend_from_slice(b"/* changed */\n");
@@ -676,7 +671,6 @@ mod tests {
             .unwrap()
             .contains("signing"));
 
-        // A C3 project is not an old project.
         let c3 = scratch.path().join("c3");
         crate::project::c3::export(&c3, crate::profile::C3_BOARD).unwrap();
         assert!(open(&c3).is_err());

@@ -666,8 +666,6 @@ pub fn read_fmu(archive: &[u8], limits: ReadLimits) -> Result<Fmu, Error> {
     };
     let mut fmu = describe(&description, limits)?;
     let identifier = fmu.provenance.model_identifier.clone();
-    // FMI 3 describes source sets in a separate XML member. Do not
-    // classify a binary as rebuildable from a model-description claim.
     let build="sources/buildDescription.xml";
     let files=names.iter().map(String::as_str).collect::<BTreeSet<_>>();
     fmu.rights.source_available=if files.contains(build) {
@@ -880,8 +878,6 @@ fn parse(text: &str, limits: &ReadLimits) -> Result<Vec<Node>, Error> {
     }
     let mut reader = Reader::from_str(text);
     let config = reader.config_mut();
-    // A mismatched close is an error, never silence; an empty element stays one event; a lone
-    // `&` is ill-formed rather than literal text.
     config.check_end_names = true;
     config.allow_unmatched_ends = false;
     config.expand_empty_elements = false;
@@ -920,7 +916,6 @@ fn parse(text: &str, limits: &ReadLimits) -> Result<Vec<Node>, Error> {
                 open(&mut nodes, &parents, &start, limits)?;
             }
             Event::End(_) => {
-                // `check_end_names` already proved this closes the element that is open.
                 parents.pop();
             }
             Event::Text(t) if parents.is_empty() && !t.as_ref().trim().is_empty() => {

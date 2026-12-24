@@ -395,8 +395,6 @@ impl Workshop {
         resume: bool,
         stop: &Stop,
     ) -> Result<String, String> {
-        // A complete epoch is a restart boundary. Cancellation only discards
-        // the in-flight worker. The previous optimizer state remains usable.
         if warm && !resume {
             self.project.warm_start()?;
         }

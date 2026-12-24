@@ -570,7 +570,6 @@ mod tests {
             },
         );
         assert_eq!(deadlines, [start + FRAME, start + FRAME * 2]);
-        // The second callback interrupts the flight before its wait.
         assert_eq!(step.late, 1);
     }
 
@@ -632,7 +631,6 @@ mod tests {
 
         let open = scene.move_to("Opened the coarse scene", FAR, 1, Pace::Settled, &pool);
         assert!(open.settled, "{}", open.line());
-        // Only the covering roots are needed from far away.
         assert_eq!(open.resident[0], vec![1], "{}", open.line());
         assert_eq!(open.resident[1], vec![1], "{}", open.line());
         check_stage_coverage(&scene);
@@ -641,11 +639,8 @@ mod tests {
         assert!(zoom.settled, "{}", zoom.line());
         assert!(zoom.deepest[0] >= 3, "{}", zoom.line());
         assert!(zoom.became_resident > 4, "{}", zoom.line());
-        // Not every tile: only the visible ones near the point and their ancestors.
         let kept: usize = zoom.resident[0].iter().sum();
         assert!(kept < ground, "{}", zoom.line());
-        // Nothing is released and asked for again (a decode from the encoded cache without a
-        // build), so the step comes to rest after the grace instead of running to its limit.
         for v in &scene.views {
             assert!(
                 v.stats.decoded <= v.stats.built,
@@ -665,8 +660,6 @@ mod tests {
         assert_eq!(back.deepest, [0, 0]);
         check_stage_coverage(&scene);
 
-        // An edit seen from close up: the touched tiles are made again at edit priority and the
-        // old products stay drawn until then.
         scene.move_to("Zoomed in", NEAR, MOVE_FRAMES, Pace::Settled, &pool);
         let edit = scene.edit("Edited the ground", Pace::Settled, &pool);
         assert!(edit.settled, "{}", edit.line());
@@ -681,13 +674,11 @@ mod tests {
             }
         }
 
-        // Payloads: at most 16 bytes a vertex, block-compressed textures, smaller than the source.
         let s = scene.sizes();
         assert!(s.products > 0);
         assert!(s.texture_blocks > 0 && s.texture_blocks * 2 < s.texture_source);
         assert!(s.packed * 2 < s.source, "{}", scene.payload_line());
         assert!(s.encoded < s.source, "{}", scene.payload_line());
-        // Building and decoding ran on the pool's threads, not the view's.
         assert!(pool.busy_ns() > 0);
         assert!(pool.stats().admitted > 0);
         let stats = pool.stats();

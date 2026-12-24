@@ -859,7 +859,6 @@ async fn browser_login_signed_edit_live_updates_and_logout() {
     send(&mut socket, json!({"type":"signed_act","id":"move","session_id":move_intent.session_id,"session_challenge":move_intent.session_challenge,"sequence":3,"action_base64":move_intent.action_base64,"signature":move_intent.signature})).await;
     receive(&mut socket, "action_ok").await;
     let board = receive(&mut socket, "signals").await;
-    // Record quantities are exact decimals, read back as strings.
     assert_eq!(board["signals"]["records"][0]["quantity"], "1");
     send(&mut socket, json!({"type":"select","uid":target})).await;
     let view = receive(&mut socket, "signals").await;
@@ -1093,8 +1092,6 @@ async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
             .await
             .unwrap();
     }
-    // A visibility rule names an existing Person or Organ (the access snapshot refuses any
-    // other actor), so the task is shared with the administrator alone.
     restrict(&state, &private).await;
     grant_writes(
         &state,

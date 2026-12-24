@@ -65,8 +65,6 @@ impl Target {
             let value = next[index];
             match field {
                 Property::Position(axis) => {
-                    // Retain distant cell coordinates and decimal provenance on
-                    // every untouched axis.
                     pose.at.cell[axis] = 0;
                     pose.at.offset[axis] = value / self.unit;
                     pose.typed[axis] = None;
@@ -215,8 +213,6 @@ impl Target {
         }
         let mut relations = None;
         if let Some(Some(shape)) = shape {
-            // The exact CAD owner resolves anchored faces before a coordinate
-            // drive. Simultaneous changes are solved once with those new ports.
             let rebuilt = exact_finish::reshape(doc, slot, shape).map_err(|e| e.to_string())?;
             for op in rebuilt.ops {
                 match op {

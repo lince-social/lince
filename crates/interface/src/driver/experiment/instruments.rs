@@ -1115,7 +1115,6 @@ impl Instruments {
             elements,
         };
 
-        // A part or a source by its name: one two-terminal element of the solved circuit.
         let target =
             |name: &str| -> Result<ElementId, String> {
                 target_in(&compiled, &added, &revision, &sheet.path, name)
@@ -1140,7 +1139,6 @@ impl Instruments {
                 .ok_or_else(|| format!("there is no probe named {name}"))
         };
 
-        // Each meter's input resistance is an element no part uses.
         let mut free = compiled
             .checked
             .elements
@@ -1276,8 +1274,6 @@ impl Instruments {
                 },
             });
         }
-        // Which model each part was run with: as supplied for a characterized part, as stated
-        // on the sheet at its digest otherwise, and the experiment's own sources as such.
         let at = format!("{} {}", sheet.path, &sheet.digest[..12]);
         experiment.model_choices = revision
             .elements
@@ -2567,7 +2563,6 @@ pub(super) mod tests {
         let sheet = Sheet::of(&session).expect("the sheet");
         let mut s = open(&session, &id).expect("the recipe is staged");
 
-        // Nothing is observed yet; a source cannot take a part's name.
         assert!(s.build(&sheet).is_err(), "no probe yet");
         assert!(s.add_source(&sheet, "R1", "VIN", "5 V").is_err());
         assert!(s.add_source(&sheet, "VS", "VIN", "5").is_err(), "volts need their unit");
@@ -2604,7 +2599,6 @@ pub(super) mod tests {
         assert!(s.remove("VS").is_err(), "a stimulus drives it");
         save(&mut session, &s).expect("the recipe stages");
 
-        // A source on the reference, or a stimulus on a part the sheet lacks, is refused at build.
         let mut shorted = s.clone();
         shorted.sources[0].plus = sheet.resolve("RET").expect("RET");
         assert!(shorted.build(&sheet).is_err());
@@ -2612,7 +2606,6 @@ pub(super) mod tests {
         absent.stimuli[0].target = "R9".to_owned();
         assert!(absent.build(&sheet).err().is_some_and(|why| why.contains("R9")));
 
-        // The run, read here.
         let ran = s.run(&sheet).expect("the instruments run");
         assert_eq!(ran.results.runs.len(), 2, "one run per swept value");
         let (one, two) = (&ran.results.runs[0], &ran.results.runs[1]);
@@ -2629,7 +2622,6 @@ pub(super) mod tests {
         close(ideal.runs[0].value(0, 250_000).expect("ideal"), 2.5, 1e-3, "2.500 V");
         close(ideal.runs[1].value(0, 250_000).expect("ideal"), 10. / 3., 1e-3, "10/3 V");
 
-        // Kept with the circuit revision.
         let kept = keep(&mut session, &id).expect("the run is kept");
         assert_eq!(kept.reproduced, None, "nothing was recorded before");
         assert_eq!(kept.digest, format!("{:016x}", ran.results.digest()));
@@ -2647,7 +2639,6 @@ pub(super) mod tests {
         assert_eq!((meter.probe.as_str(), meter.candidate), ("sense", Some(1000.)));
         close(meter.ideal, 2.5, 1e-3, "ideal");
         close(meter.loaded, 5. / 3., 1e-3, "with the meter");
-        // Where they differ most, the square wave is high: 62.5 µs · (i + 1) for i mod 16 < 8.
         assert!((meter.at_ns / 62_500).checked_sub(1).is_some_and(|i| i % 16 < 8));
         close(kept.loading[1].loaded, 2., 1e-3, "2 kΩ with the meter");
         close(kept.loading[1].ideal, 10. / 3., 1e-3, "2 kΩ ideal");
@@ -2702,8 +2693,6 @@ pub(super) mod tests {
         assert_eq!(recovered.scope_line(), kept.scope_line());
         assert_eq!(recovered.spectrum_line(), kept.spectrum_line());
 
-        // The first loaded plateau is below 1.8 V. Its ideal twin and both
-        // versions of the second candidate still trigger on the first step.
         let mut high = s.clone();
         high.set_scope("sense", "", "above 1.8 V", "62.5 µs", "0", "63", "4 ms")
             .expect("higher trigger");
@@ -2728,8 +2717,6 @@ pub(super) mod tests {
             Err(lince_network_instruments::experiment::Refusal::StaleResults)
         ));
 
-        // The experiment as it saved itself: stimuli, model choices, clock, tolerances, the
-        // circuit revision and the recorded digest, reading back to the same text.
         let text = std::str::from_utf8(
             session
                 .bytes_of(&experiment_path(&id))
@@ -2762,7 +2749,6 @@ pub(super) mod tests {
         assert_eq!(kept.stimuli.len(), 2);
         assert_eq!(kept.models.len(), 3, "R1, R2 and the source");
 
-        // The same inputs again reproduce the recorded digest; so does the reopened project.
         let again = keep(&mut session, &id).expect("run again");
         assert_eq!((again.reproduced, &again.digest), (Some(true), &kept.digest));
         let mut back = reopened(&mut session, "Divider.ailuros");
@@ -2780,8 +2766,6 @@ pub(super) mod tests {
         let rerun = keep(&mut back, &id).expect("run after reopening");
         assert_eq!((rerun.reproduced, &rerun.digest), (Some(true), &kept.digest));
 
-        // A changed design leaves the kept result readable and stale; a new run is on another
-        // revision, so it reproduces nothing recorded.
         let edit = super::super::selected::part_value_edit(&back, "R1", "2k").expect("R1");
         let preview = back.preview(&edit).expect("the edit previews");
         back.apply(preview).expect("the edit applies");
@@ -2790,10 +2774,8 @@ pub(super) mod tests {
         let changed = keep(&mut back, &id).expect("run on the changed design");
         assert_ne!(changed.circuit_fingerprint, kept.circuit_fingerprint);
         assert_eq!(changed.reproduced, None);
-        // R1 = 2 kΩ, R2 = 1 kΩ ∥ the 1 kΩ meter: 5 × 500 / 2500 = 1.000 V.
         close(changed.loading[0].loaded, 1., 1e-3, "R1 2 kΩ with the meter");
 
-        // A changed recipe leaves it stale too.
         let mut fewer = open(&back, &id).expect("the recipe");
         fewer.assertions.clear();
         save(&mut back, &fewer).expect("staged");
@@ -2804,7 +2786,6 @@ pub(super) mod tests {
                 .is_some_and(|why| why.contains("instruments"))
         );
 
-        // None of it edited the published sheet.
         assert_eq!(
             session.bytes_of("electronics/divider.kicad_sch"),
             Some(sheet_bytes.as_slice())

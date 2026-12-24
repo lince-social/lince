@@ -28,8 +28,6 @@ fn pin(schema: &Schema) -> Result<String, String> {
 }
 
 fn physical_pin(schema: &Schema, settings: &Settings) -> Result<String, String> {
-    // Ordinary coordinates evolve between decisions, while a different
-    // physical prescription must be offered to the author again.
     nucleus::json::sha256_hex(&(schema.identity.as_str(),schema.revision,settings)).map_err(|e| e.to_string())
 }
 
@@ -211,9 +209,6 @@ pub(super) fn browse(store: &ModelStore, args: &Value, guard: Value) -> Result<V
 pub(super) fn inspect<B: Bench>(store: &ModelStore, dir: &Path, input: &Input, guard:&mut Value)
     -> Result<Option<Digest>, String> {
     let mut scene = select::<B>(store, input)?;
-    // Always derive the slot contract from the selected native channels.
-    // Check and Apply construct it independently and include it in the
-    // same guard as the owner, request digest and physical revision.
     for (i,command) in input.edits.iter().enumerate() {
         let channel=scene.channels().outputs.get(command.port).ok_or("Missing design port")?;
         guard["channels"][format!("/edits/{i}/value")]=json!(channel);
@@ -325,8 +320,6 @@ fn playback(
     let schema = &initial.schema;
     let mut ports = plant.axis_ports();
     let first = input.settings.program.cues.first().map(|c| c.selection);
-    // Prefer the first authored cue, then a commanded axis. A passive
-    // preview still shows motion on the first eligible occurrence.
     ports.sort_by_key(|p| {
         let drive = input.settings.program.drives.get(&p.selection);
         let primary = first == Some(p.selection) && drive.is_none_or(|d| d.axis == p.axis);
@@ -425,7 +418,6 @@ pub(super) fn prepare<B: Bench>(
                 return Err("Deployment selection or decision period changed".into());
             }
             project.rebind(d.binding.clone())?;
-            // Uninstalled model bytes never execute inside the owner.
             let answer = worker::supervised(Task::Compare(project.problem, d.model.clone()), stop)?;
             let ResultData::Comparison(trace) = answer.result else {
                 return Err("The worker returned a different artifact".into());

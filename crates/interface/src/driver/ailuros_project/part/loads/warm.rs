@@ -744,7 +744,6 @@ mod tests {
             .stage(&mut s)
             .unwrap();
         let result = key.result::<Evaluation>(&s).unwrap().data;
-        // 5 mm at 10 ppm/K × 1.2 K closes 0.000060 mm of the gap.
         assert!(result.rows[0].contains("warm ok · pass"));
         assert!(result.rows[1].contains("warm too-close · fail"));
         assert!(result.rows[2].contains("warm borderline · uncertain"));

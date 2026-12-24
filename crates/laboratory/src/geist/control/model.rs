@@ -339,8 +339,6 @@ impl Model {
 
     pub(super) fn prepend_projection(projection: Self, encoder: Self) -> Result<Self, String> {
         encoder.check_version()?;
-        // A retained channel belongs to the encoder's input coordinates.
-        // Flattening would replace them with the projection's inputs.
         if encoder.retained_inputs.is_empty()
             && let Body::Chain(mut layers) = encoder.body
         {

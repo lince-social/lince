@@ -245,7 +245,6 @@ pub fn activate_proposed() -> Result<(), String> {
             "{AILUROS_RECORDS}: [{id}] has no stable Record UID, so {case} may not say it covers it: assign the Record's UID through Lingua, then move the five proposed rows into the mappings and add their covers lines together"
         ));
     }
-    // Every proposed row has a UID now: the document itself must read, and read with those UIDs.
     let mut found = Vec::new();
     for (path, text) in SOURCES {
         let read = lingua::requirements::discover(Path::new(path), text).map_err(|e| {
@@ -298,8 +297,6 @@ fn tie_with(
     if cases.first().is_none_or(|c| c.name != MANDATORY) {
         return Err("The mandatory Protein Add filter case must run first".into());
     }
-    // A duplicate or an unassigned Record stops the selection before any case runs: a requirement
-    // tied twice, or tied to a Record that has no UID, is no tie at all.
     for (i, (id, record, case)) in mappings.iter().enumerate() {
         if let Some((other, _, _)) = mappings[..i].iter().find(|(seen, _, _)| seen == id) {
             return Err(format!(
@@ -353,8 +350,6 @@ fn tie_with(
                 matched.path
             ));
         }
-        // A journey's later cases run once each, after the one before, in this selection: a
-        // partial journey is never offered as the whole requirement.
         let path = journey(case);
         let mut last = cases
             .iter()
@@ -379,7 +374,6 @@ fn tie_with(
                 }
             }
         }
-        // What any case of the journey says it does not establish: a pass credits nothing then.
         let open: Vec<&String> = cases
             .iter()
             .filter(|c| path.contains(&c.name.as_str()))
@@ -430,7 +424,6 @@ pub fn report(
                 .as_array()
                 .map(|p| p.iter().filter_map(serde_json::Value::as_str).collect())
                 .unwrap_or_else(|| vec![case.as_str()]);
-            // A journey that says what it does not establish is partial: never credited.
             let partial = rule["open"].as_array().is_some_and(|o| !o.is_empty());
             let whole = !partial && credited(&path, ran);
             out.push(serde_json::json!({
@@ -568,7 +561,6 @@ mod tests {
     #[test]
     fn a_duplicate_declaration_or_mapping_and_a_wrong_record_stop_the_suite() {
         let cases = tied_cases();
-        // The same requirement declared by two documents: neither tie is the tie.
         let mut twice = declared_now();
         twice.push(Declared {
             id: "edit-panel-geometry".into(),
@@ -581,7 +573,6 @@ mod tests {
             e.contains("[edit-panel-geometry] is declared again") && e.contains(AILUROS_RECORDS),
             "{e}"
         );
-        // Two mappings naming one requirement.
         let doubled = [
             MAPPINGS[0],
             MAPPINGS[1],
@@ -597,7 +588,6 @@ mod tests {
             e.contains("Two Laboratory mappings name [edit-panel-geometry]"),
             "{e}"
         );
-        // A mapping whose Record is not the one the document states.
         let e = tie(
             &[
                 at("protein-readable-text", "r_04PESBG43ASBNW30QDN8KQPARV", 1),
@@ -611,8 +601,6 @@ mod tests {
             e.contains("[edit-panel-geometry] belongs to r_ELSEWHERE"),
             "{e}"
         );
-        // A row whose Record has no uid: refused before any case runs. The five Ailuros ties are
-        // assigned now, so this is the seam itself, exercised with a synthetic row.
         let unassigned = [
             MAPPINGS[0],
             MAPPINGS[1],
@@ -645,7 +633,6 @@ mod tests {
         let found = declared().expect("every document reads");
         for (id, record, _) in MAPPINGS {
             assert!(found.iter().any(|d| d.id == *id), "[{id}] is in a document");
-            // Each requirement is read from the document whose Record states it, exactly once.
             let sources: Vec<&str> = found
                 .iter()
                 .filter(|d| d.id == *id)
@@ -657,8 +644,6 @@ mod tests {
 
     #[test]
     fn the_five_ailuros_ties_are_tied_to_the_record_that_states_them() {
-        // The Record's uid was minted by `lingua uids --write`; the five moved into the mappings
-        // and their cases gained `covers` in the same change, so nothing is proposed any more.
         assert!(
             PROPOSED.is_empty(),
             "the seam is empty: every tie is assigned"
@@ -687,7 +672,6 @@ mod tests {
                 .unwrap_or_else(|| panic!("[{id}] is tied"));
             assert_eq!(*record, AILUROS_RECORD, "[{id}] names its own Record");
         }
-        // Three from `Lince.lingua` and five from `Ailuros.lingua`, every one tied.
         let rules = tie(&declared_now(), &tied_cases()).expect("the suite may start");
         let report = report(&rules, &[]);
         let rows = report.as_array().expect("the requirements");
@@ -710,11 +694,9 @@ mod tests {
         let refused = "[ailuros-project-format] is checked by ailuros_project_round_trip then \
                        ailuros_project_reopen: ailuros_project_reopen must run exactly once, after \
                        ailuros_project_round_trip, in the same selection";
-        // The first half without the second: refused before any case runs.
         let mut half = cases.clone();
         half.remove(at_case(rest));
         assert_eq!(tie(&declared_now(), &half).expect_err("half a journey"), refused);
-        // The second half before the first, and the second half twice.
         let mut reversed = cases.clone();
         reversed.swap(at_case(head), at_case(rest));
         assert_eq!(tie(&declared_now(), &reversed).expect_err("out of order"), refused);
@@ -722,7 +704,6 @@ mod tests {
         twice.push(case(rest, &[]));
         assert_eq!(tie(&declared_now(), &twice).expect_err("run twice"), refused);
 
-        // The whole journey selected: the tie keeps its document, Record and journey.
         let rules = tie(&declared_now(), &cases).expect("the suite may start");
         let ran = |results: &[(&str, bool)]| -> Vec<serde_json::Value> {
             results
@@ -742,7 +723,6 @@ mod tests {
         assert_eq!(format["record_uid"], serde_json::json!(AILUROS_RECORD));
         assert_eq!(format["journey"], serde_json::json!([head, rest]));
         assert_eq!(format["credited"], serde_json::json!(false), "nothing ran");
-        // The first half passed alone, the second failed, or they ran out of order: no credit.
         for results in [
             &[(head, true)][..],
             &[(head, true), (rest, false)][..],
@@ -755,7 +735,6 @@ mod tests {
         let mut skipped = ran(&[(head, true), (rest, true)]);
         skipped[0]["steps"] = serde_json::json!([{"detail":{"skipped":"no picture"}}]);
         assert!(!credited(&[head, rest], &skipped));
-        // Both halves, in order, passed: the requirement is credited, even with cases between.
         let whole = [(head, true), ("ailuros_native_bench", false), (rest, true)];
         let format = row(&whole, "ailuros-project-format");
         assert_eq!(format["credited"], serde_json::json!(true));
@@ -773,7 +752,6 @@ mod tests {
             assert_eq!(entry["credited"], serde_json::json!(expected), "{results:?}");
         }
 
-        // The other three producers also have a separate offline proof.
         for (id, first, reopen) in [
             ("ailuros-component-behavior", "ailuros_component_behavior", "ailuros_component_behavior_reopen"),
             ("ailuros-simulation-detail", "ailuros_simulation_detail", "ailuros_simulation_detail_reopen"),
@@ -819,7 +797,6 @@ mod tests {
             .clone();
         assert_eq!(row["open"], serde_json::json!(["the reopen in a new process"]));
         assert_eq!(row["credited"], serde_json::json!(false), "a partial journey");
-        // The same pass with nothing left open is credited.
         cases[detail].open.clear();
         let rules = tie(&declared_now(), &cases).expect("the suite may start");
         let listed = report(&rules, &ran);
@@ -829,7 +806,6 @@ mod tests {
             .expect("reported")
             .clone();
         assert_eq!(row["credited"], serde_json::json!(true));
-        // An open part on the second half of a journey leaves the first half's tie uncredited.
         let reopen = cases
             .iter()
             .position(|c| c.name == "ailuros_project_reopen")

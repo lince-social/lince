@@ -112,8 +112,6 @@ impl Recorded {
             if let Some(wav)=audio {sound(wav,out)?;} else {out.fill(0);}
             Ok(())
         },now);
-        // The audio cursor may have advanced partway on failure. Fail the
-        // session as a unit, never attach those bytes to another window.
         if result.is_err() {self.pipeline.revoke();}
         result
     }

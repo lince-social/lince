@@ -135,7 +135,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             connectors_text(w, &v)
         });
     }
-    // A design alternative to define a connector on: its own design, placed once.
     let row = look::wrap_row(w, section);
     let design_name = field(w, row, "Design name", 140., 64);
     {
@@ -177,7 +176,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         section,
         "For a powered-down swap, state a contact’s own drive with source=200 mV range=-100..300. On the host, give unpowered and isolation limits in volts with both signed bounds.",
     );
-    // The boundary in the mating frame: fastening, volumes, loads and motion.
     let row = look::wrap_row(w, section);
     let fastenings = field(w, row, "Fastening points", 420., 1024);
     let row = look::wrap_row(w, section);
@@ -187,7 +185,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let loads = field(w, row, "Load directions", 420., 1024);
     let row = look::wrap_row(w, section);
     let motion = field(w, row, "Permitted motion", 420., 1024);
-    // The whole connector's conditions and the capabilities it offers or requires.
     let row = look::wrap_row(w, section);
     let conditions = field(w, row, "Connector limits", 260., 1024);
     let offers = field(w, row, "Offers", 180., 1024);
@@ -231,7 +228,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
-    // The design's envelope, stated by the same evidence.
     let row = look::wrap_row(w, section);
     let envelope = field(w, row, "Envelope (m)", 260., 256);
     let interior = field(w, row, "Interior", 80., 16);
@@ -281,7 +277,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
-    // A budget the selected placement's design shares among its occupants.
     let row = look::wrap_row(w, section);
     let budget_port = field(w, row, "Budget port", 80., 128);
     let budget_limit = field(w, row, "Budget limit", 260., 256);
@@ -543,7 +538,6 @@ fn define(session: &Session, at: Option<SlotId>, typed: &Typed) -> Result<Edit, 
         origin[axis] = exact("the frame origin", &typed.origin[axis])?;
         turn[axis] = exact("the frame turn", &typed.turn[axis])?;
     }
-    // Evidence is stated, never defaulted: with no source, a typed limit is refused by name.
     let evidence = if typed.source.is_empty() {
         Evidence {
             source: String::new(),
@@ -821,7 +815,6 @@ fn trial_text(
         });
     }
     let (met, violated, unverified) = trial.counts();
-    // Physical connections and the messages they carry, counted apart.
     let layer = |layer: Layer| {
         let count = |v: Verdict| {
             trial
@@ -849,8 +842,6 @@ fn trial_text(
     } else {
         format!("functions lost: {}", lost.join("; "))
     };
-    // The adapter, as the part it is: its connectors, mass, losses, delay, failure modes and
-    // space.
     let through = trial.through.map_or_else(String::new, |slot| {
         let set = Connectors::read_or_empty(session.bytes_of(connectors::PATH)).ok();
         let design = doc.placements.get(&slot).map(|p| p.definition);

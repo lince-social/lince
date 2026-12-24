@@ -298,9 +298,6 @@ impl Bench {
         *bench.me.borrow_mut() = Rc::downgrade(&bench);
         let follow = bench.clone();
         w.within(root, move |w| w.effect(move |w| follow.solve(w)));
-        // A frame presented by an output showing the bench: the readings written before it are
-        // visible now, and each input in them has its latency (Workbench, "from accepted input to a
-        // visibly updated reading").
         let me = Rc::downgrade(&bench);
         w.within(root, move |w| {
             w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
@@ -357,7 +354,6 @@ impl Bench {
         self.kept.borrow_mut().run(choice);
         let mut rewired = None;
         let mut stopped = None;
-        // Every borrow is released before any signal is written.
         let mut reading = None;
         let (meter, supply, found, each, solved) = {
             let session = shared.session.borrow();
@@ -374,17 +370,11 @@ impl Bench {
                     .collect(),
             );
             if self.compiled_for.borrow().as_ref() != Some(&key) {
-                // The run's clock first reaches now, so the state carried is this instant's.
                 if let Err(why) = self.run.borrow_mut().catch_up() {
                     stopped = Some(why);
                 }
-                // Compile, then carry the groups already solving into it when the edit was local
-                // (`Live::carry`). The samples stay: a reading that fails now keeps its last valid
-                // value, stale, until the circuit is solvable again. A reset compiles afresh.
                 let mut next = Live::with_study(&session, choice, &values, &input_study);
                 let fresh = self.fresh.replace(false);
-                // Saving an unrelated source cannot add control events or
-                // interrupt an active gesture. Only advance the draft label.
                 let unchanged = !fresh && next.as_ref().is_ok_and(|live| self.run.borrow().current(live))
                     && self.live.borrow().is_ok();
                 if unchanged {
@@ -422,8 +412,6 @@ impl Bench {
                              until the circuit is solvable again"
                         ),
                     };
-                    // The run follows what was compiled (Workbench 43): a change of values goes on, a
-                    // structural edit pauses it, a reset starts it afresh.
                     {
                         let mut run = self.run.borrow_mut();
                         match &next {
@@ -445,9 +433,6 @@ impl Bench {
                 Ok(live) => {
                     let mut why_not = None;
                     if self.attached.get() {
-                        // While the selection stays, the meter stays on the terminal it named:
-                        // after a wiring edit it is rebound by that terminal's identity, not
-                        // to whatever now sits in the selected hole.
                         let resolved = self
                             .bound_to
                             .borrow_mut()
@@ -467,8 +452,6 @@ impl Bench {
                                     solved += 1;
                                 }
                             }
-                            // Nothing the selection names can be observed: the meter leaves
-                            // the circuit rather than loading a terminal no one asked about.
                             Err(why) => {
                                 if self.observed_for.borrow_mut().take().is_some() {
                                     solved += 1;
@@ -506,7 +489,6 @@ impl Bench {
                     (meter, supply, found, each, solved)
                 }
                 Err(why) => {
-                    // Not solvable now: each reading keeps its last valid value, stale.
                     let mut kept = self.kept.borrow_mut();
                     let meter = if self.attached.get() {
                         said(kept.meter(Err(why.clone())), "V")
@@ -533,7 +515,6 @@ impl Bench {
         }
         w.set(self.meter, Arc::from(meter));
         w.set(self.supply, Arc::from(supply));
-        // A detached probe or a stale fallback cannot answer a new input.
         let frame = reading.and_then(|volts| self.run.borrow_mut().meter_written(volts));
         if let Some(stamp) = frame && let Some(item) = self.shown_in.get() {
             w.watch_presentation(item, stamp);
@@ -600,7 +581,6 @@ impl Bench {
                 if let Err(why) = caught {
                     w.set(bench.said, Arc::from(why));
                 }
-                // The readings are read again from the groups the clock just advanced.
                 retouch(w, bench.which);
             }
         });
@@ -711,7 +691,6 @@ impl Bench {
         };
         *self.chosen.borrow_mut() = name.clone();
         if let Some(scale) = scale {
-            // Shown, not applied: the knob only follows the control it now turns.
             self.last_scale.set(scale);
             w.set(self.scale, scale);
         }
@@ -745,7 +724,6 @@ impl Bench {
                     ));
                 }
             },
-            // A fraction of a model's own (a knob's position): a plain number or a percentage.
             _ if control.turn.is_some() && control.unit().is_empty() => {
                 let typed = text.trim();
                 let (number, scale) = match typed.strip_suffix('%') {
@@ -1068,7 +1046,6 @@ impl Bench {
                 )),
             }
         };
-        // A carried group holds no probe: the meter is attached again on the next solve.
         *self.observed_for.borrow_mut() = None;
         match said {
             Ok(text) => format!("Transfer state · {text}"),
@@ -1390,7 +1367,6 @@ fn input_resistance(text: &str) -> Result<f64, String> {
 /// The experiment's controls over the session's `bench`. Nothing here solves or runs on its own:
 /// a second view of the session draws the same labels over the same signals.
 pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> NodeIdx {
-    // The view's session is the bench's: the first view mounted binds it.
     let castle = crate::driver::ailuros_project::view_of(w, item);
     if let Some(shared) = castle.as_ref().and_then(|c| c.shared(w)) {
         bench.bind(w, &shared);
@@ -1415,9 +1391,6 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
             "1 kΩ",
             32,
         );
-        // Attaching reads the typed load: empty is an ideal meter. A typed load is shown first,
-        // as the quantity it parses to, and attached only once that text has been shown:
-        // submitting the load shows it, and submitting it again (or Attach meter) attaches it.
         let shown_load: Rc<RefCell<Option<String>>> = Rc::default();
         let attach = {
             let bench = bench.clone();
@@ -1486,7 +1459,6 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
             32,
         );
         let edited = bench.clone();
-        // The value last shown for a part: Enter commits only what the previous Enter showed.
         let shown: Rc<RefCell<Option<Shown>>> = Rc::default();
         look::on_submit(w, component, move |w| {
             let text = look::field_text(w, component);
@@ -1538,8 +1510,6 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
         look::button(w, runs, "Start run", move |w| {
             let generation = started.serial.get().wrapping_add(1);
             started.serial.set(generation);
-            // What the run plans against is held now, so a reply that lands after an edit is
-            // filed under these inputs and never under the circuit as it stands then.
             let prepared = match &*started.live.borrow() {
                 Ok(live) => live.experiment(started.scope.get()).map(|(_, experiment)| {
                     (
@@ -1562,8 +1532,6 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
                     return;
                 }
             };
-            // The run is the session's; the view that started it owns it until the Castle hands
-            // it on, and closing this view cancels nothing.
             started.running.set(true);
             started.owner.set(Some(item));
             w.set(status, Arc::from("running"));
@@ -1580,8 +1548,6 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
                     ran.run(&circuit).map_err(|r| r.to_string())
                 },
                 move |w, result| {
-                    // A reply from a run the builder stopped finds a newer serial: it is read and
-                    // dropped, and adopts nothing.
                     if landing.serial.get() != generation {
                         w.set(
                             landing.status,
@@ -1611,16 +1577,12 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     }
 
     let (meter, supply, findings, last) = (bench.meter, bench.supply, bench.findings, bench.last);
-    // Measured values are selectable text: each takes the focus and copies with Ctrl+C, and none
-    // is read from a drawing.
     use crate::driver::ailuros_project::value as selectable;
     selectable(w, body, "Meter reading", move |w| w.get(meter));
     selectable(w, body, "Supply current", move |w| w.get(supply));
     selectable(w, body, "Circuit findings", move |w| w.get(findings));
-    // What the last edit did to the solving groups: carried in place, or compiled again.
     let rewired = bench.rewired;
     selectable(w, body, "Circuit update", move |w| w.get(rewired));
-    // One named value per finding, each reached with Tab and copied with Ctrl+C.
     let each = bench.each;
     look::keyed(
         w,
@@ -1639,8 +1601,6 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     );
     look::status(w, body, "Run status", move |w| w.get(status));
     selectable(w, body, "Last valid result", move |w| w.get(last));
-    // The run on the clock: where it stands, the control the knob turns, the last control
-    // applied, the last gesture with its samples, and the journal.
     let (clocked, controlled, said, gesture, journal) = (
         bench.clock,
         bench.controlled,
@@ -1653,8 +1613,6 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     selectable(w, body, "Control result", move |w| w.get(said));
     selectable(w, body, "Last gesture", move |w| w.get(gesture));
     selectable(w, body, "Control journal", move |w| w.get(journal));
-    // Keeping up (Workbench, "Keep the UI responsive during costly solves"): the four times apart,
-    // and from each accepted input to its presented reading.
     let (timing, latency) = (bench.timing, bench.latency);
     selectable(w, body, "Bench timing", move |w| w.get(timing));
     selectable(w, body, "Bench latency", move |w| w.get(latency));
@@ -1685,8 +1643,6 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
     });
     let def = knob_range();
     if let Some(track) = slider(w, row, "Bench control", def.clone(), bench.scale) {
-        // The pointer's gesture: its press opens it, each move applies one sample on the clock
-        // before the thumb shows it, its release closes it.
         let taken = w
             .rows
             .handlers
@@ -1716,7 +1672,6 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
                 handlers.value = Some((spec, wrapped));
             }
         }
-        // A keyboard or wheel step moves the knob's value without the pointer: one sample.
         let stepped = bench.clone();
         let scale = bench.scale;
         w.effect(move |w| {
@@ -1736,8 +1691,6 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
         "5 V",
         32,
     );
-    // Keep the matching voltage in view beside the edit even when the
-    // full instrument section is below the fold. Both read the same signal.
     let readout = w.node(
         typed_row,
         lince_content::rows::NodeKind::Box,
@@ -1746,7 +1699,6 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
     );
     let meter = bench.meter;
     crate::driver::ailuros_project::value(w, readout, "Control reading", move |w| w.get(meter));
-    // The text last shown for a control: Enter applies only what the previous Enter showed.
     let shown: Rc<RefCell<Option<(String, String)>>> = Rc::default();
     {
         let typed = bench.clone();
@@ -1801,7 +1753,6 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
         retouch(w, which);
     });
 
-    // The shaft (Potentiometer, `shaft_binding`): bound explicitly, turned in degrees.
     let shaft_row = look::wrap_row(w, body);
     let bind = bench.clone();
     look::button(w, shaft_row, "Bind shaft", move |w| {
@@ -1834,7 +1785,6 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
         });
     }
 
-    // Custom: the measured part replaces the virtual control, checked on held-out readings.
     let measured_row = look::wrap_row(w, body);
     let field = |w: &mut World, name: &str, initial: &str, width: f32| {
         look::input(
@@ -1886,7 +1836,6 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
     });
     let resetting = bench.clone();
     look::button(w, resume_row, "Reset bench run", move |w| {
-        // The next compilation is fresh, and the run starts again on it from its initial state.
         resetting.fresh.set(true);
         *resetting.compiled_for.borrow_mut() = None;
         w.set(
@@ -1980,8 +1929,6 @@ fn component_value(
         let session = shared.session.borrow();
         let selection = shared.selected();
         match &*bench.live.borrow() {
-            // Only a pin, or a contact a lead is in, names a part; anything else would fall back
-            // to SENSE and edit a part nobody chose.
             Ok(live) => selection
                 .as_ref()
                 .filter(|object| {
@@ -2015,7 +1962,6 @@ fn component_value(
         }
     };
     let typed = text.trim().to_owned();
-    // From here `text` is what the sheet's Value becomes, in the sheet's own dialect.
     let (part, unit, quantity, text, edit) = match ready {
         Ok(ready) => ready,
         Err(why) => {
@@ -2042,8 +1988,6 @@ fn component_value(
     if shared.session.borrow().generation() == before {
         return;
     }
-    // A trace is stale once any source it read has moved: decided from its own read set, so it
-    // does not wait for the next solve to restate the recipe.
     let stale = {
         let session = shared.session.borrow();
         let sources = session.sources();

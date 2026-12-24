@@ -403,8 +403,6 @@ mod tests {
         assert_eq!(plain.lines()[6], "interfaces: none: its own namespace has no interfaces");
         assert_eq!(plain.lines().last().unwrap(), "staging: not executable");
 
-        // What a dependency fetch really looks like: no namespace of its own, because it asked
-        // for none, and the hold says exactly that.
         let mut granted = all(Hold::Kernel("k".into()));
         granted.network = Hold::Missing("no network namespace was made for it".into());
         granted.interfaces = Interfaces::Declared {
@@ -431,8 +429,6 @@ mod tests {
         assert!(granted.trust().words().contains("cargo.vendor"));
         assert!(granted.trust().words().contains("confined"));
 
-        // Another missing limit still outranks it, and the network stays uncounted: the grant
-        // neither hides a hold that slipped nor adds one of its own.
         let mut broken = granted.clone();
         broken.files = Hold::Missing("no Landlock".into());
         assert_eq!(
@@ -443,7 +439,6 @@ mod tests {
         );
         assert!(!broken.trust().is_confined());
 
-        // And a job that declared nothing counts a missing network exactly as it always did.
         let mut undeclared = all(Hold::Kernel("k".into()));
         undeclared.network = Hold::Missing("no namespace".into());
         assert_eq!(undeclared.missing(), vec!["network"]);
@@ -460,7 +455,6 @@ mod tests {
         declared.staging = Staging::Executable {
             declared_by: "cargo.build".into(),
         };
-        // The limits are the same six, and none of them is missing because of this.
         assert_eq!(declared.missing(), plain.missing());
         assert!(declared.missing().is_empty());
         assert_eq!(declared.entries().len(), 6);
@@ -468,7 +462,6 @@ mod tests {
             declared.lines().last().unwrap(),
             "staging: executable, as `cargo.build` declares"
         );
-        // Trust still says every limit was held, and says which kind of confinement it was.
         assert!(declared.trust().is_confined());
         assert_eq!(
             declared.trust(),
@@ -479,7 +472,6 @@ mod tests {
         assert!(declared.trust().words().contains("cargo.build"));
         assert!(declared.trust().words().contains("confined"));
 
-        // A missing limit still outranks it: a declared grant never hides a hold that slipped.
         let mut broken = declared.clone();
         broken.network = Hold::Missing("no namespace".into());
         assert_eq!(

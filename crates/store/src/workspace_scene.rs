@@ -128,8 +128,6 @@ fn lock(dir: &Path) -> io::Result<File> {
         .create(true)
         .truncate(false)
         .open(dir.join(".scene-lock"))?;
-    // A child process forked by another thread holds a copy of the lock's descriptor until it
-    // executes its program: such a lock is waited for briefly, a writer holding it is not.
     let mut waited = std::time::Duration::ZERO;
     loop {
         match lock.try_lock() {

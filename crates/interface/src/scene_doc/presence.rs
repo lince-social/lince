@@ -472,7 +472,6 @@ fn end(s: &mut State) -> Result<u64, String> {
 pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<String, String> {
     match action {
         view::Action::Host => {
-            // The store there is closed first: it holds the folder's lock.
             *s = State::default();
             *s = hosted(dir)?;
             Ok(view::HOSTED.into())
@@ -550,7 +549,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
                 eye: eye(VISITOR_MOVED),
             };
             if side.sharing.is_some() {
-                // Its avatar stands where its view stands.
                 side.sharing = avatar(&side.view);
             }
             settle(s);

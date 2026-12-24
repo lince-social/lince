@@ -1,10 +1,6 @@
 pub const METHOD: &str = "study.planet_position/1";
 use crate::study_input::*;
 use sha2::{Digest, Sha256};
-// Horizons geometric vectors, Earth–Moon barycenter relative to the solar system
-// barycenter, ICRF axes, km. Julian dates 2451545, 2451546, 2451547 TDB.
-// https://ssd.jpl.nasa.gov/planets/eph_export.html gives the scale of the
-// DE440/DE441 difference. Use it as an engineering check on the EMB vectors.
 const RESIDUAL_LIMIT_KM: f64 = 0.001;
 const HORIZONS: [[f64; 3]; 3] = [
     [-27570283.69509406, 132358140.3881496, 57417728.59655909],
@@ -135,7 +131,6 @@ pub fn run(bytes: &[u8], params: &[u8]) -> Answer {
     let et = match scale.trim() {
         "TDB" => seconds,
         "TAI" => {
-            // TT-TAI is fixed; low-order TDB-TT conversion is bounded to this three-epoch window.
             let tt = seconds + 32.184;
             let g = (357.53 + 0.9856003 * tt / 86400.).to_radians();
             tt + 0.001657 * g.sin() + 0.000022 * (2. * g).sin()
@@ -173,8 +168,6 @@ mod tests {
 
     #[test]
     fn authored_type_two_segment_includes_both_endpoints() {
-        // DAF file, summary, name and data records. Word addresses are
-        // one-based. Two 8 s records describe (t, 2t+1, t²) in km.
         let mut kernel = [0u8; 4096];
         kernel[..8].copy_from_slice(b"DAF/SPK ");
         kernel[88..96].copy_from_slice(b"LTL-IEEE");
@@ -211,7 +204,6 @@ mod tests {
             assert!(position(&kernel, t).is_err());
             assert!(cheb(&kernel[3072..410 * 8], t).is_err());
         }
-        // Synthetic input cannot bypass the production kernel pin.
         assert!(run(&kernel, b"[]").unwrap_err().contains("SHA-256"));
     }
 }

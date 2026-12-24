@@ -30,8 +30,6 @@ pub(super) fn inputs(base: Circuit, source: Option<&Source>, fork: Option<&Fork>
             s.provenance()
         ));
     }
-    // Include the exact units, strip dimensions and operating point. Equal
-    // ohms at different temperatures do not imply interchangeable evidence.
     let bytes = serde_json::to_vec(&(
         "lamp-edges/2",
         circuit,
@@ -237,8 +235,6 @@ impl Review {
             comparison
         };
         lamps.advance(at)?;
-        // Prepare every replacement first. A failed translation cannot
-        // change a single circuit or retire a pending timer.
         let mut prepared = Vec::new();
         for (i, fork) in self.next.forks.iter().enumerate() {
             let comparison = accepted(Some(i));

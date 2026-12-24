@@ -508,7 +508,6 @@ fn fp_create_confirms_only_in_the_current_successfully_listed_folder() {
     assert!(!rig.d.c.w.rows.semantics[&save].disabled);
     rig.w().set_field_text(field, "draft.md");
 
-    // A confirmation already in the same batch must not use the previous directory.
     picker::go(rig.w(), &st, PathBuf::from("/missing"), None);
     picker::choose(rig.w(), &st);
     rig.pump();

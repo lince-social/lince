@@ -23,8 +23,6 @@ pub enum Freedom {
 }
 
 impl Freedom {
-    // The ticket includes the unique trial id. Keep these role ids stable
-    // across a saved trial and its fork under a new grant.
     fn binding(self) -> u64 {
         match self {
             Self::Observe => 1,

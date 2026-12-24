@@ -53,9 +53,6 @@ impl Fixture<'_> {
     }
 }
 
-// Preview stages actual Record mutations inside the workspace transaction
-// and rolls them back. Distinguish the observed before and after values
-// from the still-unchanged data read from storage afterwards.
 pub(super) async fn record_previews(out:&mut Receipts) {
     use engine::record_change::{Mutation, Request as Edit};
     use engine::workspace_sync::RecordEdit;

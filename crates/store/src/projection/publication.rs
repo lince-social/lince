@@ -143,7 +143,6 @@ async fn write_schedule(
         tx.rollback().await?;
         return Ok(PublishOutcome::Superseded);
     }
-    // Encoding or waiting for the writer may have consumed the remaining lifetime.
     if expired() {
         tx.rollback().await?;
         return Ok(PublishOutcome::Expired);
@@ -176,7 +175,6 @@ async fn write_schedule(
     }
     query("INSERT INTO projection_window VALUES (1, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET cache_key = excluded.cache_key, source_revision = excluded.source_revision, base_ms = excluded.base_ms, expires_ms = excluded.expires_ms, from_ms = excluded.from_ms, until_ms = excluded.until_ms, incomplete = excluded.incomplete")
         .bind(key.as_str()).bind(source).bind(base_ms).bind(expires_ms).bind(context.window.from_ms).bind(context.window.until_ms).bind(incomplete.map(to_string).transpose().map_err(protocol)?).execute(&mut *tx).await?;
-    // Inserting the rows can itself outlast the window. Roll back the entire replacement.
     if expired() {
         tx.rollback().await?;
         return Ok(PublishOutcome::Expired);
@@ -236,7 +234,6 @@ mod tests {
             spans: &[],
             schedule: &[],
         };
-        // Let the first check succeed, then expire at the last check before COMMIT.
         let mut checks = 0;
         let result = write_schedule(&store, replacement, || {
             checks += 1;

@@ -89,8 +89,6 @@ pub(super) fn convert(raw: &str, credit: &str, digest: &str) -> Result<String, S
     encode(&arm, credit, digest, 0.)
 }
 
-// Only bundled meshes can span a joint. Imported coordinates stay strictly
-// within the advertised joint-local interval, regardless of the pack name.
 fn encode(arm: &Arm, credit: &str, digest: &str, muscle_overhang: f32) -> Result<String, String> {
     if arm.format != "lince-arm-segments 1"
         || !id(&arm.id)

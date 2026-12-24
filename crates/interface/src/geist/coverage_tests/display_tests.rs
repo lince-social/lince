@@ -140,8 +140,6 @@ pub(super) fn exercise(_w:&mut World, cases:&mut Cases) {
         run(stage,"revert",key.clone(),&mut receipts);
         assert_eq!(read(stage),initial);
 
-        // A preview with identical values in the very same clock tick still
-        // requires a fresh operator decision.
         let repeat = run(stage,"preview",args.clone(),&mut receipts);
         assert_ne!(repeat["preview"],trial["preview"]);
         assert!(display::invoke(stage,delayed,true).is_err());
@@ -150,8 +148,6 @@ pub(super) fn exercise(_w:&mut World, cases:&mut Cases) {
         assert!(!stage.keep_arrangement());
         assert_eq!(read(stage),initial);
 
-        // A failed rollback cannot turn the retry interval into another
-        // chance to keep a partial set of display changes.
         run(stage,"preview",args.clone(),&mut receipts);
         stage.host_mut().refuse_next_display_change();
         assert!(stage.revert_arrangement().is_err());

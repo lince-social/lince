@@ -118,14 +118,12 @@ fn canonical_document_parses_and_validates() {
     assert_eq!(definition.revision, "1");
     assert_eq!(definition.interface, "track/1");
     assert_eq!(definition.evaluator, EVALUATOR);
-    // The external terminal order is the contract.
     assert_eq!(definition.ports, ["VIN", "SENSE", "RET"]);
     assert!(definition.private().is_empty());
     assert_eq!(definition.analyses, [Analysis::Dc, Analysis::Transient]);
     assert_eq!(definition.limits["taper"], "linear");
     assert_eq!(definition.provenance.origin, "synthetic Ailuros test");
     assert_eq!(definition.check(&Limits::default()), Ok(()));
-    // The independent terminal map of the selected variant agrees.
     assert_eq!(definition.check_terminals(&["VIN", "SENSE", "RET"]), Ok(()));
     assert!(definition.missing().is_empty());
     assert_eq!(definition.parameters["track"].unit, "ohm");
@@ -151,14 +149,12 @@ fn quarter_travel_splits_a_ten_kilohm_track() {
             &knob(&definition, 10_000., 0.25),
         )
         .expect("25% travel expands");
-    // 7.5 kΩ above the wiper, 2.5 kΩ below it, and the sum stays 10 kΩ.
     assert_eq!(ohms(&expansion, "upper"), 7500.);
     assert_eq!(ohms(&expansion, "lower"), 2500.);
     assert_eq!(
         ohms(&expansion, "upper") + ohms(&expansion, "lower"),
         10_000.
     );
-    // Declared port order: VIN, SENSE, RET on the caller's nodes 1, 2 and 0.
     assert_eq!(
         (
             element(&expansion, "upper").a,
@@ -176,12 +172,10 @@ fn quarter_travel_splits_a_ten_kilohm_track() {
     assert_eq!(expansion.nodes["RV1/VIN"], 1);
     assert_eq!(expansion.nodes["RV1/SENSE"], 2);
     assert_eq!(expansion.nodes["RV1/RET"], 0);
-    // Every solver element maps back to its occurrence and model field.
     let back = &expansion.back_map[&element(&expansion, "upper").id];
     assert_eq!(back.occurrence, "RV1");
     assert_eq!(back.element_id, "upper");
     assert_eq!(back.field, "ohms");
-    // The Inspector can say which source supplied each effective value.
     assert_eq!(expansion.effective["track"].origin, Origin::Component);
     assert_eq!(expansion.effective["position"].origin, Origin::Stimulus);
     assert_eq!(
@@ -211,7 +205,6 @@ fn an_endpoint_is_refused_and_never_clamped() {
                 max: 0.99,
             }
         );
-        // The report carries the request itself: 0% was not quietly made 1%.
         let Error::OutOfRange { value, .. } = refusal else {
             panic!("expected an out-of-range refusal");
         };
@@ -236,7 +229,6 @@ fn taper_interpolates_linearly_and_never_extrapolates() {
     )
     .expect("the sampled law parses");
     assert_eq!(taper.check("taper"), Ok(()));
-    // 0.1 + (0.75 − 0.5) × (1 − 0.1) / (0.5) = 0.55, before solving anything.
     assert!((taper.interpolate("taper", 0.75).expect("inside the span") - 0.55).abs() < 1e-12);
     assert_eq!(taper.interpolate("taper", 0.).expect("the first point"), 0.);
     assert_eq!(taper.interpolate("taper", 1.).expect("the last point"), 1.);
@@ -279,7 +271,6 @@ fn a_lookup_drives_a_resistance_and_reports_what_is_outside_it() {
             at: 0.75,
         })
     );
-    // A lookup of a table the document does not declare is named by table.
     let unknown = parse(
         document(
             "",
@@ -322,7 +313,6 @@ fn the_wiper_variant_expands_three_resistors_in_port_order() {
     assert_eq!(ohms(&expansion, "upper"), 7500.);
     assert_eq!(ohms(&expansion, "lower"), 2500.);
     assert_eq!(ohms(&expansion, "tip"), 100.);
-    // The external port order is kept and the private node is a fresh number.
     let tap = expansion.nodes["RV1/tap"];
     assert_eq!(tap, 10);
     assert_eq!(element(&expansion, "upper").a, 1);
@@ -356,11 +346,9 @@ fn model_isolation() {
     let second = definition
         .expand(&occurrence("RV2", 20, 200), &knob(&definition, 4_700., 0.5))
         .expect("RV2 expands");
-    // The same private node name, two distinct solver nodes.
     assert_eq!(first.nodes["RV1/tap"], 10);
     assert_eq!(second.nodes["RV2/tap"], 20);
     assert_ne!(first.nodes["RV1/tap"], second.nodes["RV2/tap"]);
-    // Distinct element identifiers, and each keeps its own parameters.
     let ids = |expansion: &Expansion| -> Vec<ElementId> {
         expansion.elements.iter().map(|e| e.id).collect()
     };
@@ -371,7 +359,6 @@ fn model_isolation() {
     assert_eq!(ohms(&second, "lower"), 2350.);
     assert_eq!(first.back_map[&100].occurrence, "RV1");
     assert_eq!(second.back_map[&200].occurrence, "RV2");
-    // Driving the second leaves the first exactly as it was.
     assert_eq!(ohms(&first, "lower"), 2500.);
 }
 
@@ -406,14 +393,12 @@ fn model_refusal() {
     let key = occurrence("RV1", 10, 100);
     let inputs = knob(&good, 10_000., 0.25);
 
-    // A swapped wiper pin, against the variant's independent terminal map.
     assert_eq!(
         good.check_terminals(&["VIN", "RET", "SENSE"]),
         Err(Error::PortOrder(
             "port 1 is \"SENSE\" in the model and \"RET\" in the variant".into()
         ))
     );
-    // A pin wired to no declared node.
     let dangling = parse(
         document(
             "",
@@ -430,7 +415,6 @@ fn model_refusal() {
             pin: "TAP".into(),
         })
     );
-    // A dimension mismatch: ohm added to a dimensionless ratio.
     let mismatch = parse(
         document(
             "",
@@ -448,7 +432,6 @@ fn model_refusal() {
             right: "1".into(),
         })
     );
-    // Division by zero, named by field.
     let divide = parse(
         document(
             "",
@@ -463,13 +446,11 @@ fn model_refusal() {
         divide.expand(&key, &knob(&divide, 10_000., 0.25)),
         Err(Error::DivideByZero("elements.upper.ohms".into()))
     );
-    // An unsupported evaluator is refused at the door and kept for inspection.
     let foreign = LINEAR_TRACK.replace("lince-network-solver/0.1.0", "ngspice/42");
     assert_eq!(
         parse(foreign.as_bytes()),
         Err(Error::UnsupportedEvaluator("ngspice/42".into()))
     );
-    // An over-budget graph names the budget it exceeded.
     assert_eq!(
         good.check(&Limits {
             elements: 1,
@@ -481,13 +462,11 @@ fn model_refusal() {
             found: 2,
         })
     );
-    // A missing dependency: a required parameter with no default.
     let bare = Inputs::new(&good, 1, Analysis::Dc);
     assert_eq!(
         good.expand(&key, &bare),
         Err(Error::Unresolved("track".into()))
     );
-    // An unknown primitive and a field the primitive does not take.
     let strange = parse(
         document(
             "",
@@ -516,7 +495,6 @@ fn model_refusal() {
             field: "farads".into(),
         })
     );
-    // An unknown operator and an unknown input.
     let operator = parse(
         document(
             "",
@@ -547,7 +525,6 @@ fn model_refusal() {
     assert_eq!(missing.len(), 1);
     assert!(missing.contains("angle"));
 
-    // Every refusal above left the previous definition usable.
     assert_eq!(good.check(&Limits::default()), Ok(()));
     assert_eq!(
         ohms(&good.expand(&key, &inputs).expect("still usable"), "upper"),
@@ -593,7 +570,6 @@ fn duplicate_identifiers_and_keys_are_refused() {
 fn every_per_definition_cap_reports_at_and_one_over() {
     let definition = track();
     let bytes = LINEAR_TRACK.as_bytes();
-    // 128 KiB of document, here injected as the exact length and one less.
     let at = Limits {
         document_bytes: bytes.len(),
         ..Limits::default()
@@ -613,7 +589,6 @@ fn every_per_definition_cap_reports_at_and_one_over() {
             found: bytes.len(),
         })
     );
-    // Three external ports.
     assert_eq!(
         definition.check(&Limits {
             ports: 3,
@@ -632,7 +607,6 @@ fn every_per_definition_cap_reports_at_and_one_over() {
             found: 3,
         })
     );
-    // Eight total input parameters and controls; this document uses two.
     assert_eq!(
         definition.check(&Limits {
             inputs: 2,
@@ -651,7 +625,6 @@ fn every_per_definition_cap_reports_at_and_one_over() {
             found: 2,
         })
     );
-    // Elements.
     assert_eq!(
         definition.check(&Limits {
             elements: 2,
@@ -670,7 +643,6 @@ fn every_per_definition_cap_reports_at_and_one_over() {
             found: 2,
         })
     );
-    // Private nodes.
     let tapped = parse(
         document(
             r#""private_nodes":["tap"],"#,
@@ -700,7 +672,6 @@ fn every_per_definition_cap_reports_at_and_one_over() {
             found: 1,
         })
     );
-    // Sixteen levels of expression nesting; this document uses two.
     assert_eq!(
         definition.check(&Limits {
             nesting: 2,
@@ -719,8 +690,6 @@ fn every_per_definition_cap_reports_at_and_one_over() {
 
 #[test]
 fn the_aggregate_respects_the_native_group_limits() {
-    // 512 unknowns: a chain of 512 resistors spans 513 nodes, one of them the
-    // group's reference.
     assert_eq!(aggregate_check(&chain(512), 0, 0), Ok(()));
     assert_eq!(
         aggregate_check(&chain(513), 0, 0),
@@ -730,7 +699,6 @@ fn the_aggregate_respects_the_native_group_limits() {
             found: 513,
         })
     );
-    // An instrument load is charged against the same budget.
     assert_eq!(
         aggregate_check(&chain(512), 1, 0),
         Err(Error::Budget {
@@ -739,7 +707,6 @@ fn the_aggregate_respects_the_native_group_limits() {
             found: 513,
         })
     );
-    // 4096 elements per group, counted in parallel so the unknowns stay small.
     let bank = |count: usize| -> Vec<Element> {
         (0..count)
             .map(|i| Element {
@@ -759,7 +726,6 @@ fn the_aggregate_respects_the_native_group_limits() {
             found: 4097,
         })
     );
-    // A branch current uses an unknown too: a capacitor adds one to its group.
     let storage = vec![
         Element {
             id: 1,
@@ -842,7 +808,6 @@ fn a_switch_needs_an_off_resistance_at_least_as_large() {
         }
     );
     assert_eq!(expansion.back_map[&100].field, "on_ohms");
-    // Equal resistances are admitted; a smaller off resistance is not.
     let equal = parse(switched("100", "100").as_bytes()).expect("the relay parses");
     assert!(
         equal
@@ -859,7 +824,6 @@ fn a_switch_needs_an_off_resistance_at_least_as_large() {
             max: f64::MAX,
         })
     );
-    // A boolean field takes a boolean control, never a numeric one.
     let numeric = parse(
         switched("100", "1000000")
             .replace(
@@ -896,7 +860,6 @@ fn a_diode_needs_positive_constants_and_its_anode_first() {
         first_private_node: 10,
         first_element: 100,
     };
-    // The synthetic constants of the diode_curve check: 1 nA and 25 mV.
     let good = parse(diode("1e-9", "0.025").as_bytes()).expect("the diode parses");
     let expansion = good
         .expand(&key, &Inputs::new(&good, 1, Analysis::Dc))
@@ -909,7 +872,6 @@ fn a_diode_needs_positive_constants_and_its_anode_first() {
             thermal_volts: 0.025,
         }
     );
-    // Anode first: positive current flows from the first terminal to the second.
     assert_eq!((d1.a, d1.b), (1, 0));
     for (saturation, thermal, field, value) in [
         ("0", "0.025", "saturation_amps", 0.),
@@ -950,7 +912,6 @@ fn storage_takes_a_number_or_an_explicit_equilibrium() {
     };
     let farads = r#""farads":{"value":1e-6,"unit":"farad"}"#;
     let henries = r#""henries":{"value":0.01,"unit":"henry"}"#;
-    // A stated initial voltage is carried into the model.
     let stated = parse(
         storage(
             "capacitor",
@@ -972,8 +933,6 @@ fn storage_takes_a_number_or_an_explicit_equilibrium() {
         }
     );
     assert_eq!(expansion.initial[&100], Initial::Volts(2.));
-    // The explicit equilibrium marker is surfaced, not invented: the caller
-    // solves the DC operating point and applies it before any transient run.
     for (kind, field, size) in [
         ("capacitor", "initial_volts", farads),
         ("inductor", "initial_amps", henries),
@@ -984,14 +943,12 @@ fn storage_takes_a_number_or_an_explicit_equilibrium() {
             .expand(&key, &Inputs::new(&settled, 1, Analysis::Transient))
             .expect("the element expands");
         assert_eq!(expansion.initial[&100], Initial::Equilibrium);
-        // The expanded model carries a placeholder of zero, never a guess.
         match element(&expansion, "s1").model {
             Model::Capacitor { initial_volts, .. } => assert_eq!(initial_volts, 0.),
             Model::Inductor { initial_amps, .. } => assert_eq!(initial_amps, 0.),
             other => panic!("{kind} lowered to {other:?}"),
         }
     }
-    // A capacitance must still be positive and dimensionally a farad.
     let wrong = parse(
         storage(
             "capacitor",
@@ -1021,7 +978,6 @@ fn a_parameter_without_a_default_stays_unresolved() {
         definition.resolve(&bare),
         Err(Error::Unresolved("track".into()))
     );
-    // Nothing fell back to zero: the value appears only once something supplies it.
     let supplied = definition
         .resolve(
             &bare
@@ -1034,7 +990,6 @@ fn a_parameter_without_a_default_stays_unresolved() {
         Setting::Number(10_000.)
     );
     assert_eq!(supplied.origin("track"), Some(&Origin::Component));
-    // A declared default is used, with its own source.
     let defaulted = LINEAR_TRACK.replace(
         r#""unit": "ohm", "min": 100, "max": 1000000"#,
         r#""unit": "ohm", "min": 100, "max": 1000000, "default": 10000"#,
@@ -1057,8 +1012,6 @@ fn one_revision_of_the_inputs_updates_both_resistances_at_once() {
     assert_eq!(batch.len(), 2);
     assert_eq!(batch["upper"], Model::Resistor { ohms: 7500. });
     assert_eq!(batch["lower"], Model::Resistor { ohms: 2500. });
-    // An invalid second value refuses the whole evaluation: nothing partial is
-    // published, so no probe can observe half a potentiometer update.
     assert_eq!(
         definition.evaluate(&knob(&definition, 10_000., 1.5)),
         Err(Error::OutOfRange {
@@ -1072,7 +1025,6 @@ fn one_revision_of_the_inputs_updates_both_resistances_at_once() {
         definition.evaluate(&knob(&definition, 10_000., 0.25)),
         Ok(batch)
     );
-    // A stale input set is refused before anything is evaluated.
     let mut stale = knob(&definition, 10_000., 0.25);
     stale.model_revision = "2".into();
     assert_eq!(
@@ -1082,7 +1034,6 @@ fn one_revision_of_the_inputs_updates_both_resistances_at_once() {
             found: "linear-track@2".into(),
         })
     );
-    // An analysis the definition does not declare is refused by name.
     let dc_only = LINEAR_TRACK.replace(r#"["dc", "transient"]"#, r#"["dc"]"#);
     let dc_only = parse(dc_only.as_bytes()).expect("the document parses");
     let mut transient = knob(&dc_only, 10_000., 0.25);
@@ -1107,14 +1058,11 @@ fn an_override_is_admitted_only_when_the_study_enables_it() {
             origin: measured.clone(),
         },
     );
-    // Not enabled: the measured value is refused and the control's initial
-    // value stands, with the reason recorded.
     let refused = definition.resolve(&inputs).expect("a fallback exists");
     assert_eq!(refused.number("position"), Ok(0.5));
     assert_eq!(refused.origin("position"), Some(&Origin::Default));
     assert_eq!(refused.refusals.len(), 1);
     assert_eq!(refused.refusals[0].object, "position");
-    // Enabled: the measured value wins and keeps its named source.
     inputs.overrides = true;
     let accepted = definition
         .resolve(&inputs)
@@ -1122,7 +1070,6 @@ fn an_override_is_admitted_only_when_the_study_enables_it() {
     assert_eq!(accepted.number("position"), Ok(0.75));
     assert_eq!(accepted.origin("position"), Some(&measured));
     assert!(accepted.refusals.is_empty());
-    // A measured override with no source is refused outright.
     inputs.values.insert(
         "position".into(),
         Supplied {
@@ -1138,13 +1085,11 @@ fn an_override_is_admitted_only_when_the_study_enables_it() {
 #[test]
 fn the_three_source_profiles_stay_distinct() {
     assert_eq!(admit("ailuros.behavior/1", EVALUATOR), Ok(()));
-    // This reader refuses both dialects of the existing importer.
     for dialect in [NATIVE_DIALECT, SPICE_DIALECT] {
         assert!(matches!(admit(dialect, EVALUATOR), Err(Error::Schema(_))));
         let foreign = LINEAR_TRACK.replace("ailuros.behavior/1", dialect);
         assert!(matches!(parse(foreign.as_bytes()), Err(Error::Schema(_))));
     }
-    // And the existing importer refuses this profile.
     assert!(Profile::admit(EVALUATOR, "ailuros.behavior/1").is_err());
     assert_eq!(
         admit("ailuros.behavior/1", "fmi/2.0"),
@@ -1180,7 +1125,6 @@ fn an_unsupported_version_is_refused_and_still_inspectable() {
          evaluator ngspice/42"
     );
 
-    // A later version: another schema and a field version 1 does not know.
     let later = LINEAR_TRACK
         .replace("ailuros.behavior/1", "ailuros.behavior/2")
         .replace(
@@ -1195,17 +1139,14 @@ fn an_unsupported_version_is_refused_and_still_inspectable() {
     assert_eq!(header.evaluator.as_deref(), Some(EVALUATOR));
     assert!(matches!(header.admitted(), Err(Error::Schema(_))));
 
-    // The admitted document's header agrees with what parse reads.
     let header = inspect(LINEAR_TRACK.as_bytes()).expect("reads");
     assert_eq!(header.admitted(), Ok(()));
     assert_eq!(header.id.as_deref(), Some(track().id.as_str()));
 
-    // A missing field is said as missing, never guessed.
     let bare = inspect(br#"{"schema":"ailuros.behavior/9"}"#).expect("reads");
     assert_eq!(bare.id, None);
     assert!(bare.to_string().contains("model not stated revision not stated"));
 
-    // Only what is not a JSON object, or is over the cap, has no header.
     assert!(matches!(inspect(b"not json"), Err(Error::Schema(_))));
     assert!(matches!(inspect(b"[1, 2]"), Err(Error::Schema(_))));
     assert_eq!(
@@ -1235,7 +1176,6 @@ fn units_and_dimensions_are_inferred_through_an_expression() {
             unit: "kiloohm".into(),
         })
     );
-    // ohm × 1 is an ohm; volt ÷ ohm is an ampere; ohm × ohm is neither.
     assert_eq!(Dimension::OHM.times(Dimension::ONE), Ok(Dimension::OHM));
     assert_eq!(Dimension::VOLT.over(Dimension::OHM), Ok(Dimension::AMPERE));
     assert_eq!(
@@ -1243,7 +1183,6 @@ fn units_and_dimensions_are_inferred_through_an_expression() {
         Ok("m^4·kg^2·s^-6·A^-4".to_string())
     );
     assert_eq!(Dimension::ONE.to_string(), "1");
-    // An undeclared unit inside a quantity is named with its field.
     let strange = parse(
         document(
             "",
@@ -1296,13 +1235,10 @@ fn diode_curve() {
             point.amps
         );
     }
-    // The hand values, so the formula above is checked too.
     assert!((forward[2].amps - 53.598150e-9).abs() <= 1e-12, "{:?}", forward[2]);
     assert!((forward[0].amps + 0.981684e-9).abs() <= 1e-12, "{:?}", forward[0]);
     assert!(forward[1].amps.abs() <= 1e-12, "{:?}", forward[1]);
 
-    // Reversed: the stimulus holds the cathode V above the anode, so the diode sees −V and the
-    // current entering the cathode is the diode's own current reversed.
     let reverse = curve(&diode, &inputs, ("CATHODE", "ANODE"), &volts).expect("it solves");
     for point in &reverse {
         let expected = -shockley(-point.volts);
@@ -1315,7 +1251,6 @@ fn diode_curve() {
     }
     assert!((reverse[2].amps - 0.981684e-9).abs() <= 1e-12, "{:?}", reverse[2]);
 
-    // A port outside the stimulus, or one the model lacks, is refused.
     assert!(curve(&diode, &inputs, ("ANODE", "GATE"), &volts).is_err());
     assert!(curve(&diode, &inputs, ("ANODE", "ANODE"), &volts).is_err());
     let limits = diode.limits.get("breakdown").map(String::as_str);
@@ -1443,7 +1378,6 @@ fn contact_graph_edited_then_reopened_with_two_independent_wipers() {
             }
             let g = groups(13, 1, &measured, &[0]).unwrap().remove(0);
             for (terminal, position) in [(2,p), (3,q)] {
-                // Thevenin voltage and resistance looking into the unloaded wiper.
                 let open = 5. * position;
                 let source = 10_000. * position * (1. - position) + 100.;
                 let want = if Some(terminal) == load {

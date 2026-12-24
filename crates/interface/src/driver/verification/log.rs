@@ -42,8 +42,6 @@ impl<'a> Owner<'a> {
     }
 
     fn accepts(&self, target: Option<&str>, path: &str, name: &str, unique: bool) -> bool {
-        // Reports from a harness which already knows the source file may
-        // include its repository-relative name explicitly.
         if path.contains(".rs::") {
             return path == format!("{}::{name}", self.file);
         }
@@ -80,8 +78,6 @@ impl<'a> Owner<'a> {
             }
         }
         if self.module.is_empty() {
-            // Integration roots carry no module name in libtest. Do not guess
-            // between different owners of an unqualified result.
             return (target.is_some() || unique) && (path == name || path.starts_with("tests::"));
         }
         path.strip_prefix(&self.module)
@@ -112,7 +108,6 @@ pub fn tests(log: &str, record: &Record) -> Tests {
             if line_number == 0 && !revision.trim().is_empty() {
                 result.revision = Some(revision.trim().to_owned());
             } else if result.revision.as_deref() != Some(revision.trim()) {
-                // A concatenated stream may not lend its first revision to later results.
                 result.revision = None;
             }
             target = None;
@@ -132,10 +127,6 @@ pub fn tests(log: &str, record: &Record) -> Tests {
             continue;
         }
         if line.starts_with("test result:") || line.starts_with("Doc-tests ") {
-            // With --nocapture, B43, B54 and the study print observations
-            // between the test's name and the verdict. Only an isolated
-            // harness summary can disambiguate such a line. A stray "ok"
-            // in the worker output or an interrupted run proves nothing.
             if let Some(id) = pending.take() {
                 let pass = line.starts_with("test result: ok. 1 passed; 0 failed; 0 ignored;");
                 if pass || line.starts_with("test result: FAILED. 0 passed; 1 failed; 0 ignored;") {

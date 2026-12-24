@@ -117,7 +117,6 @@ impl Panel {
             return;
         }
         drop(receipt);
-        // In a thread, the text goes to its message field, for review before it is sent.
         let shown = self.handle.borrow().clone();
         if let Some(handle) = shown {
             (handle.draft)(w, text(&recovery["request"], "text"));

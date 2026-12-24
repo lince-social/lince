@@ -42,8 +42,6 @@ impl VideoEncoder {
         encoder.min_key_frame_interval = 0;
         encoder.max_key_frame_interval = 20;
         encoder.bitrate = bitrate;
-        // rav1e emits quantizer indices starting at 1. With the default zero floor its
-        // rate model can underflow on a long run of small, easily compressed frames.
         encoder.min_quantizer = 1;
         encoder.quantizer = 110;
         encoder.speed_settings.rdo_lookahead_frames = 1;
@@ -65,8 +63,6 @@ impl VideoEncoder {
 
     pub fn encode(&mut self, input: &VideoFrame, keyframe: bool) -> Result<Option<EncodedFrame>> {
         let mut frame = self.context.new_frame();
-        // rav1e pads each plane above and to the left, with different origins
-        // for luma and chroma. Keep the padded stride between visible rows.
         let [y_stride, u_stride, v_stride] = frame.planes.each_ref().map(|p| p.cfg.stride);
         let [y_plane, u_plane, v_plane] = frame.planes.each_mut().map(|p| p.data_origin_mut());
         for y in 0..self.height {
@@ -98,8 +94,6 @@ impl VideoEncoder {
         self.context.send_frame((frame, params)).map_err(error)?;
         loop {
             match self.context.receive_packet() {
-                // The encoder has lookahead. A forced keyframe may be emitted several
-                // calls after the request, so use the type of the actual output.
                 Ok(packet) if packet.data.len() <= MAX_PACKET => {
                     return Ok(Some(EncodedFrame {
                         data: packet.data,
@@ -126,8 +120,6 @@ impl VideoDecoder {
         }
         // SAFETY: dav1d_default_settings initializes the entire settings value.
         let mut settings = unsafe { settings.assume_init() };
-        // In rav1d 1.1.0 the synchronous error path can release the frame header
-        // twice and abort the process. Frame workers report errors via get_picture.
         settings.n_threads = 2;
         settings.max_frame_delay = 2;
         settings.apply_grain = 0;
@@ -173,8 +165,6 @@ impl VideoDecoder {
         // SAFETY: The decoder is open and `picture` is writable output storage.
         let mut got = unsafe { dav1d_get_picture(self.0, Some(NonNull::from(&mut picture))) };
         if got.0 == -libc::EAGAIN {
-            // Each call packet is a complete temporal unit. Drain the worker now so
-            // the last picture of a stationary share never waits for another packet.
             // SAFETY: No picture reference was returned and the decoder is still open.
             got = unsafe { dav1d_get_picture(self.0, Some(NonNull::from(&mut picture))) };
         }
@@ -268,8 +258,6 @@ mod tests {
     fn a_small_static_screen_share_keeps_encoding_across_keyframes() {
         let frame = VideoFrame::new(160, 90, [20, 230, 30, 255].repeat(160 * 90)).unwrap();
         let mut encoder = VideoEncoder::new(160, 90, 1_000_000).unwrap();
-        // Exercise the rate controller after its reservoir fills. The old encoder
-        // overflowed after about 40 frames, well after the first decoded picture.
         let mut packets = 0;
         for i in 0..64 {
             if let Some(packet) = encoder.encode(&frame, i == 0).unwrap() {
@@ -321,7 +309,6 @@ mod tests {
         let source = VideoFrame::new(WIDTH as u32, HEIGHT as u32, rgba).unwrap();
         let mut encoder = VideoEncoder::new(WIDTH, HEIGHT, 1_000_000).unwrap();
         let mut decoder = VideoDecoder::new().unwrap();
-        // Allow the encoder to fill its lookahead without a wall-clock deadline.
         for i in 0..12 {
             let Some(packet) = encoder.encode(&source, i == 0).unwrap() else {
                 continue;

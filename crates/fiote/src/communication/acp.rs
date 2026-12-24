@@ -684,8 +684,6 @@ impl Connection {
                     _ = cancelled(stop) => None,
                     result = output.permission(permission) => result?,
                 };
-                // A denied operation need not end the turn. Only mark a
-                // cancellation that follows an explicit rejection as a stop.
                 let selected = chosen.and_then(|id| {
                     request
                         .options

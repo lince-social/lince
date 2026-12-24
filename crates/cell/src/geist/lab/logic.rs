@@ -17,10 +17,8 @@ async fn kernel_forms_and_connections_work_without_a_mounted_desktop() {
     let mut program=schema["logic"]["form"]["example"].clone();
     let mut link=schema["logic"]["ports"]["example"].clone();
 
-    // The extra checked nodes exercise each arithmetic, comparison and
-    // logic operation, including a real conversion of an integer result.
     program["nodes"].as_array_mut().unwrap().extend([
-        json!({"const":[2,"int"]}),  // 5
+        json!({"const":[2,"int"]}),
         json!({"const":[3,"int"]}),
         json!({"add":[5,6]}),json!({"sub":[6,5]}),
         json!({"div":[7,5]}),json!({"neg":9}),
@@ -57,7 +55,7 @@ async fn kernel_forms_and_connections_work_without_a_mounted_desktop() {
         ("/ports/2/ty/real/unit",json!("s")),
         ("/samples/0/port",json!(1)),
         ("/samples/0/value",json!("1")),
-        ("/nodes/5/const/0",json!(0)), // denominator of node 9
+        ("/nodes/5/const/0",json!(0)),
         ("/nodes/8",json!({"add":[5,8]})),
         ("/reactions/1/effects/1/arm/timer",json!(9)),
     ] {

@@ -250,7 +250,6 @@ async fn working_directory_changes_preserve_running_turns_and_apply_to_future_tu
     .unwrap();
     let next = root.path().join("next");
     std::fs::create_dir(&next).unwrap();
-    // Saving a folder during the reply is accepted and says when it applies.
     let status = set_directory(&host, &record, &next).await;
     assert_eq!(
         status.saved.as_deref(),
@@ -414,7 +413,6 @@ async fn agent_login_check_and_conversation_workflow_with_inherited_folder() {
             .unwrap()
             .ready
     );
-    // The open picker belongs to the old folder.
     assert!(
         host.profile_status(&record)
             .await

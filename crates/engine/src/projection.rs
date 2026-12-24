@@ -283,8 +283,6 @@ async fn publish_result(
         crate::performance::add("schedule-projection-snapshot-superseded", 1);
         return Publication::Superseded;
     }
-    // The Store has a single projection slot. A result already stale at completion
-    // cannot serve any reader and would evict a still usable window.
     if expired {
         return Publication::Retry;
     }
@@ -321,8 +319,6 @@ async fn publish_result(
 }
 
 async fn defer_retry(queue: &Mutex<Queue>, revision_changed: &tokio::sync::Notify, revision: i64) {
-    // Keep this request active while waiting. Otherwise a refresh from any
-    // subscriber can restart the same unusable calculation immediately.
     let changed = revision_changed.notified();
     let superseded = queue
         .lock()
@@ -391,8 +387,6 @@ fn arm_expiry(
     *expiry = Some((deadline, task));
 }
 
-// Forecasts discard their simulation database after one calculation. Keep small images
-// off the journal's disk and use the file-backed path for larger stores.
 const MEMORY_IMAGE_LIMIT: u64 = 256 * 1024 * 1024;
 
 async fn private_snapshot(
@@ -734,8 +728,6 @@ mod tests {
             }
             let snapshots = engine.projection.metrics.snapshots.load(Ordering::Relaxed);
             let hits = engine.projection.metrics.hits.load(Ordering::Relaxed);
-            // Since e6b9f0815 a store without Karma inputs is forecast from its manual inputs
-            // without a snapshot, so only reuse is checked: no new snapshot and one cache hit.
             engine.request_projection(context).await.unwrap();
             assert_eq!(
                 engine.projection.metrics.snapshots.load(Ordering::Relaxed),
@@ -788,8 +780,6 @@ mod tests {
             clock.scope(publish(base + 60_000)).await,
             Publication::Current(base + 60_000)
         );
-        // Hold the single memory connection until the replacement has passed the
-        // engine's initial expiry check and is waiting to start the transaction.
         let writer = store.pool.acquire().await.unwrap();
         let waiting = clock.scope(publish(base + 1_000));
         tokio::pin!(waiting);

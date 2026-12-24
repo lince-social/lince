@@ -673,8 +673,6 @@ mod tests {
 
     #[test]
     fn a_whole_flush_fills_the_buffer_past_the_shadow() {
-        // A buffer just made holds stale bytes; after its first flush every slot past the last
-        // one written reads the fill value (NONE for the exact cells), staged or written in place.
         fn words(b: &[u8]) -> Vec<u32> {
             b.chunks_exact(4)
                 .map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
@@ -708,7 +706,6 @@ mod tests {
             "a buffer shorter than the shadow"
         );
 
-        // A never-written table still fills its whole buffer.
         let mut empty: Table<u32> = Table::new(TableId::ExactBase, u32::MAX, 0, 1024);
         let mut sink = VecSink::default();
         let regions = empty.flush_whole(&mut sink, 1024).unwrap();

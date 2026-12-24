@@ -163,8 +163,6 @@ impl Agenda {
                 retired: false,
             });
             match generation.cmp(&edge.generation) {
-                // A fresh generation: the edges of the one it replaces are superseded, and a
-                // cancelled timer armed again is live once more.
                 Ordering::Greater => {
                     self.live = self.live.saturating_sub(u64::from(edge.pending));
                     *edge = Edge {
@@ -178,7 +176,6 @@ impl Agenda {
                     edge.pending = edge.pending.saturating_add(1);
                     self.live = self.live.saturating_add(1);
                 }
-                // Superseded or cancelled: pending in the heap, never a live timer.
                 _ => {}
             }
         }
@@ -375,7 +372,6 @@ mod tests {
     #[test]
     fn an_external_input_precedes_a_scheduled_edge_of_the_same_microstep() {
         let mut a = Agenda::default();
-        // The edge is made first and is due at the same nanosecond and microstep.
         a.push(
             Stamp::new(SECOND, 0, 7),
             0,
@@ -459,7 +455,6 @@ mod tests {
                 cancelled: 0
             }
         );
-        // Armed again: the earlier edge is superseded, not cancelled.
         a.push(Stamp::new(2 * SECOND, 0, 1), 0, fire(2), None);
         assert_eq!(
             a.generations(),
@@ -478,7 +473,6 @@ mod tests {
             }
         );
         assert_eq!(a.retire(0, 2), 0, "cancelling twice cancels nothing twice");
-        // Enabled again: a fresh generation, live again, the cancelled count kept.
         a.push(Stamp::new(3 * SECOND, 0, 1), 0, fire(3), None);
         assert_eq!(
             a.generations(),

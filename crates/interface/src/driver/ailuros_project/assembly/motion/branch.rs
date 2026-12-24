@@ -182,8 +182,6 @@ pub(super) fn geometry(
         &model::designs(&s.project().0, s.generation().0, s),
         &travel,
     )?;
-    // A different design can reuse a slot under the same mount and contact
-    // interface. Measure its geometry afresh, including nested leaves.
     for (id, name) in &b.designs {
         let member = scene
             .members

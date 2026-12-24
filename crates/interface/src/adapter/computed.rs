@@ -144,7 +144,7 @@ impl super::Adapter {
             return;
         };
         if c.epoch != epoch {
-            return; // A previous subscription with the same id has finished.
+            return;
         }
         c.running = false;
         match rows {

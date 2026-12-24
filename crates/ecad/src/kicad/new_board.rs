@@ -234,8 +234,6 @@ pub fn route_net(
         )),
         None => Ok(vec![segment(ends[0], ends[1], &route.layers.0, ids)]),
         Some(at) => {
-            // The drawn outline, cutouts included: the via's land stays inside the board and
-            // out of every cutout, at its centre and its four extreme points.
             let (outline, cutouts) = frame::outline(board)?;
             let r = VIA[0] / 2;
             let land = [

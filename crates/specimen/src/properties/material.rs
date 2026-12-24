@@ -687,7 +687,6 @@ pub(super) fn value_at(
         };
     }
     let name = match (direction, m.directions.get(property)) {
-        // A property with no declared axis is isotropic: the direction does not change it.
         (_, None) | (None, Some(_)) => property.to_owned(),
         (Some(d), Some(axis)) => {
             let (dl, al) = (length_of(d), length_of(*axis));
@@ -1365,8 +1364,6 @@ mod tests {
         let again = from_json(&bytes).expect("a readable material");
         assert_eq!(again, m);
         assert_eq!(again.to_json(), bytes);
-        // A revision with nothing imported writes no `originals` and no `valid_pa`, so documents
-        // saved before either existed read back byte for byte.
         let text = String::from_utf8(bytes).expect("text");
         assert!(!text.contains("originals") && !text.contains("valid_pa"), "{text}");
     }
@@ -1408,7 +1405,6 @@ mod tests {
             )
             .expect("a supplier value")
         };
-        // A supplier's value is an estimate unless stated as measured on the lot; never assumed.
         assert_eq!(supplier("youngs_modulus", 69e9).basis, Basis::Estimated);
         let certified = supplier("youngs_modulus", 69e9)
             .resting_on(Basis::Measured)
@@ -1455,7 +1451,6 @@ mod tests {
         assert_eq!(m.grade, None, "a refused grade is not linked");
         m.link_grade(grade.clone()).expect("linked");
 
-        // Saved and reopened byte for byte. Only the basis a source does not imply is written.
         let bytes = m.to_json();
         let again = from_json(&bytes).expect("reads");
         assert_eq!(again, m);
@@ -1464,7 +1459,6 @@ mod tests {
         let text = String::from_utf8(bytes).expect("text");
         assert_eq!(text.matches("\"basis\"").count(), 1, "{text}");
         assert!(text.contains("\"source_kind\":\"assumed\""), "{text}");
-        // A basis the source contradicts, or a grade missing a link, is refused on reading.
         let assumed_certificate = text.replace("\"basis\":\"measured\"", "\"basis\":\"assumed\"");
         assert_ne!(assumed_certificate, text);
         assert!(from_json(assumed_certificate.as_bytes()).is_err());
@@ -1513,7 +1507,6 @@ mod tests {
             .reason()
             .is_some_and(|r| r.contains("never extrapolated"))
         );
-        // Removing the property removes its original; an original with no property is refused.
         let mut removed = again.clone();
         removed.remove("density");
         assert!(removed.originals.is_empty());

@@ -346,7 +346,6 @@ impl Tileset {
             if was && t != id {
                 break;
             }
-            // A subtree's root: mark it among its parent subtree's children.
             if t == root
                 && let Some(parent) = t.parent()
             {
@@ -497,8 +496,6 @@ mod tests {
                     .unwrap()
             )
         );
-        // Level 4 begins its own subtree (two levels each): its root is listed as a child subtree
-        // of the level-2 subtree.
         let s2 = t.subtrees().find(|s| s.root.level() == 2).unwrap();
         assert_eq!(s2.children.count(), 1);
         assert_eq!(t.subtrees().count(), 3);
@@ -520,8 +517,6 @@ mod tests {
     #[test]
     fn subtrees_read_from_bitstreams_answer_availability() {
         let sub = Subdivision::Quadtree;
-        // Two levels: the root and its four children; children 0 and 3 available, child 3 with
-        // content, no child subtrees.
         let tiles = [0b0001_0011u8];
         let content = [0b0001_0001u8];
         let children = [0u8; 2];

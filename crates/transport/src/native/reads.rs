@@ -82,7 +82,6 @@ impl State {
             .extension(&context.thread, "lince.fiote-session")
             .await?;
         let missing = "No instructions are pinned to this Fiote session.";
-        // Each Fiote of the thread keeps its own entry; an older session holds one Fiote only.
         let sources = match session
             .get("fiotes")
             .and_then(|fiotes| fiotes.get(context.record.as_str()))

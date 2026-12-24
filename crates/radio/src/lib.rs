@@ -41,8 +41,6 @@ fn now() -> Result<u64> {
 }
 
 fn load_identity(directory: &Path) -> Result<Identity> {
-    // Use the same private operational key as Cell::open, without instantiating
-    // the network or silently generating a replacement if the Cell is absent.
     let file = File::open(directory.join("keys/organ-ed25519-v1.key")).map_err(|e| {
         Error::new(
             e.kind(),

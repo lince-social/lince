@@ -68,8 +68,6 @@ pub fn transitions(rows: &[Applied], period_ns: u64) -> Result<Vec<Transition<2,
 
 pub fn from_swing(episode: &Episode, revision: Digest) -> Result<Vec<Transition<2, 1>>, String> {
     episode.validate_capture()?;
-    // Preserve the trajectory leading up to a failure. The final subperiod
-    // has a different duration, so it cannot enter this fixed-time model.
     let mut frames = episode.frames.as_slice();
     if episode.score.terminal_failure
         && let Some((last, preceding)) = frames.split_last()
@@ -174,7 +172,6 @@ pub fn particle(
                 },
             )
             .map_err(refusal)?;
-        // Every hold expires exactly here. A refusal leaves natural zero.
         let actual = receipt.effective.unwrap_or(0.0) as f32;
         let after = advance(state, actual);
         rows.push(Applied {
@@ -403,8 +400,6 @@ fn curves(
                 current = model.predict(&current, &row.action).map_err(err)?;
                 let actual = model.target(&row.next_observation).map_err(err)?;
                 let decoded = readout.state(current);
-                // This diagnostic gives the same frozen decoder the true target
-                // embedding. Neither prediction path receives the held state.
                 let decoded_target = readout.state(actual);
                 estimate = autoregressive.state(linear(estimate, row.action[0]));
                 simulator = advance(simulator, row.action[0]);
@@ -463,8 +458,6 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
             .iter()
             .map(|t| (linear(t.observation, t.action[0]), t.next_observation)),
     )?;
-    // Select a single model over the whole rollout before capturing the
-    // reference exam. Break equal scores in favour of the simpler model.
     let (calibration,validation) = capture(24..32, stop)?;
     let selection = curves(&validation, &model, &readout, &autoregressive, None, stop)?;
     let averages = selection.errors().map(|curve| curve.iter().sum::<f64>() / 8.);
@@ -490,8 +483,6 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
         )
         .map_err(err)?;
     let average = |x: f64| x / scores.count as f64;
-    // Compare the physical readouts in the same coordinates. A lower
-    // latent loss alone cannot promote the predictor or authorize a force.
     let errors = scores.errors();
     let [stationary, direct, decoded] = errors;
     let best = std::array::from_fn::<_, 8, _>(|i| {

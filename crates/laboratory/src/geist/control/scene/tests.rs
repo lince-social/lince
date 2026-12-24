@@ -643,10 +643,8 @@ fn takeover_retires_future_ids_without_delaying_the_next_authorized_action() {
     sim.release_motion(0).unwrap();
     assert_eq!(sim.motion_report(0).unwrap().cancelled, 2);
     assert_eq!(sim.state()[6], 1.);
-    // One millisecond is too early even after takeover.
     assert!(sim.submit_motion(sim.now(), revision, cue(3, sim.now())).is_err());
     sim.advance().unwrap();
-    // The never-started second leg has consumed its id, not its time slot.
     assert!(sim.submit_motion(sim.now(), revision, cue(2, sim.now())).is_err());
     sim.submit_motion(sim.now(), revision, cue(3, sim.now())).unwrap();
     sim.advance().unwrap();
@@ -803,8 +801,6 @@ fn rotated_prismatic_rail_tracks_one_occurrence_and_reports_blocked_travel() {
         assert!((sample.xyz_m[1] - frame.state[0]).abs() < 1e-9);
     }
     let last = &trace.frames.last().unwrap().state;
-    // The same request against a rail already resting on its lower stop
-    // draws full effort but produces no travel or mechanical work.
     let mut jammed = settings.clone();
     jammed.body.velocity_m_s = [0.; 3];
     jammed.program.stops_m.insert(0, [0.79, 1.]);

@@ -184,7 +184,6 @@ pub fn anchor(subject: &Observed, how: Look) -> Anchor {
         (Look::Follow, _) => {
             let d = (subject.radius() * FOLLOW_RADII).clamp(FOLLOW_NEAR, FOLLOW_FAR);
             let at = DVec3::new(0.0, d, d * FOLLOW_RISE);
-            // Towards the subject's centre, its origin.
             let to = -at;
             let flat = (to.x * to.x + to.y * to.y).sqrt();
             Anchor {
@@ -401,7 +400,6 @@ pub fn circuit(frame: u64) -> SubjectPose {
     let a = frame as f64 * CIRCUIT_STEP;
     SubjectPose {
         pos: CIRCUIT_CENTRE + DVec3::new(a.cos(), a.sin(), 0.0) * CIRCUIT_RADIUS,
-        // Its −Y, its heading, along the circle (anticlockwise seen from above).
         rot: Quat::from_axis_angle(Vec3::Z, (a + std::f64::consts::PI) as f32),
     }
 }

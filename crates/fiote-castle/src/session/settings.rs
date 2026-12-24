@@ -179,25 +179,17 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
                 .align(Align::Stretch, Align::Start),
             Visual::NONE,
         );
-        // Every page here changes accounts, keys, settings, recipients, permissions or
-        // microphones: the whole page is the operator's.
         guard(w, page);
-        // Back to a thread (its "←", or Open thread on a Fiote's page): the caret goes back to
-        // its message field, where it was before Settings (Fiote.md F1: the same thread, draft
-        // and focus). Ctrl+F keeps the Search it asked for.
         let panel = p.clone();
         w.on_cleanup(move |w| {
             let now = w.peek(panel.page);
             if now == Some(Page::Conversation) && panel.refocus.get() != super::Refocus::Search {
                 panel.focus_composer();
             }
-            // Leaving Providers (for another section or out of Settings): it opens at its list
-            // next time, and Connect's way back is forgotten.
             if section == Section::Providers && now != Some(Page::Settings(Section::Providers)) {
                 root(&panel, w, Section::Providers);
             }
         });
-        // A section's page starts with no row waiting for the keyboard.
         p.settings.want.take();
         match section {
             Section::Providers => providers::show(p, w, page),
@@ -214,8 +206,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
             Section::Mcp => mcp::show(p, w, page),
             Section::Advanced => advanced::show(p, w, page),
         }
-        // The keyboard was in the Castle and went with what had it (Settings was opened from
-        // the sidebar or a page that is gone): it goes to the open section.
         if w.focus.is_none() && w.stage_focus == Some(p.item) {
             to_nav(p, w, section);
         }
@@ -532,7 +522,6 @@ fn service(label: &str) -> String {
     if label.contains(' ') || !label.chars().any(|c| c.is_ascii_lowercase()) {
         return label.to_owned();
     }
-    // A code name: its words apart, "Api" as "API".
     let mut out = String::new();
     let mut last_lower = false;
     for c in label.chars() {
@@ -695,7 +684,6 @@ fn refresh_models(p: &Rc<Panel>, w: &mut World, force: bool) {
                     {
                         failed.set(true);
                     }
-                    // A slow or offline service must not delay results from another.
                     if panel.settings.model_menu.get() {
                         let signal = panel.settings.accounts;
                         let mut all = w.peek(signal).unwrap_or_default();
@@ -722,8 +710,6 @@ fn refresh_models(p: &Rc<Panel>, w: &mut World, force: bool) {
                         }
                         .into(),
                     );
-                    // Re-read once after all accounts finish rather than letting one late
-                    // response replace another account's newer catalog.
                     refresh(&panel, w);
                 }
             },
@@ -738,15 +724,12 @@ pub(super) fn refresh(p: &Rc<Panel>, w: &mut World) {
     let note = p.settings.note;
     ask(p, w, "Accounts", Value::Null, move |w, reply| match reply {
         Ok(s) => {
-            // New thread and thread details read the frame's copy.
-            // Replacing those rows during a search would destroy its anchor.
             if !panel.settings.model_menu.get() {
                 w.set(shared, Rc::new(s.visible["accounts"].clone()));
             }
             w.set(accounts, Arc::new(s.visible.clone()));
         }
         Err(e) => {
-            // The list says what it knows: nothing yet, with the reason above it.
             if w.peek(accounts).is_some_and(|a| a.is_null()) {
                 w.set(accounts, Arc::new(json!({"accounts":[]})));
             }
@@ -788,8 +771,6 @@ pub(super) fn poll(p: &Rc<Panel>, w: &mut World) {
                 "BrowserPoll",
                 json!({"record":record}),
                 move |w, reply| {
-                    // A cancelled attempt or an answer to an older poll must never
-                    // clear a later sign-in, even if it uses the same Fiote.
                     if w.peek(login).flatten() != Some((record, url)) {
                         return;
                     }

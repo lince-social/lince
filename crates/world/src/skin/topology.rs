@@ -156,7 +156,6 @@ pub fn correspond(bind: &Bind, surface: &Surface) -> Offer {
         .positions
         .iter()
         .map(|&p| {
-            // The same place as one or more old vertices.
             let same: Vec<u32> = old
                 .positions
                 .iter()
@@ -176,7 +175,6 @@ pub fn correspond(bind: &Bind, surface: &Surface) -> Offer {
                     .collect();
                 return settle(candidates, Match::Same(first));
             }
-            // The nearest places on old triangles.
             let mut near: Vec<(f32, u32, [f32; 3])> = Vec::new();
             for (t, tri) in old.triangles.iter().enumerate() {
                 let Some([a, b, c]) = corners(old, tri) else {

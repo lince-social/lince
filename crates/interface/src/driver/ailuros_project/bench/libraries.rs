@@ -224,11 +224,8 @@ fn linked_model(
     definition
         .check(&behavior::Limits::default())
         .map_err(|e| format!("the linked model {file} is refused: {e}"))?;
-    // A model of one resistor states its value in ohms; any other model's value is its own
-    // parameters', which a search does not guess.
     let ohms = match definition.elements.as_slice() {
         [only] if only.kind == "resistor" => only.fields.get("ohms").and_then(|ohms| match ohms {
-            // Only a literal in plain ohms; a parameter or an expression is not one value.
             behavior::Value::Quantity { value, unit } if unit == "ohm" => Some(Stated {
                 value: *value,
                 unit: "Ω".to_owned(),
@@ -279,7 +276,6 @@ fn from_symbol(
     symbol: &Symbol,
 ) -> Candidate {
     let lib_id = format!("{nickname}:{}", symbol.name);
-    // A leaded part that states only its leads names no footprint: the breadboard takes it.
     let footprint = footprint_of(symbol, &lib_id);
     let value = stated(symbol, "Value").unwrap_or(&symbol.name).to_owned();
     let mut families: Vec<String> = ["Description", "ki_description", "ki_keywords"]
@@ -434,9 +430,6 @@ fn from_kept(package: &Package) -> Candidate {
             _ => None,
         })
         .collect();
-    // Keeping lands the part in the project's own library as `Ailuros:<key>`, naming its
-    // footprint `Ailuros:<footprint>` (`Package::library_edits`): that is the symbol a sheet and
-    // the bench place, never the supplier's own library, which the project does not carry.
     let footprint = entry
         .footprint
         .split_once(':')
@@ -513,8 +506,6 @@ pub(crate) fn collect(session: &Session) -> Libraries {
             Err(why) => out.unread.push(why),
         }
     }
-    // One candidate per kept part: its fork when it has one (the pinned closure with the local
-    // edits), else its closure.
     let mut kept: BTreeMap<String, (bool, Package)> = BTreeMap::new();
     for (path, staged) in session.sources() {
         let Ok(place) = lince_ailuros_project::parts::place(path) else {
@@ -536,9 +527,6 @@ pub(crate) fn collect(session: &Session) -> Libraries {
             Err(why) => out.unread.push(why),
         }
     }
-    // A kept part is one candidate: its supplier record, drawn with the symbol keeping put in the
-    // project's library (its reference prefix and units). Without that symbol it cannot be
-    // placed, and says so.
     for (_, package) in kept.values() {
         let mut candidate = from_kept(package);
         match out.parts.iter().position(|c| c.lib_id == candidate.lib_id) {
@@ -781,17 +769,12 @@ mod tests {
         assert_eq!(j1.prefix.as_deref(), Some("J"));
         assert_eq!(j1.units, [1]);
 
-        // By package.
         assert_eq!(names(&libraries, &query("", "", "r_test", "")), ["R_Test"]);
-        // R_Test's Value is `1k`, which states no unit, so it is not one kilohm.
         assert!(names(&libraries, &query("", "1 kΩ", "", "")).is_empty());
-        // Neither symbol links a model.
         assert!(names(&libraries, &query("", "", "", "any")).is_empty());
         assert!(coverage(j1).starts_with("no simulation model: the part can still be placed"));
-        // A value without its unit is refused, as everywhere in Lince.
         let refused = Query::read("", "1k", "", "").expect_err("no unit");
         assert!(refused.contains("explicit unit"), "{refused}");
-        // The terminal map names each pin with its pad and role.
         let map = terminal_map(j1);
         assert_eq!(map.matches("passive").count(), 3, "{map}");
     }
@@ -889,7 +872,6 @@ mod tests {
             "{shown}"
         );
 
-        // A link to a revision the file does not hold is a gap, not a model.
         let stale = linked.replace(".json#1", ".json#2");
         let library = SymbolLibrary::parse("Ailuros.kicad_sym", stale.as_bytes()).expect("parses");
         let r = from_symbol(
@@ -910,8 +892,6 @@ mod tests {
         use crate::driver::parts::samples;
         use lince_ecad::catalogue::mirror;
         let dir = tempfile::tempdir().expect("a scratch directory");
-        // The Lince parts sample, placed as a person keeps it; `place` runs its own runtime, so
-        // it comes before this one.
         samples::place(dir.path(), false).expect("the parts sample is placed");
         let runtime = tokio::runtime::Runtime::new().expect("a runtime for the catalogue");
         let package = runtime.block_on(async {
@@ -932,7 +912,6 @@ mod tests {
         };
         let preview = session.preview(&edit).expect("it previews");
         session.apply(preview).expect("it applies");
-        // The catalogue is gone: what follows reads the project alone.
         drop(dir);
 
         let libraries = collect(&session);
@@ -943,8 +922,6 @@ mod tests {
             .find(|c| c.source == Source::Supplier)
             .expect("the kept part is a supplier candidate");
         assert_eq!(r.title(), "R-10K-0805 · supplier library Resistors");
-        // It places as the symbol keeping lands in the project's own library; this project
-        // holds only its closure, so the candidate says it cannot be placed yet.
         assert_eq!(r.lib_id, "Ailuros:R-10K-0805");
         assert_eq!(r.footprint, "Ailuros:R_0805_Round");
         assert!(
@@ -967,7 +944,6 @@ mod tests {
             names(&libraries, &query("thick-film", "", "", "")),
             ["R-10K-0805"]
         );
-        // Its symbol maps both pins to the SPICE resistor, so the inspection offers it.
         assert_eq!(
             names(&libraries, &query("", "", "", "spice")),
             ["R-10K-0805"]

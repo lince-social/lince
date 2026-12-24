@@ -92,9 +92,6 @@ pub(super) async fn audio(f: &mut Fixture, impulse: &Call, reference: &str) {
     assert_eq!(history.as_array().unwrap().len(),2);
     f.ok(json!({"do":"change","change":"release","binding":binding})).await;
 
-    // An event condition has an identity even when the scalar did not
-    // change. Two independent recordings restart their sequence at zero.
-    // Each should produce one distinct, replayable effect on the same part.
     let direct = f.enable(json!({"name":"Respond once per final utterance","reads":{"audio":sound},
         "runtime":{"graph":graph},"actions":[{"call":impulse,"when":{"all":[
             {"read":"/event/payload/final"},
@@ -115,8 +112,6 @@ pub(super) async fn audio(f: &mut Fixture, impulse: &Call, reference: &str) {
         assert_eq!(jump(&trace),reference);
         f.discard(&trace).await;
         stop_source(f,&stop).await;
-        // Replaying the retained decision after source revocation must
-        // reproduce the same receipt without reactivating the owner.
         assert_eq!(f.replay(&direct,ticket,impulse).await,trace);
         assert!(f.owner(Intent::Check(impulse.clone())).await.is_ok());
     }
@@ -152,8 +147,6 @@ async fn personalities(f: &mut Fixture, score: f64) {
         let mut authored = None;
         let mut prior = None;
         for (request,clearance) in [0.12f64,0.12,0.015,0.002,0.12].into_iter().enumerate() {
-            // The first two utterances use one installation. Only changing
-            // the obstacle requires another reviewed motion prescription.
             let mut call = f.motion(&f.chair,Some(0.1));
             call.args["settings"]["program"]["obstacles"] = json!([
                 {"min_m":[-1,-1,1.+clearance],"max_m":[1,1,1.1+clearance]}
@@ -192,7 +185,6 @@ async fn personalities(f: &mut Fixture, score: f64) {
                     input["speed"].as_f64().unwrap(),room],&mut y).unwrap();
                 let expected: f64 = if request==0 { first } else { later };
                 assert!((y[0]-expected.min(12.*(2.*9.81*(clearance-0.003).max(0.)).sqrt())).abs()<1e-6);
-                // A malformed peer must never bypass the action grant.
                 if request==4 { y[0]=12.1; }
                 let bytes = serde_json::to_vec(&json!({"version":1,"nonce":packet["nonce"],
                     "outputs":{"impulse":y[0]}})).unwrap();

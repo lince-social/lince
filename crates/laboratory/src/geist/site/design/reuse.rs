@@ -39,7 +39,6 @@ impl Planner {
         match run_internal(study, stop, material_g, self) {
             Ok(result) => Ok(result),
             Err(reason) => {
-                // This also releases observations after an expired grant.
                 *self = Self::default();
                 Err(reason)
             }
@@ -71,7 +70,6 @@ impl Planner {
             return false;
         }
         while self.stats.retained_bytes + bytes > LIMIT {
-            // Deterministic eviction does not depend on timing or hash salts.
             let Some(charge) = self.grades.pop_first().map(|(_, (_, n))| n)
                 .or_else(|| self.supports.pop_first().map(|(_, (_, n))| n))
             else { return false };
@@ -86,7 +84,6 @@ impl Planner {
         &mut self, s: &Study, layout: Layout, target: f64,
         selected: &BTreeMap<u64, u64>, before: &Water,
     ) -> Result<Grade, String> {
-        // Shadow inputs include precisely the trees remaining after removal.
         let crowns: Vec<_> = s.trees.iter().filter(|t| t.present && !selected.contains_key(&t.id))
             .map(|t| (t.id, t.base_m, t.length_mm)).collect();
         let key = digest(&(self.surface, layout, target, crowns))?;

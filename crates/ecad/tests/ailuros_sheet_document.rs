@@ -53,7 +53,6 @@ fn the_divider_sheet_projects_to_a_document_with_its_own_groups_and_identities()
     let sheet = ProjectSheet::read(&files).unwrap_or_else(|why| panic!("{why}"));
     let projected = sheet.project(&files, 1).unwrap_or_else(|why| panic!("{why}"));
 
-    // The document's nets join exactly the sheet's terminal groups.
     assert_eq!(projected.sheet_groups(), sheet.graph().groups);
     assert_eq!(projected.document.design().nets.len(), 3);
     let at = |symbol: &str, number: &str| PinId {
@@ -64,8 +63,6 @@ fn the_divider_sheet_projects_to_a_document_with_its_own_groups_and_identities()
     let sense: BTreeSet<PinId> = [at(J1, "2"), at(R1, "2"), at(R2, "1")].into();
     assert!(projected.sheet_groups().contains(&sense), "SENSE joins J1.2, R1.2 and R2.1");
 
-    // Each instance answers to the sheet path and symbol a sheet selection carries, and to the
-    // reference a bench row names; the two agree.
     for (reference, symbol) in [("J1", J1), ("R1", R1), ("R2", R2)] {
         let id = projected
             .instance(ROOT, symbol)
@@ -85,8 +82,6 @@ fn the_divider_sheet_projects_to_a_document_with_its_own_groups_and_identities()
     assert_eq!(projected.instance("/elsewhere", J1), None);
     assert_eq!(projected.instance_named("R9"), None);
 
-    // Every component lead of the bench map lands on a projected pin, and that pin answers back
-    // to the sheet pin of the same reference and number; the jumpers W1 and W2 are no part.
     let mut leads = 0;
     for row in contacts.lines().skip(1) {
         let [part, pin, _socket] = row.split(',').collect::<Vec<_>>()[..] else {

@@ -20,8 +20,6 @@ struct Continue {
     cursor: String,
 }
 
-// A large schema, trace or experiment result must not require repeating a
-// mutation. Retain at most one bounded response per authenticated connection.
 pub(super) struct Reply {
     json: String,
     offset: usize,
@@ -46,8 +44,6 @@ impl Reply {
     }
 
     fn next(&mut self) -> Value {
-        // Already serialized JSON needs at most two bytes for each byte
-        // escaped again inside the page string. Keep room for metadata.
         let mut end = (self.offset + MAX_RESULT_BYTES / 2 - 1024).min(self.json.len());
         while !self.json.is_char_boundary(end) {
             end -= 1;
@@ -134,8 +130,6 @@ impl NativeTool {
             | Request::Replay { binding, .. } => Some(binding.clone()),
             _ => None,
         };
-        // The owner can call back into this session. Never keep the native
-        // state mutex or an Engine access scope around the supervisor.
         let value = tokio::select! {
             biased;
             _ = &mut revoked => return Err("Fiote session closed".into()),

@@ -198,8 +198,6 @@ mod tests {
             "winding",
         ];
         let line = record(&mut session, "Drive", input).unwrap();
-        // 10 - 9.17 - 2 × 0.25 - 0.3 = 0.03 J. The internal transfer contributes
-        // neither 0.8 J nor its uncertainty. σ² = 2 × 0.01² + 2 × 0.02².
         for expected in [
             "drive and housing · 2–4 s",
             "0.5 ± 0.02 J",

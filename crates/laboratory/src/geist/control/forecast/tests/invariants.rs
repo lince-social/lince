@@ -4,7 +4,6 @@ use crate::geist::control::{
     worker::{self, Data, Fit, ResultData, Task},
 };
 
-// Exercise the registered worker variants, including their wire contracts.
 fn call(task: Task) -> ResultData {
     let bytes = serde_json::to_vec(&task).unwrap();
     let result = worker::run(serde_json::from_slice(&bytes).unwrap(), || false).unwrap();
@@ -34,8 +33,6 @@ fn trained_multistep_forecast_carries_fixed_inputs_through_owner_and_export() {
         }).into(),
     };
 
-    // The three partitions have disjoint initial heights and speeds. The
-    // decision starts at rest at zero height, outside all three start sets.
     let mut config = Config {
         hidden: vec![],
         epochs: 400,
@@ -101,8 +98,6 @@ fn trained_multistep_forecast_carries_fixed_inputs_through_owner_and_export() {
     let verify = |ranking| Reference {
         problem: problem.clone(), plan: plan.clone(), ranking: Some(ranking), trials: 3,
     };
-    // Add a deterministic bias only on the externally fixed target. The
-    // learned height and velocity still run freely for all eight steps.
     let perturb = |rule| Model::chain(vec![
         fit.model.clone(), Model::rule(rule, 3, 3).unwrap(),
     ]).unwrap();
@@ -129,7 +124,6 @@ fn trained_multistep_forecast_carries_fixed_inputs_through_owner_and_export() {
         assert_eq!(checked.selected, ranked.best);
         assert_eq!(checked.regret, Some(0.));
         assert_eq!(checked.false_safe, 0);
-        // Check the selected physical trial independently of the predictor.
         let speed = 8. * (period as f64 * 1e-9) * (4. / 0.2 - 9.81);
         assert!((checked.scores.iter().find(|s| s.index == 2).unwrap().cost.unwrap()
             - (speed - 1.5).powi(2)).abs() < 1e-12);
@@ -137,8 +131,6 @@ fn trained_multistep_forecast_carries_fixed_inputs_through_owner_and_export() {
         ranked.best_trajectory[3][2] += 0.1;
         assert!(verify(ranked).run(|| false).unwrap_err().contains("fixed owner input"));
 
-        // The evaluator, private simulated world and portable candidate
-        // must have exactly the same executable weights and projections.
         let scenario = data.scenario(model.clone(), &config.splits, &[], period).unwrap();
         assert_eq!(fingerprint(&scenario, 32 << 20).unwrap().0, report.model);
         let ResultData::Policy { model: checked, description, requirements } =
@@ -160,8 +152,6 @@ fn trained_multistep_forecast_carries_fixed_inputs_through_owner_and_export() {
         }
     }
 
-    // Without an explicit owner contract a constant sample cannot authorize
-    // correction. A mutable channel leaving support is never projected.
     let mut legacy = data.clone();
     legacy.invariant_inputs.clear();
     for report in [
@@ -206,8 +196,6 @@ fn only_proven_owner_inputs_can_be_fixed_across_a_forecast() {
         assert!(log.compile().is_err());
     }
 
-    // Preserve the bytes and fingerprints of unmarked recordings. The
-    // sample is eligible only as ordinary data, never as a native source.
     let mut legacy = readings();
     let log = journal::Journal::from_capture(legacy.clone()).unwrap();
     let encoded = serde_json::to_vec(&log).unwrap();

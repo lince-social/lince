@@ -224,8 +224,6 @@ pub fn permitted_in_release(inputs: &ProcessInputs) -> Vec<String> {
             permitted.insert(item.id.clone());
         }
     }
-    // Generated deliveries travel on their own terms, bound to the revision
-    // they were produced from. They are never editable source.
     if inputs.kit.may_share() && inputs.kit.present() {
         for generated in [
             "release/layout.oas",

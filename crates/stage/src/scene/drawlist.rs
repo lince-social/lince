@@ -460,9 +460,6 @@ impl DrawList {
                 }
                 let top = frame.xf[5] + clip.rect[1];
                 let bottom = top + clip.rect[3];
-                // prim.wgsl expands glyph outlines by 2 px, boxes by 1 px
-                // and the clip by half a pixel. Keep 8 px for these and
-                // float rounding in the bounded coordinates above.
                 if (ink.xf[5] + band.bottom - top) * scale < -8.0
                     || (ink.xf[5] + band.top - bottom) * scale > 8.0
                 {
@@ -487,8 +484,6 @@ impl DrawList {
     ) {
         use super::chunk::chunk_flags;
         use crate::geom::CELL;
-        // Leave room for root and label snapping, antialiasing and rounding.
-        // Keep both cell indices in half range so GPU subtraction cannot wrap.
         const LIMIT: f64 = (i32::MAX / 2) as f64 * CELL;
         let ppu = view.px_per_unit();
         if view.camera.rot != 0.0
@@ -538,9 +533,7 @@ impl DrawList {
             {
                 continue;
             }
-            // As in partial damage, include the entire chunk's overhang.
             let world = owner_world_rect(pl, row, &summary.bounds);
-            // Avoid cancelling very large opposing offsets at device precision.
             let extent = (world.x1 - world.x0).max(world.y1 - world.y0);
             if world.x0 >= -LIMIT
                 && extent * ppu <= 1_048_576.0
@@ -999,8 +992,6 @@ mod tests {
         ink.xf[5] = -100.;
         tables.inners.write(7, ink);
         assert_eq!(drawn(&view, &tables, &items), (7..=12).collect::<Vec<_>>());
-        // Moving the clip with the row restores the first set. A replaced
-        // range or an unsupported frame has to fall back to the shader.
         frame.xf[5] -= 100.;
         tables.inners.write(9, frame);
         items[0].chunks[0].range.first += 1;
@@ -1028,7 +1019,6 @@ mod tests {
             summary.range.count = 48;
             summary.flags = chunk_flags::HAS_TEXT;
         }
-        // The box at x = 600 lies outside, but its shadow reaches x = 150.
         items[2].summary_chunk.as_mut().unwrap().bounds.x0 = -310.0;
         shell.placements.motion_flags[4] = root_flags::SPACE_VIEW_FRACTION;
         let mut list = DrawList::default();
@@ -1042,7 +1032,6 @@ mod tests {
             &|_| None,
             &mut |_| None,
         );
-        // Treat a replaced range conservatively until the cached command matches.
         items[3].summary_chunk.as_mut().unwrap().range.first += 1;
         let view = &mut shell.views[0];
         view.target = IRect::from_size(310, 180);
@@ -1056,14 +1045,12 @@ mod tests {
         };
         view.camera.centre = [0.0, 0.0];
         let mut expected = original.clone();
-        // Preserve the edge stream, overhang, replaced range, viewport-relative
-        // row, both Live commands, and the proxy run in their exact positions.
         assert_eq!(list.owner, [OWNER_MANY, 0, 1, 2, 3, 4, 5, 5, OWNER_MANY, 7]);
         expected[2].instance_count = 0;
         expected[9].instance_count = 0;
         assert_eq!(staged(view), expected);
         view.camera.centre[0] = 1.0;
-        expected[2] = original[2]; // exactly on the four-pixel guard
+        expected[2] = original[2];
         assert_eq!(staged(view), expected);
         view.camera.centre[0] = 300.0;
         expected[1].instance_count = 0;

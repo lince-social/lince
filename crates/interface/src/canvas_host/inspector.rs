@@ -16,7 +16,6 @@ type Reply = oneshot::Sender<Result<Value, String>>;
 
 struct Inspector {
     backend: Rc<Backend>,
-    // Only explicitly named Canvas placements differ from their scene UID.
     aliases: RefCell<BTreeMap<ItemId, (Pid, String)>>,
     history: RefCell<BTreeMap<Pid, String>>,
     applying: RefCell<BTreeMap<Pid, ItemId>>,

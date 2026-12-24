@@ -177,7 +177,6 @@ pub(crate) fn writer(
             )));
         };
         match staged.get(path.as_str()) {
-            // A part already in the project keeps the name it was given, whatever it is.
             Some(existing) => {
                 cad::from_json(&existing.bytes).map_err(|e| Error::Unsupported {
                     what: path.clone(),
@@ -187,7 +186,6 @@ pub(crate) fn writer(
                     ),
                 })?;
             }
-            // A new part's name can never leave `mechanical/`.
             None => {
                 cad::path(Path::new(""), name).map_err(|e| Error::Refused(e.to_string()))?;
             }
@@ -221,7 +219,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         reuse: w.signal(Arc::<str>::from("no preview evaluated yet")),
     });
 
-    // New part, and which part is open.
     let row = look::wrap_row(w, section);
     caption(w, row, "Part name");
     let name_field = field(w, row, "Part name", "carrier", 150.);
@@ -260,10 +257,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // An existing bracket, migrated into the project as an editable part.
     let row = look::wrap_row(w, section);
     caption(w, row, "Bracket IFC");
-    // A path, so longer than the other fields allow.
     let ifc_field = look::input(
         w,
         row,
@@ -279,7 +274,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The section picture and the accepted solid: Dimensioned solid's surface.
     let picture = w.image_canvas(SECTION);
     let image = w.image(
         section,
@@ -302,7 +296,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let _ = w.get(e.tick);
             let shown = v.shared(w).and_then(|shared| {
                 let _ = w.get(shared.turn);
-                // The candidate while an acceptable change is previewed, else the accepted part.
                 let previewed = e
                     .proposal
                     .borrow()
@@ -410,7 +403,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         }
     });
 
-    // Planes and the sketch.
     let row = look::wrap_row(w, section);
     caption(w, row, "Plane offset");
     let offset_field = field(w, row, "Plane offset", "0 mm", 80.);
@@ -441,8 +433,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, format!("Sketch plane {typed:?} is not a feature number."));
             };
             match history.feature(id) {
-                // A named datum plane takes a drawing like the base and its offsets (04, "named
-                // datums"); `Constrain sketch` stays on the offset planes and says so.
                 Some(f) if f.kind == FeatureKind::DatumPlane && !f.suppressed => {
                     e.plane.set(Some(id));
                     e.bump(w);
@@ -516,7 +506,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The body, its hole and its mount in the assembly.
     let row = look::wrap_row(w, section);
     caption(w, row, "Extrusion height");
     let height_field = field(w, row, "Extrusion height", "8 mm", 80.);
@@ -577,7 +566,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Edit a dimension in the feature list.
     let row = look::wrap_row(w, section);
     caption(w, row, "Feature");
     let feature_field = field(w, row, "Feature", "", 50.);
@@ -594,8 +582,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 look::field_text(w, value_field),
             );
             propose(w, &v, &e, move |history| {
-                // No feature number: the name is a named dimension of the part, in millimetres or,
-                // for a drawing's angles, in degrees.
                 if feature.is_empty() {
                     return Ok(Change::Dimension {
                         value: dimension(&value)?,
@@ -628,7 +614,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // A chamfer on a vertical edge, and removing a referenced edge or face with a repair.
     let row = look::wrap_row(w, section);
     caption(w, row, "Chamfer edge");
     let chamfer_field = field(w, row, "Chamfer edge", "left-front", 90.);
@@ -740,7 +725,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         }
     });
 
-    // Drawing on a plane: lines, arcs and circles, trimmed and constrained.
     let row = look::wrap_row(w, section);
     {
         let (v, e) = (view.clone(), editor.clone());
@@ -884,7 +868,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         }
     });
 
-    // The preview, and accepting or discarding it.
     status(w, section, view, &editor, "Part preview", |_, editor, _| {
         match editor.proposal.borrow().as_ref() {
             None => "no change previewed".to_owned(),
@@ -938,10 +921,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Kernels qualified on this part.
     let row = look::wrap_row(w, section);
     caption(w, row, "Part STEP");
-    // A path, so longer than the other fields allow.
     let step_field = look::input(
         w,
         row,
@@ -974,15 +955,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         look::status(w, section, "Kernel comparison", move |w| w.get(e.kernels));
     }
 
-    // Solids beyond the plate: datums, drawings extruded and revolved, Booleans, holes, rounds,
-    // shells, patterns, sections and sheet metal, evaluated by the released kernel.
     solids::controls(w, section, view, &editor);
 
-    // Exchange: STEP AP242 in and out, the 3MF build and the solid record 05 and 07 read.
     exchange::controls(w, section, view, &editor);
 
-    // Materials (06): a material started from evidence, a revision assigned to the open part and
-    // a substitute's effect shown before it is taken.
     materials::controls(w, section, view, &editor);
     loads::controls(w, body, view, &editor);
 }
@@ -1143,7 +1119,6 @@ fn summary(comparison: &Comparison, plate: &Sketch, analytic: &Analytic) -> Stri
             }
         ));
     }
-    // The release rule over this comparison, beside the kernel Lince ships.
     parts.push(format!(
         "{} · released evaluator {}",
         kernels::select(comparison),
@@ -1185,7 +1160,6 @@ fn new_part(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, name_field: N
     );
     let landed = shared.session.borrow().bytes_of(&path) == Some(bytes.as_slice());
     if !landed {
-        // apply_edit has said why, in the notice.
         return;
     }
     *editor.part.borrow_mut() = Some(path.clone());
@@ -1259,7 +1233,6 @@ fn migrate_bracket(
         },
     );
     if shared.session.borrow().bytes_of(&path) != Some(bytes.as_slice()) {
-        // apply_edit has said why, in the notice.
         return;
     }
     *editor.part.borrow_mut() = Some(path.clone());
@@ -1422,7 +1395,6 @@ fn accept(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>) {
         path: proposal.path.clone(),
         features: bytes.clone(),
     };
-    // An import publishes its file with the feature that reads it, so one Undo takes both back.
     let edit = if proposal.sources.is_empty() {
         part
     } else {
@@ -1941,7 +1913,6 @@ fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
                 let (sx, sz) = (ex[1] - ex[0], ez[1] - ez[0]);
                 let scale = (232. / sx).min(82. / sz);
                 let cx = (ex[0] + ex[1]) / 2.;
-                // The cut runs through the first hole's axis, so the bore shows.
                 let ys = b
                     .solid
                     .holes
@@ -2012,7 +1983,6 @@ mod tests {
         let read = read_bracket(file.to_str().unwrap()).expect("the bracket");
         assert!(read == sketch);
         let history = bracket::history::carrier(read).expect("the part");
-        // By hand: (3186.2655 − 25π) × ∫₀⁸ f² − (2732.5664 − 25π) × ∫₂⁸ f², f = 1 + z/80.
         let line = bracket_reference(&history);
         assert!(line.starts_with("9446.5111 mm³ analytic bracket"), "{line}");
         assert!(line.contains("agrees"), "{line}");
@@ -2070,7 +2040,6 @@ mod tests {
             .expect("an acceptable part is written");
         assert_eq!(written["mechanical/carrier.json"], part.to_json());
 
-        // 8 mm cannot hold the 10 mm bore: what the preview refuses, the writer refuses too.
         let sketch = part.features[1].id;
         let narrow = part_edit::propose(
             &part,
@@ -2086,11 +2055,9 @@ mod tests {
             Err(Error::Refused(why)) if why.contains("leaves the body")
         ));
 
-        // A new part's name can never leave `mechanical/`, and a path outside it is no part.
         assert!(writer(&part_edit("mechanical/../carrier.json", &part), &staged).is_err());
         assert!(writer(&part_edit("assembly/carrier.json", &part), &staged).is_err());
 
-        // An opening under `mechanical/` is not a feature history: it stays exactly as it is.
         let opening = BTreeMap::from([(
             "mechanical/opening.json".to_owned(),
             Staged::new(
@@ -2103,7 +2070,6 @@ mod tests {
             Err(Error::Unsupported { .. })
         ));
 
-        // The blank part a project seeds is opened and rewritten in the same schema.
         let seeded = BTreeMap::from([(
             "mechanical/head.json".to_owned(),
             Staged::new(
@@ -2159,7 +2125,6 @@ mod tests {
         assert_eq!(dimension("80").unwrap().unit, "mm");
         assert!(dimension("8 cm").is_err());
 
-        // One horizontal line fixed at both ends (teal), one free line (amber).
         let mut d = sketch::Drawing::default();
         for op in [
             "line 0,0 100,0",
@@ -2179,7 +2144,6 @@ mod tests {
             let at = 4 * (y * DRAWING[0] as usize + x);
             [px[at], px[at + 1], px[at + 2]]
         };
-        // Fitted: x 0..100 and y 0..100 map to pixels 8..248, y up; scale 2.4 px/mm.
         assert_eq!(colour(128, 248), [90, 173, 189], "the fixed line at y = 0");
         assert_eq!(colour(128, 68), [240, 176, 64], "the free line at x = 50, y = 75");
     }
@@ -2206,7 +2170,6 @@ mod tests {
             (plate.width, plate.depth, plate.height, plate.bore),
             (100., 40., 8., 10.)
         );
-        // (4000 − 25π) × 8 mm³, from 04's formula, not from the editor.
         let expected = (4000. - 25. * std::f64::consts::PI) * 8.;
         assert!((analytic.volume_mm3 - expected).abs() < 1e-9);
 

@@ -207,8 +207,6 @@ impl World {
             .selected
             .as_ref()
             .ok_or("stale construction choice")?;
-        // A promoted standing proxy is consumed exactly once. Protect
-        // edited or material-bearing proxies in track_bindings.
         let used: std::collections::BTreeSet<_> = plan.reservations.keys()
             .map(|tree| result.source_tracks.get(tree).copied().ok_or("Missing source tree"))
             .collect::<Result<_, _>>()?;

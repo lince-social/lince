@@ -311,8 +311,6 @@ fn run<B: Bench>(w: &mut World, castle: &Rc<Castle<B>>, action: Option<&'static 
         w.set(castle.check, Arc::from(NO_FOLDER));
         return;
     };
-    // A priority release can originate in a worker completion after the
-    // view has been culled. It needs no (potentially retired) field nodes.
     let fields: Vec<String> = if release {
         Vec::new()
     } else {
@@ -342,15 +340,10 @@ fn run<B: Bench>(w: &mut World, castle: &Rc<Castle<B>>, action: Option<&'static 
         },
         move |w: &mut World, done: Option<Done<B>>| {
             c.job.set(None);
-            // Cleanup can happen after the worker returned but before the
-            // content queue dispatches this callback.
             if let Some(done) = done
                 && !c.lifetime.as_ref().is_some_and(Lifetime::closed)
             {
                 if c.lifetime.as_ref().is_some_and(Lifetime::take_release) {
-                    // Keep the owner on the worker path. Never publish the
-                    // cancelled job's status or allow another command between
-                    // finishing its current work unit and disconnecting it.
                     *c.bench.borrow_mut() = done.bench;
                     c.busy.set(false);
                     run(w, &c, c.priority.take().or(B::RELEASE_ACTION));

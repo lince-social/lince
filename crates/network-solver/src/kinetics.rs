@@ -20,7 +20,6 @@ fn stage(plan: &Plan, history: &[f64], h: f64, guess: &[f64]) -> Result<Vec<f64>
             sys.add(Some(i), Some(i), 1.);
             sys.rhs(Some(i), -r)
         }
-        // Only the seven structural nonzeros are stamped.
         let b = 1e4 * y[2];
         let c = 1e4 * y[1];
         let d = 6e7 * y[1];

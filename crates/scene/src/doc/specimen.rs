@@ -213,7 +213,6 @@ pub fn convert(value: Decimal, from: FrameUnit, to: FrameUnit) -> Option<Decimal
     if a.mantissa <= 0 || b.mantissa <= 0 {
         return None;
     }
-    // value · a / b, with the point `value.scale + a.scale − b.scale` digits from the right.
     let mut num = value.mantissa.checked_mul(a.mantissa)?;
     let mut scale = i32::from(value.scale) + i32::from(a.scale) - i32::from(b.scale);
     while num.checked_rem(b.mantissa)? != 0 {
@@ -334,13 +333,11 @@ mod tests {
                 let back = convert(there, u, nm).expect("exact");
                 assert!(same_value(back, v), "{v} through {u:?}");
             }
-            // The two probes never meet in any unit.
             assert!(!same_value(
                 convert(PROBE_A, nm, u).expect("exact"),
                 convert(PROBE_B, nm, u).expect("exact")
             ));
         }
-        // A third of a nanometre has no exact decimal; 0.25 nm in units of 0.5 nm is 0.5.
         let three = FrameUnit::of(d(3, 9));
         assert_eq!(convert(d(1, 0), nm, three), None);
         assert_eq!(

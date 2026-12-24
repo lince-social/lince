@@ -301,8 +301,6 @@ impl Timeline<'_> {
                 .map_err(|error| error.to_string())?
                 .created
                 .ok_or("Could not save tool summary.")?;
-            // The sidebar can refresh after any action. Mark the source
-            // before the new thread exists, then fill in its ID below.
             self.engine
                 .act(
                     Action::SetExtension {
@@ -393,8 +391,6 @@ impl Timeline<'_> {
         if let Some(diff) = value["diff"].as_str() {
             parts.push(diff.into());
         }
-        // A person can stop a turn before or after the desktop releases
-        // its pending request. Both orders should show the same status.
         let decision = if call.workspace_reply.is_some() && value["status"] == "failed" {
             match value["rawOutput"].as_str() {
                 Some(engine::canvas::WorkspaceCall::DECLINED) => Some("declined"),
@@ -490,8 +486,6 @@ impl Timeline<'_> {
         {
             preview = summary.into();
         }
-        // The expanded transcript keeps the exact input, output and patch.
-        // For a native shell step put the actual command and result up front.
         if native {
             if let Some(command) = value["rawInput"]["command"].as_str() {
                 preview = format!("$ {}", command.trim());

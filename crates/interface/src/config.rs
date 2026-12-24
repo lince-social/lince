@@ -441,8 +441,6 @@ fn number<T: std::str::FromStr>(flag: &str, value: Option<String>) -> Result<T, 
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
     let mut args = args.into_iter();
     let mut data_dir = std::env::var_os(DATA_ENV).map(PathBuf::from);
-    // A drive case with `data "…"` keeps its Cell in that folder: known before the process sets
-    // its data directory override, which a later Cell may not change.
     let mut cell: Option<PathBuf> = None;
     let mut backend_threads = 2;
     let mut command = None;

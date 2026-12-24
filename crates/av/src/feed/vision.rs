@@ -151,7 +151,6 @@ impl Operator for LightAndObject {
         for (k, v) in samples.iter().enumerate() {
             let d = i32::from(*v) - level as i32;
             if d.abs() > CONTRAST {
-                // The pixel this sample was read at, as `luma_sampled` reads it.
                 let (i, j) = ((k % tw) as u64, (k / tw) as u64);
                 sx += (i * u64::from(w) / tw as u64) as f64;
                 sy += (j * u64::from(h) / th as u64) as f64;

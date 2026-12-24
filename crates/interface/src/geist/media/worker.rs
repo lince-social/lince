@@ -337,8 +337,6 @@ fn run(
         Some(grant) => grant.open(&spec, activation)?,
         None => Box::new(Pipeline::generated(spec.clone(), activation)?),
     };
-    // Report setup independently. No acquisition, negotiation or allocation
-    // time may be charged against a sample that does not exist yet.
     let ready=now_ns();
     source.pipeline().start_clock(ready)?;
     let mut gate = super::PulseUtterance::new(generation)?;

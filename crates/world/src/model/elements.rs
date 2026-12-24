@@ -355,7 +355,6 @@ fn quaternion(r: impl Fn(usize, usize) -> f64) -> [f64; 4] {
 /// rotation proper.
 fn frame(m: &[[f64; 4]; 4]) -> Option<Pose> {
     let column = |j: usize| yz([m[j][0], m[j][1], m[j][2]]);
-    // S·M·S: the second and third columns trade places as well.
     let c = [column(0), column(2), column(1)];
     let t = yz([m[3][0], m[3][1], m[3][2]]);
     let length = |v: [f64; 3]| dot(v, v).sqrt();
@@ -1185,9 +1184,9 @@ fn base64_encode(bytes: &[u8]) -> String {
 pub fn fixture() -> Vec<u8> {
     let mut buffer = Vec::with_capacity(140);
     for v in [
-        0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, // positions
-        0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, // normals
-        0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, // uvs
+        0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0,
+        0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0,
     ] {
         buffer.extend_from_slice(&v.to_le_bytes());
     }
@@ -1281,7 +1280,6 @@ mod tests {
         let (texture, image) = source.texture_of(tiles).expect("textured");
         assert_eq!(texture.name.as_deref(), Some("Tiles"));
         assert_eq!(image.mime.as_deref(), Some("image/png"));
-        // 96 base64 characters with two of padding: 96 / 4 × 3 − 2 = 70 bytes.
         assert_eq!(image.bytes, 70);
         assert!(image.uri.is_none());
         let sign = source.primitive(3, 0).expect("sign");
@@ -1305,7 +1303,6 @@ mod tests {
         let roof = source.node(1).expect("roof");
         assert!(close(roof.pose.metres(), [0.0, 0.0, 2.5]), "glTF y is z");
         let points = Source::points(roof, &roof.primitives[0]);
-        // The quad stands in glTF's x–y plane: its corner (1, 1, 0) is world (1, 0, 3.5).
         assert!(
             points.iter().any(|p| close(*p, [1.0, 0.0, 3.5])),
             "{points:?}"
@@ -1313,8 +1310,6 @@ mod tests {
         assert!(points.iter().any(|p| close(*p, [0.0, 0.0, 2.5])));
         let sign = source.node(3).expect("sign");
         assert!(sign.rigid);
-        // glTF (1, 0, 0) turned a quarter about +y is (0, 0, -1); at y = 3, that is world
-        // (0, -1, 3).
         let points = Source::points(sign, &sign.primitives[0]);
         assert!(
             points.iter().any(|p| close(*p, [0.0, -1.0, 3.0])),
@@ -1322,7 +1317,6 @@ mod tests {
         );
         let lamp = source.node(4).expect("lamp");
         let points = Source::points(lamp, &lamp.primitives[0]);
-        // glTF (1, 1, 0) scaled (0.2, 1, 0.2), moved (0.5, 2.0, 0.5): world (0.7, 0.5, 3.0).
         assert!(
             points.iter().any(|p| close(*p, [0.7, 0.5, 3.0])),
             "{points:?}"

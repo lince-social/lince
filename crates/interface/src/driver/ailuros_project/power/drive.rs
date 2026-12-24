@@ -506,8 +506,6 @@ mod tests {
         let (r, _) = steady(&c, &p).unwrap();
         assert!(r.warning.is_none());
         assert!((r.stand_j - 3.).abs() < 0.001);
-        // A half amp load shares the rail. Solving the winding equation
-        // gives (5 - 2 - 0.2 × 0.5)/2 independent of its old rating.
         p.auxiliary = 0.5;
         for reduced in [false, true] {
             c.reduced = reduced;

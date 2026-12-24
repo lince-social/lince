@@ -103,9 +103,6 @@ fn perform(host: &mut Host, req: &Request) -> Result<Value, String> {
     if let Change::Canvas(edit)=&req.change {
         return canvas::perform(host,req,edit,&view,&scene,version,p.workspace);
     }
-    // Read only a live picker grant. Include the exact bytes in the same
-    // guard as the operation, subject and journal version. A review neither
-    // saves a package nor reports success before the journal responds.
     let image = if let Change::Placement(PlacementEdit::ImportTexture { source, .. }) = &req.change
     {
         if !source.starts_with("file:") {

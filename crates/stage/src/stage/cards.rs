@@ -411,8 +411,6 @@ impl<H: Host> Stage<H> {
         }
         let graph = self.cards.owners.get(&owner).and_then(|o| o.graph);
         if graph.is_some() && !fresh.is_empty() {
-            // A graph query can finish after its editor opened. Only fresh cards
-            // were appended here. Keep them with the graph, under that editor.
             let owners = &self.cards.owner_of;
             self.shell.stack_appended_children(
                 owner_row,
@@ -1711,7 +1709,6 @@ impl<H: Host> Stage<H> {
             });
             let carried = if riding {
                 o.anchored_targets.get(&key).and_then(|&(from, centre)| {
-                    // The untransformed group also uses this path when it is moved as a whole.
                     (from == at || point.node.is_some())
                         .then(|| carry_anchored_target(pivot, from, at, centre))
                 })
@@ -1730,7 +1727,6 @@ impl<H: Host> Stage<H> {
             };
             with.push((riding && moving, key, card.item, point.colour, data));
         }
-        // Stationary cards keep their slots as moving neighbours pass them.
         with.sort_unstable_by_key(|&(moving, key, ..)| (moving, key));
         let list: Vec<_> = with.iter().map(|&(_, _, _, _, data)| data).collect();
         let rule = AnchoredRule {
@@ -2063,7 +2059,6 @@ mod tests {
                 colour: 0,
             };
             let mut snapshots = Vec::new();
-            // The second response includes an existing key alongside two new ones.
             for (batch, n) in [(1, 1), (2, 3)] {
                 let rows: Vec<_> = (1..=n).map(row).collect();
                 s.spawn_cards(owner, batch, &rows, &SpawnMode::AfterPhysics { ticks: 0 });

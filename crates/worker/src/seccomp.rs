@@ -237,7 +237,6 @@ mod filter {
             RETURN,
             ERRNO | number(libc::c_long::from(libc::ENOSYS)),
         ));
-        // clone: a namespace flag ends the worker; anything else (fork, threads) is allowed.
         p.push(jump(JUMP_EQUAL, number(libc::SYS_clone), 0, 3));
         p.push(statement(LOAD, FIRST_ARGUMENT));
         p.push(jump(JUMP_ANY_BIT, NEW_NAMESPACES, 0, 1));
@@ -262,9 +261,6 @@ mod filter {
         p
     }
 
-    // The installed interface uses local IPC for its display and input.
-    // Simulate a machine without network sockets for an offline trial.
-    // This never replaces the separate confinement of worker jobs.
     fn local_ipc() -> Vec<Instruction> {
         let mut p = native_table();
         for nr in [libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register] {
@@ -276,8 +272,6 @@ mod filter {
             p.push(statement(LOAD, FIRST_ARGUMENT));
             p.push(jump(JUMP_EQUAL, libc::AF_UNIX as u32, 0, 1));
             p.push(statement(RETURN, ALLOW));
-            // A non-local family is always refused. The next comparison
-            // must see the syscall number if the current one didn't match.
             p.push(statement(RETURN, ERRNO | libc::EAFNOSUPPORT as u32));
         }
         p.push(statement(RETURN, ALLOW));
@@ -291,7 +285,6 @@ mod filter {
             filter: instructions.as_ptr(),
         };
         rustix::thread::set_no_new_privs(true).map_err(|e| format!("no_new_privs: {e}"))?;
-        // linux/seccomp.h. The driver may already have started threads.
         const SET_MODE_FILTER: libc::c_ulong = 1;
         const FILTER_FLAG_TSYNC: libc::c_ulong = 1;
         // SAFETY: both the program and its instructions remain alive for
@@ -466,7 +459,6 @@ mod filter {
                      not a blanket"
                 );
             }
-            // Ordinary work is allowed and the rest of the program is the same program.
             assert_eq!(answer(&p, libc::SYS_read), ALLOW);
             assert_eq!(answer(&p, libc::SYS_write), ALLOW);
             assert_eq!(

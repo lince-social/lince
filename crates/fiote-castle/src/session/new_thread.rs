@@ -131,9 +131,6 @@ pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
                 if let Ok(s) = reply {
                     let named = text(&s.visible, "record").to_owned();
                     if asked.is_empty() && !named.is_empty() {
-                        // Directory gives us a root to watch. Its roster has
-                        // no readiness information. Keep the last dashboard
-                        // until InspectDashboard answers for the new root.
                         w.set(root, named);
                     } else {
                         w.set(dashboards, Some(s));
@@ -150,7 +147,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     p.ask_accounts(w);
     dashboards(p, w);
     let page = scroll_page(w, body);
-    // No gap of its own: the title starts at the content's left edge without the drawer.
     let top = w.node(
         page,
         NodeKind::Box,
@@ -169,28 +165,21 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     });
     title(w, top, "New thread");
     let fields = look::stack(w, page);
-    // Who answers and where are the person's own choices: the operator's.
     w.part_key(fields, "geist-authority");
     let changed = w.signal(());
     within(p, w, fields, changed);
     answers(p, w, page, changed, narrow);
-    // A new thread has no editable title yet. Keep To above its draft.
     let composer = w.node(
         page,
         NodeKind::Box,
         LayoutStyle::column().w(Sizing::Fill(1.)).gap(4.),
         Visual::NONE,
     );
-    // Opening the attachment panel leaves the recipient and draft together.
     let adding = w.signal(false);
     add_panel(p, w, composer, adding);
     to_line(p, w, composer, changed);
     let rest = look::stack(w, composer);
     let panel = p.clone();
-    // Only Automatic on or off changes what is below: the message is never rebuilt while a
-    // Fiote or a model is chosen.
-    // Automatic with "A local model decides" (Settings → Threads) is the assistant's request;
-    // otherwise the message goes in the thread, where the hierarchy routes Automatic.
     let defaults = p.defaults;
     let local = w.memo(move |w| {
         w.get(changed);
@@ -217,8 +206,6 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     let mut places: Vec<(Option<String>, String)> = vec![(None, own_threads(p))];
     let rows = w.peek(p.rows).unwrap_or_default();
     let origin = p.origin.borrow().clone();
-    // The Record the Castle came from, by its title: from its threads' rows, else (a Record with
-    // no thread yet) from the Record itself.
     let mut asked = None;
     if !origin.is_empty() {
         let known = rows
@@ -260,7 +247,6 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
         },
         move |w| {
             let mut names = names.clone();
-            // The status may come after the page: the Fiote's name follows it.
             w.get(own.redraw);
             w.get(changed);
             names[0] = Arc::from(own_threads(&own));
@@ -351,9 +337,7 @@ fn addressed(p: &Panel, roster: &[(String, String)]) -> (bool, Vec<(String, Stri
 /// **To**, directly above the message: who the first message addresses, with their faces and
 /// names. It opens the picker of who answers.
 fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
-    // As a conversation's To: one composer everywhere.
     let line = picker_line(w, parent);
-    // Who answers is the person's own choice: the operator's.
     w.part_key(line, "geist-authority");
     let panel = p.clone();
     recipient_toggle(p, w, line, move |w, closed| {
@@ -398,7 +382,6 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                 &said,
             );
             picker_marker(w, line);
-            // The picker may be open while its choices change what To says.
             let open = w.rows.semantics.get(&line).and_then(|s| s.expanded);
             w.semantics(
                 line,
@@ -444,11 +427,8 @@ fn picker(
         );
         let body = operator_group(w, col);
         let p = panel.clone();
-        // The choice that had the keyboard keeps it when the choices are drawn again.
         let again: Rc<RefCell<Option<String>>> = Rc::default();
         let drawn: Rc<RefCell<Vec<(NodeIdx, String)>>> = Rc::default();
-        // Keep the buttons between press and release, even if the Cell
-        // refreshes its status in between. Only a changed roster needs new rows.
         let choices = w.memo(move |w| {
             w.get(p.redraw);
             let mut roster = vec![(AUTOMATIC.to_owned(), "Automatic".to_owned())];
@@ -490,8 +470,6 @@ fn picker(
         });
         col
     };
-    // The menu can be narrower than a long name. Let the label wrap
-    // independently of the availability message, with room for the ring.
     let owner = w.rows.item[anchor as usize];
     let width = w.item_size(owner)[0].clamp(160., 320.);
     let theme = w.theme_of(owner);
@@ -661,7 +639,6 @@ fn automatic_repair(p: &Panel, w: &mut World) -> Option<Repair> {
         let lacks = status
             .and_then(|s| Lacks::of(s, id, no_account))
             .or_else(|| {
-                // A ready standalone agent can answer without an account.
                 (ready(id).is_none() && (no_account || off)).then_some(Lacks {
                     off,
                     provider: no_account,
@@ -695,8 +672,6 @@ fn automatic_repair(p: &Panel, w: &mut World) -> Option<Repair> {
 /// answer is marked with its repair. With Automatic, "Lince picks who answers" in their place
 /// (or "A local model picks who answers" when one decides).
 fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, narrow: Memo<bool>) {
-    // Keep the picker wide enough for the model and its account. When the
-    // sidebar takes most of that room, give the picker the next line.
     let item = p.item;
     let stacked = w.memo(move |w| {
         let sidebar = if w.read(narrow) { 0. } else { SIDEBAR };
@@ -882,7 +857,6 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                         },
                     );
                 }
-                // A Fiote that cannot answer is marked before sending, with its repair.
                 if let Some(lacks) = dashboards
                     .as_ref()
                     .and_then(|s| Lacks::of(&s.visible, id, no_account))
@@ -1013,8 +987,6 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     if !draft.is_empty() {
         w.set_field_text(field, &draft);
     }
-    // Either gesture submits the exact draft on screen. A quick return
-    // from setup can precede the first account or readiness response.
     let pending = w.signal(None::<(String, Fresh)>);
     let panel = p.clone();
     let submit = move |w: &mut World| {
@@ -1039,8 +1011,6 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
         }
         w.untrack(|w| {
             w.set(pending, None);
-            // Navigation, typing or changing recipients cancels this
-            // attempt. Finishing setup never sends the saved draft.
             if busy.get()
                 || w.peek(panel.page) != Some(Page::NewThread)
                 || panel.message.get() != field
@@ -1085,7 +1055,6 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
             panel.fresh.borrow_mut().text = text.to_owned();
         }
     });
-    // The caret is in the message, unless the person is in Search or going there (Ctrl+F).
     let search = p.search.get();
     if p.refocus.get() != Refocus::Search && w.focus.map(|f| f.1) != Some(search) {
         w.focus_field(field);
@@ -1111,7 +1080,6 @@ fn plus(w: &mut World, row: NodeIdx, adding: Signal<bool>) {
             },
         );
     });
-    // Leaving the message closes the panel.
     w.on_cleanup(move |w| {
         if w.rt.signal_alive(adding.id) {
             w.set(adding, false);
@@ -1288,8 +1256,6 @@ fn send(
             }
             p.first.replace(Some((thread.to_owned(), typed)));
             w.set(p.status, "".into());
-            // The title subscription needs the thread's actual parent on the
-            // first frame, before the sidebar and participant status arrive.
             p.open_thread(w, text(s, "opened_source"), thread);
         },
     );
@@ -1417,7 +1383,6 @@ mod tests {
         );
         stage.click(Role::Button, "To").unwrap();
         let last = stage.find(Role::Button, "Review").unwrap();
-        // StageDouble leaves placement of popups to the test.
         let popup = stage.w().rows.item[last as usize];
         let size = stage.w().item_size(popup);
         let item = stage.items.get_mut(&popup).unwrap();

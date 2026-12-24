@@ -53,7 +53,6 @@ fn launched(launcher: &Launcher, seed: u64) -> Stop {
                 std::thread::sleep((*at + DELAY).saturating_duration_since(Instant::now()));
             }
             let requested = Instant::now();
-            // A dispatch timeout must still stop the job. It is not a sample.
             cancel.cancel();
             (sent, requested)
         });

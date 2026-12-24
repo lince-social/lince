@@ -134,8 +134,6 @@ fn external_predictions_use_the_saved_mapping_at_the_real_owner() {
     let listener = UnixListener::bind(&socket).unwrap();
     entry.push(socket.to_str().unwrap().into());
     let server = std::thread::spawn(move || {
-        // Review and activation are distinct sessions, and live replies
-        // can differ. Both requests get only the selected angle.
         for value in [0.25, 0.5] {
             let (mut peer, _) = listener.accept().unwrap();
             peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();

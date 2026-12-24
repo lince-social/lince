@@ -406,8 +406,6 @@ impl World {
         if self.styles.scope_of(item) != scope {
             self.styles.move_item(item, scope);
             self.rescope(item, scope);
-            // A live item can switch between two existing tables without
-            // changing either table. Computed dimensions still need a refresh.
             if self.items.get(&item).is_some_and(|it| it.is_live()) {
                 self.notify_theme_changed();
             }

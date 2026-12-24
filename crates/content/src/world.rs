@@ -382,7 +382,6 @@ pub struct World {
     /// built-in code asks through the World's typed calls, so no code outside the core can send
     /// the Stage a request the core has not vetted (a picker's choice, a gate, a removal).
     pub(crate) shell: Vec<ShellRequest>,
-    // (request index, control) for popups opened before this turn's layout.
     popup_anchors: Vec<(usize, NodeIdx)>,
     pub now_ns: u64,
     /// The step in progress (a turn with the input before it, C-123): when it began (0: no step,
@@ -1817,8 +1816,6 @@ impl World {
         if td.text == text {
             return;
         }
-        // Streaming output can grow while someone is selecting it. Keep the
-        // offsets only if the prefix through the selection is unchanged.
         if let Some(h) = self.rows.handlers.get_mut(&n)
             && let Some(range) = &h.selected
             && td.text.get(..range.end) != text.get(..range.end)
@@ -2202,7 +2199,6 @@ impl World {
         let by_keyboard = self.in_key;
         if new == self.focus {
             if self.focus_by_keyboard != by_keyboard && new.is_some() {
-                // On the same control the ring can disappear as well as appear.
                 self.repaint_focus_ring(new.map(|f| f.1));
                 self.focus_by_keyboard = by_keyboard;
                 self.repaint_focus_ring(new.map(|f| f.1));
@@ -2213,7 +2209,6 @@ impl World {
         if self.pending_reveal == old {
             self.pending_reveal = None;
         }
-        // Multiline fields reveal the caret as their rows are placed.
         if by_keyboard
             && let Some((_, n)) = new
             && self.fields.get(&n).is_none_or(|fs| !fs.field.multiline)
@@ -2223,8 +2218,6 @@ impl World {
         if let Some(node) = old && self.pressed.is_some_and(|p| p.1 == node) {
             self.cancel_press();
         }
-        // A pointer move between ordinary buttons has no ring to remove.
-        // A keyboard ring on the previous control must still be erased.
         self.repaint_focus_ring(old);
         self.focus_by_keyboard = by_keyboard;
         self.repaint_focus_ring(new.map(|f| f.1));
@@ -2941,8 +2934,6 @@ impl World {
             then(self, mime, data);
             return Some(None);
         }
-        // The field might have closed or become read-only while the
-        // clipboard request was outstanding.
         if mime.is_empty() || !self.accepts_input(n) {
             return Some(None);
         }
@@ -3011,7 +3002,6 @@ impl World {
                     bounds[axis] += pos - offset[axis];
                     clipped[axis] += pos - offset[axis];
                 }
-                // Match encode::node_clip, which clips both axes together.
                 clip = scroll || self.layout_of(parent).overflow[0] == crate::style::Overflow::Clip;
                 let viewport = self.rows.lbox[i];
                 limit = [viewport.w, viewport.h];
@@ -3096,9 +3086,6 @@ impl World {
         self.focus_order_under(root)
     }
 
-    // Check the authored constraint, not the last measured size. A new
-    // editor can receive focus before its first layout. A zero-size anchor
-    // can still have visible children outside it unless it clips them.
     pub(crate) fn collapses_input(&self, n: NodeIdx) -> bool {
         use crate::style::{Overflow, Sizing};
         if self.rows.parent[n as usize] == NIL
@@ -3117,8 +3104,6 @@ impl World {
         })
     }
 
-    // Restoring focus can precede the same turn's re-enable effect. A
-    // disabled target still cannot act, even if it has just regained focus.
     fn input_clipped(&self, mut n: NodeIdx) -> bool {
         while n != NIL && self.rows.is_live(n) {
             if self.collapses_input(n) {

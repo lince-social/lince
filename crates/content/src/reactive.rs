@@ -1098,7 +1098,6 @@ fn deliver<W: Host>(w: &mut W, msg: &EventMsg) {
             continue;
         };
         if msg.target.is_some() && msg.target != receiver.item
-            // Regrouping can change either event parent after registration.
             || find_boundary(rt, msg.origin, msg.name) != find_boundary(rt, receiver.owner, msg.name)
             || !w.allows_delivery(source.item, receiver.item)
         {

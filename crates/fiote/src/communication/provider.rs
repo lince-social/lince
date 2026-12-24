@@ -213,7 +213,6 @@ pub trait Provider: Send + Sync {
     }
 }
 
-// Reset on each read, including reasoning and streamed tool arguments.
 pub(super) const STREAM_IDLE: Duration = Duration::from_secs(300);
 const REPLY_LIMIT: &str = "The model reached its reply limit. Try a smaller step or another model.";
 
@@ -402,7 +401,6 @@ fn refused(error: &genai::Error) -> Option<String> {
         genai::Error::ChatResponse { body, .. } if super::native::model_unavailable(body) => {
             return Some(super::native::MODEL_UNAVAILABLE.into());
         }
-        // A stream refused at its start carries the HTTP error inside.
         genai::Error::WebStream { error, cause, .. } => {
             if let Some(inner) = error.downcast_ref::<genai::Error>() {
                 return refused(inner);
@@ -547,9 +545,6 @@ fn message(value: &Message) -> Result<ChatMessage, String> {
 impl Provider for GenaiProvider {
     fn scene_capabilities(&self) -> SceneCapabilities {
         use genai::adapter::AdapterKind::*;
-        // genai 0.6.5 serializes seed in the OpenAI-compatible request,
-        // Responses request and Ollama options. A configured endpoint may
-        // still reject or ignore it. OpenCodeGo routes vary by model.
         let seed = match self.target.model.adapter_kind {
             OpenAI | OpenAIResp | Fireworks | Together | Groq | Aihubmix | Mimo | Moonshot
             | Nebius | Xai | DeepSeek | Zai | BigModel | Aliyun | Baidu | GithubCopilot

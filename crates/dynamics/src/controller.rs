@@ -508,8 +508,6 @@ impl Controller {
             }
             self.last_usable = verdict;
         }
-        // An expired lease stops motion and withdraws the activation, so a request arriving
-        // afterwards is refused rather than resumed.
         if self.held.is_some_and(|held| now_ns >= held.until_ns) {
             self.held = None;
             self.activation = None;
@@ -530,9 +528,6 @@ impl Controller {
         if self.watchdog(now_ns) && self.state.following() {
             self.begin_stop(now_ns, StopReason::Watchdog);
         }
-        // A limit that is not a finite number is not a limit: it bounds everything to nothing,
-        // so an unknown speed holds the command at zero and an unknown acceleration lets it
-        // change by nothing.
         let max_speed = finite_or_zero(self.limits.max_speed);
         let target = match (self.state, self.held) {
             (State::Following { .. }, Some(held)) => held.value.clamp(-max_speed, max_speed),

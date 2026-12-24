@@ -53,7 +53,6 @@ fn a_kicad_edit_publishes_its_sources_with_the_scene_and_saving_rechecks_frozen_
         Archive::open_path(std::path::Path::new(STUDY_ARCHIVE)).expect("the study opens");
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
 
-    // Opened: the journal holds exactly the snapshot's sources, and no derived cache.
     let opened = sources_of(&session);
     assert!(opened.contains_key(SHEET_PATH) && opened.contains_key(BOARD_PATH));
     assert!(
@@ -62,7 +61,6 @@ fn a_kicad_edit_publishes_its_sources_with_the_scene_and_saving_rechecks_frozen_
     );
     assert_eq!(session.journal_sources().expect("the journal reads"), opened);
 
-    // Two experiment results, each frozen on the file it read.
     let on_sheet = session
         .track_result("ideal-sheet", read_of(&session, SHEET_PATH))
         .expect("tracked");
@@ -71,7 +69,6 @@ fn a_kicad_edit_publishes_its_sources_with_the_scene_and_saving_rechecks_frozen_
         .expect("tracked");
     assert!(session.stale_evidence().is_empty(), "nothing moved yet");
 
-    // A KiCad edit: R2's value on the sheet.
     let sheet = SheetFile::parse(
         "divider.kicad_sch",
         session.bytes_of(SHEET_PATH).expect("the sheet is staged"),
@@ -97,7 +94,6 @@ fn a_kicad_edit_publishes_its_sources_with_the_scene_and_saving_rechecks_frozen_
     );
     session.apply(preview).expect("the value edit applies");
 
-    // The journal took the new sheet bytes with the edit; every other source is as opened.
     let edited = sources_of(&session);
     assert_ne!(edited[SHEET_PATH], opened[SHEET_PATH], "the sheet changed");
     assert!(
@@ -112,13 +108,11 @@ fn a_kicad_edit_publishes_its_sources_with_the_scene_and_saving_rechecks_frozen_
         }
     }
 
-    // An undo publishes the earlier bytes the same way, and a redo the edited ones.
     session.undo().expect("it undoes");
     assert_eq!(session.journal_sources().expect("the journal reads"), opened);
     session.redo().expect("it redoes");
     assert_eq!(session.journal_sources().expect("the journal reads"), edited);
 
-    // Saving rechecks each frozen read: the sheet result is stale, the board result is not.
     let scratch = tempdir().expect("a scratch directory");
     let saved = scratch.path().join("Divider.ailuros");
     let stale = match session
@@ -130,14 +124,12 @@ fn a_kicad_edit_publishes_its_sources_with_the_scene_and_saving_rechecks_frozen_
     };
     assert!(stale.contains(&on_sheet), "the sheet result is stale: {stale:?}");
     assert!(!stale.contains(&on_board), "the board result is current: {stale:?}");
-    // Whatever the save staged (the scene, re-encoded), the journal holds what was saved.
     let saving = sources_of(&session);
     let moved: Vec<&String> = saving
         .iter()
         .filter(|(path, bytes)| opened.get(*path) != Some(*bytes))
         .map(|(path, _)| path)
         .collect();
-    // Anything else named is a derived member of the study made from a file that moved.
     let from_moved: Vec<ObjectRef> = session
         .sources()
         .iter()
@@ -167,8 +159,6 @@ fn a_kicad_edit_publishes_its_sources_with_the_scene_and_saving_rechecks_frozen_
         "the saved sources are the journal's"
     );
 
-    // Reopened, the journal starts from the saved sources and every derived cache is rebuilt
-    // from them: none of them is stale.
     let mut archive = Archive::open_path(&saved).expect("the saved revision opens");
     let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
     assert_eq!(sources_of(&reopened), saving);

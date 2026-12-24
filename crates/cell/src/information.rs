@@ -394,8 +394,6 @@ mod tests {
         fake.result.lock().unwrap().as_mut().unwrap().revision="replacement".into();
         let deadline=std::time::Instant::now()+Duration::from_secs(30);
         assert!(channel.request_reviewed(UpdateCommand::Check,&first,std::time::Instant::now()).is_err());
-        // Enqueue all three requests on a single-thread runtime before
-        // yielding. The intervening decision refers to the first release.
         channel.request(UpdateCommand::Check).unwrap();
         channel.request_reviewed(UpdateCommand::DownloadAndRestart,&first,deadline).unwrap();
         channel.request(UpdateCommand::Check).unwrap();

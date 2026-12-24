@@ -9,7 +9,6 @@ struct Field {
 }
 fn solve(a: f64, b: f64, v: f64, eps: f64, n: usize) -> Field {
     let dr = (b - a) / n as f64;
-    // Integrated Gauss law makes the radial flux identical at every face.
     let resistance = (0..n)
         .map(|i| dr / (a + (i as f64 + 0.5) * dr))
         .collect::<Vec<_>>();
@@ -51,9 +50,6 @@ fn evaluate(data: &[u8], p: &[u8], draw: bool) -> Answer {
     let fine = solve(a, b, v, eps, 2 * n);
     let log_ratio = ((b - a) / a).ln_1p();
     let exact = TAU * eps * v / log_ratio;
-    // Bound the midpoint quadrature of 1/r using its maximum second
-    // derivative on each ring. Convert the resistance error to C/m via
-    // |Q_h - Q| = |Q_h| |R_h - R| / R, allowing for roundoff in the sum.
     let cells = 2 * n;
     let dr = (b - a) / cells as f64;
     let bound = (0..cells)

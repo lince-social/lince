@@ -103,8 +103,6 @@ impl Known {
             Known::Sta(program) => silicon::timing(&program, shim),
             Known::Route(program) => fpga_route(&program, shim),
             Known::Pack(program) => {
-                // A device header alone leaves IceStorm's sleep setting uninitialized.
-                // Supply one complete zeroed IO tile and one zeroed logic tile.
                 let blank = format!(
                     ".device 8k\n.io_tile 0 1\n{}.logic_tile 1 1\n{}",
                     format!("{}\n", "0".repeat(18)).repeat(16),
@@ -495,7 +493,6 @@ fn cargo_build(program: &Program, shim: &Path) -> Result<String, String> {
         tree.add_at(path, text.into_bytes())
             .map_err(|e| format!("the self-test crate cannot travel: {}", e.words()))?;
     }
-    // No dependency, so the declared vendored registry is an empty folder.
     let vendored = scratch.path().join("vendored");
     std::fs::create_dir_all(&vendored).map_err(|e| format!("{}: {e}", vendored.display()))?;
     let built = scratch.path().join("built");
@@ -689,7 +686,6 @@ fn values_of(vcd: &str, name: &str) -> Result<Vec<u64>, String> {
     while let Some(word) = words.next() {
         if word == "$var" {
             let declared: Vec<&str> = words.by_ref().take_while(|w| *w != "$end").collect();
-            // `$var wire 8 <id> <name> [range] $end`
             if declared.get(3) == Some(&name) {
                 id = declared.get(2).map(|id| (*id).to_owned());
                 break;

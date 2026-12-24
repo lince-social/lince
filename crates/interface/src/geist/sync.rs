@@ -80,7 +80,6 @@ fn mount(w:&mut World,panel:&Rc<Panel>,body:NodeIdx,full:bool) {
         timer:Cell::new(None),stream:RefCell::default(),
     });
     registry.0.borrow_mut().insert(id,endpoint.clone());
-    // This row and every sensitive native picker are operator-only.
     w.part_key(body,"geist-authority");
     let row=look::wrap_row(w,body);
     w.part_key(row, "geist-authority");
@@ -184,8 +183,6 @@ pub(super) fn invoke(w:&mut World,call:&Call,session:bool,binding:Option<Revisio
         }
         catalog::identify(&private.delivery.request)
     };
-    // A private preparation only authorizes its precise operation. A broad
-    // wrapper such as Workspace must never stand in for Login at review.
     if !target.matches(family,name) || !slot.accepts(w,target.page)
         || ordinary.is_none() && target.family!=family {
         return Err("Wrong panel or prepared operation".into());

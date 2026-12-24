@@ -82,8 +82,6 @@ impl World {
         let mut claimed = BTreeSet::new();
         for (&tree, wanted) in &expected.observations[&study.capture.camera].tracks {
             if calibrated && !wanted.visible {
-                // No membership, no measured timber. An unseen stem cannot
-                // be assigned a grade or used as stock.
                 if study.trees.iter().any(|t| t.id == tree && (t.grade != 0 || t.length_mm.is_some())) {
                     return Err("Measure the hidden tree before assigning timber".into());
                 }

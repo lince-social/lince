@@ -201,8 +201,6 @@ fn run() -> Result<Vec<String>, String> {
         }
         .to_owned(),
     );
-    // Closed-form discharge into the two parallel 10 Ω drains against the pull-up, down to the
-    // receiver's lower threshold (1.5 V).
     let final_v = 5.0 * 5.0 / 1005.0;
     let tau_ns = 1e3 * 1000.0 * 5.0 / 1005.0;
     let expected = tau_ns * ((v0 - final_v) / (1.5 - final_v)).ln();

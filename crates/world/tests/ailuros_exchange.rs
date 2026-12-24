@@ -119,11 +119,9 @@ fn editing_the_bore_invalidates_both_exports() {
     assert_eq!((step, build), (Freshness::Current, Freshness::Current));
     assert!(made.at(&part.revision()).is_ok());
 
-    // Saved and read back: the same revision, so both stay current.
     let reread = from_json(&part.to_json()).expect("the part reads back");
     assert_eq!(reread.revision(), part.revision());
 
-    // The bore goes from Ø10 to Ø12.
     let mut edited = part.clone();
     add(
         &mut edited,
@@ -146,10 +144,8 @@ fn editing_the_bore_invalidates_both_exports() {
         );
         assert!(f.to_string().starts_with("stale"), "{f}");
     }
-    // 05 and 07 refuse the record of the earlier revision by name.
     let refused = made.at(&now).unwrap_err();
     assert!(refused.contains("mechanical/carrier.solid.json") && refused.contains("export it again"));
-    // An export file replaced by other bytes is not the export, whatever its revision.
     let (step, _) = made.freshness(&part.revision(), Some(BUILD_SHA), Some(BUILD_SHA));
     assert_eq!(
         step,
@@ -157,7 +153,6 @@ fn editing_the_bore_invalidates_both_exports() {
             path: "mechanical/carrier.step".into()
         }
     );
-    // The record reads back as written, with the frames 05 places by.
     let back = Record::from_json(&made.to_json()).expect("the record reads back");
     assert_eq!(back, made);
     assert!(back.frames.contains_key("3/face:top"));
@@ -252,19 +247,16 @@ fn a_foreign_solid_is_a_versioned_base_feature_later_features_build_on() {
         ]
     );
     assert_eq!(built.current_body(hole), Some(import));
-    // The top it was drilled from is watched through the kernel, against its exact outline.
     assert_eq!(
         built.program.faces.iter().map(|w| w.reference.as_str()).collect::<Vec<_>>(),
         ["2/face:f2"]
     );
 
-    // Saved and read back byte for byte, record and all.
     let bytes = part.to_json();
     let back = from_json(&bytes).expect("the part reads back");
     assert_eq!(back.to_json(), bytes);
     assert_eq!(back.imports.get(&import), Some(&foreign(&old)));
 
-    // The kernel is handed the text only of the version recorded.
     let mut program = built.program.clone();
     assert!(program.attached().is_err());
     let changed = program
@@ -278,7 +270,6 @@ fn a_foreign_solid_is_a_versioned_base_feature_later_features_build_on() {
         .expect("the recorded version attaches");
     assert!(program.attached().is_ok());
 
-    // Importing the new version keeps the feature and its hole, and changes the revision.
     let before = part.revision();
     add(
         &mut part,
@@ -290,7 +281,6 @@ fn a_foreign_solid_is_a_versioned_base_feature_later_features_build_on() {
     assert_ne!(part.revision(), before);
     let built = cad::rebuild(&part).expect("the hole stays on the new version");
     assert!(matches!(&built.program.steps[0], Step::Import { sha256, .. } if *sha256 == new));
-    // The same version again, or another file, is refused by name.
     let again = edit::propose(
         &part,
         &Change::Reimport {
@@ -312,7 +302,6 @@ fn a_foreign_solid_is_a_versioned_base_feature_later_features_build_on() {
         )
         .is_err()
     );
-    // A record whose tags skip is refused before it reaches the part.
     let mut skipped = foreign(&old);
     skipped.faces[1].tag = "f7".into();
     assert!(

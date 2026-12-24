@@ -96,7 +96,6 @@ impl Slot {
             return Err("batch benchmark requires a 50 Hz policy".into());
         }
         let mut instance = policy.attach(binding)?;
-        // A private, simulated comparison. It grants no Workspace access.
         instance.activate(binding.grant, true)?;
         let access = Access {
             trial: 1,

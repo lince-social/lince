@@ -73,8 +73,6 @@ fn several_contacts_are_one_record_per_occurrence_and_port() {
     session.install_writer(Discipline::Assembly, bindings::writer);
     let seed = session.bytes_of(ONE).expect("the seed").to_vec();
 
-    // The first record replaces the empty seed in the single-contact file. Defining and binding
-    // it in one edit composes both changes of that one file.
     assert_eq!(
         publish(
             &mut session,
@@ -93,20 +91,17 @@ fn several_contacts_are_one_record_per_occurrence_and_port() {
     expected.pin = Some("2".to_owned());
     assert_eq!(Binding::read(&single).expect("it reads"), expected);
 
-    // A second contact gets its own file; the single file is not touched.
     assert_eq!(
         publish(&mut session, Edit::Binding(define("head-test", "supply"))),
         vec!["assembly/bindings/head-test.supply.json".to_owned()]
     );
     assert_eq!(session.bytes_of(ONE), Some(single.as_slice()));
 
-    // A name that could leave the directory is kept inside it.
     assert_eq!(
         publish(&mut session, Edit::Binding(define("head-test", "../escape"))),
         vec!["assembly/bindings/head-test.___escape.json".to_owned()]
     );
 
-    // A renamed port keeps its file: the pair inside the record is the identity.
     assert_eq!(
         publish(
             &mut session,
@@ -126,13 +121,11 @@ fn several_contacts_are_one_record_per_occurrence_and_port() {
     .expect("it reads");
     assert_eq!(renamed.port, "supply-main");
 
-    // The old name, defined again, cannot take the renamed record's file.
     assert_eq!(
         publish(&mut session, Edit::Binding(define("head-test", "supply"))),
         vec!["assembly/bindings/head-test.supply-2.json".to_owned()]
     );
 
-    // Two contacts in one edit: both files, one publication, one undo.
     let generation = session.generation();
     let before = records(&session);
     assert_eq!(
@@ -157,7 +150,6 @@ fn several_contacts_are_one_record_per_occurrence_and_port() {
     assert_eq!(records(&session), before);
     session.redo().expect("and redone");
 
-    // A pair defined twice is refused and changes nothing.
     let held = records(&session);
     assert!(session
         .preview(&Edit::Binding(define("head-test", "ground")))
@@ -169,7 +161,6 @@ fn several_contacts_are_one_record_per_occurrence_and_port() {
         vec!["../escape", "ground", "sense", "supply", "supply-main"]
     );
 
-    // Saved and reopened from disk, every record is back, in the same files.
     let scratch = tempdir().expect("a scratch directory");
     let path = scratch.path().join("Head.ailuros");
     let saved = session

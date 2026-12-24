@@ -101,8 +101,6 @@ pub struct Project {
     pub model: Option<Model>,
     pub session: Option<Session>,
     pub notes: String,
-    // Only the private project retains the teacher and its unfinished fit.
-    // Keep this absent in ordinary projects for version-one compatibility.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     teacher: Option<Box<Teacher>>,
     /// The independent dynamics survive private forecast training and
@@ -132,9 +130,6 @@ impl Package {
         if &Preview::run(&deployment, &project.snapshot()?)? != preview {
             return Err("Preview the current controller before export".into());
         }
-        // Keep indices stable while exporting only readings selected by the
-        // binding. For an availability-only signal the channel's public lower
-        // bound witnesses presence without disclosing the actual observation.
         let mut example = preview.clone();
         example.values.fill(None);
         for sense in &deployment.binding.senses {
@@ -225,8 +220,6 @@ pub fn mapping(
         if output >= 4096 {
             return Err("Choose at most 4096 model outputs".into());
         }
-        // A skipped output still occupies a slot. Never silently move a later
-        // action onto a different model channel.
         count += 1;
         if item.is_empty() || item == "-" {
             continue;
@@ -516,7 +509,6 @@ impl Project {
             buffer.flush().map_err(|e| e.to_string())?;
         }
         let bytes = writer.finish().map_err(|e| e.to_string())?;
-        // Leave room for the branch evidence stored alongside the payload.
         if bytes.len() > (64 << 20) - 512 {
             return Err("Private session exceeds 64 MiB compressed".into());
         }

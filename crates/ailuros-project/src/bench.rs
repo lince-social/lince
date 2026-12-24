@@ -487,8 +487,6 @@ impl Contacts {
             None => return Err(Error::Package("bench/contacts.csv is empty".to_string())),
         }
         let mut rows: Vec<Contact> = Vec::new();
-        // Borrow the cells for uniqueness checks. Only the returned
-        // contact rows need to outlive the input buffer.
         let mut seen_pins = BTreeSet::new();
         let mut seen_sockets = BTreeMap::new();
         for (number, line) in lines.enumerate() {
@@ -533,9 +531,6 @@ impl Contacts {
                 object: None,
             });
         }
-        // Add protoboard writes the header before a builder seats the first
-        // lead. That is a valid empty contact table, including when a sheet
-        // is imported later. A missing header is still an invalid document.
         Ok(Contacts { rows })
     }
 
@@ -916,8 +911,6 @@ pub fn compile(
             which.label()
         )));
     }
-    // The reference group is node 0; the others take 1, 2, 3 … in group order. With no named
-    // reference the groups take 0, 1, 2 … and the caller names one before solving.
     let mut next_node: lince_network_solver::Node = 0;
     for (index, group) in groups.iter().enumerate() {
         let node = if Some(index) == reference_group {
@@ -1170,11 +1163,6 @@ impl SheetEdit {
         use lince_ecad::kicad::sheet::LabelKind;
 
         let file = self.file().to_string();
-        // Every construct below is a schematic one. A bench proposal never addresses a board
-        // placement, so it can never imply a change of side — the one footprint edit whose side
-        // the codec requires to stay put, because KiCad bakes the mirror into every pad
-        // coordinate. Naming the wrong file is the only way a side could come into it, and that
-        // is refused here rather than handed to a writer that would reject it.
         if !file.ends_with(".kicad_sch") {
             return Err(Error::Unsupported {
                 what: file.clone(),
@@ -1206,8 +1194,6 @@ impl SheetEdit {
             } => {
                 quarter_turn(*rotation_mdeg, part)?;
                 match (symbol, choice) {
-                    // An instance the sheet already has is moved, which is what this has always
-                    // meant.
                     (Some(uuid), _) => Ok(KicadEdit {
                         file,
                         target: Target::Symbol { uuid: uuid.clone() },
@@ -1216,8 +1202,6 @@ impl SheetEdit {
                             rotation_mdeg: *rotation_mdeg,
                         },
                     }),
-                    // A part with a chosen library symbol is placed, with the part reference as
-                    // its reference designator and a fresh identity from the codec's generator.
                     (None, Some(choice)) => Ok(KicadEdit {
                         file,
                         target: Target::Root,
@@ -1269,15 +1253,11 @@ impl SheetEdit {
             } => {
                 quarter_turn(*rotation_mdeg, name)?;
                 match label {
-                    // Renaming keeps the label where it is, and the terminals keep their
-                    // identities.
                     Some(uuid) => Ok(KicadEdit {
                         file,
                         target: Target::Label { uuid: uuid.clone() },
                         change: Change::RenameLabel { text: name.clone() },
                     }),
-                    // The text is written exactly as the proposal names it: a global label joins
-                    // every other one spelling the same thing.
                     None => Ok(KicadEdit {
                         file,
                         target: Target::Root,
@@ -1356,7 +1336,6 @@ impl SheetEdit {
             | SheetEdit::Junction { at, .. }
             | SheetEdit::GlobalLabel { at, .. } => vec![*at],
             SheetEdit::Wire { from, to, .. } => vec![*from, *to],
-            // A removal names an object, not a position.
             SheetEdit::RemoveSymbol { .. }
             | SheetEdit::RemoveLabel { .. }
             | SheetEdit::RemoveWire { .. }
@@ -1521,7 +1500,6 @@ impl Proposal {
             return Ok(edits);
         }
 
-        // Stage on a scratch copy and read the sheet back before answering.
         let mut scratch = lince_ecad::kicad::Identities::seeded("bench acceptance scratch");
         let written = to_kicad(&edits, &mut scratch)?;
         let mut sources = BTreeMap::from([(sheet.to_string(), file.source().clone())]);
@@ -2040,7 +2018,6 @@ pub fn parse_quantity(text: &str) -> Result<Quantity, Error> {
         .chars()
         .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-' || *c == '+' || matches!(c, 'e' | 'E'))
         .collect();
-    // Checked for shape here; the exponent is folded in before it is parsed for real below.
     if digits.parse::<f64>().is_err() {
         return Err(Error::Refused(format!(
             "{trimmed}: expected a number, a prefix and a unit"
@@ -2069,8 +2046,6 @@ pub fn parse_quantity(text: &str) -> Result<Quantity, Error> {
             )));
         }
     };
-    // One decimal parse of the whole written value, prefix included, so the result is the double
-    // nearest what the builder typed rather than that value multiplied by a rounded factor.
     let scaled = scaled_decimal(&digits, exponent)
         .ok_or_else(|| Error::Refused(format!("{trimmed}: value out of range")))?;
     Ok(Quantity {
@@ -2470,7 +2445,6 @@ pub fn writer(
         _ => Contacts::new(),
     };
     let (mut layout_changed, mut contacts_changed) = (false, false);
-    // The sheet's projection, read once and only when a command needs the prototype.
     let mut projection: Option<lince_ecad::kicad::circuit::Projection> = None;
     for command in commands {
         match command {
@@ -2800,16 +2774,12 @@ pub fn follow_renames(
     let parts = |files: &BTreeMap<String, Vec<u8>>| {
         lince_ecad::kicad::circuit::ProjectSheet::read(files).and_then(|sheet| sheet.parts())
     };
-    // A sheet that does not read on either side names nothing to follow; its own readers say why.
     let (Ok(before), Ok(after_sheet)) = (
         parts(&files(None)),
         lince_ecad::kicad::circuit::ProjectSheet::read(&files(Some(out))),
     ) else {
         return Ok(None);
     };
-    // Check before grouping symbols into parts, which would collapse two
-    // instances of the same unit under the new reference. Distinct units
-    // of a split symbol and distinct sheet placements remain independent.
     let mut units = BTreeMap::new();
     let seated: BTreeSet<_> = contacts.rows().iter().map(|row| row.part.as_str()).collect();
     let graph = after_sheet.graph();
@@ -2860,7 +2830,6 @@ pub fn follow_renames(
             })
             .map(|p| p.reference.clone())
     };
-    // Deleted by the change: the label it had.
     let names = |object: &ObjectRef| {
         reference_in(after.as_slice(), object)
             .or_else(|| reference_in(before.as_slice(), object))
@@ -2985,7 +2954,6 @@ fn accept(
             let topology = built
                 .topology(document)
                 .map_err(|why| Error::Refused(format!("the bench refuses the seat: {why}")))?;
-            // The part's rows leave together, so a turn may move one lead into another's hole.
             let mut kept: BTreeMap<String, Option<ObjectRef>> = BTreeMap::new();
             contacts.rows.retain(|row| {
                 if row.part == placed.label {

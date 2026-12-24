@@ -61,9 +61,6 @@ pub(super) fn environment(config: &Config) -> BTreeMap<String, String> {
 
 pub(super) fn agent_config(config: &Config) -> Result<AcpAgentConfig, String> {
     let command = resolve(config)?;
-    // ACP's session cwd does not set the child process cwd. The SDK has no
-    // current_dir option. Keep paths and arguments out of the shell source
-    // and replace the launcher so ACP still manages the agent process.
     #[cfg(unix)]
     let agent = AcpAgentConfig::new("/bin/sh").args([
         "-c",

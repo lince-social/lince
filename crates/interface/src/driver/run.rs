@@ -615,8 +615,6 @@ fn relaunched(
     missing: &[String],
     granted: usize,
 ) -> Result<serde_json::Value, String> {
-    // The originating journal: the Cell and scene files a process before this one left in the
-    // project's folder.
     let journal = origin
         .and_then(|o| o.pointer("/journal/files"))
         .and_then(serde_json::Value::as_u64)
@@ -669,8 +667,6 @@ fn relaunched(
             missing.join(", ")
         ));
     }
-    // A reopen in the same installation is a recovery: the journal the case before it wrote is
-    // there to recover from. Without it this proves neither a recovery nor a transfer.
     if journal == 0 {
         return Err(
             "the project's folder holds no originating journal (no Cell or scene written before this process): a recovery reopens over the journal of the case before it"
@@ -707,10 +703,6 @@ fn meets(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
 /// Of every control the target names, the one on the output: the last of several unless `#N`
 /// chose.
 fn pick(t: &Target, all: &[Seen]) -> Result<Seen, String> {
-    // A newly opened view can have a label below its fold while a copy
-    // restored on relaunch still shows that label. Scroll the new view
-    // instead of reading the copy underneath it. Explicit #N is already
-    // resolved by find::look. Counts and absence still inspect every row.
     let owner = t.within.as_ref().and_then(|_| {
         all.iter().rev().find(|s| !s.hidden).map(|s| s.found.item)
     });
@@ -939,9 +931,6 @@ impl Run<'_> {
             return None;
         }
         let txns = self.r.status.txns.load(Ordering::Relaxed);
-        // The frames the Stage drew for anything but a clock hand's step (a camera flight, a
-        // glide, a refinement drawing in): a Stage-side animation is progress although the tree
-        // and the transactions stay the same.
         let drawn = self
             .frames()
             .saturating_sub(self.r.status.spin_writes.load(Ordering::Relaxed));
@@ -977,8 +966,6 @@ impl Run<'_> {
                 let located = self.r.adder.locate(0, found.item, found.slot, found.rect);
                 let hidden = located.is_some_and(|(_, hidden)| hidden);
                 let placed = located.map(|(b, _)| b).filter(|_| !hidden);
-                // A scrolled child may intersect the output while lying entirely beyond
-                // the panel's fold. Preserve its full geometry for reveal and layout checks.
                 let visible = placed.and_then(|b| {
                     let visible = meets(b, out)?;
                     found
@@ -1016,11 +1003,7 @@ impl Run<'_> {
         let all = self.see(t)?;
         match pick(t, &all) {
             Err(e) => {
-                // Present but off the output: it may be scrolled away in its panel.
                 if let Some(s) = all.iter().rev().find(|s| !s.hidden) {
-                    // Fiote's message can grow and scroll to its caret between reading
-                    // the field's box and locating it on the Stage. Check the focused
-                    // control again before a stale box scrolls it back to the first line.
                     if s.found.focused && s.found.role == Role::TextInput {
                         let next = self.see(t)?;
                         if let Ok(visible) = pick(t, &next) {
@@ -1065,7 +1048,6 @@ impl Run<'_> {
         find::ask(self.poster()?, move |w: &mut World| {
             w.scroll_into_view(node, margin)
         })?;
-        // A turn later, the transaction that carries the move has gone to the Stage.
         find::ask(self.poster()?, |_: &mut World| ())?;
         let (before, t) = (self.frames(), Instant::now());
         self.send(StageCtl::Redraw { output: 0 });
@@ -1101,15 +1083,9 @@ impl Run<'_> {
     /// The pointer over the control, once it stands still: a control that moved since it was
     /// found is found again, so a press never lands where the control was.
     fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
-        // Input sent before (the step before's press) reaches the Content thread ahead of what
-        // is asked next: the Stage takes control messages in order and routes a press as it takes
-        // it, and the Content thread handles routed input before what is posted to it.
         self.stage_caught_up()?;
         let mut missed = None;
         for _ in 0..4 {
-            // The control's page has finished rebuilding: no reactive work waits, its item is
-            // neither waiting for a build nor laid out stale. A press now lands on the page that
-            // will answer it, not on the rows a rebuild is about to replace.
             let sought = self.watched(t, |r| {
                 let s = r.sought(t)?;
                 let item = s.found.item;
@@ -1121,17 +1097,10 @@ impl Run<'_> {
             })?;
             self.reveal(sought.found.node)?;
             let mut seen = self.watched(t, |r| r.one(t))?;
-            // A page rebuilt by the step before (a press the Content thread took only now) has
-            // the control again as a new row: the old one was revealed, or nothing was when it
-            // had gone, and the new one may still sit below its panel's fold. Reveal that one.
             if seen.found.node != sought.found.node {
                 self.reveal(seen.found.node)?;
                 seen = self.watched(t, |r| r.one(t))?;
             }
-            // A reveal may have observed the presentation of an older
-            // frame. The control can already have its final coordinates in
-            // Content while the Stage still routes to the old hit regions.
-            // Hover consists of one motion, so it too must wait for the map.
             let item = seen.found.item;
             let (turn, shown) = self.hit_turn(item)?;
             if let Some(turn) = turn.filter(|t| *t > shown) {
@@ -1157,8 +1126,6 @@ impl Run<'_> {
             if !seen.same_target(&again) {
                 continue;
             }
-            // Scrolling can change the point under the pointer without a new
-            // Content map. Check the last flip before sending a single press.
             if let Some(expected) = again.button_target() {
                 let (reply, rx) = std::sync::mpsc::channel();
                 self.send(StageCtl::DisplayedControl {
@@ -1272,8 +1239,6 @@ impl Run<'_> {
                 .collect();
             let duration = Duration::from_secs_f64(seconds);
             let sample = Sample::start(self.r.status);
-            // Deliver at 120 Hz on absolute deadlines. Skip missed samples
-            // instead of replaying a burst of stale positions after a delay.
             let ticks = (seconds * 120.).ceil() as u32;
             let (mut tick, mut sent) = (0, 0);
             while tick < ticks {
@@ -1398,8 +1363,6 @@ impl Run<'_> {
         let deadline = Instant::now() + limit;
         let mut last = (self.frames(), Instant::now());
         let mut seen_spins = self.r.status.spin_writes.load(Ordering::Relaxed);
-        // Spin writes not yet matched by a frame (a write is counted before its frame is); at
-        // most two are carried, so a write that drew nothing cannot hide a later frame.
         let mut owed = 0u64;
         loop {
             let frames = self.frames();
@@ -1488,8 +1451,6 @@ impl Run<'_> {
             let seen = r.sought(t)?;
             let (item, node) = (seen.found.item, seen.found.node);
             if !seen.fully_visible() {
-                // Our own redraws count as frames. Track the label and its clip directly so
-                // they cannot keep an impossible capture alive for the whole case timeout.
                 r.reveal_with_margin(node, seen.label_margin())?;
                 if clipped.stuck_label(last.as_ref(), &seen, Instant::now()) {
                     r.give_up = Some(format!(
@@ -1512,7 +1473,6 @@ impl Run<'_> {
                     return None;
                 }
                 let Some(text) = w.rows.text.get(&node) else {
-                    // A semantic label on a container has no text layout of its own.
                     return Some(Vec::new());
                 };
                 let mut lines = text.layout.as_ref()?.lines.clone();
@@ -1528,11 +1488,6 @@ impl Run<'_> {
                 r.send(StageCtl::Redraw { output: 0 });
                 return Err(format!("{t}'s new layout has not reached the output"));
             }
-            // A label can change without changing its bounds or hit map.
-            // The host reads back its last completed frame, so the first
-            // picture after an edit may still contain the previous text.
-            // Present the settled layout and let any new glyphs finish
-            // rasterizing before testing the actual pixels.
             r.frame_ms(1)?;
             if !r.r.status.text_quiet.load(Ordering::Relaxed) {
                 return Err(format!("{t}'s text is still being drawn"));
@@ -1708,8 +1663,6 @@ impl Run<'_> {
                     if !shown.is_some_and(|value| find::names(v, value)) {
                         return Err(format!("{t} shows “{}”, not “{v}”", shown.unwrap_or("")));
                     }
-                    // A wildcard can cover a grant or private input. Keep
-                    // only literal checks on labels in the public evidence.
                     if s.found.role == Role::Label && !v.contains('*') {
                         Ok(Some(json!({ "box": at, "comparison": { "expected": v, "observed": shown } })))
                     } else {
@@ -1894,8 +1847,6 @@ impl Run<'_> {
         }
         let nanos = (seconds * 1e9).round().max(0.0) as u64;
         clock.advance(nanos);
-        // Everything due in the interval just passed is now due at once; let it all land before
-        // the next step looks at a counter.
         self.send(StageCtl::Redraw { output: 0 });
         let drained = self.rest_within(self.timeout.max(Duration::from_secs(10)));
         Ok(Some(json!({
@@ -1921,8 +1872,6 @@ impl Run<'_> {
             nth: None,
             within: None,
         };
-        // The control may be below a panel's fold: it is scrolled to, and looked for again, before
-        // the value it starts from is read.
         let was = self.watched(&t, |r| {
             Ok(r.sought(&t)?
                 .found
@@ -1939,9 +1888,6 @@ impl Run<'_> {
                 .as_deref()
                 .map(str::to_string)
                 .unwrap_or_default();
-            // A completed synchronous change can precede the very first
-            // read. For a known destination, require exactly that result
-            // plus the same idle check as for a spontaneous next event.
             if let Some((value, within)) = expected {
                 if !reading(&shown).is_some_and(|n| (n - value).abs() <= within) {
                     return Err(format!(
@@ -2366,8 +2312,6 @@ impl Run<'_> {
         if !matches!(step, Step::Snapshot(_)) {
             self.painted_frame = None;
         }
-        // Install before placing anything. Otherwise the program integrates
-        // real time until the first advance and then jumps backwards.
         if !self.clock_ready && let Some(clock) = self.clock.clone() {
             let expected = clock.now();
             let installed = find::ask(self.poster()?, move |_: &mut World| {
@@ -2596,17 +2540,11 @@ impl Run<'_> {
                     return Err(format!("workload {id} had already begun"));
                 }
                 use crate::driver::ailuros_project::workload;
-                // These are two reads of the existing, observable lamp state,
-                // both outside the interval. Even an uninstrumented comparison
-                // must actually run the mixed workload.
                 let background = if self.mixed {
                     find::ask(self.poster()?, workload::background)?
                 } else {
                     None
                 };
-                // A quiet session can publish no edits while its scheduler
-                // delivers thousands of events. Inspect the latter directly,
-                // outside the timed interval, in both release builds.
                 let room_origin = if id == "ailuros.room" {
                     use crate::driver::ailuros_project::lamps::budget;
                     let initial = find::ask(self.poster()?, |w| budget::observe(w, 0, false))??;
@@ -2930,16 +2868,12 @@ impl Carrier for Run<'_> {
 pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
     use lince_wire::time::test_clock;
     let deadline = reach.limit.map(|limit| Instant::now() + limit);
-    // `clock virtual`: the driver's thread reads the same clock it moves, so a wait's own
-    // bookkeeping and the program's deadlines agree from the first step.
     let previous_clock = test_clock::current();
     let clock = (case.clock == super::case::Clock::Virtual).then(|| {
         let clock = test_clock::VirtualClock::new();
         test_clock::install(Some(Arc::clone(&clock)));
         clock
     });
-    // Read what the process before left over this project, and leave this process's mark in its
-    // place, before the first step can ask for it.
     let launch = mark_launch(case);
     let mut run = Run {
         r: reach,
@@ -2965,9 +2899,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         grants: granted(case),
     };
     let record = carry_out(case, deadline, &mut run);
-    // Every place a `revoke` step made read-only gets its own permissions back.
     run.revoked.restore();
-    // Every place a `detach` step took away is put back where it was.
     run.detached.restore();
     if run.clock.is_some() {
         test_clock::install(previous_clock);
@@ -3129,10 +3061,8 @@ mod tests {
         });
         d.pump();
         assert!(page_settled(d.w(), 1), "a page at rest is settled");
-        // The press's handler runs: the rebuild waits for the turn's flush.
         d.w().set(page, 1);
         assert!(!page_settled(d.w(), 1), "a rebuild waits for its flush");
-        // The flush rebuilds it; its layout is still to come in the same turn.
         d.w().flush();
         assert_eq!(rebuilt.get(), 1);
         assert!(
@@ -3141,13 +3071,11 @@ mod tests {
         );
         d.pump();
         assert!(page_settled(d.w(), 1), "after the turn the page is settled");
-        // An item that waits for its build is not settled either.
         d.w().wants_build.push(1);
         assert!(!page_settled(d.w(), 1));
         assert!(page_settled(d.w(), 2), "another item's page is");
     }
 
-    // Measure the chosen row as painted, with and without pointer hover.
     #[test]
     fn selected_option_contrast_does_not_regress_in_the_preset_themes() {
         use lince_controls::{
@@ -3250,8 +3178,6 @@ mod tests {
         assert!(after.fully_visible());
         assert!(!before.same_target(&after));
 
-        // The reopened observation and sheet panels leave 0.61 px below the fold when
-        // the snapped viewport and the label's logical box disagree.
         let clipped = |stage: &StageDouble| {
             let mut seen = read(stage);
             seen.visible = meets(seen.placed.unwrap(), [0., 0., 320., 99.39]);
@@ -3340,8 +3266,6 @@ mod tests {
             );
         }
         assert!(quick.stuck(7, at, t0 + OFF_FOR));
-        // A control that moves between the tries (a panel sliding in, a list scrolling) starts
-        // the count again, and so does another control.
         let mut moving = OffOutput::default();
         for i in 0..10 {
             let at = [10.0, 2_400.0 - 40.0 * i as f32, 80.0, 24.0];
@@ -3353,7 +3277,6 @@ mod tests {
         assert!(!other.stuck(8, at, t0 + OFF_FOR * 2));
         assert!(!other.stuck(8, at, t0 + OFF_FOR * 3));
         assert!(other.stuck(8, at, t0 + OFF_FOR * 3));
-        // Half a pixel is the same place; more is a move.
         let mut jitter = OffOutput::default();
         assert!(!jitter.stuck(7, at, t0));
         assert!(!jitter.stuck(7, [10.4, 2_400.0, 80.0, 24.0], t0 + OFF_FOR));
@@ -3373,7 +3296,6 @@ mod tests {
         assert!(!s.still(Some(1), at(0)));
         assert!(!s.still(Some(1), at(4_999)));
         assert!(s.still(Some(1), at(5_000)), "five seconds the same");
-        // Any change starts the patience again: a new tree, a busy program, no answer.
         let mut s = Stillness::new(patience, t0);
         assert!(!s.still(Some(1), at(0)));
         assert!(!s.still(Some(2), at(4_000)));
@@ -3389,7 +3311,6 @@ mod tests {
         assert!(!busy.still(Some(3), at(60_000)));
         assert!(!busy.still(Some(3), at(64_999)));
         assert!(busy.still(Some(3), at(65_000)));
-        // Changing back and forth is changing (a value that ticks, a body that settles).
         let mut ticking = Stillness::new(patience, t0);
         for (i, ms) in (0..60_000).step_by(1_000).enumerate() {
             assert!(!ticking.still(Some(i as u64 % 2), at(ms)));
@@ -3502,15 +3423,12 @@ mod tests {
         let lines: Vec<u64> = failures.iter().filter_map(|f| f["line"].as_u64()).collect();
         assert_eq!(lines, [2, 4, 5]);
         assert_eq!(failures[1]["reason"], json!("no field “B”"));
-        // The first failure, kept as before, names its file and carries the tree.
         assert_eq!(record["failure"]["line"], json!(2));
         assert_eq!(record["failure"]["file"], json!("x.case"));
         assert_eq!(record["failure"]["tree"], json!("tree one"));
-        // The steps that failed say so in their own records; the others do not.
         let steps = record["steps"].as_array().expect("the steps");
         assert_eq!(steps.len(), 6);
         assert!(steps[1].get("failed").is_some() && steps[2].get("failed").is_none());
-        // Each failure was written to the journal as it happened, without the tree.
         assert_eq!(fake.noted.len(), 3);
         assert!(fake.noted.iter().all(|f| f.get("tree").is_none()));
         assert_eq!(fake.noted[2]["line"], json!(5));
@@ -3548,7 +3466,6 @@ mod tests {
         let steps = record["steps"].as_array().expect("the steps");
         assert_eq!(steps[1]["after_failure"], json!(false));
         assert_eq!(steps[3]["after_failure"], json!(true));
-        // A screen that could not be read says nothing about a change.
         let mut unread = Failures::default();
         unread.add(3, "wait for button “A”", "no button “A”", None, None);
         let later = unread.add(7, "click button “B”", "no button “B”", Some("tree"), None);
@@ -3569,7 +3486,6 @@ mod tests {
         assert_eq!(record["failures"], json!([]));
         assert_eq!(record["failure"], json!(null));
         assert!(fake.noted.is_empty());
-        // Past its limit, the steps left are not run, and that is a failure.
         let mut late = Fake::new(&[], &[(1, "tree")]);
         let record = carry_out(&case, Some(Instant::now()), &mut late);
         assert!(late.carried.is_empty());
@@ -3602,7 +3518,6 @@ mod tests {
         ] {
             assert_eq!(reading(text), figure, "{text}");
         }
-        // A tolerance of zero is exact: a count may not drift.
         assert!((reading("30,720").expect("a count") - 30_720.0).abs() < f64::EPSILON);
     }
 
@@ -3625,7 +3540,6 @@ mod tests {
         assert!(missing.contains("not there to revoke"), "{missing}");
         revoked.restore();
         assert_eq!((mode(&site), mode(&file)), (folder_was, file_was));
-        // Dropped unrestored, it restores too.
         {
             let mut dropped = Revoked::default();
             revoke_at(&site, &mut dropped).expect("revoked");
@@ -3642,13 +3556,11 @@ mod tests {
         let file = site.join("Head.ailuros");
         std::fs::write(&file, b"bytes").expect("a file");
 
-        // Another program's save: the file grows and is not the bytes it was.
         assert_eq!(alter_at(&file), Ok((5, 32)));
         assert_ne!(std::fs::read(&file).expect("there"), b"bytes");
         assert!(alter_at(&site).expect_err("a folder").contains("not a file"));
         assert!(alter_at(&home.path().join("absent")).is_err());
 
-        // The device is gone: nothing at the place, nothing copied, the bytes kept aside.
         let mut detached = Detached::default();
         let away = detach_at(&site, &mut detached).expect("detached");
         assert!(std::fs::symlink_metadata(&site).is_err());
@@ -3658,7 +3570,6 @@ mod tests {
         assert!(twice.contains("not there to detach"), "{twice}");
         detached.restore();
         assert!(file.is_file() && std::fs::symlink_metadata(&away).is_err());
-        // Dropped unrestored, it comes back too.
         {
             let mut dropped = Detached::default();
             detach_at(&site, &mut dropped).expect("detached");
@@ -3696,7 +3607,6 @@ mod tests {
         let journal = json!({ "pid": 42, "journal": { "files": 3, "bytes": 4096 } });
         let none = json!({ "pid": 42, "journal": { "files": 0, "bytes": 0 } });
         let (journal, none) = (Some(&journal), Some(&none));
-        // A new process over the project: the mark names the one before it.
         let ok = relaunched(
             Some(&mark(41, "ailuros_project_round_trip")),
             journal,
@@ -3709,21 +3619,17 @@ mod tests {
         assert_eq!(ok["pid"], json!(42));
         assert_eq!(ok["shape"], json!("recovery"));
         assert_eq!(ok["originating_journal"]["files"], json!(3));
-        // A new process, but nothing of the case before it to recover from: not a recovery.
         let e = relaunched(Some(&mark(41, "x")), none, 42, false, &[], 0)
             .expect_err("no originating journal");
         assert!(e.contains("no originating journal"), "{e}");
-        // The same process, however many windows it opens.
         let e = relaunched(Some(&mark(42, "ailuros_project_reopen")), journal, 42, false, &[], 0)
             .expect_err("a second window");
         assert!(
             e.contains("a second window in the same process is not a relaunch"),
             "{e}"
         );
-        // Nothing before it at all: the case was written without the project folder.
         let e = relaunched(None, none, 42, false, &[], 0).expect_err("the first process");
         assert!(e.contains("the first process over the project"), "{e}");
-        // A granted place that is not there is named.
         let e = relaunched(
             Some(&mark(41, "x")),
             journal,
@@ -3734,14 +3640,12 @@ mod tests {
         )
         .expect_err("nothing to open");
         assert!(e.contains("Head.ailuros"), "{e}");
-        // A recipient is clean: no mark, and only what it was granted.
         let clean = relaunched(None, none, 42, true, &[], 1).expect("a clean installation");
         assert_eq!(
             (clean["recipient"].clone(), clean["granted"].clone()),
             (json!(true), json!(1))
         );
         assert_eq!(clean["shape"], json!("transfer"));
-        // A recipient that finds a journal written before it would be recovering, not receiving.
         let e = relaunched(None, journal, 42, true, &[], 1).expect_err("the sender's journal");
         assert!(e.contains("already holds an originating journal"), "{e}");
         let e = relaunched(Some(&mark(41, "ailuros_commodity")), none, 42, true, &[], 1)

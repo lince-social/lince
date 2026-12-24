@@ -300,8 +300,6 @@ struct Shared {
     cancel: bool,
 }
 impl Shared {
-    // Both threads observe the same expiry. A late redraw cannot revive
-    // a window while the I/O thread is waiting for a device reply.
     fn present(&mut self) -> bool {
         self.cancel |= self.attended.elapsed() >= Duration::from_millis(250);
         !self.cancel && !self.state.ended
@@ -316,7 +314,6 @@ fn present(view: &View) -> bool {
 }
 struct Link {
     view: View,
-    // A bounded, volatile handoff. The receiver is destroyed on any stop.
     send: SyncSender<Demand>,
 }
 impl Link {
@@ -500,8 +497,6 @@ fn serve(
                 };
             }
             seq += 1;
-            // Only heartbeat packets are periodic. They cannot extend a
-            // request, replace an enable or move the window deadline.
             packet = loop {
                 if !present(view) {
                     return Ok("Operator withdrew control.".into());

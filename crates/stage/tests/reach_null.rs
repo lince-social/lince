@@ -98,8 +98,6 @@ fn approach_the_panel_use_its_control_walk_away_and_resume_navigation() {
     let mut t = 0u64;
     frame(&mut nav, &mut c, &room, 0, &mut t);
 
-    // Far: the panel is a marker; a press on its control names it and leaves the keys with
-    // navigation.
     assert!(distance(&nav, &c, WALL_PANEL) > 450.0);
     assert_eq!(c.reach(0, WALL_PANEL), Some(Reach::Marker));
     let at = control_point(&nav, &c);
@@ -113,7 +111,6 @@ fn approach_the_panel_use_its_control_walk_away_and_resume_navigation() {
     assert_eq!(c.key(Key::Text('x')), Routed::Navigation);
     assert_eq!(c.typed(WALL_PANEL), Some(""));
 
-    // Approach: the walk keys reach the navigator until the panel reads.
     let mut frames = 0usize;
     while distance(&nav, &c, WALL_PANEL) > NEAR {
         assert!(
@@ -130,8 +127,6 @@ fn approach_the_panel_use_its_control_walk_away_and_resume_navigation() {
     let seen = c.seen(0)[0];
     assert!(seen.density >= 0.6, "{seen:?}");
 
-    // Near: a press on the wall beside the panel is navigation's; a press on the control is the
-    // content's, at the control, and gives the panel the keys.
     let near = eye(nav.camera());
     assert_eq!(c.press(&room, &near, [810.0, 40.0]), Target::Navigation);
     assert_eq!(c.focus(), None);
@@ -151,7 +146,6 @@ fn approach_the_panel_use_its_control_walk_away_and_resume_navigation() {
     assert_eq!(c.key(Key::Text('o')), Routed::Content(WALL_PANEL));
     assert_eq!(c.key(Key::Text('k')), Routed::Content(WALL_PANEL));
     assert_eq!(c.typed(WALL_PANEL), Some("ok"));
-    // While the panel has the keys the walk keys move nothing.
     let before = nav.camera();
     for _ in 0..10 {
         assert!(!frame(&mut nav, &mut c, &room, FORWARD, &mut t));
@@ -159,7 +153,6 @@ fn approach_the_panel_use_its_control_walk_away_and_resume_navigation() {
     assert_eq!(nav.camera(), before);
     assert_eq!(c.focus(), Some(WALL_PANEL));
 
-    // Escape gives the keys back; walking away goes on until the panel is a marker again.
     assert_eq!(c.key(Key::Escape), Routed::Navigation);
     assert_eq!(c.focus(), None);
     assert_eq!(c.status(), Some(RELEASED));
@@ -183,7 +176,6 @@ fn approach_the_panel_use_its_control_walk_away_and_resume_navigation() {
     );
     assert_eq!(c.key(Key::Text('!')), Routed::Navigation);
     assert_eq!(c.typed(WALL_PANEL), Some("ok"));
-    // Navigation resumed.
     assert!(frame(&mut nav, &mut c, &room, FORWARD, &mut t));
     assert_eq!(nav.mode(), Mode::Walk);
 }
@@ -194,8 +186,6 @@ fn an_occluded_or_distant_panel_gets_no_redraw_and_costs_no_content_work() {
     let mut c = Contents::new(panels());
     let far = eye(camera(FAR_SPOT, FAR_YAW));
 
-    // Far: the wall panel is beyond its readable density, the north panel behind the dividing
-    // wall. Both want a frame on every frame; neither gets one.
     for _ in 0..60 {
         let s = c.frame(&room, &[far]);
         assert_eq!((s.callbacks, s.withheld), (0, 2));
@@ -209,8 +199,6 @@ fn an_occluded_or_distant_panel_gets_no_redraw_and_costs_no_content_work() {
         assert_eq!((w.scale_asks, w.scale_q), (0, None), "{id}: {w:?}");
     }
 
-    // Near the wall panel: it reads and draws every frame. The north panel is close enough to
-    // read (its density is above its readable density) but hidden: still nothing.
     let near = eye(camera(before_panel(130.0), FAR_YAW));
     for _ in 0..60 {
         c.frame(&room, &[near]);
@@ -225,8 +213,6 @@ fn an_occluded_or_distant_panel_gets_no_redraw_and_costs_no_content_work() {
     let n = c.work(NORTH_PANEL).expect("work");
     assert_eq!((n.callbacks, n.mips, n.withheld), (0, 0, 120), "{n:?}");
 
-    // A partition carried in front of the wall panel hides it: its frames stop; taken away, they
-    // come back.
     let mut screened = room.clone();
     screened.colliders.add_box(partition());
     for _ in 0..30 {
@@ -242,8 +228,6 @@ fn an_occluded_or_distant_panel_gets_no_redraw_and_costs_no_content_work() {
     let w = c.work(WALL_PANEL).expect("work");
     assert_eq!((w.callbacks, w.withheld), (90, 90), "{w:?}");
 
-    // In the second room the north panel is in plain sight and reads; the wall panel is seen
-    // from behind.
     let second = eye(looking_at(
         SECOND_ROOM,
         c.panel(NORTH_PANEL).expect("panel").centre(),
@@ -267,8 +251,6 @@ fn two_views_share_the_panels_and_keep_their_own_visibility_and_input() {
     let near = eye(camera(before_panel(130.0), FAR_YAW));
     let far = eye(camera(FAR_SPOT, FAR_YAW));
     let s = c.frame(&room, &[near, far]);
-    // One panel list, two visibilities: the same ids, readable in one view, a marker in the
-    // other, one frame callback (not one a view).
     assert_eq!(c.seen(0).len(), 2);
     assert_eq!(c.seen(1).len(), 2);
     assert_eq!(c.seen(0)[0].reach, Reach::Readable);
@@ -280,8 +262,6 @@ fn two_views_share_the_panels_and_keep_their_own_visibility_and_input() {
     assert_eq!(w.scale_q, Some(c.seen(0)[0].scale_q));
     assert!(c.seen(0)[0].scale_q > c.seen(1)[0].scale_q);
 
-    // The keys follow the input view (the first): with the panel readable only in the second
-    // view they go back to navigation, while the second view keeps drawing it.
     let at = near
         .screen({
             let p = c.panel(WALL_PANEL).expect("panel");
@@ -337,7 +317,6 @@ fn the_keys_go_back_when_their_panel_is_hidden() {
     );
     let mut screened = room.clone();
     screened.colliders.add_box(partition());
-    // Hidden, the panel cannot be pressed either.
     assert_eq!(c.pointer(&screened, &near, at), Target::Navigation);
     c.frame(&screened, &[near]);
     assert_eq!(c.focus(), None);
@@ -356,17 +335,14 @@ fn the_buffer_scale_follows_projected_density_and_popups_stay_on_the_panel() {
     let want = (8.0 * device.log2()).round() as i8;
     let w = c.work(WALL_PANEL).expect("work");
     assert_eq!((w.scale_q, w.scale_asks), (Some(want), 1), "{w:?}");
-    // The same density asks nothing again.
     c.frame(&room, &[eye(cam)]);
     assert_eq!(c.work(WALL_PANEL).expect("work").scale_asks, 1);
-    // Closer: a larger scale, asked once.
     let closer = camera(before_panel(60.0), FAR_YAW);
     c.frame(&room, &[eye(closer)]);
     let w = c.work(WALL_PANEL).expect("work");
     assert_eq!(w.scale_asks, 2);
     assert!(w.scale_q.expect("asked") > want, "{w:?}");
 
-    // A popup that would leave the 400 × 300 panel is moved onto it, and cut to it when larger.
     assert_eq!(
         c.popup(WALL_PANEL, [350.0, 280.0], [100.0, 60.0]),
         Some([300.0, 240.0, 400.0, 300.0])

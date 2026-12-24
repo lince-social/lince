@@ -99,8 +99,6 @@ fn accepted_geometry() -> Geometry {
             Geometry::island(&["J1.2", "R1.2", "R2.1"]),
             Geometry::island(&["J1.3", "R2.2"]),
         ]),
-        // The card's pads as 11-boards.lingua states them: J1 through the board, mounted on the
-        // front; both resistors on the back.
         pads: BTreeMap::from([
             ("J1.1".to_owned(), centre(10.0, 5.0, Side::Top)),
             ("J1.2".to_owned(), centre(10.0, 7.54, Side::Top)),
@@ -110,7 +108,6 @@ fn accepted_geometry() -> Geometry {
             ("R2.1".to_owned(), centre(30.0, 7.54, Side::Bottom)),
             ("R2.2".to_owned(), centre(30.0, 10.08, Side::Bottom)),
         ]),
-        // Three plated component holes at 1.0 mm and one via at 0.4 mm: four holes in two groups.
         drills: vec![drill(1.0), drill(1.0), drill(1.0), drill(0.4)],
     }
 }
@@ -302,12 +299,10 @@ fn workshop_delivery() {
     );
     assert!(observed.mismatches.is_empty(), "{:?}", observed.mismatches);
 
-    // The exact counts the Record requires.
     assert_eq!(observed.placements, 3);
     assert_eq!(observed.component_holes, 3);
     assert_eq!(observed.vias, 1);
     assert_eq!(observed.groups, 3);
-    // Four plated holes in two groups: three component holes at 1.0 mm and one via at 0.4 mm.
     assert_eq!(observed.plated_holes(), 4);
     assert_eq!(observed.geometry.drills.len(), 4);
     assert_eq!(
@@ -328,7 +323,6 @@ fn workshop_delivery() {
             .count(),
         1
     );
-    // Three connected groups, reconstructed from copper and not from net attributes.
     assert_eq!(observed.geometry.islands.len(), 3);
     assert!(
         observed
@@ -336,7 +330,6 @@ fn workshop_delivery() {
             .islands
             .contains(&Geometry::island(&["J1.2", "R1.2", "R2.1"]))
     );
-    // Seven electrical terminals across the three groups.
     assert_eq!(
         observed
             .geometry
@@ -347,7 +340,6 @@ fn workshop_delivery() {
         7
     );
 
-    // Read back in one frame, the accepted layout and the delivery agree exactly.
     let findings = check_readback(&accepted_readback(), &observed);
     assert!(
         findings.is_empty(),
@@ -362,7 +354,6 @@ fn workshop_delivery() {
 
 #[test]
 fn the_reconstruction_is_delegated_to_the_independent_reader() {
-    // An unperformed readback is a missing capability, never a passing one.
     match read_back(None, b"<IPC-2581/>") {
         Err(Error::Unavailable { capability, .. }) => {
             assert_eq!(capability, "job.fabrication-readback");
@@ -370,9 +361,6 @@ fn the_reconstruction_is_delegated_to_the_independent_reader() {
         other => panic!("no reader is a missing capability, got {other:?}"),
     }
 
-    // The shipped reader is the one in `lince_ecad::fabrication_review`, which owns the bounded XML
-    // parsing and the reconstruction of copper, pad centres, faces and drill spans. A document that
-    // is not an IPC-2581 revision C delivery is refused by it, not by this crate.
     let reader = Ipc2581::two_sided();
     assert_eq!(reader.copper_layers, 2);
     assert!(reader.reconstruct(b"<something-else/>").is_err());
@@ -380,18 +368,14 @@ fn the_reconstruction_is_delegated_to_the_independent_reader() {
 
 #[test]
 fn both_faces_report_one_plated_contact_once() {
-    // A plated hole shows the same contact on both faces; each component pin is counted once per
-    // net, so the island has two members and not three.
     let island = Geometry::island(&["J1.1", "R1.1", "J1.1"]);
     assert_eq!(island.len(), 2);
 }
 
 #[test]
 fn positions_are_compared_in_one_frame() {
-    // Declared as an export, the reversed y is brought back to the board frame and agrees.
     assert!(check_readback(&accepted_readback(), &observed_readback()).is_empty());
 
-    // Declared as the board frame, the same numbers are a displacement of every pad off the axis.
     let mislabelled = ReadbackResult {
         geometry: Geometry {
             frame: Frame::Board,
@@ -415,9 +399,6 @@ fn a_mirrored_bottom_placement_blocks_publication() {
     let mut delivery = delivery();
     delivery.placements[1].mirrored = true;
 
-    // Reflecting R1 across the vertical axis through its unchanged origin leaves the origin, the
-    // counts and the net attributes exactly as they were: its two lands sit on that axis, along
-    // y, so they do not move. What changes is which face carries them.
     let mut geometry = exported_geometry();
     for name in ["R1.1", "R1.2"] {
         let pad = geometry.pads.get_mut(name).expect("a reflected land");
@@ -453,7 +434,6 @@ fn a_mirrored_bottom_placement_blocks_publication() {
     );
     assert!(!delivery.publishable(&revision(), &review));
 
-    // Editing stays available and the last accepted delivery is still there.
     assert!(delivery.stage().is_ok());
     let history = history();
     let accepted = restore(&history, &revision()).expect("the last accepted delivery");
@@ -462,9 +442,6 @@ fn a_mirrored_bottom_placement_blocks_publication() {
 
 #[test]
 fn a_broken_copper_path_blocks_publication_even_when_the_summaries_match() {
-    // The SENSE path is cut between R1.2 and R2.1 without touching a single net attribute, so the
-    // delivery still declares three connected groups while its copper reconstructs into four
-    // islands. Net assignments alone cannot prove physical continuity.
     let mut geometry = exported_geometry();
     geometry.islands = BTreeSet::from([
         Geometry::island(&["J1.1", "R1.1"]),
@@ -496,7 +473,6 @@ fn a_broken_copper_path_blocks_publication_even_when_the_summaries_match() {
         "{findings:?}"
     );
 
-    // The project is still editable and the last accepted delivery is still restorable.
     let mut delivery = delivery();
     delivery.readback = Some(broken);
     assert!(delivery.stage().is_ok());
@@ -518,7 +494,6 @@ fn a_missing_review_blocks_publication() {
         .depending_on(&["supplier-footprints"]),
     );
 
-    // Nothing in the review mentions the supplier collection at all.
     let review = Review::new();
     assert_eq!(
         delivery.blocks(&at, &review),
@@ -528,11 +503,9 @@ fn a_missing_review_blocks_publication() {
     );
     assert!(!delivery.publishable(&at, &review));
 
-    // Editing stays available and the last accepted delivery is still there.
     assert!(delivery.stage().is_ok());
     assert!(restore(&history(), &at).is_some());
 
-    // Once the item is declared, the delivery is publishable again.
     let declared = Review::from_inventory(&Inventory::new(vec![library(
         "supplier-footprints",
         "CC-BY-SA-4.0",
@@ -563,7 +536,6 @@ fn a_changed_source_blocks_publication() {
     );
     assert!(!delivery.publishable(&revision(), &review));
 
-    // Editing stays available and the last accepted delivery is still there.
     assert!(delivery.stage().is_ok());
     assert!(restore(&history(), &revision()).is_some());
 }
@@ -571,7 +543,6 @@ fn a_changed_source_blocks_publication() {
 #[test]
 fn quantities_resolve_from_occurrences() {
     let parts = parts();
-    // Two BOM groups with quantities 1 and 2, exactly as the export declares.
     assert_eq!(parts.len(), 2);
     let mut quantities: Vec<u32> = parts.iter().map(|item| item.quantity).collect();
     quantities.sort_unstable();
@@ -581,7 +552,6 @@ fn quantities_resolve_from_occurrences() {
         .iter()
         .find(|item| item.reference == "R-0805-10k")
         .expect("the resistor line");
-    // Two occurrences of one part give quantity 2 with both occurrences retained.
     assert_eq!(resistors.quantity, 2);
     assert_eq!(resistors.from.len(), 2);
     assert!(resistors.from.contains(&occurrence("R1")));
@@ -594,12 +564,10 @@ fn quantities_resolve_from_occurrences() {
     assert_eq!(connector.quantity, 1);
     assert_eq!(connector.from, vec![occurrence("J1")]);
 
-    // There is no API for a hand-typed quantity: every count is the size of its occurrence group.
     for item in &parts {
         assert_eq!(item.quantity as usize, item.from.len());
     }
 
-    // An unpopulated position stays visible instead of being folded into a neighbouring line.
     let unpopulated =
         unresolved_occurrences(&positions(), &|object: &ObjectRef| match &object.key {
             ObjectKey::BoardPad { footprint, .. } if footprint == "R3" => None,
@@ -632,7 +600,6 @@ fn staging_refuses_a_foreign_revision() {
         other => panic!("one delivery belongs to one revision, got {other:?}"),
     }
 
-    // The same fault is reported as a block, which leaves the project editable.
     assert!(
         delivery
             .blocks(&revision(), &Review::new())
@@ -687,7 +654,6 @@ fn library(id: &str, license: &str, redistribution: &str) -> Item {
 fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
     let at = revision();
     let mut delivery = delivery();
-    // A stack built from a collection whose terms are unresolved.
     delivery.files.insert(
         path("release/stack.json"),
         Produced::new(
@@ -698,7 +664,6 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
         ).based_on(basis())
         .depending_on(&["supplier-footprints"]),
     );
-    // Derived data that read that stack, which a recipient must review.
     delivery.files.insert(
         path("release/assembly.csv"),
         Produced::new(
@@ -711,7 +676,6 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
             &at,
         ).based_on(basis()),
     );
-    // Provisioning state, which stage 19 excludes outright.
     delivery.files.insert(
         path("release/provisioning.json"),
         Produced::new(
@@ -722,7 +686,6 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
         ).based_on(basis())
         .restricted(Sensitive::ProvisioningState),
     );
-    // A path carrying a home reference, which never travels at all.
     delivery.files.insert(
         path("release/~/divider.xml"),
         Produced::new(
@@ -755,7 +718,6 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
 
     let shared = delivery.shareable(&review);
 
-    // The restricted payload is excluded with its reason.
     let (excluded, reason) = shared
         .excluded
         .iter()
@@ -764,20 +726,16 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
     assert_eq!(excluded.as_str(), "release/stack.json");
     assert!(reason.contains("supplier-footprints"), "{reason}");
 
-    // Provisioning state never travels.
     assert!(shared.excluded.iter().any(|(path, reason)| path.as_str()
         == "release/provisioning.json"
         && reason.contains("provisioning state")));
 
-    // The derived data that depended on the excluded stack is marked for review.
     assert_eq!(shared.needs_review, vec![path("release/assembly.csv")]);
     assert!(!shared.included.contains(&path("release/assembly.csv")));
 
-    // The required notice travels with what does ship.
     assert_eq!(shared.notices.len(), 1);
     assert_eq!(shared.notices[0].kind, ObligationKind::RetainNotice);
 
-    // An entry whose path carries a local reference is refused outright, naming what leaked.
     assert!(
         shared
             .refused
@@ -789,8 +747,6 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
     assert!(!shared.included.contains(&path("release/~/divider.xml")));
     assert!(shared.included.contains(&path("release/divider.xml")));
 
-    // A notice carrying an absolute path cannot reach the review in the first place, and
-    // `shareable` checks again on the way out.
     assert!(leaked_path("keep the notice in /home/user/notes.txt").is_some());
     assert!(
         review
@@ -815,7 +771,6 @@ fn a_programmed_unit_without_an_installation_record_is_blocked() {
     let mut delivery = delivery();
     delivery.kind = DeliveryKind::ProgrammedUnit;
 
-    // No firmware at all: the image identity and its target are missing.
     assert!(
         delivery
             .blocks(&at, &Review::new())
@@ -827,7 +782,6 @@ fn a_programmed_unit_without_an_installation_record_is_blocked() {
             })
     );
 
-    // The image is identified but nothing records that it was written to a unit.
     delivery.firmware = Some(Firmware {
         artifact: source("firmware/head/image.bin"),
         target: "riscv32imac-unknown-none-elf".to_owned(),
@@ -846,7 +800,6 @@ fn a_programmed_unit_without_an_installation_record_is_blocked() {
     );
     assert!(!delivery.publishable(&at, &Review::new()));
 
-    // With the installation recorded, the programmed unit is publishable.
     if let Some(firmware) = delivery.firmware.as_mut() {
         firmware.installed = Some(Installation {
             unit: ObjectRef::new(
@@ -884,8 +837,6 @@ fn a_substitution_produces_a_new_release_and_an_exchange_does_not() {
         "{blocked:?}"
     );
 
-    // Exchanging two approved units of the same revision updates the installation history and
-    // leaves the release standing.
     let mut exchanged = delivery();
     exchanged.changes = vec![UnitChange::Exchange {
         reference: "the head position".to_owned(),
@@ -917,13 +868,11 @@ fn a_substitution_produces_a_new_release_and_an_exchange_does_not() {
 fn planning_stays_out_of_stock_postings() {
     let delivery = delivery();
     let planned = delivery.planned();
-    // Intent only: two lines, one of quantity 1 and one of quantity 2. Nothing is posted.
     assert_eq!(planned.len(), 2);
     let mut quantities: Vec<u32> = planned.iter().map(|one| one.quantity).collect();
     quantities.sort_unstable();
     assert_eq!(quantities, vec![1, 2]);
 
-    // Only a confirmed movement may be posted by the caller.
     let movements = vec![
         Movement {
             part: occurrence("R1"),
@@ -948,7 +897,6 @@ fn restore_returns_the_last_accepted_delivery() {
     let accepted = restore(&history, &revision()).expect("an accepted delivery");
     assert_eq!(accepted.at, "2026-12-01T14:30:00Z");
     assert_eq!(accepted.digest, digest(b"the last accepted delivery"));
-    // Another revision has no accepted delivery of its own, and this one is untouched by that.
     assert!(restore(&history, &RevisionId("bench-1".to_owned())).is_none());
 }
 
@@ -994,7 +942,6 @@ fn a_tolerance_note_keeps_its_unit_and_its_order() {
     assert!(note.admits(10.04));
     assert!(!note.admits(10.06));
 
-    // Limits in another unit are refused, naming the feature.
     match ToleranceNote::new(
         feature.clone(),
         Quantity::new(10.0, "mm"),
@@ -1005,7 +952,6 @@ fn a_tolerance_note_keeps_its_unit_and_its_order() {
         other => panic!("a tolerance is in the nominal's unit, got {other:?}"),
     }
 
-    // Inverted limits are refused too.
     assert!(
         ToleranceNote::new(
             feature,
@@ -1057,7 +1003,6 @@ fn no_crate_the_planning_is_built_from_depends_on_the_store() {
         std::fs::read_to_string(manifest)
             .unwrap_or_else(|why| panic!("{} reads: {why}", manifest.display()))
     };
-    // `name = { … path = "…" … }` in a table, the path as written.
     let path_of = |value: &str| -> Option<String> {
         let at = value.find("path")?;
         let rest = value[at + 4..].trim_start().strip_prefix('=')?.trim_start();
@@ -1138,7 +1083,6 @@ fn no_crate_the_planning_is_built_from_depends_on_the_store() {
         }
     }
     assert!(names.contains("lince-ailuros-project"), "{names:?}");
-    // The walk went past this crate: its own dependencies were read too.
     assert!(names.contains("lince-ailuros-package") && names.contains("lince-kernel"), "{names:?}");
     assert!(!names.contains("store"), "{names:?}");
 }
@@ -1174,7 +1118,6 @@ fn an_unbound_output_blocks_and_an_exception_needs_its_approver() {
             .any(|b| b.to_string().contains("states no units, origin or process")),
         "{blocked:?}"
     );
-    // A basis with a blank part binds nothing either.
     let half = Basis::new("mm", " ", "two-layer FR-4");
     assert!(!half.stated());
     let stack = delivery
@@ -1214,7 +1157,6 @@ fn an_unbound_output_blocks_and_an_exception_needs_its_approver() {
     assert!(matches!(delivery.approve(exception.clone()), Err(Error::Refused(_))), "once");
     assert_eq!(delivery.exceptions, vec![exception.clone()]);
     assert!(exception.text().contains("approved by builder"));
-    // An exception blocks nothing: it is the reason something is accepted.
     assert_eq!(
         delivery.blocks(&at, &Review::new()),
         {

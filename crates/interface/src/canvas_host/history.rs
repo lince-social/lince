@@ -290,7 +290,6 @@ mod tests {
         }
         assert!(bytes < 10 * 1024, "ten canvas edits wrote {bytes} bytes");
 
-        // A restart: the history comes back from the scene alone.
         let index = snapshot::Index::new(&scene).expect("an index");
         let current = snapshot::capture(&scene, &index, &view).expect("a snapshot");
         let mut recovered = recover(&scene, current, registry).expect("recovered");

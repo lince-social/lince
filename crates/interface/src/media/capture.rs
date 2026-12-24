@@ -350,8 +350,6 @@ fn selected<H: Host>(stage: &Stage<H>, programs: &Programs) -> Vec<Target> {
 
 pub fn apply<H: Host>(stage: &mut Stage<H>, programs: Option<&mut Programs>, job: Job) {
     let Some((state,status))=job.page else {
-        // A behavior can only withdraw a session. It never needs a list of
-        // selected windows, their titles, or the people using a shared window.
         let Change::Stop(target)=job.op else {return;};
         let Some(programs)=programs.filter(|p| !p.locked()) else {return;};
         programs.stop_capture(&target);

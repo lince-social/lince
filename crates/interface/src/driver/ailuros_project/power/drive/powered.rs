@@ -674,8 +674,6 @@ mod tests {
         let first = &trace.frames[1];
         assert!((0.119..0.125).contains(&first.amps[0]));
         assert!((first.rail_v - (5. - 0.1 * first.amps.iter().sum::<f64>())).abs() < 1e-10);
-        // For equal wheel currents and no slip, each wheel carries half the
-        // translated mass, with spin/translation referred to the shaft.
         let equivalent = 0.001 + 0.5 * 0.05 * 0.05;
         let expected = 0.001 * 0.02 * first.amps[0] * 0.5 / (equivalent + 0.0005 * 0.001);
         assert!((first.omega[0] - expected).abs() < 1e-8);

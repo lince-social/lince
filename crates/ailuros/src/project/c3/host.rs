@@ -128,7 +128,6 @@ pub fn run(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<(Stri
             .add_at(&path, bytes)
             .map_err(|e| format!("The host-test package cannot travel: {}", e.words()))?;
     }
-    // No dependency, so the declared vendored registry is an empty folder and nothing is fetched.
     let vendored = scratch.join("host-tests-vendored");
     std::fs::create_dir_all(&vendored).map_err(|e| format!("{}: {e}", vendored.display()))?;
     let limits = lince_worker::closure::Limitsx {

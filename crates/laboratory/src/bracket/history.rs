@@ -115,8 +115,6 @@ impl Build {
         let solid = Solid::generate(sketch, |patch, facets| {
             let handle = revision * 16 + faces.len() as Face;
             faces.insert(patch, Surface { handle, facets });
-            // A pocket cuts the prior upper cap into a lowered ledge and a
-            // retained rim. Its vertical wall is a newly generated surface.
             let parent = previous.and_then(|old| {
                 let origin = if patch == Patch::Ledge && old.solid.sketch.shell == 0. {
                     Patch::Top
@@ -175,7 +173,6 @@ impl Build {
         Self::generate(self.update(op)?, Some(self))
     }
     pub fn product(self) -> Product<Self> {
-        // The patch table and operation maps have at most six entries each.
         let bytes = size_of::<Self>()
             + self.solid.xyz.capacity() * 24
             + self.solid.triangles.capacity() * 12
@@ -719,7 +716,6 @@ impl PartRebuild {
     ) -> Result<usize, String> {
         let ops = part_features(full)?;
         if self.chain.base().file != Step::base(full)?.file {
-            // Another base: a chain of its own, which replaces this one only once it completes.
             let mut fresh = Self::new(full)?;
             let count = fresh.rebuild_with(full, cancel, dispatch)?;
             *self = fresh;
@@ -734,7 +730,6 @@ impl PartRebuild {
                     let answer = dispatch(&input, op)?;
                     let after: Step =
                         serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
-                    // The reply must be exactly the step this side computes, faces and all.
                     let expected = before.extend(op)?;
                     let given: BTreeSet<Face> = before.faces.values().copied().collect();
                     let returned: BTreeSet<Face> = after.faces.values().copied().collect();
@@ -908,13 +903,10 @@ mod tests {
             let saved = part::from_json(&history.to_json()).expect("the saved part");
             assert!(bracket_of(&saved) == Ok(sketch), "{label} after saving");
         }
-        // By hand, not by either evaluator: the 80 × 40 × 8 plate lofted to 1.1 holds
-        // (3200 − 25π) × ∫₀⁸ (1 + 0.1 z / 8)² dz = (3200 − 25π) × 8 × (1.1³ − 1) / 0.3 mm³.
         let by_hand = (3200. - 25. * std::f64::consts::PI) * 8. * (1.1f64.powi(3) - 1.) / 0.3;
         let built = part::rebuild(&carrier(lofted).unwrap()).unwrap();
         assert!((built.solid.volume_mm3 - by_hand).abs() <= 0.01);
         assert_eq!(built.solid.taper, Some(1.1));
-        // The bore keeps a persistent reference of its own, named by the feature that drilled it.
         let history = carrier(BRACKET).expect("a native feature history");
         let hole = history
             .features
@@ -986,7 +978,6 @@ mod tests {
         assert_eq!(count, 1);
         let direct = part::rebuild(&edited).unwrap().solid.volume_mm3;
         assert!((chain.accepted().volume_mm3 - direct).abs() <= 1e-9);
-        // A worker that answers with another step is refused, and the edit before it stays.
         let mut wrong = edited.clone();
         wrong.feature_mut(last).unwrap().parameters.insert(
             "radius_mm".into(),
@@ -999,7 +990,6 @@ mod tests {
         };
         assert!(chain.rebuild_with(&wrong, &cancel, liar).is_err());
         assert!((chain.accepted().volume_mm3 - direct).abs() <= 1e-9);
-        // Every reference published so far keeps its handle from step to step.
         let bore = Patch::Bore.reference(
             full.features
                 .iter()
@@ -1051,8 +1041,6 @@ mod tests {
         let stats = original.stats();
         assert_eq!((stats.0, stats.1), (3, 4));
         let accepted = serde_json::to_vec(original.accepted()).unwrap();
-        // A new prefix would publish checkpoints at 3 and 6 if the
-        // seventh operation failed after publishing its predecessors.
         ops[0] = b"width=92".to_vec();
         for failure in ["cancel", "crash", "corrupt"] {
             let mut r = original.clone();

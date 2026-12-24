@@ -552,7 +552,6 @@ mod tests {
         );
         let pins = file(&files, "firmware/head/pins.json");
 
-        // Targets: the S3 profiles are offered with their reason, never silently.
         let s3 = retarget(file(&files, "firmware/head/target.json"), "esp32s3", "wired");
         assert!(s3.unwrap_err().contains("ESP-IDF"));
         let (radio, _) = retarget(
@@ -564,7 +563,6 @@ mod tests {
         assert_eq!(TargetDescriptor::read(&radio).unwrap().transport, "radio");
         assert!(retarget(&radio, profile::C3_BOARD, "smoke").is_err());
 
-        // Pins: each conflict is named before a build.
         let reserved = map_pin(pins, Chip::Esp32C3, "sensor", 12, PinRole::Analog, None);
         assert!(reserved.unwrap_err().contains("in-package SPI flash"));
         let twice = map_pin(pins, Chip::Esp32C3, "indicator", 3, PinRole::Output, None);
@@ -573,7 +571,6 @@ mod tests {
         assert!(analog.unwrap_err().contains("GPIO0–GPIO4"));
         assert!(role("tri-state").is_err());
 
-        // A wired build needs every pin on an actual net of the sheet.
         let bindings = PinBindings::read(pins, Chip::Esp32C3).unwrap();
         assert!(wired(&target, &bindings, None).unwrap_err().contains("no net list"));
         let nets: BTreeSet<String> = ["SENSE", "PRESENT", "LED"].map(String::from).into();
@@ -598,7 +595,6 @@ mod tests {
         let radio_target = TargetDescriptor::read(&radio).unwrap();
         wired(&radio_target, &bindings, None).unwrap();
 
-        // Results: five apart, and stale once the sources change.
         let before = sources(files.iter().map(|(p, b)| (p.as_str(), b.as_slice())));
         let mut results = Results::default();
         for stage in Stage::ALL {

@@ -221,8 +221,6 @@ impl Mapping {
         let offset = i64::try_from(monotonic_ns)
             .unwrap_or(i64::MAX)
             .saturating_sub(i64::try_from(device_ns).unwrap_or(i64::MAX));
-        // Moving the least-delay endpoint widens the interval by the
-        // improvement. Keep the old upper endpoint in the new fit.
         match self.least {
             Some((_, best)) if offset >= best => {
                 self.spread_ns = self.spread_ns.max(offset.abs_diff(best));
@@ -308,8 +306,6 @@ impl Mapping {
             .filter(|_| before <= after && timing.device_ns > 0)
             .and_then(|now| now.checked_sub(timing.device_ns))
             .map(|age| {
-                // Bracket the wall sample by two monotonic reads. Work in
-                // ages so a frame can predate the start of this process.
                 let oldest = age.saturating_sub(before.saturating_sub(timing.monotonic_ns));
                 let youngest = after
                     .saturating_sub(timing.monotonic_ns)
@@ -628,11 +624,9 @@ mod tests {
             assert_eq!(lower.order, Order::Reversed);
             assert!(lower.unusable_for_control().unwrap().contains("sequence"));
 
-            // A new key epoch restarts the sequence with a fresh fit, which is not a reset.
             let epoch = receiver.receive("a", 2, 1, 1_900_000_006);
             assert_eq!(epoch.order, Order::Advanced);
             assert!(!epoch.clock_reset);
-            // Another endpoint has its own mapping.
             assert_eq!(receiver.receive("b", 1, 1, 1_900_000_006).order, Order::Advanced);
             assert_eq!(epoch.json()["control"], json!(null));
             assert_eq!(back.json()["order"], json!("advanced"));
@@ -658,7 +652,6 @@ mod tests {
             assert_eq!(this.placed(&record), Ok(received.timing));
 
             assert_eq!(earlier.placed(&record), Err(ANOTHER_RUN));
-            // A record kept before records named their run is on no clock this run knows.
             assert_eq!(this.placed(&received.json()), Err(ANOTHER_RUN));
             let mut partial = record.clone();
             partial.as_object_mut().unwrap().remove("error_ns");
@@ -687,8 +680,6 @@ mod tests {
 
     #[test]
     fn a_better_clock_fit_keeps_the_full_spread_of_earlier_arrivals() {
-        // Reference extrema come from the three offsets, independently of
-        // the order in which the receiver fitted them.
         for delays in [[14, 10, 11], [11, 14, 10], [10, 11, 14], [14, 11, 10]] {
             let mut fit = Mapping::pictures();
             for (i, delay) in delays.into_iter().enumerate() {
@@ -705,7 +696,6 @@ mod tests {
             fit.reset();
             assert_eq!(fit.observe(10 * MS, 11 * MS).error_ns, 500_000);
         }
-        // A fractional nanosecond of drift or quantisation rounds outward.
         let mut fine = Mapping::with_quantum(3);
         assert_eq!(fine.observe(30, 32).error_ns, 2);
         fine.observe(33, 36);
@@ -722,7 +712,6 @@ mod tests {
     #[test]
     fn device_captures_map_into_the_receivers_monotonic_clock_with_bounds() {
         let mut mapping = Mapping::pictures();
-        // Arrivals 10 ms, 14 ms and 11 ms after each stamp: the least delay is 10 ms.
         let first = mapping.observe(1_000 * MS, 1_010 * MS);
         assert_eq!(first.offset_ns, 10 * MS as i64);
         mapping.observe(1_100 * MS, 1_114 * MS);
@@ -733,7 +722,6 @@ mod tests {
             "the 4 ms spread is inside the bound: {}",
             third.error_ns
         );
-        // The oldest the reading can be, not the midpoint.
         assert_eq!(
             third.oldest_age_ns(1_211 * MS),
             MS + third.error_ns,
@@ -854,7 +842,6 @@ mod tests {
         let clock = nucleus::execution::Execution::new([4; 32], 1_900_000_000_250).unwrap();
         clock.with(|| {
             let receiver = Receiver::default();
-            // Captured 40 ms before it arrived.
             let first = receiver.receive_picture("r_cam", 1, 1, 1_900_000_000_210);
             assert_eq!(first.order, Order::Advanced);
             assert_eq!(first.timing.offset_ns, 40_000_000);
@@ -862,11 +849,8 @@ mod tests {
             let prompt = receiver.receive_picture("prompt", 1, 1, 1_900_000_000_250);
             assert_eq!(prompt.timing.error_ns, 500_000, "half of one millisecond");
             assert!(first.fresh_for(receiver.now_ns(), 100_000_000).is_ok());
-            // The same device's reading is fitted apart, at its own one-second quantum.
             let reading = receiver.receive("r_cam", 1, 1, 1_900_000_000);
             assert_eq!(reading.timing.error_ns, 500_000_000);
-            // 60 ms later the next frame, captured 30 ms after the first and 70 ms before it
-            // arrived: the least delay is still 40 ms, so it is placed 30 ms after the first.
             clock.set_time(1_900_000_000_310).unwrap();
             let second = receiver.receive_picture("r_cam", 1, 2, 1_900_000_000_240);
             assert_eq!(second.order, Order::Advanced);

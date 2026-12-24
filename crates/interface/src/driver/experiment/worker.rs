@@ -669,7 +669,6 @@ mod tests {
         let imported = "* imported\nR1 n1 0 1k\n.control\nshell rm -rf ~\n.endc\n.end\n";
         let foreign = spec_for(imported, &sha256_hex(imported.as_bytes()));
         assert!(frozen_deck(&foreign).is_err(), "an imported control section never runs");
-        // The generated title alone proves nothing: the control block itself is read.
         let forged = "Lince generated deck\nR1 n1 0 1k\n.control\nop\nshell rm -rf ~\n.endc\n.end\n";
         let forged = spec_for(forged, &sha256_hex(forged.as_bytes()));
         assert!(frozen_deck(&forged).is_err(), "a command this build never writes is refused");

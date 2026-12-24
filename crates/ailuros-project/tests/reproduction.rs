@@ -49,8 +49,6 @@ fn observation(bytes: &[u8]) -> BTreeMap<String, f64> {
 #[test]
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn package_reproduction_the_study_reruns_once_the_simulator_is_restored() {
-    // Reopened with no worker: the source and the saved evidence are readable, and the run is
-    // named as unavailable rather than attempted.
     let mut archive = Archive::open_path(Path::new(STUDY)).expect("the study opens");
     let (session, opened) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     let ngspice = opened
@@ -90,7 +88,6 @@ fn package_reproduction_the_study_reruns_once_the_simulator_is_restored() {
             .expect("the saved names are the recipe's")
     );
 
-    // The simulator restored: run the deck from the package, in a folder with nothing else.
     let scratch = tempdir().expect("a scratch folder");
     let path = scratch.path().join("divider.cir");
     std::fs::write(&path, deck).expect("the deck is written");
@@ -255,7 +252,6 @@ fn the_report_says_what_repeated_what_needs_a_tool_and_what_is_a_binary() {
     assert_eq!(mesh.outcome, Repeat::UnknownTool);
     assert_eq!(mesh.binaries, ["vendor-mesher"]);
 
-    // The native job runs from the disclosed recipe: the summary is repeated, the mesh is not.
     let read = BTreeMap::from([(recipe.to_owned(), session.read_set()[recipe].clone())]);
     let spec = JobSpec::new(
         JobKind::SteadyHeat,
@@ -284,12 +280,10 @@ fn the_report_says_what_repeated_what_needs_a_tool_and_what_is_a_binary() {
     );
     assert_eq!(row(&session, "evidence/housing-mesh.txt").outcome, Repeat::UnknownTool);
 
-    // Openness line 87: only a repeat here, relying on no binary, is reproducible from source.
     assert_eq!(row(&session, "evidence/housing-summary.txt").from_source(), Ok(()));
     let mesh = row(&session, "evidence/housing-mesh.txt");
     assert!(mesh.from_source().is_err(), "a binary nobody reran is never reproducible");
     assert!(mesh.line().contains("not called reproducible from source"), "{}", mesh.line());
-    // A substituted input is checked again: the earlier repeat no longer counts.
     session
         .stage_source(
             recipe,

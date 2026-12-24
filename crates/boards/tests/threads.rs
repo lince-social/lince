@@ -1208,7 +1208,7 @@ fn copy_from_a_fiote_message_keeps_markdown_or_just_the_chosen_snippet() {
     assert!(d.find(Role::TextInput, "Message text").is_none());
 
     d.shell.clear();
-    d.press_key(0xffc7, Mods(Mods::SHIFT | Mods::NUM_LOCK)); // Shift+F10
+    d.press_key(0xffc7, Mods(Mods::SHIFT | Mods::NUM_LOCK));
     assert!(
         d.shell
             .iter()
@@ -1249,7 +1249,6 @@ fn dragging_over_rendered_paragraphs_copies_the_selected_unicode_text() {
         button: button::LEFT,
     };
     pointer(&mut d, press, local);
-    // Motion on a scrolled block is measured from the first item-space sample.
     pointer(&mut d, PointerKind::Motion, [x, y + 3.]);
     pointer(&mut d, PointerKind::Motion, [u + width, v + 3.]);
     pointer(&mut d, release, [u + width, v + 3.]);
@@ -1275,16 +1274,13 @@ fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
     let (mut d, b, left) = single_thread("Hello");
     d.wait(Wait::Visible(Role::Label, "Hello".into()), 3)
         .unwrap();
-    // A message's actions live in its menu.
     assert!(d.find(Role::Button, "Edit message").is_none());
     assert!(d.find(Role::Button, "Delete message").is_none());
-    // The author line says when, as the agent words it.
     d.wait(
         Wait::Visible(Role::Label, "at 2026-12-17T14:05:00Z".into()),
         3,
     )
     .unwrap();
-    // The agent's own entries are in what + adds to a message.
     d.click(Role::Button, "Add to message").unwrap();
     d.wait(Wait::Visible(Role::Button, "Voice conversation".into()), 3)
         .unwrap();

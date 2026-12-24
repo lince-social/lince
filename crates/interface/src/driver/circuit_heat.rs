@@ -113,8 +113,6 @@ fn lines() -> Result<(String, Vec<String>), String> {
         ),
     ];
 
-    // A shorter run for the bounds below: its load step moved inside it (an event past the
-    // end is refused as an invalid protocol).
     let short = Protocol {
         end_ns: 4_000_000_000,
         events: vec![(2_000_000_000, Event::Load(12.))],

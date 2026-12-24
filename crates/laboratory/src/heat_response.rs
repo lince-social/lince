@@ -14,8 +14,6 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     let target = number(&power, "source power W", 0.0..=10.)?;
     let time = number(&time, "time s", 0.01..=30.)?;
     let steps = integer(&steps, "output intervals", 8..=1024)?;
-    // One stable source-driven prompt mode, dP/dt = (Pset-P)/1 s. Thermal row
-    // C*dT/dt=P-G*T, with C=2 J/K and G=1 W/K. Both rows have one M6 time.
     let branch = |id, a, model| Element { id, a, b: 0, model };
     let es = [
         branch(

@@ -243,8 +243,6 @@ impl Peer {
             live,
             limit: Some(budget.network),
         };
-        // The profile and the live switch are one byte each and the limit is fixed-width:
-        // every join ask is this long, whatever the profile, the switch or the budget.
         let join =
             u64::try_from(self.enter(token, terms(Profile::Full, true)).len()).unwrap_or(u64::MAX);
         let cards: Vec<Card> = description
@@ -266,7 +264,6 @@ impl Peer {
     /// The cost card of `offer`, for a join ask `join` bytes long.
     fn card(&self, description: &Description, offer: &Offer, join: u64) -> Card {
         let bytes = |v: &Vec<u8>| u64::try_from(v.len()).unwrap_or(u64::MAX);
-        // The join ask and the welcome, each with its frame.
         let base = join.saturating_add(offer.welcome).saturating_add(2 * FRAME);
         let mut gaps = vec![Gap::Rate, Gap::Decoded];
         let (download, most, reused, payload, largest, in_flight) = match &offer.missing {
@@ -290,7 +287,6 @@ impl Peer {
                 let largest = wanted.iter().map(|w| w.1).max().unwrap_or(0);
                 let fetch = fetching(wanted);
                 let most = base.saturating_add(fetch.up).saturating_add(fetch.down);
-                // A replica the welcome's operations bring to the revision fetches nothing.
                 let download = if offer.ops && self.doc.is_some() {
                     base
                 } else {
@@ -307,8 +303,6 @@ impl Peer {
             }
             None => {
                 gaps.push(Gap::Manifest);
-                // Each chunk's hash in a fetch and in its answer, its length, and a round of
-                // frames for every [`MAX_FETCH`] chunks or [`MAX_ANSWER`] bytes.
                 let per_chunk = offer.missing_count.saturating_mul(32 + 32 + 4);
                 let rounds = offer.missing_count / (MAX_FETCH as u64)
                     + offer.missing_bytes / (MAX_ANSWER as u64)
@@ -573,8 +567,6 @@ impl Peer {
                 Err(PeerError::Load(e.to_string()))
             }
             Err(_) => {
-                // The host took this replica to hold another revision than it does: ask again
-                // naming none, and fetch only what is still missing.
                 self.resynced = true;
                 self.held = None;
                 self.sync().map(Next::Ask).ok_or(PeerError::Unexpected)

@@ -26,7 +26,6 @@ macro_rules! obj {
     };
 }
 
-// Order is part of the source digest. Each OBJ supplies its FMA ID and name.
 const FILES: [(&str, &str, &str); 10] = [
     ("upper-arm", "bone", obj!("FJ3262")),
     ("upper-arm", "muscle", obj!("FJ1478M")),
@@ -60,7 +59,6 @@ pub(in super::super) fn names() -> Result<String, String> {
     Ok(names.join("\n"))
 }
 
-// A pinned v1 pack must keep its original frame and annotation coordinates.
 const LEGACY: u32 = 1;
 const BONE_ALIGNED: u32 = 2;
 const MUSCLE_OVERHANG: f32 = 0.04;
@@ -145,8 +143,6 @@ fn register(parts: &mut [Segment], region: &str, length: f32, version: u32) -> R
         for point in &mut part.points {
             let p = Vec3::from_array(*point) - origin;
             *point = [p.dot(x), p.dot(y), p.dot(z)];
-            // The long head crosses the elbow. Including it in the span
-            // puts the end of the humerus 33 mm short of the joint.
             if part.kind == "bone" || version == LEGACY {
                 min = min.min(point[0]);
                 max = max.max(point[0]);

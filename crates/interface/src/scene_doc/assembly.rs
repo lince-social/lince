@@ -151,7 +151,6 @@ fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
 
 /// A new store of the bracket assembly in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
-    // The store there is closed first: it holds the folder's lock.
     *s = State::default();
     let opened = (|| {
         if dir.exists() {
@@ -381,7 +380,6 @@ pub(super) fn dragged(s: &mut State, canvas: &bridge::Canvas) -> Result<bool, St
         room: link.room,
     };
     let Ok(now) = bridge::local(canvas, t) else {
-        // The rows of the linked item were not asked for (another document's command).
         return Ok(false);
     };
     let from = doc
@@ -745,8 +743,6 @@ mod tests {
         .expect("selected");
         assert_eq!(fx.select, Some(item), "the canvas item is selected with it");
 
-        // Dragged N times: the Stage's lane made no copy of the desktop scene, and the line
-        // says so; a copy on that lane would show.
         for n in 1..=10 {
             if let Some(rows) = canvas.scene.as_mut() {
                 rows.placements.get_mut(&item).expect("the item").pos =
@@ -870,7 +866,6 @@ mod journal_tests {
             value: Some(mark.clone()),
         }));
         let slot = document(&s).unwrap().canvas.unwrap().slot;
-        // A different sender is allowed to request a complete scene.
         assert_eq!(
             other[0]
                 .read_scene()

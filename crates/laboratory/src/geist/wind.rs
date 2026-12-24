@@ -81,11 +81,7 @@ impl Design {
         Ok(())
     }
 
-    // The declared projected area belongs to a spherical bob. The projection is invariant
-    // to rotation. Torque still changes with the angle of the lever arm.
     pub fn force(self, u: f64) -> f64 {
-        // Equate the upstream head to the local head plus the screen loss.
-        // This model is only for a fully enclosed path with no bypass.
         0.6 * self.drag * self.area_m2 * u * u.abs() / (1. + self.screen_loss)
     }
 }
@@ -159,7 +155,6 @@ fn trial(
             m.swap_ns = Some(change.at_ns);
             m.work_j += change.work_j.abs();
             m.change = Some(change);
-            // Include both limits of an instantaneous velocity change.
             if i >= 2000 && state.rate.abs() > m.rate_rad_s {
                 m.rate_at_ns = i * MS;
                 m.rate_rad_s = state.rate.abs();
@@ -190,8 +185,6 @@ fn trial(
                 m.rate_at_ns = ns;
             }
             if i >= 2000 {
-                // Dissipative damping cannot increase speed. Bound acceleration throughout
-                // this step, then use the nearer endpoint to enclose unsampled extrema.
                 let inertia = p.mass_kg * p.length_m.powi(2);
                 let a =
                     (p.mass_kg * p.gravity * p.length_m + force.abs() * p.length_m + applied.abs())
@@ -438,7 +431,6 @@ pub(super) fn clock_at(locked: bool, marker_ns: Option<u64>) -> Result<Clock, St
         frame_peak_rate,
         frame_angle_bound,
         frame_rate_bound,
-        // Calibration plus independent still-air reference, driven frame and bob.
         simulated_steps: 7000 + end * if locked { 2 } else { 3 },
         trace,
         working,

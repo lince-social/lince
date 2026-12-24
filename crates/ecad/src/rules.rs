@@ -202,7 +202,6 @@ fn findings(doc: &Document, limits: Limits, layers: &Layers) -> Result<(Report, 
     };
     let lands = electrical(design, layers, &mut report)?;
     physical(design, &lands, &mut report)?;
-    // Physical islands first, net names second: a short is a fact about copper.
     for finding in cross_net_shorts(&try_islands(design, layers)?, design) {
         if report.findings.len() >= 65536 {
             return Err("diagnostic budget exhausted; check incomplete".into());
@@ -313,18 +312,12 @@ fn electrical(design: &Design, layers: &Layers, report: &mut Report) -> Result<V
                     None,
                 )?;
             }
-            // Every package contact of the terminal is copper of its own: a repeated ground or
-            // an exposed pad is checked for edge, drill, ring, short and clearance like the first.
             for c in t.resolved_contacts() {
                 let at = contact_at(inst, c.offset).ok_or("invalid pad position")?;
-                // A round land is exactly its own capsule; anything else is measured by the
-                // real polygon the island reconstruction already uses.
                 let outline = match c.land {
                     crate::Land::Circle { .. } => Vec::new(),
                     _ => contact_land_outline(inst, &c),
                 };
-                // The layers it reaches, as the island reconstruction reads them: a mirrored
-                // package's set on the other face, a hole through the board on every layer.
                 let set = if inst.mirrored {
                     c.layers.flipped()
                 } else {
@@ -364,8 +357,6 @@ fn electrical(design: &Design, layers: &Layers, report: &mut Report) -> Result<V
             Shape::Track { end, width, side } => (side.clone(), *end, *width, 0),
             Shape::Via { diameter, drill } => (Side::Both, c.at, *diameter, *drill),
             Shape::Region { outline, side } => {
-                // A region is checked by its boundary: one zero-width edge at a time, all
-                // carrying the region's own identity.
                 for i in 0..outline.len() {
                     let a = outline[i];
                     let b = outline[(i + 1) % outline.len()];
@@ -470,13 +461,10 @@ fn physical(design: &Design, lands: &[Shaped], report: &mut Report) -> Result<()
             }
             let other = &lands[p.0];
             let r = &other.land;
-            // Copper on layers that never meet is separated by dielectric, not by clearance.
             if !meet(shaped.span, other.span) {
                 continue;
             }
             let (distance, location) = spacing_with(l, &shaped.outline, r, &other.outline);
-            // Two contacts of one terminal are one function, joined inside the package: never a
-            // short or a clearance against each other, whether or not a net is attached yet.
             if (l.net.is_some() && l.net == r.net) || (l.id == r.id && matches!(l.id, Object::Pin(_)))
             {
                 if distance <= 0. {

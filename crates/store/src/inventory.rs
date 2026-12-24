@@ -169,7 +169,6 @@ async fn apply_line(
     }
     let count = count + 1;
     let max_time = max_time.max(effective);
-    // ANY columns preserve the type of the bound value. Wide values reach SQLite only as text.
     sqlx::query(
         "UPDATE inventory_account SET balance=COALESCE(?,?),entries=?,max_effective=? WHERE id=?",
     )

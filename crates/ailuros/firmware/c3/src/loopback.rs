@@ -199,8 +199,6 @@ impl Controller {
         let duty = if stopped {
             [0; 2]
         } else {
-            // Explicit bench-only assumptions. Only the encoder rate is
-            // returned by the simulated plant. There is no physical driver.
             let obs = crate::motion::Observation {
                 identity: s.session,
                 captured_ns: ns,

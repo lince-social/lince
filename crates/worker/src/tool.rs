@@ -502,9 +502,6 @@ pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)]
             cargo::ENVIRONMENT
         }
         id if id == cargo::VENDOR.id => cargo::VENDOR_ENVIRONMENT,
-        // system(3) starts /bin/sh with argv[0] = "sh". Bash needs to
-        // locate that name and know the login shell to avoid contacting
-        // the account service. Only /bin/sh is granted, never /bin.
         id if id == icarus::COMPILE.id || id == icarus::ELABORATE.id => {
             &[("SHELL", "/bin/sh"), ("PATH", "/bin")]
         }
@@ -529,15 +526,8 @@ pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'stat
         }
         id if id == cargo::VENDOR.id => cargo::VENDOR_STAGING_ENVIRONMENT,
         id if id == espflash::SAVE_IMAGE.id => espflash::STAGING_ENVIRONMENT,
-        // iverilog writes its preprocessor and compiler configuration to
-        // TMPDIR. Neither can see or write the host's temporary directory.
         id if id == icarus::COMPILE.id || id == icarus::ELABORATE.id => &[("TMPDIR", "tmp")],
-        // Resolving ~ without HOME can invoke a host account lookup through
-        // a socket. No account service, network or startup file is granted.
         id if id == ngspice::BATCH.id || kicad::engine(adapter).is_some() => &[("HOME", "home")],
-        // The embedded Python runtime can expand "~" while locating user
-        // packages even with the user site disabled. Avoid querying the host
-        // account service, which needs a socket.
         id if id == openroad::FLOW.id || id == openroad::TIMING.id
             || id == fpga::SYNTH.id || id == fpga::ROUTE.id => {
             &[("HOME", "home"), ("TMPDIR", "tmp")]
@@ -999,8 +989,6 @@ pub fn prepare(
         }
     }
     if adapter.stages_a_tree() {
-        // The handles are this tree's members, each named by the path it lands at. Nothing walks
-        // a folder here either: what travels is what was named, one call at a time.
         let mut tree = Closure::new();
         let mut supplied = inputs;
         for name in adapter.inputs {
@@ -1030,7 +1018,6 @@ pub fn prepare(
         });
     }
     let made = folders(adapter, chosen, scratch, None)?;
-    // From here every early return drops `made`, which removes the folder.
     for (name, handle) in made.names.iter().zip(&handles) {
         if !staging::plain_name(name) {
             return Err(Refused::Argument {
@@ -1100,7 +1087,6 @@ pub fn prepare_tree_within(
         });
     }
     let chosen = fixed_parts(adapter, &choices)?;
-    // Every declared member of the tree, by the path the adapter named it with.
     for name in adapter.inputs {
         if tree.tree_get(name).is_none() {
             return Err(Refused::MissingInput(*name));
@@ -1110,14 +1096,12 @@ pub fn prepare_tree_within(
     if let Some((member, _)) = own
         && tree.tree_get(member).is_some()
     {
-        // An adapter's own member is the adapter's: a caller does not get to supply it.
         return Err(Refused::Argument {
             name: "tree".into(),
             value: member.to_string(),
         });
     }
     let made = folders(adapter, chosen, scratch, reads)?;
-    // From here every early return drops `made`, which removes the folder.
     let refuse_tree = |e: crate::closure::Excess| Refused::Argument {
         name: "tree".into(),
         value: e.words(),
@@ -1155,7 +1139,6 @@ fn fixed_parts(
         match arg {
             Arg::Word(_) => {}
             Arg::Input(name) => {
-                // A declared input, or the one member the adapter writes for itself.
                 if !adapter.inputs.contains(name) && own != Some(*name) {
                     return Err(Refused::Argument {
                         name: "input".into(),
@@ -1176,7 +1159,6 @@ fn fixed_parts(
                     name: (*name).into(),
                     value: "(not given)".into(),
                 })?;
-                // The caller's string only selects; the adapter's own word is what travels.
                 let word: &'static str = allowed
                     .iter()
                     .copied()
@@ -1270,8 +1252,6 @@ fn argv_of(
         match arg {
             Arg::Word(word) => argv.push(OsString::from(*word)),
             Arg::Input(name) => argv.push(input_dir.join(staged_input(adapter, name)).into_os_string()),
-            // Relative to the working directory the launcher gives the tool, which is the one
-            // folder it may write and the only place an output can be adopted from.
             Arg::Output(name) => argv.push(OsString::from(*name)),
             Arg::Choice { name, .. } => {
                 let word = chosen
@@ -1308,9 +1288,6 @@ pub fn isolation(
     match (requirement, enforcement) {
         (Requirement::LabelTrusted, _) => Ok(()),
         (Requirement::Confined, None) => Err(Refused::NoIsolation(HOLDS.to_vec())),
-        // A declared grant — an executable staging tree, a reachable network — is not a missing
-        // hold, so it decides nothing here: what refuses a job is a limit the kernel did not
-        // hold, as before.
         (Requirement::Confined, Some(held)) => match held.trust() {
             Trust::Confined
             | Trust::ConfinedExecutableStaging { .. }
@@ -1390,9 +1367,6 @@ impl Staged {
         discarded.sort();
         let mut items = Vec::with_capacity(adapter.outputs.len());
         for name in adapter.outputs {
-            // A declared output that is a directory was never adopted into this folder: the
-            // launcher moved the tree to the destination the caller named, so there is no file
-            // here to size-check, read or validate.
             if adapter.produces_a_directory() == Some(*name) {
                 continue;
             }
@@ -1521,9 +1495,6 @@ impl Staged {
                 len: item.bytes.len() as u64,
             });
         }
-        // The crate's own adoption: each file re-hashed, opened `O_NOFOLLOW`, its name checked
-        // plain, and renamed into the store. Writing the held bytes back out costs one copy and
-        // keeps that audited path as the only way anything reaches a store.
         staging::adopt_unless(hold, &outputs, store, revoked)
             .map_err(|reason| Refused::MalformedOutput { name: "(all)".into(), reason })?
             .ok_or(Refused::Revoked)
@@ -1561,7 +1532,6 @@ impl Adopt for Holding {
 /// [module header](self) for what that path guarantees and what it refuses.
 pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Adopt) -> Outcome2 {
     let adapter = inv.adapter;
-    // No queued job starts after a confirmed cancellation.
     if cancel.is_cancelled() {
         return Outcome2::Cancelled;
     }
@@ -1601,10 +1571,6 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
             found: inv.handles.len(),
         });
     }
-    // The one declared read-only directory an adapter that writes a member of its own needs. It
-    // is not a missing hold and not a malformed input: there is simply nothing to read the locked
-    // dependencies from, so the job is unavailable and says which directory and what to do. A
-    // network fetch is never the alternative — the worker has no interfaces.
     if let Some((_, why)) = adapter.writes_its_own() {
         match inv.reads.as_deref() {
             None => return Outcome2::Unavailable(format!("{}: {why}", adapter.id)),
@@ -1618,10 +1584,6 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
             Some(_) => {}
         }
     }
-    // The one declared output that is a directory needs somewhere to go: it is not adopted by
-    // hash and the staging folder is removed when the job ends, so a job with no destination
-    // would produce a tree nobody kept. Naming it is the honest answer, and it is decided before
-    // a lease is taken.
     if let Some(name) = adapter.produces_a_directory() {
         match inv.produces.as_deref() {
             None => {
@@ -1652,8 +1614,6 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
             Some(_) => {}
         }
     }
-    // Every word of `argv` is a fixed part or a staged path; one that is not text the exec table
-    // can hold is refused rather than lossily converted.
     let mut argv: Vec<String> = Vec::with_capacity(inv.argv.len());
     for word in &inv.argv {
         match word.to_str() {
@@ -1666,7 +1626,6 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
             }
         }
     }
-    // The shim is this program unless the caller named another; it is never the tool.
     let shim = match inv.shim.clone().map_or_else(std::env::current_exe, Ok) {
         Ok(shim) => shim,
         Err(e) => {
@@ -1682,12 +1641,8 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     )
     .with_shim(&shim);
     if let Err(refused) = preflight_invocation(&inv, &launcher) {
-        // Nothing has been started: the refusal happens before the program exists.
         return Outcome2::Unavailable(refused.words());
     }
-    // Icarus starts its own helpers from its installation's helper directory, which differs per
-    // distribution and per store path: it is found beside the selected program and granted, or
-    // the run is refused here, before a lease and before anything starts.
     let icarus_files = if adapter.id == icarus::COMPILE.id
         || (adapter.id == icarus::SIMULATE.id && !inv.version_probe)
         || adapter.id == icarus::ELABORATE.id
@@ -1705,13 +1660,7 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     };
     let mut inv = inv;
     let handles = std::mem::take(&mut inv.handles);
-    // The tool's input folder travels as a readable path: its bytes were written there read-only
-    // and `argv` names them absolutely. The declared outputs are **not** named here — the tool
-    // writes them by relative name in the staging folder the launcher makes, which is the one
-    // folder it may write.
     let mut readable = readable_here(adapter);
-    // The selected program's own interpreter and shared objects, read from its ELF, where the
-    // declared set does not already hold them: a program from a Nix store starts with these.
     for path in loaded_readable(adapter, &program).into_iter().chain(icarus_files) {
         if !readable.contains(&path) {
             readable.push(path);
@@ -1730,14 +1679,9 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
         }
     }
     readable.push(inv.input_dir.clone());
-    // The declared read-only directory, granted read **and execute** like every other readable
-    // path and never written: a vendored registry a confined, offline build resolves from.
     if let Some(directory) = inv.reads.clone() {
         readable.push(directory);
     }
-    // Nothing is inherited: a reviewed invocation that needs a variable declares it
-    // ([`environment`]), and the ones whose value is a folder inside the staging tree are filled
-    // in by the launcher, which is the only party that knows where that tree is.
     let mut env: Vec<(String, String)> = environment(adapter)
         .iter()
         .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
@@ -1752,8 +1696,6 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     if matches!(adapter.id, "yosys.synthesize" | "nextpnr.ice40")
         && let Some((root, scripts)) = fpga::python_runtime(&readable)
     {
-        // Pin imports to the selected tool's runtime. Never import from
-        // user site-packages, write bytecode or prepend the working directory.
         env.extend([
             ("PYTHONHOME".into(), root.display().to_string()),
             ("PYTHONNOUSERSITE".into(), "1".into()),
@@ -1762,9 +1704,6 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
         ]);
         readable.push(scripts);
     }
-    // Both Cargo steps ask the selected `cargo`'s own `rustc` (a build compiles with it, a fetch
-    // asks it `-vV` before it reads the lockfile), never whichever one `PATH` finds: that program
-    // and its toolchain's `lib/` are granted, and `RUSTC` names it. See `cargo::toolchain`.
     if (adapter.id == cargo::BUILD.id
         || adapter.id == cargo::TEST.id
         || adapter.id == cargo::METADATA.id
@@ -1783,9 +1722,6 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
         job: Job::Tool(ToolJob {
             program: program.clone(),
             argv,
-            // Replaced by the launcher with the staging folder it makes, before the job is
-            // checked: a caller cannot know that folder, which is why a declared output is a
-            // relative name.
             work: PathBuf::from("/nonexistent/replaced-by-the-launcher"),
             stdout: adapter.stdout.into(),
             stderr: adapter.stderr.into(),
@@ -1799,18 +1735,12 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
             .iter()
             .map(|(name, folder)| ((*name).to_string(), (*folder).to_string()))
             .collect(),
-        // The two grants that are declared per adapter and nowhere else.
         runs_what_it_writes: adapter.runs_what_it_writes(),
         needs_network: adapter.needs_network(),
-        // The one declared output that is a directory, with the destination this invocation was
-        // given: the launcher moves it there before it removes the staging folder.
         produces: adapter
             .produces_a_directory()
             .zip(inv.produces.clone())
             .map(|(name, to)| (name.to_string(), to)),
-        // A capture-backed output is not a file the tool leaves: it is written from the captured
-        // text in `interpret`, after the truncation question is answered. A declared directory is
-        // not adopted by hash either, and travels in `produces` instead.
         outputs: adapter
             .outputs
             .iter()
@@ -1821,9 +1751,6 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
             .map(|name| (*name).to_string())
             .collect(),
     };
-    // The launcher adopts the declared outputs it finds, by hash, into this layer's own holding
-    // folder — never into the caller's store. Validation happens after, and a set that does not
-    // validate reaches no store at all.
     let mut holding = Holding {
         dir: inv.output_dir.clone(),
     };
@@ -1869,16 +1796,11 @@ pub fn interpret(
     if matches!(report.outcome, Outcome::Cancelled) {
         return Outcome2::Cancelled;
     }
-    // The isolation decision comes before the outcome: a missing hold is an unavailable job,
-    // whatever the tool managed to do. A refusal carries the reason nothing ran — the shim that
-    // would not confine itself, the lease, the input count — and that reason is the useful half of
-    // the same answer, so it is what the caller is told.
     if let Err(Refused::NoIsolation(missing)) =
         isolation(report.enforcement.as_ref(), adapter.requirement)
     {
         return Outcome2::Unavailable(match &report.outcome {
             Outcome::Refused(why) => format!("{} was not run: {why}", adapter.id),
-            // Nothing was confined at all, so nothing ran, and the fault says why.
             Outcome::Failed(why) if report.enforcement.is_none() => {
                 format!("{} was not run: {why}", adapter.id)
             }
@@ -1890,15 +1812,10 @@ pub fn interpret(
         });
     }
     let Some(enforcement) = report.enforcement.clone() else {
-        // Unreachable under `Requirement::Confined`, which every adapter declares.
         return Outcome2::Failed("the worker never reported what the kernel held".into());
     };
     let mut lines = report.lines();
-    // What this invocation declared about itself, before anything the run produced: a build
-    // script that was compiled and run inside the staging folder is a fact a reader must see.
     lines.extend(declared_facts(inv));
-    // Where a declared directory output went. It is not adopted by hash and so appears in no
-    // store listing; saying it here is what keeps it visible after the fact.
     if let Some(name) = adapter.produces_a_directory()
         && let Some(to) = inv.produces.as_deref()
     {
@@ -1907,10 +1824,6 @@ pub fn interpret(
             to.display()
         ));
     }
-    // What the tool left that it was not allowed to leave went with the launcher's staging
-    // folder; it is named here so a reviewer sees what was thrown away. The folders the
-    // **launcher** made there for the declared environment (a build's Cargo home, its target
-    // directory) are not the tool's doing and are not named as such; they go with the folder.
     let launcher_made: Vec<&str> = staging_environment(adapter)
         .iter()
         .map(|(_, folder)| *folder)
@@ -1931,20 +1844,12 @@ pub fn interpret(
     match report.outcome {
         Outcome::Stopped(limit) => Outcome2::Stopped(limit),
         Outcome::Cancelled => Outcome2::Cancelled,
-        // A refusal with every limit held: nothing the launcher refuses for leaves the holds
-        // complete, so this says the launcher refused for a reason this layer does not know.
         Outcome::Refused(why) if why.contains("could not be started") => Outcome2::Unavailable(why),
         Outcome::Refused(why) => Outcome2::Failed(why),
         Outcome::Failed(why) => Outcome2::Failed(why),
         Outcome::Completed(JobResult::Failed(why)) => Outcome2::Failed(why),
         Outcome::Completed(JobResult::Tool { status, .. }) => {
-            // The tool's own number, carried through from the launcher's answer, never inferred
-            // from a message.
             lines.push(format!("{} exited {status}", adapter.program));
-            // An adapter that adopts no file has only what the tool said: a bounded part of the
-            // captured text travels as diagnostics, with any truncation named. A declared
-            // directory (a build's target directory) is handed over, not adopted, so a build's
-            // warnings still travel.
             if adapter
                 .outputs
                 .iter()
@@ -1969,8 +1874,6 @@ pub fn interpret(
                      way{}{}",
                     adapter.program,
                     last_words("error output", &report.stderr, report.stderr_truncated),
-                    // These tools also emit Tcl, mapping and route failures
-                    // on stdout. A failed exit still adopts no reports.
                     if matches!(adapter.id, "openroad.flow" | "opensta.timing" | "yosys.synthesize" | "nextpnr.ice40") {
                         last_words("standard output", &report.stdout, report.stdout_truncated)
                     } else {
@@ -1992,9 +1895,6 @@ pub fn interpret(
                     Err(why) => Outcome2::Failed(why),
                 };
             }
-            // A verdict the Record reads from standard output: the shim captured it to a file, and
-            // it becomes the declared output here. A capture that was cut at the cap is not a
-            // complete report and is never read as one.
             if let Some(name) = adapter.from_stdout {
                 if report.stdout_truncated {
                     let limit = if adapter.id == cargo::METADATA.id {
@@ -2020,8 +1920,6 @@ pub fn interpret(
             }
             match adopt_validated(inv, &lines, status != 0, cancel, store) {
                 Ok((outputs, diagnostics)) => completed(outputs, diagnostics),
-                // A findings tool that exited non-zero and left no readable report: the tool
-                // itself failed, and nothing was adopted.
                 Err(refused) if status != 0 => Outcome2::Failed(format!(
                     "{} exited {status} and left no readable report: {}",
                     adapter.program,
@@ -2170,8 +2068,6 @@ mod tests {
             assert!(a.max_output_bytes <= MAX_OUTPUT_BYTES, "{}", a.id);
             for arg in a.arguments {
                 match arg {
-                    // A declared input, or the one member the adapter writes for itself from a
-                    // fixed template after the caller's tree is staged.
                     Arg::Input(name) => assert!(
                         a.inputs.contains(name)
                             || a.writes_its_own().map(|(member, _)| member) == Some(*name),
@@ -2191,14 +2087,10 @@ mod tests {
                     a.id
                 );
             }
-            // A capture-backed output must be one of the declared ones: it is written under that
-            // name and then validated like any other.
             if let Some(name) = a.from_stdout {
                 assert!(a.declares(name), "{}: {name}", a.id);
             }
             assert_eq!((a.stdout, a.stderr), (STDOUT, STDERR), "{}", a.id);
-            // What the tool may read and execute is a reviewed set of absolute paths, never a
-            // pattern and never the whole file system.
             let readable = declared_readable(a);
             assert!(!readable.is_empty(), "{}", a.id);
             for path in &readable {
@@ -2212,7 +2104,6 @@ mod tests {
             assert_eq!(adapter(a.id).map(|found| found.id), Some(a.id));
         }
         assert!(adapter("kicad.sch.anything").is_none());
-        // The per-capability registries name registered capabilities and nothing else.
         for id in STAGES_A_TREE
             .iter()
             .chain(RUNS_WHAT_IT_WRITES.iter())
@@ -2221,16 +2112,12 @@ mod tests {
         {
             assert!(adapter(id).is_some(), "{id}");
         }
-        // The two grants are disjoint by declaration: a dependency fetch compiles nothing and a
-        // build has no network.
         for id in NEEDS_NETWORK {
             assert!(
                 !RUNS_WHAT_IT_WRITES.contains(&id),
                 "{id} may not hold both grants"
             );
         }
-        // A declared directory output is one of its adapter's declared outputs, and is the only
-        // one it has: nothing else of that job is adopted by hash.
         for (id, name) in PRODUCES_A_DIRECTORY {
             let a = adapter(id).unwrap_or_else(|| panic!("{id}"));
             assert!(a.declares(name), "{id}: {name}");
@@ -2285,8 +2172,6 @@ mod tests {
         };
         let all = held(Hold::Kernel("k".into()));
         assert_eq!(isolation(Some(&all), Requirement::Confined), Ok(()));
-        // A declared network is a grant too: the job it belongs to is as confined as any other,
-        // and the namespace it did not get refuses nothing.
         let mut fetch = held(Hold::Kernel("k".into()));
         fetch.network = Hold::Missing("no namespace was made for it".into());
         fetch.interfaces = crate::limits::Interfaces::Declared {
@@ -2298,8 +2183,6 @@ mod tests {
             isolation(Some(&fetch), Requirement::Confined),
             Err(Refused::NoIsolation(vec!["memory"]))
         );
-        // The declared grant decides nothing here: a job whose staging tree was executable is as
-        // confined as any other, and what refuses a job is still a limit the kernel did not hold.
         let mut declared = held(Hold::Kernel("k".into()));
         declared.staging = crate::limits::Staging::Executable {
             declared_by: cargo::BUILD.id.into(),

@@ -74,7 +74,6 @@ impl Group {
             return Err(Error::InvalidModel);
         }
         let s = &self.state;
-        // The branch unknown of each voltage source, in port order.
         let mut branches = vec![None; s.models.len()];
         let mut n = s.nodes.len();
         for (branch, model) in branches.iter_mut().zip(&s.models) {
@@ -106,8 +105,6 @@ impl Group {
             None => &s.x,
         };
         let omega = std::f64::consts::TAU * hz;
-        // The small-signal admittance (G, B) of a two-terminal element, `None` for a voltage
-        // source, a heat element or a controlled source.
         let admittance = |i: usize| -> Option<(f64, f64)> {
             match s.models[i] {
                 Model::Capacitor { farads, .. } => Some((0., omega * farads)),
@@ -116,7 +113,6 @@ impl Group {
                 | Model::Heat { .. }
                 | Model::Controlled { .. }
                 | Model::Regulator { .. } => None,
-                // A resistor, a switch, a diode at its bias; a current source conducts nothing.
                 model => model
                     .conduction(s.ports[i].voltage(bias))
                     .map(|(_, slope)| (slope, 0.)),
@@ -137,8 +133,6 @@ impl Group {
                     }
                 }
                 Model::Regulator { input, law } => {
-                    // Its branch current enters at a; its row is the condition it holds at the
-                    // operating point, without the constant levels, which are not signals.
                     let k = branches[i];
                     stamp(&mut system, n, port.a, k, (1., 0.));
                     stamp(&mut system, n, port.b, k, (-1., 0.));

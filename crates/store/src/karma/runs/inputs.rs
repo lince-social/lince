@@ -65,8 +65,6 @@ pub(super) async fn freeze(
         }
     }
     let now_ms = now.timestamp_millis();
-    // A trigger without a corresponding numeric Input still cannot activate
-    // a model on a failed, expired or future-dated producer result.
     let mut samples = BTreeMap::new();
     if let KarmaOccurrenceSource::Event { event } = &occurrence.envelope.source
         && event.is_signal()

@@ -91,8 +91,6 @@ fn declare(
                 "Sensor and lamp",
             );
             w.rows.handlers.entry(h).or_default().drag = true;
-            // Removed from its own button, it leaves the housings' sources too (as a removal
-            // through the delete dialog does), so a bound lens reports its source unavailable.
             look::button(w, row, "Remove", move |w| {
                 w.remove(&[item]);
                 crate::store::forget(w, &[item]);

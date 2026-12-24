@@ -75,19 +75,15 @@ fn an_edit_on_the_surface_reads_on_the_hud_and_closing_releases_only_what_no_vie
     let rev0 = store.seen();
     p.frame(rev0, &|| readout(store.document()));
 
-    // One content, one draw product leased by both: the second presentation reused it.
     assert_eq!(p.leases(rev0), 2);
     assert_eq!(p.leases_held(), 2);
     assert_eq!(p.resident(), 1);
     assert_eq!((p.stats().made, p.stats().reused), (1, 1));
-    // Input stays with the first; opening the HUD did not take it.
     assert_eq!(p.input(), Some(surface));
-    // Each its own focus.
     assert!(p.focus(surface, Some(part2)));
     assert!(p.focus(hud, Some(part3)));
     assert_eq!(p.target(), Some((surface, part2)));
     assert_eq!(p.get(hud).and_then(|h| h.focus), Some(part3));
-    // Each its own anchor and layout of the same readout.
     let s = p.get(surface).expect("open");
     assert_eq!((s.layout.columns(), s.layout.rows()), (48, 16));
     assert_eq!(s.anchor, anchor_of(part1));
@@ -99,7 +95,6 @@ fn an_edit_on_the_surface_reads_on_the_hud_and_closing_releases_only_what_no_vie
     assert!(has(&lines, "Part 2 at (0.5, 0, 0) m"), "{lines:?}");
     assert_eq!(p.shown(hud), Some((rev0, lines)));
 
-    // Typed on the surface, which owns input: one edit accepted by the store.
     let (_, slot) = p.target().expect("a target");
     assert_eq!(slot, part2);
     let from = store.document().placements[&slot].pose;
@@ -123,7 +118,6 @@ fn an_edit_on_the_surface_reads_on_the_hud_and_closing_releases_only_what_no_vie
     assert_ne!(rev1, rev0);
     p.frame(rev1, &|| readout(store.document()));
 
-    // Read on the HUD: the same accepted revision, the edit in it.
     let (r, lines) = p.shown(hud).expect("the HUD reads");
     assert_eq!(r, rev1);
     assert!(has(&lines, "Part 2 at (0.75, 0, 0) m"), "{lines:?}");
@@ -133,16 +127,12 @@ fn an_edit_on_the_surface_reads_on_the_hud_and_closing_releases_only_what_no_vie
     assert_eq!(p.retiring(), 1, "the old revision waits for its last frame");
     assert_eq!(p.settle(rev1, &|| readout(store.document())), IN_FLIGHT);
     assert_eq!((p.resident(), p.stats().released), (1, 1));
-    // The surface's anchor frame and the document's placements are as they were: nothing of a
-    // presentation is in the source.
     assert_eq!(store.document().placements[&part1].pose, anchored);
     assert_eq!(store.document().placements.len(), 4);
 
-    // Input moves to the HUD explicitly; its own focus is the target.
     assert!(p.give_input(hud));
     assert_eq!(p.target(), Some((hud, part3)));
 
-    // Close the HUD: the surface keeps its lease, its focus and input comes back to it.
     let source_now = (store.seen(), store.document().clone());
     assert!(p.close(hud));
     assert_eq!(p.input(), Some(surface));
@@ -153,7 +143,6 @@ fn an_edit_on_the_surface_reads_on_the_hud_and_closing_releases_only_what_no_vie
     assert_eq!(p.get(surface).and_then(|s| s.focus), Some(part2));
     assert!(p.shown(hud).is_none());
 
-    // Close the surface: no lease; released after its last frame completed.
     assert!(p.close(surface));
     assert_eq!(p.input(), None);
     assert_eq!((p.leases(rev1), p.leases_held()), (0, 0));
@@ -164,7 +153,6 @@ fn an_edit_on_the_surface_reads_on_the_hud_and_closing_releases_only_what_no_vie
     assert_eq!(p.stats().released, 2);
     assert!(!p.close(surface));
 
-    // The source is untouched, also as the store reopens it.
     assert_eq!((store.seen(), store.document().clone()), source_now);
     drop(store);
     let (store, _) = ModelStore::open_dir(&path).expect("reopened");
@@ -278,7 +266,6 @@ fn a_second_view_of_ten_thousand_occurrences_allocates_no_instance_memory() {
     );
     assert_eq!((scene.memory.bytes(), scene.memory.allocations), made);
 
-    // Closing a view frees its own state only; the shared buffers stay with the scene.
     for k in 0..8 {
         assert!(scene.close_view(k));
     }

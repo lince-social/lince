@@ -174,12 +174,10 @@ fn the_stackup_is_read_in_order_with_its_sublayers_in_series() {
         })
         .collect();
     assert_eq!(dielectrics.len(), 3);
-    // 0.2 / (0.1 / 4.0 + 0.1 / 4.4) = 4.190476…
     assert_eq!((dielectrics[0].0.as_str(), dielectrics[0].1), ("prepreg", 200_000));
     assert!(close(dielectrics[0].2, 4.190_476, 1e-5), "{dielectrics:?}");
     assert_eq!((dielectrics[1].0.as_str(), dielectrics[1].1), ("core", 200_000));
     assert!(close(dielectrics[1].2, 4.6, 1e-9), "{dielectrics:?}");
-    // No εr stated: FR-4's 4.5.
     assert_eq!(dielectrics[2].1, 1_060_000);
     assert!(close(dielectrics[2].2, 4.5, 1e-9), "{dielectrics:?}");
     assert_eq!(layout::mask_expansion(&board), Ok(50_000));
@@ -198,8 +196,6 @@ fn each_track_finds_its_planes_and_its_impedance() {
             .unwrap_or_else(|| panic!("a {net} track"))
     };
 
-    // SIG, outer, over GND1 0.2 mm below: microstrip,
-    // 87 / √(4.190476 + 1.41) · ln(5.98 · 0.2 / (0.8 · 0.3 + 0.035)) = 54.04 Ω.
     let sig = of("SIG");
     assert!(sig.above.is_none());
     let below = sig.below.as_ref().expect("GND1 under SIG");
@@ -207,9 +203,6 @@ fn each_track_finds_its_planes_and_its_impedance() {
     let ohms = sig.impedance.clone().unwrap_or_else(|e| panic!("{e}"));
     assert!(close(ohms, 54.04, 0.01), "{ohms}");
 
-    // STRIP, on In1 between GND on F.Cu and GND2 on In2, 0.2 mm each way: a centred stripline with
-    // b = 0.2 + 0.2 + 0.035 = 0.435 mm and εr = 0.4 / (0.2 / 4.190476 + 0.2 / 4.6) = 4.3857,
-    // 60 / √4.3857 · ln(4 · 0.435 / (0.67π · (0.8 · 0.12 + 0.035))) = 52.78 Ω.
     let strip = of("STRIP");
     let above = strip.above.as_ref().expect("GND on F.Cu over STRIP");
     let below = strip.below.as_ref().expect("GND2 on In2 under STRIP");
@@ -218,7 +211,6 @@ fn each_track_finds_its_planes_and_its_impedance() {
     let ohms = strip.impedance.clone().unwrap_or_else(|e| panic!("{e}"));
     assert!(close(ohms, 52.78, 0.01), "{ohms}");
 
-    // The pair runs where no layer has a plane.
     for net in ["USB_D+", "USB_D-"] {
         let t = of(net);
         assert!(t.above.is_none() && t.below.is_none(), "{t:?}");
@@ -275,17 +267,12 @@ fn the_hdi_process_finds_the_mask_web_and_the_pair_and_makes_the_blind_via() {
             .map(|f| (f.measured_nm.map(f64::round), f.limit_nm))
             .collect::<Vec<_>>()
     };
-    // 0.15 mm of copper less 2 × 0.05 mm of opening is a 0.05 mm web, under HDI's 0.075 mm.
     assert_eq!(measured(Rule::Mask), [(Some(50_000.), Some(75_000))]);
-    // USB_D+ is 10 mm against 9 mm; SIG is 12 mm against 15 mm.
     let mut lengths = measured(Rule::Length);
     lengths.sort_by(|a, b| a.1.cmp(&b.1));
     assert_eq!(lengths, [(Some(10_000_000.), Some(9_000_000)), (Some(12_000_000.), Some(15_000_000))]);
-    // 10 − 6 mm of skew against 1 mm.
     assert_eq!(measured(Rule::Skew), [(Some(4_000_000.), Some(1_000_000))]);
-    // 0.3 mm centre to centre less two half widths of 0.075 mm.
     assert_eq!(measured(Rule::DiffPairGap), [(Some(150_000.), Some(200_000))]);
-    // USB_D+ runs 4 of its 10 mm past the end of USB_D-.
     assert_eq!(measured(Rule::DiffPairUncoupled), [(Some(4_000_000.), Some(3_000_000))]);
     assert!(checked.unsupported.is_empty(), "{:?}", checked.unsupported);
 }
@@ -343,7 +330,6 @@ fn a_process_explains_what_it_cannot_make() {
     assert_eq!(what.len(), 2, "{what:?}");
     assert_eq!(what[0], "the board has 4 copper layers; 2-layer standard laminates at most 2");
     assert!(what[1].contains("is blind or buried"), "{what:?}");
-    // Its limits are the basic ones: the 0.12 mm stripline and the 0.15 mm pair are too narrow.
     let narrow = two.report.findings.iter().filter(|f| f.rule == Rule::Width).count();
     assert_eq!(narrow, 3, "{:#?}", two.report.findings);
 }

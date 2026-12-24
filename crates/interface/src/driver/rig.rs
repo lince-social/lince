@@ -884,7 +884,6 @@ fn builder(arm: Rc<RigArm>) -> Builder {
             "The arm from the side, shoulder at the centre: darker dots carry more of the chosen joint's weight, the chosen region is blue, the box is the moving bounds.",
         );
 
-        // The deformation view.
         let canvas = w.node(
             frame,
             NodeKind::Box,
@@ -962,7 +961,6 @@ fn builder(arm: Rc<RigArm>) -> Builder {
             });
         });
 
-        // Pose.
         let line = look::row(w, frame, 6.0);
         let (a, label) = (arm.clone(), arm.joint);
         look::bound_button(
@@ -989,7 +987,6 @@ fn builder(arm: Rc<RigArm>) -> Builder {
             })
         });
 
-        // Weights, region and the corrective.
         let line = look::row(w, frame, 6.0);
         let (a, label) = (arm.clone(), arm.ring);
         look::bound_button(
@@ -1022,7 +1019,6 @@ fn builder(arm: Rc<RigArm>) -> Builder {
             },
         );
 
-        // The store and the clip.
         let line = look::row(w, frame, 6.0);
         let a = arm.clone();
         look::button(w, line, "Accept bind", move |w| accept(w, &a));
@@ -1036,7 +1032,6 @@ fn builder(arm: Rc<RigArm>) -> Builder {
             }
         });
 
-        // Topology and rig edits.
         let line = look::row(w, frame, 6.0);
         let a = arm.clone();
         look::button(w, line, "Insert an edge loop", move |w| {
@@ -1065,7 +1060,6 @@ fn builder(arm: Rc<RigArm>) -> Builder {
             })
         });
 
-        // The repair.
         let line = look::row(w, frame, 6.0);
         let a = arm.clone();
         look::button(w, line, "Next choice", move |w| {
@@ -1117,7 +1111,6 @@ mod tests {
         );
         assert!(l.status.starts_with("5 joints · 152 vertices"));
 
-        // Edit a weight, pose the elbow and inspect the region.
         let region = e.region_vertices();
         e.bind
             .set_weight(&e.rig, &region, fixture::ELBOW, 0.6)
@@ -1135,7 +1128,6 @@ mod tests {
         assert!(l.region.starts_with("Elbow at 45° · "), "{}", l.region);
         assert!(l.view.dots.len() == 152 && l.view.bounds.is_some() && l.view.bracelet.is_some());
 
-        // A new edge loop: stale, the last result kept, a repair offered and accepted.
         e.reshape(Shape {
             looped: true,
             bridged: false,
@@ -1157,7 +1149,6 @@ mod tests {
         );
         assert!(e.lines().status.starts_with("5 joints · 160 vertices"));
 
-        // The bridge: ambiguous until a choice is made.
         e.reshape(Shape {
             looped: true,
             bridged: true,
@@ -1177,7 +1168,6 @@ mod tests {
             e.check_clip()
         );
 
-        // A rig edit: stale until rebound.
         e.rig = fixture::longer_forearm(&e.rig);
         assert!(e.lines().bind.starts_with("Stale: the rig changed"));
         assert!(e.repair().starts_with("Rebound"));

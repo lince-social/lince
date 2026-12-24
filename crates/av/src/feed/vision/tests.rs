@@ -78,7 +78,6 @@ fn fiote_and_the_native_control_see_the_input_change_as_the_fixture_says() {
     );
     assert_eq!(first.model, "Light and object 1");
     assert!(first.confidence > 0.5);
-    // The visible input changes: the light comes on and the object moves.
     send_doorway(&link, FULL_HD, 31, 31);
     f.pump(T0 + SECOND);
     let p = ins
@@ -91,7 +90,6 @@ fn fiote_and_the_native_control_see_the_input_change_as_the_fixture_says() {
         (Light::On, By::Native, 31)
     );
     assert_ne!(first.object, second.object);
-    // And dims.
     send_doorway(&link, FULL_HD, 61, 61);
     f.pump(T0 + 2 * SECOND);
     let p = ins
@@ -107,7 +105,6 @@ fn fiote_and_the_native_control_see_the_input_change_as_the_fixture_says() {
     assert!(matches_the_fixture(&third), "{third:?}");
     assert_eq!(third.light, Light::Dim);
     assert_eq!(ins.runs, 3);
-    // Every reference was spent: only the preview holds a surface.
     assert_eq!(f.refs_held(DOORWAY), 0);
     assert_eq!(f.pool().held(), 1);
 }
@@ -146,7 +143,6 @@ fn revoking_access_before_inference_is_refused_and_releases_the_frame() {
         Err(Refusal::Reference(RefRefused::Revoked))
     );
     assert_eq!(ins.runs, 0, "nothing was inferred");
-    // The owner, still permitted, is answered.
     let p = ins
         .native(&mut f, DOORWAY, OWNER, LightAndObject::NAME, T0 + FRAME)
         .unwrap();
@@ -168,7 +164,6 @@ fn expired_and_stale_references_are_refused_and_released() {
         Err(Refusal::Reference(RefRefused::Expired))
     );
     assert_eq!(f.refs_held(DOORWAY), 0);
-    // A reference never used is swept when it expires.
     let later = T0 + 5 * SECOND;
     let _unused = ins
         .native(&mut f, DOORWAY, OWNER, LightAndObject::NAME, later)
@@ -176,7 +171,6 @@ fn expired_and_stale_references_are_refused_and_released() {
     assert_eq!(f.refs_held(DOORWAY), 1);
     assert_eq!(f.expire(later + REF_TTL_NS + 1), 1);
     assert_eq!(f.refs_held(DOORWAY), 0);
-    // The camera's pose changes between the ask and the run: the frame no longer maps to it.
     let p = ins
         .native(&mut f, DOORWAY, OWNER, LightAndObject::NAME, later)
         .unwrap();
@@ -274,7 +268,6 @@ fn pixels_reach_fiote_only_when_granted_and_metadata_access_gets_no_reference() 
     assert_eq!(seen[1].reference.meta.size, FULL_HD);
     assert_eq!(seen[1].descriptor.camera, "ESP doorway camera");
     assert_eq!(seen[1].operators[0].runs_on, "CPU, on a 64 × 48 sampling");
-    // A provider that gives no answer spends nothing: the reference is given back.
     let mut offline = Scripted(|_: &Ask| -> Result<Choice, String> {
         Err("the provider is offline".to_string())
     });

@@ -128,8 +128,6 @@ impl Rig {
                 },
             )
         });
-        // The call ran in the dispatch step; the Stage looks at its marks in the same turn's
-        // mail step, which this second call follows.
         self.call(|_| ());
     }
 

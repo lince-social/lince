@@ -574,8 +574,6 @@ pub fn area_trial() -> Result<AreaEvidence, &'static str> {
     ];
     let mut drag_reaction_n = 0.0;
     let drag = membership::drag(4.0, 0.5, 1.0, true, Some(&mut drag_reaction_n))?;
-    // A second, intentionally open system supplies the same force for
-    // 20 ms with no medium reaction. Keep its impulse separate.
     let injected_ns = membership::drag(4.,0.5,1.,false,None)? * 0.020;
     let (mut density, mut reservoir) = (1000.0, 1.0);
     let transferred_kg = membership::exchange_mass(0.005, &mut density, 1200.0, &mut reservoir)?;

@@ -86,7 +86,6 @@ impl Offer {
         {
             return Err("Give an order identity, process and yield in 1 to 10000 basis points. Leave approval blank for a candidate.".into());
         }
-        // Stock is unprocessed input at this offer's stated yield.
         let gross = net
             .checked_mul(10000)
             .ok_or("Quantity overflow.")?

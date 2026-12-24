@@ -156,7 +156,6 @@ impl Launcher {
             &request.inputs,
             data_limit,
             request.limits.wall.as_secs() + 1,
-            // A model reaches no network: nothing on a request could ask for one.
             super::namespaces::Plan::Offline,
         );
         let (child, channel) = match spawned {
@@ -246,9 +245,6 @@ impl Launcher {
             files: report.files,
             system_calls: report.system_calls,
             network,
-            // The host maps the model's library, which it unpacked into this folder, as code: the
-            // folder is recorded as executable for this one capability. Nothing is exec'd from it,
-            // and it is made fresh for the session and removed when it ends.
             staging: Staging::Executable {
                 declared_by: FMI_CAPABILITY.to_string(),
             },

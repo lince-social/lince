@@ -197,8 +197,6 @@ fn a_missing_part_is_added_in_free_room_with_its_nets() {
         )],
     );
     let proposal = propose(&files);
-    // R_Test pad 2 is 2.54 mm above the front-side anchor and has a
-    // 0.6 mm half-width. Row 3 is the first 1.27 mm grid row that fits.
     assert_eq!(
         proposal.items,
         [Item::Add {

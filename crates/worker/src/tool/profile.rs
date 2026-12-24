@@ -191,9 +191,6 @@ impl Profile {
                     None => String::new(),
                 }
             )),
-            // The reason never carries the path: a row may be shown, printed or sent on, and
-            // where an executable sits is this machine's business. The path stays in
-            // `Capability::provider`, which a travelling report drops.
             Some(found) if !found.path.is_file() => Some(format!(
                 "the selected {} is not present any more",
                 adapter.program
@@ -434,8 +431,6 @@ mod tests {
                 "{}: a fetch compiles nothing and a build has no network",
                 row.id
             );
-            // A row that declares neither says nothing about either, and one that declares a
-            // grant says that one and not the other.
             let words = row.words();
             assert_eq!(
                 words.contains("runs what it writes"),

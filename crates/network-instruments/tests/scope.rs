@@ -232,7 +232,6 @@ fn check_capture(bench: &Bench, loaded: bool) -> u64 {
     for s in &samples {
         let volts = rc_volts(loaded, s.time_ns);
         close(s.values[0], volts, 0.0005);
-        // The resistor's current: the supply minus the capacitor's voltage across 1 kΩ.
         close(s.values[1], (5. - s.values[0]) / 1000., 1e-9);
     }
     close(c.trigger_sample().unwrap().values[0], 2.5, 1e-4);
@@ -306,7 +305,6 @@ fn nothing_wakes_while_nothing_is_captured_and_a_capture_is_bounded() {
     assert_eq!(m.next_due(), None);
     assert_eq!(drive(&mut m, 60 * SECOND), 0);
 
-    // A level the RC never reaches: eleven samples in its 1 ms window, the ring keeps four.
     let mut waiting = Bench::new("RC", group(&rc()));
     let p = waiting.attach(Probe::ideal("Ideal", 2, 0)).unwrap();
     waiting
@@ -364,7 +362,6 @@ fn a_restored_bench_replays_its_capture_and_takes_a_later_meter_out() {
     assert_eq!(bench.state_hash(), first);
     assert_eq!(bench.capture(), Some(&capture));
 
-    // A meter attached after `early` leaves the circuit when `early` is restored.
     bench.attach(meter()).unwrap();
     assert_eq!(bench.group().elements().len(), 4);
     bench.set_state(&early).unwrap();
@@ -384,7 +381,6 @@ fn a_meter_attached_while_charging_keeps_the_capacitor_voltage() {
     close(charged, rc_volts(false, 1_000_000), 0.0005);
     bench.attach(meter()).unwrap();
     assert_eq!(bench.group().time_ns(), 1_000_000);
-    // The capacitor's voltage is state: the meter changes its future, not its value now.
     close(bench.read(ideal).unwrap(), charged, 1e-9);
     bench.advance_to(2_000_000);
     let (source, tau) = rc_thevenin(true);

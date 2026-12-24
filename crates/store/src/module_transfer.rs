@@ -126,9 +126,6 @@ async fn copy_tables(source: &Path, dst: &Path) -> Result<(), StoreError> {
             .foreign_keys(false),
     )
     .await?;
-    // Only migrations of this binary supplied the target triggers. Recreate
-    // those *local* triggers after loading, so a copy of a revision neither
-    // enqueues a command nor manufactures a second history entry.
     let triggers: Vec<(String, String)> =
         query_as("SELECT name,sql FROM main.sqlite_schema WHERE type='trigger' ORDER BY rowid")
             .fetch_all(&mut conn)
@@ -158,15 +155,12 @@ async fn copy_tables(source: &Path, dst: &Path) -> Result<(), StoreError> {
         .execute(&mut *tx)
         .await?;
     }
-    // Readers use the local row position to resume a ledger and order
-    // simultaneous Signal samples. Retention may have left holes.
     query("DELETE FROM main.fact").execute(&mut *tx).await?;
     query("INSERT INTO main.fact(rowid, uid, record_uid, delta_mantissa, delta_scale,
                at, actor_uid, cause_kind, cause_uid, payload, prev_hash, hash, signature, commit_sequence)
            SELECT rowid, uid, record_uid, delta_mantissa, delta_scale,
                at, actor_uid, cause_kind, cause_uid, payload, prev_hash, hash, signature, commit_sequence
            FROM saved.fact ORDER BY rowid").execute(&mut *tx).await?;
-    // Keep the high-water mark even when all change rows were compacted.
     query("DELETE FROM main.sqlite_sequence WHERE name='record_change'")
         .execute(&mut *tx)
         .await?;
@@ -178,8 +172,6 @@ async fn copy_tables(source: &Path, dst: &Path) -> Result<(), StoreError> {
     .await?;
     query("INSERT INTO main.record_extension SELECT * FROM saved.record_extension WHERE namespace='work'")
         .execute(&mut *tx).await?;
-    // Samples carry a foreign key to a completed invocation. Keep only the
-    // measurement receipt, never its arguments, command, output or context.
     query("INSERT INTO main.karma_command_invocation(uid,configuration,numeric,status,value,created_at,finished_at)
         SELECT uid,'{}',numeric,'completed',value,created_at,finished_at FROM saved.karma_command_invocation
         WHERE status='completed' AND uid IN (SELECT invocation_uid FROM main.karma_signal_sample)")

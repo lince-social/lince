@@ -48,8 +48,6 @@ impl Owner for Registered {
                     result["contract"] = serde_json::to_value(member).map_err(|e| e.to_string())?;
                 } else {
                     declaration.reconcile(&result, actor.is_some())?;
-                    // Preserve the owner's visibility filter and any live
-                    // templates. Never insert an unoffered operation.
                     for item in result["members"].as_array_mut().ok_or("Missing members")? {
                         let address = nucleus::geist::Catalogue::address(
                             &declaration.owner, u64::from(declaration.version), item,
@@ -71,7 +69,6 @@ impl Owner for Registered {
                 _ => member.output.as_ref().map_or_else(|| result.is_null(), |f| f.domain.accepts(&result)),
             })
         {
-            // In particular an invalid acknowledgement cannot be committed as success.
             return Err("Unexpected extension readback or action receipt".into());
         }
         Ok(result)
@@ -110,8 +107,6 @@ impl Registry {
             .ok_or("Extension replaced, retired or already classified")?;
         attachment.declaration = Some(registered.declaration.clone());
         attachment.client = Arc::new(registered);
-        // Existing checks and events cannot acquire a stronger contract.
-        // Preserve the provider lease separately so its Drop still retires it.
         attachment.instance = nucleus::new_uid("owner");
         Ok(attachment.instance.clone())
     }

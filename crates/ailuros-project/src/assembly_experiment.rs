@@ -57,8 +57,6 @@ impl Session {
                 .map(|d| {
                     let design = doc.placements.get(&d.slot).map(|p| p.definition);
                     let definition = design.map_or_else(String::new, |k| format!("{k:?}"));
-                    // A terminal any of the device's connectors carries as a supply's return is
-                    // required: joined supply, unjoined return is an open return.
                     let returns: BTreeSet<&str> = set
                         .connectors
                         .iter()
@@ -84,8 +82,6 @@ impl Session {
             .iter()
             .map(|u| format!("{} has no placement key, so it is no device of the experiment", u.definition))
             .collect();
-        // Dots may occur on either side of a displayed key.port. Use the
-        // mating slot to select a device before removing its exact prefix.
         let resolve = |slot, named: &str| -> Result<(DeviceId, u16, Direction, Kind), String> {
             let device = by_slot.get(&slot)
                 .ok_or_else(|| format!("{named} belongs to no keyed device"))?;

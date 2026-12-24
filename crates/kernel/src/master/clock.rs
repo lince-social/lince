@@ -156,7 +156,6 @@ impl Divergence {
 /// in the signal's SI unit); truth values and whole numbers agree only when equal; a value
 /// against no value, or values of two kinds, disagree. `None`: the two agree throughout.
 pub fn first_divergence(a: &[Sample], b: &[Sample], tolerance: f64) -> Option<Divergence> {
-    // In stamp order; a stable sort keeps the recorded order within one stamp.
     fn order(side: &[Sample]) -> Vec<usize> {
         let mut index: Vec<usize> = (0..side.len()).collect();
         index.sort_by_key(|&i| side[i].stamp);
@@ -761,19 +760,13 @@ impl Authority {
         if self.master.wires.iter().any(|w| w.to == (domain, port)) {
             return Err(ClockError::Wired { domain, port });
         }
-        // One port, one nanosecond: each further input takes the next microstep, so a pulse of
-        // no width still delivers both of its edges, in the order they were scheduled.
         let exhausted = || ClockError::Exhausted { at };
         let next = self.next.checked_add(1).ok_or_else(exhausted)?;
         let latest = self
             .pending
-            // Only events at this instant can consume a microstep. Scanning
-            // the whole recording per input makes long CSV replay quadratic.
             .range((Stamp::new(at, 0, 0), 0)..=(Stamp::new(at, u32::MAX, u32::MAX), u64::MAX))
             .filter(|(_, s)| s.domain == domain && s.port == port)
             .map(|((stamp, _), _)| stamp.micro)
-            // A delivered batch has closed for every port. Another input
-            // at that instant must follow it even from a lower source ID.
             .chain(self.journal.last().and_then(|(_, a)| {
                 (a.stamp.time == at).then_some(a.stamp.micro)
             }))
@@ -852,7 +845,6 @@ impl Authority {
                 (Some(stamp), Some(due)) if stamp.time < due => stamp,
                 (Some(stamp), None) => stamp,
                 (_, Some(due)) => {
-                    // A domain's own deadline: before every input stamped at its nanosecond.
                     let work = self.reach(due)?;
                     reached.work = reached.work.saturating_add(work);
                     continue;
@@ -860,8 +852,6 @@ impl Authority {
             };
             let work = self.reach(stamp.time)?;
             reached.work = reached.work.saturating_add(work);
-            // Every input of this nanosecond and microstep, whatever its source, settles in one
-            // batch: they are simultaneous, and the stamps' order is the journal's.
             let keys: Vec<(Stamp, u64)> = self
                 .pending
                 .keys()
@@ -879,8 +869,6 @@ impl Authority {
                     }
                 })
                 .collect();
-            // A refused stamp is dropped from the schedule: the master is back at its last
-            // complete point, and the same inputs would only be refused again.
             let settled = self.master.batch(&inputs);
             self.note_behind();
             let settled = match settled {
@@ -1190,9 +1178,6 @@ impl Authority {
                 watches.push(w.clone());
             }
         }
-        // Keep later inputs, including ones delivered after the saved
-        // boundary. Reusing an order number with different input bytes
-        // would silently splice incompatible histories together.
         let past: BTreeMap<_, _> = checkpoint.journal.iter()
             .map(|(order, entry)| (*order, entry)).collect();
         let mut pending = checkpoint.pending.clone();
@@ -1249,7 +1234,6 @@ impl Authority {
                 });
             }
         }
-        // Real time starts again from the restored instant.
         let now = self.master.now();
         if let Some(pace) = self.pace.as_mut() {
             pace.wall_origin = (pace.read)();
@@ -1309,7 +1293,6 @@ mod tests {
         let pulse = run.source("pulse");
         run.advance_to(75).expect("to 75 ns");
         let before = run.checkpoint();
-        // Both edges fall between the mechanical updates at 0 and 200 ns.
         let rise = run
             .schedule(100, pulse, edges, 0, Value::Int(1), "rise")
             .expect("rise");
@@ -1321,7 +1304,6 @@ mod tests {
         let reached = run.advance_to(1_000).expect("to 1 µs");
         assert_eq!(reached.now, 1_000);
         assert_eq!(reached.delivered, vec![rise, fall]);
-        // Counted by hand: two edges; the timer fires at 200, 400, 600, 800 and 1000 ns.
         assert_eq!(counted(&run, edges), Some(Value::Int(2)));
         assert_eq!(
             run.master().domain(mechanics).and_then(|d| d.output(0)),
@@ -1333,8 +1315,6 @@ mod tests {
         assert_eq!(first[0].occurrence, "rise");
         let hashes = run.master().state_hashes();
 
-        // Restore: the journal's inputs wait again with their stamps, and the replay delivers
-        // the same sequence to the same states.
         run.restore(&before).expect("restore");
         assert_eq!(run.now(), 75);
         assert_eq!(run.journal().count(), 0);
@@ -1402,7 +1382,6 @@ mod tests {
         );
         assert_eq!(run.pending().count(), 0);
 
-        // Two inputs to one port at one nanosecond take successive microsteps; both count.
         let a = run
             .schedule(600, src, edges, 0, Value::Int(1), "on")
             .expect("on");
@@ -1412,7 +1391,6 @@ mod tests {
         assert_eq!((a.micro, b.micro), (0, 1));
         run.advance_to(600).expect("to 600 ns");
         assert_eq!(counted(&run, edges), Some(Value::Int(2)));
-        // A control accepted now is journalled with the clock's time and the next microstep.
         let now = run
             .apply(src, edges, 0, Value::Int(1), "knob")
             .expect("apply");
@@ -1676,7 +1654,6 @@ mod tests {
         let second = run.source("second");
         run.watch(mechanics, 0, "mechanics.fired").expect("watch the timer");
         run.watch(right, 1, "right.value").expect("watch a counter");
-        // Scheduled in the reverse of the order they are delivered in.
         let late = run
             .schedule(400, second, right, 0, Value::Int(1), "second")
             .expect("second");
@@ -1695,9 +1672,7 @@ mod tests {
         );
         run.advance_to(400).expect("to 400 ns");
         let order: Vec<Stamp> = run.journal().map(|j| j.stamp).collect();
-        // By microstep, then by source; the order they were scheduled in does not count.
         assert_eq!(order, vec![early, late, again]);
-        // The timer's own deadline at 400 ns is recorded before the inputs stamped at 400 ns.
         let recorded: Vec<(Stamp, &str)> = run
             .samples()
             .iter()
@@ -1715,7 +1690,6 @@ mod tests {
             ]
         );
         assert_eq!(run.samples()[5].value, Value::Int(2));
-        // Only an output, once per name.
         assert_eq!(
             run.watch(right, 0, "count"),
             Err(ClockError::NotAnOutput {
@@ -1747,8 +1721,6 @@ mod tests {
             (run, sampler, checkpoint)
         };
         let (mut run, sampler, checkpoint) = pulse_run(150);
-        // By hand: the sampler's own cycle at 100 ns runs before the rise stamped at 100 ns, so
-        // it first shows the rise at its next cycle, 125 ns; likewise the fall at 175 ns.
         let shown: Vec<(Time, Value)> = run
             .samples()
             .iter()
@@ -1762,14 +1734,12 @@ mod tests {
                 (175, Value::Bool(false))
             ]
         );
-        // Device cycles and time: one cycle every 25 ns from 0, 40 cycles by 1 µs.
         let time = run.device_time(sampler).expect("device time");
         assert_eq!(time.cycles, 40);
         assert_eq!(time.time_of(5), Some(125));
         assert_eq!(time.cycle_at(150), Some(6));
         assert!(time.line().contains("one cycle every 25 ns"), "{}", time.line());
 
-        // Replay from the checkpoint at 75 ns: the same changes at the same stamps.
         let first: Vec<Sample> = run.samples().to_vec();
         run.restore(&checkpoint).expect("restore");
         assert_eq!(run.samples().len(), 1, "only the value at the checkpoint is kept");
@@ -1777,8 +1747,6 @@ mod tests {
         assert_eq!(run.samples(), first.as_slice());
         assert_eq!(first_divergence(&first, run.samples(), 0.0), None);
 
-        // A fall 25 ns later: the first divergent signal is the sampler's output at 175 ns,
-        // false in the first run and still true in the second.
         let (late, _, _) = pulse_run(175);
         let divergence = first_divergence(&first, late.samples(), 0.0).expect("they differ");
         assert_eq!(divergence.signal, "sampler.out");
@@ -1802,7 +1770,6 @@ mod tests {
         assert_eq!(first_divergence(&a, &b, 0.001), None);
         let d = first_divergence(&a, &b, 0.0001).expect("0.5 mV past 0.1 mV");
         assert_eq!(d.stamp.time, 100);
-        // A signal one recording lacks is a divergence where it first appears.
         let mut c = b.clone();
         c.push(Sample {
             stamp: Stamp::new(50, 0, SOURCE_INPUT),
@@ -1819,7 +1786,6 @@ mod tests {
         let fine = run.add(Box::new(Sampler::new("lab", 25)), "s");
         let coarse = run.add(Box::new(Sampler::new("mechanical", 200)), "m");
         let events = run.add(Box::new(counter()), "c");
-        // Edges 50 ns apart: 100 ns and 150 ns.
         let timing = run.timing(&[fine, fine], 50).expect("timing");
         assert!(timing.evidenced(), "{:?}", timing.lines());
         assert_eq!(timing.resolution, 25);
@@ -1840,7 +1806,6 @@ mod tests {
                 name: "edges".to_string()
             }]
         );
-        // A step equal to the difference cannot tell the two instants apart either.
         assert!(!run.timing(&[fine], 25).expect("timing").evidenced());
         assert_eq!(
             run.timing(&[9], 50),
@@ -1853,8 +1818,6 @@ mod tests {
 
     #[test]
     fn a_domain_over_its_budget_is_reported_and_one_still_behind_fails_as_an_overrun() {
-        // Three timers start at 0 ns and fire at 200 ns; one event per advance: each of the two
-        // points needs three rounds.
         let mut run = Authority::new("a");
         let three = run.add(Box::new(busy(3)), "busy-3");
         run.advance_to(1_000).expect("three rounds are within the guard");
@@ -1866,7 +1829,6 @@ mod tests {
         assert_eq!(run.incidents(), &[behind(0), behind(200)]);
         assert!(run.incidents()[0].is_overrun());
 
-        // A hundred timers starting at 0 ns cannot all start in the 64 rounds a point allows.
         let mut run = Authority::new("a");
         let hundred = run.add(Box::new(busy(100)), "busy-100");
         let error = run.advance_to(1_000).expect_err("still behind");

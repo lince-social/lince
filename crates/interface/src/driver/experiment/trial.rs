@@ -590,7 +590,6 @@ pub fn prepare(session: &Session, id: &str) -> Result<Ready, String> {
     let built = match setup.assemble(&sheet)? {
         Ok(built) => built,
         Err(compiled) => {
-            // A part with no model on the solved circuit: nothing is solved, and it is said.
             let parts: Vec<String> = compiled
                 .checked
                 .unsupported
@@ -695,7 +694,6 @@ pub fn prepare(session: &Session, id: &str) -> Result<Ready, String> {
     record.faults = said;
     record.trial_fingerprint = Some(format!("{:016x}", faulted.id().fingerprint));
 
-    // What the design check finds in the faulted circuit, said if the solver cannot solve it.
     let circuit = diagnosis::Circuit {
         authority: AUTHORITY,
         parts: faulted
@@ -783,7 +781,6 @@ fn marks(
                 Verdict::Unsupported => {
                     unanswered.insert(i);
                 }
-                // Undecided because the record ended early, with nothing else to blame.
                 Verdict::Incomplete if run.stop.is_none() => {
                     undecided.insert(i);
                 }
@@ -1457,7 +1454,6 @@ mod tests {
         let working = keep_instruments(&mut session, &id).expect("the working run");
         close(working.runs[0].end[0].value, 2.5, 1e-9, "working SENSE");
 
-        // No fault yet, an unknown part, a fault twice, a driven part.
         assert!(prepare(&session, &id).is_err(), "nothing injected");
         let mut t = Trial::new(&id);
         assert!(t.inject(&sheet, &s, "open", "R9", "").is_err());
@@ -1466,7 +1462,6 @@ mod tests {
         t.inject(&sheet, &s, "open", "R1", "").expect("R1 open");
         assert!(t.inject(&sheet, &s, "short", "R1", "").is_err(), "one fault a part");
 
-        // R2 open.
         inject(&mut session, &id, &[("open", "R2", "")]);
         let open_r2 = run_trial(&mut session, &id, &|| false).expect("the trial runs");
         assert_eq!(open_r2.marks, Vec::<Mark>::new());
@@ -1477,13 +1472,11 @@ mod tests {
         assert!(open_r2.acceptance.is_err(), "an open is no component change");
         assert_ne!(open_r2.trial_fingerprint, Some(open_r2.base_fingerprint.clone()));
 
-        // R1 shorted.
         inject(&mut session, &id, &[("short", "R1", "")]);
         let short_r1 = run_trial(&mut session, &id, &|| false).expect("the trial runs");
         close(sense_end(&short_r1.runs), 5., 1e-6, "SENSE with R1 shorted");
         close(short_r1.runs[0].end[1].value.abs(), 5e-3, 1e-9, "5 mA in R2");
 
-        // The working design is untouched: the sheet, the instruments and their result.
         assert_eq!(
             session.bytes_of("electronics/divider.kicad_sch"),
             Some(sheet_bytes.as_slice())
@@ -1492,7 +1485,6 @@ mod tests {
         assert_eq!(still.stale(&session), None, "the instruments' result still answers");
         assert_eq!(still.digest, working.digest);
 
-        // R2 drifted +10 % passes, and proposes 1 kΩ → 1.1 kΩ.
         inject(&mut session, &id, &[("drift", "R2", "10 %")]);
         let drifted = run_trial(&mut session, &id, &|| false).expect("the trial runs");
         close(sense_end(&drifted.runs), 5. * 1.1 / 2.1, 1e-6, "R2 at 1.1 kΩ");
@@ -1504,14 +1496,12 @@ mod tests {
         let kept = record(&session, &id).expect("readable").expect("kept");
         assert_eq!((kept.digest, kept.marks), (drifted.digest.clone(), Vec::new()));
 
-        // The design moves: the base revision is checked again and the change refused.
         let r1 = part_value_edit(&session, "R1", "1.2k").expect("R1");
         apply(&mut session, r1);
         let refused = accept(&session, &id).err().expect("a moved design is refused");
         assert!(refused.contains("base revision"), "{refused}");
         assert!(record(&session, &id).expect("readable").and_then(|r| r.stale(&session)).is_some());
 
-        // Run again on the new base, accept, and read it back.
         let again = run_trial(&mut session, &id, &|| false).expect("the trial runs again");
         close(sense_end(&again.runs), 5. * 1.1 / 2.3, 1e-6, "R1 1.2 kΩ, R2 1.1 kΩ");
         let accepted = accept(&session, &id).expect("the change is accepted");
@@ -1542,7 +1532,6 @@ mod tests {
         instruments::save(&mut session, &s).expect("staged");
         inject(&mut session, &id, &[("drift", "R1", "-50 %")]);
         let kept = run_trial(&mut session, &id, &|| false).expect("the swept trial");
-        // 5 × R2 / (500 + R2) is 10/3, then 4. Only 4 V triggers.
         assert_eq!(kept.runs.len(), 2);
         let low = kept.runs[0].scope.as_ref().expect("first record");
         assert_eq!(low.trigger_ns, None);
@@ -1564,9 +1553,6 @@ mod tests {
         );
         assert!(kept.acceptance.is_err());
 
-        // With the sweep removed the drift passes. A stop after ten periods
-        // must still cancel the trial, whether observed in the scope or the
-        // final working-design comparison.
         s.sweep = None;
         s.set_scope("sense", "", "above 3 V", "10 µs", "0", "7", "100 µs")
             .expect("scope");
@@ -1607,7 +1593,6 @@ mod tests {
         instruments::save(&mut session, &s).expect("staged");
         let words = |r: &TrialRecord| -> Vec<&'static str> { r.marks.iter().map(Mark::word).collect() };
 
-        // Cancelled: on its sixth asking, at 50 µs.
         inject(&mut session, &id, &[("drift", "R2", "10 %")]);
         let asked = AtomicUsize::new(0);
         let cancelled = run_trial(&mut session, &id, &|| asked.fetch_add(1, Ordering::Relaxed) >= 5)
@@ -1619,7 +1604,6 @@ mod tests {
         assert_eq!(unmarked.marks, Vec::<Mark>::new());
         assert!(unmarked.acceptance.is_ok());
 
-        // Missed convergence: R1 and R2 shorted across V1.
         inject(&mut session, &id, &[("short", "R1", ""), ("short", "R2", "")]);
         let unsolved = run_trial(&mut session, &id, &|| false).expect("the trial is kept");
         assert_eq!(words(&unsolved), ["missed convergence"]);
@@ -1629,7 +1613,6 @@ mod tests {
         assert!(!why.is_empty() && !findings.is_empty(), "{why:?} {findings:?}");
         assert!(unsolved.acceptance.is_err());
 
-        // Incomplete: a scope that never triggers and an assertion past the stop time.
         let mut s = instruments::open(&session, &id).expect("staged");
         s.set_scope("sense", "sense", "rising 10 V", "10 µs", "8", "40", "1 ms")
             .expect("the scope");
@@ -1645,7 +1628,6 @@ mod tests {
         assert_eq!(assertions.len(), 1, "{assertions:?}");
         assert!(assertions[0].contains("5000 µs"), "{assertions:?}");
 
-        // Unsupported: a part with no model on the solved circuit; nothing is solved.
         let mut session = drawn(
             &["Lince:Mystery"],
             &draw(4, ("Lince:Mystery", "U1", "MYSTERY"), ["S", "GND"], &[]),

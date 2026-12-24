@@ -427,8 +427,6 @@ impl Selection {
             edit.remove.insert(id, p.revision);
             edit.put.push(replacement);
         }
-        // A joint can carry placements outside the edited slot. Do not
-        // silently move an unselected child outside this review.
         for &slot in doc.placements.keys() {
             if !permitted.contains(&slot)
                 && doc.frame(slot).map_err(|e| e.to_string())?

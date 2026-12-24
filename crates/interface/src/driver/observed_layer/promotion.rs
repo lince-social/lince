@@ -96,8 +96,6 @@ struct Source {
     occurrence: u64,
     receipt: u64,
     table_m: [f64; 3],
-    // The mask addresses the adopted region's integer sample cells. IDs live
-    // under the window digest, while draw keys are indices local to one cut.
     bounds: [[u32; 2]; 2],
     ids: BTreeSet<u64>,
 }
@@ -149,7 +147,6 @@ fn capture(dir: &Path) -> Result<Book, String> {
     let [x1, z1] = ground(camera.width as f64, camera.height as f64)?;
     let [lo, hi] = fixture::FLOOR;
     let mm = |x: f64| (x * 1000.).round() as i64;
-    // Both time values come from the same generated clock.
     let pin = Capture {
         digest: Windows::fingerprint(&frames),
         camera: camera.id.to_string(),
@@ -278,8 +275,6 @@ impl Source {
             .ok_or("Missing furnishing delegation")?;
         let doc = store.document();
         let pin = &book.pin;
-        // Historical reopen checks the time at admission. It never converts
-        // this archived window into a fresh observation for the current world.
         if book.active >= 2
             || grant.revoked
             || key(&grant.id) != pin.grant
@@ -432,8 +427,6 @@ impl Session {
     }
 }
 
-// Both levels are derived from the calibrated region. A coarse sample keeps
-// all of its constituent keys, so the same mask applies through a zoom change.
 struct Sample {
     members: Vec<u64>,
     centre: [f64; 3],
@@ -501,8 +494,6 @@ impl Source {
         let cut = self.cut(&book.pin, &branch.scene, book.coarse)?;
         let mut contacts = branch.scene.contacts();
         let contact = contacts.next();
-        // The visual mask, the picked occurrence and the contact proxy all
-        // come from one revision. A mismatched cut is refused before display.
         if observed != (branch.edit == Edit::Observed)
             || cut.frame.order.len() != if observed { cut.samples.len() } else { 0 }
             || contacts.next().is_some()
@@ -548,7 +539,6 @@ impl Source {
                 0xffb8aca0,
             );
         }
-        // A cross marks the authored table location. Its shape is unspecified.
         let [x, y, z] = self.table_m;
         scene.line(
             [x - 0.14, y, z + 0.02],
@@ -605,8 +595,6 @@ impl Source {
             None if observed => "Measured footprint · height unknown".into(),
             None => "Removed in this branch · no proxy".into(),
         };
-        // Show the coarser cut at a wider field of view. Its aggregate keys
-        // must obey the same replacement mask as the close-up samples.
         let view = if book.overhead {
             scene.view(SIZE, [2., -2.55, 6.6], middle, if book.coarse { 1.02 } else { 0.82 })
         } else {

@@ -12,7 +12,6 @@ struct Choice {
     heat: String,
     observation: String,
     biot_bound: f64,
-    // Absolute bounds on the state map, displayed temperature and storage.
     limits: [f64; 3],
     at: usize,
     hot: Option<usize>,
@@ -77,7 +76,6 @@ struct Comparison {
     summary: String,
     admitted: bool,
     samples: Vec<Row>,
-    // Independent replay from the source, never a reconstructed profile.
     replay: Option<Trace>,
     thickness_mm: f64,
     region: String,
@@ -242,8 +240,6 @@ fn study(model: Model, source: Config, c: &Choice) -> Result<Comparison, String>
     let trace = model.solve(&source)?;
     let mut result = compare(c, &model.network, &trace)?;
     if let Some(start) = c.hot {
-        // The scalar has no admitted inverse map. Restart the spatial owner
-        // with the original sources, geometry, mesh and material checks.
         result.replay = Some(model.solve(&source)?);
         let peak = result.hot(start, c.hot)?;
         result

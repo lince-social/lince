@@ -305,7 +305,6 @@ pub(crate) fn jpeg_size(bytes: &[u8]) -> Option<[u32; 2]> {
     }
     let mut at = 2;
     loop {
-        // Markers may be padded with any number of 0xff bytes.
         while *bytes.get(at)? == 0xff && *bytes.get(at + 1)? == 0xff {
             at += 1;
         }
@@ -317,7 +316,6 @@ pub(crate) fn jpeg_size(bytes: &[u8]) -> Option<[u32; 2]> {
             return None;
         }
         let length = usize::from(u16::from_be_bytes([*bytes.get(at + 2)?, *bytes.get(at + 3)?]));
-        // SOF0–SOF15, except DHT (C4), JPG (C8) and DAC (CC).
         if (0xc0..=0xcf).contains(&marker) && ![0xc4, 0xc8, 0xcc].contains(&marker) {
             let height = u16::from_be_bytes([*bytes.get(at + 5)?, *bytes.get(at + 6)?]);
             let width = u16::from_be_bytes([*bytes.get(at + 7)?, *bytes.get(at + 8)?]);
@@ -577,8 +575,6 @@ pub(crate) fn from_kept(
         _ => "no source stated".to_owned(),
     };
     let unstated = || Measure::Unstated(format!("{} bytes of {}", kept.bytes, kept.content_type));
-    // A reading kept with its raw block names the unit it was sent in; an older one, the unit
-    // its profile sends.
     let unit = kept.raw.as_ref().map(|r| r.unit.as_str()).or(unit);
     let measure = match (kept.content_type.as_str(), body) {
         ("image/jpeg", Some(body)) => jpeg_size(body).map_or_else(unstated, Measure::Frame),
@@ -591,8 +587,6 @@ pub(crate) fn from_kept(
         },
         _ => unstated(),
     };
-    // A camera board's capture is the device's own stamp; a scalar head's is the Cell's
-    // acceptance; a USB camera's is this computer's.
     let clock = match (&kept.receiver, &kept.device) {
         (Some(_), Some(_)) => "the device's clock",
         (None, Some(_)) => "the Cell's clock, where it was accepted",
@@ -709,7 +703,6 @@ mod tests {
         assert_eq!(jpeg_size(b"not a jpeg"), None);
         assert_eq!(stamp(1_000_250), "1970-01-01T00:16:40.250+00:00");
 
-        // The scalar head: received at 10 000 ms, shown at 11 500 ms: 1500 ms old, within 2000.
         let (head, head_interface) = binding(
             Profile::Esp32C3,
             Candidate::Karma(Device {
@@ -737,8 +730,6 @@ mod tests {
             }),
             unusable: None,
         };
-        // Shown 1500 ms after its capture on the receiver's clock: 1500 ± 500 ms, so up to
-        // 2000 ms old, the limit itself.
         let live = from_reading(
             &reading,
             &head,
@@ -761,8 +752,6 @@ mod tests {
         ] {
             assert!(line.contains(part), "{part:?} in {line}");
         }
-        // One millisecond later its middle is 1501 ms, well within 2000 ms, and its oldest end
-        // is 2001 ms: the whole interval decides, so it is stale.
         let late = from_reading(
             &reading,
             &head,
@@ -779,7 +768,6 @@ mod tests {
             "{}",
             late.line()
         );
-        // The receiver's own reasons come first: a reading it marked keeps the mark.
         let marked = engine::ailuros::LatestReading {
             unusable: Some(engine::ailuros::receiver::ANOTHER_RUN.to_owned()),
             timing: None,
@@ -792,7 +780,6 @@ mod tests {
             ),
             "{line}"
         );
-        // A reading the receiver did not time is never assumed fresh, however recent.
         let untimed = engine::ailuros::LatestReading {
             timing: None,
             ..reading.clone()
@@ -806,7 +793,6 @@ mod tests {
             "{line}"
         );
 
-        // The USB camera: 40 ms old within 100 ms, its frame size the camera's.
         let (usb, usb_interface) = binding(
             Profile::UsbCamera,
             Candidate::Workspace(LocalCamera {
@@ -834,7 +820,6 @@ mod tests {
             assert!(line.contains(part), "{part:?} in {line}");
         }
 
-        // A replayed row is a recorded sample, never live, and reaches nothing.
         let (camera, _) = binding(
             Profile::GoouuuEsp32S3Cam,
             Candidate::Karma(Device {
@@ -868,7 +853,6 @@ mod tests {
         assert!(line.contains("90 ms old · at most 100 ms accepted · accept"), "{line}");
         assert!(line.contains("connection: none"), "{line}");
 
-        // A generated value is named as one and never as an observation.
         let generated = Observed {
             origin: Origin::Generated,
             ..replayed

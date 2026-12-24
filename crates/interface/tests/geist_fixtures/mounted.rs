@@ -48,8 +48,6 @@ async fn post_install_control_has_the_same_native_effect_as_headless_rule() {
     stage.pump();
     let input = stage.find(Role::TextInput, "Stroke (mm)").unwrap();
 
-    // The desktop gesture supplies freshness. Units, conversion and owner
-    // admission are unchanged from the simulation-clock connection.
     let mut live = data["binding"].clone();
     live["budget_ms"] = json!(15000);
     live["actions"][0]["call"]["subject"] = story["aliases"][0]["instance"].clone();

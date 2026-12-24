@@ -186,7 +186,6 @@ impl Refinement {
             &mut self.selection,
         );
         self.products.touch(&self.selection, frame);
-        // What to ask for: missing tiles, and drawn tiles whose products predate an edit.
         let mut asks: Vec<(TileId, Class, f32)> = self
             .selection
             .wants
@@ -204,7 +203,6 @@ impl Refinement {
         report.wanted = asks.len();
         report.deepest = self.selection.deepest;
         let wanted: HashSet<TileId> = asks.iter().map(|a| a.0).collect();
-        // Give up what the view no longer wants (or wants at a newer revision).
         let ours = layer.id.0;
         let doomed: Vec<TileId> = self
             .inflight

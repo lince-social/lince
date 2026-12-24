@@ -82,8 +82,6 @@ impl Envelope {
     }
     pub fn source(&self) -> Result<String, String> {
         let p = self.profile()?;
-        // The profile has only bounded numeric fields. No user-entered
-        // names, paths, measurements or protocol bytes become Rust text.
         let body = format!(
             "use lince_head_firmware::{{local::Config,motion::Limits}};\npub const PROFILE:Option<Config>=Some({p:?});\n"
         );
@@ -205,8 +203,6 @@ fn calculate(
     let mut speed = l.speed_m_s;
     let mut current = l.current_a.min((supply_limit - a.other_a) * 0.5);
     let open = a.supply_v - a.other_a * a.shared_ohm;
-    // Bound both branch currents at the slowest winding and lowest
-    // usable supply. Leave back EMF room for the declared wheel rate.
     for (i, w) in a.wheels.iter().enumerate() {
         if a.shared_ohm > 0. {
             current = current.min((open - m.rig.drives[i].threshold) / (2. * a.shared_ohm))
@@ -246,8 +242,6 @@ fn calculate(
                 pod.serial
             ));
         }
-        // Powered travel uses constants referred to the wheel shaft.
-        // The signed gearbox scale only converts the motor encoder.
         effective += wheel.inertia / (small * small);
         let emf = voltage * l.max_duty - current * (wheel.winding_ohm + wheel.lead_ohm);
         speed = speed.min(emf * small / wheel.k);
@@ -262,8 +256,6 @@ fn calculate(
     let delay = (l.command_age_ns.max(l.sensor_age_ns).max(l.watchdog_ns) as f64
         + l.period_ns as f64)
         * 1e-9;
-    // v*delay + v²/(2*a) <= declared margin. Use a form that does
-    // not lose precision at long reaction times.
     let safe = 2. * l.braking_m / (delay + (delay * delay + 2. * l.braking_m / brake).sqrt());
     speed = speed.min(safe);
     let steering = l.steering_rad_s.min(2. * speed / l.track_m);

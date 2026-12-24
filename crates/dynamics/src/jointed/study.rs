@@ -461,7 +461,6 @@ pub fn to_frame(bodies: &mut [BodySpec], frame: &Frame) -> Result<Transformed, E
     for body in bodies.iter_mut() {
         let world = body.frame.to_common(body.centre_m);
         let centre = frame.from_common(world);
-        // M[i][j]: the target's axis i against the body frame's axis j.
         let m: [[f64; 3]; 3] =
             std::array::from_fn(|i| std::array::from_fn(|j| dot(frame.basis[i], body.frame.basis[j])));
         let mut rotated = [[0.0f64; 3]; 3];
@@ -488,8 +487,6 @@ pub fn to_frame(bodies: &mut [BodySpec], frame: &Frame) -> Result<Transformed, E
     } else {
         [0.0; 3]
     };
-    // The assembly's inertia about the combined centre: each body's own, plus its parallel-axis
-    // term about that centre.
     let mut inertia = [[0.0f64; 3]; 3];
     for body in bodies.iter() {
         let d: [f64; 3] = std::array::from_fn(|k| body.centre_m[k] - centre_m[k]);
@@ -1107,7 +1104,6 @@ pub fn statics(
             }
         }
     }
-    // The applied wrench about the reference origin: every loaded body's weight at its centre.
     let mut force = [0.0f64; 3];
     let mut moment = [0.0f64; 3];
     let mut span = 0.0f64;
@@ -1120,12 +1116,9 @@ pub fn statics(
         }
         span = span.max(body.centre_m.iter().fold(0.0f64, |a, v| a.max(v.abs())));
     }
-    // Each support's unknowns, as a column of the 6 × n equilibrium matrix.
     let mut columns: Vec<[f64; 6]> = Vec::new();
     let mut owners: Vec<(usize, usize)> = Vec::new();
     for (i, c) in constraints.iter().enumerate() {
-        // A support is a mate with exactly one ground end; the ground side's anchor gives the
-        // direction, because the floor's normal is what a wheel pushes against.
         let (a_is_ground, b_is_ground) = (bodies[c.a].is_ground(), bodies[c.b].is_ground());
         if a_is_ground == b_is_ground {
             continue;
@@ -1164,8 +1157,6 @@ pub fn statics(
             unknowns: columns.len(),
         });
     }
-    // Non-dimensionalise the moment rows by the assembly's own size: a moment row in N·m beside a
-    // force row in N is what makes this system look nearly singular when it is not.
     let length = if span > 1e-9 { span } else { 1.0 };
     let scaled: Vec<[f64; 6]> = columns
         .iter()
@@ -1188,7 +1179,6 @@ pub fn statics(
     let x = least_squares(&scaled, rhs).ok_or(Error::Indeterminate {
         unknowns: columns.len(),
     })?;
-    // The residual, in the original units, against the load it has to carry.
     let load = force
         .iter()
         .chain(&moment)
@@ -1312,8 +1302,6 @@ fn floor_contacts(
             continue;
         }
         let floor = if a { &c.anchor_a } else { &c.anchor_b };
-        // Horizontal grip acts in the floor plane; with a contact off `z = 0`, or a floor that is
-        // not the reference frame's, it would turn the base too, which this reading leaves out.
         let up = floor.axis(2);
         if floor.origin_m[2].abs() > 1e-9 || (up[2] - 1.0).abs() > 1e-9 {
             return Err(Error::Malformed(format!(
@@ -1366,8 +1354,6 @@ pub fn floor_loads(
         span = span.max(p.iter().fold(0.0f64, |a, v| a.max(v.abs())));
     }
     let length = if span > 1e-9 { span } else { 1.0 };
-    // One column per contact: its normal load's vertical force and its two tilting moments,
-    // the moment rows scaled by the assembly's size as in [`statics`].
     let columns: Vec<[f64; 6]> = contacts
         .iter()
         .map(|(_, p)| [0.0, 0.0, 1.0, p[1] / length, -p[0] / length, 0.0])
@@ -1414,7 +1400,6 @@ pub fn tipping_onset(
     let unit = floor_loads(bodies, constraints, gravity, direction)?;
     let mut onset: Option<(f64, usize)> = None;
     for (k, n0) in &at_rest.normal_n {
-        // The loads are affine in the acceleration: n(a) = n0 + a dn.
         let dn = unit.normal_n[k] - n0;
         if *n0 > 0.0 && dn < 0.0 {
             let a = n0 / -dn;
@@ -1569,8 +1554,6 @@ pub fn to_fixture(
                 });
             }
         }
-        // A fixed mate holds all six degrees: it has no travel for a stop to bind, so stops on
-        // one are an authoring mistake and are named rather than quietly dropped.
         if c.kind == MateKind::Fixed && c.limits.is_some() {
             return Err(Error::Unsupported {
                 kind: c.kind,
@@ -1738,8 +1721,6 @@ impl RollingBase {
         let at = if turn.abs() < 1e-12 {
             [from.at_m[0] + ds * h.cos(), from.at_m[1] + ds * h.sin()]
         } else {
-            // The exact arc of the midpoint over the step: radius ds/turn about the instantaneous
-            // centre. Reduces to the straight case as `turn` goes to zero.
             let radius = ds / turn;
             [
                 from.at_m[0] + radius * ((h + turn).sin() - h.sin()),

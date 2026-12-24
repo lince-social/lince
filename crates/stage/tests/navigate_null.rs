@@ -115,7 +115,6 @@ fn orbit_an_item_fly_to_the_doorway_walk_through_it_and_switch_back() {
     nav.select(Some(item));
     let mut t = 0u64;
 
-    // Orbit the item: 0.6 rad round it, at the same distance, still looking at it.
     nav.switch(&room, Mode::Orbit).expect("orbit starts");
     assert_eq!(nav.camera(), start, "the switch keeps the pose");
     let r0 = (start.pos - item.at).length();
@@ -144,7 +143,6 @@ fn orbit_an_item_fly_to_the_doorway_walk_through_it_and_switch_back() {
     assert_eq!(nav.subject(), Some(item));
     assert_eq!(nav.status(), None);
 
-    // Fly to the doorway.
     nav.switch(&room, Mode::Fly).expect("fly starts");
     assert_eq!(nav.camera(), orbited, "the switch keeps the pose");
     assert_eq!(nav.subject(), Some(item), "and the subject");
@@ -170,7 +168,6 @@ fn orbit_an_item_fly_to_the_doorway_walk_through_it_and_switch_back() {
         "in front of the wall"
     );
 
-    // Walk through it.
     nav.switch(&room, Mode::Walk)
         .expect("walk starts on the floor");
     assert_eq!(nav.previous(), Some((Mode::Fly, flown)));
@@ -204,14 +201,12 @@ fn orbit_an_item_fly_to_the_doorway_walk_through_it_and_switch_back() {
     let stood = nav.feet().expect("standing");
     assert!(walked.pos.z < 220.0, "the eye passed under the lintel");
 
-    // Switch back to Orbit: the subject is still the item, the pose kept, the feet let go.
     nav.switch(&room, Mode::Orbit).expect("orbit again");
     assert_eq!(nav.subject(), Some(item));
     assert_eq!(nav.camera(), walked);
     assert_eq!(nav.feet(), None);
     assert_eq!(nav.previous(), Some((Mode::Walk, walked)));
 
-    // Return to the previous viewpoint: walking where the walk stopped.
     nav.back(&room).expect("back to walking");
     assert_eq!(nav.mode(), Mode::Walk);
     assert_eq!(nav.camera(), walked);
@@ -251,7 +246,6 @@ fn walk_refuses_without_support_or_floor_and_pauses_when_support_goes() {
     assert_eq!(at_wall.switch(&room, Mode::Walk), Err(Refusal::Wall));
     assert_eq!(at_wall.camera().pos, room::AT_WALL);
 
-    // The support goes while walking: the walk pauses with its reason, then goes on.
     let mut t = 0u64;
     nav.switch(&room, Mode::Walk).expect("walk with support");
     let stood = (nav.camera(), nav.feet());
@@ -264,7 +258,6 @@ fn walk_refuses_without_support_or_floor_and_pauses_when_support_goes() {
     assert!(frame(&mut nav, &room, FORWARD, [0.0; 2], &mut t));
     assert_eq!(nav.status(), None);
 
-    // Walking into the dividing wall beside the doorway stops at it.
     let mut by_wall = Navigator::new(looking_at(
         DVec3::new(-200.0, 0.0, 160.0),
         DVec3::new(-200.0, 400.0, 160.0),

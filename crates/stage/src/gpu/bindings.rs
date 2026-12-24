@@ -482,7 +482,6 @@ impl SceneBindings {
         let new_size = bytes.max(self.tables[i].size() * 2);
         let new = table_buffer(gpu, new_size)?;
         let old = std::mem::replace(&mut self.tables[i], new);
-        // Until a flush has written it whole (a failed one leaves it so for the next frame).
         self.unfilled[i] = true;
         self.retired.push((last_submitted, Retired::Buffer(old)));
         self.stale = true;

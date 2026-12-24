@@ -25,8 +25,6 @@ struct Integral {
     second: [[f64; 3]; 3],
 }
 impl Integral {
-    // Add a horizontal lamina of weight da at p. The principal axes of its
-    // covariance are in the part frame.
     fn add(&mut self, da: f64, p: V, c: [[f64; 3]; 3]) {
         self.volume += da;
         for i in 0..3 {
@@ -113,7 +111,6 @@ fn sweep(f: &Frame, region: &Region, h: f64, top: f64) -> Result<Integral, Strin
     let (cx, cy) = (x / a, y / a);
     let (xx, xy, yy) = (xx / a - cx * cx, xy / a - cx * cy, yy / a - cy * cy);
     let mut r = Integral::default();
-    // Affine scale and z make each integrand at most quartic.
     let gauss = (3f64 / 5.).sqrt();
     for (xi, w) in [(-gauss, 5. / 9.), (0., 8. / 9.), (gauss, 5. / 9.)] {
         let t = (1. + xi) * 0.5;

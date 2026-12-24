@@ -272,8 +272,6 @@ impl Stepping for HingeDomain {
             if let Some([low, high]) = s.limits {
                 if next.angle < low || next.angle > high {
                     let stop = next.angle.clamp(low, high);
-                    // A mechanical stop does no angular displacement. Exclude
-                    // the work of the extrapolated path beyond contact.
                     added = (added - (next.angle - stop).abs() * s.torque.abs()).max(0.0);
                     if s.motion.angle == stop && s.motion.rate == 0.0 {
                         added = 0.0;
@@ -475,8 +473,6 @@ impl SwingClock {
         self.advance_with(torque_nm, 0.0, duration_ns)
     }
 
-    // A closed axis has no outstanding input events or wires. Restoring the
-    // three evolving quantities on failure keeps the normal path allocation-free.
     pub(super) fn point(&self) -> Result<SwingPoint, &'static str> {
         Ok(SwingPoint {
             now: self.now(),

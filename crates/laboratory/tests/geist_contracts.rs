@@ -53,11 +53,11 @@ mod g01 {
         pub last_push_ns: Option<u64>,
     }
     #[derive(Debug, PartialEq)]
-    pub(crate) struct AngularImpulse(pub f64); // N·m·s about the bound positive axis
+    pub(crate) struct AngularImpulse(pub f64);
     pub(crate) struct Welcome;
 
     impl Policy<Reading, AngularImpulse> for Welcome {
-        type Memory = (); // This rule needs no private history.
+        type Memory = ();
         type Error = &'static str;
 
         fn decide(&self, r: &Reading, _: &mut ()) -> Result<Decision<AngularImpulse>, Self::Error> {
@@ -157,7 +157,7 @@ mod g02 {
         assert_eq!(tangent_impulse(-j, 2.0, 0.2), Some(-0.1));
         assert_eq!(tangent_impulse(j, 0.5, 0.2), None);
         assert_eq!(tangent_impulse(j, 0.0, 0.2), None);
-        let energy = 0.5 * j * j; // I = 1
+        let energy = 0.5 * j * j;
         let turn = (1.0 - energy / 9.81).acos().to_degrees();
         assert!((turn - 3.66).abs() < 0.01);
     }
@@ -267,7 +267,6 @@ mod g04 {
     }
 
     impl Transition {
-        // Check prerequisites only. The owner must still compute and validate the transfer.
         fn admissible(&self, cold_start: bool, reserved: &[u64], may_jump: bool) -> bool {
             match self {
                 Self::RestartFromFixture => cold_start,
@@ -364,7 +363,6 @@ mod g05 {
     }
 
     fn about_center(f: [f64; 3], r: [f64; 3], couple: [f64; 3]) -> Option<Wrench> {
-        // r points from center of mass to application point. Use one frame.
         if !f.iter().chain(&r).chain(&couple).all(|v| v.is_finite()) {
             return None;
         }
@@ -530,7 +528,6 @@ mod g07 {
     }
 
     fn decode(scores: [f32; 3], allowed: [bool; 3]) -> Result<Pulse, &'static str> {
-        // Index zero is always pass and wins a tie.
         if !allowed[0] || !scores.iter().all(|x| x.is_finite()) {
             return Err("invalid model output or mask");
         }
@@ -556,7 +553,6 @@ mod g07 {
         assert!(decode([0.0; 3], [false; 3]).is_err());
     }
 
-    // RK4 for one integration step with constant applied torque.
     pub(crate) fn step([q, w]: [f64; 2], u: f64, dt: f64) -> [f64; 2] {
         let a = |q: f64, w: f64| u - 9.81 * q.sin() - 0.05 * w;
         let a1 = a(q, w);
@@ -865,7 +861,7 @@ mod g11 {
             let page = Page {
                 revision: served.revision(),
                 encoded_bytes: served.encode().len(),
-                token_count: 500, // synthetic tokenizer count
+                token_count: 500,
             };
             assert!(fits(&page, served.revision(), 2048, 700, 200));
             assert!(!fits(&page, served.revision(), 2048, 699, 200));
@@ -1057,7 +1053,7 @@ mod g16 {
             };
             match Welcome.decide(&reading, &mut ()).unwrap() {
                 Decision::Apply(AngularImpulse(j)) => {
-                    bob[1] += j; // I = 1 kg·m² in this fixture
+                    bob[1] += j;
                     pushes += 1;
                     assert_eq!(bob[1], 0.2);
                     last_push_ns = Some(at_ns);
@@ -1088,7 +1084,6 @@ mod g16 {
         use crate::g14::remainder_mm;
 
         let rest = remainder_mm(4500, &[4200], 4, 2, 100).unwrap();
-        // 0.01 m² × 500 kg/m³ gives 5 g per millimetre.
         let stock = |lot, mm, location| Portion {
             lot,
             grams: 5 * mm,
@@ -1110,7 +1105,6 @@ mod g16 {
     fn missing_owner_cannot_disappear_from_the_denominator() {
         use std::collections::BTreeSet;
 
-        // Owner, subject kind, member, contract version, deployment.
         type Key = (&'static str, &'static str, &'static str, u32, &'static str);
         fn covered(native: &[Key], routes: &[Key]) -> bool {
             let required: BTreeSet<_> = native.iter().copied().collect();

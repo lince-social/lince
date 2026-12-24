@@ -266,10 +266,6 @@ pub(crate) fn duplicate(w: &mut World, shared: &Rc<Shared>, count: u64) -> Strin
         return format!("No copy was placed · {why}");
     }
     let timed = shared.work.room.borrow().timed;
-    // Each copy is one lamp, made before its placement, so the room's placements and its lamps
-    // keep the same order. Every lamp is made first and the scene edit is sent only when all of
-    // them were: a refused lamp leaves no placement in the design, and a refused scene edit
-    // leaves no lamp without a copy.
     let before = {
         let mut lamps = shared.work.lamps.borrow_mut();
         let before = lamps.len();
@@ -278,8 +274,6 @@ pub(crate) fn duplicate(w: &mut World, shared: &Rc<Shared>, count: u64) -> Strin
         }
         before
     };
-    // The placements: one guarded scene edit of the session's design, every copy a placement of
-    // one shared definition (`placements::place_copies`).
     let (definition, placed) = match placements::place_copies(shared, "Lamp", count) {
         Ok(placed) => placed,
         Err(why) => {
@@ -385,12 +379,9 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     for view in gone {
         view.gone.set(true);
         view.external.reset();
-        // The subscription this view opened on the device list, and nothing else.
         if let Some(sub) = view.devices.take() {
             lince_life::form::close_rows(w, sub);
         }
-        // A `.ailuros` granted to an editor and offered here, with no choice made: the way back to
-        // text goes with the last view that offered it.
         let pending = view.kept.borrow().pending.clone();
         if let Some(place) = pending
             && !sessions
@@ -571,7 +562,6 @@ fn orphaned(w: &mut World, shared: &Rc<Shared>, what: &str) {
 /// session's bench holds its runs at their start, or lets the held ones go. Nothing is computed or
 /// written here.
 fn hold_runs(w: &mut World, hold: bool) {
-    // KiCad checks are dispatched off the bench: they hold at their start the same way.
     tools::hold_checks(hold);
     let Some(sessions) = w.ext::<Sessions>() else {
         return;
@@ -744,7 +734,6 @@ pub(crate) struct Shared {
 impl Shared {
     /// Everything that reads this session is told to read it again.
     pub(crate) fn changed(&self, w: &mut World) {
-        // Counted at the owner, one add per published change (`workload`).
         workload::event();
         devices::leases::reconcile(w, self);
         devices::calibrate::desk::check(w, self);
@@ -998,19 +987,12 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
     w.set_ext(sessions.clone());
     firmware::origin::register(w);
     if !sessions.listening.replace(true) {
-        // Members opened in the IDE read from, save to and select in the sessions here.
         members::install(w);
         let heard = sessions.clone();
         let root = w.rt.root();
-        // A read-only affordance outside the edit path: a case asks for a room of copies, and the
-        // copies are made by exactly the code a builder's own copy uses.
         let room = w.rt.event_name(ROOM);
         let background_room = w.rt.event_name(BACKGROUND_ROOM);
-        // The fault a case injects (`interrupt "point"`): armed here, honoured by the next save's
-        // package writer at that point, and written nowhere by itself.
         let interrupt = w.rt.event_name(super::run::INTERRUPT_EVENT);
-        // The hold a case puts on the bench's runs, so one is still in flight while it closes
-        // views; the release lets them go. Neither computes nor writes anything.
         let hold = w.rt.event_name(HOLD_RUNS);
         let release = w.rt.event_name(RELEASE_RUNS);
         w.within(root, |w| {
@@ -1042,8 +1024,6 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
                     }
                     ShellEvent::FileRefused { item, reason } => {
                         if heard.answered(*item).is_some() {
-                            // A revoked or refused grant is a recoverable explanation, never a
-                            // panic and never a silent nothing.
                             if let Some(view) = view_of(w, *item) {
                                 view.say(w, format!("The file was not granted: {reason}"));
                             }
@@ -1352,16 +1332,12 @@ fn adopt(
     name: &str,
 ) -> Result<String, String> {
     let read = inspected_only(&bytes, name)?;
-    // The same project and revision with other content is a conflict, never a newer version of
-    // the one already open: it is named, and neither replaces the other.
     if let Some(why) = open_conflict(w, &read.inspected) {
         return Err(format!(
             "{name} was not opened: {why}. The project already open keeps its draft and its \
              views."
         ));
     }
-    // The snapshot already open here is another view of it: this view joins that session, and the
-    // archive is never read into a second one. No import, solver, worker or device lease is added.
     if let Some(shared) = shared_of(w, &read.inspected.project) {
         join(w, view, &shared);
         let (display, views) = {
@@ -1387,7 +1363,6 @@ fn adopt(
         session,
         opened,
     } = {
-        // The draft is kept in a home of its own, so a crash leaves it to recover.
         let home = drafts::home_for(name)?;
         let made = opened_from(bytes, name, read, home.as_deref());
         if made.is_err()
@@ -1408,7 +1383,6 @@ fn adopt(
     let lost = restore_selection(view, &shared);
     shared.changed(w);
     let capabilities = opened.capabilities.iter().filter(|c| !c.available).count();
-    // Each member or dependency this build cannot offer, with its reason, said on opening.
     let members = if unavailable.is_empty() {
         String::new()
     } else {
@@ -1472,8 +1446,6 @@ fn inspected_only(bytes: &[u8], name: &str) -> Result<Read, String> {
         lince_ailuros_package::read::inspect_version(&mut archive)
             .map_err(|e| format!("{name} does not declare a version this reader opens: {e}"))?
     };
-    // Inventory, dependencies and integrity, without opening the project and without executing
-    // anything: Project contents is built from what this answers.
     let inspected = {
         let mut archive = Archive::from_bytes(bytes.to_vec()).map_err(|e| e.to_string())?;
         Session::inspect(&mut archive, limits)
@@ -1571,7 +1543,6 @@ fn open_example(w: &mut World, view: &Rc<Castle>, typed: &str, study: bool) -> R
         opened,
         ..
     } = validated(data.to_vec(), file)?;
-    // The copy keeps its draft in a home of its own; a name already open is refused first.
     let copy = drafts::forked(w, &example, name, "Open example")?;
     drop(example);
     let project = copy.project().clone();
@@ -1647,12 +1618,9 @@ pub(crate) fn seed_name(seed: Seed) -> &'static str {
 /// anything. A view moving from another project lets go of it first ([`let_go`]).
 fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectId) -> Rc<Shared> {
     let sessions = sessions(w);
-    // The session map is the authority on what is open; the shared view state follows it.
     let already = sessions.open.borrow().contains_key(&project);
     let existing = sessions.shared.borrow().get(&project).cloned();
     if let Some(shared) = existing.filter(|_| already) {
-        // A session built for a project already open replaces nothing: it is dropped, counted as
-        // the import it was, and the view joins the one the other views observe.
         drop(session);
         shared.imports.set(shared.imports.get().wrapping_add(1));
         join(w, view, &shared);
@@ -1662,13 +1630,8 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         let_go(w, view);
     }
     let mut session = session;
-    // The bench discipline's own writer, so an `Edit::Bench` restages the contact table and the
-    // layout document instead of publishing an edit that changes no byte.
     session.install_writer(Discipline::Bench, bench::writer);
-    // The Mechanical discipline's own writer, so an `Edit::Part` restages the part's feature list.
     session.install_writer(Discipline::Mechanical, part::writer);
-    // The Assembly discipline's binding writer, so an `Edit::Binding` restages the bindings under
-    // `assembly/` instead of publishing an edit that changes no byte.
     session.install_writer(Discipline::Assembly, lince_ailuros_project::bindings::writer);
     let cell = Rc::new(RefCell::new(session));
     sessions
@@ -1709,16 +1672,12 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         converting: RefCell::default(),
     });
     sessions.shared.borrow_mut().insert(project, shared.clone());
-    // A member tab the IDE restored before this project opened reads its text now.
     members::opened(w, &shared);
     let subscription = shared.session.borrow_mut().attach();
     *view.subscription.borrow_mut() = Some(subscription);
     view.attach(w, Some(shared.clone()));
-    // What this installation's composed runner can serve, merged into the session's own report, so
-    // every plan names the capabilities that are really missing here rather than guessing.
     let runner = tools::runner(w);
     shared.session.borrow_mut().offer(runner.as_ref());
-    // Every view's `Join` list now offers this project.
     let n = w.peek(sessions.listed).unwrap_or(0);
     w.set(sessions.listed, n.wrapping_add(1));
     shared
@@ -1782,8 +1741,6 @@ pub(crate) fn install_forked(
         )
     });
     let shared = install(w, view, session, project);
-    // A fork keeps the source revision's inventory to review, and no destination, no run and no
-    // receipt of the project it came from.
     if let Some((contents, dependencies)) = inherited {
         *shared.work.contents.borrow_mut() = contents;
         *shared.work.dependencies.borrow_mut() = dependencies;
@@ -1810,8 +1767,6 @@ fn restore_selection(view: &Rc<Castle>, shared: &Rc<Shared>) -> String {
             Err(why) => lost.push(why.clone()),
         }
     }
-    // The session decides which of them still resolves at the opened revision. Nothing here
-    // invents an identity for one that does not.
     let (restored, gone) = shared.session.borrow().restore_selection(&previous);
     for object in &gone {
         lost.push(format!("{} no longer resolves", describe(object)));
@@ -1841,8 +1796,6 @@ fn remembered(text: Option<&str>, saved: Option<&Saved>) -> Option<Result<Object
 
 fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pid: Pid) {
     let kept = Kept::read(settings);
-    // A view's own signals live in the root scope, as every placed component's do: they outlive
-    // the item's builder, which is rebuilt whenever the element is laid out again.
     let root = w.rt.root();
     let (tab, expanded, notice, attached) = w.within(root, |w| {
         (
@@ -1895,8 +1848,6 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
                 .unwrap_or_default()
         }),
     );
-    // The archive this view had open is read again through the same grant, never by a path. A
-    // place that was only *offered* is not opened: the choice row below asks first.
     if let Some(place) = kept.source.clone()
         && !w.is_inert(item)
     {
@@ -1913,8 +1864,6 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         title,
         Rc::new(move |w, _, root| controls(w, item, root, &caption, &castle)),
     );
-    // A Castle placed from another entry does what that entry offered, once: a view reopening
-    // its own archive or an inert gallery copy never takes it.
     if kept.source.is_none()
         && !w.is_inert(item)
         && let Some(arrival) = sessions(w).arriving.take()
@@ -1989,9 +1938,6 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
             .scroll_y(),
         Visual::NONE,
     );
-    // The focus ring sits outside its control. Leave it room beside the
-    // scroll clip, and reveal it even when the next tab wraps below the
-    // fold. Pointer and wheel navigation keep their chosen scroll position.
     w.effect(move |w| {
         if let Some(n) = w.focus_tracked()
             && w.focus_by_keyboard
@@ -2000,8 +1946,6 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
             w.untrack(|w| w.scroll_into_view(n, margin));
         }
     });
-    // The one labelled control every copy shows, the inert gallery copy included: a Castle that has
-    // opened nothing still answers what revision it is on.
     {
         let v = view.clone();
         look::status(w, body, "Project revision", move |w| revision_text(w, &v));
@@ -2022,8 +1966,6 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
         return;
     }
     {
-        // The Castle leaves the workspace like any element. Its subscriptions go with it and the
-        // project stays open in its session ([`forget`]).
         let remove = w.label(
             body,
             LayoutStyle::default().pad(4.0),
@@ -2124,7 +2066,6 @@ fn session_status(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("nothing continuing · no project opened");
             };
             let _ = w.get(shared.turn);
-            // The run's status and the room's clock move without the session's turn.
             let _ = shared.work.experiment.status(w);
             let _ = w.get(shared.work.paused);
             let _ = w.get(shared.work.progress);
@@ -2158,9 +2099,6 @@ fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
     let host = look::column(w, body, look::CASTLE_GAP);
     let keys = view.clone();
     let built = view.clone();
-    // Rebuilt when the project changes, and only then: a different project is a different circuit,
-    // so the run and the partition of the one before it are released with it. Folding the editors
-    // away does not reach here, so a run survives switching to the Inspector.
     look::keyed(
         w,
         host,
@@ -2174,8 +2112,6 @@ fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
         },
         move |w, parent, _project| {
             let column = look::column(w, parent, look::CASTLE_GAP);
-            // The session's one bench, never one of this view's own: a second view mounts controls
-            // over the same experiment, so it adds no solve and no run.
             let shared = built.shared.borrow().clone();
             let Some(shared) = shared else {
                 look::paragraph(
@@ -2193,8 +2129,6 @@ fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
             crate::driver::experiment::view(w, item, section, &bench);
             let section = group(w, column, "Sheet");
             crate::driver::named_nets::view(w, item, section, shared.clone(), bench.which());
-            // A new experiment on a selected sheet terminal (13), over the same session: its
-            // recipe and traces live in the session, and a run starts only when pressed.
             let section = group(w, column, "New experiment");
             crate::driver::experiment::selected::view(w, item, section, shared, tools::runner);
             column
@@ -2231,7 +2165,6 @@ fn offer(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         ),
     );
     let row = look::wrap_row(w, section);
-    // The choice is made once: pressing either again does nothing, so one grant opens one thing.
     let taken = Rc::new(Cell::new(false));
     {
         let v = view.clone();
@@ -2255,8 +2188,6 @@ fn offer(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "This grant has already been opened.");
             }
             v.kept.borrow_mut().pending = None;
-            // Granted to a code editor or an IDE: the text opens there, where it was dropped or
-            // picked, through the same grant.
             let kept = sessions(w).as_text.borrow_mut().remove(&*place);
             if let Some(as_text) = kept {
                 as_text(w);
@@ -2408,7 +2339,6 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // A folder a revision was unpacked into, opened as that project.
         let item = view.item;
         look::button(w, row, "Open folder", move |w| {
             pick(w, item, Ask::OpenFolder);
@@ -2419,7 +2349,6 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     for (label, study) in [("Open example",false), ("Open saved study example",true)] {
         let v = view.clone();
         look::button(w, row, label, move |w| {
-            // An example is a deliberate copy, never the content of a blank design.
             let typed = look::field_text(w, name);
             match open_example(w, &v, &typed, study) {
                 Ok(said) | Err(said) => v.say(w, said),
@@ -2477,7 +2406,6 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             };
             match done {
                 Ok(applied) => {
-                    // The room's copies follow their placements back and forth.
                     let room = lamps::follow_scene(w, &shared)
                         .map(|said| format!(" · room: {said}"))
                         .unwrap_or_default();
@@ -2568,7 +2496,6 @@ fn add_editor(session: &mut Session, seed: Seed) -> Result<Vec<String>, String> 
 
     let members = seed_members(&session.project().0, seed, has_sheet)?;
     if !matches!(seed, Seed::Component | Seed::Sheet | Seed::Protoboard) {
-        // The other editors seed one standalone document.
         let [(path, bytes)]: [(String, Vec<u8>); 1] = members.try_into().map_err(|_| "Expected a single source.")?;
         session.stage_source(&path, bytes, lince_ailuros_package::Role::Source)
             .map_err(|e| refusal("Add", &e))?;
@@ -2578,8 +2505,6 @@ fn add_editor(session: &mut Session, seed: Seed) -> Result<Vec<String>, String> 
     let mut staged = Vec::new();
     for (path, bytes) in members {
         if let Some(file) = session.sources().get(&path) {
-            // The library editor can have already created its own symbol
-            // library and tables. Their exact bytes belong to the builder.
             if file.role != lince_ailuros_package::Role::Source {
                 return Err(format!("{path} is already occupied by a different kind of member."));
             }
@@ -2650,13 +2575,9 @@ fn seed_members(
     match seed {
         Seed::Component | Seed::Sheet => circuit(&mut out)?,
         Seed::Protoboard => {
-            // A protoboard creates a blank circuit if none is selected: the sheet comes first, so
-            // the contact map has an intended net to be compared against from the start.
             if !has_circuit {
                 circuit(&mut out)?;
             }
-            // The layout the bench's own writer reads back, so the first bench edit on a seeded
-            // protoboard restages it rather than failing to read it.
             let layout = lince_ailuros_project::bench::LayoutDoc::new(project, bench::PITCH_NM)
                 .write()
                 .map_err(|e| format!("the blank layout is invalid: {e}"))?;
@@ -2790,8 +2711,6 @@ fn panels(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let v = view.clone();
         look::button(w, row, label, move |w| {
             let already = w.get(v.tab) == index;
-            // Only Inspector owns the compact view. Reselecting Tools
-            // must keep the open study and its unsaved fields alive.
             if !already {
                 w.set(v.tab, index);
                 w.set(v.expanded, true);
@@ -2829,8 +2748,6 @@ fn panels(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
 /// The visible title carries no accessible name of its own, so the Label names of this Castle stay
 /// exactly its status lines and the cases can target them without ambiguity.
 pub(crate) fn group(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
-    // Keep a press local to this group. A single scroll owner would rebuild every
-    // visible editor, including the bench, just to paint one button's down state.
     let section = w.owner_node(
         parent,
         NodeKind::Box,
@@ -2905,7 +2822,6 @@ pub(crate) fn row_button(
             return false;
         }
         match key {
-            // Up and Down walk the list; the Stage's focus ring shows where the walk is.
             0xff52 => step_focus(w, node, -1),
             0xff54 => step_focus(w, node, 1),
             0xff1b => give_back(w, node),
@@ -2956,7 +2872,6 @@ pub(crate) fn object_row(
     let item = w.rows.item[n as usize];
     let sessions = sessions(w);
     let mut rows = sessions.rows.borrow_mut();
-    // Rows of a panel drawn again are freed: only live rows of their own item are kept.
     rows.retain(|(at, _, row)| w.rows.is_live(*row) && w.rows.item[*row as usize] == *at);
     rows.push((item, object.to_text(), n));
     n
@@ -3275,8 +3190,6 @@ mod tests {
             .find(|(path, _)| path == "bench/contacts.csv")
             .expect("a contact table")
             .1;
-        // The plan's header and no row yet: `Contacts::read` refuses a table with no row, so the
-        // bench writer starts from an empty table over it.
         assert_eq!(contacts.as_slice(), b"part,pin,socket\n");
         assert!(members.iter().any(|(p, _)| p.starts_with("electronics/")));
         let beside = seed_members("Board", Seed::Protoboard, true).expect("the seed");
@@ -3304,7 +3217,6 @@ mod tests {
         };
         assert_eq!(joins(&open, &inspect(&ours)), None, "the same snapshot is a second view");
 
-        // The same project and revision labels written over other bytes.
         let mut archive = Archive::open_path(&ours).expect("it opens");
         let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
         let mut theirs = Snapshot::from_package(&package, &mut archive).expect("it reads whole");
@@ -3332,7 +3244,6 @@ mod tests {
         );
         assert!(why.contains("electronics/sym-lib-table"), "{why}");
 
-        // A later revision of the same project: ours, reopened elsewhere, edited and saved.
         let later = dir.path().join("Head-later.ailuros");
         let mut archive = Archive::open_path(&ours).expect("it opens");
         let (mut elsewhere, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
@@ -3422,7 +3333,6 @@ mod tests {
             .err()
             .expect("a PDF is not a project");
         assert!(pdf.starts_with("paper.ailuros is not a readable"), "{pdf}");
-        // One byte of a stored member changed: the container still reads, the digest does not.
         let mut damaged = bytes.clone();
         let at = damaged
             .windows(10)
@@ -3454,7 +3364,6 @@ mod tests {
         let misleading = dir.path().join("notes.ailuros");
         std::fs::write(&misleading, b"just some notes\n").expect("text with the suffix");
         let engine = engine::Engine::open_memory().await.expect("an engine");
-        // What a drop on the canvas mints: asked for reading and writing, granted for reading.
         let dropped = |path: &std::path::Path| {
             crate::grants::mint(
                 &engine.file_grants,
@@ -3491,7 +3400,6 @@ mod tests {
         let opened = validated(bytes.to_vec(), &grant.name).expect("the project opens");
         assert_eq!(opened.opened.display, "Head");
 
-        // The drop grant is no place to write: the file keeps its bytes.
         let refused = engine
             .save_file(
                 None,
@@ -3502,26 +3410,19 @@ mod tests {
             .await;
         assert!(matches!(refused, Written::Refused(_)), "{refused:?}");
         assert_eq!(std::fs::read(&project).expect("still there"), archive);
-        // Saving asks for a grant of its own, to make a new file; opening only reads.
         assert_eq!(asked(Ask::SaveRevision), (FileMode::Create, FileScope::File));
         assert_eq!(asked(Ask::SaveCopy), (FileMode::Create, FileScope::File));
         assert_eq!(asked(Ask::ExportRevision), (FileMode::Create, FileScope::File));
-        // Reconciling names the file a save was going to: it exists, is read, then replaced.
         assert_eq!(asked(Ask::Reconcile), (FileMode::ReadWrite, FileScope::File));
-        // A revision is unpacked into a folder that is read and written; one is opened from a
-        // folder that is only read.
         assert_eq!(asked(Ask::UnpackFolder), (FileMode::ReadWrite, FileScope::Folder));
         assert_eq!(asked(Ask::OpenFolder), (FileMode::Read, FileScope::Folder));
         assert_eq!(asked(Ask::KicadFolder), (FileMode::Read, FileScope::Folder));
         assert_eq!(asked(Ask::Schema1), (FileMode::Read, FileScope::File));
-        // A parts library is a folder that is read; a firmware export a folder that is written.
         assert_eq!(asked(Ask::PartsLibrary), (FileMode::Read, FileScope::Folder));
         assert_eq!(asked(Ask::ExportFolder), (FileMode::ReadWrite, FileScope::Folder));
         assert_eq!(asked(Ask::OpenProject), (FileMode::Read, FileScope::File));
-        // A tool's installation is one file granted for reading, never a folder to search.
         assert_eq!(asked(Ask::Installation("ngspice")), (FileMode::Read, FileScope::File));
 
-        // A misleading extension: offered as a project by its suffix, refused by the reader.
         let (_, wrong) = dropped(&misleading);
         let bytes = engine
             .fetch_bytes(None, &wrong.source, MAX_ARCHIVE)
@@ -3535,7 +3436,6 @@ mod tests {
             "{why}"
         );
 
-        // Withdrawn: the same source reads nothing, and the view says so and opens nothing.
         assert!(engine.file_grants.revoke(token));
         let gone = engine
             .fetch_bytes(None, &grant.source, MAX_ARCHIVE)
@@ -3600,7 +3500,6 @@ mod tests {
         let row = contents.iter().find(|c| c.path == sheet).expect("the sheet row");
         let why = row.unavailable.as_deref().expect("the sheet is read-only");
         assert!(why.contains("predates") && why.ends_with("kept intact, read-only"), "{why}");
-        // Every other member stays editable.
         assert!(
             contents
                 .iter()
@@ -3618,7 +3517,6 @@ mod tests {
         let read: BTreeMap<String, String> =
             [("electronics/head.kicad_sch".to_owned(), "d1".to_owned())].into_iter().collect();
         let mut session = None;
-        // Two presses in one session: the first UUID of each step differs, and so does every one.
         let mut seen = std::collections::BTreeSet::new();
         for _ in 0..4 {
             let mut step = minted(&mut session, "Head", &read);
@@ -3626,13 +3524,11 @@ mod tests {
                 assert!(seen.insert(step.next()), "a UUID was claimed twice");
             }
         }
-        // The same project from the same files mints the same sequence: authoring is reproducible.
         let first = |read: &BTreeMap<String, String>| {
             let mut fresh = None;
             minted(&mut fresh, "Head", read).next()
         };
         assert_eq!(first(&read), first(&read));
-        // A reopened project holds what was minted before, so it starts elsewhere.
         let mut later = read.clone();
         later.insert("electronics/head.kicad_pro".to_owned(), "d2".to_owned());
         assert_ne!(first(&read), first(&later));

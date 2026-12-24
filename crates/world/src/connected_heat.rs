@@ -400,7 +400,6 @@ pub(crate) fn solve(
             return Err("Choose positive seconds and up to 2048 steps. Reduce the number of nodes or steps for this mesh".into());
         }
         let mut initial = sys.frame(&t, 0., 0.);
-        // At the initial instant the net power is the instantaneous storage rate.
         initial.balance_w = 0.;
         trace.frames.push(initial);
         let mut lost = 0.;
@@ -478,7 +477,6 @@ mod tests{
         let settings=StudySettings::default();
         let steady=steady_heat::solve_connected(&n,&settings).unwrap();
         let f=&steady.frames[0];
-        // R = 1 + 0.5 + 1 + 1 K/W, heat input = 2 W.
         assert!((f.temperatures_k["a"][0]-307.).abs()<1e-8);
         assert!((f.temperatures_k["b"][0]-304.).abs()<1e-8);
         assert!(f.paths_w.values().all(|q|(q-2.).abs()<1e-8));

@@ -26,7 +26,6 @@ use Home::*;
 
 /// One line per request, `family.Key`, in the order of `requests::arguments()`.
 const LEDGER: &[(&str, Home)] = &[
-    // Fiote requests (`fiote::config::Request`).
     (
         "fiote.Connections",
         Control(
@@ -386,7 +385,6 @@ const LEDGER: &[(&str, Home)] = &[
             "Settings → Fiotes → a Fiote → Who it is → Picture; Remove picture clears it",
         ),
     ),
-    // Connection requests (`fiote::connection::Request`), sent inside `fiote.Connections`.
     (
         "connections.inspect",
         Control(
@@ -445,7 +443,6 @@ const LEDGER: &[(&str, Home)] = &[
         "connections.logout",
         Control("Log out", "Settings → Providers → an account"),
     ),
-    // Speech operations (`fiote::speech::Request`).
     (
         "speech.ConfigureWake",
         Control(
@@ -562,7 +559,6 @@ const LEDGER: &[(&str, Home)] = &[
         "speech.Cancel",
         Control("Cancel", "Dictation, and a download row while it works"),
     ),
-    // Voice operations (`fiote::speech::voice::Request`), sent inside `speech.Voice`.
     (
         "voice.Inspect",
         Control(

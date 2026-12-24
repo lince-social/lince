@@ -174,9 +174,6 @@ pub struct Feedback {
 fn solve(trace: &Trace, alpha: f64) -> Result<Vec<Sample>, Error> {
     let a = &trace.settings;
     let s = &a.source;
-    // Reference the positive terminal so that the two-terminal wire
-    // law spans the load node and the reference. The body's across
-    // variable is its rise above the initial temperature.
     let elements = [
         Element {
             id: 1,

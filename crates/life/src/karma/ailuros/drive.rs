@@ -195,7 +195,6 @@ mod tests {
                 assert_eq!(local.request(w, from, 50., 0.2, lease).is_ok(), from == caller);
             }
             assert_eq!(*first.requests.borrow(), [(caller, 50., 0.2, lease)]);
-            // The old registration expires before changing pods.
             first.active.set(false);
             assert!(local.request(w, caller, 30., 0., lease).is_err());
             assert_eq!(first.releases.get(), 1);
@@ -203,7 +202,6 @@ mod tests {
             let other = Rc::new(Probe::default());
             let replacement = other.attach(w, caller);
             assert_eq!(local.label, replacement.label);
-            // Even a stale positive status cannot restore an old registration.
             first.active.set(true);
             assert!(local.request(w, caller, 40., 0., lease).is_err());
             if let Some(delegate) = saved {

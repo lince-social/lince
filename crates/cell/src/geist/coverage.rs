@@ -39,8 +39,6 @@ fn handlers() -> &'static Value {
     })
 }
 
-// Preserve duplicates through extraction. A set alone cannot distinguish
-// an unambiguous offer from two routes claiming the same operation.
 fn variants(schema: &Value, tag: &str) -> Vec<String> {
     let mut result = Vec::new();
     let mut stack = vec![schema];
@@ -182,8 +180,6 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
             );
         }
         "settings" | "properties" => {
-            // A nested owner still resolves references in the document
-            // that declared it. Setting::Inspect needs the Inspect enum.
             let (group,key)=if name=="settings" {("workspace","Setting")} else {("component","Property")};
             let defs=&owner[group]["$defs"];
             let mut schema=defs.get(key)?.as_object()?.clone();
@@ -277,8 +273,6 @@ fn repeated(names: &[String]) -> BTreeSet<&str> {
         .collect()
 }
 
-// Keep the required source cardinality even if an attached deployment is
-// older, gives a malformed answer or supplies two versions of the same key.
 fn registrations(
     name: &str,
     catalog: &Value,

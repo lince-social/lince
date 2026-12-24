@@ -244,7 +244,6 @@ pub fn record_rating(
             last.at
         )));
     }
-    // A component record links a reading by serial, instant and quantity.
     if here.service.ratings.iter().rev().take_while(|r| r.at == at)
         .any(|r| r.unit == now.unit && &*r.quantity == quantity)
     {

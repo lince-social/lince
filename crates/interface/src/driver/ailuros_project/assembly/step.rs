@@ -124,7 +124,6 @@ pub(crate) fn write(doc: &Document, placement: SlotId, name: &str) -> Result<Wri
         return Err("the assembly has no occurrence yet".to_owned());
     }
 
-    // The products in the order they are first met, and every occurrence to write.
     let root = held.definition;
     let mut order: Vec<RevisionId> = vec![root];
     let mut usages: Vec<Usage> = Vec::new();
@@ -219,7 +218,6 @@ pub(crate) fn write(doc: &Document, placement: SlotId, name: &str) -> Result<Wri
             },
         );
     }
-    // Each occurrence: its placement in the parent's representation, then its usage.
     let mut placed: Vec<(usize, &Usage)> = Vec::new();
     for usage in &usages {
         let at = axis(&mut out, &usage.pose);
@@ -230,7 +228,6 @@ pub(crate) fn write(doc: &Document, placement: SlotId, name: &str) -> Result<Wri
             .push(at);
         placed.push((at, usage));
     }
-    // Each product's shape and its representation, once every item it holds is written.
     let mut representation: BTreeMap<RevisionId, usize> = BTreeMap::new();
     for key in &order {
         let p = &products[key];

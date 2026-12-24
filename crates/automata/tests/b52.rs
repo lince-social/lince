@@ -104,7 +104,6 @@ fn a_glider_moves_one_cell_diagonally_every_four_generations() {
         "100 cells right and down"
     );
     assert_eq!(g.live(), 5);
-    // Across the far corner of the region the glider meets the fixed empty boundary.
     g.advance_to(CLOCK.time_of(2_000));
     assert!(g.live() <= 5);
 }
@@ -150,13 +149,11 @@ fn a_paused_field_makes_no_wake_ups() {
     assert_eq!(drive(&mut m, 60 * SECOND), 0, "no wake-up in a minute");
     assert_eq!(generation(&m), Some(Value::Int(100)));
 
-    // Step, while paused: one generation, no wake-up of the master.
     let wakes = m.wakes();
     m.step(d);
     assert_eq!(generation(&m), Some(Value::Int(101)));
     assert_eq!(m.wakes(), wakes);
 
-    // Run again: it goes on from where it stood.
     m.run(d);
     assert!(m.next_due().is_some());
     m.reset(d).expect("reset");
@@ -175,7 +172,6 @@ fn a_field_at_rest_makes_no_wake_ups_until_a_cell_is_painted() {
     assert_eq!(m.next_due(), None);
     assert_eq!(drive(&mut m, 60 * SECOND), 0);
 
-    // A blinker painted beside the block wakes it.
     for (x, y) in [(100, 100), (101, 100), (102, 100)] {
         m.set_input(d, X, Value::Int(x)).expect("x");
         m.set_input(d, Y, Value::Int(y)).expect("y");
@@ -218,7 +214,6 @@ fn paint_while_paused_step_once_undo_save_and_reopen() {
     let d = m.add(Box::new(garden(life(), &seed)));
     m.pause(d);
 
-    // Paint a blinker while paused; what Undo goes back to is the state before the step.
     for x in 60..63 {
         m.set_input(d, X, Value::Int(x)).expect("x");
         m.set_input(d, Y, Value::Int(60)).expect("y");
@@ -231,8 +226,6 @@ fn paint_while_paused_step_once_undo_save_and_reopen() {
     m.restore(&before).expect("undo");
     assert_eq!(m.state_hashes()[0], before[0].hash, "undone");
 
-    // Save: the generation and the cells as text; reopen: a new garden from the seed, then the
-    // saved state.
     let saved = m.domain(d).expect("the garden").get_state();
     let state = saved
         .state

@@ -156,7 +156,6 @@ fn select(s: &mut State, to: Behavior) -> Result<(), String> {
 
 /// A new store of the sensor devices in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
-    // The store there is closed first: it holds the folder's lock.
     *s = State::default();
     let opened = (|| {
         if dir.exists() {
@@ -271,7 +270,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
             if let DefinitionKind::Behavior(model) = &mut definition.kind {
                 model.version += 1;
             }
-            // The source's publication, not the user's edit: it has no undo step.
             accept(
                 s,
                 vec![DocOp::Define {

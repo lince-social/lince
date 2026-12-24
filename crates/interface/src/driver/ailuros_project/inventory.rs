@@ -345,7 +345,6 @@ impl Trail {
                     self.open = true;
                     return Touch::Reach;
                 }
-                // Another bench opened in the Laboratory closes this one.
                 if PATHS
                     .iter()
                     .any(|p| p.origin == Origin::Laboratory && names(target, p.entry))
@@ -370,7 +369,6 @@ impl Trail {
         };
         match &line.step {
             Step::Place(name) if path.origin != Origin::Laboratory && name == path.entry => {
-                // A placement after a relaunch is a new item, not the one saved.
                 self.reached = true;
             }
             Step::Relaunch => {
@@ -549,7 +547,6 @@ mod tests {
              type \"12\"\n",
         );
         assert_eq!(measure(&STORE, &[typed.clone()]).0, Some(Level::EditableParameters));
-        // A relaunch over other data reopens nothing of this run.
         let elsewhere = case(
             "c.case",
             "case c\ndata \"other\"\nrelaunch\nwait for label \"Width\" in \"Dimensioned solid\"\n",
@@ -558,7 +555,6 @@ mod tests {
             measure(&STORE, &[typed, elsewhere]).0,
             Some(Level::EditableParameters)
         );
-        // The same edit saved under shared data and reached after a relaunch is a workflow.
         let saved = case(
             "d.case",
             "case d\ndata \"solid\"\nplace \"Dimensioned solid\"\n\
@@ -573,12 +569,10 @@ mod tests {
             measure(&STORE, &[saved.clone(), reopened.clone()]),
             (Some(Level::FullWorkflow), Some("e".to_owned()))
         );
-        // Reopened before anything was edited proves no save.
         assert_eq!(
             measure(&STORE, &[reopened, saved]).0,
             Some(Level::EditableParameters)
         );
-        // Another item's field is not this one's.
         let other = case(
             "f.case",
             "case f\nplace \"Dimensioned solid\"\nclick field \"Width\" in \"Laminate layup\"\n\
@@ -612,7 +606,6 @@ mod tests {
              click button \"Small circuit\" in \"Laboratory\"\n\
              click field \"Supply\" in \"Laboratory\"\ntype \"5\"\n",
         );
-        // The field belongs to Small circuit, opened after Named nets.
         assert_eq!(measure(&BENCH, &[opened]).0, Some(Level::FixedExample));
         let typed = case(
             "h.case",
@@ -637,11 +630,8 @@ mod tests {
             .filter_map(|r| r.path.regression.map(|(name, _)| name))
             .collect();
         assert_eq!(regressions, ["the bracket", "B43", "B42"]);
-        // The B43 fixture is where the row says.
         let b43 = concat!(env!("CARGO_MANIFEST_DIR"), "/../ecad/tests/fixtures/b43.json");
         assert!(std::path::Path::new(b43).is_file(), "{b43}");
-        // Ailuros Project is created, edited, saved and reopened by the blank-project cases; it
-        // and the Laboratory and Karma entries offer a blank project and Open.
         let project = rows
             .iter()
             .find(|r| r.path.entry == "Ailuros Project")
@@ -663,7 +653,6 @@ mod tests {
             rows.iter().filter(|r| r.line().contains("offers a blank")).count(),
             3
         );
-        // Every bundled case parses, so none is silently dropped from the evidence.
         assert_eq!(bundled().len(), crate::driver::suite::BUNDLED.len());
         assert!(summary(&rows).starts_with(&format!("{} paths · ", rows.len())));
     }

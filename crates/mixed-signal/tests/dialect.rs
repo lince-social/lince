@@ -105,7 +105,6 @@ fn divider<'a>(source: &'a str, pins: &[&str]) -> Result<PassiveModel<'a>, Strin
 
 #[test]
 fn divider_sub_matches_the_table_and_refuses_a_permuted_pin_order_and_the_deck() {
-    // J1's pin order comes from the schematic, independently of the file: VIN, SENSE, RET.
     let model = divider(DIVIDER_SUB, &["VIN", "SENSE", "RET"]).unwrap();
     assert_eq!(model.name(), "DIVIDER");
     assert_eq!(model.ports(), ["VIN", "SENSE", "RET"]);
@@ -113,12 +112,9 @@ fn divider_sub_matches_the_table_and_refuses_a_permuted_pin_order_and_the_deck()
     assert_eq!(model.device_names().collect::<Vec<_>>(), ["R1", "R2"]);
     assert_eq!(model.provenance().revision, "divider-r1");
     assert_eq!(model.reference_source(), DIVIDER_SUB);
-    // Reversing the last two names must fail.
     let refused = divider(DIVIDER_SUB, &["VIN", "RET", "SENSE"]).expect_err("permuted pins");
     assert!(refused.contains("permuted terminal"), "{refused}");
 
-    // The host instantiates VIN, SENSE and RET on nodes 1, 2 and 0, takes node 0 as reference
-    // and adds the 5 V source between 1 and 0; for the loaded run, a 1 kΩ meter from 2 to 0.
     for (meter, sense_volts, source_amps) in
         [(false, 2.5, -2.5e-3), (true, 5. / 3., -10. / 3. * 1e-3)]
     {
@@ -151,15 +147,12 @@ fn divider_sub_matches_the_table_and_refuses_a_permuted_pin_order_and_the_deck()
         );
     }
 
-    // The complete deck is outside the passive dialect: its source and control section are not
-    // passive subcircuit content, so the reader refuses it rather than taking part of it.
     assert!(divider(DIVIDER_CIR, &["VIN", "SENSE", "RET"]).is_err());
 }
 
 #[test]
 fn the_passive_importer_is_bounded() {
     let pins = ["a", "b"];
-    // 256 devices are admitted; the 257th is refused.
     let body = |count: usize| {
         let cards: String = (0..count).map(|i| format!("R{i} a b 1k\n")).collect();
         format!(".subckt wide a b\n{cards}.ends\n")
@@ -173,7 +166,6 @@ fn the_passive_importer_is_bounded() {
     let why = divider(&past, &pins).expect_err("257 devices");
     assert!(why.contains("excessive device"), "{why}");
 
-    // 64 terminals are admitted; 65 are refused.
     let header = |count: usize| {
         let names: Vec<String> = (0..count).map(|i| format!("p{i}")).collect();
         (
@@ -188,7 +180,6 @@ fn the_passive_importer_is_bounded() {
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     assert!(divider(&text, &refs).is_err());
 
-    // Past 128 KiB, outside ASCII, or without provenance: refused before any card is read.
     let padded = format!(
         "{}{}",
         "* padding\n".repeat(128 * 1024 / 10 + 1),
@@ -209,7 +200,6 @@ fn the_passive_importer_is_bounded() {
         },
     );
     assert!(anonymous.is_err());
-    // A name past 64 characters is not an identifier.
     let long = format!(".subckt {} a b\nR1 a b 1k\n.ends\n", "n".repeat(65));
     assert!(divider(&long, &pins).is_err());
 }

@@ -602,7 +602,6 @@ fn an_embedded_effect_shows_in_its_image_slot() {
         "the placeholder around it: {outside:?}"
     );
 
-    // Replace the frozen shader once. The rest of the animation belongs to Stage.
     let preview = ShellRequest::EffectPreview {
         slot,
         item,
@@ -1156,7 +1155,6 @@ fn trace_ring_frames(report: &lince_stage::stage::StageReport) {
     eprintln!(
         "ring_ns,serial,turn,class,target,latch,lead,prev_flip_to_latch,prev_fence_to_latch,build,record,submit,commit,wall,cpu,gpu,submit_to_fence,submit_to_fence_minus_gpu,fence_slack,flip,presented,latch_to_present,interval,late,why,req_mhz,act_mhz,throttled"
     );
-    // Keep the sign on slack and leave missing timestamps blank.
     let delta = |end: u64, start: u64| {
         if end == 0 || start == 0 {
             String::new()

@@ -75,8 +75,6 @@ impl Host<'_> {
         let request_id=nucleus::new_uid("request");
         let request=Query::Mutate{request_id:request_id.clone(),
             expected_revision:self.revision,mutation:mutation.clone()};
-        // A stale proposal must reach the same handler without disturbing
-        // the current revision. A different ticket keeps it out of replay.
         let stale=Query::Mutate{request_id:nucleus::new_uid("request"),
             expected_revision:self.revision+1,mutation};
         assert!(self.engine.act(self.action(stale),None).await.is_err());
@@ -95,7 +93,6 @@ impl Host<'_> {
         let registry=self.read(Query::Registry).await;
         assert_eq!(registry["components"],json!([descriptor()]));
         let configure=|component|Mutation::Configure{placement:placement.into(),component};
-        // Each invalid value differs in precisely one setting.
         for (name,field,value) in [("boolean","active",json!(0)),("integer","count",json!(5)),
             ("number","scale",json!(-1.)),("text","label",json!("length")),
             ("choice","mode",json!("absent"))] {

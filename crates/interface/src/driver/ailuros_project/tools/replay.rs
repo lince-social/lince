@@ -55,8 +55,6 @@ fn begin(s: &mut Session, jobs: &dyn Jobs) -> Result<Running, String> {
         GENERATED.into(),
         s.require_current(GENERATED)?.digest.clone(),
     );
-    // Deliberately request a fresh answer each time. The original evidence
-    // and a previous repeat are both available for inspection without this job.
     let spec = JobSpec::new(
         KIND,
         read,
@@ -134,7 +132,6 @@ fn finish(s: &mut Session, jobs: &dyn Jobs, mut reply: Reply) -> Result<Here, St
     if let Err(why) = &read
         && matches!(&reply.outcome, Outcome::Completed { .. })
     {
-        // A tool that omitted a channel did not reproduce this experiment.
         reply.outcome = Outcome::Failed(why.clone());
     }
     let landing = s.deliver(reply).map_err(|e| e.to_string())?;

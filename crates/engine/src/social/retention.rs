@@ -364,7 +364,6 @@ mod tests {
         let control: OwnerControl =
             serde_json::from_value(saved.as_ref().unwrap()["control"].clone()).unwrap();
         assert_eq!(control.expires_at, control.issued_at + AUTHORITY_LIFETIME);
-        // Maintenance can start in a later second than the signed grant.
         let now = control.issued_at + 1;
         let account = format!("account:{context}");
         store::sqlx::query("INSERT INTO social_publication_job(hash,destination,kind,body,expires_at,state) VALUES('empty-receipt','host','snippet','',?,'accepted')")

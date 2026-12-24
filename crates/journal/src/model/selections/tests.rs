@@ -124,7 +124,6 @@ fn a_harmless_reorder_shows_the_same_selection_and_recomputes_only_its_support()
     assert_eq!(source.revision(), 1);
     assert_eq!(source.triangle(7), Some(9), "the face moved in the buffers");
 
-    // Reopened from the store alone: the same selection, at the same faces.
     drop(store);
     let (store, _) = ModelStore::open_dir(dir.path()).expect("reopened");
     let mut reopened = Selections::new();
@@ -177,7 +176,6 @@ fn an_ambiguous_split_is_detected_and_repair_is_offered_from_the_last_pose() {
     let mut offered = candidates.clone();
     offered.sort_unstable();
     assert_eq!(offered, vec![12, 13, 14]);
-    // Nothing was remapped: the record keeps its faces, its revision and its last pose.
     let held = store.document().placements[&ids.a]
         .support
         .as_ref()
@@ -187,7 +185,6 @@ fn an_ambiguous_split_is_detected_and_repair_is_offered_from_the_last_pose() {
     assert_eq!(held.faces, vec![7]);
     assert_eq!(held.revision, 0);
     assert_eq!(held.last, last);
-    // A selector of any number of faces follows the split into every piece.
     assert_eq!(
         resolved(&mut selections, ids.a, UPPER_BAND).resolved(),
         Some(&faces(&[6, 8, 9, 10, 11, 12, 13, 14]))
@@ -197,7 +194,6 @@ fn an_ambiguous_split_is_detected_and_repair_is_offered_from_the_last_pose() {
         Some(&faces(&[4]))
     );
 
-    // Reopened while unresolved: still unresolved, with the same offer.
     drop(store);
     let (mut store, _) = ModelStore::open_dir(dir.path()).expect("reopened");
     let changes = store.subscribe();
@@ -205,7 +201,6 @@ fn an_ambiguous_split_is_detected_and_repair_is_offered_from_the_last_pose() {
     selections.feed_all(store.document());
     assert_eq!(resolved(&mut selections, ids.a, HANDLE), handle);
 
-    // Repaired explicitly onto the first candidate, as one edit; undone as its inverse.
     assert_eq!(
         repair(store.document(), ids.a, HANDLE, &[12, 13]),
         Err(ONE_FACE)
@@ -266,7 +261,6 @@ fn edits_that_cannot_replay_are_refused_before_they_reach_the_store() {
         "a placement without a support"
     );
 
-    // A stored edit that does not replay stops the source there, visibly.
     let source = replay(&[REORDER, SourceEdit::Split { face: 99 }, REORDER]);
     assert_eq!(source.revision(), 1);
     assert_eq!(source.stopped, Some(SourceEdit::Split { face: 99 }));

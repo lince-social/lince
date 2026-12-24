@@ -1,4 +1,3 @@
-// OCCT 7.8/7.9, Linux shared libraries. STEP moved to TKDESTEP in 7.8.
 fn main() {
     println!("cargo:rerun-if-changed=src/driver.cpp");
     println!("cargo:rerun-if-env-changed=OCCT_INCLUDE_DIR");

@@ -200,7 +200,6 @@ impl Session {
         self.refuse_unreconciled()?;
         self.freeze_draft()?;
         self.scene_travels()?;
-        // The journal names this scene revision together with exactly the sources it saves.
         self.journal_staged("save")?;
         let stale = self.stale_evidence();
         let members = self.publishable_members();
@@ -209,13 +208,10 @@ impl Session {
         if let Some(conflict) = self.same_identity_other_content(to, &expect) {
             return Ok(Prepared::Conflicted(conflict));
         }
-        // The intent is durable before any byte is written, so a crash in the write leaves a
-        // draft that knows which revision it was saving.
         self.begin_save(&revision)?;
         let receipt = match write::write_snapshot(&snapshot, to, &expect, self.limits) {
             Ok(receipt) => receipt,
             Err(PackageError::DestinationConflict { expected: _, found }) => {
-                // Refused before any byte reached the destination: nothing is in flight.
                 self.pending_save = None;
                 self.write_state()?;
                 return Ok(Prepared::Conflicted(Conflict::Destination {
@@ -262,8 +258,6 @@ impl Session {
         if !self.history.contains(&revision) {
             self.history.push(revision.clone());
         }
-        // The exported revision and the journal head are tracked apart: the head moves with
-        // every edit, the export only here.
         self.exported_at = self.prepared_at.take();
         let outcome = match adoption {
             Ok(()) => {
@@ -430,7 +424,6 @@ impl Session {
     /// by digest and deletes nothing: at an uncertain boundary the right answer is to say which
     /// snapshot survived, not to pick one.
     pub fn reconcile(&mut self, to: &Path) -> Result<Reconciled, Error> {
-        // Whatever it finds, the builder has now been told what survived; a retry may follow.
         self.unreconciled = false;
         let recovery = match write::recover(to, self.limits) {
             Ok(recovery) => recovery,

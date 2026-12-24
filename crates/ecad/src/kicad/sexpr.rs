@@ -171,8 +171,6 @@ pub struct Source {
     bytes: Vec<u8>,
     root: Node,
     spans: Vec<Location>,
-    // Repeated line lookups during board and footprint reading must not
-    // rescan every earlier construct. Rebuilt with the tree on a rewrite.
     newlines: std::sync::OnceLock<Box<[u32]>>,
 }
 
@@ -256,8 +254,6 @@ impl Source {
 
     /// 1-based line number of a byte offset.
     pub fn line_of(&self, offset: usize) -> usize {
-        // One cumulative count per complete block, independent of the
-        // number and length of lines. MAX_BYTES bounds every count.
         const BLOCK: usize = 256;
         let count = |part: &[u8]| part.iter().filter(|b| **b == b'\n').count();
         let end = offset.min(self.bytes.len());
@@ -365,10 +361,6 @@ impl Source {
         if ops.is_empty() {
             return Ok(());
         }
-        // Resolve first, then apply from the end of the file backwards so earlier
-        // spans stay valid. Several inserts at one point land in reverse order of
-        // application, so ties break on the ordinal descending: the requested
-        // order is what ends up in the file.
         let mut patches: Vec<(usize, usize, String, usize)> = Vec::new();
         for (ordinal, op) in ops.iter().enumerate() {
             let (start, end, text) = self.resolve(op)?;
@@ -379,10 +371,6 @@ impl Source {
         let mut deleting = false;
         for (start, end, _, ordinal) in &mut patches {
             let delete = matches!(ops[*ordinal], Rewrite::Delete { .. });
-            // A last child beside its parent's ')' takes its leading
-            // newline. The previous whole-line child normally takes that
-            // same newline at its end. Undo a run of appended children by
-            // giving each its own leading newline, just as for one child.
             if delete && deleting && *end > guard && *end - guard == 1
                 && self.bytes[guard] == b'\n' && *start > 0 && self.bytes[*start - 1] == b'\n'
             {
@@ -432,7 +420,6 @@ impl Source {
                     .span(*node)
                     .ok_or_else(|| format!("{}: no node {node} to delete", self.file))?;
                 let line_start = self.line_start(span.start);
-                // The node starts its own line when only indentation precedes it.
                 let owns_line_start = self.bytes[line_start..span.start]
                     .iter()
                     .all(|b| matches!(b, b' ' | b'\t'));
@@ -442,18 +429,13 @@ impl Source {
                     after += 1;
                 }
                 let ends_the_line = after < self.bytes.len() && self.bytes[after] == b'\n';
-                // Nothing follows on the line but the closing parentheses of the
-                // node's ancestors, which is where an appended last child sits.
                 let only_closers_follow = self.bytes[span.end..]
                     .iter()
                     .take_while(|b| **b != b'\n')
                     .all(|b| *b == b')');
                 if owns_line_start && ends_the_line {
-                    // Drop the whole line, newline included.
                     Ok((line_start, after + 1, String::new()))
                 } else if owns_line_start && only_closers_follow && line_start > 0 {
-                    // Drop the newline that opened the line along with it, so
-                    // removing a construct exactly reverses appending one.
                     Ok((line_start - 1, span.end, String::new()))
                 } else {
                     let mut start = span.start;
@@ -673,7 +655,6 @@ impl Reader<'_> {
                             });
                         }
                         _ => {
-                            // Re-assemble multi-byte UTF-8 from the raw bytes.
                             let lead = self.pos - 1;
                             let extra = match c {
                                 0x00..=0x7f => 0,

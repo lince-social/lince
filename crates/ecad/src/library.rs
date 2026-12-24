@@ -252,7 +252,6 @@ fn located(input: &str, symbol: Option<&str>) -> Result<(S, BTreeMap<String, Str
     } else {
         fields = source.children_named(0, "pad");
     }
-    // Visit each byte at most once, even with thousands of contacts.
     let (mut offset, mut line, mut start) = (0, 1, 0);
     let mut sites = BTreeMap::new();
     for ix in fields {
@@ -456,8 +455,6 @@ fn pad_geometry(pad: &S) -> Result<PadGeometry> {
     if extent.iter().any(|v| *v <= 0) {
         return refuse("a land has a positive extent on both axes");
     }
-    // A chamfer that names a corner cuts the land; read as its plain shape, it would be copper
-    // that is not on the board.
     if pad.maybe("chamfer").is_some_and(|c| c.list().len() > 1) {
         return refuse("chamfered corners are not read; refusing before a lossy edit");
     }
@@ -527,9 +524,6 @@ fn pad_geometry(pad: &S) -> Result<PadGeometry> {
         return refuse("the pad names no copper layer");
     }
     let drill = pad.maybe("drill");
-    // `(drill … (offset ox oy))` moves the copper, not the hole: KiCad drills at the pad's
-    // `(at …)` and flashes the land there plus the offset turned with the pad. A terminal places
-    // its land and states its hole relative to the land, so the hole sits at the offset negated.
     let mut copper_offset = [0, 0];
     let hole = match drill {
         None => Hole::None,
@@ -550,7 +544,6 @@ fn pad_geometry(pad: &S) -> Result<PadGeometry> {
                     diameter: nm(d.get(1)?)?,
                 }
             } else {
-                // An offset round hole is a degenerate slot: its extent is its diameter.
                 let diameter = nm(d.get(1)?)?;
                 Hole::Slot {
                     size: [diameter, diameter],
@@ -585,9 +578,6 @@ fn pad_geometry(pad: &S) -> Result<PadGeometry> {
         None => 0,
         Some(angle) => mdeg(angle)?,
     };
-    // KiCad turns a pad counter-clockwise as the footprint is seen from above, which on its
-    // y-down numbers is `crate::kicad::rotate`; a land turns the other way on the same numbers
-    // (`crate::turn`), so the land's own angle is the KiCad angle negated.
     let at = [nm(position.get(1)?)?, nm(position.get(2)?)?];
     let moved = crate::kicad::rotate(copper_offset, kicad_mdeg);
     Ok(PadGeometry {
@@ -617,7 +607,6 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
     }
     let (mut pins, mut pads) = surfaces(manifest, &root, &footprint)?;
     let units = pin_units(manifest, &root);
-    // Reject footprint primitives which could change electrical interpretation.
     for item in footprint.list().iter().skip(2) {
         if !matches!(
             item.get(0)?,
@@ -671,17 +660,12 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
                 m.pad()
             ));
         }
-        // Every symbol pin of a split function is checked against the declared role, and
-        // against the unit the manifest says it is drawn in.
         let mut label = None;
         let mut symbol_at = [0, 0];
         for (index, name) in m.pins.iter().enumerate() {
             let pin = pins.remove(name.as_str())
                 .ok_or_else(|| format!("symbol pin {name} is not in this revision"))?;
             let origin = site(&pin_sites, name)?;
-            // A further pin may be stacked under the first: hidden, passive and at the first
-            // pin's connection point, which is how KiCad lands one function on several pads
-            // without a hidden power pin joining a global net of its name.
             let at = pin.child("at")?;
             let stacked = index > 0
                 && pin.get(1)? == "passive"

@@ -71,8 +71,6 @@ fn a_views_unit_cell_and_near_plane_come_from_its_root_frame() {
     let fixed = RenderUnit::FIXED;
     close(fixed.near_metres(), 5e-3, 1e-15);
     close(fixed.units_per_metre(), 100.0, 1e-9);
-    // Today's fixed unit reaches about 1.4·10⁹ m from its origin; the far structure is 4·10¹⁰ m
-    // away. A root frame's own unit keeps every feature of the route above its smallest.
     assert!(fixed.cell_reach_metres() < 4.0e10);
     let leaf = RenderUnit::of(frames.get(fx.leaf));
     assert!(leaf.smallest_feature() < 2.0 * NODE_HALF * leaf.metres / 1_000.0);
@@ -92,7 +90,6 @@ fn the_error_bound_and_far_placement() {
         authored: Decimal::new(1, -2),
         metres: 0.01,
     };
-    // A 7 mm feature 6 m away in a 1 cm unit: within a thousandth of its size.
     assert!(house.error_metres(600.0, 0.61) < 7e-6);
     assert_eq!(far_factor(10.0), 1.0);
     assert_eq!(far_factor(FAR_UNITS), 1.0);
@@ -104,12 +101,10 @@ fn relative_poses_go_through_the_nearest_common_ancestor_within_sixteen_levels()
     let (frames, fx) = fixture::build(1.0);
     assert_eq!(frames.path_len(fx.ball, fx.leaf), Some(13));
     assert!(frames.rel(fx.ball, fx.leaf).is_ok());
-    // The die's frame is turned 0.4 rad in the table's and its unit is a hundredth of it.
     let r = frames.rel(fx.feature, fx.table).unwrap();
     let x = r.apply_vector(DVec3::X);
     close(x.length(), 0.01, 1e-15);
     close(x.y.atan2(x.x), 0.4, 1e-12);
-    // There and back between neighbours.
     let back = frames.rel(fx.table, fx.feature).unwrap();
     let p = DVec3::new(123.0, -45.0, 6.0);
     assert!((back.apply(r.apply(p)) - p).length() < 1e-9);
@@ -265,7 +260,6 @@ fn both_routes_both_ways_keep_selection_precision_and_continuity() {
     ));
     assert_eq!(r.unit(0).0, fx.space);
 
-    // The selection never changed and measures as before.
     assert_eq!(r.selection, vec![fx.ball_element, fx.die]);
     assert_eq!(r.measures(), before);
     assert!(out.text().starts_with("Outward: 180 frames"));
@@ -306,7 +300,6 @@ fn a_second_view_keeps_its_own_unit_and_changes_nothing_of_the_first() {
     assert!(rep.text().starts_with("Opened a second view"));
     assert!(rep.views[1].worst_ratio < 1e-3);
 
-    // Check what crosses the Stage boundary as well as the route's own digest.
     let submit = |route: &ScaleRoute, k| {
         super::render::Layer::default().snapshot(
             route.picture(k),

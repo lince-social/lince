@@ -228,8 +228,6 @@ async fn automatic_thinking_stays_with_the_thread_until_the_model_is_reset() {
     pinned.chat_only = true;
     host.thread_choose(&thread, pinned).await.unwrap();
 
-    // Design now uses a different thinking level and speed. The thread
-    // still has the model settings the person chose when starting it.
     let mut config = host.load(&design).unwrap().unwrap();
     config.settings.reasoning = Some("high".into());
     config.settings.fast = true;
@@ -275,8 +273,6 @@ async fn chat_only_withholds_tools_for_one_speaker_in_one_thread() {
             let mut calls = Vec::new();
             let text = if definitions.is_empty() && prompt.contains("Chat only is on") {
                 match messages.last() {
-                    // Try a real native tool despite the empty list. It must
-                    // be absent from dispatch as well as the request.
                     Some(Message::User(_)) => {
                         calls.push(ToolCall {
                             id: "unsolicited".into(),
@@ -382,7 +378,6 @@ async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     assert_eq!(status.recipients.len(), 4);
     let mut session = local(&host);
 
-    // "Review this": Design and Research each respond once.
     let response = session.handle(send(&thread, "Review this")).await;
     assert!(matches!(&response[0], ServerMessage::ActionOk { .. }));
     settle(&host).await;
@@ -391,7 +386,6 @@ async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     assert_eq!(count(&seen, &design), 1);
     assert_eq!(count(&seen, &research), 1);
     assert_eq!(count(&seen, &third), 0);
-    // Whom the message addressed is kept with it, once.
     let standing: serde_json::Value =
         serde_json::from_slice(&std::fs::read(host.directory.join("recipients.json")).unwrap())
             .unwrap();
@@ -399,7 +393,6 @@ async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0][1], json!([design, research]));
 
-    // A mention adds Fiote-3 once; the next untagged message returns to the defaults.
     session
         .handle(send(&thread, &format!("@{third} check navigation")))
         .await;
@@ -411,7 +404,6 @@ async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     assert_eq!(count(&seen, &research), 3);
     assert_eq!(count(&seen, &third), 1);
 
-    // Repeated mentions of defaults start two runs in all.
     session
         .handle(send(
             &thread,
@@ -424,7 +416,6 @@ async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     assert_eq!(count(&seen, &research), 4);
     assert_eq!(count(&seen, &third), 1);
 
-    // A message a Fiote posts outside its own reply starts nothing, whom it mentions too.
     session
         .handle(ClientMessage::Act {
             id: "fiote".into(),
@@ -444,7 +435,6 @@ async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     assert_eq!(count(&seen, &research), 4);
     assert_eq!(count(&seen, &design), 5, "the Fiote's own message");
 
-    // With no defaults a plain message is only posted.
     host.handle(Request::Recipients {
         thread: thread.clone(),
         recipients: Vec::new(),
@@ -457,7 +447,6 @@ async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     settle(&host).await;
     assert_eq!(authors(&host, &thread).await.len(), before + 1);
 
-    // Mentioning two Fiotes starts both once; a handle inside code starts nobody.
     session
         .handle(send(&thread, &format!("@{design} and @{third}, please")))
         .await;
@@ -476,7 +465,6 @@ async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
 async fn a_failed_participant_is_asked_again_alone() {
     let (host, _, _root, design, thread) = fixture(false).await;
     let research = add_fiote(&host, &design, "Research").await;
-    // Research uses an account with no key on this computer: it cannot answer.
     let mut config = host.load(&research).unwrap().unwrap();
     config.settings.account = "second-account".into();
     save(&host.path(&research).unwrap(), &config).unwrap();
@@ -504,7 +492,6 @@ async fn a_failed_participant_is_asked_again_alone() {
         .unwrap();
     assert_eq!(failed.activity, Activity::Failed);
     assert_eq!(failed.kind, ParticipantKind::Fiote);
-    // Why, in plain words, and what mends it: here, signing in.
     assert_eq!(
         failed.failure,
         Some(Failure {
@@ -514,7 +501,6 @@ async fn a_failed_participant_is_asked_again_alone() {
     );
     let wire = serde_json::to_value(failed).unwrap();
     assert_eq!(wire["failure"]["repair"], "sign-in");
-    // Whoever answered has no failure.
     assert!(
         listed
             .participants
@@ -575,7 +561,6 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
     session.handle(send(&thread, "first")).await;
     gate.calls(&design, 1).await;
     gate.calls(&research, 1).await;
-    // Two more messages while both write: posted at once, each waits for both.
     for body in ["second", "third"] {
         let response = session.handle(send(&thread, body)).await;
         assert!(matches!(&response[0], ServerMessage::ActionOk { .. }));
@@ -586,7 +571,6 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
         assert_eq!(waiting.len(), 2);
         assert!(waiting.iter().all(|entry| entry.messages.len() == 2));
     }
-    // Both work and both have messages waiting: the thread says so, and names the messages.
     let status = host
         .handle(Request::InspectThread {
             thread: thread.clone(),
@@ -620,7 +604,6 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
     );
     let wire = serde_json::to_value(&status).unwrap();
     assert!(wire["waiting"][0]["message"].is_string() && wire["waiting"][0]["fiote"].is_string());
-    // Stopping Design ends its reply and what waited for it; Research goes on.
     host.handle(Request::StopFiote {
         thread: thread.clone(),
         fiote: design.clone(),
@@ -652,8 +635,6 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
             .iter()
             .all(|entry| entry.fiote == research)
     );
-    // Design's row says Stopped, though "second" and "third" came after its reply began; nothing
-    // waits for it any more.
     let listed = list(&host, ThreadQuery::default()).await;
     let stopped = row(&listed, &thread)
         .participants
@@ -662,11 +643,8 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
         .unwrap();
     assert_eq!(stopped.activity, Activity::Stopped);
     assert!(!stopped.waiting);
-    // Research's reply ending changes its thread's digest, not Design's own: a watch of the
-    // thread compares both.
     let design_digest = host.live_digest(&design).await;
     let thread_digest = host.thread_digest(&thread).await;
-    // When Research's reply ends, it answers both waiting messages in one reply.
     gate.open(&research);
     gate.calls(&research, 2).await;
     assert_eq!(host.live_digest(&design).await, design_digest);
@@ -681,7 +659,6 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
         1,
         "nothing followed Stop by itself"
     );
-    // Ask again starts one Design run for what it had not answered.
     host.handle(Request::AskAgain {
         thread: thread.clone(),
         fiote: design.clone(),
@@ -1008,7 +985,6 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
         .await
         .unwrap();
     assert_eq!(status.recipients, vec![always(&design)]);
-    // The thread keeps the account, model, thinking and speed Design started it with.
     let mut config = host.load(&design).unwrap().unwrap();
     let started = ThreadChoice {
         fiote: design.clone(),
@@ -1020,7 +996,6 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
     };
     assert!(!started.model.is_empty());
     assert_eq!(status.thread_choices, vec![started.clone()]);
-    // Changing Design's own model afterwards leaves the thread's choice alone.
     config.settings.model = "another-model".into();
     save(&host.path(&design).unwrap(), &config).unwrap();
     let status = host
@@ -1036,7 +1011,6 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
     settle(&host).await;
     assert_eq!(count(&authors(&host, &thread).await, &design), 1);
 
-    // With no source, the thread belongs to its first Fiote.
     let own = host
         .handle(Request::NewThread {
             source: None,
@@ -1049,8 +1023,6 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
     assert_eq!(own.opened_source.as_ref(), Some(&design));
     let own = own.opened_thread.unwrap();
     assert_eq!(host.thread_fiote(&own).await.unwrap(), design);
-    // A fresh Castle starts with Automatic and no source. Its thread gets a
-    // real parent while the choice of who answers stays automatic.
     let picked = host.intake_selection().await.unwrap().unwrap().record;
     let opened = host
         .handle(Request::NewThread {
@@ -1063,8 +1035,6 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
         .unwrap();
     assert_eq!(opened.opened_source.as_ref(), Some(&picked));
     let thread = opened.opened_thread.unwrap();
-    // Check the saved parent independently of the routing choice. Automatic
-    // resolves at send time and has no fixed Fiote of its own.
     let sidebar = list(&host, ThreadQuery::default()).await;
     assert_eq!(row(&sidebar, &thread).source.as_ref(), Some(&picked));
     assert_eq!(host.thread_fiote_of(&thread).await.unwrap(), None);
@@ -1102,7 +1072,6 @@ async fn writing_travels_as_presence_without_text_and_ends_at_once() {
                 && cursor.anchor.is_empty()
                 && cursor.focus.is_empty())
     );
-    // The local person's own writing is not shown back to them.
     let rows = list(&host, ThreadQuery::default()).await;
     assert_eq!(row(&rows, &thread).words, "");
     host.handle(Request::Writing {
@@ -1145,7 +1114,6 @@ async fn writing_travels_as_presence_without_text_and_ends_at_once() {
 #[tokio::test]
 async fn without_recipients_only_a_mention_starts_a_reply() {
     let (host, _, _root, design, thread) = fixture(false).await;
-    // A thread of a Fiote made without recipients: nobody answers it unless mentioned.
     let bare = host
         .engine
         .act(
@@ -1181,7 +1149,6 @@ async fn without_recipients_only_a_mention_starts_a_reply() {
     settle(&host).await;
     assert_eq!(count(&authors(&host, &bare).await, &design), 1);
 
-    // Clearing a thread's recipients leaves nobody, never its own Fiote.
     host.handle(Request::Recipients {
         thread: thread.clone(),
         recipients: Vec::new(),
@@ -1226,7 +1193,6 @@ async fn a_fiote_mentioned_in_another_fiotes_reply_answers_that_reply_once() {
     let seen = authors(&host, &thread).await;
     assert_eq!(count(&seen, &design), 1);
     assert_eq!(count(&seen, &research), 1);
-    // Research reads Design's reply with Design's name, and answers that reply.
     assert!(matches!(
         gate.sent(&research)[0].last(),
         Some(Message::User(body)) if body.starts_with("Fiote wrote:\n@")
@@ -1266,7 +1232,6 @@ async fn two_fiotes_answer_each_other_at_most_twice_in_a_row() {
     .unwrap();
     local(&host).handle(send(&thread, "Start")).await;
     settle(&host).await;
-    // Design answers the person; then Research and Design answer each other once each.
     let seen = authors(&host, &thread).await;
     assert_eq!(count(&seen, &design), 2);
     assert_eq!(count(&seen, &research), 1);
@@ -1299,7 +1264,6 @@ async fn fiotes_talk_at_most_four_replies_after_each_message_of_a_person() {
     assert_eq!(count(&seen, &design), 2);
     assert_eq!(count(&seen, &research), 2);
     assert_eq!(count(&seen, &writer), 1);
-    // A message of the person renews the budget.
     session.handle(send(&thread, "Again")).await;
     settle(&host).await;
     let seen = authors(&host, &thread).await;
@@ -1328,7 +1292,6 @@ async fn stop_ends_fiotes_answering_each_other() {
     .unwrap();
     local(&host).handle(send(&thread, "Start")).await;
     gate.calls(&research, 1).await;
-    // While Research answers Design, the row says how much of the talk is used.
     let listed = list(&host, ThreadQuery::default()).await;
     assert_eq!(row(&listed, &thread).talk, Some((1, 4)));
     host.handle(Request::Stop {
@@ -1341,7 +1304,6 @@ async fn stop_ends_fiotes_answering_each_other() {
     assert_eq!(count(&seen, &design), 1);
     assert_eq!(count(&seen, &research), 1);
     assert_eq!(host.talk_budget(&thread).await, None);
-    // A reply that ends after Stop asks nobody, until the person writes again.
     let last = rows(&host, &thread).await[0].uid.clone();
     host.talk_after(&thread, &design, &last, &format!("@{research} again"))
         .await;
@@ -1367,7 +1329,6 @@ async fn automatic_asks_the_fiote_the_hierarchy_picks_when_nobody_else_answers()
     session.handle(send(&thread, "Who answers this?")).await;
     settle(&host).await;
     assert_eq!(count(&authors(&host, &thread).await, &picked), 1);
-    // When the picked Fiote cannot answer, the message stays and a reply says why.
     config.settings.enabled = false;
     save(&host.path(&picked).unwrap(), &config).unwrap();
     let response = session.handle(send(&thread, "And now?")).await;
@@ -1378,7 +1339,6 @@ async fn automatic_asks_the_fiote_the_hierarchy_picks_when_nobody_else_answers()
     let messages = rows(&host, &thread).await;
     assert!(messages[0].body.contains("is off"), "{}", messages[0].body);
     assert_eq!(messages[1].body, "And now?");
-    // Another recipient answering leaves "automatic" out.
     if picked != design {
         config.settings.enabled = true;
         save(&host.path(&picked).unwrap(), &config).unwrap();
@@ -1421,7 +1381,6 @@ async fn each_fiote_keeps_its_own_session_entry() {
         );
         assert!(host.thread_participant(&thread, fiote).await.unwrap());
     }
-    // The thread's Fiote is its first recipient that is a Fiote.
     assert_eq!(host.thread_fiote(&thread).await.unwrap(), research);
     host.handle(Request::Recipients {
         thread: thread.clone(),
@@ -1433,7 +1392,6 @@ async fn each_fiote_keeps_its_own_session_entry() {
         .handle(send(&thread, &format!("@{design} one more")))
         .await;
     settle(&host).await;
-    // Without recipients the thread has no Fiote of its own, and its status names none.
     assert_eq!(host.thread_fiote_of(&thread).await.unwrap(), None);
     let status = host
         .handle(Request::InspectThread {
@@ -1509,7 +1467,6 @@ async fn two_fiotes_in_one_thread_keep_their_own_tool_connections() {
     .unwrap();
     local(&host).handle(send(&thread, "Hello both")).await;
     settle(&host).await;
-    // Each Fiote asks for its own session in the thread, never the other participant's.
     assert_eq!(host.session_owner(&design, &thread).await.unwrap(), design);
     assert_eq!(
         host.session_owner(&research, &thread).await.unwrap(),
@@ -1520,12 +1477,10 @@ async fn two_fiotes_in_one_thread_keep_their_own_tool_connections() {
     assert_eq!((designs.len(), researchs.len()), (1, 1));
     assert_ne!(designs[0].token.0, researchs[0].token.0);
     assert_ne!(designs[0].url, researchs[0].url);
-    // Opening again keeps each one's own connection.
     assert_eq!(
         open_tools(&host, &design, &thread).await[0].url,
         designs[0].url
     );
-    // Closing Design's leaves Research's open.
     let status = host
         .handle(Request::CloseTools {
             record: design.clone(),

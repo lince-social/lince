@@ -77,7 +77,6 @@ pub struct Inspection {
 /// Positions are given in nanometres and written in the specimen frame's unit, whatever it
 /// declares; `nudge` (nm) moves both across their views (a render-origin shift).
 pub fn specimen_views(doc: &Document, ids: &Specimen, nudge: DVec3) -> Vec<ViewSpec> {
-    // Nanometres into the specimen frame's units.
     let k = 1e-9 / doc.unit_metres(ids.specimen);
     vec![
         ViewSpec {
@@ -164,8 +163,6 @@ pub fn inspect(doc: &Document, ids: &Specimen, views: &[ViewSpec]) -> Inspection
             &mut scratch,
             &mut picture,
         );
-        // A specimen is observed from outside. Clip the front of its slab at
-        // the same physical plane as this camera's ray and depth buffer.
         if let Some(ortho) = &mut picture.ortho
             && ortho.depth[1] > picture.camera.near
         {
@@ -409,7 +406,6 @@ mod tests {
         assert_eq!(i.shots[ORTHO].root, "Specimen");
         assert_eq!(i.shots[PERSPECTIVE].root, "Specimen");
         check_true_size(&i, 1e-9);
-        // The orthographic view's scale does not fall with distance: 27 pixels a nanometre.
         let [a, b] = ids.probes.map(|p| i.pixel_of(ORTHO, p).expect("drawn"));
         assert!(
             ((a[1] - b[1]).abs() - 4.0 * 27.0).abs() < 0.01,
@@ -560,7 +556,6 @@ mod tests {
                 assert!(apart(at, was) < 0.01, "view {v}: {at:?} against {was:?}");
             }
         }
-        // Probe B moves by a typed 0.01 pm (10 fm): still distinct from Probe A.
         let from = doc.placements[&ids.probes[1]].pose;
         let [_, y, z] = from.coordinates();
         let x = Coordinate::typed(Decimal {
@@ -572,7 +567,6 @@ mod tests {
             from,
             to: from.moved_to([x, y, z]),
         }];
-        // The newest edit is undone first.
         let mut undo = apply_all(&mut doc, &edit).expect("moved");
         undo.extend(undo_unit);
         assert_eq!(undo.len(), 5);

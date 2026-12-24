@@ -29,13 +29,11 @@ fn a_cable_is_authored_checked_measured_per_unit_and_handed_to_routing() {
     assert!(text.contains("J5.3 → S1: unmeasured") && text.contains("S1 → P5.3"), "{text}");
     assert!(text.contains("J5 shield → shield return"), "{text}");
 
-    // A return of an absent conductor is refused, and nothing changes.
     let before = cables.clone();
     assert!(cables.author("C2", cable("1:J5.1>P5.1 return 9", false)).is_err());
     assert_eq!(cables, before);
     assert!(parse_cavities("1:J5.1>P5.1; 1:J5.2>P5.2").is_err(), "a cavity written twice");
 
-    // Two physical cables of one design keep their own readings.
     for (serial, ohms) in [("SN-1", Some(0.05)), ("SN-2", None)] {
         cables
             .observe(Observation {
@@ -49,13 +47,11 @@ fn a_cable_is_authored_checked_measured_per_unit_and_handed_to_routing() {
     let text = checklist_text(&cables, "C1").unwrap();
     assert!(text.contains("J5.1 → P5.1: SN-1 0.05 Ω, SN-2 open"), "{text}");
 
-    // A revised design drops cavity 1: the reading stays with its cable, said as earlier.
     cables.author("C1", cable("2:J5.2>P5.2; 3:J5.3>P5.3 via S1", false)).unwrap();
     let text = checklist_text(&cables, "C1").unwrap();
     assert!(text.contains("kept from an earlier design of this cable"), "{text}");
     assert_eq!(cables.observations.len(), 2);
 
-    // An observation of that removed leg cannot be entered as new.
     let before = cables.clone();
     assert!(cables.observe(cables.observations[0].clone()).is_err());
     assert_eq!(cables, before);
@@ -63,7 +59,6 @@ fn a_cable_is_authored_checked_measured_per_unit_and_handed_to_routing() {
     orphaned.observations[0].cable = "C9".into();
     assert!(Cables::read(Some(&serde_json::to_vec(&orphaned).unwrap())).is_err());
 
-    // It writes, reads back and hands 05 its ends and length.
     let read = Cables::read(Some(&cables.write().unwrap())).unwrap();
     assert_eq!(read, cables);
     let harness = &harnesses(&read)[0];

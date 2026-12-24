@@ -100,7 +100,6 @@ fn coupled_graph_runs_on_one_clock_authority_and_journals_its_inputs() {
     let g = graph("counter-1", "assembly-rev-1");
     let compiled = compile(&g).expect("the graph compiles");
     let mut run = compiled.launch(&g, adapters()).expect("the graph launches");
-    // The interface's `count` resolves to the adapter's local port 1, not to its number 0.
     let (_, count) = run.ports[&end(PULSED, 0)];
     assert_eq!(count, 1);
 
@@ -112,7 +111,6 @@ fn coupled_graph_runs_on_one_clock_authority_and_journals_its_inputs() {
     let fall = run
         .schedule(150, "pulse", end(PULSED, 0), Value::Int(0), "fall")
         .expect("fall");
-    // The driven counter's input has its one writer already: the timer's wire.
     assert!(
         run.schedule(120, "pulse", end(DRIVEN, 0), Value::Int(1), "second writer")
             .is_err()
@@ -121,7 +119,6 @@ fn coupled_graph_runs_on_one_clock_authority_and_journals_its_inputs() {
     assert_eq!(reached.now, 1_000);
     assert_eq!(reached.delivered, vec![rise, fall]);
     assert_eq!((rise.time, fall.time), (100, 150));
-    // Counted by hand: five updates over the direct edge, two pulse edges from outside.
     assert_eq!(run.output(end(TIMER, 0)), Some(Value::Int(5)));
     assert_eq!(run.output(end(DRIVEN, 1)), Some(Value::Int(5)));
     assert_eq!(run.output(end(PULSED, 1)), Some(Value::Int(2)));
@@ -132,14 +129,12 @@ fn coupled_graph_runs_on_one_clock_authority_and_journals_its_inputs() {
     assert_eq!(journal[1].source, "pulse");
     let hashes = run.authority.master().state_hashes();
 
-    // Replay from the checkpoint: the same input sequence, the same states.
     run.authority.restore(&before).expect("restore");
     let again = run.authority.advance_to(1_000).expect("replay");
     assert_eq!(again.delivered, vec![rise, fall]);
     assert_eq!(run.authority.journal().cloned().collect::<Vec<_>>(), journal);
     assert_eq!(run.authority.master().state_hashes(), hashes);
 
-    // A changed model: compiled and launched afresh, the old checkpoint is refused.
     let changed = graph("counter-2", "assembly-rev-1");
     let mut other = compile(&changed)
         .expect("compiles")
@@ -149,7 +144,6 @@ fn coupled_graph_runs_on_one_clock_authority_and_journals_its_inputs() {
         other.authority.restore(&before),
         Err(ClockError::Stale { what: "model", .. })
     ));
-    // A changed assembly revision, or a rewired edge, changes the assembly digest.
     let moved = graph("counter-1", "assembly-rev-2");
     let mut other = compile(&moved)
         .expect("compiles")
@@ -168,14 +162,12 @@ fn coupled_graph_runs_on_one_clock_authority_and_journals_its_inputs() {
         compile(&rewired).expect("compiles").assembly_hash,
         compiled.assembly_hash
     );
-    // The same model and assembly: admitted.
     let mut same = compiled.launch(&g, adapters()).expect("launches");
     same.authority.restore(&before).expect("the same run admits it");
 }
 
 #[test]
 fn launch_refuses_what_the_master_cannot_carry_at_both_ends() {
-    // A graph changed after compiling is refused before anything is added.
     let g = graph("counter-1", "a");
     let compiled = compile(&g).expect("compiles");
     let changed = graph("counter-1", "b");
@@ -184,7 +176,6 @@ fn launch_refuses_what_the_master_cannot_carry_at_both_ends() {
         Err(refusals) if matches!(refusals[0], Refusal::StaleCheckpoint { what: "assembly", .. })
     ));
 
-    // A missing adapter is named. A sampled connection gets its own clocked exchange.
     let mut sampled = graph("counter-1", "a");
     sampled.edges = vec![Edge::new(end(TIMER, 0), end(DRIVEN, 0), "count", 25)];
     let compiled = compile(&sampled).expect("a sampled edge compiles");
@@ -199,14 +190,11 @@ fn launch_refuses_what_the_master_cannot_carry_at_both_ends() {
     sampled.edges[0].delay_ns = 10;
     assert!(compiled.launch(&sampled,adapters()).is_err());
     let mut run=compile(&sampled).unwrap().launch(&sampled,adapters()).unwrap();
-    // At 200 ns the timer fires after the sample. At 225 ns the new
-    // count is sampled and arrives 10 ns later.
     run.authority.advance_to(234).unwrap();
     assert_ne!(run.output(end(DRIVEN,1)),Some(Value::Int(1)));
     run.authority.advance_to(235).unwrap();
     assert_eq!(run.output(end(DRIVEN,1)),Some(Value::Int(1)));
 
-    // Terminals of two separate solvers are one circuit split in two.
     let wire = |name: &str| {
         Arc::new(
             Interface::new(

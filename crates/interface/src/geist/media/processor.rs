@@ -194,8 +194,6 @@ pub(super) fn pattern(index: u32, width: u32, out: &mut [u8]) {
             pixel.copy_from_slice(&[column as u8, row as u8, index as u8, 255]);
         }
     }
-    // The input itself carries the full frame number. After mirroring the
-    // marker is at the opposite edge, separate from the output photo.
     let [a, b, c, _] = index.to_le_bytes();
     out[..4].copy_from_slice(&[a, b, c, 255]);
 }

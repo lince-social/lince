@@ -94,9 +94,6 @@ fn a_c3_request_refuses_the_s3_workers_own_toolchain() {
     let cargo = PathBuf::from(var_os("LINCE_S3_CARGO").expect("LINCE_S3_CARGO names its cargo"));
     assert!(cargo.is_file(), "{} is not the S3's cargo", cargo.display());
     let toolchain = cargo.parent().unwrap().parent().unwrap();
-    // The SDK uses a custom target and builds std from source. Prove the
-    // installed compiler is the one that handles that exact target, even
-    // on a worker without precompiled Xtensa libraries.
     let compiler = toolchain.join("bin/rustc");
     assert_eq!(toolchain.file_name().unwrap(), project::iroh::RUST_TOOLCHAIN);
     let version = std::process::Command::new(&compiler).arg("--version").output().unwrap();

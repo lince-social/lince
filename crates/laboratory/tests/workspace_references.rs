@@ -111,8 +111,6 @@ fn coax_charge_and_refinement() {
 
 #[test]
 fn deposited_control_matches_independent_contact_svd() {
-    // Calculated offline using examples/reference_1ubq.py, NumPy 2.4.4.
-    // Only summary length varies. The covariance uses all 222 non-rigid modes.
     let data = include_bytes!("../data/1ubq-v1.3.cif");
     assert_eq!(
         lab::specimen::identity(data),

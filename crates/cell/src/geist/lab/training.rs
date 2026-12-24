@@ -49,10 +49,6 @@ struct Demonstration {
     note: String,
 }
 
-// A project is round-tripped through an untrusted client. A digest carried in
-// the project alone cannot prove which local decision the row came from.
-// Keep one small private receipt for each distinct set of selected sources.
-// Weights, notes and the original traces never go into this index.
 fn receipt_key(p: &Project) -> Result<String, String> {
     digest(&(
         "recorded-examples/1",

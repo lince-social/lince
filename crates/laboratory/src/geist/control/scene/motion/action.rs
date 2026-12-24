@@ -325,7 +325,6 @@ struct Path {
 pub(super) struct State {
     next: usize,
     live: Option<Cue>,
-    // Cancellation retires future identifiers without starting their clocks.
     retired_id: u64,
     last_start_ns: Option<u64>,
     started: bool,
@@ -364,8 +363,6 @@ impl Timeline {
         }
         let program = &p.settings.program;
         program.validate_cue(p, &p.roles[i], cue)?;
-        // Live motions and scheduled successors were rejected above. Once a
-        // move is interrupted only the cadence of actual starts still binds.
         if cue.id <= state.retired_id || state.last_start_ns.is_some_and(|at| {
             at.checked_add(program.minimum_interval_ns).is_none_or(|next| cue.at_ns < next)
         }) {

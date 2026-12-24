@@ -1378,7 +1378,6 @@ impl Experiment {
                 if end.is_none_or(|e| e < to_ns) {
                     return Verdict::Incomplete;
                 }
-                // The sample with the least margin to either bound.
                 let mut worst: Option<(f64, f64)> = None;
                 for s in samples
                     .iter()
@@ -1655,7 +1654,6 @@ fn read_line(e: &mut Experiment, word: &str, rest: &str) -> Option<()> {
             e.period_ns = period.parse().ok()?;
             e.stop_ns = stop.parse().ok()?;
         }
-        // A document saved before the clock was stored has no such line and keeps the default.
         "clock" => {
             let [origin, resolution] = fields::<2>(rest)?;
             e.clock = Clock {

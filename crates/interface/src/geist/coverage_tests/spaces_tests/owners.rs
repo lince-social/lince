@@ -57,8 +57,6 @@ impl Private {
             information: None,
             fiote: None,
         };
-        // A practice namespace disables physical location acquisition. The
-        // providers and tile server start offline. No Wire service is started.
         let mut ids = Interner::in_cell("private-space".into(), Default::default());
         let drawing = ids.id(&record);
         let (tx, rx) = rtrb::RingBuffer::new(4096);
@@ -93,8 +91,6 @@ impl Private {
                 while let Ok(row) = self.rx.pop() {
                     match row.body {
                         Body::Receipt(Receipt::Done { id: n, result }) if n == id => return result,
-                        // Parsing can reject a request before a Run exists.
-                        // This refusal uses the ordinary mutation receipt.
                         Body::Receipt(Receipt::Mutation {
                             id: n,
                             result: Err(reason),
@@ -130,8 +126,6 @@ impl Private {
         reply
     }
 
-    // Drawing and visibility are native projections of two existing
-    // operations each. Exercise their conversions and the saved readback.
     pub async fn shared(&mut self) {
         let spec = |cmd| {
             format!(

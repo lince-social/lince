@@ -130,7 +130,6 @@ pub async fn wanted(dir: &Path, file: &str, tried: &BTreeSet<String>) -> Result<
         read_bounded(&dir.join(rel), DBL_LIMIT.max(BYTE_LIMIT as u64))?
             .ok_or_else(|| format!("the folder holds no {rel}"))
     };
-    // Round 3's references: every symbol and footprint the library's rows name.
     let mut references: BTreeSet<(String, String)> = BTreeSet::new();
     match &named {
         Named::Database(dbl) => {
@@ -179,7 +178,6 @@ pub async fn wanted(dir: &Path, file: &str, tried: &BTreeSet<String>) -> Result<
     if !wanted_third.is_empty() {
         return Ok(wanted_third);
     }
-    // Round 4: what the symbol libraries and footprints present in the copy name in turn.
     let mut fourth = BTreeSet::new();
     for rel in &third {
         let Ok(Some(bytes)) = read_bounded(&dir.join(rel), BYTE_LIMIT as u64) else {

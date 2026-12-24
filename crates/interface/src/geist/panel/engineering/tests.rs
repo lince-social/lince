@@ -13,8 +13,6 @@ fn activate(stage: &mut StageDouble, label: &str) {
     stage.pump();
 }
 
-// The client uses the registered method's real bytes. Cell owner tests
-// independently cover the subprocess, confinement policy and receipt.
 fn review(input: &Value) -> Value {
     let bytes = serde_json::to_vec(input).unwrap();
     let output = (METHOD.run)(&bytes, &[]).unwrap();

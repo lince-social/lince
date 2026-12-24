@@ -20,9 +20,9 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 #[main]
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default());
-    let pin_sim_rx = peripherals.GPIO6; // input
-    let pin_sim_tx = peripherals.GPIO7; // output
-    let pin_isolated = peripherals.GPIO4; // input
+    let pin_sim_rx = peripherals.GPIO6;
+    let pin_sim_tx = peripherals.GPIO7;
+    let pin_isolated = peripherals.GPIO4;
     let mut serial = Uart::new(peripherals.UART1, Config::default())
         .unwrap()
         .with_rx(pin_sim_rx)

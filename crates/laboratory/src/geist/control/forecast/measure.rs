@@ -110,16 +110,12 @@ impl Capture {
                     }
                     Decision::Pass | Decision::Waiting if at_ns < leased_until => Source::Held,
                     Decision::Pass | Decision::Waiting if leased_until != 0 => {
-                        // The router expires an old hold before a same-time
-                        // decision. A new Pass must retain that release edge.
                         leased_until = 0;
                         Source::Released
                     }
                     _ => Source::Passive,
                 };
                 sim.advance_until(&stop)?;
-                // Held impulses, scope changes and per-body effort bounds
-                // only become effective while integrating the interval.
                 let applied = sim.levels().to_vec();
                 let after_id = reading(task, episode, sim.now(), sim.state());
                 let receipt = fingerprint(

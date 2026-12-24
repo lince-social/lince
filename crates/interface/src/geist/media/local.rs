@@ -82,8 +82,6 @@ impl Session for View {
         if !self.current() {self.pipeline.revoke();return Err("Camera closed".into());}
         let window=self.pipeline.interval(index).ok_or("Invalid host window")?;
         let frame=self.frames.take().ok_or("No new picture")?;
-        // A 30 Hz camera on a 60 Hz output leaves empty windows. Never
-        // duplicate a decision by processing the same picture twice.
         let result=(||{
             if frame.size!=self.pipeline.size() || self.previous.is_some_and(|i|i>=frame.index) {
                 self.pipeline.revoke();

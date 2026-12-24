@@ -85,7 +85,6 @@ fn capture() -> (String, Vec<String>, Option<Arc<ScaleView>>) {
             .to_string(),
     );
 
-    // The captured sequence: each frame's time and its emission budget, shared by both.
     let captured: [(u64, usize); 8] = [
         (0, 2),
         (5, 2),
@@ -134,7 +133,6 @@ fn capture() -> (String, Vec<String>, Option<Arc<ScaleView>>) {
         ));
     }
 
-    // After the last sample: each row expires on its own deadline.
     let mut last = 0u64;
     while let Some(t) = [a.next_expiry(), b.next_expiry()]
         .into_iter()
@@ -154,7 +152,6 @@ fn capture() -> (String, Vec<String>, Option<Arc<ScaleView>>) {
     }
     let slots = world.len();
 
-    // The frame fence passed: new rows take the released slots, the World does not grow.
     world.frames_completed(serial);
     let reuse = TrailStyle {
         capacity: 16,
@@ -187,15 +184,12 @@ fn capture() -> (String, Vec<String>, Option<Arc<ScaleView>>) {
         "Released: {emitted} objects emitted, 0 live after {last} ms; after the frame fence {reused} new rows reuse the {slots} slots"
     ));
 
-    // Ten trails at capacity: one more frame for all of them.
     let full = TrailStyle {
         capacity: 64,
         sample_ns: MS,
         lifetime_ns: 1_000 * MS,
         ..style
     };
-    // A unit cube needs more than one unit between centres. Disjoint rows
-    // in the XZ plane face a camera looking down -Y.
     let point = |i: usize, k: u64| DVec3::new((k as f64 - 31.5) * 1.25, 0., (i as f64 - 4.5) * 2.);
     let mut ten: Vec<Trail> = (0..10).filter_map(|_| Trail::new(full)).collect();
     for k in 0..64u64 {

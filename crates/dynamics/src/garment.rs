@@ -783,9 +783,6 @@ impl Sim {
             if self.held[n].is_some() {
                 continue;
             }
-            // Damping acts on the velocity the node carried, before this step's gravity: damped
-            // after it, a node at rest would fall only `damp` of g h² a step, and every tier would
-            // settle under gravity scaled by 1/(1 + c h) (1/7 short at c = 10 1/s and h = 1/60 s).
             self.v[n] = scale(self.v[n], damp);
             self.v[n][1] -= GRAVITY * h;
             predicted[n] = add(self.x[n], scale(self.v[n], h));
@@ -877,7 +874,6 @@ impl Sim {
             let blocks = self.hessian(&y, &inertia);
             let (direction, iterations) = blocks.solve(&free, &gradient);
             self.work.cg = self.work.cg.saturating_add(iterations);
-            // Backtracking on the objective (Armijo).
             let phi0 = self.objective(&y, &predicted, &inertia);
             let slope: f64 = free.iter().map(|&n| dot(gradient[n], direction[n])).sum();
             let mut step = 1_f64;
@@ -887,8 +883,6 @@ impl Sim {
                 for &n in &free {
                     trial[n] = add(y[n], scale(direction[n], step));
                 }
-                // Near the answer the objective's change falls below its rounding: there the
-                // full Newton step is taken on the gradient alone.
                 let near = tries == 0 && largest < 1e-6;
                 if near
                     || self.objective(&trial, &predicted, &inertia) <= phi0 + 1e-4 * step * slope
@@ -900,7 +894,6 @@ impl Sim {
                 step *= 0.5;
             }
             if !accepted {
-                // At the floor of the objective's resolution: accept only if already balanced.
                 converged = largest <= 1e3 * FORCE_TOLERANCE;
                 break;
             }

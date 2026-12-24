@@ -165,9 +165,6 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
         for value in online.encoder.iter_mut().flatten() {
             *value = random(O);
         }
-        // Adjacent observations share the same encoder. Start the transition
-        // near persistence so multi-step forecasts do not repeatedly mix the
-        // latent axes before the predictor has learned the dynamics.
         for (i, row) in online.dynamics.iter_mut().enumerate() {
             row[i] = 1.0;
         }
@@ -267,8 +264,6 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
                 .sum::<f32>()
                 / count
         });
-        // Regularization keeps the gradient finite at zero variance. Report
-        // the actual spread so a collapsed encoder cannot pass a spread gate.
         let stds = variances.map(|v| (v + 1e-4).sqrt());
         let variance_loss = stds
             .iter()

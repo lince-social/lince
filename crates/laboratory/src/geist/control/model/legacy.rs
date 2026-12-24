@@ -61,7 +61,6 @@ impl Policy {
                                 .into(),
                         );
                     }
-                    // The original observation encoder saturates at 5 seconds.
                     (Some((x[3].min(5.) * 1e9).round() as u64), x[4] == 1.)
                 } else {
                     (None, true)

@@ -200,7 +200,6 @@ fn update_requests(cases:&mut Cases) {
         assert!(queue.try_recv().is_err());
         save(cases,&call,&reply,"no operator permission, different operation, wrong guard and repeated decision");
     }
-    // State can also change after the acceptance and before the worker acts.
     stage.click(Role::Button,CHECK).unwrap();
     let checked=handle(stage.w(),Intent::Check(check.clone()),false).unwrap();
     handle(stage.w(),apply(&check,checked["guard"].clone()),false).unwrap();

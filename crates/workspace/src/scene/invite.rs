@@ -483,7 +483,6 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     } else if v.editor.is_some() || v.visitor.is_some() {
         cx.button(w, page, REVOKE, Command::Invite(Action::Revoke));
     }
-    // Stage 011: the guest editor's entry, its cost shown before joining.
     let Some(entry) = &v.entry else {
         cx.button(w, page, PREFLIGHT, Command::Invite(Action::Preflight));
         return;

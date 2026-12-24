@@ -13,9 +13,6 @@ pub(super) fn model(w: &World) -> Result<Rc<lince_workspace::model::Model>, Stri
 }
 
 pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, String> {
-    // The Cell knows the source declaration slots, but not the values of
-    // desktop-only constants. Resolve those from the native store separately
-    // from the routes below, preserving declaration order.
     let native = member.is_none().then(|| {
         let catalogue = crate::store::catalogue();
         json!({
@@ -165,7 +162,6 @@ pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
     let uid = subject(w, id);
     let bench = uid.as_deref().is_some_and(|uid| crate::driver::bench_castle::owner::available(w, uid));
     let simulation = simulation::discover(w, id).map(|mut state| {
-        // The live placement supplies its address, never its private draft.
         static OPERATIONS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
         state["operations"] = OPERATIONS.get_or_init(|| simulation::describe()["simulation-native"].take()).clone();
         state
@@ -340,8 +336,6 @@ pub(super) fn invoke(
         return Ok(json!({"review":false,"queued":apply,"guard":guard}));
     }
     let op = resolve(w, call)?;
-    // Hash only the relevant owner state. An unrelated field edit should
-    // neither cancel a review nor get overwritten by a stale proposal.
     let incarnation = |id: &ItemId| {
         w.items.get(id).map(|it| {
             let pid = Pid(*it.live_identity.get_or_init(|| Pid::generate().0));
@@ -371,8 +365,6 @@ pub(super) fn invoke(
             if id.starts_with("workspace.") || id.starts_with("item.workspace-")
                 || id.starts_with("item.move-to-workspace-")
             {
-                // A positional destination must not follow a changed desktop
-                // between review and apply, even if the selection is unchanged.
                 let order: Vec<_> = crate::workspace::named(w)
                     .into_iter().map(|(uid, _)| uid.ulid()).collect();
                 if matches!(id, "workspace.move-earlier" | "workspace.move-later") {

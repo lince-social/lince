@@ -374,7 +374,6 @@ impl Navigator {
     }
 
     fn enter(&mut self, mode: Mode, feet: Option<Vec3>) {
-        // A controller chosen ends any observation; the camera stays where it is.
         self.looking = None;
         self.mode = mode;
         self.feet = feet;

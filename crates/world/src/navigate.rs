@@ -388,7 +388,6 @@ impl Navigation {
         let pose = doc.frame(occurrence).map_err(|_| Refused::NotACharacter)?;
         let at = pose.metres();
         let q = pose.rotation;
-        // The copy's turn about +Z.
         let yaw = (2.0 * (q[3] * q[2] + q[0] * q[1])).atan2(1.0 - 2.0 * (q[1] * q[1] + q[2] * q[2]))
             as f32;
         let heading = self.anchors.forward[1].atan2(self.anchors.forward[0]) + yaw;
@@ -444,7 +443,6 @@ impl Navigation {
         let figure = limits.figure();
         let body = self.bodies.get_mut(&occurrence).ok_or(Refused::Unclaimed)?;
         if body.support == Support::Missing {
-            // Placed where nothing holds it: it waits, visibly, to be set on support.
             body.velocity = [0.0; 2];
             return Ok(*body);
         }

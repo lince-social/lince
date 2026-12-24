@@ -651,7 +651,6 @@ impl Requirements {
                 }
             }
         }
-        // Pairs on one quantity.
         for (i, a) in self.requirements.iter().enumerate() {
             for b in &self.requirements[i + 1..] {
                 if a.quantity.to_lowercase() != b.quantity.to_lowercase() {

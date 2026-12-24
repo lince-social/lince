@@ -166,9 +166,6 @@ impl Context<'_> {
             reason: None,
             control: None,
         };
-        // The provider must see a logical decision at most once. Hold a
-        // separate lease through evaluation so operator cancellation can
-        // always take the adoption lock. Pure local rules need no extra I/O.
         let external = match &h.draft.runtime {
             Runtime::Rule => false,
             Runtime::Graph(g) => g.nodes.values().any(|n| n.processor.external()
@@ -267,9 +264,6 @@ impl Context<'_> {
         }
         trace.admitted=true;
         trace.status = if hold { "proposed" } else { "prepared" }.into();
-        // Only this path can defer the separate index until its first
-        // receipt. Its durable intent holds both the ticket and the attempt.
-        // No other destination or provider can run in between.
         let direct_event = !external && !hold && trace.ephemeral && trace.ticket.starts_with("event:")
             && current.endpoints == endpoints
             && matches!(&current.draft.runtime, Runtime::Graph(g) if g.trigger.is_some())
@@ -421,8 +415,6 @@ impl Context<'_> {
             self.refuse(h, trace, "Declined by operator".to_string())?;
             return Ok(json!({"ticket":ticket,"status":"declined"}));
         }
-        // Operator review starts a new, bounded commit window. The exact
-        // submitted arguments, activation and original reads remain pinned.
         if let Runtime::Graph(graph) = &h.draft.runtime {
             if graph.trigger.is_some() || !graph.signals.is_empty() ||
                 graph.nodes.values().any(|n| n.inputs.values().any(|e| e.timing.is_some())) {
@@ -528,8 +520,6 @@ impl Context<'_> {
                 self.store.record(t)?;
             }
             fresh(t.expires_at_ms)?;
-            // A Square can restart behind the same Desktop attachment. Its
-            // generation is carried by the event guard, not the attachment.
             if t.effects.is_empty() && t.ticket.starts_with("event:")
                 && let Runtime::Graph(g) = &h.draft.runtime
                 && let Some(trigger) = &g.trigger
@@ -580,8 +570,6 @@ impl Context<'_> {
             return Err("Renew the proposal with its live owner identities".into());
         }
         h.endpoints.current(self.engine)?;
-        // Validate the pinned deployment. Only outstanding operations need
-        // native preflight, since a confirmed delivery can consume its grant.
         let grant = self.validate_access(&h.draft,false).await?;
         if h.grant.as_ref() != Some(&grant) {
             return Err("The grant changed".into());
@@ -689,8 +677,6 @@ impl Context<'_> {
                     t.status="uncertain".into();
                 }
             }
-            // A single private action has no subsequent effect to guard.
-            // Commit its receipt once, with the terminal disposition.
             if !direct_event { self.store.record(t)?; }
         }
         if let Some(reason)=interrupted {return Err(reason);}

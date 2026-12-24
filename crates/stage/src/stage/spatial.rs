@@ -1765,11 +1765,6 @@ impl<H: Host> Stage<H> {
                 spatial.memory.parked.push(d);
                 return false;
             };
-            // The ring usually arrived first on the worker. With the
-            // worker disabled, or after an allocation failure there,
-            // pin it now. A failed fallback cannot publish a descriptor
-            // naming a ring that can still move. Retire its ticket via
-            // the same failure handling as a failed memory job.
             let d = if d.made.is_ok()
                 && let Err(error) =
                     frames.pin_staging(super::compose::WORLD_STAGING_BYTES, bindings)
@@ -2664,8 +2659,6 @@ impl<H: Host> Stage<H> {
     /// becomes its view's latest (its order goes up in the next frame). Returns whether anything
     /// arrived. Called with the other mail of a turn.
     pub(crate) fn on_splat_results(&mut self) -> bool {
-        // Take over the prepared pipelines before retrying parked memory
-        // jobs. Landing the last job damages the previously blank image.
         if !self.spatial.scale.views.is_empty() && !self.gfx.world_pipelines_made() {
             let _ = self.gfx.late_pipelines_ready();
         }
@@ -2869,9 +2862,6 @@ impl<H: Host> Stage<H> {
                 .zip(&visible)
                 .any(|(a, b)| a.row != b.row || a.lod != b.lod);
         if !changed {
-            // The same faces at the same levels, but the camera may have gone round to the back
-            // of a program's panel (or come back to its front): no list to rebuild, so which
-            // windows face the camera is noted here.
             let visible = std::mem::take(&mut self.shell.views[vi as usize].visible);
             self.note_window_facing(vi, &visible);
             self.shell.views[vi as usize].visible = visible;
@@ -3140,8 +3130,6 @@ pub(super) fn record_world(
             debug_assert!(ok, "a world draw past its buffers: {c:?}");
             ok
         });
-        // Populations: the instance list (object rows within the buffer only) copied before the
-        // pass, then one draw per mesh and level after the objects' draws.
         scene.inst_culled.commands(
             sv.tier,
             &scene.meshes,

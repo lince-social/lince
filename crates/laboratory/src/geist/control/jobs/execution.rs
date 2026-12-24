@@ -57,8 +57,6 @@ impl Job {
             let cancel = Cancel::new().map_err(|e| e.to_string())?;
             let start = Instant::now();
             let (complete, mut metrics) = std::thread::scope(|scope| {
-                // Handles other processes too, including a cancellation sent
-                // by a reconnected client using the job's durable ID.
                 let (tx, rx) = mpsc::channel::<()>();
                 let token = &cancel;
                 scope.spawn(move || {

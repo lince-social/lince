@@ -468,8 +468,6 @@ mod tests {
             assess(range, expected).unwrap()
         };
 
-        // Closed limits. Even a positive uncertainty smaller than a binary
-        // floating point step can move an endpoint across a boundary.
         assert_eq!(verdict("0.1", ".2", "<= 0.3"), Status::Passed);
         assert_eq!(verdict("-1e-1", "0.2", ">= -0.30"), Status::Passed);
         assert_eq!(verdict("0.3", "1e-18", "<= 0.3"), Status::Inconclusive);

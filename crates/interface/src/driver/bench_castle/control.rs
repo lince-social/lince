@@ -138,8 +138,6 @@ struct Trial {
     scene: Scene,
     digest: Digest,
     periods: u64,
-    // None is the private result of validating the shadow commands through
-    // the owner, before any live step has been authorized.
     controller: Option<Policy>,
     last: Decision,
 }
@@ -557,8 +555,6 @@ impl Host {
                 let deployment = store::attached(&lab, scene.channels())?;
                 let mut c = deployment.controller(&scene, Mode::Shadow, socket)?;
                 let last = c.tick(&mut scene, 0, || !running(life))?;
-                // Validate the proposal on this private copy. A shadow tick
-                // alone never constitutes design approval.
                 scene.apply(c.commands())?;
                 let digest = deployment.identity(socket)?;
                 let result = describe(

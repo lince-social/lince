@@ -55,7 +55,6 @@ impl Engine {
             }
             if units.insert(name,unit).is_some() {return Err(invalid("Ambiguous Record identity"));}
         }
-        // Keep all legacy calculations under their original reading rules.
         if !has_projection {return Ok(());}
         if !names.iter().all(|name|units.contains_key(*name)) {
             return Err(invalid("A projection or Carry destination is no longer available"));

@@ -186,13 +186,11 @@ fn set(members: &[&str]) -> BTreeSet<String> {
 #[test]
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn kicad_reads_the_blank_project_and_the_edited_divider_lince_wrote() {
-    // A blank project: KiCad reads it, and it has no component and no net yet.
     let (blank, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
     let netlist = kicad_netlist(&blank);
     assert!(netlist.components.is_empty(), "{:?}", netlist.components);
     assert!(netlist.nets.is_empty());
 
-    // The divider, edited natively: R2 becomes 2k2.
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     let sheet = SheetFile::parse(
@@ -225,7 +223,6 @@ fn kicad_reads_the_blank_project_and_the_edited_divider_lince_wrote() {
     );
     session.apply(preview).expect("and applies");
 
-    // Saved and reopened, then read by KiCad.
     let scratch = tempdir().expect("a scratch directory");
     let saved = scratch.path().join("Divider.ailuros");
     assert!(matches!(
@@ -260,7 +257,6 @@ fn kicad_reads_the_blank_project_and_the_edited_divider_lince_wrote() {
         "and the same three nets Divider.lingua names"
     );
 
-    // No second editable description of the circuit travels beside the KiCad project.
     for path in reopened.sources().keys() {
         if let Some(relative) = path.strip_prefix("electronics/") {
             assert!(

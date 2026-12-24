@@ -160,7 +160,6 @@ fn bc7_block(px: &[[u8; 4]; 16]) -> u128 {
         }
         idx[i] = best.1;
     }
-    // The anchor (texel 0) is stored with three bits: its index must be below 8.
     if idx[0] >= 8 {
         std::mem::swap(&mut q0, &mut q1);
         std::mem::swap(&mut p0, &mut p1);
@@ -379,7 +378,6 @@ mod tests {
             .collect();
         let t = encode_bc7(&ramp, 32, 32).unwrap();
         assert!(max_error(&decode_bc7(&t).unwrap(), &ramp) <= 16);
-        // An odd size repeats its edges into whole blocks.
         let small: Vec<u8> = (0..5 * 3).flat_map(|_| [10u8, 20, 30, 40]).collect();
         let t = encode_bc7(&small, 5, 3).unwrap();
         assert_eq!(t.blocks.len(), 2 * 16);

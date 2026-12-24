@@ -538,7 +538,6 @@ impl Activity {
             });
         }
         let end = self.behind[input.port as usize];
-        // Always [`SOURCE_INPUT`]: that is what settles it before the edges of its microstep.
         let stamp = Stamp::new(input.at.time, input.at.micro, SOURCE_INPUT);
         let id = self.run.agenda.push(
             stamp,
@@ -802,9 +801,6 @@ impl Activity {
                         let g = tb + timer as usize;
                         let retired = self.run.generations[g];
                         self.run.generations[g] = retired.wrapping_add(1);
-                        // Retired, not dropped silently: the agenda counts the cancelled
-                        // generation apart from its live timers, and the entry leaves the heap
-                        // when `purge` reaches it.
                         self.run.agenda.retire_timer(p.node, timer, retired);
                     }
                 }
@@ -1087,7 +1083,6 @@ impl Stepping for Activity {
         let mut next = self.trace.iter().filter(|e| e.what == What::Guard).last();
         while let Some(entry) = next {
             path.push(entry.stamp);
-            // Keep diagnostic work bounded even on a very long runaway.
             if path.len() == 64 {
                 break;
             }
@@ -1175,7 +1170,6 @@ mod tests {
         assert_eq!(a.state_of(counter), &[Value::Int(2)]);
         let out = a.end(counter, "value").expect("value");
         assert_eq!(a.value(out), Some(Value::Int(2)));
-        // Added in the other order, the same sources: the same order.
         let (mut b, _) = bench([("Timer B", 2), ("Timer A", 1)]);
         b.run_to(2 * SECOND);
         let again: Vec<String> = lines(&b)

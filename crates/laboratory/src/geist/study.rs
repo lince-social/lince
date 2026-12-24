@@ -16,8 +16,6 @@ use std::{
 enum Data {
     Text(String),
     Bytes(Vec<u8>),
-    // Leave typed fields addressable by action slots until the final call.
-    // Keep the existing text and byte formats byte-for-byte unchanged.
     Structured {
         #[serde(deserialize_with = "encode_json")]
         json: Vec<u8>,

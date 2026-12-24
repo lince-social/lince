@@ -34,8 +34,6 @@ fn occupied_room_reopens_during_the_greeting() {
             .publish(&proposal, |m| archive::revalidate(m, live))
             .unwrap()
     };
-    // Pass only the directory. An empty harness selection must not count
-    // as a successful restart, so require the verified generation back.
     let output = Command::new(env::current_exe().unwrap())
         .env(STORE, store.path())
         .args([
@@ -93,8 +91,6 @@ fn reopen(store: &Path) {
         .position(|row| row.0 == midway)
         .unwrap();
     assert_eq!(joined.clock_bob_rad, house.clock.trace[clock].2);
-    // Keep every pass flag true. Reopening must independently reject
-    // substituted measurements, even if their summaries still look valid.
     let original = house.clock.trace[clock];
     house.clock.trace[clock].2 = 0.75;
     assert!(house.verify_occupancy(study).is_err());
@@ -106,8 +102,6 @@ fn reopen(store: &Path) {
     house.visit.ordinary.visit.samples[0].right.angle = 0.2;
     assert!(house.verify_occupancy(study).is_err());
     house.visit.ordinary.visit.samples[0] = first;
-    // The worker has finished computing. Hold its result at the owner
-    // boundary while the two new trials take the available permits.
     let late = delayed_result(&house.visit);
     let active = admission::preview().unwrap();
     let passive = admission::preview().unwrap();
@@ -160,8 +154,6 @@ fn compare_branches(comparison: &Comparison, deliver: impl FnOnce()) {
     active.advance_to(midway).unwrap();
     assert_eq!(active.save().unwrap(), comparison.checkpoint);
 
-    // Release while both permits are occupied and the third pulse is high.
-    // The uninterrupted continuation still owns the rest of its sequence.
     let mut unplugged = VisitTrial::reopen(&comparison.checkpoint).unwrap();
     unplugged.release();
     assert!(!unplugged.sample().delivered);
@@ -195,8 +187,6 @@ fn delayed_result(comparison: &Comparison) -> impl FnOnce() + '_ {
     let task = subject.resolve(draft.clone()).unwrap();
     let offer = task.offer();
     let source = offer.base;
-    // The room adapter projects an allowlisted plan. An overbroad scene
-    // message carrying a private observation is invalid even before dispatch.
     let mut overbroad = serde_json::to_value(&subject).unwrap();
     overbroad["Room"]["plan"]["pool"] = serde_json::json!({"water_level": 1.2});
     assert!(serde_json::from_value::<Subject>(overbroad).is_err());
@@ -211,7 +201,6 @@ fn delayed_result(comparison: &Comparison) -> impl FnOnce() + '_ {
     let cost = subject.reservation();
     let reserve = move |s: &mut Session| s.reserve(Method::Direct, ResultKind::Binding, cost);
     let ticket = reserve(&mut session).unwrap();
-    // Delay delivery of a real, otherwise valid worker answer.
     let request = serde_json::to_vec(&InputData {
         subject,
         draft,

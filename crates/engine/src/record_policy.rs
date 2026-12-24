@@ -734,9 +734,6 @@ impl Engine {
                 .require_permission(Some(actor), "permission:assign")
                 .await;
         }
-        // Starting a thread on a Record, and posting to one, create Records: the owner decided
-        // they take record:create (and read on the subject, checked before this), never an update
-        // of the subject, so a create-only role can converse.
         let operation = if matches!(
             action,
             Action::CreateRecord { .. }

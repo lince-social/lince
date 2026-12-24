@@ -61,7 +61,7 @@ async fn mixed_discovery_follows_a_saved_read_to_records_automation_and_result_c
     assert_eq!(row["uid"], uid);
     assert_eq!(row["head"], "Inventory");
     assert!(row.get("body").is_none());
-    assert!(read(&engine, None, &second).await.is_err()); // consumed
+    assert!(read(&engine, None, &second).await.is_err());
     let stale = next(&engine, None, &query).await;
     engine.append_user(&uid, 3.0).await.unwrap();
     assert!(read(&engine, None, &stale).await.unwrap_err().contains(STALE));
@@ -114,7 +114,6 @@ async fn mixed_discovery_pins_order_budget_live_owners_and_members_outside_the_n
     let seat = engine.behaviors.attach("seat".into(), Arc::new(Parts::default())).unwrap();
     assert!(read(&engine, None, &remount).await.unwrap_err().contains(STALE));
     let expired = next(&engine, None, &q).await;
-    // Advance only this private continuation's expiry, no wall-clock sleeps.
     host.discovery.0.lock().unwrap()[0].expires = Instant::now();
     assert!(read(&engine, None, &expired).await.unwrap_err().contains(STALE));
     let mut clipped = parts();

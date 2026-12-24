@@ -88,8 +88,6 @@ impl Transfer {
             let metadata = check(name, &bytes)?;
             return Ok((Self::File(bytes), metadata));
         }
-        // Only project members may travel. Reuse the bounded, link-free
-        // directory walk, then apply the driver's own manifest reader.
         use lince_ailuros_package::{Directory, MANIFEST_NAME, PackagePath, Source};
         let dir = Directory::new(source).map_err(|e| e.to_string())?;
         let mut files = std::collections::BTreeMap::new();
@@ -104,7 +102,6 @@ impl Transfer {
             files.insert(path, bytes);
         }
         let (project, revision) = archive::inventory(&files)?;
-        // After verification the manifest pins every member, including its name.
         let digest = sha256(&files[MANIFEST_NAME]);
         let meta = json!({"path":name,"bytes":total,"sha256":digest,
             "digest_of":"manifest.json","members":files.len(), "project":project,"revision":revision});
@@ -138,8 +135,6 @@ pub(super) fn collect(
         return Err("The transfer and installed executable record disagree.".into());
     }
     let mut delivered = vec![];
-    // A recipient can publish its own revised copy to the next installation.
-    // Its producer's original remains in a different transfer slot.
     for grant in case.grants.iter().filter(|g| g.mode != GrantMode::Read) {
         let source = place(home, &grant.path)?;
         if !source.try_exists().map_err(|e| e.to_string())? && grant.mode == GrantMode::Create {

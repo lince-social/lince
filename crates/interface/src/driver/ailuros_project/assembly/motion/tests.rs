@@ -98,8 +98,6 @@ fn motion_timeline_compares_only_at_rest() {
     );
 }
 
-// Pick two real saved occurrence frames, then use the ordinary scene edit.
-// The second component can be weighed independently of the first.
 fn with_pod(kind: lince_scene::doc::mount::MateKind, limits: Option<[&str; 2]>) -> Session {
     let mut s = project();
     let path = "mechanical/pod.json";
@@ -180,7 +178,6 @@ fn restoring_a_saved_motion_run_publishes_its_own_receipt() {
     assert!(restored.report.contains("Restored level at 500000000 ns · 201 ordered samples identical"));
     assert_ne!(session.require_current(&level.output()).unwrap().digest, original);
 
-    // A different command sequence cannot replace the pivot or the level trace.
     let mut turns = inputs();
     turns[8] = "0 0 0;1 -0.5 0.5".into();
     let pivot = record(&mut session, "pivot", turns);
@@ -209,7 +206,6 @@ fn base_motion() {
             for sample in &timeline.samples {
                 let [l, r, c] = sample.normal_n;
                 assert!((l - 7.5).abs() < 0.01 && (r - 7.5).abs() < 0.01 && (c - 5.).abs() < 0.01);
-                // Vertical balance and moments about the axle, independent of the solver.
                 assert!((l + r + c - 20.).abs() < 0.01);
                 assert!((0.1 * l - 0.1 * r).abs() < 0.002);
                 assert!((0.2 * c - 0.05 * 20.).abs() < 0.002);
@@ -315,7 +311,6 @@ fn rigid_children_use_their_own_poses_once() {
     let kg = 2500. * 0.42 * 0.21 * 0.01;
     assert!((t.total_mass_kg - 2. * kg).abs() < 1e-9);
     assert!((t.centre_m[0] - 0.25).abs() < 1e-9);
-    // x and y exchange on the second part. Moving along x adds only to y and z.
     let expected = kg * (0.21 * 0.21 + 0.42 * 0.42 + 2. * 0.01 * 0.01) / 12.;
     assert!((t.inertia_kg_m2[0][0] - expected).abs() < 1e-9);
     assert!((t.inertia_kg_m2[1][1] - expected - 2. * kg * 0.25 * 0.25).abs() < 1e-9);

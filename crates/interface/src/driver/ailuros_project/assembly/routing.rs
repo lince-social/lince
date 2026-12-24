@@ -98,7 +98,6 @@ impl Plan {
         if !placed.iter().any(|m| m.design == board && m.slot.to_string() == *slot) {
             return Err("Resolve this cable end to the board occurrence.".into());
         }
-        // Board coordinates use +y down, the assembly uses +y up.
         let anchor = |xy: [i64;2]| [xy[0] as f64 / 1e6, -(xy[1] as f64) / 1e6, route.anchors[at].1[2]];
         let (old,new) = (anchor(before),anchor(after));
         let now = route.anchors[at].1;
@@ -181,8 +180,6 @@ impl Route {
             .collect()
     }
 
-    // Clamps prescribe the virtual corners of a tangent circular bend. Its setback on
-    // each adjoining span is R tan(turn/2). Adjacent bends share the span's budget.
     fn measure(&self, p: &[V3]) -> Result<(f64, f64, f64), String> {
         if p.len() < 2 || p.iter().flatten().any(|v| !v.is_finite()) {
             return Err("Resolve both harness endpoints and every clamp first".into());
@@ -268,8 +265,6 @@ impl Route {
         let mut peak_at = 0.;
         let mut min_radius = f64::INFINITY;
         let mut relief = f64::INFINITY;
-        // Only the last span moves. Its shortest length is attained at the orthogonal
-        // projection. On each subinterval also check the extremum of the turn.
         let d = self.excursion;
         let u = if norm(d) > 0. {
             (dot(sub(p[end - 1], start), d) / dot(d, d)).clamp(0., 1.)
@@ -286,8 +281,6 @@ impl Route {
             min_radius = min_radius.min(r);
             relief = relief.min(s);
         }
-        // Tighten the length bound for an interior maximum due to a changing bend.
-        // Straight span length is convex and rounding can only shorten a polyline.
         let mut upper = required;
         if norm(d) > 0. && end >= 2 {
             let prev = sub(p[end - 1], p[end - 2]);
@@ -315,8 +308,6 @@ impl Route {
                 let x = (-dot(a, delta) / dd).clamp(0., 1.);
                 let shortest = norm(add(a, scale(delta, x)));
                 let tangent = |v: V3| ((dot(axis, v) / norm(v)).clamp(-1., 1.).acos() / 2.).tan();
-                // The derivative of axis·v/|v| for v=a+t·delta has a linear
-                // numerator. Check it even when both sampled ends look feasible.
                 let mut t_max = tangent(a).max(tangent(b));
                 let ad = dot(a, delta);
                 let slope = dot(axis, delta) * ad - dot(axis, a) * dd;
@@ -347,11 +338,7 @@ impl Route {
                 if t_max > 1e-10 {
                     min_radius = min_radius.min((shortest - self.relief) / t_max);
                 }
-                // |angle change| <= travel / minimum span. d(trim correction)/d(angle)
-                // is -R tan²(angle/2). A possible interior peak stays within this bound.
                 let rate = max_trim * max_trim / (self.radius * shortest);
-                // The straight span is convex. Only the arc correction may lift
-                // the maximum above the larger of the endpoint values.
                 upper = upper.max(last.max(len) + rate * norm(delta));
                 old = p[end];
                 last = len;
@@ -371,12 +358,8 @@ impl Route {
         } else {
             "Length sufficient".into()
         };
-        // Distances from a point on the loop to its two endpoints sum to at most L.
-        // Project that ellipsoid onto each world axis over the entire stroke.
         let a = scale(add(p[0], start), 0.5);
         let b = add(a, scale(d, 0.5));
-        // A short cable cannot reach its demanded path. Enclose that path too,
-        // including the plug at the pose where the shortfall was observed.
         let length = self.length.max(upper);
         let r = [0, 1, 2].map(|i| {
             let mut transverse = sub(start, p[0]);

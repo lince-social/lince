@@ -802,7 +802,6 @@ mod tests {
         assert_eq!(found, pinned);
         let source = import_source(&sources.get(&found).expect("read")).expect("again");
 
-        // The source, as imported: every definition still as `define` makes it.
         for op in define(&source, FIXTURE_NAME).expect("defined") {
             if let DocOp::Define { key, definition } = op {
                 assert_eq!(doc.definitions.get(&key), Some(&definition));
@@ -811,7 +810,6 @@ mod tests {
         let elements = source_elements(&source);
         assert_eq!(elements.len(), 10);
 
-        // The untouched copy: everything shown and shared, where the source puts it.
         let copy_a = inspect(doc, &source, a).expect("copy A");
         assert_eq!((copy_a.primitives(), copy_a.shown_primitives()), (5, 5));
         assert!(copy_a.elements.iter().all(|e| e.shared() && !e.hidden));
@@ -824,8 +822,6 @@ mod tests {
             [0.0; 3]
         ));
 
-        // The edited copy: Sign hidden (with its primitive), Roof raised with what is below it;
-        // Counter shared.
         let copy_b = inspect(doc, &source, b).expect("copy B");
         assert_eq!(copy_b.shown_primitives(), 4);
         let sign = copy_b.element(SIGN).expect("sign");
@@ -927,7 +923,6 @@ mod tests {
             }
         }
 
-        // An overlay: the document's own part, 1.2 m above the counter, in the copy's frame.
         let awning = RevisionId::generate();
         let mut ops = vec![DocOp::Define {
             key: awning,

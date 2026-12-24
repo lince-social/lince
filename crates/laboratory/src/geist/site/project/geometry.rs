@@ -452,8 +452,6 @@ impl World {
             {
                 return Err("invalid or stale part replacement".into());
             }
-            // Only promotion can claim a source membership. A geometry
-            // edit cannot recreate a harvested tree under a fresh part ID.
             if old.is_none_or(|p| p.origin != part.origin)
                 && (matches!(&part.origin, Origin::Observation { .. })
                     || old.is_some_and(|p| matches!(&p.origin, Origin::Observation { .. })))

@@ -20,7 +20,6 @@ pub(crate) const ENTRY: Entry = Entry {
     kind: KIND,
     name: "Editable hatch",
     description: "Place a reusable hatch with editable dimensions, a source link and typed actions.",
-    // Tall enough for every control, both previews and the status lines under them.
     size: [640., 1000.],
     group: StoreGroup::Castles,
 };

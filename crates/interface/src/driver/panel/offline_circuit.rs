@@ -160,8 +160,6 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
     if cancel.load(Ordering::Relaxed) {
         return Err("Cancelled".into());
     }
-    // Publish the audio only after the record exists. Keep the temporary
-    // record guarded so a failed no-clobber rename leaves no orphan.
     let record = manifest.into_temp_path();
     let file: PathBuf = if dest.is_empty() {
         output.keep().map_err(|e| e.to_string())?.1

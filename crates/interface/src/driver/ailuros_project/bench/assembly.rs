@@ -374,7 +374,6 @@ pub(crate) fn assemble(
             sized_from,
             assumed,
         };
-        // Each lead runs from its hole up to the nearest point of the body's underside.
         for hole in &holes {
             let local = body.cuboid.local(*hole);
             let clamped = [
@@ -484,7 +483,6 @@ impl Camera {
         let (sp, cp) = self.pitch_deg.to_radians().sin_cos();
         let d = [sy * cp, -cy * cp, sp];
         let r = [cy, sy, 0.0];
-        // u = d × r
         let u = [
             d[1] * r[2] - d[2] * r[1],
             d[2] * r[0] - d[0] * r[2],
@@ -544,7 +542,6 @@ impl Camera {
                 scale(u, (f64::from(VIEW_H) / 2.0 - y) / self.px_per_mm),
             ),
         );
-        // The inverse of `on_board`: the layout's y runs down the board.
         Some([(p[0] * 1e6).round() as i64, (-p[1] * 1e6).round() as i64])
     }
 
@@ -611,15 +608,6 @@ pub(crate) fn pick_body(a: &Assembly, camera: &Camera, at: [f64; 2]) -> Option<S
 /// 2.54 mm pitch, so two holes never both answer.
 const HOLE_REACH_MM: f64 = 1.27;
 
-// One identity in every view (Workbench, "Share occurrence and contact IDs with `lince-scene`, the
-// sheet and the 3D picker"). The bench views and the Assembly view both answer a press with these
-// functions, and both draw the selection through [`selected_parts`] and [`Assembly::hole`], so a
-// selection made in one is the selection the others show:
-//
-// - an occurrence is its binding occurrence key (`assembly/bindings`), the local placement key a
-//   scene placement holds, named with its first port ([`occurrence_ref`]);
-// - a contact is `ObjectKey::Contact { hole }`;
-// - the sheet keeps `SheetPin`, which names a part not yet bound to an occurrence.
 
 /// The occurrence `occurrence` as every view selects it: `ObjectKey::Port` of its first port, in
 /// the bindings' (occurrence, port) order. `None` when no binding names it.
@@ -1153,8 +1141,6 @@ fn paint(
             !through,
         );
     }
-    // A selected wire end marks both of its ends, untested against depth: an end a body hides is
-    // still marked, and `Wire ends` names which one is hidden.
     if let Some((_, ends)) = selected.and_then(|h| a.wire_of(h)) {
         for end in ends {
             if let Some(at) = a.hole(end) {
@@ -1168,7 +1154,6 @@ fn paint(
             c.edges(camera, &body.cuboid, false);
         }
     }
-    // The scale bar: a round length at the picture's own scale, with a tick at each end.
     let bar = scale_bar(camera.px_per_mm) * camera.px_per_mm;
     let y = f64::from(VIEW_H) - 12.0;
     c.line((10.0, y, 0.0), (10.0 + bar, y, 0.0), BAR, false);
@@ -1381,7 +1366,6 @@ impl Built {
 /// The two views, their controls and their labels.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let views: Rc<RefCell<Views>> = Rc::default();
-    // Moves whenever a camera does, so the picture and the status follow.
     let tick: Signal<u64> = w.signal(0);
     let built = Built::default();
     let bump = move |w: &mut World| {
@@ -1525,8 +1509,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             ..Default::default()
         },
     );
-    // A drag orbits the 3D view and pans the overhead one; a press that does not move picks the
-    // hole under it as the session's selection; the wheel zooms. Every one has a button above.
     {
         let v = view.clone();
         let zoomed = views.clone();
@@ -1583,14 +1565,10 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                             f64::from(from[0]) * f64::from(VIEW_W),
                             f64::from(from[1]) * f64::from(VIEW_H),
                         ];
-                        // Where the press fell on the board, for a wire's next bend: snapped to
-                        // the pitch when the bend is added, never picked by screen distance.
                         shared
                             .work
                             .pointer_nm
                             .set(camera.board_point(point[0], point[1]));
-                        // A press on a body selects its occurrence; seeing through, the holes
-                        // under it answer instead.
                         if !through && let Some(part) = pick_body(a, &camera, point) {
                             let chosen = part_ref(&shared.session.borrow(), &shared.project, &part);
                             match chosen {
@@ -1802,7 +1780,6 @@ mod tests {
         let (session, a) = divider();
         let project = ProjectId("divider".to_owned());
 
-        // The bench view.
         let mut views = Views::default();
         views.fit(&a);
         let camera = *views.camera();
@@ -1823,7 +1800,6 @@ mod tests {
         let hole = pick(&a, &camera, screen("A1"), true).expect("A1 under the press");
         let by_hole = crate::driver::named_nets::graph::contact_ref(&project, &hole);
 
-        // The Assembly view: one occurrence of the bench envelope, unmoved.
         let slot = SlotId::generate();
         let design = model::design("divider", 1, &session, model::BENCH).expect("the envelope");
         let boxes = model::world_boxes(
@@ -1874,8 +1850,6 @@ mod tests {
             }
         );
 
-        // Each view marks the other's selection: J1's body in the bench, J1's block and A1's spot
-        // in the Assembly view.
         assert_eq!(
             selected_parts(&session, &by_pick.key),
             BTreeSet::from(["J1".to_owned()])
@@ -1900,8 +1874,6 @@ mod tests {
         assert_eq!(hidden_by(&a, views.camera(), "A2").as_deref(), Some("J1"));
         assert!(status_text(&a, &views, Some("B3")).contains("selection B3 is hidden behind R1"));
 
-        // The pixel at B3 is R1's top in a solid view and mostly the hole through a see-through
-        // one.
         let (x, y, _) = views.camera().project([5.08, -10.16, 0.01]);
         let (x, y) = (x.floor() as i64, y.floor() as i64);
         let pixel = |through: bool| {

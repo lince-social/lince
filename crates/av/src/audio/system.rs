@@ -429,8 +429,6 @@ mod tests {
                 .all(|(a, b)| (a - b).abs() < 1e-6),
             "{lefts:?}"
         );
-        // A second of counting at 1/1000 per frame reaches 48, which the device output holds to
-        // full scale (`sane`); counted at 1/100,000 it stays inside it.
         let mut odd = counting_by(2, 44_100, 100_000.0);
         let mut out = vec![0.0f32; 44_100 * 2];
         odd.fill(&mut out, 0);

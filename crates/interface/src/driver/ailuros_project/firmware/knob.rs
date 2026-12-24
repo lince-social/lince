@@ -379,7 +379,6 @@ fn knob(w: &mut World, view: &Castle) -> Rc<Knob> {
 /// The bench controls and answers, mounted with the firmware controls.
 pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Bench firmware (simulation)");
-    // Bumped by every action, so the answers below read the bench again.
     let bump = |w: &mut World, v: &Castle| {
         let seen = knob(w, v).seen;
         let next = w.peek(seen).unwrap_or_default().wrapping_add(1);
@@ -546,7 +545,6 @@ mod tests {
         assert!(opened.contains("Bound bench_firmware (RV32I)"), "{opened}");
         assert!(run.circuit_line().contains("knob 50.00 %"), "{}", run.circuit_line());
 
-        // A quarter of travel: 0.825 V, 1023.75 → 1024 counts, low.
         assert!(run.turn("25").starts_with("Turned the knob"));
         run.request();
         let first = run.last.unwrap();
@@ -556,7 +554,6 @@ mod tests {
         assert_eq!(first.output, Level::Low);
         assert!(first.pad_volts < 0.01);
 
-        // Three quarters: 2.475 V, 3071.25 → 3071 = 0x0BFF counts, high.
         run.turn("75 %");
         run.request();
         let second = run.last.unwrap();
@@ -567,7 +564,6 @@ mod tests {
         assert!(sample_line(&second).contains("sequence 2 · "));
         assert!(sample_line(&second).contains("output high"));
 
-        // Either side of the threshold: 1.65066 V → 2048 counts is high, 1.64934 V → 2047 is low.
         run.turn("50.02");
         run.request();
         let at = run.last.unwrap();
@@ -578,7 +574,6 @@ mod tests {
         assert_eq!((below.reading, below.output), (Reading::Counts(2047), Level::Low));
         assert_eq!(below.sequence(), Some(4));
 
-        // The track's travel is refused at its ends, never clamped; text is not a position.
         assert!(run.turn("100").starts_with("The knob did not move"));
         assert!(run.turn("half").contains("is not a percentage"));
         assert!(run.turn("1/0").contains("is not a percentage"));
@@ -643,7 +638,6 @@ mod tests {
         assert!(shown.contains("conversion · 3071 counts"), "{shown}");
         assert!(shown.contains("byte · ff written to UART0"), "{shown}");
         assert!(shown.contains("drives GPIO2 high"), "{shown}");
-        // The quantum is the labelled 25 ns: device time is retired instructions × 25 ns.
         assert_eq!(counter::QUANTUM_NS, 25);
         assert_eq!(bench.mcu().ns(), bench.mcu().retired() * counter::QUANTUM_NS);
 
@@ -656,8 +650,6 @@ mod tests {
         assert!(bench.pad_volts() < 0.01, "the circuit is back low with the CPU");
         assert!((bench.position() - 0.25).abs() < 1e-12);
         assert_eq!(run.last.unwrap().sequence(), Some(1));
-        // The program continues from the checkpoint: its next sample is sequence 2 again, at the
-        // restored quarter travel (1024 counts), and the output stays low.
         run.request();
         let again = run.last.unwrap();
         assert_eq!(again.bytes, Some([0x02, 0x00, 0x00, 0x04]));
@@ -711,7 +703,6 @@ mod tests {
         );
         assert!(said.contains("32.99 µA"), "{said}");
 
-        // The edge itself, low then high, with the instruction that made it and the pad's answer.
         let timeline = run.timeline(usize::MAX);
         let edges: Vec<&str> = timeline
             .lines()
@@ -767,7 +758,6 @@ mod tests {
         assert_eq!(attached.reading, Reading::Counts(1365));
         assert_eq!(attached.bytes, Some([0x02, 0x00, 0x55, 0x05]));
 
-        // lui x1, 0x60040 ; wfi ; lw x2, 0(x1), over the start of the bench program's text.
         let mut image = counter::ELF.to_vec();
         image[0x1000..0x100c].copy_from_slice(
             &[0x6004_00b7_u32, 0x1050_0073, 0x0000_a103]

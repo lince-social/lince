@@ -300,7 +300,6 @@ fn read_body(source: &Source, index: usize, out: &mut Symbol, unit: u32) -> Resu
             }
             "symbol" => {
                 let name = node.text(1).unwrap_or_default().to_string();
-                // `Name_U_S`: U is the unit, 0 for what every unit shares.
                 let number = name
                     .rsplit('_')
                     .nth(1)
@@ -329,7 +328,6 @@ fn read_body(source: &Source, index: usize, out: &mut Symbol, unit: u32) -> Resu
                 text: node.text(1).unwrap_or_default().to_string(),
                 at: read_at(source, child)?.0,
             }),
-            // Declarations, not geometry; they stay in the bytes untouched.
             "extends" | "uuid" | "pin_names" | "pin_numbers" | "in_bom" | "on_board"
             | "exclude_from_sim" | "power" | "embedded_fonts" => {}
             other => out.graphics.push(Graphic::Other {
@@ -788,8 +786,6 @@ impl SymbolLibrary {
 /// copies it ([`copied_definition`]). A derived symbol is refused: copying it alone would lose the
 /// base it extends.
 pub fn definition_text(file: &str, bytes: &[u8], name: &str) -> Result<String> {
-    // Read as a tree only: a copy needs the definition, not this codec's write support for the
-    // library it comes from.
     let source = Source::parse(file, bytes)?;
     if source.kind() != "kicad_symbol_lib" {
         return Err(format!("{file} is not a KiCad symbol library"));
@@ -886,7 +882,6 @@ pub fn copied_definition(text: &str, name: &str, footprint: &str) -> Result<Node
         }
     }
     if !placed_footprint {
-        // Properties come before the nested units, as KiCad writes them.
         let at = items
             .iter()
             .skip(2)
@@ -967,7 +962,6 @@ pub fn definition_node(draft: &SymbolDraft, uuid: Option<&str>) -> Node {
         .name
         .split_once(':')
         .map_or(draft.name.as_str(), |(_, name)| name);
-    // One nested unit symbol per unit, each with the body and its own pins.
     let units: std::collections::BTreeSet<u8> =
         draft.pins.iter().map(|p| p.unit.max(1)).chain([1]).collect();
     for number in units {

@@ -92,7 +92,6 @@ pub struct Mechanism {
     driven: Driven,
     joints: Vec<Joint>,
     initial: Vec<InitialBody>,
-    // (child body, parent body, index of their mate) in tree order.
     tree: Vec<(usize, usize, usize)>,
     root: usize,
     dt_ns: u64,
@@ -306,8 +305,6 @@ impl Mechanism {
             let [x, y, z, rx, ry, rz] = reactions[i];
             let force_n = [x, y, z];
             let moment_nm = sub([rx, ry, rz], cross(point_m, force_n));
-            // Compare twists at the same point as the wrench. The two
-            // attachment points can be separated along a translating mate.
             let relative = sub(v, cross(before.spin, delta));
             let joint_power_w = dot(force_n, relative) + dot(moment_nm, omega);
             if !joint_power_w.is_finite() {

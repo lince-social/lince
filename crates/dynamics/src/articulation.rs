@@ -1226,7 +1226,6 @@ impl Articulation {
         }
         self.live.controller = to;
         let after = &self.live.state;
-        // The rate the new authority starts from: the authored rate under animation.
         let rate_after: &[f64] = if to.physical() {
             &after.qd
         } else {

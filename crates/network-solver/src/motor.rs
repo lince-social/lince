@@ -151,7 +151,6 @@ impl Shaft {
         if !opposing_nm.is_finite() {
             return Err(Error::InvalidModel);
         }
-        // Fixed bound on meter samples per exchange. M6 chooses its own adaptive internal steps.
         let before = self.group.get_state();
         let result = self.exchange(start, end_ns, opposing_nm);
         if result.is_err() {

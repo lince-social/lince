@@ -20,8 +20,6 @@ async fn replacement_with_an_identical_guard_cannot_adopt_or_release_old_work() 
     let accept = |key: &str| json!({"do":"review","binding":id,"ticket":key,"accept":true});
     call(&engine, invoke("before")).await.unwrap();
     drop(first);
-    // The same Arc, same address, same contract and same owner guard, but a
-    // different registration. Pointer equality alone cannot detect this.
     let _new = engine
         .behaviors
         .attach("drawing".into(), feature.clone())
@@ -83,7 +81,6 @@ async fn replacing_only_the_observer_with_an_equal_value_invalidates_the_proposa
         .unwrap();
     assert!(call(&engine, accept("old")).await.is_err());
     assert_eq!(quantity(&engine, &target).await, 1.);
-    // A fresh decision can resolve the compatible contract after reconnect.
     call(&engine, ask("new")).await.unwrap();
     call(&engine, accept("new")).await.unwrap();
     assert_eq!(quantity(&engine, &target).await, 5.);

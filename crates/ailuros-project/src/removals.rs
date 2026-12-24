@@ -281,8 +281,6 @@ impl Release {
                 return Err(format!("the latch {} needs a travel above 0 mm", l.name));
             }
         }
-        // The order: each fastener undone and each latch pressed once, before the part leaves,
-        // which it does last and once.
         let mut undone: Vec<&str> = Vec::new();
         let mut pressed: Vec<&str> = Vec::new();
         let last = self.steps.len().checked_sub(1);

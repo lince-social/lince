@@ -349,7 +349,6 @@ impl Castle {
                         w.set(n.status, "Load provider settings before saving".into());
                         return;
                     };
-                    // Leave other edits, including a pending index selection, in the form.
                     let command = endpoint.save(revision, &saved, look::field_text(w, field));
                     panel.nav_job(w, command, None);
                 });

@@ -476,10 +476,8 @@ pub fn instantiate(castle: &Scene) -> (Vec<NewItem>, Vec<Group>, World3d) {
         });
         let settings = castle
             .settings_of(pid)
-            // The copy has its own placement identity even for authored pieces.
             .filter(|(key, _)| &***key != crate::canvas_host::SAVED_ID)
             .map(|(k, v)| {
-                // Never let an incomplete or imported local link point out of the copy.
                 let value = if &**k == crate::sands::key::LOCAL_TARGET {
                     Value::Pid(match v {
                         Value::Pid(id) => map(*id).unwrap_or(Pid::NIL),

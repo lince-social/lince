@@ -41,9 +41,6 @@ fn select(id: &'static str) -> Result<External, String> {
     })
 }
 
-// HX8K CT256 pad identities from the pinned IceStorm icebox pin table.
-// F9 is the global buffer input at (17,33,1). These are simulation pin
-// assignments only. No physical wires or firmware bridges are claimed.
 fn constraints() -> String {
     let mut pcf = String::from("# MHz 25\nset_io clk F9\n");
     for (bus, pads) in [
@@ -128,7 +125,6 @@ fn registered_ice40_build_repeats_without_adopting_unwired_hardware() {
         assert_eq!(replay.image, sha256_hex(&image));
         assert_eq!(replay.target, device::TARGET);
 
-        // A correct offline image cannot fill the missing physical links.
         assert_eq!(route.gaps().len(), 25);
         let refusal = adoption::choice(s, id.clone(), "unprogrammed".into()).unwrap_err();
         assert_eq!(refusal, route.gaps().join("\n"));

@@ -710,8 +710,6 @@ impl PowerRecord {
                     l.supply.label()
                 )));
             }
-            // A load is named by the part its current enters; it may leave by another part's
-            // pin, as a divider's current leaves by its lower resistor.
             if l.supply == l.ret || !parts.insert(l.supply.part.as_str()) {
                 return Err(refuse(format!(
                     "load {} is stated twice, or enters and leaves by one pin",
@@ -1296,7 +1294,6 @@ impl PowerRecord {
         let part = supply.part.clone();
         let before = self.load_of(&part);
         let revision = before.map_or(1, |l| l.revision.saturating_add(1));
-        // Its idle draw and startup peak stay as stated until they are stated again.
         let idle_amps = before.and_then(|l| l.idle_amps.clone());
         let startup_amps = before.and_then(|l| l.startup_amps.clone());
         let mut next = self.clone();

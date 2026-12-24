@@ -22,8 +22,6 @@ async fn endpoint(key: &Path) -> Wire {
     .unwrap()
 }
 
-// Drive the host side of the stream with the real journal. Keep the same
-// visitor identity across the two authenticated connections.
 async fn join(
     listener: &mut mpsc::Receiver<IncomingDocument>,
     host: &mut Host,
@@ -166,8 +164,6 @@ async fn visitor_presence_and_ten_edit_reconnect_over_iroh() {
     assert_eq!(replica.peer.role(), Some(Role::Visitor));
     assert_eq!(replica.peer.document().unwrap().placements.len(), 10_000);
 
-    // Suppress every hundredth update before transmission. The next one must
-    // still be accepted and expiry must not require a goodbye packet.
     let session = replica.peer.session().unwrap();
     let seen = host.store().seen();
     let mut publisher = Publisher::new();
@@ -272,8 +268,6 @@ async fn visitor_presence_and_ten_edit_reconnect_over_iroh() {
 
     replica.disconnect();
     drop(incoming);
-    // Deliver previously prepared streams after the policy changes, even though
-    // the underlying connection is still authenticated and able to send.
     let edit = |slot, label| {
         let op = crate::scene_doc::invite::step(host.store().document(), slot, 50).unwrap();
         editing.peer.edit(label, vec![op]).unwrap()

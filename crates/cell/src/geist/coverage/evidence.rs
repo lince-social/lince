@@ -32,8 +32,6 @@ fn operations() -> &'static Keys {
     static TABLE: OnceLock<Keys> = OnceLock::new();
     TABLE.get_or_init(|| {
         let mut keys = Keys::new();
-        // Only directly callable names. A parent command returning Ok does
-        // not establish that a particular nested operation was performed.
         for family in ["engine","protein","selection","desktop-reads","workspace",
             "presentation","document","component","controls","bench","media",
             "shortcuts","services","design","laboratory-members","organ","castle",
@@ -60,9 +58,6 @@ fn operations() -> &'static Keys {
                     "Resolve ambiguous owner address in {family}");
             }
         }
-        // Other reply variants share the events cursor. A read of events
-        // cannot attest to any one of those frame types, but notifications
-        // has a separate operator-only read.
         let key = route::key("services","replies","notifications").expect("Operator notifications key");
         assert!(keys.entry("services".into()).or_default().insert("notifications".into(),key).is_none());
         keys

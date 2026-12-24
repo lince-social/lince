@@ -86,7 +86,6 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                 ..kit::card_visual()
             },
         );
-        // In Fiote's thread the panel is named as its +, "Add to message".
         let name = if s.single {
             super::composer::single::ADD
         } else {
@@ -202,8 +201,6 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             w.untrack(|w| w.set(s.composer.tools, false));
         }
     });
-    // Opening the file picker closes the tools. Keep pending attachments
-    // and their Remove controls visible alongside the Fiote draft.
     if st.single {
         let parts = st.composer.parts;
         let present = w.memo(move |w| w.with(parts, |items| !items.is_empty()));

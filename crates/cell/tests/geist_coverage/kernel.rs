@@ -32,7 +32,6 @@ fn node(name:&str) -> Result<(Value, Value, Value), String> {
         "reactions":[{"trigger":{"input":0},"effects":[{"emit":{"port":1,"value":4,"delay":1}}]}],
         "samples":[{"at_ns":1,"port":0,"value":9}],"until_ns":2});
     let mut invalid = valid.clone();
-    // The same operator with an invalid type, port, state slot or operand.
     invalid["nodes"][4][name] = match name {
         "const" => json!([true,"int"]),
         "state" | "input" | "neg" | "real" | "not" => json!(999),

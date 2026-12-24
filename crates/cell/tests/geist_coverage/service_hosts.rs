@@ -80,7 +80,6 @@ pub(super) async fn assistant(
     let agent = local.engine.act(Action::CreateAgent {
         head: "Private assistant".into(), operated_by: None,
     }, None).await.unwrap().created.unwrap();
-    // Agent records join the roster only after attaching Fiote behavior.
     local.engine.act(Action::ConfigureFiote {
         target:agent.clone(), prompt_parent:None, run_assigned:false,
     }, None).await.unwrap();
@@ -97,8 +96,6 @@ pub(super) async fn assistant(
         assert_eq!(rows[0]["type"], member);
         let status = &rows[0]["status"];
         if member == "fiote" {
-            // Directory selects the designated intake. Inspect the new
-            // roster entry by ID independently of intake ordering.
             assert!(status["fiotes"].as_array().unwrap().iter()
                 .any(|item| item["record"] == agent && item["title"] == "Private assistant"));
             let inspect = json!({"id":"chosen","request":{"Inspect":{"record":agent}}});

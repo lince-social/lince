@@ -137,7 +137,6 @@ fn the_profile_carries_its_permitted_closure_and_nothing_else() {
     );
     assert!(m.credits.iter().any(|c| c.licence == "CC0-1.0"));
 
-    // Nothing withheld is in the package: not the private payload, not the notes' own chunks.
     let jig = catalogue
         .payloads
         .iter()
@@ -156,14 +155,12 @@ fn the_profile_carries_its_permitted_closure_and_nothing_else() {
         "the manifest does not name what it left out"
     );
 
-    // Every blob the manifest names is carried, and nothing else but the manifest.
     let mut named = m.blobs();
     named.push(done.root);
     named.sort_unstable();
     assert_eq!(named, done.blobs.keys().copied().collect::<Vec<_>>());
     assert_eq!(Manifest::decode(&encoded).as_ref(), Ok(m));
 
-    // The scan is larger than one chunk: seven of 16 KiB but the last.
     let scan = payload(m, "Bracket scan");
     assert_eq!(scan.parts.len(), super::fixture::SCAN_BYTES.div_ceil(CHUNK));
     assert!(scan.parts.iter().all(|h| done.blobs[h].len() <= CHUNK));
@@ -307,7 +304,6 @@ fn a_missing_required_payload_is_reported_with_what_to_do() {
     }
     assert_eq!(counted.reads(), 0);
 
-    // An optional payload missing leaves the scene usable, its gap visible.
     let scan = payload(&w.export.manifest, "Bracket scan").clone();
     let mut partial = w.export.blobs.clone();
     partial.remove(&scan.parts[3]);
@@ -319,7 +315,6 @@ fn a_missing_required_payload_is_reported_with_what_to_do() {
     assert!(!opened.missing[0].required);
     assert!(opened.missing[0].why.starts_with("1 of its 7 chunks"));
 
-    // With the network on, the gate fetches what is missing from the peer, verified.
     let online = Gate::new(Access::Online, Some(&remote));
     let opened = open(&copy, &online, &OneStore).expect("opens online");
     assert!(opened.usable() && opened.missing.is_empty());
@@ -494,20 +489,17 @@ fn hostile_packs_are_refused_before_any_blob_is_read() {
     b[entry(0) + 40] ^= 1;
     assert_eq!(refused(b), PackError::TableDigest);
 
-    // A repeated entry.
     let mut b = good.clone();
     let first: [u8; 32] = b[entry(0)..entry(0) + 32].try_into().expect("a digest");
     b[entry(1)..entry(1) + 32].copy_from_slice(&first);
     reseal(&mut b);
     assert_eq!(refused(b), PackError::Duplicate(first));
-    // Out of order.
     let mut b = good.clone();
     let second: [u8; 32] = b[entry(1)..entry(1) + 32].try_into().expect("a digest");
     b[entry(0)..entry(0) + 32].copy_from_slice(&second);
     b[entry(1)..entry(1) + 32].copy_from_slice(&first);
     reseal(&mut b);
     assert_eq!(refused(b), PackError::Unsorted(1));
-    // An offset into the header, a length past the end, an overflowing length.
     let mut b = good.clone();
     put_u64(&mut b, entry(0) + 32, 0);
     reseal(&mut b);
@@ -526,16 +518,13 @@ fn hostile_packs_are_refused_before_any_blob_is_read() {
     put_u64(&mut b, entry(count - 1) + 40, u64::MAX);
     reseal(&mut b);
     assert!(matches!(refused(b), PackError::Offset { .. }));
-    // Bytes after the last blob.
     let mut b = good.clone();
     b.push(0);
     assert!(matches!(refused(b), PackError::Offset { .. }));
-    // A root the table does not hold (the header is not under the table digest).
     let mut b = good.clone();
     b[16..48].copy_from_slice(&[7u8; 32]);
     assert_eq!(refused(b), PackError::NoRoot);
 
-    // A damaged blob: the layout holds, but the blob is never given out.
     let bracket = payload(&w.export.manifest, "Bracket surface");
     let at = Pack::from_bytes(good.clone())
         .expect("good")
@@ -555,7 +544,6 @@ fn hostile_packs_are_refused_before_any_blob_is_read() {
             .any(|m| m.hash == bracket.hash && m.required)
     );
 
-    // The writer refuses a blob that is not what its digest names.
     let mut lying = w.export.blobs.clone();
     lying.insert([1u8; 32], b"not that".to_vec());
     assert_eq!(
@@ -577,7 +565,6 @@ fn hostile_manifests_are_refused() {
     assert!(refused(&b), "trailing bytes");
     assert!(refused(b"LNCX\x01"), "not a manifest");
 
-    // A count larger than the bytes behind it.
     let mut b = b"LNCM\x01\x01x\x01\x01".to_vec();
     b.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF, 0x0F]);
     assert!(refused(&b));
@@ -601,7 +588,6 @@ fn hostile_manifests_are_refused() {
     m.documents[0].chunks.retain(|c| *c != header);
     assert!(refused(&m.encode()), "a document without its header chunk");
 
-    // Texts are bounded on both sides.
     let mut m = done.manifest.clone();
     m.profile = "é".repeat(400);
     let back = Manifest::decode(&m.encode()).expect("cut at a character boundary");
@@ -639,8 +625,6 @@ fn hostile_directories_are_refused_or_ignored() {
     assert!(root(b""));
     assert_eq!(from_hex("../x"), None);
 
-    // A file named like no digest is not part of the package; a blob whose bytes changed is
-    // never given out.
     let blobs = w.directory.join(super::dir::BLOBS);
     std::fs::write(blobs.join("notes.txt"), b"hello").expect("junk");
     std::fs::write(blobs.join(format!("{}.tmp", hex(&w.export.root))), b"half").expect("temp");
@@ -650,7 +634,6 @@ fn hostile_directories_are_refused_or_ignored() {
     assert_eq!(dir.get(&bracket.hash), None);
     assert!(dir.put(&bracket.hash, b"not it").is_err());
 
-    // A folder that holds another package is not overwritten.
     assert!(DirPackage::create(&w.directory, [9u8; 32]).is_err());
 }
 

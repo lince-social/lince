@@ -209,8 +209,6 @@ pub(super) fn extract(
         } else if profile.support_plane_m.is_some() {
             profile.label = Some("supported surface".into());
         }
-        // Classification is advisory. Its score never changes identity or
-        // upgrades an appearance-only shell to measured material.
         review.profiles.push(profile);
     }
     Ok(regions)

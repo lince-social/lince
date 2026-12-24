@@ -149,7 +149,6 @@ fn seen(doc: &Document, ids: &Specimen) -> Inspection {
 
 /// A new store of the specimen in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
-    // The store there is closed first: it holds the folder's lock.
     *s = State::default();
     let opened = (|| {
         if dir.exists() {
@@ -594,7 +593,6 @@ mod tests {
             "Probe A and Probe B differ by 0.00002 nm in the source."
         ));
 
-        // Pick Probe B in the orthographic view, then in the perspective view: the same.
         let b = key_of(&v, "Probe B");
         for (i, said) in [
             "Picked Probe B in the orthographic view.",
@@ -631,7 +629,6 @@ mod tests {
             ));
         }
 
-        // Shown in picometres, exactly.
         assert_eq!(
             run(&mut s, &view::Action::Show { unit: "pm".into() }, &dir),
             Ok(view::shown_in("pm"))
@@ -650,7 +647,6 @@ mod tests {
             .expect("selected");
         assert_eq!(&*x, "400.02");
 
-        // A typed move of 10 fm, then a unit change of the specimen: still distinct and exact.
         assert_eq!(
             run(&mut s, &view::Action::Type { x: "400.03".into() }, &dir),
             Ok(view::TYPED.to_string())
@@ -708,7 +704,6 @@ mod tests {
             "Orthographic view in Specimen: render unit 1 nm"
         ));
 
-        // Reopened: only the store and the views' own file are read.
         assert_eq!(
             run(&mut s, &view::Action::Reopen, &dir),
             Ok(view::reopened(Some("Probe B")))

@@ -112,8 +112,6 @@ fn series(s: &str) -> Result<Vec<Command>, String> {
 struct Model {
     assembly: Assembly,
     frames: Vec<Basis>,
-    // Original attachment points in axle axes, before shifting any slide's
-    // solver zero to the held pose of a service branch.
     anchors: Vec<[[f64; 3]; 2]>,
     half: Vec<[f64; 3]>,
     chassis: usize,

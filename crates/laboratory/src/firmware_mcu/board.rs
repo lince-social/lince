@@ -54,8 +54,6 @@ impl Device {
         if ram.next().is_some() {
             return Err("snapshot has extra RAM segments".into());
         }
-        // A warm reset retains SRAM but starts execution and peripheral time
-        // over at the entry point. A cold boot never calls restore.
         if matches!(action, Action::Reset) {
             return Ok(());
         }
@@ -78,8 +76,6 @@ impl Device {
         cpu.alarm_ns = self.alarm_ns;
         cpu.period_ticks = self.period_ticks;
         cpu.duty = self.duty;
-        // GPIO2's load is purely resistive. Restore its electrical boundary
-        // without reporting the reconstruction as a new instruction edge.
         cpu.drive_pad()?;
         cpu.edges.clear();
         Ok(())
@@ -227,24 +223,22 @@ pub(crate) fn board(image: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> 
     serde_json::to_vec(&frame).map_err(|e| e.to_string())
 }
 
-// Build a bare-metal RV32I controller. GPIO4 and GPIO5 are open-drain
-// clock and data. A periodic interrupt spaces output stores by 2.5 µs.
 fn bus_image(address: u8) -> Result<Vec<u8>, String> {
     if address > 127 {
         return Err("expected a seven-bit I²C address".into());
     }
     let mut code = vec![
-        GPIO | 0xb7,    // lui x1, GPIO
-        LAB_IO | 0x1b7, // lui x3, LAB_IO
-        0x06400213,     // addi x4, x0, 100
-        0x03000113,     // addi x2, x0, 48
-        0x0020a223,     // sw x2, 4(x1)
-        0x0041a423,     // sw x4, 8(x3)  (timer)
-        0x0220a023,     // sw x2, 32(x1) (enable)
+        GPIO | 0xb7,
+        LAB_IO | 0x1b7,
+        0x06400213,
+        0x03000113,
+        0x0020a223,
+        0x0041a423,
+        0x0220a023,
     ];
     fn edge(code: &mut Vec<u32>, clk: bool, data: bool) {
         let pads = (u32::from(clk) << 4) | (u32::from(data) << 5);
-        code.extend([0x113 | (pads << 20), 0x10500073, 0x0020a223]); // addi, wfi, sw
+        code.extend([0x113 | (pads << 20), 0x10500073, 0x0020a223]);
     }
     edge(&mut code, true, false);
     let mut nack = 0;
@@ -259,7 +253,7 @@ fn bus_image(address: u8) -> Result<Vec<u8>, String> {
             edge(&mut code, true, b);
             edge(&mut code, true, b);
             if bit == 8 {
-                code.extend([0x03c0a283, 0x0202f293]); // lw x5,GPIO_IN / andi x5,x5,32
+                code.extend([0x03c0a283, 0x0202f293]);
             }
             edge(&mut code, false, b);
         }
@@ -269,7 +263,6 @@ fn bus_image(address: u8) -> Result<Vec<u8>, String> {
         }
     }
     let jump = ((code.len() - nack) * 4) as u32;
-    // bne x5,x0,stop
     code[nack] = 0x00029063 | ((jump & 0x1e) << 7) | ((jump & 0x7e0) << 20);
     edge(&mut code, false, false);
     edge(&mut code, true, false);

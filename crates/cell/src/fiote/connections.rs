@@ -49,7 +49,6 @@ impl Host {
         self.prepare(record).await?;
         let mut connections = self.connections.lock().await;
         connections.retain(|_, open| !open.connection.is_closed());
-        // Each Fiote of the thread has its own connection, with its own token and instructions.
         if connections.contains_key(&(thread.to_string(), record.to_string())) {
             return Ok(());
         }

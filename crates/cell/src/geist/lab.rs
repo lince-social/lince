@@ -108,7 +108,6 @@ impl Context<'_> {
         state: &[f64],
         ms: u32,
     ) -> Result<(Vec<f64>, Vec<f64>), String> {
-        // Resolve the authorized endpoint before dispatch to the blocking pool.
         let endpoint = match runtime {
             Runtime::Model { .. } => return self.infer_numeric(runtime, input, state, ms).await,
             Runtime::Service { provider, .. } => Some(Endpoint::new(
@@ -237,8 +236,6 @@ impl Context<'_> {
                 ResultData::OfflineRule(r)=>r.model.as_ref(),
                 ResultData::Policy{model,..}=>Some(model),
                 ResultData::Ppo(r)=>Some(&r.model),
-                // A single epoch returns private fit state. Only a frozen
-                // job that passed both input routes can enter the library.
                 ResultData::Settling(_)=>None,
                 ResultData::Latent(r)=>Some(&r.model),
                 ResultData::Training(r)=>Some(&r.model),

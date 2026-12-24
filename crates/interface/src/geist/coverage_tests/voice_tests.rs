@@ -150,7 +150,6 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
                     let body = lince_controls::look::stack(w, root);
                     panel.watch(w);
                     panel.thread_controls(w, body);
-                    // The strip above a thread's composer: what waits for the person.
                     panel.asking(w, body, |_, _| ());
                 }),
             );
@@ -170,8 +169,6 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             );
             click(&mut d, "Settings");
             click(&mut d, "Providers");
-            // Providers lists this computer's accounts; an agent program's own fields are under
-            // its account's Advanced.
             show_account(
                 &mut d,
                 json!({"id":"agent-program","route":"harness",
@@ -234,7 +231,6 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             }
             assert!(d.find(Role::Label, "Research asks permission").is_some());
             assert!(d.find(Role::Button, "Decline").is_none());
-            // One request at a time: the question is the next one.
             click(&mut d, "Next request");
             assert!(d.find(Role::Label, "Design asks you privately").is_some());
             assert!(d.find(Role::Button, "Allow synthetic choice").is_none());
@@ -256,8 +252,6 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
                 protected(&mut d, label);
             }
             assert!(d.find(Role::Button, "Log out of agent").is_none());
-            // A completed login may retain the old URL in its last report.
-            // The person can log out, but cannot copy or cancel that login.
             publish(&mut d, false);
             for label in ["Copy agent sign-in link", "Cancel agent login"] {
                 assert!(d.find(Role::Button, label).is_none());
@@ -284,8 +278,6 @@ fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
         headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
     let mut d = StageDouble::new(content, block, [1400., 2800.]);
     install(d.w());
-    // Conversation builds the access indicator only after Boards resolves
-    // the thread. Supply an isolated record without a live message transport.
     d.w().set_ext(Rc::new(lince_fiote_castle::session::ThreadPage {
         show: Rc::new(|_, _, _, record, thread, _| {
             assert_eq!((record, thread), ("dev", "thread"));
@@ -339,7 +331,6 @@ fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
         },
     });
     d.pump();
-    // Investigate narrows the granted edit access for this reply.
     click(&mut d, "Read files");
     for label in [
         "Choose project folder",
@@ -407,8 +398,6 @@ fn show_account(d: &mut StageDouble, value: Value) {
     d.pump();
 }
 
-// An external program manages its own tools. Mount a separate model-backed
-// draft here so its speaker is independent of the agent settings fixture.
 #[test]
 fn fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread() {
     use lince_content::lang::Language;
@@ -466,8 +455,6 @@ fn mounted() -> StageDouble {
     let panel = d
         .w()
         .within(scope, |w| Panel::new(w, ITEM, "reference", "thread", VIEW));
-    // Automatic is the assistant's request when a local model decides (Settings → Threads); To
-    // starts at Automatic, as the person last chose here (its picker is a popup of its own).
     panel.restore(
         d.w(),
         "",
@@ -479,9 +466,7 @@ fn mounted() -> StageDouble {
     d.place(ITEM, [0., 0.], [1390., 2730.], Lod::Live);
     d.attach();
     d.pump();
-    // The Assistant request is New thread with Automatic in To.
     click(&mut d, "New thread");
-    // Fulfil the page's initial inspection with a completed local reply.
     let mut inspect = None;
     for row in d.w().store.out.drain(..) {
         if let Bus::Run { id, spec, .. } = row {
@@ -505,13 +490,9 @@ fn mounted() -> StageDouble {
         }),
     );
     d.pump();
-    // The microphone, Hey Fiote and spoken replies are in Settings → Voice; nothing there starts
-    // listening or dictating, and opening it scans no device (opening Microphone or Speaker
-    // does, once).
     click(&mut d, "Settings");
     click(&mut d, "Voice");
     no_audio(d.w());
-    // Save and Discard wake examples appear once an example is recorded.
     for label in [
         "Check microphone (3 seconds)",
         "Test speaker",
@@ -547,8 +528,6 @@ fn mounted() -> StageDouble {
     ] {
         assert!(d.find(Role::Button, gone).is_none(), "{gone} is on the Voice page");
     }
-    // One voice action for Geist is allowed in Settings → Permissions. Leaving Voice discards
-    // the examples not saved.
     click(&mut d, "Permissions");
     take(d.w(), &json!("Forget"));
     protected(&mut d, CHOOSE);
@@ -605,7 +584,6 @@ fn take(w: &mut World, expected: &Value) -> u64 {
 pub(super) fn exercise(cases: &mut Cases) {
     let mut d = mounted();
     let check = address(d.w(), "Check");
-    // A pending file answer must not outlive its private choice.
     click(&mut d, IMPORT);
     click(&mut d, CANCEL);
     picked(d.w());
@@ -638,7 +616,6 @@ pub(super) fn exercise(cases: &mut Cases) {
         (
             "Listen",
             "Allow wake listening",
-            // Settings → Threads chose a local model for Automatic, so listening routes with it.
             json!({"Listen":{"mode":"Wake","target":null,"routing":true}}),
         ),
         (
@@ -733,8 +710,6 @@ pub(super) fn exercise(cases: &mut Cases) {
         1
     );
     stopped(d.w(), current_listener.unwrap());
-    // Revoking the person's grant after the host has consumed it also
-    // releases the active capture, with no second voice action.
     click(&mut d, CHECK);
     let reviewed = handle(d.w(), Intent::Check(check.clone()), true).unwrap();
     handle(d.w(), apply(&check, reviewed["guard"].clone()), true).unwrap();
@@ -746,7 +721,6 @@ pub(super) fn exercise(cases: &mut Cases) {
     let stale = handle(d.w(), Intent::Check(check.clone()), true).unwrap();
     click(&mut d, "← New thread");
     assert!(handle(d.w(), apply(&check, stale["guard"].clone()), true).is_err());
-    // The manual teardown releases this view's in-memory examples.
     take(d.w(), &json!("Forget"));
 }
 

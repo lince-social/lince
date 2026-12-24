@@ -185,6 +185,5 @@ pub(super) fn dispatch(w:&mut World, intent:Intent, session:bool,
         });
         let _ = reply.send(result);
     });
-    // Dropping a rejected job also closes the reserved response channel.
     let _ = arrangement::enqueue(w,job);
 }

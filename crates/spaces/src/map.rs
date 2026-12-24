@@ -98,8 +98,6 @@ pub struct Editor {
     picking_archive: Cell<Option<bool>>,
     changed: Signal<()>,
     status: Signal<Arc<str>>,
-    // Cleanup runs after the editor's signals have been disposed. Keep the
-    // in-flight handle alive until cleanup can stop the request and its reply.
     job: Cell<Option<MutationId>>,
 }
 

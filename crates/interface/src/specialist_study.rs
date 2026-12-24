@@ -114,7 +114,6 @@ fn run(
     let report = launcher.run(req, lease, cancel, &mut Discard);
     match report.outcome {
         Outcome::Completed(JobResult::Method { answer, .. }) => {
-            // The retained report publishes the worker's bounds beside what it measured.
             let answer = String::from_utf8(answer).map_err(|e| e.to_string())?;
             let peak = report
                 .counters

@@ -217,7 +217,6 @@ mod tests {
             tolerance: 0.,
             revision: "test".into(),
         });
-        // A quarter wheel turn each way gives a quarter-pi yaw.
         let yaw = TAU / 8.;
         let rows = [
             Reading {

@@ -628,8 +628,6 @@ impl TextSys {
             }));
             blobs.push((blob_id, face.index, id as FaceId));
         }
-        // Parley selects GenericFamily::Emoji for whole emoji clusters (including
-        // skin tones and ZWJ sequences), independent of the surrounding script.
         if let Some(emoji) = fcx.collection.family_id("Noto Emoji") {
             fcx.collection
                 .set_generic_families(parley::fontique::GenericFamily::Emoji, [emoji].into_iter());
@@ -1750,8 +1748,6 @@ pub(crate) mod tests {
     use super::*;
     use lince_wire::PlainTable;
 
-    // The prebuilt harness may run on another host. Keep every face
-    // with the tests, including the fonts used for styled runs.
     macro_rules! lato {
         ($face:literal) => {
             include_bytes!(concat!(

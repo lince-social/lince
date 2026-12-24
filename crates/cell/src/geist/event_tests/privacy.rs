@@ -126,8 +126,6 @@ async fn nested_events_cannot_silently_widen_retention() {
     let parent = enable(&ctx, outer(&private)).await;
     let marker = nucleus::new_uid("note");
     let t = ctx.invoke(parent.clone(), "send".into(), json!({"value":marker}), false, None).await.unwrap();
-    // The parent committed one invocation. Its child only returned a value
-    // and therefore passed without committing any additional effects.
     assert_eq!(t.status, "committed");
     assert_eq!(t.effects.len(), 1);
     assert_eq!(t.effects[0]["status"], "passed");

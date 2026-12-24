@@ -17,8 +17,6 @@ use std::{
     time::Duration,
 };
 
-// Aborting the task takes effect when it yields. Buffered audio can still
-// be ready synchronously, so also check the flag before using it.
 pub(super) fn ensure_active(ctx: &RunCtx) -> Result<(), String> {
     if ctx.stopped() {
         return Err("Voice operation stopped".into());
@@ -198,8 +196,6 @@ impl Voice {
                 );
                 samples.clear();
                 let mut quality = input::Quality::default();
-                // A trickle of samples can satisfy every individual read
-                // timeout. Bound the whole recording after startup too.
                 let deadline =
                     tokio::time::Instant::now() + Duration::from_secs(seconds as u64 + 3);
                 while samples.len() < seconds * 16000 {

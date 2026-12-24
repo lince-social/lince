@@ -39,7 +39,6 @@ fn walking_through_the_room_keeps_camera_owner_and_presence_apart() {
     assert_eq!(start.support, Support::Standing);
     assert!((start.heading - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
     assert!(start.feet.z.abs() < 0.05, "{:?}", start.feet);
-    // The observer may neither take nor move nor release it.
     assert_eq!(
         nav.claim(&doc, &room, BEN, copy),
         Err(Refused::NotOwner { owner: ANA })
@@ -66,7 +65,6 @@ fn walking_through_the_room_keeps_camera_owner_and_presence_apart() {
         Err(Refused::Unclaimed)
     );
 
-    // Each participant's own camera.
     let mut ana_view = View::new(
         Mode::ThirdPerson {
             distance: 3.0,
@@ -85,7 +83,6 @@ fn walking_through_the_room_keeps_camera_owner_and_presence_apart() {
     assert!(!ana_view.obstructed);
     assert!((ana_view.at.y - (-3.0)).abs() < 1e-4, "{:?}", ana_view.at);
 
-    // Ana walks forward through the doorway and over the step; Ben gets her presence.
     let mut ben = Remote::default();
     let mut highest = 0.0f32;
     let mut sent = 0;
@@ -123,30 +120,25 @@ fn walking_through_the_room_keeps_camera_owner_and_presence_apart() {
     );
     assert_eq!(body.support, Support::Standing);
     assert!(body.presentation().starts_with("walking"));
-    // Ben sees where she is, through presence alone; his camera did not move.
     let seen = *ben.get(copy).expect("seen");
     assert_eq!(seen.feet, body.feet.to_array());
     assert_eq!((seen.owner, ben.applied), (ANA, sent));
     assert_eq!(ben_view, ben_before);
-    // A repeated or older update is dropped; a damaged one too.
     let old = Presence { seq: 1, ..seen }.encode();
     assert!(!ben.apply(&old));
     assert!(!ben.apply(&[0u8; 7]));
     assert_eq!(ben.dropped, 2);
-    // Ana switches her camera: her body and Ben's picture do not change.
     ana_view.switch(Mode::FirstPerson);
     ana_view.follow(&room, &body, nav.anchors());
     let eye = body.feet + Vec3::Z * 1.6;
     assert!((ana_view.at - eye).length() < 1e-5);
     assert_eq!(*nav.body(copy).unwrap(), body);
     assert_eq!(ben.get(copy).unwrap().seq, seen.seq);
-    // Free fly moves her view only.
     ana_view.switch(Mode::Fly);
     ana_view.fly(Vec3::new(0.0, 0.0, 1.0));
     ana_view.follow(&room, &body, nav.anchors());
     assert!((ana_view.at - (eye + Vec3::Z)).length() < 1e-5);
     assert_eq!(*nav.body(copy).unwrap(), body);
-    // No solver island was made for any of it (D05.6, DEX.2).
     assert_eq!(nav.solver_starts, 0);
 }
 
@@ -197,7 +189,6 @@ fn a_copy_off_the_floor_is_shown_unsupported_and_does_not_move() {
         .unwrap();
     assert_eq!(after.feet, body.feet);
     assert_eq!(after.support, Support::Missing);
-    // A placement that is not the character is not controlled.
     assert_eq!(
         nav.claim(&doc, &room, BEN, SlotId::generate()),
         Err(Refused::NotACharacter)

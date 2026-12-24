@@ -47,7 +47,6 @@ fn check_selection(route: &ScaleRoute, view: &ScaleView) {
         assert_eq!(instance.is_some(), route.picture(0).entry(key).is_some());
         if let Some(i) = instance {
             assert_eq!(i.tint, 0xff429eff, "selection lost");
-            // Compare a local X edge of the unit box or diameter of the unit sphere.
             let m = i.model;
             let axis = DVec3::new(m[0].into(), m[4].into(), m[8].into());
             let drawn = axis.length() * span * view.metres_per_unit;
@@ -175,7 +174,6 @@ fn orbiting_the_distant_camera_keeps_the_ball_submission_unchanged() {
         (far.metres_per_unit, far.near)
     );
     submit(&mut content, 1, moved.clone());
-    // Only slot 1 should acquire a new serial, so waiting for both would mask a redraw.
     let until = Instant::now() + PATIENCE;
     let serial = loop {
         let (reply, rx) = mpsc::channel();
@@ -294,8 +292,6 @@ pub(super) mod playback {
             let prepare_ns = now_ns() - start;
             let tiled = !view.tiles.is_empty();
             let selected = view.tiles.len() + view.instances.len();
-            // Use the same deadline for the Stage receipt and the presentation check.
-            // A point already overdue at publication keeps its original deadline.
             let instant = Instant::now();
             let now = now_ns();
             let deadline = if now <= due {
@@ -348,7 +344,6 @@ pub(super) mod playback {
             let report = self.stage.stop().unwrap();
             let mut records = BTreeMap::new();
             for r in &report.frames[0] {
-                // A redraw of the same turn must never rescue a discarded first frame.
                 records.entry(r.covers_turn).or_insert(r);
             }
             let uploads: BTreeMap<_, _> = probe.tile_uploads.into_iter().collect();
@@ -428,7 +423,6 @@ pub(super) mod playback {
                     );
                 }
             }
-            // The one excluded submission warmed this exact slot and target size.
             assert_eq!(
                 matched as u64 + 1,
                 probe.views[0].2,

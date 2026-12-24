@@ -255,8 +255,6 @@ async fn private_wire_granted_unknown_contact_uses_actual_peer_without_credentia
             .roster_names_node(&granted_client.id().to_string())
             .await
     );
-    // Since 4538a0268 `organ_contact` is replicated, and the capture trigger's `json_object`
-    // cannot hold these BLOB values: the oversized scope is written with capture paused.
     let mut tx = store::write_tx(&server.engine.store.pool).await.unwrap();
     store::sqlx::query("UPDATE transfer_sync_control SET importing = 1 WHERE id = 1")
         .execute(&mut *tx)

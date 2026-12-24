@@ -90,8 +90,6 @@ fn mounted(path:&str,domain:&Domain,q:&Quantity,guard:Option<&Value>)->bool {
         _=>false,
     };
     if !compatible { return false; }
-    // Until a selection is mounted the compatible family is known, but
-    // which exact port and range apply depends on that particular joint.
     let Some(guard)=guard else {return true};
     let dest=&guard["channels"][path];
     let Some((lo,hi))=dest["min"].as_f64().zip(dest["max"].as_f64()) else {return false};

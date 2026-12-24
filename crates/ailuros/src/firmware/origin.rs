@@ -545,8 +545,6 @@ mod tests {
         other.placement = "slot-2".into();
         assert!(read.of(&other).is_err());
 
-        // Evidence holds for the board revision it was made on, and for no other: moving to a
-        // Custom carrier needs new physical evidence even when the same source builds.
         assert!(standing(&installed, Some(&bench)).unwrap().contains("seen starting"));
         let custom = Bound {
             label: "lince-carrier custom-1".into(),

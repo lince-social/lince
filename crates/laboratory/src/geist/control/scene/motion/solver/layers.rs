@@ -371,8 +371,6 @@ impl Layers {
                 immersed += layer.spec.immersion;
             }
         }
-        // Validate coverage even at zero displacement. A prepared operation
-        // can change the displaced volume at the very next boundary.
         if immersed > 1. + 1e-12 {
             return Err("Overlapping media displace more than one body volume".into());
         }
@@ -431,8 +429,6 @@ impl Layers {
     pub(super) fn collect(&mut self, levels: &mut [f64], part: f64, dt: f64) -> Result<(), String> {
         for layer in &mut self.layers {
             if let Some(mass) = layer.mass {
-                // Publish only after every body has seen the same fluid
-                // velocity. Use the bounded resultant, never the raw request.
                 for i in 0..3 {
                     layer.reaction[i] += dt * layer.pending[i];
                     layer.velocity[i] = layer.spec.area.velocity_m_s[i] + layer.reaction[i] / mass;

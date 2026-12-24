@@ -38,8 +38,6 @@ impl Lamps {
                 let supplied = -w(BATTERY)?;
                 let heat = [w(R1)?, w(R2)?, w(LED)?];
                 let storage = w(C1)?;
-                // The ideal trigger mirrors its drive current on the input
-                // rail. Its controlled source and driver are internal paths.
                 let residual = supplied - heat.iter().sum::<f64>() - storage;
                 if !residual.is_finite() || residual.abs() > 1e-7 * (1. + supplied.abs()) {
                     return Err(format!(

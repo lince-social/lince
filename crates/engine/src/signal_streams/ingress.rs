@@ -176,8 +176,6 @@ impl PublisherSession {
         }
         let epoch = metadata.epoch.clone();
         let sequence = metadata.sequence;
-        // An authenticated device's frame carries who signed it and where its capture lies on
-        // the receiver's clock, so the session showing it never takes either from the frame.
         let source = match &self.credential {
             Credential::Device(identity) => Some(ailuros::receiver::Sourced {
                 device: identity.device().to_owned(),

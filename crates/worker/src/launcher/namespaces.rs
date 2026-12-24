@@ -27,9 +27,6 @@ pub(super) enum Plan {
     },
 }
 
-// KiCad sizes its pool from the CPUs it can see. cpu.max limits time, but
-// leaves all those CPUs visible. On a wide host the pool alone can exhaust
-// pids.max before KiCad reads the sheet. Keep both kernel limits in force.
 fn kicad_affinity(allowed: &CpuSet) -> Result<CpuSet, String> {
     let mut cpus = CpuSet::new();
     for cpu in (0..CpuSet::MAX_CPU)
@@ -140,12 +137,9 @@ impl Plan {
             affinity,
         } = self
         {
-            // Only the forked child and its descendants inherit this mask.
             if let Some(cpus) = affinity {
                 sched_setaffinity(None, cpus)?;
             }
-            // Disable propagation before making either bind mount. Both
-            // bindings disappear when this job's processes exit.
             mount(None, c"/", libc::MS_REC | libc::MS_PRIVATE)?;
             mount(Some(c"/tmp"), alias, libc::MS_BIND)?;
             mount(Some(staging), c"/tmp", libc::MS_BIND)?;

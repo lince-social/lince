@@ -141,7 +141,6 @@ pub fn bench() -> (String, Vec<String>) {
     let mut out = Vec::new();
     let mut outside: Vec<&str> = Vec::new();
 
-    // Two small diagnoses: a wiring fault the solver then fails on, and an unsupported model.
     let shorted = circuit(vec![
         supply(5.),
         Part::native(1, "Second supply", 1, 0, Model::Voltage { volts: 3. }),
@@ -179,7 +178,6 @@ pub fn bench() -> (String, Vec<String>) {
     };
     let mut w = Watch::new("Fused load", fused(), policy);
 
-    // Remove the return, then restore it.
     let Ok(load) = w.remove(LOAD) else {
         return (format!("{BENCH}: the load could not be removed"), out);
     };
@@ -203,7 +201,6 @@ pub fn bench() -> (String, Vec<String>) {
         amps_text(&w)
     ));
 
-    // A short overload, then one longer than the dwell.
     let bypass = |closed| PartModel::Native(bypass_model(closed));
     w.advance_to(1_000_000);
     let _ = w.edit(BYPASS, bypass(true));
@@ -247,7 +244,6 @@ pub fn bench() -> (String, Vec<String>) {
     ));
     let paused = w.state_hash();
 
-    // Restore the checkpoint: the fault comes again at the same time with the same state.
     let again = w.restore(&checkpoint).is_ok() && w.damaged(FUSE).is_none() && {
         w.advance_to(10_000_000);
         w.now() == 4_000_000 && w.state_hash() == paused
@@ -262,7 +258,6 @@ pub fn bench() -> (String, Vec<String>) {
         if again { " with the same state" } else { "" }
     ));
 
-    // Power cycle: the fuse stays blown.
     w.resume();
     w.power_cycle(500_000);
     let off = !w.powered();
@@ -276,7 +271,6 @@ pub fn bench() -> (String, Vec<String>) {
         amps_text(&w)
     ));
 
-    // Restart: a new run; the fuse stays blown.
     w.restart();
     if w.now() != 0 || !w.log().is_empty() || w.damaged(FUSE).is_none() {
         outside.push("the restart");
@@ -286,7 +280,6 @@ pub fn bench() -> (String, Vec<String>) {
         amps_text(&w)
     ));
 
-    // Reset with the bypass still closed: it blows again one dwell later.
     w.reset();
     let whole = w.damaged(FUSE).is_none() && near(&w, overload(), 1e-9);
     w.advance_to(10_000_000);
@@ -298,7 +291,6 @@ pub fn bench() -> (String, Vec<String>) {
         duration(w.now())
     ));
 
-    // Repair the source of the fault, then reset.
     w.resume();
     let _ = w.edit(BYPASS, bypass(false));
     w.reset();

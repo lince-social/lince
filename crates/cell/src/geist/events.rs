@@ -85,8 +85,6 @@ impl Host {
         };
         let ctx = self.context(engine,None)?;
         let mut receipts = vec![Value::Null; entries.len()];
-        // Only independent subscribers can overlap. A single binding keeps
-        // its own sequence, deadline and effect log. Return in stable order.
         let invoke = |(index,(id,epoch)):(usize,(Revision,u64))| {
             let event = &event;
             let ctx = &ctx;
@@ -113,8 +111,6 @@ impl Host {
                 (index, result.unwrap_or_else(|reason| json!({"binding":id,"refused":reason})))
             }
         };
-        // Refill each slot as it finishes. A late provider must not pin a
-        // group of unrelated subscribers behind its own deadline.
         let mut iter = entries.into_iter().enumerate();
         let mut pending = FuturesUnordered::new();
         for entry in iter.by_ref().take(4) {

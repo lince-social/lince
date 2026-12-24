@@ -234,7 +234,6 @@ pub fn preview(
         crate::session::sha256_hex(original)
     ));
 
-    // The references, each answered or asked.
     let mut references = BTreeSet::new();
     for instance in design.instances.values() {
         plain("reference", &instance.label)?;
@@ -274,7 +273,6 @@ pub fn preview(
         values.insert(instance.label.clone(), value);
     }
 
-    // The library: one symbol and one footprint per part.
     let mut drawn = vec![
         "each symbol body is drawn as a rectangle beside its pins; the original has no body \
          drawing"
@@ -346,8 +344,6 @@ pub fn preview(
     }
     mappings.sort_by(|a, b| (&a.reference, &a.pad).cmp(&(&b.reference, &b.pad)));
 
-    // The sheet, first with its placements alone so the codec states every pin's connection
-    // point, then with the stubs and labels drawn to those points.
     let root = ids.next();
     let mut placed = String::new();
     for instance in design.instances.values() {
@@ -424,11 +420,8 @@ pub fn preview(
                         instance.label, t.pad
                     )
                 })?;
-            // A pin on the body's left points left, one on its right points right.
             let side = sides[&instance.part][&t.pad];
             let end = [at[0] + side * STUB, at[1]];
-            // The imported document names nets at project scope. A local
-            // label would re-export DRIVE as /DRIVE and change its identity.
             connections.push_str(&format!(
                 "  (wire (pts (xy {} {}) (xy {} {})) (stroke (width 0) (type default)) \
                  (uuid {}))\n  (global_label {} (shape passive) (at {} {} {}) (effects (font (size 1.27 1.27)) \
@@ -449,7 +442,6 @@ pub fn preview(
     }
     let sheet = format!("{head}{placed}{connections}{tail}");
 
-    // Every KiCad file, by its name inside the KiCad project.
     let mut kicad: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     kicad.insert(
         format!("{name}.kicad_pro"),
@@ -486,7 +478,6 @@ pub fn preview(
         );
     }
 
-    // Read back, and compared with the original.
     let read = ProjectSheet::read(&kicad)?;
     let projection = read.project(&kicad, doc.id())?;
     let back = projection.document.design();
@@ -571,7 +562,6 @@ fn compare(
             ours.keys().collect::<Vec<_>>()
         ));
     }
-    // Each terminal by (reference, pad), with its label.
     let terminals = |design: &lince_ecad::Design| -> BTreeMap<(String, String), String> {
         design
             .instances
@@ -596,7 +586,6 @@ fn compare(
             "the written library does not land every pin on its pad: {differs}"
         ));
     }
-    // Each net by name, as the (reference, pad) pairs it joins.
     let nets = |design: &lince_ecad::Design| -> BTreeMap<String, BTreeSet<(String, String)>> {
         let mut out: BTreeMap<String, BTreeSet<(String, String)>> = BTreeMap::new();
         for net in design.nets.values() {

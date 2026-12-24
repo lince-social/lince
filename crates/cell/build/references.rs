@@ -65,8 +65,6 @@ fn declaration(sources:&mut Sources, path:&str, symbol:&str) -> Value {
 }
 
 pub(super) fn collect(sources:&mut Sources, rows:&mut serde_json::Map<String,Value>) {
-    // Use the operation type list shared with the Engine catalogue. For
-    // shallow Action fields the Rust path identifies the exact child.
     let mut engine=BTreeMap::new();
     macro_rules! bind {
         ($(($family:literal, $path:literal, $symbol:literal, $ty:ty, $op:literal, $at:literal),)*) => {

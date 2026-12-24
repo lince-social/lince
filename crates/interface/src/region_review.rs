@@ -172,8 +172,6 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
             map.remove("coarse_splats");
             map.remove("generated_levels");
         }
-        // Accepted priority rejects the replacement as a whole. Keeping an
-        // empty product would still attach its mount and expose its source ID.
         if skip {
             continue;
         }
@@ -267,7 +265,6 @@ mod tests {
         let mut v: Vec<String> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();
         let mut original: Vec<Value> = parse(&v[0]).unwrap();
         let mut incoming: Vec<Value> = parse(&v[3]).unwrap();
-        // Seed obsolete coarse levels and enough centres to reduce repeatedly.
         for row in [&mut original[0], &mut incoming[0]] {
             row["coarse_splats"] = json!([[0, 0, 99]]);
             row["generated_levels"] = json!([[[0, 0, 99]]]);
@@ -310,7 +307,6 @@ mod tests {
             let (undo, _) = apply("Undo replacement", &out).unwrap();
             assert_eq!(parse::<Vec<Value>>(&undo[0]).unwrap(), original);
         }
-        // Keep the old appearance and replace only the support inside the prism.
         v[2] = json!({"appearance":"overlay","support":"replace"}).to_string();
         v[3] = json!([{"id":"raised","purpose":"support","mount":"stand",
             "faces":[[[-1,-1,1],[1,-1,1],[0,1,1]]]}])

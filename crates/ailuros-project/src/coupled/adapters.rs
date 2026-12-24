@@ -135,8 +135,6 @@ pub(super) fn install(
                 local.insert(index, end);
             }
         }
-        // Verify adapter dependencies before Master indexes into a malformed
-        // feedthrough pair. Extra declared edges on the document are conservative.
         for (i, o) in adapter.feedthrough() {
             if adapter
                 .ports()

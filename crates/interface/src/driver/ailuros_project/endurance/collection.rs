@@ -5,9 +5,9 @@ use super::*;
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Collector {
-    pub size: [f64; 3], // installed mass, projected area, price
+    pub size: [f64; 3],
     pub currency: String,
-    pub model: [f64; 4], // rolling coefficient, Cd, air density, conversion efficiency
+    pub model: [f64; 4],
     pub route: String,
 }
 impl Collector {

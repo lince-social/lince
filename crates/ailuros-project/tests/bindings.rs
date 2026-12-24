@@ -56,8 +56,6 @@ fn neighbour() -> Binding {
 /// unverified total) is the connector trial's: `replacement_preview` in `tests/connectors.rs`.
 #[test]
 fn a_conflicting_binding_is_refused_and_a_neighbour_keeps_its_ports() {
-    // A mirrored connector would resolve the same (occurrence, port) pair to a different pad.
-    // That is refused as a conflicting association, never merged with the existing record.
     let mut set = Bindings::new();
     set.insert(record()).expect("the Record's own binding");
     let mirrored = Binding {
@@ -91,7 +89,6 @@ fn a_conflicting_binding_is_refused_and_a_neighbour_keeps_its_ports() {
         "including its pad"
     );
 
-    // "reopen and show that its neighbor retains its ports and calibration."
     let mut assembly = Bindings::new();
     assembly.insert(record()).expect("the head's own port");
     assembly.insert(neighbour()).expect("the neighbour's port");
@@ -119,8 +116,6 @@ fn a_conflicting_binding_is_refused_and_a_neighbour_keeps_its_ports() {
         "sheet, symbol, pin, board, footprint and pad are all still named"
     );
 
-    // Fitting the candidate rebinds the head's layout and touches nothing of the neighbour's.
-    // Calibration follows the neighbour's own physical unit, which this never addresses.
     let before = kept.write();
     let mut fitted = reopened.clone();
     fitted
@@ -196,7 +191,6 @@ fn a_port_exists_before_a_symbol_socket_or_pad() {
         "both absences are reported with the editor that would supply them, and neither is filled"
     );
 
-    // 09–10 arrive: the sheet binding attaches, and the three layout fields stay absent.
     set.apply(&Change::Bind {
         occurrence: "head-test".to_string(),
         port: "sense".to_string(),
@@ -219,7 +213,6 @@ fn a_port_exists_before_a_symbol_socket_or_pad() {
         "only the board is still outstanding"
     );
 
-    // 11 arrives: now, and only now, the three layout fields appear — all three together.
     set.apply(&Change::Bind {
         occurrence: "head-test".to_string(),
         port: "sense".to_string(),
@@ -242,7 +235,6 @@ fn a_port_exists_before_a_symbol_socket_or_pad() {
         "and the result is the Record's own record, byte for byte"
     );
 
-    // A half-named layout is a missing identity, not a binding.
     let half = Binding {
         board: Some("divider.kicad_pcb".to_string()),
         ..Binding::new("head-test", "other")
@@ -264,7 +256,6 @@ fn renaming_j1_preserves_the_binding_and_a_redrawn_symbol_does_not_inherit_it() 
     assert_eq!(set.len(), 1, "assembly/bindings.json holds exactly one record");
     let before = set.clone();
 
-    // "Renaming J1 must preserve the binding."
     let kept = set.rename_reference("J1", "J5");
     assert_eq!(
         kept,
@@ -286,7 +277,6 @@ fn renaming_j1_preserves_the_binding_and_a_redrawn_symbol_does_not_inherit_it() 
         "an unchanged name renames nothing"
     );
 
-    // The old UUID still resolves.
     assert_eq!(
         set.recreated(SYMBOL),
         Requirement::Resolved {
@@ -296,7 +286,6 @@ fn renaming_j1_preserves_the_binding_and_a_redrawn_symbol_does_not_inherit_it() 
         "the symbol the binding names is still the symbol the binding names"
     );
 
-    // "Copying its label onto a new part cannot transfer it."
     match set.recreated(REDRAWN_SYMBOL) {
         Requirement::ExplicitRebinding {
             symbol_uuid,
@@ -311,7 +300,6 @@ fn renaming_j1_preserves_the_binding_and_a_redrawn_symbol_does_not_inherit_it() 
         other => panic!("expected explicit rebinding, found {other:?}"),
     }
 
-    // The single-contact form refuses to write two records, and says where they belong.
     let mut several = set.clone();
     several.insert(neighbour()).expect("a second contact");
     match several.write_one() {

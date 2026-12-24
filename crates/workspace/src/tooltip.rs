@@ -46,7 +46,6 @@ fn size_for(w: &mut World, item: ItemId, text: &str) -> Option<[f32; 2]> {
     let max = if max > 0.0 { max } else { MAX_WIDTH };
     let style = w.styles.resolved_text(w.styles.scope_of(item), style());
     let layout = w.text.label(text, &style, (max - inset).max(0.0));
-    // A wrapped paragraph keeps the width it was measured at. Shorter text fits naturally.
     let width = (layout.max_content.ceil() + inset).min(max);
     Some([width, top + layout.height.ceil() + bottom])
 }

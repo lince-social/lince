@@ -35,7 +35,6 @@ fn decimal(value: &Value) -> u64 {
 fn admit(subject: Subject, limit: Option<u64>) -> (Session, InputData) {
     let mut draft = subject.draft();
     if let Some(steps) = limit {
-        // Intentionally under-reserve to exercise preflight in the child.
         draft.budget.steps = steps;
     }
     let experiment = subject.resolve(draft.clone()).unwrap();
@@ -208,7 +207,6 @@ fn a_pre_batch_stop_preserves_state_but_grants_no_policy() {
     let pause = |subject| {
         let (mut session, input) = admit(subject, None);
         assert_eq!(input.draft.seed, seed);
-        // Let the dispatcher admit the study, then withhold the first batch.
         let dispatched = Cell::new(false);
         let report = worker::run(&input, || dispatched.replace(true)).unwrap();
         assert_eq!(report.steps, 0);
@@ -340,8 +338,6 @@ fn demonstrations_replay_as_manual_actions_and_train_a_separate_policy() {
     );
     assert_eq!(repeated.score.feasible, replay.report.feasible);
 
-    // A real fit goes through MatMul, Add and Tanh, followed by the same
-    // imported-policy worker and physical scorer as the tied fixture below.
     let (manifest,payload)=package::export_onnx(&saved).unwrap();
     let imported=run(Subject::Learn(Study::Import{manifest,payload}));
     let artifact=keep(&imported,Product::Policy);
@@ -380,7 +376,6 @@ fn external_model_golden_vectors_and_closed_loop_performance_are_distinct() {
     );
     assert_eq!(instance.release(), Decision::Release);
 
-    // At exact rest all logits tie. The graph passes import but produces no swings.
     let replay = run(Subject::Learn(Study::Replay {
         artifact,
         target_degrees: 20,
@@ -509,8 +504,6 @@ fn karma_is_a_self_contained_wind_product_after_reopening() {
     }
 }
 
-// Reconstruct training trajectories from the independent particle recurrence.
-// The worker captures its transitions through the ordinary authority boundary.
 fn check_forecast(updates: u16) {
     let fixture = fixture();
     let spec = &fixture["particle"];
@@ -594,8 +587,6 @@ fn check_particle_windows(
     let decode = |w: &Weights, z: [f32; 8], j: usize| {
         w[8][j] + (0..8).map(|k| w[k][j] * f64::from(z[k])).sum::<f64>()
     };
-    // Check both ridge normal equations directly on the independent training
-    // rows. This does not reuse the worker's linear solver or its observations.
     for (w, latent) in [(&target, true), (&linear, false)] {
         for j in 0..2 {
             let mut residual = (*w).map(|pair| 1e-6 * pair[j]);
@@ -718,8 +709,6 @@ fn check_particle_windows(
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap();
         assert_eq!(evidence["lowest_state_error"][k], winner.0);
-        // The fixture has an affine recurrence. The direct predictor must
-        // recover it on every held horizon at f32 precision.
         assert!(avg[2] < 1e-12);
         for j in 0..2 {
             close(&evidence["chosen_position_velocity_mse"][k][j], chosen_mse[k][j] / f64::from(windows));
@@ -864,8 +853,6 @@ fn check_bell_abstention(probe: &Value) {
     assert_eq!((start.tick, start.strikes, start.last_push), (99, 0, None));
     assert_eq!(start.motion, Motion::default());
     assert!(!start.contact && start.first_strike_ms.is_none());
-    // With only one interval left there is no room for a delayed pulse.
-    // Roll the three legal choices independently at physics resolution.
     let plans = predict::plans();
     let checked = probe["checked"].as_array().unwrap();
     assert_eq!(checked.len(), 3);

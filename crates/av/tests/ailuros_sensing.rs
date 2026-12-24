@@ -103,7 +103,6 @@ fn ninety_plus_five_is_admitted_and_ninety_eight_plus_five_is_withheld() {
         },
         "98 + 5 = 103 exceeds 100, even though the midpoint 98 does not"
     );
-    // The midpoint would have passed: this is the difference the rule makes.
     assert!(98 * MS <= LIMIT_NS && 103 * MS > LIMIT_NS);
 }
 
@@ -146,7 +145,6 @@ fn a_clock_reset_missing_bounds_and_a_reversed_sequence_each_give_their_own_reas
     revoke(Scope::Control);
     let now = 10_000 * MS;
 
-    // Missing bounds: a reading with no bound is never assumed fresh.
     let mut nothing_known = reading("A", "1", 7, 9_990, Origin::Live);
     nothing_known.captured = Capture::unbounded(1_000, now - 10 * MS);
     let mut consumer = Admission::new(Scope::Control);
@@ -157,7 +155,6 @@ fn a_clock_reset_missing_bounds_and_a_reversed_sequence_each_give_their_own_reas
     );
     assert!(verdict.reason().starts_with("unusable for control"));
 
-    // A sequence reversal: an older reading after a newer one.
     let mut consumer = Admission::new(Scope::Control);
     let newer = reading("A", "1", 10, 9_990, Origin::Live);
     assert_eq!(
@@ -172,7 +169,6 @@ fn a_clock_reset_missing_bounds_and_a_reversed_sequence_each_give_their_own_reas
         "unusable for control: the sequence went backwards"
     );
 
-    // A clock reset: a capture ahead of the receiver's own monotonic clock.
     let mut consumer = Admission::new(Scope::Control);
     let ahead = reading("A", "1", 11, 10_050, Origin::Live);
     let verdict = consumer.admit(&ahead, now, &wide(&ahead.captured), LIMIT_NS);
@@ -216,7 +212,6 @@ fn receiving_an_old_frame_again_leaves_its_capture_time_unchanged() {
     let _turn = turn();
     revoke(Scope::Control);
     let mut consumer = Admission::new(Scope::Control);
-    // The consumer's own validity window, the same for every reading it is offered.
     let window = Validity {
         from_ns: 0,
         to_ns: 11_000 * MS,
@@ -228,7 +223,6 @@ fn receiving_an_old_frame_again_leaves_its_capture_time_unchanged() {
     );
     assert_eq!(consumer.recorded(40), Some(first.captured));
 
-    // The same sequence arrives again, 5 ms later, carrying a capture time of its own.
     let mut again = reading("A", "1", 40, 1_080, Origin::Live);
     again.captured = Capture::local(1_080 * MS, 0);
     let verdict = consumer.admit(&again, 1_095 * MS, &window, LIMIT_NS);
@@ -242,7 +236,6 @@ fn receiving_an_old_frame_again_leaves_its_capture_time_unchanged() {
         Usable::Yes,
         "it is answered against the capture recorded the first time, 95 ms old"
     );
-    // Had the repeat been re-stamped at 1080 ms it would have looked 15 ms old; it does not.
     assert_eq!(
         consumer
             .recorded(40)
@@ -275,7 +268,6 @@ fn revoking_capture_leaves_zero_outstanding_leases_and_no_live_access() {
     assert_eq!(held.scope(), Scope::Capture);
     assert_eq!(held.sensor(), &sensor);
 
-    // Viewing is a separate scope and is untouched by revoking capture.
     let viewing =
         Lease::take(Scope::View, sensor.clone(), None).expect("viewing is its own scope");
     let mut consumer_before = Admission::new(Scope::Capture);
@@ -291,8 +283,6 @@ fn revoking_capture_leaves_zero_outstanding_leases_and_no_live_access() {
     assert!(viewing.current(), "viewing continues");
     assert_eq!(outstanding_in(Scope::View), 1);
 
-    // Reopening the project finds no live access either: a consumer opened before the
-    // revocation is answered `Revoked`, never with a usable verdict.
     let obs = reading("A", "1", 1, 9_990, Origin::Live);
     assert_eq!(
         consumer_before.admit(&obs, 10_000 * MS, &wide(&obs.captured), LIMIT_NS),
@@ -348,15 +338,12 @@ fn a_moved_mount_invalidates_the_pose_until_it_is_checked_again() {
         !pose.supplies_spatial(),
         "no spatial observation before the camera-to-base pose is checked"
     );
-    // Three surveyed points, seen by the camera 2.5 m above the base and 2 mm off at worst.
     let point = |base: [f64; 3], observed: [f64; 3]| ReferencePoint { base, observed };
     let surveyed = [
         point([0.0, 0.0, 0.0], [0.0, 0.0, -2.5]),
         point([0.5, 0.0, 0.0], [0.502, 0.0, -2.5]),
         point([0.0, 0.5, 0.0], [0.0, 0.5, -2.501]),
     ];
-    // Two points, or three on one line, cannot verify a pose, and a 1 mm tolerance refuses the
-    // 2 mm miss by naming the point.
     assert!(pose.verify(&surveyed[..2], 0.005).unwrap_err().contains("at least 3"));
     let in_line = [
         surveyed[0],
@@ -384,8 +371,6 @@ fn a_moved_mount_invalidates_the_pose_until_it_is_checked_again() {
         !pose.supplies_spatial(),
         "false again until the new pose is checked"
     );
-    // After the move the old pose no longer explains what the camera sees: the same surveyed
-    // points, now seen 10 cm to the side, are refused until the pose is measured again.
     let shifted: Vec<ReferencePoint> = surveyed
         .iter()
         .map(|p| point(p.base, [p.observed[0] + 0.1, p.observed[1], p.observed[2]]))
@@ -444,7 +429,6 @@ fn exactly_one_of_the_five_rehearsal_rows_qualifies() {
         }
     }
     assert_eq!(accepted, 1, "accept exactly one event");
-    // The third row is stale by 1 ms, and says so.
     let third = reading("A", "1", 41, 1_100, Origin::Live);
     need.now_ns = 1_201 * MS;
     assert_eq!(
@@ -497,12 +481,9 @@ fn a_replayed_observation_reaches_no_live_consumer_and_the_replay_consumer_canno
     let mut actions = 0usize;
     for (unit, session, sequence, capture_ms) in rows {
         let obs = reading(unit, session, sequence, capture_ms, recording.clone());
-        // Not one of them qualifies for the live consumer.
         assert!(!qualifies(&obs, &live.requirement));
         assert!(live.act(&obs).is_none());
         reached += consumers_reached(obs.origin.clone());
-        // The replay consumer's action type is uninhabited: `None` is the only value it can
-        // return, and the compiler, not a check, is what guarantees it.
         let nothing: Option<lince_av::feed::observation::NoAction> = replay.act(&obs);
         assert!(nothing.is_none());
         let replayed = replay.accept(&obs);
@@ -512,8 +493,6 @@ fn a_replayed_observation_reaches_no_live_consumer_and_the_replay_consumer_canno
     }
     assert_eq!(reached, 0, "zero messages reach a live consumer");
     assert_eq!(actions, 0, "and no device action and no Karma grant");
-    // The row that would otherwise have been accepted is refused on its origin alone: replay is
-    // what makes the difference, not its identity or its freshness.
     let replayed = reading("A", "1", 40, 1_000, recording.clone());
     assert_eq!(
         verdict(&replayed, &live.requirement),
@@ -575,7 +554,6 @@ fn a_camera_rides_the_same_path_as_temperature_airflow_and_inertial_readings() {
     }
     drop(seen);
 
-    // The table producer declares no clock uncertainty, so nothing says its reading is fresh.
     if let Ok(table) = feeds.observe(
         TABLE,
         Viewer(1),
@@ -594,7 +572,6 @@ fn a_camera_rides_the_same_path_as_temperature_airflow_and_inertial_readings() {
         }
     }
 
-    // The other three readings travel the same path, each with its unit.
     assert_eq!(Reading::Temperature(296.85).unit(), "K");
     assert_eq!(Reading::Airflow(0.012).unit(), "m³/s");
     assert_eq!(Reading::Inertial([0.0; 6]).unit(), "m/s², rad/s");
@@ -602,8 +579,6 @@ fn a_camera_rides_the_same_path_as_temperature_airflow_and_inertial_readings() {
     assert!(!Reading::Temperature(296.85).spatial());
     assert!(!Reading::Airflow(0.012).spatial());
 
-    // Raw readings, correction curves, units and uncertainty, only where retention is
-    // authorized. Unauthorized, nothing is kept and the reason is the one recorded.
     let raw = Raw {
         samples: vec![23.7, 23.8, 23.75],
         correction: vec![(23.7, 23.65), (23.8, 23.74)],

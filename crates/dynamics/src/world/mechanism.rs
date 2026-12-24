@@ -112,8 +112,6 @@ impl Pair {
     }
 }
 
-// Trial contact step on a compound body. If a solver contact is active, discard
-// its response and solve that same tick in the restored detailed world.
 fn touches(links: &[Link], probe: [f64; 2]) -> Result<bool, &'static str> {
     let r = project(links)?;
     let mut world = scene();
@@ -239,8 +237,6 @@ impl Mechanism {
             self.assembly.advance_free(STEP)?;
         }
         self.reference.step(probe);
-        // The finer detailed world receives the same obstacle once at the
-        // start of this interval. Neither reference drives the active pair.
         self.refined.world.integration_parameters.dt = (STEP * 0.5) as Real;
         self.refined.step(probe);
         self.refined.step(None);

@@ -1,5 +1,3 @@
-// Synthetic controller scores, adoption, limits and simulated interrupt traces.
-// The caller supplies the installation record. No device operation takes place.
 use lince_ailuros_package::Role;
 use lince_ailuros_project::{
     acceptance::campaign::{

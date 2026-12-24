@@ -71,7 +71,6 @@ impl Injection {
             *request = Some(self.proposal(ns));
         } else if ns >= self.at && ns < self.recovery {
             match self.reason {
-                // A packet from before the preceding encoder sample.
                 Reason::StaleSensor => obs.captured_ns = self.at - 2 * self.period,
                 Reason::WrongPod => obs.identity ^= 1,
                 Reason::LinkLost => {

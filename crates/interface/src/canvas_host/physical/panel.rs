@@ -77,8 +77,6 @@ fn input(w: &mut World, parent: NodeIdx, label: &str, default: &str) -> NodeIdx 
         default,
         65536,
     );
-    // A generic control review covers only its own row. A delegated edit to a
-    // selector must not redirect a later manual capture or provider request.
     w.part_key(field, "geist-authority");
     field
 }
@@ -111,7 +109,6 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
         config,
         busy: w.signal(false),
     };
-    // The status includes private request IDs and replies.
     let status = look::status(w, body, "Installation", move |w| w.get(p.status));
     w.part_key(status, "geist-authority");
     let row = look::row(w, body, 4.);
@@ -213,7 +210,6 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
         p.send(w, Op::StartAdapter(s, service.0.clone()));
     });
     w.part_key(start, "geist-authority");
-    // The descriptor contains the private token for the active adapter.
     let copy = look::button(w, body, "Copy adapter descriptor", move |w| {
         if let Some(s) = w.peek(p.descriptor).filter(|s| !s.is_empty()) {
             w.copy_text(&s);

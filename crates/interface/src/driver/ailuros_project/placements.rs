@@ -226,7 +226,6 @@ mod tests {
             assert!(session.resolve(object).is_ok(), "{object:?} resolves");
         }
 
-        // The same design again: two more placements, no second definition.
         let (again, more) =
             place_in(&mut session, &opened.project, Some(design), "ignored", 2).expect("two more");
         assert_eq!(again.key, ObjectKey::Definition(design));
@@ -234,7 +233,6 @@ mod tests {
         assert_eq!(session.scene().definitions.len(), 1);
         assert_eq!(session.scene().placements.len(), 4);
 
-        // A design the scene does not hold: a new one, named as asked.
         let (other, _) = place_in(
             &mut session,
             &opened.project,
@@ -250,14 +248,12 @@ mod tests {
         assert_eq!(&*session.scene().definitions[&host].name, "Host");
         assert_eq!(session.scene().placements.len(), 5);
 
-        // An empty name is no definition: refused whole, nothing placed.
         let generation = session.generation();
         let refused = place_in(&mut session, &opened.project, None, "", 1);
         assert!(refused.is_err(), "{refused:?}");
         assert_eq!(session.generation(), generation);
         assert_eq!(session.scene().placements.len(), 5);
 
-        // The placements are numbered in the order of their identities.
         let doc = session.scene();
         let first = nth(doc, 1).expect("placement 1");
         assert_eq!(first, *doc.placements.keys().next().expect("one"));

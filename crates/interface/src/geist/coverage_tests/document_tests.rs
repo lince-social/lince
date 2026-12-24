@@ -161,7 +161,6 @@ impl Mounted {
         let open = self.request(cases, Command::Open).await;
         assert_eq!(open["directory"], "first.workspace");
         assert_eq!(open["parts"][0]["placements"].as_array().unwrap().len(), 2);
-        // Keep every independent sub-editor's diagnostics even when one fails.
         let mut failures = Vec::new();
         macro_rules! part {
             ($name:ident $(,$arg:expr)*) => {{

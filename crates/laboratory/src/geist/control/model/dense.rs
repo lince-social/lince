@@ -72,7 +72,6 @@ impl Machine {
             };
             let hidden = layer + 1 < self.network.weights.len();
             for ((row, &bias), y) in weights.chunks_exact(x.len()).zip(biases).zip(&mut self.b) {
-                // Keep the reduction order identical to the training path.
                 let sum = bias + row.iter().zip(x).map(|(w, value)| w * value).sum::<f64>();
                 if !sum.is_finite() {
                     return Err("dense accumulator overflow".into());

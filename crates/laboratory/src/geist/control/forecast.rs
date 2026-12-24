@@ -86,8 +86,8 @@ fn accepts(channels: &[Channel], values: &[f64]) -> bool {
 impl Dataset {
     fn native_invariants(owner: &World) -> &'static [usize] {
         match owner {
-            World::Hinge { .. } => &[2, 3], // target and wind
-            World::Hover { .. } => &[2],    // target
+            World::Hinge { .. } => &[2, 3],
+            World::Hover { .. } => &[2],
             _ => &[],
         }
     }
@@ -96,8 +96,6 @@ impl Dataset {
         if self.invariant_inputs.is_empty() {
             return Ok(());
         }
-        // Changes to mass or damping give a distinct revision but preserve
-        // the typed roles. Generation checks still apply independently.
         for owner in [World::default(), World::hover()] {
             if self.invariant_inputs != Self::native_invariants(&owner) {
                 continue;

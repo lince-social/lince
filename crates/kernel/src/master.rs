@@ -47,8 +47,6 @@
 //! counts. Between two deadlines, with its inputs unchanged, a timed activity therefore processes
 //! zero events — [`Advanced::delivered`] and [`crate::Activity::processed`] say so.
 
-// `master::Advanced` is what one *bounded* advance did, in the master's own terms; the
-// `Stepping` one, which `advance_to` and `step` still return unchanged, is what one domain did.
 use lince_wire::stepping::{
     Advanced as DomainAdvanced, Causality, Port, PortId, SOURCE_INPUT, Snapshot, Stamp, StepError,
     Stepping, Time, Value,
@@ -290,7 +288,6 @@ impl Master {
         if let Some(path) = self.zero_delay_loop(wire) {
             return Err(Refusal::ZeroDelayLoop { path });
         }
-        // Only changes cross a wire: the value the source shows now counts as delivered.
         let shown = self.entries[from.0 as usize].domain.output(from.1);
         self.wires.push(wire);
         self.delivered.push(shown);
@@ -444,12 +441,8 @@ impl Master {
             }
             last_point = Some(point);
             delivered = delivered.saturating_add(self.point(point));
-            // Only now, with this point's events delivered, may the clock stand at it.
             self.now = point;
             if due.is_none() {
-                // Nothing was due at or before the instant asked for. Settling the point can
-                // still make work due at it, and a domain that fell behind its own budget leaves
-                // work at a point already run, so look again before calling the advance done.
                 if self.next_due().is_some_and(|due| due <= to.time) {
                     continue;
                 }
@@ -503,7 +496,6 @@ impl Master {
             }
             *delivered = Some(v);
             self.sources.output_changes = self.sources.output_changes.saturating_add(1);
-            // Checked when wired: the ports exist, the types agree.
             let _ = self.entries[w.to.0 as usize].domain.set_input(w.to.1, v);
         }
     }

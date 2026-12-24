@@ -121,10 +121,7 @@ pub enum Phase {
 
 pub struct Branch<'a> {
     dir: &'a Path,
-    // Drop releases all volatile reservations even when preparation unwinds.
     _lock: File,
-    // An error during a decision can leave a visible but unconfirmed write.
-    // Require recovery under a fresh lease before serving even a retry.
     awaiting_sync: bool,
     #[cfg(test)]
     interrupt: Option<Phase>,
@@ -231,8 +228,6 @@ impl<'a> Branch<'a> {
             Err(e) => return Err(io_error(e)),
         }
         branch.recover_private()?;
-        // The preparation alone never decides a commit. Verify all products
-        // under the recovered root before releasing an abandoned intent.
         if let Some(hash) = branch.head()? {
             let manifest = branch.manifest(hash)?;
             for h in manifest.products.values() {
@@ -240,8 +235,6 @@ impl<'a> Branch<'a> {
             }
             let receipt = branch.receipt(manifest.transaction)?;
             if receipt.is_none() {
-                // Either the index alone was lost, or a writer stopped after
-                // rename but before its directory barrier. Confirm HEAD first.
                 branch.sync()?;
                 branch.acknowledge(hash, manifest.transaction)?;
             } else if receipt != Some(hash) {
@@ -252,12 +245,6 @@ impl<'a> Branch<'a> {
         Ok(branch)
     }
 
-    // A private decision occupies one fixed slot. Its name, the complete
-    // immutable tree, and the previous HEAD and receipt are all durable
-    // before a writer may overwrite the slot. Thus a short or torn write
-    // leaves an independently recoverable predecessor. The slot includes
-    // the root itself, so even a lost rename and a subsequent abandoned
-    // preparation cannot hide an acknowledged decision.
     fn decision_record(root: Digest) -> [u8; 64] {
         let mut bytes = [0; 64];
         bytes[..32].copy_from_slice(&root);
@@ -299,8 +286,6 @@ impl<'a> Branch<'a> {
         }
         let prior = self.receipt(manifest.transaction)?;
         if manifest.parent != current {
-            // A joined scene publication may have succeeded the last
-            // private head. Its journal decision always takes precedence.
             if prior == Some(root) {
                 return Ok(());
             }
@@ -312,14 +297,9 @@ impl<'a> Branch<'a> {
         for object in manifest.products.values() {
             self.blob(*object, LIMIT)?;
         }
-        // A process can exit after the write but before sync_data. Recover
-        // under the lease with a full pointer and directory barrier before
-        // allowing any caller to rely on that decision.
         self.write("HEAD", &root)
     }
 
-    // The current receipt is derived from the recovered head. A subsequent
-    // prepare must sync both before replacing the decision record.
     fn receipt(&self, transaction: Digest) -> Result<Option<Digest>, String> {
         let name = format!("receipt-{}", blake3::Hash::from_bytes(transaction));
         match read(&self.dir.join(name), 32) {
@@ -352,13 +332,8 @@ impl<'a> Branch<'a> {
                 if self.read_head()? != Some(root) {
                     return Err("Cannot index an unpublished generation".into());
                 }
-                // HEAD is replaced by rename and never edited in place. Link
-                // its immutable, synced bytes instead of issuing two extra
-                // write barriers for a second copy of the same 32 bytes.
                 let index = format!("receipt-{}", blake3::Hash::from_bytes(transaction));
                 if fs::hard_link(self.dir.join("HEAD"), self.dir.join(&index)).is_err() {
-                    // Branches on filesystems without hard links retain the
-                    // original format and durability guarantees.
                     self.write(&index, &root)?;
                 }
                 Ok(())
@@ -388,8 +363,6 @@ impl<'a> Branch<'a> {
         self.sync()
     }
 
-    // Every file has durable content. The last write of the preparation
-    // group syncs all of its directory entries before validation can begin.
     fn stage(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
         let path = self.dir.join("writing");
         let mut file = File::create(&path).map_err(io_error)?;
@@ -592,17 +565,7 @@ impl<'a> Branch<'a> {
         if head != change.parent {
             return Err("the branch has advanced".into());
         }
-        // The content-addressed manifest is also the preparation record.
-        // All reservations here are volatile until the prepared-head barrier.
-        // No reader can publish an object by guessing its digest. Avoid writing
-        // a second copy and flushing an extra directory entry per decision.
         let root = digest(&bytes);
-        // This private pointer is not a decision. Prepare and sync it with
-        // the objects before the final authority check. Journal recovery
-        // never consults it and still requires the native receipt.
-        // Only a private publication uses the decision slot. Create the
-        // name before the preparation barrier. Do not touch its contents
-        // until both the barrier and the last authority check succeed.
         let decision = if manifest.products.contains_key(&Product::Journal) {
             None
         } else {
@@ -623,8 +586,6 @@ impl<'a> Branch<'a> {
         fs::rename(self.dir.join("prepared-head"), self.dir.join("HEAD")).map_err(io_error)?;
         #[cfg(test)]
         at(Phase::Renamed)?;
-        // The sealed root can rebuild a lost HEAD. A joined edit instead
-        // retains its directory barrier and native journal protocol.
         if manifest.products.contains_key(&Product::Journal) {
             self.sync()?;
         }
@@ -772,9 +733,6 @@ mod tests {
     #[ignore = "100 cold and warm filesystem commits per workload in a scratch directory"]
     fn measure_durable_publication() {
         use std::time::Instant;
-        // Keep each independent branch until every scale finishes. Removing
-        // hundreds of files between scales can queue unrelated filesystem
-        // work on the same device as the next adoption.
         let mut branches = Vec::with_capacity(3);
         for count in [1usize, 10, 100] {
             let dir = tempfile::tempdir().unwrap();
@@ -864,8 +822,6 @@ mod tests {
             let mut branch = Branch::open(dir.path()).unwrap();
             branch.publish(&change, |_|Ok(())).unwrap()
         };
-        // The decision already made this root durable. Simulate losing
-        // only the secondary name, followed by a failed revalidation.
         let index = dir.path().join(format!("receipt-{}",blake3::Hash::from_bytes(change.transaction)));
         fs::remove_file(&index).unwrap();
         let mut branch = Branch::open(dir.path()).unwrap();
@@ -916,8 +872,6 @@ mod tests {
             if phase == Phase::Prepared { Err("stop before validation".into()) } else { Ok(()) }
         }).is_err());
         drop(branch);
-        // Recreate loss of the rename and secondary receipt. Never edit a
-        // hard-linked HEAD in place, or this would also change its receipt.
         let receipt = path.join(format!("receipt-{}", blake3::Hash::from_bytes(change.transaction)));
         fs::remove_file(receipt).unwrap();
         fs::remove_file(path.join("HEAD")).unwrap();
@@ -955,7 +909,6 @@ mod tests {
         assert_eq!(recovered.head().unwrap(), Some(first));
         assert!(recovered.manifest(next).is_err());
         drop(recovered);
-        // A pre-existing branch with only HEAD upgrades on the next commit.
         fs::remove_file(slot).unwrap();
         let mut legacy = Branch::open(path).unwrap();
         assert_eq!(legacy.publish(&proposal, |_| Ok(())).unwrap(), next);

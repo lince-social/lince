@@ -228,7 +228,6 @@ pub const DRC: Adapter = Adapter {
     runtime: RUNTIME,
     stdout: STDOUT,
     stderr: STDERR,
-    // The report is the captured standard output, not a file the tool wrote.
     from_stdout: Some("drc.rpt"),
     unsupported: supported,
     outputs: &["drc.rpt"],
@@ -626,15 +625,12 @@ fn scan(
         let at = reader.buffer_position() as usize;
         match reader.read_event().map_err(|why| refusal(why, at))? {
             XmlEvent::Eof => break,
-            // A document type declaration or a CDATA section never travels in a tool's output.
             XmlEvent::DocType(_) | XmlEvent::CData(_) => {
                 return Err(format!(
                     "a declaration is refused at byte {at}: a document type declaration or CDATA \
                      section never travels in a tool's output"
                 ));
             }
-            // A reference in text: resolved when it is a character reference or one of the five
-            // XML predefines, refused by name otherwise.
             XmlEvent::GeneralRef(reference) => {
                 resolve(&reference, at)?;
             }
@@ -673,7 +669,6 @@ fn scan(
                 visit(Event::Close { name })?;
             }
             XmlEvent::End(_) => {
-                // `check_end_names` already proved this closes the element on top of the stack.
                 let name = stack
                     .pop()
                     .ok_or_else(|| format!("the end tag at byte {at} closes nothing"))?;
@@ -798,7 +793,6 @@ mod tests {
                 "<output>", "<input>"
             ]
         );
-        // Parity compares the board with the sheet, so the sheet is a declared member.
         assert!(DRC.inputs.contains(&"sheet") && DRC.inputs.contains(&"project"));
         assert!(ERC.exit_code_violations && DRC.exit_code_violations);
         assert!(!NETLIST.exit_code_violations && !IPC2581.exit_code_violations);

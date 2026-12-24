@@ -88,7 +88,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         reference.header.detail.short()
     ));
 
-    // Found in two views.
     let id = reference
         .find(STRUCTURE)
         .map(|s| s.id.clone())
@@ -122,7 +121,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         ));
     }
 
-    // Annotated: the structure, an ambiguous point with a choice, the uncovered hand.
     let biceps = reference
         .annotate(
             &rig,
@@ -191,7 +189,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         }
     ));
 
-    // The detail hidden: the notes stay and follow the pose.
     reference.hide();
     let straight = bent(&rig, 90.0);
     let at = reference
@@ -203,7 +200,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         point(at)
     ));
 
-    // Reopened from disk and recovered.
     let file = dir.join("annotations");
     std::fs::write(&file, anatomy::annotations_text(reference.annotations()))
         .map_err(|e| e.to_string())?;

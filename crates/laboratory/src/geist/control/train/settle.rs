@@ -257,8 +257,6 @@ impl Request {
         };
         let mut rows = Vec::with_capacity(ROWS);
         let mut validation = Vec::with_capacity(16);
-        // Reserve exams and shared validation states before drawing the seed's
-        // training states. Reconstruct with constant memory per simulation.
         let mut seen = solver::reserved();
         for (root, count) in [(VALIDATION, 16_u64), (seed, 64_u64)] {
             for i in 0..count {

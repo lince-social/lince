@@ -161,7 +161,6 @@ impl InputGate {
             return false;
         }
         if self.registration.is_some() {
-            // The new installation cannot inherit a drag, a partial pinch or a lease.
             self.revoke();
         }
         self.registration = Some(registration);
@@ -276,8 +275,6 @@ impl InputGate {
     }
 
     fn end(&mut self, cause: Cause) -> Cancelled {
-        // The tracker is disarmed, not merely cancelled: a hand still pinching when the grant
-        // went must not pick the drag up again the moment one returns.
         let cancelled = self.tracker.cancel();
         self.tracker.disarm();
         let drag_cancelled = self.dragging || cancelled.is_some();
@@ -383,7 +380,6 @@ mod tests {
         assert_eq!(gate.leases(), 0);
         assert_eq!(gate.drain_released(), vec![LeaseToken(1), LeaseToken(2)]);
         assert_eq!(gate.drain_released(), Vec::new(), "taken once");
-        // Reopening shows no live access: without a fresh registration nothing is answered.
         assert_eq!(gate.update(40 * MS, Some(40 * MS), &[hand(0.5, true)]), None);
         assert!(!gate.dragging());
         assert_eq!(
@@ -405,9 +401,7 @@ mod tests {
             }
         );
         assert!(gate.stopped() && !gate.dragging());
-        // No gesture passes until a fresh registration is put in place.
         assert_eq!(gate.update(50 * MS, Some(50 * MS), &[hand(0.5, true)]), None);
-        // With nothing registered, nothing held and no drag, it still answers.
         let mut bare = InputGate::new();
         assert_eq!(bare.stop(), Cancelled::default());
     }
@@ -432,7 +426,6 @@ mod tests {
             gate.trace().last().and_then(|s| s.cause),
             Some(Cause::Ambiguous)
         );
-        // A frame with no capture time is not fresh either.
         gate.update(230 * MS, None, &[hand(0.5, true)]);
         assert!(matches!(
             gate.trace().last().and_then(|s| s.cause),

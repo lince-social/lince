@@ -57,8 +57,6 @@ impl Prepared {
         grant: Digest,
         step: u64,
     ) -> Result<Change, String> {
-        // Full exact read set for this fixture. No serialization, heap allocation
-        // or owner calls on the successful integration path.
         if grant != self.grant || step != self.step || *design != self.expected {
             return Err("retired design, step or redesign grant".into());
         }
@@ -75,7 +73,6 @@ impl Prepared {
             },
         };
         b.validate(after)?;
-        // Pendulum::energy zeroes the potential at each link's own lowest point.
         let work_j = (b.energy(after) - a.energy(*state))
             - a.mass_kg * a.gravity * (b.length_m - a.length_m);
         if !work_j.is_finite()

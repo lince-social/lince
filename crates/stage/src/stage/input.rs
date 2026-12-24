@@ -599,11 +599,7 @@ pub(crate) struct Seat {
     pub drag_button: u32,
     hand_owner: Option<ItemId>,
     projected_grab: Option<(ItemId, Arc<std::sync::atomic::AtomicBool>)>,
-    // A release is delivered on the physical worker. Focus loss can still
-    // withdraw it until that worker makes the decision.
     projected_release: std::sync::Weak<std::sync::atomic::AtomicBool>,
-    // A hand aims independently of the mouse. A physical pointer event gives
-    // its own position and shape back to the cursor plane immediately.
     hand_cursor: Option<(ItemId, usize, [f32; 2])>,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
@@ -6053,8 +6049,6 @@ impl<H: Host> Stage<H> {
         if active {
             return;
         }
-        // A drag a hand holds is cancelled, not ended where it is: losing the focus must not
-        // commit a move nobody released (Ailuros 16, "Cancel a drag on … loss of focus").
         self.cancel_hand();
         let now = now_ns();
         let (o, pos) = (self.seat.output, self.seat.pos);

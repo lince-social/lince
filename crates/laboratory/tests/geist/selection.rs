@@ -214,8 +214,6 @@ fn selecting_welcome_locally_or_by_a_scripted_skill_preserves_the_same_hinge_tra
     };
     let provider = br#"{"skill":"welcome","target":5,"version":1}"#;
     let mut pushes = 0;
-    // The skill proposes a command. The original owner validates the
-    // target, grant, physical bounds, cooldown and actual applied impulse.
     for (delay, entered) in [(20, true), (100, true), (1_000, false), (4_000, true)] {
         for hinge in [&mut local, &mut delegated] {
             hinge.advance(delay * 1_000_000_u64).unwrap();

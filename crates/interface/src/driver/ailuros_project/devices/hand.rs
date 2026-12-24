@@ -126,7 +126,6 @@ impl Path {
         if g.grant.is_some() {
             return Err("Grant hand input: withdraw the existing grant first".into());
         }
-        // The lease first: a grant whose use cannot be authorized puts nothing in place.
         let lease = Lease::take(Scope::Control, sensor, None)
             .ok_or("Grant hand input: the control scope is revoked")?;
         if !g.input.register(now_ns, registration) {
@@ -408,7 +407,6 @@ impl Input {
     pub(crate) fn offer(&self, sequence:u64, captured: &Capture, hands: &[lince_hand_input::HandObservation], confidence:f32) -> Option<[f32;2]> {
         let mut control = self.current()?;
         let grant = control.grant.as_ref()?;
-        // Even a fresh frame can belong to a previous installation.
         if let Some(reason) = captured.unbounded_because() {
             update(&mut control.input, captured, &[]);
             self.cancel(&format!("frame {sequence} · {reason}"));
@@ -559,7 +557,6 @@ mod tests {
         test_clock::install(Some(clock.clone()));
         clock.advance(1_000 * MS);
 
-        // A camera board bound at a placement, saved and reopened from the archive alone.
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
         let [camera] = <[ObjectRef; 1]>::try_from(place(&mut session, 1)).expect("a placement");
         install(&mut session, &camera, "U-1", 1);
@@ -567,7 +564,6 @@ mod tests {
             uid: "e_a".into(),
             name: "A".into(),
             signal: "r_e_a".into(),
-            // A camera board streams its frames on a memory-only JPEG Signal.
             stream: Some(Stream {
                 value_type: "jpeg".into(),
                 upstream: false,
@@ -595,7 +591,6 @@ mod tests {
             .expect("the binding is kept");
         assert_eq!(binding.unit, "U-1");
 
-        // Reopening enables nothing: no live session in a fresh window, no grant, no lease.
         let before = outstanding_in(Scope::Control);
         let bench = Bench::default();
         assert_eq!(
@@ -607,7 +602,6 @@ mod tests {
         let record = String::from_utf8_lossy(reopened.bytes_of(PATH).expect("the record"));
         assert!(!record.contains("\"granted\"") && !record.contains("lease"), "{record}");
 
-        // The live observation, on the virtual clock: the clock this process reads is the test's.
         let now = lince_wire::time::now_ns();
         assert_eq!(now, clock.now());
         let bound = live::Bound {
@@ -627,7 +621,6 @@ mod tests {
         let admitted = live::observation(sensor(), "slot/session-1", &bound, 41, &timing(90, 5));
         assert_eq!(admitted.usable(now, 100 * MS), Usable::Yes);
         assert_eq!(admitted.calibration, "U-1 installed from 1 · no pose calibration");
-        // Valid from the earliest capture (95 ms ago) for 5 + 5 + 100 ms.
         assert_eq!(
             (admitted.validity.from_ns, admitted.validity.to_ns),
             (now - 95 * MS, now + 15 * MS)
@@ -641,7 +634,6 @@ mod tests {
             }
         );
 
-        // Hand input on the same clock. Nothing reaches the Workspace before the grant.
         let pinch = [HandObservation {
             center: [0.5, 0.5],
             pointer: [0.5, 0.45],
@@ -663,7 +655,6 @@ mod tests {
             "the grant holds one control lease"
         );
         assert_eq!(outstanding_in(Scope::Control), before + 1);
-        // 98 ± 5 ms is refused as stale, by its whole interval.
         clock.advance(10 * MS);
         assert!(gesture(&path.gate, &aged(98), &pinch).is_none());
         let step = *path.gate.lock().expect("the gate").input.trace().last().expect("a step");
@@ -674,7 +665,6 @@ mod tests {
                 limit_ns: 100 * MS
             })
         );
-        // 90 ± 5 ms is admitted: a held pinch hovers once, then begins and moves a drag.
         let mut motions = Vec::new();
         for _ in 0..3 {
             clock.advance(10 * MS);
@@ -688,8 +678,6 @@ mod tests {
             "{motions:?}"
         );
 
-        // Revoked mid-drag: the drag is cancelled, the lease goes back, the next pinch does
-        // nothing.
         let cancelled = path.end(InputGate::revoke);
         assert!(cancelled.drag_cancelled, "{cancelled:?}");
         assert_eq!(cancelled.leases_released, 1);
@@ -703,7 +691,6 @@ mod tests {
             Some(lince_hand_input::registration::Cause::Registration)
         );
 
-        // A fresh window on the reopened project has no grant either.
         assert!(gesture(&fresh_window.gate, &aged(90), &pinch).is_none());
         test_clock::install(None);
     }
@@ -727,7 +714,6 @@ mod tests {
             pointer: [0.5, 0.45],
             pinched: true,
         }];
-        // Without the grant, nothing is answered.
         assert_eq!(gate.update(10 * MS, Some(10 * MS), &pinch), None);
         assert!(gate.register(10 * MS, r));
         let lease = Lease::take(Scope::Control, SensorRef::occurrence("p"), None).expect("a lease");
@@ -737,7 +723,6 @@ mod tests {
             let at = step * 10 * MS;
             answered.extend(gate.update(at, Some(at), &pinch));
         }
-        // Two pinched frames in a row begin the drag; the first only hovers.
         assert!(gate.dragging(), "{answered:?}");
         assert!(matches!(
             answered.as_slice(),
@@ -746,7 +731,6 @@ mod tests {
         let cancelled = gate.revoke();
         assert!(cancelled.drag_cancelled && cancelled.leases_released == 1);
         assert_eq!(gate.drain_released(), vec![LeaseToken(1)]);
-        // The host gives back the lease named by the token the gate released.
         lease.release();
         assert_eq!(gate.update(60 * MS, Some(60 * MS), &pinch), None);
         let last = gate.trace().last().copied().expect("a step");
@@ -777,7 +761,6 @@ mod tests {
             }
             assert!(control.input.dragging());
             assert_eq!(control.authorize(token, true, 100 * MS - 1), Ok(true));
-            // No new frame. A timer turn at the exclusive endpoint ends the drag.
             assert_eq!(control.authorize(token, true, 100 * MS),
                 Err(Cancelled { drag_cancelled: true, leases_released: 1 }));
             assert!(old.upgrade().is_none());
@@ -859,7 +842,6 @@ mod tests {
             assert_eq!(g.update(60 * MS, Some(60 * MS), &pinch), None);
         }
 
-        // Calibrated again: a fresh grant on the same path, nothing rebuilt.
         let fresh = "U installed from 1 · pose calibration 99aa88bb77cc";
         let r = registration("p/session-1", fresh, true, 70 * MS).expect("a fresh registration");
         assert_eq!(path.grant(r, sensor(), 70 * MS), Ok(1));

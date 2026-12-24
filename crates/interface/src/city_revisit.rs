@@ -405,8 +405,6 @@ fn bind(
         resident.borrow_mut().take();
         if let Some((id, g)) = job.borrow_mut().take() {
             let _ = g.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
-            // A result may already be queued, including one whose file was
-            // published. A closed view no longer owns the callback or tiles.
             w.cancel_job(id);
         }
     });
@@ -496,7 +494,6 @@ mod tests {
     use lince_scene::{Pid, Text, Value as Setting};
     use std::fs;
 
-    // Weak observations never keep a city presentation or a tile alive.
     pub(super) type Views = RefCell<Vec<std::rc::Weak<RefCell<Option<Cache>>>>>;
 
     fn inputs(dir: &Path) -> Vec<String> {
@@ -557,8 +554,6 @@ mod tests {
         stage.pump();
         let first = resident(0);
         assert_eq!(first.borrow().as_ref().unwrap().used, 14);
-        // Keep a handle to the cache slot to check that disposal empties it
-        // even if another callback still holds a reference to the slot.
         stage.w().release_item(1);
         assert!(first.borrow().is_none());
         drop(first);
@@ -566,8 +561,6 @@ mod tests {
         stage.pump();
         let second = resident(1);
         assert_eq!(second.borrow().as_ref().unwrap().used, 0);
-        // The double runs the actual index and fallback lookup inline, but
-        // delivers the callback next turn. Close in that exact interval.
         let before = stage.w().jobs.stats;
         press(&mut stage, "Bookmark first result");
         assert!(stage.w().jobs.has_done());

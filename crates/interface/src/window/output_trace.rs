@@ -17,8 +17,6 @@ struct Target {
     continuous: bool,
 }
 
-// Round once per continuous span, as in the Stage proof. Rounding every interval
-// independently accumulates clock jitter. Both endpoint targets are already counted.
 fn missing(targets: &BTreeMap<u64, Target>, period: u64) -> u64 {
     let mut start = None;
     let mut intervals = 0;
@@ -48,7 +46,6 @@ fn phase_record(
 ) -> Value {
     let range = phase.start..phase.end;
     let retained = frames.len() as u64;
-    // A ring that wrapped before this interval can still cover the entire interval.
     let history = total.is_some_and(|n| {
         n == retained
             || (n > retained
@@ -66,7 +63,6 @@ fn phase_record(
             let target = targets.entry(frame.target_vblank).or_default();
             target.shown |= frame.t_presented != 0;
             target.on_time |= frame.t_presented != 0 && !frame.late;
-            // The last attempt at this target determines whether motion continued.
             target.continuous = frame.continuous;
         }
     }
@@ -75,9 +71,6 @@ fn phase_record(
     let complete = history && uninterrupted && !range.is_empty();
     let median =
         (complete && !cpu.is_empty() && !cpu.contains(&0)).then(|| quantile(&mut cpu, 0.5));
-    // Only these scripts drive view 0 for the entire interval. The other
-    // display can legitimately be idle. In a mixed session report gaps between
-    // observed targets without pretending to know the entire demand interval.
     let sweep =
         matches!(phase.name, "pan" | "images pan") && frames.first().is_some_and(|r| r.output == 0);
     let valid = complete && period > 0 && !targets.is_empty() && unknown == 0;
@@ -162,7 +155,6 @@ mod tests {
         assert_eq!(rec["targets_on_time"], 5);
         assert_eq!(rec["skipped_during_motion"], 2);
         assert!(rec["frames_due"].is_null());
-        // Latches and presentation targets belong to separate half-open intervals.
         assert_eq!(rec["latched"], 5);
         assert_eq!(rec["stage_cpu_p50_ns"], 1_000_001);
     }

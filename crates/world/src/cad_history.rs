@@ -159,8 +159,6 @@ pub struct Cache<S> {
     entries: BTreeMap<Key, Arc<Product<S>>>,
     order: VecDeque<Key>,
 }
-// A candidate rebuild needs its own eviction order and checkpoint table.
-// Immutable products are shared with the accepted generation until commit.
 impl<S> Clone for Cache<S> {
     fn clone(&self) -> Self {
         Self {
@@ -244,8 +242,6 @@ impl<S> Cache<S> {
                 break;
             }
         }
-        // Never mutate accepted checkpoints until the complete rebuild has
-        // returned. Bound the unpublished generation as well as the cache.
         let mut pending: VecDeque<(Key, Arc<Product<S>>)> = VecDeque::new();
         let mut pending_bytes = 0usize;
         for i in start..ops.len() {
@@ -290,7 +286,6 @@ pub struct Rebuild<S> {
     accepted: Arc<Product<S>>,
 }
 
-// A candidate rebuild is tried on a clone: the cache's table is copied, its products are shared.
 impl<S> Clone for Rebuild<S> {
     fn clone(&self) -> Self {
         Self {
@@ -442,11 +437,8 @@ mod tests {
         let after: BTreeSet<Face> = [11, 12, 13, 14].into();
         assert_eq!(op.accounts_for(&before, &after), Ok(()));
         assert_eq!(op.redistributed(), Ok(()));
-        // Given a face it does not map, or returning a face it never accounts for: another
-        // operation's reply.
         assert!(op.accounts_for(&[1, 2, 3, 4].into(), &after).is_err());
         assert!(op.accounts_for(&before, &[11, 12, 13, 14, 15].into()).is_err());
-        // A face both inherited and generated, or one lost from the classification.
         let mut twice = op.clone();
         twice.generated.insert(11);
         assert!(twice.redistributed().is_err());

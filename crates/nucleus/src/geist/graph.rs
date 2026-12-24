@@ -537,8 +537,6 @@ pub(super) fn direct_domain(from:&Domain, to:&Domain, unit:Option<&str>) -> bool
             long.iter().any(|v| options.contains(v))
         }
         (Choice(items), d) | (d, Choice(items)) => {
-            // A fixed choice may narrow a scalar domain. It cannot erase
-            // units or stand in for a native identity or media capability.
             matches!(d, Text {..} | Boolean | Integer {..} | Unsigned {..})
                 && items.iter().all(|v|d.accepts(v))
         }
@@ -1009,8 +1007,6 @@ pub struct Snapshot {
     pub now_ns: u64,
 }
 
-// Only caller-supplied recordings can enter this view. Bound expansion of
-// nested arrays independently of the graph's execution budget.
 fn sample(fields:&Fields<Value>) -> Value {
     if crate::json::encoded_len(fields).is_ok_and(|size|size<=2048) {
         json!(fields)
@@ -1081,9 +1077,6 @@ pub fn explain(draft:&Draft) -> Result<Value,String> {
     let mut connections = vec![];
     let mut definitions = Fields::new();
     let mut disclosures = vec![];
-    // Compute the transitive input and guard dependencies once, in plan
-    // order. A bit references a definition without repeating its fields or
-    // values at every external destination.
     let mut lineage=Vec::<[u64;4]>::with_capacity(plan.order.len());
     for (index,name) in plan.order.iter().enumerate() {
         let mut ancestors=[0u64;4];

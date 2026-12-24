@@ -17,8 +17,6 @@ struct Router<'a> {
     choice: Mutex<Option<Value>>,
 }
 
-// The model sees Fiote's bounded preview. The receipt observer gets the
-// original native result, including the first cursor for a large trace.
 struct Observer<'a> {
     ticket: &'a str,
     result: Mutex<Option<Value>>,
@@ -96,8 +94,6 @@ impl Provider for Router<'_> {
                 if result["ok"] != true {
                     return Err(format!("Native tool failed: {}",result["error"]));
                 }
-                // Never send the private trace, operator profile, or another
-                // model prompt after an accepted call.
                 Ok(Reply {text:"Experiment received.".into(), ..Default::default()})
             }
             _ => Err("Unexpected turn".into()),

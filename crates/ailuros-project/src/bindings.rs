@@ -656,8 +656,6 @@ pub fn for_sheet(session: &crate::session::Session) -> Result<Bindings, Error> {
     if !bindings.records().any(|b| b.sheet_path.as_deref().is_some_and(|p| p != "/")) {
         return Ok(bindings);
     }
-    // Resolving an absolute symbol path only needs the current sheet root.
-    // Board moves and housing repairs leave that reading intact.
     if let Ok(sheet) = session.project_sheet()
         && let Some(root) = sheet.at("/")
     {
@@ -688,7 +686,6 @@ pub(crate) fn project_records(
             .filter(|(path, _)| path.starts_with(DIR_PATH))
             .map(|(path, one)| (path.as_str(), one.bytes.as_slice())),
     );
-    // Every record, and the file each one lives in.
     let mut set = Bindings::new();
     let mut held: BTreeMap<(String, String), String> = BTreeMap::new();
     for (path, bytes) in files {

@@ -176,7 +176,6 @@ impl Agents {
                 permission: Some(pending.request.clone()),
             });
         }
-        // HashMap iteration must not shuffle a choice under the pointer.
         activity.sort_by(|a, b| {
             a.permission
                 .as_ref()
@@ -360,7 +359,6 @@ impl acp::Output for Output<'_> {
                 response,
             },
         );
-        // The pending request lives in memory. A timeline write may be coalesced.
         self.changes.bump();
         self.timeline.progress(None, "waiting for input").await?;
         let answer = received.await.unwrap_or(None);
@@ -413,7 +411,6 @@ impl Host {
         mut config: acp::Config,
     ) -> Result<(), String> {
         config.validate()?;
-        // A reply being written finishes as it started; the change applies from the next one.
         let running = self.running.lock().await;
         if self
             .agents
@@ -911,7 +908,6 @@ impl Host {
             if saved {
                 let _ = std::fs::remove_file(pending);
             }
-            // The reply's text ends in its last message, after any tool steps.
             let last = output.timeline.state.lock().await.message.clone();
             native.close().await;
             permissions
@@ -920,11 +916,9 @@ impl Host {
                 .retain(|_, pending| pending.thread != thread || pending.record != record.uid);
             activity.lock().await.remove(&key);
             host.run_ended(&key, &this_run).await;
-            // A session whose settings changed during the reply starts again for the next one.
             let running = host.running.lock().await;
             host.agents.restart_ended(&key, &running).await;
             drop(running);
-            // A finished reply that mentions other Fiotes asks them in turn.
             if saved && state == MessageState::Finished {
                 host.talk_after(&thread, &key.1, &last, &body).await;
             }

@@ -57,8 +57,6 @@ impl Target {
         w.set(e.page, 0);
         w.set(e.formatted, text);
         if self.selection.is_none() || selection(w, e) != self.selection {
-            // The caller may already have installed an inert revision. Keep
-            // its receipt for inspection, with no selectable destinations.
             w.set_always(e.catalogue, Arc::new(Catalogue::default()));
             w.set(e.reply, Arc::new(Value::Null));
             e.say(w, "The response is for an earlier selection. Your edits have been kept. Check the receipt below.");

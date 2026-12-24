@@ -65,7 +65,6 @@ pub fn bench() -> (String, Vec<String>) {
         bore_error(&resized)
     ));
 
-    // A reference to the top, split by the pocket shell, repaired before use.
     let ops = [resized.history.map.clone(), shelled.history.map.clone()];
     let top = trace(start.id(Patch::Top), &ops);
     ok &= matches!(top, Match::Split(_));
@@ -110,7 +109,6 @@ pub fn bench() -> (String, Vec<String>) {
         said(&removed, &gone)
     ));
 
-    // A ten-feature history through the cache: the last feature edited is evaluated alone.
     let mut features = features();
     let mut cache = Cache::new(4 << 20, 3);
     let base = Arc::new(start.product());

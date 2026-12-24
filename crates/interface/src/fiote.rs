@@ -114,8 +114,6 @@ fn declare(
         compact,
         text("fiote.defaults"),
     );
-    // What the Castle was opened for, once: a Record's New thread, the providers, or the caret
-    // in a thread's message field.
     match text("fiote.open") {
         "account" => panel.open_account(w),
         "new" => panel.open_new(w),
@@ -373,8 +371,6 @@ fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
     }
     let size = if place.compact { COMPACT } else { SIZE };
     let (mut items, group) = placed_at("Fiote", settings, size);
-    // Beside the Castle it comes from (Fiote.md: the same conversation beside the work), never
-    // over it: a gap past its right edge, their middles level.
     let from = w.untrack(|w| w.item_size(at));
     let dx = f64::from(from[0] + size[0]) / 2. + BESIDE;
     for item in &mut items {
@@ -434,8 +430,6 @@ fn browser_command(
         lince_stage::gpu::driver_env::remove_from(&mut command);
         command
     };
-    // The Nix wrapper saves the original settings before loading Lince's
-    // graphics libraries. A directly started browser needs its own drivers.
     for key in [
         "LD_LIBRARY_PATH",
         "GBM_BACKENDS_PATH",
@@ -486,7 +480,6 @@ fn open_sign_in(w: &mut World, url: &str, status: lince_content::reactive::Signa
     let launched = std::thread::Builder::new()
         .name("fiote-browser".into())
         .spawn(move || {
-            // Never put the URL in a shell, diagnostic or log.
             let result = browser::open(&url, display.is_some(), |program, args| {
                 let mut command = browser_command(display.as_ref(), program, args);
                 crate::launch::at_base(|| command.spawn())
@@ -571,7 +564,6 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
                 return None;
             }
             let source = w.cell_source(item).cloned();
-            // A thread whose Record is not known yet keeps its title from its own row.
             let record = if record.is_empty() { thread } else { record };
             let record = intern(&shown, source.as_ref(), record);
             let thread = intern(&shown, source.as_ref(), thread);
@@ -596,7 +588,6 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         revoke: Rc::new(crate::canvas_host::desk::revoke),
         stop: Rc::new(crate::canvas_host::desk::stop),
     }));
-    // Configuration has a Fiote appearance page: it opens as a Sand on the canvas.
     w.set_ext(Rc::new(lince_component_hosts::OpenFioteAppearance(Rc::new(
         |w: &mut World| {
             crate::store::add_item(w, crate::spaces::components::CONFIGURATION);

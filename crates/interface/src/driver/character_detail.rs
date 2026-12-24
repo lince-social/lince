@@ -192,8 +192,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         reopened.reference.annotations().len()
     ));
 
-    // Re-resolve both grants on the restored character. A recovered structure alone
-    // says nothing about the joint-local anchor, the saved pose or disclosure.
     for (name, private) in [(WALKER, true), (INSPECTOR, false)] {
         reopened
             .add_viewer(

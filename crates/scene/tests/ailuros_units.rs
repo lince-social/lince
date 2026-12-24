@@ -81,7 +81,6 @@ fn a_unit_stands_in_one_place_and_keeps_its_history_when_moved() {
     assert_eq!(doc.placements[&b].definition, design);
     assert!(doc.placements[&a].service.is_empty(), "a placement starts with no history");
 
-    // PD-1 at A from 100, calibrated there, read at 150 and 190; PD-2 at B from 100.
     let calibrated = Installation {
         calibration: Some(Pose::at([
             Coordinate::typed(Decimal {
@@ -111,7 +110,6 @@ fn a_unit_stands_in_one_place_and_keeps_its_history_when_moved() {
     assert_eq!(doc.installed_at("PD-1"), Some(a));
     assert_eq!(doc.installed_at("PD-2"), Some(b));
 
-    // PD-1 fitted at B while it still stands at A: refused, and nothing of the edit is kept.
     let before = doc.clone();
     let refused = apply_all(
         &mut doc,
@@ -126,8 +124,6 @@ fn a_unit_stands_in_one_place_and_keeps_its_history_when_moved() {
     );
     assert_eq!(doc, before, "a refused edit leaves the document as it was");
 
-    // An earlier interval kept at a third placement that overlaps PD-1's interval at A is the
-    // same refusal: a history cannot put the unit in two places either.
     let c = SlotId::generate();
     let third = DocOp::Place {
         slot: c,
@@ -151,8 +147,6 @@ fn a_unit_stands_in_one_place_and_keeps_its_history_when_moved() {
         "{refused:?}"
     );
 
-    // The move at 200: PD-1's interval at A ends and is kept with its calibration and wear;
-    // PD-2's interval at B ends and is kept there; PD-1 starts at B uncalibrated.
     let moved_a = Service {
         earlier: vec![calibrated.ended(200)],
         wear: read.wear.clone(),
@@ -194,7 +188,6 @@ fn a_unit_stands_in_one_place_and_keeps_its_history_when_moved() {
     assert_eq!(doc.installed_at("PD-2"), None);
     assert_eq!(doc.history_of("PD-2").len(), 1);
 
-    // Undone, the document is exactly the one before the move.
     apply_all(&mut doc, &undo).expect("the undo");
     assert_eq!(doc, before_move);
 }
@@ -205,7 +198,6 @@ fn history_must_be_in_order_and_wear_read_while_installed() {
     apply_all(&mut doc, &[install(a, None, Some(interval("PD-1", 100, None)))])
         .expect("fitted");
 
-    // An earlier interval that has not ended, or ends after the current one began, is refused.
     for earlier in [
         interval("PD-0", 10, None),
         interval("PD-0", 10, Some(101)),
@@ -225,7 +217,6 @@ fn history_must_be_in_order_and_wear_read_while_installed() {
         assert!(matches!(refused, Err((0, DocError::Invalid(_)))), "{refused:?}");
     }
 
-    // Readings out of order, or with a negative value, are refused.
     for wear in [
         vec![hours("PD-1", 190, 1), hours("PD-1", 150, 2)],
         vec![hours("PD-1", 150, -1)],
@@ -245,8 +236,6 @@ fn history_must_be_in_order_and_wear_read_while_installed() {
         assert!(matches!(refused, Err((0, DocError::Invalid(_)))), "{refused:?}");
     }
 
-    // A reading of PD-1 at 50, before it was fitted at 100, is no reading of its time here: the
-    // document as the edit leaves it is invalid.
     apply_all(
         &mut doc,
         &[service(

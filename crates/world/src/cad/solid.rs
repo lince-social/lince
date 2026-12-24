@@ -308,7 +308,6 @@ impl Segment {
             sweep_rad,
         } = *self
         {
-            // d(t) = d(centre) + r sin(t − φ): greatest at φ + π/2, least at φ − π/2.
             let phi = direction[1].atan2(direction[0]);
             let dc = d(centre);
             if within(phi + TAU / 4., start_rad, sweep_rad) {
@@ -558,7 +557,6 @@ pub fn region_of(
     if used.is_empty() {
         return Err("the drawing has no curves to close into a profile".into());
     }
-    // A point within SNAP_MM of an earlier one is the same node of the outline.
     let mut node = vec![0usize; points.len()];
     for i in 0..points.len() {
         let same = (0..i)
@@ -569,7 +567,6 @@ pub fn region_of(
         };
     }
     let mut loops: Vec<Loop> = Vec::new();
-    // Each open piece: its curve, its two nodes and the segment from the first to the second.
     let mut pieces: Vec<(usize, usize, usize, Segment)> = Vec::new();
     for &i in &used {
         match drawing.curves[i] {
@@ -1355,7 +1352,6 @@ fn inside(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
 /// Refuses loops that cross themselves or one another: two pieces of different segments meeting
 /// anywhere but at a shared end.
 fn crossings(loops: &[&Loop]) -> Result<(), String> {
-    // Each piece: its loop, its segment and its two ends.
     let mut pieces: Vec<(usize, usize, [f64; 2], [f64; 2])> = Vec::new();
     for (l, lp) in loops.iter().enumerate() {
         for (s, seg) in lp.segments.iter().enumerate() {
@@ -1469,7 +1465,6 @@ mod tests {
         region.check().expect("a closed half disc");
         assert!((region.area() - 8. * PI).abs() < 1e-9);
         assert!((region.centroid()[1] - 16. / (3. * PI)).abs() < 1e-12);
-        // Its distance from the x axis runs from 0 to the radius.
         let [low, high] = region.distance_range([0., 0.], [1., 0.]);
         assert!(low.abs() < 1e-12 && (high - 4.).abs() < 1e-12);
     }

@@ -661,8 +661,6 @@ mod tests {
             flow.pending.is_empty(),
             "the acknowledged event is no longer pending"
         );
-        // The contract allows EVENT_LIMIT unacknowledged events, the replies still owed to
-        // requests in flight counted among them.
         for _ in 0..EVENT_LIMIT - IN_FLIGHT_LIMIT {
             flow.issue(IN_FLIGHT_LIMIT).unwrap();
         }

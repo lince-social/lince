@@ -13,8 +13,6 @@ pub(crate) static WAKES: OnceLock<(Arc<Wake>, Arc<Wake>)> = OnceLock::new();
 pub(crate) static ADOPTION: AtomicU64 = AtomicU64::new(0);
 static ROUTE: OnceLock<Route> = OnceLock::new();
 
-// Count only the generated Square's event deliveries. Never attach a
-// payload, actor, ticket or free-form refusal to the display evidence.
 static PULSES: std::sync::Mutex<Vec<(Value,Option<String>)>> = std::sync::Mutex::new(Vec::new());
 
 pub(crate) fn pulse_before(event:&engine::geist::NativeEvent) -> Option<(u64,u64,u64)> {
@@ -251,8 +249,6 @@ impl Run<'_> {
         if short() && !controlled && before["main"]=="Site and visit"
             && std::env::var("GEIST_HOST").as_deref()==Ok("software")
         {
-            // The visit starts indoors. Compile both scene pipelines before
-            // the first timed Next step on the software renderer.
             clock.warm_scene_cycle();
         }
         let (warm,frames) = (clock.warm,clock.frames);
@@ -321,7 +317,6 @@ impl Run<'_> {
         let mut preview = crate::driver::geist::proxy::Preview::default();
         let mut requests = Vec::new();
         for _ in 0..if short() { 3 } else { 101 } {
-            // Restore the real study so identical cached views cannot count as fresh draws.
             let restore = find::ask(self.poster()?, |w|timeline::show(w,None))??;
             thread::sleep(Duration::from_millis(if short() { 250 } else { 65 }));
             let start = now_ns();

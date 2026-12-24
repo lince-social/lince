@@ -122,8 +122,6 @@ fn relocated_icarus_uses_only_its_own_helpers() {
         .collect();
     assert_eq!(transitions, [format!("1{id}"), format!("0{id}")]);
 
-    // The original is still installed. It must never rescue a mismatched
-    // simulator, missing target or redirected module.
     assert!(
         run(&installed, &icarus::SIMULATE, &inputs)
             .unwrap_err()

@@ -190,8 +190,6 @@ async fn simulation(s:&mut Suite<'_>) {
     assert_eq!(horizons.len(),2);
     for horizon in horizons {
         assert!(horizon["test"]["samples"].as_u64().unwrap()>0);
-        // The latent encoder is already four layers deep. Neither the target
-        // nor wind may drift while it predicts the two moving coordinates.
         for i in [2,3] {
             assert_eq!(horizon["test"]["rmse"][i].as_f64(),Some(0.));
         }

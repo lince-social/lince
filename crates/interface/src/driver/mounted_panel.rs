@@ -54,7 +54,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     let mut out = Vec::new();
     let mut outside: Vec<&str> = Vec::new();
 
-    // The wall and the Sand on the one store; the Sand mounted on the front face.
     let (doc, ids) = wall_and_sand();
     let mut store = ModelStore::create_dir(&place, doc).map_err(e)?;
     let here = store
@@ -81,7 +80,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         content.pixels()[1]
     ));
 
-    // Click, type, give the focus back.
     let ahead = [0.0, 0.0, -1.0];
     let (focus, at) = click(
         store.document(),
@@ -113,7 +111,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         content.text
     ));
 
-    // Resize on the face.
     content.resize([0.8, 0.45]).map_err(p)?;
     let pixels = content.pixels();
     if pixels != [800, 450] {
@@ -124,7 +121,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         pixels[0], pixels[1]
     ));
 
-    // Turn the wall: the panel and its input mapping follow.
     let from = store.document().placements[&ids.wall].pose;
     store
         .accept(&edit(
@@ -160,7 +156,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         .key(turned_focus, ids.sand, Key::Escape)
         .map_err(p)?;
 
-    // Close the store and the Record view; reopen both.
     std::fs::write(&view_file, content.encode()).map_err(e)?;
     let before = content.clone();
     drop(store);
@@ -184,7 +179,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         content.lifecycle.started, content.text, content.lifecycle.focused
     ));
 
-    // Unmount (it stays where it was), then mount again.
     let standing = store
         .document()
         .frame(ids.sand)
@@ -223,7 +217,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         content.lifecycle.unmounted
     ));
 
-    // D07.9: buffer scale, frame callbacks, popups.
     let pose = panel::panel_pose(store.document(), ids.sand).map_err(p)?;
     let at = pose.metres();
     let near = buffer_scale(&pose, [at[0] + 1.0, at[1], at[2]], 1000.0);

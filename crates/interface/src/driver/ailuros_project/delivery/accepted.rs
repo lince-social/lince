@@ -181,7 +181,6 @@ impl Record {
                 sha256: text(&file, "sha256")?,
                 inputs,
                 producer: text(&file, "producer")?,
-                // A record written before outputs stated a basis still reads.
                 basis: file
                     .get("basis")
                     .and_then(serde_json::Value::as_str)
@@ -401,8 +400,6 @@ pub(crate) fn accept(session: &mut Session, prepared: &Prepared, at: &str) -> Re
         .collect();
     let digest = set_digest(&files);
     let earlier = read(session).map_err(|why| format!("Not published: {why}"))?;
-    // The same files are the same delivery, whatever else was staged since (an observation, the
-    // release itself): publishing it again would only repeat the history.
     if let Some(earlier) = &earlier
         && earlier.digest == digest
     {
@@ -440,7 +437,6 @@ pub(crate) fn accept(session: &mut Session, prepared: &Prepared, at: &str) -> Re
     };
     let bytes = record.to_bytes()?;
 
-    // The previous derived set, kept to be put back if anything below is refused.
     let previous: Vec<(String, Staged)> = session
         .sources()
         .iter()
@@ -491,7 +487,6 @@ pub(crate) fn accept(session: &mut Session, prepared: &Prepared, at: &str) -> Re
              editing stays available."
         ));
     }
-    // The earlier set's files that this delivery does not carry leave with it.
     for (path, _) in &previous {
         if !written.contains(path) {
             session.unstage_source(path);

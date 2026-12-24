@@ -33,14 +33,11 @@ fn refusal(spec: &JobSpec) -> String {
 
 #[test]
 fn a_tree_travels_as_one_input_of_at_most_256_files() {
-    // 40 files: past the 32 handles, inside one tree.
     let forty = tree_spec(files(40), json!("firmware/c3"));
     assert!(forty.read.len() > jobs::Budget::MAX_INPUTS);
     jobs::check_inputs(&forty).expect("forty files of one tree pass");
     assert_eq!(forty.read.len(), 40, "each file keeps its own digest");
-    // A trailing slash names the same folder.
     jobs::check_inputs(&tree_spec(files(40), json!("firmware/c3/"))).expect("the same tree");
-    // Exactly 256 pass; 257 are refused, naming the one past the bound.
     jobs::check_inputs(&tree_spec(files(256), json!("firmware/c3"))).expect("256 pass");
     let why = refusal(&tree_spec(files(257), json!("firmware/c3")));
     assert!(why.contains("257") && why.contains("256"), "{why}");
@@ -53,7 +50,6 @@ fn a_path_outside_the_tree_or_a_tree_that_is_no_folder_is_refused() {
     paths.push("electronics/divider.kicad_sch".to_owned());
     let why = refusal(&tree_spec(paths, json!("firmware/c3")));
     assert!(why.contains("electronics/divider.kicad_sch"), "{why}");
-    // A sibling folder sharing the prefix is outside.
     let why = refusal(&tree_spec(
         vec!["firmware/c3x/src/main.rs".to_owned()],
         json!("firmware/c3"),

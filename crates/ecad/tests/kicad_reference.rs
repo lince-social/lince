@@ -27,7 +27,6 @@ const NM: i64 = 1_000;
 /// IPC-D-356 in KiCad's inch units resolves 0.0001 in, which is 2540 nm.
 const D356_INCH: i64 = 2_540;
 
-// ---------------------------------------------------------------- the boards
 
 /// `electronics/divider.kicad_pcb` straight out of the reference package.
 fn divider() -> Vec<u8> {
@@ -53,7 +52,6 @@ fn divider() -> Vec<u8> {
 /// are rounded on both sides.
 const TURNED: &str = include_str!("fixtures/turned.kicad_pcb");
 
-// ---------------------------------------------------------------- running both
 
 /// One delivery from each side, as files by role.
 struct Deliveries {
@@ -85,7 +83,6 @@ fn read(path: &Path) -> String {
 }
 
 fn deliver(name: &str, board: &[u8]) -> Deliveries {
-    // Tests run in parallel and two of them deliver the same board: each gets its own directory.
     static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let run = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
@@ -207,7 +204,6 @@ impl Drop for Deliveries {
     }
 }
 
-// ---------------------------------------------------------------- readers, shared by both sides
 
 /// Decimal millimetres to nanometres.
 fn mm(text: &str) -> i64 {
@@ -237,7 +233,6 @@ fn orientation(definition: &str) -> Orientation {
         "C" => return None,
         "R" | "O" => (values[0], values[1], 0.0),
         "RotRect" | "LINCERECT" | "LINCEOVAL" => (values[0], values[1], values[2]),
-        // KiCad's own stadium: the width, then the centres of its two round ends.
         "HorizOval" => {
             let (dx, dy) = (values[3] - values[1], values[4] - values[2]);
             (
@@ -510,7 +505,6 @@ fn ipc2581(xml: &str) -> Ipc2581 {
         match e.name.as_str() {
             "Pad" if e.path.last().map(String::as_str) == Some("Set") => {
                 let at = next("Location").expect("a pad location");
-                // A pad's own children follow it until the next element at its depth.
                 let mine: Vec<&Element> = all[k + 1..]
                     .iter()
                     .take_while(|n| n.path.len() > e.path.len())
@@ -603,7 +597,6 @@ fn same_points<T: std::fmt::Debug + Copy>(
     }
 }
 
-// ---------------------------------------------------------------- the comparison
 
 /// Compare the two deliveries of one board. `contradicted` names the pads whose IPC-2581
 /// `Location` KiCad states somewhere its own copper artwork does not put them (see below).
@@ -614,7 +607,6 @@ fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
         .map(|(layer, side)| (layer, flashes(&d.kicad[side])))
         .collect();
 
-    // Gerber: every pad flash per copper layer, its position and its land's orientation.
     for (kicad, lince) in [("top", "top.gbr"), ("bottom", "bottom.gbr")] {
         let k = flashes(&d.kicad[kicad]);
         let l = flashes(&d.lince[lince]);
@@ -642,7 +634,6 @@ fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
         }
     }
 
-    // Drill: every hit and every routed slot.
     let (khits, kslots) = drills(&d.kicad["drill"]);
     let (lhits, lslots) = drills(&d.lince["plated.xnc"]);
     let as_points = |s: &BTreeSet<(i64, i64, i64)>| {
@@ -669,7 +660,6 @@ fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
         );
     }
 
-    // IPC-D-356: every component test record, its position, access and R field.
     let k = test_points(&d.kicad["d356"]);
     let l = test_points(&d.lince["netlist.d356"]);
     assert_eq!(
@@ -696,7 +686,6 @@ fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
         );
     }
 
-    // Placement list.
     let k = placements(&d.kicad["pos"], false);
     let l = placements(&d.lince["placement.csv"], true);
     assert_eq!(
@@ -714,7 +703,6 @@ fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
         assert_eq!(side, lside, "{name} {reference}: side");
     }
 
-    // IPC-2581C: pads per layer, holes, slots and component locations.
     let k = ipc2581(&d.kicad["xml"]);
     let l = ipc2581(&d.lince_xml);
     assert_eq!(
@@ -722,10 +710,6 @@ fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
         l.pads.keys().collect::<Vec<_>>(),
         "{name}: IPC-2581 pads by layer"
     );
-    // KiCad 10.0.3 writes a pad whose drill offset turns with it at the pad's position plus the
-    // offset unturned (D1.1 at (10.5, -20) while its Gerber flashes the same copper at
-    // (10, -19.5)): its IPC-2581 contradicts its own artwork there. Where it does, the reference
-    // is KiCad's artwork, and every such pad is named, so no other disagreement passes.
     let mut contradictions = BTreeSet::new();
     for (key, at) in &k.pads {
         let flash = kicad_flashes
@@ -785,12 +769,6 @@ fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
         );
         assert_eq!(*mirror, lmirror, "{name} IPC-2581 {reference}: mirror");
         if *mirror {
-            // A known divergence, kept on purpose. KiCad 10.0.3 states the angle it stores with
-            // `mirror="true"`, which places the pins only if y is reflected before the turn.
-            // IPC-2581C section 3.3 orders the transform rotate, then mirror x, and Lince follows
-            // the standard, so the same part is 180° minus KiCad's angle here. The pads both
-            // documents deliver for it are compared above and agree; only this angle differs,
-            // and it differs exactly so on every mirrored part of both boards.
             assert_eq!(
                 lr,
                 (180_000 - r).rem_euclid(360_000),
@@ -800,8 +778,6 @@ fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
             assert_eq!(*r, lr, "{name} IPC-2581 {reference}: turn");
         }
     }
-    // And the frame itself, stated once and plainly: KiCad's board y runs down, every delivery's
-    // runs up.
     assert!(
         d.layout
             .design
@@ -871,7 +847,6 @@ fn every_ipc2581_delivery_validates_against_the_published_schema() {
         validates(&d.dir, "kicad/board.xml");
         validates(&d.dir, "lince/board.xml");
     }
-    // The hand-built card, with its regions and tracks on both faces.
     let dir = std::env::temp_dir().join(format!("lince-ipc2581-schema-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let card = lince_ecad::prototype::divider_board().unwrap();
@@ -886,7 +861,6 @@ fn every_ipc2581_delivery_validates_against_the_published_schema() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---------------------------------------------------------------- a library part
 
 /// The Record's J1 footprint and symbol, the bytes `library::import` reads in `local_part`.
 const J1_FOOTPRINT: &str = include_str!("fixtures/J1_Test.kicad_mod");
@@ -1051,11 +1025,8 @@ fn j1_reads_back_in_kicad_as_lince_imports_it() {
     }
     let kicad = |file: &str| read(&dir.join("kicad").join(file));
 
-    // Where KiCad puts each terminal's land: the placement plus the offset Lince read, y up.
     let at = |t: &lince_ecad::Terminal| (20_000_000 + t.offset[0], -(10_000_000 + t.offset[1]));
 
-    // Numbering: each pad number KiCad attributes on the front copper is the terminal's pad, at
-    // the terminal's centre.
     let numbered = flashes(&kicad("j1-F_Cu.gtl"));
     assert_eq!(numbered.len(), part.terminals.len(), "{numbered:?}");
     for t in part.terminals.values() {
@@ -1064,8 +1035,6 @@ fn j1_reads_back_in_kicad_as_lince_imports_it() {
             .unwrap_or_else(|| panic!("KiCad numbers no pad {}", t.pad));
         assert_eq!((*x, *y), at(t), "pad {} centre", t.pad);
     }
-    // Shape, size and layer set: every flash of each layer is exactly the lands whose layer set
-    // names it, each with the aperture its shape and size give.
     for (file, layer) in [
         ("j1-F_Cu.gtl", "F.Cu"),
         ("j1-B_Cu.gbl", "B.Cu"),
@@ -1091,7 +1060,6 @@ fn j1_reads_back_in_kicad_as_lince_imports_it() {
         );
         assert_eq!(lands(&kicad(file)), expected, "{layer}");
     }
-    // Drills: one round hit per terminal, of the diameter Lince read, and no slot.
     let (hits, slots) = drills(&kicad("j1.drl"));
     let expected: BTreeSet<(i64, i64, i64)> = part
         .terminals
@@ -1106,7 +1074,6 @@ fn j1_reads_back_in_kicad_as_lince_imports_it() {
         .collect();
     assert_eq!(hits, expected);
     assert!(slots.is_empty());
-    // And KiCad's test records: drilled, reachable from both faces, at the same centres.
     let points = test_points(&kicad("j1.d356"));
     for t in part.terminals.values() {
         let p = &points[&format!("J1.{}", t.pad)];

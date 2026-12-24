@@ -110,8 +110,6 @@ async fn cancelling_a_fiote_turn_withdraws_the_pending_provider_and_ignores_its_
     assert!(stopped.contains("Stopped by you"), "{stopped}");
     assert_eq!(script.turns.load(Ordering::Relaxed), 1);
     assert!(script.receipt.lock().unwrap().is_none());
-    // The accepted socket must lose its recipient immediately. Delayed
-    // replies cannot be consumed by a subsequent ticket.
     let mut closed = [0;1];
     assert_eq!(timeout(wait, stream.read(&mut closed)).await.unwrap().unwrap(), 0);
     let _ = stream.write_all(&reply).await;

@@ -53,7 +53,6 @@ struct Hinge {
     checked: bool,
     writes: u64,
     levels: u64,
-    // Inject an unavailable or malformed owner reading only for interruptions.
     first_reading: Option<Option<f64>>,
 }
 
@@ -296,8 +295,6 @@ fn interruptions(
     let base = Controller::attach(&schema,&problem.binding,&model,&owner,Mode::Live)?;
     let mut a = install(&owner,&base,1)?;
     let mut b = install(&owner,&base,2)?;
-    // A deliberately shorter grant exercises expiry in isolation, while the
-    // model still has its normal 20 ms cadence. Hold the observation fixed.
     let mut short = problem.binding.clone();
     short.hold_ns = PERIOD_NS / 2;
     let short_base = Controller::attach(&schema,&short,&model,&owner,Mode::Live)?;

@@ -123,8 +123,6 @@ struct Stream {
     /// and its layout. While a new layout has no frame yet, it is the texture of the one before.
     shown_tex: u32,
     shown_layout: Option<Layout>,
-    // Last successfully submitted texture update. A requeued copy has
-    // no display receipt until the host accepts its replacement frame.
     shown_picture: Option<Picture>,
     /// Bytes of each memory granted for the newest layout, and how many are in circulation.
     granted: usize,

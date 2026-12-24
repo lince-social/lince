@@ -155,8 +155,6 @@ async fn fiote_writing_reaches_only_readers_of_the_thread() {
         allow_person(&engine, &person, "record", "read").await;
         peers.push(person);
     }
-    // Removing the last grant would restore local visibility for everyone.
-    // Keep the owner's rule while withdrawing the reader's individual grant.
     let owner = store::auth::ensure_role(pool, "thread-owner")
         .await
         .unwrap()
@@ -207,7 +205,6 @@ async fn fiote_writing_reaches_only_readers_of_the_thread() {
             && cursors.len() == 1 && cursors[0].property == engine::presence::WRITING
             && cursors[0].anchor.is_empty() && cursors[0].focus.is_empty()));
 
-    // Revoke during the same writing interval. The reader must clear the indicator.
     store::sqlx::query("DELETE FROM visibility_rule WHERE uid = ?")
         .bind(grant)
         .execute(pool)

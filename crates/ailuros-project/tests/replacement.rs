@@ -108,7 +108,6 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
     let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
     session.install_writer(Discipline::Assembly, bindings::writer);
 
-    // Five designs, each placed once.
     let names = ["Host", "Head", "Probe", "Lamp", "Head B"];
     let designs: Vec<RevisionId> = names.iter().map(|_| RevisionId::generate()).collect();
     let slots: Vec<SlotId> = names.iter().map(|_| SlotId::generate()).collect();
@@ -136,7 +135,6 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
     let by_slot: BTreeMap<SlotId, &str> = slots.iter().copied().zip(names).collect();
     let name = move |slot: SlotId| by_slot.get(&slot).copied().unwrap_or("?").to_owned();
 
-    // The connectors, the matings and the host's shared budget, in one edit.
     let mut edits = vec![
         (0, "J1", Gender::Socket, "1 V5 supply order=2 current=2.00 A range=0..2.00; 2 GND return order=1; 3 SENSE signal-in order=3; 4 EN signal-out order=3"),
         (0, "J3", Gender::Socket, "1 V5 supply current=2.00 A range=0..2.00; 2 GND return"),
@@ -171,7 +169,6 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
     })));
     apply(&mut session, Edit::Batch(edits));
 
-    // The head's key, its unit and the lamp's, each calibrated; five ports bound to sheet pins.
     apply(
         &mut session,
         Edit::Scene(vec![DocOp::Key {
@@ -207,8 +204,6 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
     apply(&mut session, Edit::Batch(bound));
     let before = session.sources().clone();
 
-    // The preview with nothing mapped: every area, and adoption refused until SENSE and AUX are
-    // mapped. Nothing changes.
     let at = |pin: &str| format!("sheet pin {pin} of symbol {SYMBOL} on {SHEET}");
     let preview = replacement::preview(&session, head, fitted, None, &[], &name).expect("a preview");
     assert_eq!(session.sources(), &before, "a preview changes nothing");
@@ -327,7 +322,6 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
     let why = refused(preview.adopt());
     assert!(why.contains("head-test.SENSE was reassigned"), "{why}");
 
-    // A mapping onto a port the candidate does not carry, or from one the head does not have.
     let mapping = |text: &str| replacement::parse_mapping(text).expect("the mapping reads");
     assert_eq!(
         refused(replacement::preview(&session, head, fitted, None, &mapping("SENSE=NOPE"), &name)),
@@ -343,7 +337,6 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
          release it"
     );
 
-    // Mapped explicitly: SENSE onto OUT, AUX accepted on both contacts. Adopted as one edit.
     let mapped = mapping("SENSE=OUT; AUX=AUX");
     assert_eq!(
         mapped,
@@ -374,7 +367,6 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
     assert!(sources.contains(&"assembly/scene.json".to_owned()), "{sources:?}");
     apply(&mut session, preview.adopt().expect("it can be adopted"));
 
-    // The head is detached and kept; Head B is fitted with the head's key; the probe follows.
     let after = set(&session);
     assert!(after.matings_of(head).is_empty());
     assert_eq!(after.matings_of(fitted), vec![&mating(fitted, "P1", host, "J1")]);
@@ -386,7 +378,6 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
     let unit = doc.placements[&head].installed().expect("HS-1 stays at the head");
     assert_eq!((&*unit.unit, unit.calibration.is_some()), ("HS-1", true));
     assert!(doc.placements[&fitted].installed().is_none(), "no real component moved");
-    // The bindings follow the key: SENSE is OUT now, LED is released, the rest stay.
     assert_eq!(pin(&session, "OUT").as_deref(), Some("3"));
     assert!(records(&session).get(KEY, "SENSE").is_none());
     assert_eq!(pin(&session, "LED"), None);
@@ -400,7 +391,6 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
         format!("0.90 A + 0.60 A = 1.50 A of the shared {limit}")
     );
 
-    // Saved and reopened: the kept replacement travels in the connectors file.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Rig.ailuros");
     assert!(matches!(
@@ -430,12 +420,10 @@ fn replace_one_part_previews_every_area_and_keeps_the_previous_configuration() {
     session.install_writer(Discipline::Assembly, bindings::writer);
     assert_eq!(set(&session), after);
 
-    // Only a fitted candidate has a previous configuration to restore.
     assert_eq!(
         refused(replacement::restore(&session, lamp, &name)),
         "no kept replacement fitted Lamp, so there is no previous configuration to restore"
     );
-    // Restored: the matings, the key and the bindings as they were, and the record is gone.
     let restore = replacement::restore(&session, fitted, &name).expect("it restores");
     apply(&mut session, restore);
     let back = set(&session);

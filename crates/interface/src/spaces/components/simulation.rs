@@ -82,7 +82,6 @@ pub(crate) fn transfer(w: &mut World, request: lince_component_hosts::TransferSi
 
 fn place(w: &mut World, draft: Draft, apply: bool) -> Result<(), String> {
     let text = serde_json::to_string(&draft).map_err(|e| e.to_string())?;
-    // A larger setting would reopen as the default scenario.
     if text.len() > MAX_DRAFT_BYTES {
         return Err("Choose a smaller simulation draft".into());
     }

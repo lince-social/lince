@@ -113,7 +113,6 @@ pub fn is_ancestor(rig: &Rig, a: usize, b: usize) -> bool {
         if x == a {
             return true;
         }
-        // Parents are earlier joints in a valid rig, so this ends.
         if x >= b {
             return false;
         }

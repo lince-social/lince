@@ -293,8 +293,6 @@ pub(super) fn site(w: &mut World, p: NodeIdx, e: Editor) {
         sent: w.signal(None::<Arc<Sent>>),
         reviewed: w.signal(None::<Arc<Review>>),
     };
-    // The editor is shared by all tools. An unrelated read or a late worker
-    // must never replace this panel's source, selection or confirmation.
     w.effect(move |w| {
         let Some(sent) = w.get(s.sent) else { return };
         let reply = w.get(e.reply);

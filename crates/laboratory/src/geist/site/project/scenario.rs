@@ -115,8 +115,6 @@ impl World {
                 .iter()
                 .find(|v| v.name == result.name)
                 .ok_or("missing branch definition")?;
-            // The solver orders actions by actor name, independently of
-            // declaration order. Resolve role-local ports once per branch.
             let roles: BTreeMap<_, _> = variant
                 .roles
                 .iter()

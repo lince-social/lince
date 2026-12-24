@@ -23,8 +23,6 @@ impl Visit {
         if self.override_edges.get(first..first + edges.len()) != Some(edges.as_slice()) {
             return false;
         }
-        // Require four distinct visible pulses. Inspect intermediate power,
-        // glow, manual edits and all edges through the end of the last low.
         let rises = self.driver_rises_ns.partition_point(|&t| t < start);
         let mut expected = [0; 4];
         for (i, (t, _)) in edges.iter().step_by(2).enumerate() {

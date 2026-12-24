@@ -760,8 +760,6 @@ impl Engine {
         } else {
             held_generation
         };
-        // One instant for both ends: the successions are read between them, and a second
-        // boundary crossed there made the lifetime one second too long, refused as expired.
         let issued_at = nucleus::execution::now().timestamp();
         let mut authority = Delegation {
             organ: organ.uid.clone(),

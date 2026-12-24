@@ -88,7 +88,6 @@ pub(super) fn propagate(
                     );
                 }
                 if !linked {
-                    // Record an unplaced electrical load without inventing a module for it.
                     unplaced.insert(format!(
                         "load {} loses power through {part}; no placement is linked to it",
                         load.part

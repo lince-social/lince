@@ -134,10 +134,6 @@ enum FileMode {
 }
 
 pub(crate) fn single_connection_pool() -> SqlitePoolOptions {
-    // A cancelled SQLx acquire drops an idle connection if it is still
-    // awaiting the checkout ping. This is the sole handle keeping an
-    // in-memory database (or a read-only snapshot transaction) alive.
-    // Hand it out without a suspension point after taking it off the queue.
     SqlitePoolOptions::new()
         .max_connections(1)
         .test_before_acquire(false)
@@ -165,8 +161,6 @@ async fn connect_file(
         trim::prepare(SqlitePoolOptions::new().max_connections(FILE_CONNECTIONS));
     let writer = crate::writer::Lease::for_database(opts.get_filename())?
         .map(|lease| Arc::new(std::sync::Mutex::new(Some(lease))));
-    // A cloned raw pool can outlive its Store. Keep its lease until the last
-    // handle is gone or shutdown has positively drained the whole pool.
     let retained = writer.clone();
     let pool = options.after_connect(move |_, _| {
         let held = retained.clone();

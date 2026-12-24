@@ -225,7 +225,6 @@ fn check_sync_before_blocking_work(work: BlockingWork) {
     let (journal, opened, mut senders) =
         Journal::open_with(storage.clone(), options).expect("open");
     let timeout = Duration::from_secs(5);
-    // Keep the first edit and the blocking callback together in the next drain.
     let (entered, ready) = mpsc::channel();
     let (release, gate) = mpsc::channel();
     senders[0].query(Box::new(move |_| {
@@ -644,7 +643,6 @@ fn camera_moves_are_coalesced_but_lifetimes_are_respected() {
 #[test]
 #[ignore = "measurement; build with --features measure and run explicitly"]
 fn measure_time_to_durable() {
-    // An artifact built on CI has a different manifest path from the reference SSD.
     let disk = std::env::var_os("LINCE_JOURNAL_MEASURE_DIR")
         .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
     let dir = tempfile::tempdir_in(disk).expect("temp dir on the measured disk");
@@ -699,8 +697,6 @@ fn measure_time_to_durable() {
 
 #[cfg(feature = "measure")]
 fn assert_durability(shared: &Shared, stats: &Stats, deadline: Duration) {
-    // The bucket starting at 50 ms includes waits exactly on the deadline.
-    // Check every sync against the budget using the unrounded maximum.
     assert!(!shared.failed.load(Ordering::Acquire), "journal I/O failed");
     assert!(stats.syncs > 0, "no durable writes were observed");
     let longest = Duration::from_nanos(stats.durable_ns_max);

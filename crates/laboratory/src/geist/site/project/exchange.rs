@@ -30,8 +30,6 @@ impl SitePackage {
         {
             return Err("The site package changed or uses an unsupported version".into());
         }
-        // Integrity is not authority. Derived observations retain their
-        // capture metadata as evidence, with no connection to live sources.
         let world = self.state.world.fork(owner, branch)?;
         world.validate()?;
         let request = Request::new(world,vec![Operation::Audit]);

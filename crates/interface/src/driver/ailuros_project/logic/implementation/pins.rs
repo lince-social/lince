@@ -140,8 +140,6 @@ impl Constraints {
         let controllers = Controllers::read(s.bytes_of(fw::PATH));
         let mut occupied = BTreeSet::new();
         let mut joined = BTreeSet::new();
-        // Several bus bits can lead to one controller. Resolve its board
-        // once for this immutable session, including failed validations.
         let mut verified = BTreeMap::new();
         let mut device = None;
         let mut checked = None;

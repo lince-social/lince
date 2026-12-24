@@ -28,9 +28,6 @@ pub(super) async fn discover(
     endpoint: &str,
     request: &Request,
 ) -> Result<Page, engine::EngineError> {
-    // These tests check what a page holds, not how fast this host serves it: the serving wall-time
-    // limit (3 s by default) is lifted, so a busy test machine cannot refuse a page midway. The
-    // limit itself is checked at zero below.
     node.set_evidence_serving_time_limit(std::time::Duration::from_secs(600));
     let value = node
         .social_public_request(
@@ -97,8 +94,6 @@ fn discovery_pages_only_approved_evidence_bind_the_question_and_endpoint_and_sto
             subject: Identity::Person(a.uid.clone()),
         });
         let before = counts(&node).await;
-        // The serving wall-time limit: at zero the page is refused before any work, and nothing
-        // is written (the counts below still match `before`).
         node.set_evidence_serving_time_limit(std::time::Duration::ZERO);
         let refused = node
             .social_public_request(

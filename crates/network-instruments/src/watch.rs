@@ -785,7 +785,6 @@ impl Watch {
             if let (Some(g), Some(state)) = (s.group.as_mut(), state)
                 && g.set_state(state).is_ok()
             {
-                // The same advance from the same state as the bisection's: it succeeded there.
                 let _ = g.advance_to(t.saturating_sub(s.base));
             }
         }

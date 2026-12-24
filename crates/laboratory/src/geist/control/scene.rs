@@ -143,8 +143,6 @@ fn identify(
     for part in &occurrence.path {
         identity.update(&part.pid().0.to_le_bytes());
     }
-    // Changing a parent, frame unit, definition, parameter schema, joint
-    // connection or anchor requires a fresh binding. Mutable values do not.
     let mut parent = Some(slot);
     for _ in 0..=doc::MAX_DEPTH {
         let Some(id) = parent else { break };
@@ -186,8 +184,6 @@ fn identify(
                 .as_ref()
                 .is_some_and(|s| s.anchors.iter().any(|a| a.relation == relation.name))
             {
-                // The selected face is the semantic anchor. Its solved
-                // position follows ordinary dimensional changes.
                 port.at = doc::Pose::IDENTITY.at;
                 port.typed = [None; 3];
             }
@@ -401,8 +397,6 @@ impl Feature for Scene {
     }
 
     fn release(&mut self) -> Result<(), String> {
-        // A design edit has no ongoing drive to withdraw. The private result
-        // stays reviewable after expiry, and ordinary writes remain possible.
         Ok(())
     }
 }

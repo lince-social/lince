@@ -59,8 +59,6 @@ impl PulseUtterance {
     /// The complete event contract. Only public scalar decisions can pass.
     pub fn event(&mut self, frame: &ResultFrame, now_ns: u64, granted: bool) -> Option<serde_json::Value> {
         self.accept(frame, now_ns, granted).then(|| {
-            // The recognizer signs the audio interval. Even a calibrated
-            // image may have a different sequence and capture time.
             let d = frame.private_audio.description();
             serde_json::json!(Pulse {
                 index:frame.index, sequence:d.sequence,

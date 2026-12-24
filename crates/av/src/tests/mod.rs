@@ -23,8 +23,6 @@ pub(crate) struct Scratch(PathBuf);
 impl Scratch {
     pub fn new(name: &str) -> Scratch {
         use std::sync::atomic::{AtomicU64, Ordering};
-        // A harness runs several tests in one process. Even fixtures with
-        // identical file names must have distinct /proc decoder identities.
         static NEXT: AtomicU64 = AtomicU64::new(0);
         loop {
             let index = NEXT.fetch_add(1, Ordering::Relaxed);

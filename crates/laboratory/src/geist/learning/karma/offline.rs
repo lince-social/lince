@@ -167,7 +167,6 @@ impl HingeSearch {
                 }
             }
             let objective_j = reference.work_j + switches as f64 * self.switching_penalty_j;
-            // The two withheld gusts are never used to choose among laws.
             let score = (objective_j,r.k_nm_per_rad+r.c_nm_s_per_rad,r.reads_wind_nm);
             if reference.feasible && worst.is_some_and(|v| v <= self.tolerance_nm)
                 && best.is_none_or(|v| score < v)
@@ -211,9 +210,6 @@ impl HingeSearch {
     }
 }
 
-// Inputs are signed lateral speed and integer nanoseconds since activation.
-// m0 is the brace, m1 encodes start time plus one and m2 the cool-down end.
-// Keep the last timestamp to reject clock rollback before committing state.
 const CHAIR: &str = "
 m4 = if(x1 >= m4 && x1 <= 9007199054740990 && x1 == floor(x1),x1,1/0);
 m3 = m0;

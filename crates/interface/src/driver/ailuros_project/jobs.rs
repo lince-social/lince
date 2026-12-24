@@ -118,7 +118,6 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     .and_then(|r| r.findings.get(at))
                     .and_then(|f| f.objects.first().cloned())
             };
-            // The row knows the object it frames, so `Go to selection` reaches it by keys.
             let listed = built.shared(w).and_then(|shared| framed(&*shared));
             let choose = move |w: &mut World| {
                 let Some(shared) = v.shared(w) else { return };
@@ -150,8 +149,6 @@ pub(crate) fn spec_with(
     kind: JobKind,
     settings: serde_json::Value,
 ) -> Result<JobSpec, String> {
-    // The session's own read set: every staged source with the digest it has right now. Describing
-    // a job reads nothing else and executes nothing.
     let read = session.read_set();
     if read.is_empty() {
         return Err(

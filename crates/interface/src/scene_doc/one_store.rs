@@ -121,7 +121,6 @@ pub(super) fn run(
         }
         view::Action::Reopen => {
             let dir = dir.ok_or(super::NO_FOLDER)?;
-            // The store open now is closed first: it holds the folder's lock.
             *s = State::default();
             if !dir.join("chunks").is_dir() {
                 return Err(view::NOTHING_TO_REOPEN.into());

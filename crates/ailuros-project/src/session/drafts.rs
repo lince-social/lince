@@ -234,8 +234,6 @@ impl Session {
             .origin
             .map(|origin| (ProjectId(origin.project), RevisionId(origin.revision)));
 
-        // The members of the last export: its roles name the recovered sources, and its derived
-        // caches are the ones that may come back.
         if let Some(exported) = session.exported.clone() {
             session.exported_members = session.saved_members(&exported)?;
         }
@@ -273,9 +271,6 @@ impl Session {
             }
         }
         session.check_observations()?;
-        // A cache comes back only when every input it names is staged with the digest it had
-        // at the save; one made from another cache waits for that one, so the order is the
-        // dependency order, found by repeating until nothing more comes back.
         let mut waiting: Vec<(String, Staged)> = session
             .exported_members
             .iter()
@@ -456,7 +451,6 @@ impl Session {
         let (snapshot, members) = self.unpack_snapshot(revision)?;
         let diverged = write::unpacked_divergence(&snapshot, root, &expect, self.limits)
             .map_err(|error| Error::Package(error.to_string()))?;
-        // The original base: the revision the directory declares, when this home keeps it.
         let base = expect
             .revision
             .as_ref()
@@ -770,8 +764,6 @@ impl Session {
         file.sync_all()?;
         drop(file);
         std::fs::rename(&temporary, &path)?;
-        // The rename is durable once the directory is; a platform that cannot open a
-        // directory to sync it keeps the file's own sync.
         if let Ok(directory) = std::fs::File::open(&self.home) {
             let _ = directory.sync_all();
         }

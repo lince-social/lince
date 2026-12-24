@@ -606,8 +606,6 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>, store: Rc<Sto
         d.name.clone()
     };
     if button {
-        // The native event channel follows the stable placement and this part.
-        // Legacy names remain presentation data and still drive the old handlers.
         w.part_key(frame, "square.activate");
         let (name, event, toggles) = (d.name.clone(), d.event.clone(), d.toggles.clone());
         look::make_button(w, frame, Some(label), move |w| {

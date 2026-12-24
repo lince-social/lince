@@ -167,8 +167,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
         kept.busy.clone(),
         kept.status,
     );
-    // The step runs for seconds with its status unchanged ("Zooming in…"): counted as work, so
-    // a case's wait on its report is not ended as stuck.
     let working = crate::driver::Working::start();
     let started = std::thread::Builder::new()
         .name("lince-representations".into())
@@ -281,7 +279,6 @@ mod tests {
             assert!(a.ends_with('…'));
             assert!(words[i + 1..].iter().all(|b| b != a));
         }
-        // The finished reports begin otherwise, so a case can tell them apart.
         assert!(!"Opened the coarse scene".starts_with(Step::Open.working().trim_end_matches('…')));
     }
 }

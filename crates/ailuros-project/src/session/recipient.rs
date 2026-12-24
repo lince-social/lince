@@ -26,8 +26,6 @@ pub(super) fn guard(
         return Some("private file identity");
     }
     let name = path.to_ascii_lowercase();
-    // Keep local copies of review files private. Only the typed projection in
-    // prepare may export a decision, even when a backup has a similar name.
     if name.starts_with("requirements/")
         && (name.ends_with("dependencies.json") || name.ends_with("decisions.json"))
         && !super::review_document(path)
@@ -133,9 +131,6 @@ impl RecipientCopy {
         review: &Review,
         withheld: &[String],
     ) -> Result<(), Error> {
-        // The scene's installation alone says nothing about power-off
-        // or identification. A filtered archive must never turn a unit
-        // under maintenance into a commissioned one.
         if s.bytes_of(crate::service::PATH).is_some() {
             let pair = [crate::scene::PATH, crate::service::PATH];
             if let Some(missing) = pair.iter().find(|p| !self.members.contains_key(**p)) {
@@ -153,7 +148,6 @@ impl RecipientCopy {
             .filter(|p| crate::sources::DEPENDENCY_INVENTORY.claims(p).is_some())
             .cloned()
             .collect::<Vec<_>>();
-        // The only decision bytes that can leave are the typed projection below.
         let had_decisions = self.members.contains_key(DECISIONS);
         self.members.retain(|path, _| {
             crate::sources::REQUIREMENT_DECISIONS.claims(path).is_none()
@@ -186,8 +180,6 @@ impl RecipientCopy {
                 "A recipient needs the inventory for the recorded decisions.".into(),
             ));
         }
-        // This runs after projection, so the reviewed pin is always compared
-        // with the original, before the copy changes membership.
         crate::fmi::package::exclude_missing(s, &mut self.members)?;
         if let Some(old) = self.members.remove(NOTICES) {
             let doc = serde_json::from_slice::<serde_json::Value>(&old.bytes);

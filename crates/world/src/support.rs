@@ -181,13 +181,11 @@ mod tests {
             })
         );
         assert_eq!(c.commit().map(|g| g.source), Some(1));
-        // Two edits; the bake of revision 2 is still running when revision 3 is accepted.
         assert!(c.revise(2));
         assert!(c.revise(3));
         assert!(!c.revise(2), "an older revision is not newer");
         assert_eq!(c.commit(), None, "nothing ready: the old product stays");
         assert_eq!(c.active().map(|(g, p)| (g.source, *p)), Some((1, "first")));
-        // Revision 2's bake finishes late: refused, at every later time too.
         assert_eq!(
             c.offer(2, "late"),
             Offer::Obsolete {
@@ -211,12 +209,10 @@ mod tests {
         let mut p: Published<u32, u32> = Published::new();
         assert!(matches!(p.render.offer(1, 10), Offer::Staged(_)));
         assert!(matches!(p.collision.offer(1, 100), Offer::Staged(_)));
-        // The frame takes the render product; the physics boundary has not come yet.
         assert!(p.render.commit().is_some());
         assert_eq!(p.render.active().map(|(_, v)| *v), Some(10));
         assert!(p.collision.active().is_none());
         assert_eq!(p.collision.staged().map(|g| g.source), Some(1));
-        // A newer revision before the boundary retires the staged collision product.
         p.revise(2);
         assert_eq!(p.collision.staged(), None);
         assert_eq!(p.collision.retired(), 1);

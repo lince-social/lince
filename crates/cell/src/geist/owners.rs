@@ -166,8 +166,6 @@ fn unpack(call: &Call, tag: &str) -> Result<Value, String> {
 
 fn query(call: &Call) -> Result<Protein, String> {
     let mut p: Protein = serde_json::from_value(unpack(call, "source")?).map_err(error)?;
-    // Both preview contracts reject pagination and produce a single
-    // decision. Let their native parser reject user-supplied limits.
     let preview = matches!(p.source, protein::Source::TransferSettlementPreview
         | protein::Source::TransferBulkCompletionPreview);
     if !preview {
@@ -222,8 +220,6 @@ async fn read_owner(
                 let context = protein::calendar::context(&request, actor).map_err(error)?;
                 engine.request_projection(context).await.map_err(error)?;
             }
-            // A delegated call has no transport-bound signing identity.
-            // It must never acquire the local actor's signing privileges.
             let signer = if actor.is_none() && protein::uses_signer(&request) {
                 engine.signer_actor_uid().await
             } else {
@@ -236,18 +232,9 @@ async fn read_owner(
             )
                 .await
                 .map_err(error)?;
-            // Some projections (including Frequency and Auth) construct
-            // a complete snapshot without receiving the query. Enforce the
-            // caller's page bound before it becomes a Geist observation.
-            // Calendar and Schedule append one status row *after* paging.
-            // It carries stale/incomplete forecast state and must not be
-            // lost when the data page fills up.
             let status = (protein::depends_on_forecast(&request)
                 && rows.last().is_some_and(|row| row["kind"] == "projection-status"))
                 .then(|| rows.pop().unwrap());
-            // The Transfer owner prepends a viewer context independently
-            // of the page size. Charging it as data loses the first result
-            // of a one-row page, even on an exact UID query.
             let context = request.source == protein::Source::Transfer
                 && rows.first().is_some_and(|row| row["kind"] == "transfer_context");
             rows.truncate(request.limit.unwrap_or(1) + usize::from(context));

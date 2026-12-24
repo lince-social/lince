@@ -195,8 +195,6 @@ impl Cables {
     pub fn observe(&mut self, observation: Observation) -> Result<(), Error> {
         let id = &observation.cable;
         let authored = self.cables.get(id).ok_or_else(|| refuse(format!("no cable {id} is authored")))?;
-        // Preserve earlier readings when the design changes. Only a leg
-        // on the current checklist can receive a new observation.
         let [from, to] = &observation.leg;
         if !authored.cable.continuity_checklist().iter().any(|(a, b)| a == from && b == to) {
             return Err(refuse(format!("{from} → {to} is not a leg on cable {id}")));
@@ -306,7 +304,6 @@ pub fn checklist_text(cables: &Cables, id: &str) -> Result<String, Error> {
             format!("{} → {}: {said}", leg.0, leg.1)
         })
         .collect();
-    // A reading on a leg the design no longer asks for stays, said as such.
     for o in cables.observations.iter().filter(|o| o.cable == id) {
         if !legs.iter().any(|l| l.0 == o.leg[0] && l.1 == o.leg[1]) {
             lines.push(format!(

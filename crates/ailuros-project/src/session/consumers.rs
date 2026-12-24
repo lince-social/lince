@@ -304,8 +304,6 @@ impl Session {
             .cloned()
             .ok_or_else(|| Error::Unresolved(result.clone()))?;
         let now = self.ledger.current(&evidence.target);
-        // A ledger head may still name the last successful run while
-        // externally staged files or their producing recipes have changed.
         let current = now == Some(result) && self.evidence_is_current(&evidence);
         let newer = now.filter(|now| *now != result).cloned();
         let moved = evidence
@@ -336,8 +334,6 @@ impl Session {
             match files.get(path.as_str()) {
                 Some(blob) => {
                     let bytes = self.store.blob(blob)?;
-                    // The journal names blobs by BLAKE3 and the read set by SHA-256: the bytes
-                    // are given only when they are the ones the run read.
                     if super::sha256_hex(&bytes) == *digest {
                         inputs.insert(path.clone(), bytes);
                     } else {
@@ -392,7 +388,6 @@ impl Session {
             self.store.document()
         } else {
             let mut changed = self.store.document().clone();
-            // A batch that does not apply is refused at apply; here it moves what it can.
             let _ = apply_all(&mut changed, ops);
             after = changed;
             &after
@@ -656,7 +651,6 @@ impl Session {
                      its staleness reaches {target}"
                 )));
             }
-            // It must resolve now: a field nothing resolves cannot be read.
             self.resolve(object)?;
             fields.insert(object.clone(), self.field_digest_now(object));
         }

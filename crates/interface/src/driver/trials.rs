@@ -106,8 +106,6 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
         measured.iter().map(|p| p[key].as_f64()).sum()
     };
     let intervals = super::ailuros_project::workload::gathered(std::slice::from_ref(result));
-    // Keep sub-operation measurements for both executables and every
-    // attempt. Only the first candidate's full UI steps are retained above.
     let observations: Vec<_> = result["steps"].as_array().into_iter().flatten()
         .map(|s| &s["detail"])
         .filter(|d| d["sample_for"].is_string())
@@ -131,8 +129,6 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
             }
             _ => continue,
         };
-        // Exclude trace collection, sorting and report generation from the
-        // duration. The phase still supplies the enclosing memory peak.
         cpu = interval["cpu_ms"].as_f64();
         elapsed = interval["ms"].as_f64();
         latencies.extend(samples.as_array().into_iter().flatten().filter_map(|s| s["ms"].as_f64()));
@@ -140,15 +136,10 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
     if source == "phase" {
         latencies.extend(measured.iter().filter_map(|p| p["elapsed_ms"].as_f64()));
     }
-    // A peak is comparable only if every phase supplied it. A resident
-    // process high water cannot substitute for a peak of live allocations.
     let peak = |key: &str| -> Option<u64> {
         measured.iter().map(|p| p[key].as_u64()).collect::<Option<Vec<_>>>()?
             .into_iter().max()
     };
-    // The meter runs at wall speed. Its workload is 100 presented changes,
-    // so faster runs finish in less simulated time too. Compare the same
-    // work on both executables even when only one records the circuit clock.
     let throughput = match (meter_readings, sim, elapsed) {
         (Some(n), _, Some(wall)) if n > 0 && wall > 0. => {
             json!({ "value": n as f64 * 1e3 / wall, "unit": "readings per wall s" })
@@ -376,8 +367,6 @@ pub fn paired(
         for trial in 0..trials {
             for (position, version) in order(trial).into_iter().enumerate() {
                 let result = run(version, trial, attempt);
-                // Keep the first decision in execution order, including the
-                // baseline-first pairs and failures before a clean repeat.
                 if first_divergence.is_none()
                     && result["passed"] == false
                     && result["failure"]["line"].is_number()
@@ -425,22 +414,16 @@ pub fn paired(
             remaining_noise -= 1;
         } else if remaining_confirmations > 0 {
             remaining_confirmations -= 1;
-            // A flagged cost gets one confirmation. If that series is
-            // complete but noisy it still needs a full stable comparison.
-            // An incomplete run never earns additional attempts.
             if incomplete {
                 remaining_noise = 0;
             }
         } else if new_increase && remaining_noise > 0 {
-            // A different operation crossed the threshold on the confirmation.
-            // Use a remaining full series to check it, within the same cap.
             remaining_noise -= 1;
         } else {
             break;
         }
     }
     let mut last = attempts.last().cloned().unwrap_or(Value::Null);
-    // Keep repeated changes distinct from isolated outliers in one attempt.
     if attempts.len() > 1
         && last["comparison"]["authoring"].is_object()
     {
@@ -471,8 +454,6 @@ pub(super) fn finish(result: &mut Value, report: Value, file: &std::path::Path) 
                     })
             })
     });
-    // The whole run can stay level even while an individual edit
-    // repeatedly exceeds its budget. Match the independent Actions check.
     let repeated = report["comparison"]["authoring"]["repeated_increases"]
         .as_array()
         .filter(|alerts| !alerts.is_empty());
@@ -705,7 +686,6 @@ mod tests {
         assert_eq!(candidate["latency_p95_ms"]["per_run"][0], json!(30.));
         assert!(candidate["runs"][0]["phases"].as_array().is_some_and(|p| p.len() == 4));
 
-        // A failure, a timeout and a run with no result: each a failure, and the comparison repeats.
         let mut n = 0;
         let report = paired(TRIALS, |version, _, attempt| {
             n += 1;
@@ -733,7 +713,6 @@ mod tests {
         assert!(failed.iter().any(|f| f.starts_with("missing completion: ")), "{failed:?}");
         assert_eq!(report["comparison"]["state"], json!("compared"), "the repeat compared");
 
-        // Noisy samples ask for a repeat even when every run passed.
         let mut k = 0.;
         let noisy = paired(TRIALS, |_, _, _| {
             k += 1.;

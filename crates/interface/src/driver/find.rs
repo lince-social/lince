@@ -151,7 +151,6 @@ fn group(w: &World, item: u32) -> Option<Found> {
         rect,
         viewports: Vec::new(),
         focused: w.focus.is_some_and(|f| f.0 == item),
-        // A group is no control: the ring is drawn on the control inside it that has the focus.
         ringed: false,
         checked: None,
         expanded: None,

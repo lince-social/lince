@@ -51,8 +51,6 @@ impl Study for Method {
                 .sum::<f64>();
         let full = h * mv * load;
         let observed = full * frac;
-        // Numerical target relative to final settlement, separate from the
-        // uncertainty of the input compressibility and valid near zero time.
         let comparison = crate::study_input::comparison(
             "Settlement (1% of full consolidation)",
             full * (frac - exact),

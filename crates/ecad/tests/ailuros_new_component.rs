@@ -41,7 +41,6 @@ fn blank_project() -> BTreeMap<String, Source> {
 /// square first pad and two round pads at 2.54 mm, 1.8 mm lands and 1 mm drills.
 fn drawn_j1() -> ComponentDraft {
     let mut j1 = ComponentDraft::new("J1_Test", "J").expect("a plain name and prefix");
-    // Three pins on one side need a body three pitches tall plus one.
     j1.add_pin("1", "VIN", "passive", "left").expect("first pin");
     let err = j1
         .add_pin("2", "SENSE", "passive", "left")
@@ -49,7 +48,6 @@ fn drawn_j1() -> ComponentDraft {
     assert!(err.contains("draw a larger body first"), "{err}");
     j1.draw_body("5.08", "10.16").expect("two pitches by four");
     j1.add_pin("2", "SENSE", "passive", "left").expect("second pin");
-    // A pin drawn with a number no pad carries is mapped onto its pad afterwards.
     j1.add_pin("10", "RET", "passive", "left").expect("third pin");
     j1
 }
@@ -67,7 +65,6 @@ fn sketch_pads(j1: &mut ComponentDraft) {
 fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     let mut j1 = drawn_j1();
 
-    // ---- refusals while drawing -------------------------------------------------------------
     for (width, height) in [("5", "10.16"), ("2.54", "10.16"), ("5.08", "7.62")] {
         assert!(
             j1.draw_body(width, height).is_err(),
@@ -82,7 +79,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     assert!(j1.add_pin("1", "AGAIN", "passive", "right").is_err(), "a repeated number");
     assert!(j1.add_pin("4", "X", "passive", "middle").is_err(), "no such side");
 
-    // ---- an unmeasured package is not accepted ----------------------------------------------
     sketch_pads(&mut j1);
     assert!(
         j1.findings().iter().any(|f| f.contains("not measured")),
@@ -92,7 +88,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     j1.measure_outline("2.54", "7.62", "0", "2.54")
         .expect("the measured body");
 
-    // ---- pads that would not work are refused ------------------------------------------------
     let touching = j1.add_pad("4", "thru_hole", "circle", "0", "1.27", "1.8", "1.8", "1");
     assert!(
         touching.as_ref().is_err_and(|e| e.contains("would touch pad")),
@@ -115,7 +110,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     );
     assert_eq!(j1.pads.len(), 3, "no refused pad was kept");
 
-    // ---- package limits with their units -----------------------------------------------------
     assert!(j1.set_limit(LimitKind::Power, "250").is_err(), "no unit");
     assert!(j1.set_limit(LimitKind::Power, "250 mV").is_err(), "the wrong unit");
     assert!(j1.set_limit(LimitKind::Current, "-1 A").is_err(), "not above zero");
@@ -132,7 +126,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     assert!((power.value - 0.25).abs() < 1e-12, "250 mW is 0.25 W");
     assert_eq!(power.text, "250 mW");
 
-    // ---- the terminal map: an open pin and an open pad are findings with their lines ---------
     let map = j1.terminal_map();
     assert_eq!(map.open_pins, ["10"], "RET is drawn as pin 10, which no pad carries");
     assert_eq!(map.open_pads, ["3"], "and pad 3 has no pin yet");
@@ -168,11 +161,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     assert_eq!(j1.terminal_map().open_pads, Vec::<String>::new());
     assert_eq!(j1.findings(), Vec::<String>::new());
 
-    // ---- the preview on a new sheet, against anchors worked out by hand ----------------------
-    // Body 5.08 × 10.16 mm centred on the symbol origin, pins one 2.54 mm length outside its left
-    // edge at y = 2.54, 0 and -2.54 mm (symbol y up). Placed at (50.8, 50.8) mm on a sheet, whose
-    // y grows downwards, the connection points are (45.72, 48.26), (45.72, 50.8) and
-    // (45.72, 53.34) mm, and the body spans x 48.26–53.34 mm, y 45.72–55.88 mm.
     let preview = j1.preview("divider").expect("the symbol places on a new sheet");
     assert_eq!(preview.lib_id, "Ailuros:J1_Test");
     assert_eq!(preview.reference, "J1");
@@ -197,7 +185,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     assert_eq!(ys, [mm("45.72"), mm("55.88")]);
     assert!(preview.shorted.is_empty(), "no two pins share an anchor");
 
-    // ---- accept into the blank project's library ---------------------------------------------
     let mut project = blank_project();
     files = LibraryFiles::resolve(
         Some(project["sym-lib-table"].bytes()),
@@ -218,7 +205,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
         ["Ailuros.kicad_sym", "Ailuros.pretty/J1_Test.kicad_mod"]
     );
 
-    // The footprint, pad for pad, against the Record's own J1_Test.
     let record = FootprintFile::parse("J1_Test.kicad_mod", J1_FOOTPRINT.as_bytes())
         .expect("the Record's footprint reads");
     let authored = FootprintFile::parse(
@@ -247,8 +233,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     };
     assert_eq!(pads(&authored), pads(&record), "numbering, shapes, sizes, drills, layers");
 
-    // The Record's symbol with an independently written one-to-one map imports against the
-    // accepted footprint through the bounded reader, with the Record's lands and drills.
     let manifest = Manifest {
         library: "Ailuros".into(),
         revision: "1".into(),
@@ -271,7 +255,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     assert!(part.terminals.values().all(|t| t.drill == mm("1")));
     assert_eq!(part.terminals[&3].offset, [0, mm("5.08")]);
 
-    // The symbol keeps the Record's numbers and names, names its footprint and carries the limits.
     let library = SymbolLibrary::parse("Ailuros.kicad_sym", &staged.bytes["Ailuros.kicad_sym"])
         .expect("the accepted library reads");
     let symbol = library.symbol("J1_Test").expect("J1_Test is in the library");
@@ -297,7 +280,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     assert_eq!(property("Limit Current"), Some(("3 A", true)));
     assert_eq!(property("Limit Temperature"), Some(("85 °C", true)));
 
-    // ---- reopen: the library lists what was accepted, and a second J1_Test is refused --------
     let reopened: BTreeMap<String, Vec<u8>> = project
         .iter()
         .map(|(name, source)| (name.clone(), source.bytes().to_vec()))
@@ -371,7 +353,6 @@ fn the_first_component_of_a_project_without_a_circuit_creates_its_library() {
     assert_eq!(resolved.footprint_file("J1_Test"), "Ailuros.pretty/J1_Test.kicad_mod");
     assert!(!resolved.register_symbols && !resolved.register_footprints);
 
-    // A table that already sends the nickname elsewhere is refused, not redirected.
     let elsewhere = br#"(fp_lib_table (version 7)
   (lib (name "Ailuros") (type "KiCad") (uri "${KIPRJMOD}/Other.pretty") (options "") (descr "")))
 "#;
@@ -420,7 +401,6 @@ fn local_part() {
         .expect("no finding stands");
     edit::apply(&mut project, &edits).expect("the library edit stages");
 
-    // Reopen: nothing but the project's own bytes. No supplier library exists anywhere.
     let mut reopened: BTreeMap<String, Vec<u8>> = project
         .iter()
         .map(|(name, source)| (name.clone(), source.bytes().to_vec()))
@@ -438,8 +418,6 @@ fn local_part() {
     let lines: Vec<String> = part.terminals.values().map(terminal_line).collect();
     assert_eq!(lines, expected);
 
-    // The same numbering, sizes and drills from the Record's footprint, read apart from the
-    // editor through the bounded reader.
     let manifest = Manifest {
         library: "Ailuros".into(),
         revision: "1".into(),
@@ -458,7 +436,6 @@ fn local_part() {
     assert_eq!(record_lines, expected);
     assert_eq!(part.terminals[&3].offset, [0, mm("5.08")]);
 
-    // Only the project's own libraries are read: a supplier nickname is refused, not looked for.
     let supplier = board_part(&reopened, "Supplier:J1_Test", "Supplier:J1_Test")
         .expect_err("no supplier library is consulted");
     assert!(
@@ -466,7 +443,6 @@ fn local_part() {
         "{supplier}"
     );
 
-    // An unmapped contact: pad 4 added to the accepted footprint, as an edit in KiCad would.
     let footprint = "Ailuros.pretty/J1_Test.kicad_mod";
     let mut text = String::from_utf8(reopened[footprint].clone()).expect("UTF-8");
     let close = text.trim_end().rfind(')').expect("the footprint closes");
@@ -515,7 +491,6 @@ fn the_body_is_aligned_on_the_measured_outline_and_space_is_reserved_around_it()
          lands span 1.8 × 6.88 mm"
     );
 
-    // Nothing to align before a body is linked, and a linked body must be aligned.
     let body = Some([
         [mm("-3.81"), mm("3.81")],
         [mm("-1.27"), mm("1.27")],
@@ -535,7 +510,6 @@ fn the_body_is_aligned_on_the_measured_outline_and_space_is_reserved_around_it()
         ]
     );
 
-    // Unturned, the 7.62 mm width lies across the 2.54 mm outline: every edge is off.
     j1.align_body(body, "0", "2.54", "0", "0").expect("a pose");
     let findings = j1.findings();
     assert_eq!(findings.len(), 4, "{findings:?}");
@@ -546,13 +520,11 @@ fn the_body_is_aligned_on_the_measured_outline_and_space_is_reserved_around_it()
     );
     assert!(findings[1].starts_with("the aligned body's top edge is at 1.27 mm"));
 
-    // A turn that is not a quarter turn is refused and keeps the pose.
     let err = j1
         .align_body(body, "0", "2.54", "0", "45")
         .expect_err("45 degrees");
     assert!(err.contains("0, 90, 180 or 270"), "{err}");
 
-    // Turned a quarter, it covers the outline exactly; sunk 1 mm, it is said to sink.
     j1.align_body(body, "0", "2.54", "-1", "90").expect("a pose");
     assert_eq!(
         j1.findings(),
@@ -561,7 +533,6 @@ fn the_body_is_aligned_on_the_measured_outline_and_space_is_reserved_around_it()
     j1.align_body(body, "0", "2.54", "0", "90").expect("a pose");
     assert_eq!(j1.findings(), Vec::<String>::new());
 
-    // The removal height must clear the body's 8.5 mm top.
     assert!(j1.reserve_space("6", "12").is_err(), "a clearance above 5 mm");
     assert!(j1.reserve_space("0.25", "0").is_err(), "no height kept free");
     j1.reserve_space("0.25", "5").expect("a reserve");
@@ -576,7 +547,6 @@ fn the_body_is_aligned_on_the_measured_outline_and_space_is_reserved_around_it()
     j1.reserve_space("0.25", "12").expect("a reserve");
     assert_eq!(j1.findings(), Vec::<String>::new());
 
-    // Lands x ±0.9, y -0.9 to 5.98; outline and body x ±1.27, y -1.27 to 6.35; 0.25 mm outside.
     assert_eq!(
         j1.courtyard(),
         Some([[mm("-1.52"), mm("-1.52")], [mm("1.52"), mm("6.6")]])
@@ -600,14 +570,11 @@ fn the_body_is_aligned_on_the_measured_outline_and_space_is_reserved_around_it()
          above the board · courtyard (-1.52, -1.52)–(1.52, 6.6) mm with 0.25 mm clearance, 12 mm \
          kept free above"
     ));
-    // The KiCad codec and the independent bounded reader both take the written footprint.
     FootprintFile::parse("J1_Test.kicad_mod", footprint.as_bytes())
         .unwrap_or_else(|why| panic!("{why}"));
     let symbol_only = import(&j1.manifest(), J1_SYMBOL, &footprint);
     assert!(symbol_only.is_ok(), "{symbol_only:?}");
 
-    // A STEP body is not measured: linking it starts unaligned, and its pose is KiCad's model
-    // pose, y up.
     j1.link_solid("mechanical/case.step").expect("a STEP file");
     assert!(j1.findings()[0].contains("not aligned"));
     j1.align_body(None, "0", "2.54", "0", "90").expect("a pose");

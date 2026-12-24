@@ -182,7 +182,6 @@ fn bind(w: &mut World, target: &Target, profile: &str, adding: &Adding) -> Resul
         profile,
         adding,
     )?;
-    // The previous session ends here: its live view stops and its replay no longer applies.
     bound_anew(w, &shared, &placement);
     Ok(said)
 }
@@ -224,8 +223,6 @@ mod tests {
     /// images and access stayed with it.
     #[test]
     fn bench_add_device_from_karma() {
-        // Karma's list, with an ESP32-S3 (T2) and the C3 that replaces it (C), both enrolled with
-        // no stream configured for their Signal: readings are signed and posted by the device.
         let mut rows = karma_rows();
         for (id, uid, name) in [(15, "e_t2", "T2"), (16, "e_c", "C")] {
             rows.push(row(
@@ -253,7 +250,6 @@ mod tests {
         install(&mut session, &camera_at, "CAM-1", 1);
         install(&mut session, &head_at, "C3-7", 1);
 
-        // Every placement is listed, with its installed unit or why none can be bound yet.
         let listed = targets_in(&session);
         assert_eq!(listed.len(), 3);
         let target = |object: &ObjectRef| {
@@ -270,7 +266,6 @@ mod tests {
         assert_eq!(camera_target.project, session.project().0);
 
         let usb = Adding::Camera("USB Camera".to_owned());
-        // The computer's camera is no microcontroller, and a Karma device is no USB camera.
         let wrong = bind_target(&mut session, &camera_target.placement, "esp32c3", &usb)
             .expect_err("a camera of the computer is no controller");
         assert!(wrong.contains("enroll it in Karma Castle"), "{wrong}");
@@ -302,8 +297,6 @@ mod tests {
         .expect("the scalar head binds");
         assert!(said.contains("not enabled"), "{said}");
 
-        // The record, written out by hand: the computer's camera by name only, the head by its
-        // Karma device and Signal, each placement expecting what its unit observes.
         let mut expected = vec![
             (
                 camera_target.placement.clone(),
@@ -347,7 +340,6 @@ mod tests {
             "the listing shows what is bound now"
         );
 
-        // An ESP32-S3 stood at a third placement: its device is refused under the C3's profile.
         install(&mut session, &bare, "S3-1", 2);
         let s3 = karma_device("T2");
         bind_target(&mut session, &bare_target.placement, "esp32s3", &s3)

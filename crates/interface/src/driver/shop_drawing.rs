@@ -79,7 +79,6 @@ pub(crate) fn dimension(source: &str) -> Result<Dimension<'_>, String> {
         plus,
     })
 }
-// Serialization accepts only the declared, canonical dimensioned-line SVG subset.
 pub(crate) fn exchange(source: &str) -> Result<String, String> {
     let d = dimension(source)?;
     let [x, y, u, v] = d.endpoints;
@@ -137,7 +136,6 @@ const FORM: (lab_form::Form, lab_form::FileExchange) = (
             let report = describe(&s)?;
             Ok((s, report))
         },
-        // The accepted edge is the document; the SVG exchange field starts empty.
         fields_of: |d| vec![Some(d.to_owned()), Some(String::new())],
     },
     lab_form::FileExchange {
@@ -160,8 +158,6 @@ impl lab_form::FormSource for PressForm {
     ) {
         use lince_controls::look;
         type Press = lince_laboratory::coupon_press::Method;
-        // A reopened drawing shows the inputs its saved study ran on: the specimen's
-        // "thickness width length shortening hold | prior" without the edge's length.
         let kept =
             super::linked_study::saved_inputs::<Press>(&saved, &doc.borrow()).and_then(|inputs| {
                 let words: Vec<&str> = inputs.split_whitespace().collect();

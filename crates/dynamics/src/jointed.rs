@@ -338,8 +338,6 @@ pub fn check(fixture: &Fixture) -> Result<(), Refused> {
     for m in &fixture.mates {
         let named =
             m.bodies.iter().all(|i| *i < fixture.bodies.len()) && m.bodies[0] != m.bodies[1];
-        // Each body states the axis in its own frame, and each must be a direction: the frames
-        // are completed from it, so a zero or non-finite axis has no frame to complete.
         let axes = m.axes.iter().all(|axis| {
             let length = axis.iter().map(|c| c * c).sum::<f64>().sqrt();
             length.is_finite() && length > 0.0
@@ -449,9 +447,6 @@ fn build(fixture: &Fixture) -> (PhysicsWorld, Vec<RigidBodyHandle>) {
         world
             .colliders
             .insert_with_parent(collider, handle, &mut world.bodies);
-        // Rapier derives a body's effective mass, inertia and world centre of mass only at the
-        // next step or on request: without this, the fixture's load at tick zero (an impulse
-        // before any step) would meet a zero inverse mass and turn nothing.
         if let Some(body) = world.bodies.get_mut(handle) {
             body.recompute_mass_properties_from_colliders(&world.colliders);
         }
@@ -470,8 +465,6 @@ fn build(fixture: &Fixture) -> (PhysicsWorld, Vec<RigidBodyHandle>) {
         }
         world.impulse_joints.insert(*a, *b, joint, true);
     }
-    // The mates follow the hinges, so a caller that walks the world's joints beside `hinges`
-    // meets its own pins in their own order first.
     for m in &fixture.mates {
         let (Some(a), Some(b)) = (handles.get(m.bodies[0]), handles.get(m.bodies[1])) else {
             continue;
@@ -646,7 +639,6 @@ impl Rig {
         });
         let momentum = |s: &BodyState| {
             let [x, y, z, w] = s.rotation;
-            // The body's principal inertia turned into the root frame: R diag(I) Rᵀ ω.
             let r = [
                 [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
                 [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
@@ -659,7 +651,6 @@ impl Rig {
         };
         let (l0, l1) = (momentum(&before), momentum(&after));
         let about_centre: [f64; 3] = std::array::from_fn(|k| (l1[k] - l0[k]) / dt);
-        // The centre over the step, where the average force acted.
         let c: [f64; 3] = std::array::from_fn(|k| (before.at[k] + after.at[k]) / 2.0);
         Some([
             force[0],
@@ -904,7 +895,6 @@ mod tests {
             rig.reset();
             rig.hash()
         });
-        // The step cost at the fixture's size and at ten times its bodies.
         let mut ten = Rig::new(hinged_arms(10, &steel(), None, [1, 2])).expect("ten arms");
         let one = step_cost(&mut rig, 60);
         let tenfold = step_cost(&mut ten, 60);
@@ -1118,9 +1108,6 @@ mod mate_tests {
         assert_eq!(world_freedoms(JointKind::Fixed), [false; 6]);
         let mut rig = mated(JointKind::Fixed, None);
         assert_freedoms(JointKind::Fixed, probe(&mut rig), [false; 6]);
-        // It is held by its own builder's six locks, not by a hinge pinched to zero width: a
-        // zero-width turn limit still leaves the solver an axis to drift along, and this does
-        // not. A second of pushing moves it nowhere.
         let (low, high) = extremes(&mut rig, [0.0, 0.0, 2.0], [0.0; 3], 120, slide_z);
         assert!(
             high <= 1e-3 && low >= -1e-3,
@@ -1139,8 +1126,6 @@ mod mate_tests {
         let mut rig = mated(kind, None);
         assert_freedoms(kind, probe(&mut rig), world_freedoms(kind));
 
-        // Its stops are metres of travel, and they hold at both ends. The push is 2 N·s, so
-        // 0.255 m/s, which would run 0.255 m in a second against a 0.050 m stop.
         let mut limited = mated(kind, Some([-0.05, 0.05]));
         let (_, high) = extremes(&mut limited, [0.0, 0.0, 2.0], [0.0; 3], 120, slide_z);
         assert!((0.045..=0.058).contains(&high), "the far stop: {high} m");
@@ -1159,8 +1144,6 @@ mod mate_tests {
         let mut rig = mated(kind, None);
         assert_freedoms(kind, probe(&mut rig), world_freedoms(kind));
 
-        // Its stops are the slide's, at both ends; the turn keeps none, as a pin in a bore
-        // turns without end.
         let mut limited = mated(kind, Some([-0.05, 0.05]));
         let (_, high) = extremes(&mut limited, [0.0, 0.0, 2.0], [0.0; 3], 120, slide_z);
         assert!((0.045..=0.058).contains(&high), "the far stop: {high} m");
@@ -1185,8 +1168,6 @@ mod mate_tests {
         let mut rig = mated(kind, None);
         assert_freedoms(kind, probe(&mut rig), world_freedoms(kind));
 
-        // Its stops are radians about the normal, and they hold at both ends. The couple is
-        // 0.01 N·m·s, so 0.76 rad/s, which would turn 1.5 rad in two seconds against 0.5 rad.
         let mut limited = mated(kind, Some([-0.5, 0.5]));
         let spin = |sign: f64| [0.0, 0.1 * sign, 0.0];
         let read = |rig: &Rig| rig.turn(1).expect("the mated cube");
@@ -1207,8 +1188,6 @@ mod mate_tests {
         let mut rig = mated(kind, None);
         assert_freedoms(kind, probe(&mut rig), world_freedoms(kind));
 
-        // Its stops are the swing across the mate's axis — a cone about it — and they hold on
-        // both sides. The couple is 0.01 N·m·s about the world's x, a pure swing.
         let mut limited = mated(kind, Some([-0.5, 0.5]));
         let swing = |sign: f64| [0.0, 0.1 * sign, 0.0];
         let (_, high) = extremes(&mut limited, swing(-1.0), [0.0, 0.0, 0.1], 240, turn_x);

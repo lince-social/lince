@@ -71,8 +71,6 @@ fn card(host: Rc<Host>, data: Signal<Option<Data>>, which: Which) -> Builder {
                 }
             }
         });
-        // Keyed by the owner and selected coordinate. Opening a second view
-        // leaves this field, its draft, caret and selection alive.
         let target = w.memo(move |w| w.get(data).and_then(|d| d.target));
         let row = look::row(w, card, 4.);
         let host = host.clone();
@@ -128,8 +126,6 @@ fn grid(pictures: Signal<Vec<Arc<ScaleView>>>) -> Builder {
             );
             for x in 0..4 {
                 let i = y * 4 + x;
-                // Reserve four equal columns even with only one or two cameras.
-                // A lone 16:9 picture at full row width would cover both rows.
                 let cell = look::column(w, row, 0.);
                 let pic = w.memo(move |w| w.with(pictures, |p| p.get(i).cloned()));
                 w.effect(move |w| {
@@ -187,8 +183,6 @@ pub(crate) fn install(w: &mut World, host: &Rc<Host>, model: &Rc<Model>) {
                             paired: v.presentations.iter().all(|q| q.open),
                         }),
                     );
-                    // 480 × 320 logical px on 75 × 50 World units at Part 1's
-                    // authored face. Its model offset is independent of HUD zoom.
                     let mut pose = Pose::flat(0., 0.);
                     let (size, layer) = if let Some(pos) = p.anchor {
                         pose.pos = pos;

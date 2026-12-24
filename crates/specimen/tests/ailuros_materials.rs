@@ -87,26 +87,20 @@ fn coupon_material() -> MaterialRevision {
 
 #[test]
 fn coupon_assignment() {
-    // The measurement path: UTF-8 CSV with units in its numeric headers, paired with JSON
-    // metadata for the source, revision, conditions and uncertainty model.
     let coupons = read_csv(COUPON_CSV).expect("the coupon table");
     assert_eq!(coupons.len(), 1);
     let observations = read_metadata(COUPON_METADATA.as_bytes()).expect("the metadata");
     assert_eq!(observations.revision, 1);
     assert!((observations.temperature_c - 20.).abs() < 1e-12);
 
-    // Recover 4 cm³ and 2,500 kg/m³, with the interval rounded outwards to 2,481–2,520 kg/m³.
     let band = density_band(&coupons[0], &observations.bounds).expect("the density band");
     assert!((band.volume_cm3 - 4.).abs() < 1e-9);
     assert!((band.nominal_kg_m3 - 2500.).abs() < 1e-9);
     assert_eq!(band.low_kg_m3, 2481.);
     assert_eq!(band.high_kg_m3, 2520.);
-    // That interval fits a test band of 2,475–2,525 kg/m³; against 2,490–2,510 it reports
-    // uncertainty rather than a pass.
     assert_eq!(band.against(2475., 2525.), Standing::Inside);
     assert_eq!(band.against(2490., 2510.), Standing::Uncertain);
     assert_eq!(band.against(2600., 2700.), Standing::Outside);
-    // A coupon whose bound exceeds its own measure is refused by name.
     let broken = Coupon {
         mass_g: 0.001,
         ..coupons[0].clone()
@@ -116,7 +110,6 @@ fn coupon_assignment() {
 
     let material = coupon_material();
     let accepted = material.clone();
-    // The mass is available: density at the operating point, in its own unit, with uncertainty.
     assert_eq!(
         query(&material, "density", None, AT_K),
         Answer::Value {
@@ -126,8 +119,6 @@ fn coupon_assignment() {
         }
     );
 
-    // Remove the conductivity. The mass remains available and the thermal study names exactly
-    // the input it lacks — the value is gone, not zero.
     let mut without = material.clone();
     assert!(without.remove("thermal_conductivity").is_some());
     assert!(query(&without, "density", None, AT_K).value().is_some());
@@ -139,7 +130,6 @@ fn coupon_assignment() {
         vec!["thermal_conductivity".to_owned()]
     );
 
-    // Undo, save and reopen with the original property revision and sample evidence.
     let restored = accepted.clone();
     let bytes = restored.to_json();
     let reopened = from_json(&bytes).expect("the saved material revision");
@@ -152,12 +142,10 @@ fn coupon_assignment() {
     assert_eq!(conductivity.valid_k, (273.15, 373.15));
     assert_eq!(conductivity.uncertainty, Some(5.));
 
-    // An unknown field is refused rather than ignored.
     let mut tampered: serde_json::Value = serde_json::from_slice(&bytes).expect("saved JSON");
     tampered["mystery"] = serde_json::json!(1);
     assert!(from_json(&serde_json::to_vec(&tampered).expect("JSON")).is_err());
 
-    // A request outside the accepted temperature range explains the missing property.
     let hot = query(&restored, "density", None, 500.);
     assert!(
         hot.reason()
@@ -170,16 +158,13 @@ fn coupon_assignment() {
 #[test]
 fn a_value_needs_its_unit_range_and_uncertainty_before_it_is_accepted() {
     let mut material = MaterialRevision::new("sensor-head-alloy", "1").expect("a revision");
-    // No unit at all.
     assert!(
         Property::new("density", "", 2500., 20., (273.15, 373.15), measured("C1"), "1").is_err()
     );
-    // No valid temperature range.
     assert!(
         Property::new("density", "kg/m3", 2500., 20., (373.15, 273.15), measured("C1"), "1")
             .is_err()
     );
-    // No uncertainty: the property exists as a value but cannot be accepted.
     let no_uncertainty = Property {
         name: "density".into(),
         unit: "kg/m3".into(),
@@ -242,7 +227,6 @@ fn an_anisotropic_ply_changes_direction_while_its_mass_does_not() {
         query(&ply, "stiffness", Some([0., 1., 0.]), AT_K).value(),
         Some(9.0e9)
     );
-    // Rotate the ply: the directional response changes while the mass stays constant.
     ply.direct("stiffness", [0., 1., 0.]).expect("the rotated axis");
     assert_eq!(
         query(&ply, "stiffness", Some([1., 0., 0.]), AT_K).value(),
@@ -252,7 +236,6 @@ fn an_anisotropic_ply_changes_direction_while_its_mass_does_not() {
         query(&ply, "density", Some([1., 0., 0.]), AT_K).value(),
         Some(1600.)
     );
-    // A direction nobody measured along is unavailable, never interpolated.
     assert!(matches!(
         query(&ply, "stiffness", Some([1., 1., 0.]), AT_K),
         Answer::Unavailable { .. }
@@ -283,18 +266,15 @@ fn strip(revision: &str, conductivity_s_per_m: f64) -> MaterialRevision {
 
 #[test]
 fn material_to_light() {
-    // Revision A: 13.8629436112 S/m yields 72,134.752 Ω and a 1 s blink period.
     let a = strip("A", 13.862_943_611_2);
     let sigma_a = query(&a, "electrical_conductivity", None, AT_K)
         .value()
         .expect("σ of revision A");
     let r_a = pack::resistance_ohm(sigma_a, STRIP_LENGTH_M, STRIP_AREA_M2).expect("R1 from A");
     assert!((r_a - 72_134.752).abs() <= 0.01, "{r_a}");
-    // Each half-cycle lasts τ ln 2 with τ = R1 C1, so the period is 2 R1 C1 ln 2.
     let period_a = 2. * r_a * CAPACITOR_F * std::f64::consts::LN_2;
     assert!((period_a - 1.0).abs() <= 0.001, "{period_a}");
 
-    // Revision B: 6.9314718056 S/m yields 144,269.504 Ω and doubles the period to 2 s.
     let b = strip("B", 6.931_471_805_6);
     let sigma_b = query(&b, "electrical_conductivity", None, AT_K)
         .value()
@@ -305,15 +285,12 @@ fn material_to_light() {
     assert!((period_b - 2.0).abs() <= 0.001, "{period_b}");
     assert!((period_b / period_a - 2.0).abs() < 1e-9);
 
-    // Two copies of the lamp bind R1 to the property result. Accepting B on one branch marks the
-    // earlier comparison stale for that occurrence; the other keeps revision A.
     let first = Assignment::new("lamp-01", "strip", &a);
     let second = Assignment::new("lamp-02", "strip", &a);
     assert!(first.stale_against(&b));
     assert!(!first.stale_against(&a));
     assert!(!second.stale_against(&a));
 
-    // ρ = 1/σ, and zero or invalid conductivity is refused for this conversion.
     let rho = pack::resistivity_ohm_m(sigma_a).expect("ρ of revision A");
     assert!((rho - 1. / sigma_a).abs() < 1e-18);
     assert!(pack::resistivity_ohm_m(0.).is_err());
@@ -321,7 +298,6 @@ fn material_to_light() {
     assert!(pack::resistance_ohm(sigma_a, 0., STRIP_AREA_M2).is_err());
     assert!(pack::resistance_ohm(sigma_a, STRIP_LENGTH_M, 0.).is_err());
 
-    // A thermal conductivity in W/(m K) is refused as an electrical property.
     let thermal = pack::Property::Conductivity {
         value: 150.,
         unit: "W/(m K)".into(),
@@ -340,7 +316,6 @@ fn material_to_light() {
     let inverted = pack::electrical_conductivity_s_per_m(&resistivity).expect("σ from ρ");
     assert!((inverted - 13.862_943_611_2).abs() < 1e-9);
 
-    // Outside the accepted temperature range the property is unavailable and says why.
     let outside = query(&a, "electrical_conductivity", None, 400.);
     assert!(
         outside
@@ -354,7 +329,6 @@ fn material_to_light() {
 #[test]
 fn an_imported_value_keeps_its_original() {
     use lince_specimen::properties::material::{OriginalValue, import, to_si};
-    // 2.5 g/cm³ as supplied becomes 2500 kg/m³ without losing what was supplied.
     let imported = import(
         "density",
         OriginalValue {
@@ -378,7 +352,6 @@ fn an_imported_value_keeps_its_original() {
     assert_eq!(imported.original.preparation, "coupon C1, as rolled");
     assert_eq!(imported.original.orientation, Some([1., 0., 0.]));
 
-    // A row with no uncertainty, or in a unit nothing converts, is refused by name.
     let no_uncertainty = import(
         "density",
         OriginalValue {

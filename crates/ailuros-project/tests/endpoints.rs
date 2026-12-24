@@ -235,8 +235,6 @@ fn a_device_and_a_key_travel_in_scene_json() {
     assert_eq!(read, d, "the same design, key and interface included");
     assert_eq!(scene::write(&read).expect("it writes"), bytes);
 
-    // Without its key the placement reads as unnamed; a port kind version 1 does not know and two
-    // placements of one key are refused, never half read.
     let mut unnamed = value.clone();
     unnamed["placements"][0]
         .as_object_mut()
@@ -289,7 +287,6 @@ fn a_key_names_one_placement_and_outlives_every_unit_fitted_there() {
     );
     assert_eq!(sense(&d), expected);
 
-    // Fit a unit, fit another in its place, take it out: the key and the endpoint stay.
     let ops = units::fit(&d, slot, "SN-1", 10);
     apply(&mut d, ops);
     assert_eq!(sense(&d), expected);
@@ -306,11 +303,9 @@ fn a_key_names_one_placement_and_outlives_every_unit_fitted_there() {
     assert_eq!(d.placements[&slot].key.as_deref(), Some(KEY));
     assert_eq!(sense(&d), expected);
 
-    // The key travels and reads back to the same endpoint.
     let reopened = scene::read(&scene::write(&d).expect("it writes")).expect("it reads");
     assert_eq!(sense(&reopened), expected);
 
-    // A second placement cannot take the key, by the command or by the op.
     let other = SlotId::generate();
     doc::apply_all(
         &mut d,
@@ -340,7 +335,6 @@ fn a_key_names_one_placement_and_outlives_every_unit_fitted_there() {
         Err((0, DocError::Exists(slot.pid())))
     );
 
-    // Naming it otherwise is one op, undone exactly; an unchanged key is no edit.
     let ops = endpoints::name(&d, other, Some("pod-2")).expect("a free key");
     let inverses = doc::apply_all(&mut d, &ops).expect("it applies");
     assert_eq!(d.placements[&other].key.as_deref(), Some("pod-2"));
@@ -393,7 +387,6 @@ fn bindings_become_kernel_endpoints_and_are_refused_by_name() {
             kernel::Direction::In
         ))
     );
-    // Every input reaches every output at once: a zero-delay loop is refused, not missed.
     assert_eq!(interface.feedthrough, vec![(3, 1), (3, 2)]);
 
     for (number, (name, id)) in ["sense", "presence", "frames", "setpoint"]
@@ -417,8 +410,6 @@ fn bindings_become_kernel_endpoints_and_are_refused_by_name() {
         assert_eq!(one.socket, None);
     }
 
-    // A key no placement holds, a port the device does not have, and a keyed part with no typed
-    // interface are each refused by name.
     let mut missing = Bindings::new();
     missing
         .apply(&Change::Define {
@@ -457,7 +448,6 @@ fn bindings_become_kernel_endpoints_and_are_refused_by_name() {
     let why = refused(endpoints::resolve(&d, &on_part, Editors::default()));
     assert!(why.contains("plate.edge") && why.contains("typed interface"), "{why}");
 
-    // Two signals of one name cannot be told apart by a binding: the device is refused by key.
     let twin = port_ids();
     let mut doubled = Document::new();
     let dev = RevisionId::generate();
@@ -578,8 +568,6 @@ fn the_cards_binding_resolves_its_symbol_socket_and_pad() {
         })
     );
 
-    // A binding to a symbol the sheet no longer holds, or a pad its footprint lacks, is lost and
-    // never moved to the reference's new symbol; a board the project lacks is lost too.
     let files: BTreeMap<String, Vec<u8>> = session
         .sources()
         .iter()
@@ -662,8 +650,6 @@ const REDRAWN: &str = "9a510d2b-744a-40a6-aaeb-0000000009aa";
 #[test]
 fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
     let (mut session, slot, sense) = card_with_head();
-    // The bench's writer is installed, as the editor installs it, so a renamed reference renames
-    // its rows of `bench/contacts.csv` in the same edit.
     session.install_writer(
         lince_ailuros_project::objects::Discipline::Bench,
         lince_ailuros_project::bench::writer,
@@ -687,9 +673,6 @@ fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
     };
     assert_eq!(contacts(&session).socket_of("J1", "2"), Some("A2"));
 
-    // Rename J1 to J5 through the sheet editor: the Reference field and the instance's
-    // reference together, each written once in the card's sheet, and J1's rows of the contact
-    // table, as one edit.
     let text = String::from_utf8(session.bytes_of(SHEET).expect("the sheet").to_vec())
         .expect("UTF-8");
     let field = "(property \"Reference\" \"J1\"";
@@ -735,7 +718,6 @@ fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
         "J5 replaces both copies of J1, and no copy of J1 is left"
     );
 
-    // Save and reopen.
     let scratch = tempdir().expect("a scratch directory");
     let destination = scratch.path().join("Divider.ailuros");
     session
@@ -747,8 +729,6 @@ fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
     let mut archive = Archive::open_path(&destination).expect("the saved revision opens");
     let (mut reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
 
-    // The same contact: the same placement, port and kernel endpoint, the same symbol and pin
-    // now read as J5, the same pad; and the record is the bytes it was.
     let after = reopened.endpoints().expect("it resolves after the reopen");
     let same = after.get(KEY, "sense").expect("head-test.sense");
     assert_eq!((same.slot, same.port_id, same.end), (slot, sense, start.end));
@@ -767,7 +747,6 @@ fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
         Some(binding.as_slice())
     );
 
-    // Delete the symbol and draw a new one where it stood, under the old label J1.
     let remove = reopened
         .preview(&Edit::Sheet(SheetEdit {
             file: "divider.kicad_sch".to_owned(),
@@ -796,8 +775,6 @@ fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
         .expect("the new J1 previews");
     reopened.apply(draw).expect("the new J1 is drawn");
 
-    // The label is J1 again, and nothing follows it: the contact is lost by name, no socket is
-    // read for it, and the record still names the deleted symbol, unchanged.
     let redrawn = reopened.endpoints().expect("it resolves");
     let lost = redrawn.get(KEY, "sense").expect("head-test.sense");
     let named = |why: &str| why.contains(J1) && why.contains("bound explicitly");

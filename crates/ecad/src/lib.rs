@@ -887,8 +887,6 @@ impl Instance {
         self.rotation_mdeg = self.rotation_mdeg.rem_euclid(360_000);
         let rounded = (self.rotation_mdeg + 45_000) / 90_000;
         self.quarter_turns = (rounded % 4) as u8;
-        // A record written before the sheet pose existed states no sheet rotation, which is
-        // zero: the symbol stays where it was drawn, whatever the board pose became.
         self.symbol_rotation_mdeg = self.symbol_rotation_mdeg.rem_euclid(360_000);
     }
     /// The same placement whose sheet symbol is turned `mdeg` thousandths of a degree about its
@@ -1146,7 +1144,6 @@ impl Design {
                     i.label
                 ));
             }
-            // A sheet symbol turns by quarter turns only, and the refusal names the occurrence.
             i.symbol_quarter_turn()?;
             if count > 16384
                 || !self.modules.contains_key(&i.module)
@@ -1378,8 +1375,6 @@ pub(crate) fn contact_slot(i: &Instance, c: &Contact) -> Option<PlacedSlot> {
         });
         valid_point(p).then_some(p)
     };
-    // The long axis of a tall slot is the land's y axis, which the reflection reverses: a
-    // quarter turn the other way, the same axis half a turn round.
     let axis_mdeg = (turn + if tall { 90_000 } else { 0 }).rem_euclid(180_000);
     Some(PlacedSlot {
         centre: at(0.)?,

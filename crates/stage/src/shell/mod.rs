@@ -177,8 +177,6 @@ impl Workspace {
         if let (Some(&(first, _)), Some(&(last, _))) = (self.incident.first(), self.incident.last())
         {
             let span = (last - first) as usize;
-            // Bound the auxiliary index by the number of endpoints. One
-            // arrow across a large gap must not allocate for the whole gap.
             if span < self.incident.len() {
                 self.incident_offsets.resize(span + 2, 0);
                 for &(r, _) in &self.incident {

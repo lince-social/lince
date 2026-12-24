@@ -154,7 +154,6 @@ fn write_keeping(
             .borrow()
             .unpack_revision_keeping(revision, root, expect.clone(), kept);
     if let Err(e) = written {
-        // The writer's own refusal, as it is, then what changed outside Lince, if anything did.
         let why = e.to_string();
         let listed = shared
             .session
@@ -163,7 +162,6 @@ fn write_keeping(
         return match listed {
             Ok(list) if !list.is_empty() => {
                 let count = list.len();
-                // A choice still stands only while it is exactly what is shown now.
                 let kept = kept.iter().filter(|k| list.contains(k)).cloned().collect();
                 *shared.conflicts.borrow_mut() = Some(Conflicts {
                     revision: revision.clone(),
@@ -219,8 +217,6 @@ pub(crate) fn unpack_granted(w: &mut World, view: &Rc<Castle>, source: &str, nam
     let said = folder_of(w, source, true)
         .and_then(|root| unpack_into(&shared, &revision, &root, name))
         .unwrap_or_else(|why| why);
-    // Conflicts and their per-file choices depend on the shared turn.
-    // A rejected unpack changes that inventory even without a source edit.
     shared.changed(w);
     view.say(w, said);
 }
@@ -626,13 +622,10 @@ mod tests {
         assert!(text.starts_with("electronics/Head.kicad_sch · Lince's: sha256 "), "{text}");
         assert!(text.contains("\n  - ") && text.contains("A4") && text.contains("\n  + "), "{text}");
         assert!(text.contains("A3"), "{text}");
-        // A KiCad file another program changed is reviewed three ways against the folder's
-        // revision (Package, line 114); Lince changed nothing since, so nothing conflicts.
         assert!(shown[0].review.is_some(), "{shown:?}");
         assert!(text.contains("three-way against the folder's revision: "), "{text}");
         assert!(text.contains("no conflict"), "{text}");
 
-        // Changed again after it was shown: keeping Lince's is refused, nothing overwritten.
         edit("(paper \"A3\")", "(paper \"A5\")");
         assert!(
             session
@@ -641,7 +634,6 @@ mod tests {
         );
         assert!(std::fs::read_to_string(&sheet).expect("kept").contains("A5"));
 
-        // Taken as it is now: the draft holds the outside bytes, and the saved revision writes.
         let now = session
             .unpack_conflicts(&revision, &root, expect())
             .expect("listed again");

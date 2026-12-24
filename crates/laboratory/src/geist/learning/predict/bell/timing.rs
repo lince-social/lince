@@ -100,7 +100,6 @@ pub fn bell_planning(stop: impl Fn() -> bool) -> Result<BellTiming, String> {
             combined_times.push(nanos(end.duration_since(t)));
             Ok(short)
         };
-        // Alternate which implementation sees a given snapshot first.
         let (full, short) = if state.tick.is_multiple_of(2) {
             (exhaustive()?, advised()?)
         } else {

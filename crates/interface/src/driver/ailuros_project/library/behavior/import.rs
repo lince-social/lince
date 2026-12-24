@@ -66,8 +66,6 @@ pub(crate) fn source(session: &Session, path: &str) -> Result<Source, String> {
             reuse_terms: "a member of this project, imported for use in it".to_owned(),
         });
     }
-    // An attached .lib is another view of a supplier asset, with the
-    // same provenance and reuse restrictions as the packaged source.
     let at = parts::place(path)?;
     let package_path = match at.member {
         parts::Member::Fork | parts::Member::Closure => path.to_owned(),
@@ -204,7 +202,6 @@ pub(crate) fn controls(
             Ok(imported) => imported,
             Err(why) => {
                 shown.replace(None);
-                // Refused by name; the previous model and the draft's link stay as they were.
                 return v.say(
                     w,
                     format!(
@@ -408,13 +405,11 @@ mod tests {
             behavior::EVALUATORS[0],
         )
         .expect("the subcircuit imports");
-        // The preview: admitted, each value as the reader takes it, and `1M` read both ways.
         let preview = imported.preview.join("\n");
         assert!(preview.contains("admits subcircuit LOWPASS"), "{preview}");
         assert!(preview.contains("R1 1k: the passive SPICE reader takes 1000 Ω"), "{preview}");
         assert!(preview.contains("R2 1M") && preview.contains("both readings differ"), "{preview}");
 
-        // The adapted model: the variant's ports in order, `mid` private, literal values only.
         let d = &imported.authored.definition;
         assert_eq!(d.ports, ["IN", "OUT", "GND"]);
         assert_eq!(d.private(), ["mid"]);

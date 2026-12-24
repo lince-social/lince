@@ -127,8 +127,6 @@ pub(crate) fn compare_display(row: &mut Value, latencies: &[u64], refusal: Optio
     row["meter"]["display_refusal"] = json!(refusal);
 }
 
-// The loaded divider has 2 kΩ below 7.5 kΩ at 25%, then 30/7 kΩ
-// below 2.5 kΩ at 75%. The first change is to 25%.
 fn expected_volts(index: usize) -> f64 {
     if index.is_multiple_of(2) { 20. / 19. } else { 60. / 19. }
 }
@@ -160,8 +158,6 @@ pub(super) fn verify(row: &Value, instrumented: bool, version: Version) -> Resul
     if previous >= end {
         return Err("empty meter interval");
     }
-    // The frozen comparison predates the interval readings. Never invent a
-    // duration for it or accept partially recorded endpoints on either side.
     let (mut simulation, simulation_end) = if version == Version::Baseline
         && row.get("sim_start_ns").is_none()
         && row.get("sim_end_ns").is_none()
@@ -178,8 +174,6 @@ pub(super) fn verify(row: &Value, instrumented: bool, version: Version) -> Resul
     };
     let mut steps = 0;
     let mut origin = None;
-    // The recipe waits for each presentation before entering the next setting.
-    // Even without counters the 100 disjoint waits must fit in the interval.
     let mut remaining = end - previous;
     let require_solves = version == Version::Candidate
         || samples.iter().any(|s| s.get("control_solves").is_some());
@@ -204,16 +198,12 @@ pub(super) fn verify(row: &Value, instrumented: bool, version: Version) -> Resul
         let presented = time("presented_ns")?;
         let now = time("simulation_ns")?;
         let solved = time("solver_steps")?;
-        // The continuously running divider has a single wall-to-simulation
-        // offset. The value already existed when the meter text was written.
         let due = presented.checked_sub(time("displayed_age_ns")?)
             .ok_or("impossible displayed age")?;
         let offset = i128::from(due) - i128::from(now);
         if due > written || origin.replace(offset).is_some_and(|prior| prior != offset) {
             return Err("displayed age disagrees with the simulation clock");
         }
-        // The frozen comparison predates group counts. Once recorded, require
-        // them on every sample, including the last one beyond the p95 rank.
         if require_solves {
             let count = time("control_solves")?;
             if count == 0 || solves.replace(count).is_some_and(|prior| prior.checked_add(1) != Some(count)) {

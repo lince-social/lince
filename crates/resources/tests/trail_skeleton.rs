@@ -169,7 +169,6 @@ fn a_completed_subject_keeps_its_identity_and_context_after_export_and_relocatio
     let temporary = tempfile::tempdir().unwrap();
     let library = Library::new(temporary.path().join("library"));
     let publication = Publication::load(&library, entry.to_str().unwrap(), &[], false).unwrap();
-    // The entrance stays first in the publication containing its sources and lessons.
     assert!(publication.documents.len() > 1);
     let original = &publication.documents[0].project.records[0];
     assert_eq!(original.uid, "r_3TKT81FRMZKC1D63FV1RHY8DCJ");

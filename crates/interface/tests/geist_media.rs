@@ -133,8 +133,6 @@ fn generated_audio_drives_reusable_motion_with_clearance_and_history() {
         ids::{ObjectId, RevisionId, SlotId},
     };
 
-    // Only the authorized final scores cross this boundary. The model sees
-    // the same two requests for every policy, object and obstacle placement.
     let activation = Activation { generation: 7, epoch: 11, calibration: 1, origin_ns: 0 };
     let mut stream = Pipeline::generated(Spec {
         processor: Adapter::Reference, size: [32, 16], hidden: true, ..Spec::default()
@@ -180,8 +178,6 @@ fn generated_audio_drives_reusable_motion_with_clearance_and_history() {
         });
         spec
     };
-    // Inputs are score, height, signed vertical speed and free height.
-    // Memory counts prior requests. Keep 3 mm clear of the obstacle.
     let style = |first: u8, later: u8| Model::rule(&format!(
         "m0=m0+1; if(x0>=0.9 && abs(x1)<0.0001 && abs(x2)<0.0001, \
          min(if(m0==1,{first},{later}),12*sqrt(2*9.81*max(0,x3-0.003))),0)"
@@ -244,7 +240,6 @@ fn generated_audio_drives_reusable_motion_with_clearance_and_history() {
     assert!(lower.iter().all(|v| *v > 0. && *v < 6.));
     assert!(run(chair, &playful, 0.002).is_empty());
 
-    // A hinge cannot inherit a free body's impulse or floor contact.
     let (document, parts) = relation::arm_mechanism();
     let dir = tempfile::tempdir().unwrap();
     let store = ModelStore::create_dir(dir.path(), document).unwrap();

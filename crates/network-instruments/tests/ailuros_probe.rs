@@ -93,16 +93,13 @@ fn ideal_observation_and_a_known_input_resistance_are_compared_side_by_side() {
     let before = group.get_state();
     let observed = compare_loading(&group, 2, 0, METER_OHMS, METER_ELEMENT).unwrap();
 
-    // The Record's two numbers: 2.500000 V ideal, 5/3 V through a 1 kΩ meter.
     close(observed.ideal, 2.5, 1e-9);
     close(observed.loaded, 5. / 3., 1e-9);
     assert_eq!(observed.load_ohms, METER_OHMS);
     assert_eq!(observed.unit, "V");
-    // The instrument's own effect is the difference, beside the reading and not inside it.
     close(observed.effect(), observed.loaded - observed.ideal, 0.);
     close(observed.effect(), 5. / 3. - 2.5, 1e-9);
 
-    // Asking the question did not change the circuit.
     assert_eq!(group.get_state(), before);
     assert_eq!(group.elements(), divider());
 }
@@ -137,7 +134,6 @@ fn two_displays_of_one_meter_insert_one_resistor() {
         assert_eq!(probe.quantity, Quantity::Voltage { plus: 2, minus: 0 });
     }
 
-    // Two displays, one instrument: one element, so one load on the circuit.
     let elements = loading_elements(&probes);
     assert_eq!(
         elements,
@@ -169,7 +165,6 @@ fn a_probe_is_placed_on_terminals_and_a_lost_terminal_leaves_it_unbound() {
     assert_eq!(placed.read(&group), Reading::Valid(group.volts(2).unwrap()));
     close(placed.read(&group).valid().unwrap(), 2.5, 1e-9);
 
-    // The builder moved a wire and J1.2 is gone: unbound from that instant, with the reason.
     placed.unbind("J1.2", 7_000_000);
     assert_eq!(
         placed.bound,
@@ -180,18 +175,15 @@ fn a_probe_is_placed_on_terminals_and_a_lost_terminal_leaves_it_unbound() {
     );
     assert!(!placed.is_bound());
     assert_eq!(placed.probe(), None);
-    // Never the last value shown as a current one, and never zero.
     assert_eq!(placed.read(&group), Reading::Unavailable);
     assert_eq!(placed.read(&group).valid(), None);
     assert_ne!(placed.read(&group), Reading::Valid(0.));
     assert_ne!(placed.read(&group), Reading::Valid(2.5));
 
-    // Reconnected, it reads again.
     placed.rebind(&node_of, &element_of, 8_000_000).unwrap();
     assert_eq!(placed.bound, Bound::To(2));
     close(placed.read(&group).valid().unwrap(), 2.5, 1e-9);
 
-    // A terminal the builder's map never had is refused by its name, not by a node number.
     let nowhere = Placement {
         name: "Stray".to_string(),
         plus: "J1.9".to_string(),
@@ -231,14 +223,12 @@ fn a_current_placement_names_the_terminal_whose_branch_it_inspects() {
         placed.probe().map(|p| p.quantity),
         Some(Quantity::Current { element: 0 })
     );
-    // −2.5 mA into the positive terminal of the 5 V source.
     close(placed.read(&group).valid().unwrap(), -0.0025, 1e-9);
     assert_eq!(placed.probe().map(Probe::unit), Some("A"));
 }
 
 #[test]
 fn a_reading_and_a_prediction_are_both_intervals() {
-    // The divider's worst-case bounds from ±1 % arms, as `divider_tolerance` states them.
     let prediction = Interval {
         low: 2.475,
         high: 2.525,
@@ -247,13 +237,10 @@ fn a_reading_and_a_prediction_are_both_intervals() {
     assert_eq!(agrees(prediction, 2.530, 0.002), Agreement::Outside);
     assert_eq!(agrees(prediction, 2.525, 0.002), Agreement::Straddles);
 
-    // A straddling reading decides nothing: it is neither a pass nor a fail.
     assert!(Agreement::Inside.decided() && Agreement::Outside.decided());
     assert!(!Agreement::Straddles.decided());
     assert_eq!(Agreement::Straddles.word(), "straddles");
 
-    // Three inputs, kept apart. Added together they would withhold a decision the
-    // measurement alone makes.
     let stated = Uncertainty {
         spread: prediction,
         measurement: 0.002,
@@ -261,7 +248,6 @@ fn a_reading_and_a_prediction_are_both_intervals() {
     };
     assert_eq!(stated.agreement(2.522), Agreement::Inside);
     assert_eq!(agrees(prediction, 2.522, 0.004), Agreement::Straddles);
-    // The solver's tolerance belongs to the analytic comparison and to nothing else.
     assert!(stated.analytic(2.4989, 2.5));
     assert!(!stated.analytic(2.4969, 2.5));
     assert_eq!(prediction.width(), 2.525 - 2.475);
@@ -307,7 +293,6 @@ fn the_stimuli_model_choices_clock_tolerances_and_results_are_stored_with_the_re
     );
     e.record(&results);
 
-    // Saved with the new keys and read back exactly.
     let text = e.save();
     assert!(text.contains("clock 1000000 1000\n"));
     assert!(text.contains("model R1 ailuros.behavior/1@3\n"));
@@ -316,8 +301,6 @@ fn the_stimuli_model_choices_clock_tolerances_and_results_are_stored_with_the_re
     assert_eq!(e.clock.shared_ns(0), 1_000_000);
     assert!(e.clock.on_tick(10_000) && !e.clock.on_tick(10_500));
 
-    // A document saved before the clock and the model choices were stored still opens: the
-    // clock defaults to the kernel's nanosecond from zero and no model choice is invented.
     let older: Vec<&str> = text
         .lines()
         .filter(|l| !l.starts_with("clock ") && !l.starts_with("model "))
@@ -349,7 +332,6 @@ fn an_experiment_off_its_clock_is_refused_before_it_runs() {
     off_tick.clock.resolution_ns = 3_000;
     assert!(matches!(off_tick.check(&circuit), Err(Refusal::Invalid(_))));
 
-    // On its own ticks it runs, and the plan is one candidate of eleven samples.
     let plan = stored_experiment().check(&circuit).unwrap();
     assert_eq!(plan.candidates, [None]);
     assert_eq!(plan.samples, 11);
@@ -360,7 +342,6 @@ fn an_experiment_off_its_clock_is_refused_before_it_runs() {
 fn an_unsupported_observation_withholds_the_pass_instead_of_failing_it() {
     let circuit = revision();
     let mut e = stored_experiment();
-    // A probe on a net the circuit does not have: the question cannot be answered here.
     e.probes.push(Probe::ideal("Nowhere", 9, 0));
     e.assertions.push(Assertion::At {
         probe: 1,
@@ -379,7 +360,6 @@ fn an_unsupported_observation_withholds_the_pass_instead_of_failing_it() {
         verdicts[1].withheld(),
         Some("the circuit cannot answer this observation")
     );
-    // The four withheld reasons never collapse into one another.
     let reasons: Vec<Option<&'static str>> = [
         Verdict::Pass(2.5),
         Verdict::Fail(2.5),

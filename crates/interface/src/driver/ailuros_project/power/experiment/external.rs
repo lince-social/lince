@@ -193,9 +193,6 @@ impl Form {
         let inputs = batch
             .key
             .inputs(s, first.settings.source.recording.clone())?;
-        // Preserve the first result for the same frozen inputs even when
-        // the operator presses Run a second time. A failed repeat cannot
-        // replace the last complete pair.
         if repeat || s.bytes_of(&batch.key.output()).is_some() {
             let prior = batch.key.historical::<Series>(s)?;
             if repeat || prior.inputs.ensure(s).is_ok() {

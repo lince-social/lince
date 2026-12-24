@@ -139,7 +139,6 @@ fn mount_study() {
 
     let coarse = lince_world::elasticity::study::axial(&mesh, &built, &study_mount, &material, 293.15)
         .expect("the axial mount study");
-    // 200 × 100 / (40 × 50,000) = 0.010 mm, with an opposing reaction of 200 N.
     assert!(
         (coarse.extension_mm - 0.010).abs() <= 0.010 * BUDGET,
         "{}",
@@ -151,16 +150,13 @@ fn mount_study() {
         coarse.reaction_n
     );
 
-    // The field maps back to the selected faces, in millimetres: the held end moves least.
     let root = &coarse.displacement.by_region["root"];
     let tip = &coarse.displacement.by_region["tip"];
     assert_eq!(root.unit, "mm");
     assert!(root.max < tip.min);
-    // Four elements: the cell centres at 12.5 and 87.5 mm carry 0.00125 and 0.00875 mm.
     assert!((root.mean - 0.00125).abs() < 1e-9);
     assert!((tip.mean - 0.00875).abs() < 1e-9);
 
-    // Repeat with a finer discretization and require convergence within the stated tolerance.
     let finer = mount(
         &history,
         StudySettings {
@@ -176,7 +172,6 @@ fn mount_study() {
     assert!((fine.extension_mm - coarse.extension_mm).abs() <= finer.settings.tolerance);
     assert!((fine.extension_mm - 0.010).abs() <= 0.010 * BUDGET);
 
-    // The field is bound to the geometry and the material that produced it.
     let geometry = study::geometry_hash(&built);
     let hash = study::material_hash(&material);
     assert!(coarse.binding.fresh_for(&geometry, &hash));
@@ -199,7 +194,6 @@ fn mount_study() {
         .expect("accepted");
     assert!(!coarse.binding.fresh_for(&geometry, &study::material_hash(&softer)));
 
-    // Delete a supported face: the study must not run again until the reference is resolved.
     let mut edited = history.clone();
     let Repair::Choices(_) = cad::remove_reference(&mut edited, &study_mount.support.reference)
     else {
@@ -214,12 +208,10 @@ fn mount_study() {
         unresolved,
         study::Error::UnresolvedReference { ref region, .. } if region == "root"
     ));
-    // The generated field is stale for the edited geometry as well.
     assert!(!coarse
         .binding
         .fresh_for(&study::geometry_hash(&without), &hash));
 
-    // Undo and compare the restored study to its original results.
     let restored = cad::rebuild(&history).expect("the restored bar");
     let restored_mesh = study::mesh(&restored, &study_mount.settings).expect("the restored mesh");
     let again = lince_world::elasticity::study::axial(
@@ -244,7 +236,6 @@ fn a_study_refuses_what_it_cannot_answer() {
     let mesh = study::mesh(&built, &base.settings).expect("a mesh");
     let material = alloy();
 
-    // Remove the last support and free motion is flagged, not solved.
     let free = Mount {
         boundaries: BTreeMap::from([(
             "tip".to_owned(),
@@ -259,7 +250,6 @@ fn a_study_refuses_what_it_cannot_answer() {
         Err(study::Error::FreeMotion { .. })
     ));
 
-    // An unsupported boundary condition is reported with its name.
     let odd = Mount {
         boundaries: BTreeMap::from([
             ("root".to_owned(), Boundary::Fixed),
@@ -277,7 +267,6 @@ fn a_study_refuses_what_it_cannot_answer() {
         study::Error::UnsupportedBoundary { ref name, .. } if name == "bolt preload"
     ));
 
-    // A missing material input is named; it never becomes zero.
     let mut without = alloy();
     without.remove("youngs_modulus");
     let missing = lince_world::elasticity::study::axial(&mesh, &built, &base, &without, 293.15)
@@ -286,12 +275,10 @@ fn a_study_refuses_what_it_cannot_answer() {
         missing,
         study::Error::Material { ref property, .. } if property == "youngs_modulus"
     ));
-    // An operating point outside the valid range is unavailable, never extrapolated.
     assert!(matches!(
         lince_world::elasticity::study::axial(&mesh, &built, &base, &material, 500.),
         Err(study::Error::Material { .. })
     ));
-    // A refinement beyond the element budget is refused before any solving.
     let huge = StudySettings {
         refinement: 5,
         max_elements: 16,
@@ -300,7 +287,6 @@ fn a_study_refuses_what_it_cannot_answer() {
     assert!(matches!(huge.admits(), Err(study::Error::Budget { .. })));
     assert!(study::mesh(&built, &huge).is_err());
 
-    // experiments/ round-trips byte for byte and refuses an unknown field.
     let bytes = base.settings.to_json();
     let reopened = study::from_json(&bytes).expect("the saved study settings");
     assert_eq!(reopened, base.settings);
@@ -313,7 +299,6 @@ fn a_study_refuses_what_it_cannot_answer() {
 #[test]
 fn thermal_detail() {
     let settings = StudySettings::default();
-    // A uniform slab with a constant heat capacity of 100 J/K: 1 m² × 0.1 m × 1000 kg/m³ × 1 J/(kg K).
     let slab = Slab {
         length: 0.1,
         area: 1.,
@@ -327,7 +312,6 @@ fn thermal_detail() {
     };
     assert!((slab.capacity() - 100.).abs() < 1e-9);
 
-    // Uniform heating at 2 W for 60 s: +120 J stored, +1.2 K mean.
     let run = transient_heat::run(slab, &[300.; 9], 6., 10, &settings).expect("a bounded run");
     assert_eq!(run.steps, 10);
     assert!((run.rise_k - 1.2).abs() <= 1.2 * BUDGET, "{}", run.rise_k);
@@ -335,7 +319,6 @@ fn thermal_detail() {
     assert!((run.absorbed_j - 120.).abs() < 1e-9);
     assert_eq!(run.lost_j, 0.);
 
-    // Project the uniform 1.2 K rise to one temperature at a declared Biot number of 0.05.
     let uniform = vec![1.2; 9];
     let accepted = transient_heat::project(100., &uniform, 0.05, 0.1).expect("a projection");
     assert!(accepted.accepted());
@@ -344,8 +327,6 @@ fn thermal_detail() {
     assert!((reduction.stored_j - 120.).abs() <= 0.1);
     assert!(reduction.recoverable());
 
-    // A linear rise from 0.2 K to 2.2 K across the thickness: the mean and the stored heat are
-    // unchanged, and the approximation is rejected for its local deviation.
     let linear: Vec<f64> = (0..9).map(|i| 0.2 + 2.0 * f64::from(i) / 8.).collect();
     let rejected = transient_heat::project(100., &linear, 0.05, 0.1).expect("a projection");
     assert!(!rejected.accepted());
@@ -353,10 +334,8 @@ fn thermal_detail() {
     assert!((numbers.mean_k - 1.2).abs() <= 0.001);
     assert!((numbers.stored_j - 120.).abs() <= 0.1);
     assert!((numbers.deviation_k - 1.0).abs() < 1e-12);
-    // The field must be recomputed, not recovered from one temperature.
     assert!(!numbers.recoverable());
 
-    // The uniform case is rejected at a Biot number of 0.1 under the current strict limit.
     let strict = transient_heat::project(100., &uniform, 0.1, 0.1).expect("a projection");
     assert!(matches!(
         strict,
@@ -364,7 +343,6 @@ fn thermal_detail() {
     ));
     assert!((strict.reduction().stored_j - 120.).abs() <= 0.1);
 
-    // An unresolved hot spot is rejected: the face it was picked on is gone.
     let history = bar();
     let built = cad::rebuild(&history).expect("the bar");
     let mesh = study::mesh(&built, &settings).expect("a mesh");
@@ -377,7 +355,6 @@ fn thermal_detail() {
         Err(study::Error::UnresolvedReference { .. })
     ));
 
-    // The 1-D slab model is constrained to its valid geometry, naming the violated condition.
     let rod = Slab {
         length: 1.,
         area: 0.0001,
@@ -423,7 +400,6 @@ fn thermal_detail() {
         Err(study::Error::Geometry { .. })
     ));
 
-    // A face condition this model does not have is reported, never approximated into one it does.
     let unsupported = steady_heat::face_of("vent", &Boundary::Heat { w: 2. }, 300.)
         .expect_err("the slab has no face source");
     assert!(matches!(

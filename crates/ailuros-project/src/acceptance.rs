@@ -187,7 +187,6 @@ impl Verdict {
     /// force at its own revision, and a later edit cannot reach back and change what the evidence
     /// supported. What the new limit produces is a *new comparison*, identified here.
     pub fn relimit(&self, new: &Criterion, revision: &RevisionId) -> Relimited {
-        // A limit set on another criterion asks nothing of this verdict.
         let about_this = new.id == self.criterion;
         Relimited {
             original: self.clone(),
@@ -226,8 +225,6 @@ pub fn evaluate(
     criteria
         .iter()
         .map(|criterion| {
-            // Keep the decisive observation. A more favorable repetition
-            // must not conceal a failed interval or incompatible units.
             let classify = |o: &Observation| {
                 if !criterion.set_before_trial
                     || o.value.unit != criterion.unit || o.uncertainty.unit != criterion.unit

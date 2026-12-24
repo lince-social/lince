@@ -97,8 +97,6 @@ pub fn place_device(s: &Session, typed_key: &str, declarations: &str) -> Result<
     ports.sort_by_key(|p| p.id);
     let interface = Interface { revision: 1, ports };
     let slot = SlotId::generate();
-    // The kernel checks units, directions and port counts before publication.
-    // Device numbers belong to a graph, flags and labels belong to the design.
     endpoints::device(key, slot, DeviceId(0), &interface).map_err(|e| e.to_string())?;
     let revision = RevisionId::generate();
     let mut placement = Placement::new(revision, Pose::IDENTITY);
@@ -217,8 +215,6 @@ mod tests {
         let compiled = compile(&saved.graph(&s).unwrap()).unwrap();
         assert_eq!(compiled.nodes.len(), 3);
         assert_eq!(compiled.writers.len(), 1);
-        // Sort a new key before both devices. The stored endpoints identify
-        // the same placements despite their different compiler indices.
         add(&mut s, "a", "enable in bool");
         assert_eq!(object, shaft.placement(&s).unwrap().0);
         assert_eq!(compile(&saved.graph(&s).unwrap()).unwrap().nodes.len(), 3);

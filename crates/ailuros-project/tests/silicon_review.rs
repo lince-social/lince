@@ -581,8 +581,6 @@ fn silicon_review_recomputes_package_timing_supply_and_heat_at_both_corners() {
     };
     choice.corners.push(hot.corner.clone());
     tech.operating.push(hot);
-    // The input is a 1 pF load plus 1 pF of extracted wiring at 100 MHz.
-    // With temperature-independent leakage, 1 mW at 1 V scales linearly.
     tech.models.leakage_per_k = 0.;
     let switching = Activity {
         pairs: 40,
@@ -690,7 +688,6 @@ fn silicon_review_recomputes_package_timing_supply_and_heat_at_both_corners() {
         near(row.setup.iter().find(out).unwrap().installed_ns, 2.8);
         near(row.hold.iter().find(out).unwrap().installed_ns, 4.5);
     }
-    // The die remains unchanged. Only the installed path is marginal.
     host.pad_volts[0] = 1.016;
     host.max_amps = 0.1016;
     host.bonds.installed_k_per_w = 30_000.;

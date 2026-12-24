@@ -219,7 +219,6 @@ impl Session {
             return Err(refuse("this revision already carries a board".to_owned()));
         }
         let prefix = directory(Discipline::Electronics);
-        // The root sheet's stem, so KiCad opens the board with the project.
         let root = accepted.sheet.root();
         let sheet_path = format!("{prefix}{root}");
         let board_name = format!("{}.kicad_pcb", root.trim_end_matches(".kicad_sch"));
@@ -228,15 +227,12 @@ impl Session {
         let placements = resolve_placements(plan, &wanted)?;
         let mut ids = Identities::fresh();
 
-        // 1. The blank board: the stack and the outline.
         let blank = blank_board(plan, &mut ids)?;
         let mut files = BTreeMap::from([(
             board_name.clone(),
             Source::parse(&board_name, blank.as_bytes()).map_err(refuse)?,
         )]);
 
-        // 2. One placement per symbol: the library footprint copied whole (pads, graphics,
-        // courtyard and hidden properties), on the planned face, each pad with its sheet net.
         let adds: Vec<KicadEdit> = wanted
             .iter()
             .map(|one| {
@@ -259,7 +255,6 @@ impl Session {
                 }
             })
             .collect();
-        // A sheet with nothing to place yet still gets its board: the stack and the outline.
         let bytes = if adds.is_empty() {
             blank.into_bytes()
         } else {
@@ -271,7 +266,6 @@ impl Session {
                 .ok_or_else(|| refuse("the codec staged no board".to_owned()))?
         };
 
-        // 3. Every layout binding, rebound to the new footprints and pads in this same edit.
         let (records, held) = crate::bindings::project_records(&self.staged)?;
         let placed = BoardFile::parse(&board_name, &bytes).map_err(refuse)?;
         let mut rebound: BTreeMap<String, Staged> = BTreeMap::new();
@@ -332,7 +326,6 @@ impl Session {
             targets.push(ObjectRef::source(&self.project, path)?);
         }
         let role = self.registry.role_of(&board_path);
-        // Every binding file this edit rewrites must still be the one the preview read.
         let read_bindings: BTreeMap<String, String> = rebound
             .keys()
             .filter_map(|path| {
@@ -356,7 +349,6 @@ impl Session {
                 generation: self.generation,
                 bytes,
                 retired: Vec::new(),
-                // Every sheet the board was derived from must still be the one the preview read.
                 base: self
                     .staged
                     .iter()
@@ -434,10 +426,6 @@ impl Session {
                 "the sheet holds more than {MAX_PLACEMENTS} parts to place"
             )));
         }
-        // Each sheet terminal's net, named as the board view names it: the projection's net of
-        // the terminal, a labelled group by its label and any other by `Net-<group>`. Every
-        // symbol pin of a terminal takes its net, so a pad landed through a stacked pin carries
-        // the net of the function it joins.
         let mut net_of: BTreeMap<PinId, String> = BTreeMap::new();
         if !parts.is_empty() {
             let projection = sheet.project(files, 1).map_err(refuse)?;
@@ -453,7 +441,6 @@ impl Session {
                 }
             }
         }
-        // Each placed symbol's value, by its UUID, from whichever sheet holds it.
         let mut values: BTreeMap<String, String> = BTreeMap::new();
         for (name, bytes) in files.iter().filter(|(n, _)| n.ends_with(".kicad_sch")) {
             let parsed = SheetFile::parse(name, bytes).map_err(refuse)?;
@@ -485,7 +472,6 @@ impl Session {
                 .get(reference)
                 .cloned()
                 .unwrap_or_else(|| part.footprint.clone());
-            // Every pin lands on a pad of the footprint and every pad on a pin.
             local_part(files, &part.symbol, &lib_id)
                 .map_err(|why| refuse(format!("{reference} cannot take {lib_id}: {why}")))?;
             let (nickname, name) = lib_id.split_once(':').ok_or_else(|| {
@@ -520,8 +506,6 @@ impl Session {
             let text = String::from_utf8(bytes.clone())
                 .map_err(|_| refuse(format!("{file} is not UTF-8 text")))?;
             let pads: Vec<Pad> = footprint.footprint().pads.clone();
-            // The pin with the pad's number: the footprint's pad numbers are the symbol's pin
-            // numbers, which is the mapping KiCad itself uses.
             let nets = pads
                 .iter()
                 .filter_map(|pad| {
@@ -673,7 +657,6 @@ fn blank_board(plan: &BoardPlan, ids: &mut Identities) -> Result<String, Error> 
     let sym = |s: &str| Node::Atom(Atom::symbol(s));
     let num = |n: i64| Node::Atom(Atom::number(n.to_string()));
     let mm = |nm: i64| Node::Atom(Atom::number(lince_ecad::kicad::nm_to_mm(nm)));
-    // KiCad numbers F.Cu 0, B.Cu 2 and In<n>.Cu 2 + 2n; the technical layers keep their numbers.
     let mut layers = vec![Node::List(vec![num(0), text("F.Cu"), sym("signal")])];
     for k in 1..=inner {
         layers.push(Node::List(vec![

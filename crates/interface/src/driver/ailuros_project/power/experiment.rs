@@ -161,8 +161,6 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 r.borrow_mut().take();
             }
             let result = (|| -> Result<String, String> {
-                // An error at the other end (or in the sign, clock or
-                // recipe) must not prevent inspecting this placement.
                 if matches!(action, "Inspect from" | "Inspect to") {
                     let at = if action == "Inspect from" { 0 } else { 1 };
                     let name = look::field_text(w, fields.pair[at]);

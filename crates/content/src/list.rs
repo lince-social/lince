@@ -492,8 +492,6 @@ impl World {
     /// nearest, then the nearer container's viewport in the next one out, whose offset is the
     /// Stage's.
     pub fn scroll_into_view(&mut self, n: NodeIdx, margin: f32) {
-        // A control can request its own margin immediately after moving
-        // focus. Preserve that explicit request over the default reveal.
         if self.pending_reveal == Some(n) {
             self.pending_reveal = None;
         }
@@ -829,8 +827,6 @@ pub fn layout_rows(w: &mut World, list: NodeIdx) {
             let old_bottom = top + tree.get(index);
             let d = tree.set(index, h);
             measured[index] = true;
-            // Replacing an estimate anchors the next row in view. Once the
-            // row is measured, its own text can grow below the reader.
             if d != 0.0 && top < offset && (!was_measured || old_bottom <= offset) {
                 l.adjusts.push((top, d));
                 l.offset += d;

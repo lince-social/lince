@@ -25,8 +25,6 @@ struct Query {
     limit: Option<usize>,
 }
 
-// Describe the actual container instead of presenting a nested parameter
-// (e.g. a predicate) as an independently callable operation.
 fn route(family: &str, owner: &str) -> Result<Value, String> {
     let (subject, address, change) = match owner {
         "engine" => (

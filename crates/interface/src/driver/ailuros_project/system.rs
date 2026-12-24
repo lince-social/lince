@@ -621,7 +621,6 @@ mod tests {
         }
         assert!(link_power_in(&mut session, "cam", "U9").is_err(), "U9 is not in 12");
 
-        // The joined inventory: 03's binding, 14's identities and 12's limits per placement.
         let head = module_in(&session, "head").unwrap();
         assert_eq!(head.binding.as_ref().unwrap().unit, "T");
         assert_eq!(head.installations[0].1.device_mac, "aa:bb");
@@ -650,7 +649,6 @@ mod tests {
         );
         assert_eq!(inventory.modules.len(), 3);
 
-        // The preview comes before anything is planned, and again with the plan.
         let lost = offline_in(&session, "reg").unwrap();
         assert_eq!(
             lost,
@@ -669,7 +667,6 @@ mod tests {
         let line = system::exchange_line(&record, &inventory);
         assert!(line.contains("because the regulator runs hot"), "{line}");
         assert!(line.contains("the placement states no expected interface"), "{line}");
-        // A camera placement planned with a scalar head says the interface must change.
         plan_in(&mut session, "cam", "B", "esp32c3", "trial").unwrap();
         let (record, inventory) = inventory_in(&session).unwrap();
         let line = system::exchange_line(&record, &inventory);
@@ -680,7 +677,6 @@ mod tests {
         let lost = offline_in(&session, "cam").unwrap();
         assert_eq!(lost, ["cam: its camera frames (image/jpeg) stop", "service capture: needs cam"]);
 
-        // Kept with the project.
         let kept = SystemRecord::read(session.bytes_of(system::PATH)).unwrap();
         assert_eq!(kept, record);
         assert_eq!(kept.host.as_ref().unwrap().architecture, "riscv64");
@@ -778,7 +774,6 @@ mod tests {
         assert!(nic.contains("network-adapter · architecture unknown · memory unknown"), "{nic}");
         assert_eq!(inventory_in(&session).unwrap().1.modules.len(), 8, "cam and reg too");
 
-        // Refusals: an unknown kind, a size of nothing, a yes-or-no that is neither.
         let mut bad = rows[0];
         bad[1] = "toaster";
         assert!(describe_in(&mut session, &typed(bad)).is_err());
@@ -801,7 +796,6 @@ mod tests {
                 "service readings: runs on host",
             ]
         );
-        // Taking the described host part offline is the same as the host.
         let by_part = offline_in(&session, "desk").unwrap();
         assert!(by_part.contains(&"screen: stops when the host stops".to_owned()));
         let kept = SystemRecord::read(session.bytes_of(system::PATH)).unwrap();

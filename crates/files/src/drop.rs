@@ -247,8 +247,6 @@ pub fn offers(what: &Dropped, sands: bool, models: bool) -> (String, Vec<Offer>)
             ),
             Vec::new(),
         ),
-        // The suffix offers the project opener first; it decides nothing, since the bytes are
-        // validated only when the project opens, and the same file still opens as text.
         Dropped::File { name, .. } if is_project(name) => (
             PROJECT_EXPLANATION.into(),
             vec![

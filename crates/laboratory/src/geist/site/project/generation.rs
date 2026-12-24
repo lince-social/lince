@@ -74,7 +74,6 @@ impl World {
         if previous.is_some() && old.is_empty() {
             return Err("previous placement recipe no longer identifies this selection".into());
         }
-        // Journal places "against north" at the maximum recipe z coordinate.
         let size_m = [0, 2, 1].map(|i| hi[i] - lo[i]);
         let mut landmarks = Vec::new();
         let mut landmarks_m = BTreeMap::new();
@@ -82,8 +81,6 @@ impl World {
         let mut retained = Vec::new();
         let placed = self.contacts(input.bounds_m).filter(|p| !old.contains(&p.id))
             .map(|p| (p.bounds(), 0., false));
-        // A promoted or removed track follows its editable replacement.
-        // Other observations still occupy space even before promotion.
         let observed = self.observations.values().flat_map(|layer| layer.tracks.values())
             .filter(|t| !t.promoted)
             .map(|t| {
@@ -99,7 +96,6 @@ impl World {
             if landmarks.len() == recipe::MAX_LANDMARKS {
                 return Err("narrow the placement region to at most eight landmarks".into());
             }
-            // Clip before projection. Nothing outside the box is sent in an offer.
             let min = [0, 1, 2].map(|i| (bounds[0][i] - uncertainty).max(lo[i]));
             let max = [0, 1, 2].map(|i| (bounds[1][i] + uncertainty).min(hi[i]));
             let centre = [0, 2, 1].map(|i| (min[i] + max[i]) * 0.5 - lo[i]);
@@ -117,8 +113,6 @@ impl World {
             occluded, recipe: None, handles: BTreeMap::new(), preserved: BTreeSet::new(),
         };
         let Some(text) = input.recipe.as_deref() else { return Ok(preview) };
-        // These local identifiers only address the supplied asset permit.
-        // No generated part can acquire a document definition or stock.
         let assets: Vec<_> = input.assets.iter().enumerate().map(|(i, name)| {
             (RevisionId(Pid(i as u128 + 1)), Text::from(name.as_str()))
         }).collect();

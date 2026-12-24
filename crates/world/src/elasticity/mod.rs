@@ -175,7 +175,6 @@ pub fn solve(s: Setup) -> Result<Solved, String> {
     let g = Grid::new(n, s.young_pa, s.poisson, s.tier == Tier::Bricks)?;
     let f = g.tip_load(s.load_n, axis);
     let free_dofs = g.free.iter().filter(|&&v| v).count();
-    // Keep exactly one owner of the element grid in both dispatch paths.
     enum Owner {
         Direct(Grid),
         Pcg(Hierarchy),
@@ -216,8 +215,6 @@ pub fn solve(s: Setup) -> Result<Solved, String> {
     }
     let residual = (rr / ff).sqrt();
     let energy = 0.5 * u.iter().zip(&f).map(|(a, b)| a * b).sum::<f64>();
-    // Consistent surface interpolation: the displacement is averaged with the very
-    // same tip face shape functions that carried the traction.
     let tip = 2. * energy / s.load_n;
     let displacement_m = u.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
     let cell_stress_pa: Vec<_> = g
@@ -302,8 +299,6 @@ mod tests {
                 assert_eq!(r.free_dofs, 3 * nx * (ny + 1) * (nz + 1));
                 assert!(r.residual < 1e-6);
                 assert!((r.reaction_n + 0.1).abs() <= 1e-7);
-                // Euler–Bernoulli deflection and bending stress at the sampled
-                // cell centre. The centres move when the grid is refined.
                 let inertia = 0.010_f64.powi(4) / 12.;
                 let tip = 0.1 * 0.160_f64.powi(3) / (3. * 70e9 * inertia);
                 let arm = 0.080 - 0.080 / nx as f64;
@@ -311,18 +306,13 @@ mod tests {
                 let stress = -0.1 * arm * z / inertia;
                 assert!((r.reference_m / tip - 1.).abs() < 1e-12);
                 assert!((r.stress_reference_pa / stress - 1.).abs() < 1e-12);
-                // For ν = 0 the rectangular section has G = 35 GPa.
                 let shear = 0.1 * 0.160 * 1.2 / (35e9 * 0.010_f64.powi(2));
                 assert!((r.shear_inclusive_tip_m().unwrap() / (tip + shear) - 1.).abs() < 1e-12);
                 assert!(r.passed());
-                // Linear bending stress at both centroids is already reproduced
-                // within the iterative solve tolerance, even on the coarse mesh.
                 assert!(r.stress_error < 1e-9, "{tier:?}: {}", r.stress_error);
                 r
             });
             assert!(fine.workspace_bytes > coarse.workspace_bytes);
-            // Both 3D solutions include shear. A discretization error can
-            // cancel part of that displacement on the coarser grid.
             let target = fine.shear_inclusive_tip_m().unwrap();
             let [tip0, tip1] = [&coarse, &fine].map(|r| (r.tip_m / target - 1.).abs());
             assert!(

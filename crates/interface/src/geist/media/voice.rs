@@ -70,8 +70,6 @@ impl Session for Live {
             Ok(v) if at<self.expires && !self.stop.load(Ordering::Acquire)=>v,
             _=>{self.pipeline.revoke();return Err("Microphone unavailable or withdrawn".into());}
         };
-        // Allow one callback of headroom before establishing the first
-        // complete block. Once running, a gap invalidates the whole stream.
         if self.first.is_none() && n<2*N {
             self.pipeline.missing(index);
             return Err("Waiting for a complete microphone window".into());

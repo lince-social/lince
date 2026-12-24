@@ -136,11 +136,8 @@ pub(crate) fn run() {
         assert!(!selected.contains(&records[nested].uid));
     }
     assert!(!selected.contains(&records["clean-manufacturing"].uid));
-    // The combined natural and applied subjects include all three rounds of the Ergon trails.
     assert_eq!(publication.documents.len(), 6864);
     let identities: BTreeSet<_> = records.values().map(|record| record.uid.clone()).collect();
-    // Computing has eleven additional study routes. The beginner electronics document
-    // has an entrance and thirty numbered chapters.
     assert_eq!(identities.len(), 6905);
     let electronics = records["basic-eletronics"];
     assert!(records["computing-map"].body.contains(&electronics.uid));

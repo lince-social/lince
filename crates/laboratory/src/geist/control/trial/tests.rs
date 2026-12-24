@@ -52,7 +52,6 @@ fn paired_trials_find_a_change_between_display_samples() {
 #[test]
 fn learned_world_uses_a_separate_stateful_objective_for_policy_and_ordinary_trials() {
     let mut problem = prediction("x0+x1");
-    // x0 before, x1 effective, x2 after, x3 clock, x4 terminal.
     let score = Model::rule("m0=m0+x1; abs(x2-x0-x1), x4==0 || m0<=1", 5, 2).unwrap();
     problem.goal.measure = Some(Box::new(score));
     let run = || {

@@ -326,13 +326,11 @@ mod tests {
         assert_eq!(s.demand(key(7, 1), b, 1), Demanded::Waiting);
         assert!(s.fulfil(key(7, 1), Arc::new("mesh".into()), 1000));
         assert!(matches!(s.demand(key(7, 1), b, 2), Demanded::Ready(_)));
-        // Asking again every frame counts once.
         assert!(matches!(s.demand(key(7, 1), a, 2), Demanded::Ready(_)));
         assert_eq!(s.consumers(key(7, 1)), 2);
         assert_eq!(s.stats.admitted, 1);
         assert_eq!(s.stats.made, 1);
         assert_eq!(s.len(), 1);
-        // Another purpose of the same source is another product.
         let collision = ProductKey {
             purpose: Purpose::Collision,
             ..key(7, 1)
@@ -394,7 +392,6 @@ mod tests {
         assert!(!s.holds(key(2, 1)), "its slot is free again");
         assert_eq!(s.demand(key(3, 1), a, 2), Demanded::Make);
         assert!(s.capacity_bytes() == 128 && s.bytes() <= s.capacity_bytes());
-        // A result nobody admitted (or no longer) is dropped.
         assert!(!s.fulfil(key(9, 1), Arc::new(0), 8));
     }
 
@@ -406,7 +403,6 @@ mod tests {
             s.demand(key(1, 1), v, 1);
         }
         s.fulfil(key(1, 1), Arc::new(1), 8);
-        // The edit: both views ask for revision 2, still drawing revision 1.
         assert_eq!(s.demand(key(1, 2), views[0], 2), Demanded::Make);
         assert_eq!(s.demand(key(1, 2), views[1], 2), Demanded::Waiting);
         s.fulfil(key(1, 2), Arc::new(2), 8);

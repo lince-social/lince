@@ -81,8 +81,6 @@ impl Bench<'_> {
     }
 
     fn reference_studies(&mut self) {
-        // Compare the archived worker output byte-for-byte with the native
-        // method on this exact source and these exact numerical conditions.
         let mut check = |member:&str, name:&str, input:&[u8], fields:&[&str]| {
             let params = encoded(&fields);
             let raw = self.run(member,name,input,&params);

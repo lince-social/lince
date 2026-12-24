@@ -80,7 +80,6 @@ const DEFAULT: Sketch = Sketch {
     shell: 0.,
     top_scale: 1.,
 };
-// Show the XZ section through the centre of the bore. The slider updates only this view.
 fn section(s: Sketch) -> Arc<[u8]> {
     let mut pixels = vec![0u8; 256 * 96 * 4];
     let scale = (232. / (s.width * s.top_scale.max(1.))).min(82. / s.height);
@@ -458,8 +457,6 @@ fn controls(
                     return;
                 }
             };
-            // The fields write onto the part's own features; a part that is no longer a bracket
-            // is edited by its features alone.
             let followed = match capture
                 .part()
                 .and_then(|current| bracket_history::follow(&current, s))
@@ -560,7 +557,6 @@ fn feature_edit(
         let sketch = match bracket_history::bracket_of(&candidate) {
             Ok(sketch) => sketch,
             Err(_) => {
-                // No longer a bracket: no analytic reference, and no bracket to export.
                 let note = held.commit(&candidate, None);
                 w.set(part_status, Arc::from(note));
                 w.set(
@@ -588,7 +584,6 @@ fn feature_edit(
                         w.set(status, Arc::from(describe(&solid)));
                         let note = held.commit(&candidate, Some(solid));
                         w.set(part_status, Arc::from(note));
-                        // The bracket fields and the section follow the part.
                         for (n, value) in inputs.into_iter().zip([
                             sketch.width,
                             sketch.depth,
@@ -724,8 +719,6 @@ fn kernel_controls(
             };
             *running.borrow_mut() = Some(cancel.clone());
             let filename = look::field_text(w, path).to_string();
-            // Keep the accepted generation until the reply reaches Content.
-            // Only the checkpoint table is copied, never the solid meshes.
             let mut current = rebuild.borrow().clone();
             let study = study.clone();
             let running = running.clone();
@@ -807,7 +800,6 @@ fn kernel_controls(
             );
         });
     }
-    // The saved part's own features, rebuilt step by step in confined workers.
     let chain = Rc::new(RefCell::new(None::<PartRebuild>));
     {
         let running = running.clone();
@@ -833,7 +825,6 @@ fn kernel_controls(
                 }
             };
             *running.borrow_mut() = Some(cancel.clone());
-            // Only the checkpoint table is copied; the accepted chain stays until the reply.
             let mut current = chain.borrow().clone();
             let (running, chain) = (running.clone(), chain.clone());
             w.set(
@@ -852,7 +843,6 @@ fn kernel_controls(
                         }
                         let rebuild = current.as_mut().ok_or("No part chain")?;
                         let count = rebuild.rebuild(&full, &launcher, &cancel)?;
-                        // The chain's product is the part's own direct rebuild, or it is refused.
                         let direct = part::rebuild(&full)
                             .map_err(|f| part::describe(&f))?
                             .solid
@@ -966,7 +956,6 @@ mod tests {
         };
         let solid = serde_json::to_vec(&Solid::build(sketch).expect("the bracket")).unwrap();
         let migrated = opened(&settings(&[("bracket.solid", solid.clone())]));
-        // By hand: (3186.2655 − 25π) × ∫₀⁸ f² − (2732.5664 − 25π) × ∫₂⁸ f², f = 1 + z/80.
         assert!(
             migrated
                 .note
@@ -999,7 +988,6 @@ mod tests {
         let change = part_edit::parse_edit(&plain, "2/depth=48 mm").expect("an edit");
         let deeper = part_edit::preview(&plain, &change).expect("a preview");
         assert!(deeper.acceptable());
-        // By hand: (80 × 48 − 25π) × 8 = 30,091.6815 mm³, still a bracket.
         assert!(part_text(&deeper.candidate).starts_with("30091.6815 mm³ part"));
         let second = part_edit::propose(
             &plain,

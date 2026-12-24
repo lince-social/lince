@@ -104,7 +104,6 @@ fn run() -> Result<(String, Vec<String>), String> {
         prefetched.join(", ")
     ));
 
-    // The screw's source revoked while it is shown: recovered at the prior subject.
     nav.enter(view(ASSEMBLY), &atlas, true, false)
         .map_err(|f| why(f).to_owned())?;
     nav.enter(view(SCREW), &atlas, true, false)

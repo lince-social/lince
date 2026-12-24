@@ -201,8 +201,6 @@ fn next_agent(active: &[Choice], from: usize, text: &str, seen: &BTreeSet<usize>
     if !active[from].policy.delegate {
         return None;
     }
-    // Resolve the name before testing grants. An opted-out participant
-    // with the same name still makes the address ambiguous.
     let mut candidates = active.iter().enumerate().filter(|(_, c)| {
         starts(text, &format!("@{}", c.name))
             || (!active[from].policy.responds() && starts(text, &format!("hey {}", c.name)))
@@ -444,8 +442,6 @@ impl Worker {
             }
             context.add(p.memory, &speaker, &text);
         }
-        // A transcriber can relay the addressed text, never the voice recording
-        // or the transcriber's private buffer. Direct addressing takes priority.
         for (target, text) in relays {
             if !turns.iter().any(|t| t.0 == target) {
                 let memory = self.agents[target].policy.memory;
@@ -589,8 +585,6 @@ impl Worker {
                 };
                 endpoint(&p.profile)
                     .answer(turn, |samples| {
-                        // A model deciding whether to answer can say PASS. Keep that
-                        // audio private until its transcript confirms a real reply.
                         if decide {
                             held_audio.extend(samples);
                             return Ok(());
@@ -682,7 +676,6 @@ async fn images(store: &Pictures, screen: bool, camera: bool) -> Result<Vec<Stri
     if !screen && !camera {
         return Ok(vec![]);
     }
-    // At most one recent still per approved source type, never video history.
     let frames: Vec<_> = {
         let frames = store.lock().map_err(|_| "Call images unavailable.")?;
         [("/screen", screen), ("/camera", camera)]

@@ -183,7 +183,6 @@ fn a_changed_value_reaches_results_and_deliveries_transitively_and_no_further() 
     assert_eq!(session.deliveries(), vec![handoff.clone()]);
     assert_eq!(session.consumers(&ideal), vec![interpretation.clone()]);
 
-    // Edges that cannot hold are refused, and change nothing.
     let cycle = session.track_consumer(
         &ideal,
         "ideal-sheet",
@@ -210,8 +209,6 @@ fn a_changed_value_reaches_results_and_deliveries_transitively_and_no_further() 
     assert_eq!(session.consumers(&ideal), vec![interpretation.clone()]);
     assert!(session.stale_results().is_empty(), "nothing moved yet");
 
-    // R2's value: the sheet result, what consumes it and the delivery go stale; the board
-    // result does not, though the same delivery consumes it.
     let preview = session.preview(&set_r2(&session, "2k2")).expect("previews");
     let stale: BTreeSet<ObjectRef> = preview.stale.iter().cloned().collect();
     for expected in [&ideal, &interpretation, &handoff] {
@@ -294,7 +291,6 @@ fn a_scene_field_reaches_only_what_read_that_object() {
             },
         )
         .expect("the scene file is a source");
-    // A result is never read as a field.
     assert!(
         session
             .track_consumer(
@@ -308,8 +304,6 @@ fn a_scene_field_reaches_only_what_read_that_object() {
             .is_err()
     );
 
-    // Moving the second placement: its reader and the whole-file reader go stale, the first
-    // placement's reader does not, though the same scene file is restaged.
     let to = Pose::at([
         Coordinate::typed(Decimal {
             mantissa: 5,
@@ -359,7 +353,6 @@ fn a_late_result_is_inspectable_against_its_inputs_and_replaces_no_newer_one() {
         )
     };
 
-    // A run, then an edit of what it read, then a newer run that lands first.
     let older = session.run(spec(&session), &runner).expect("starts");
     let preview = session.preview(&set_r2(&session, "2k2")).expect("previews");
     session.apply(preview).expect("applies");
@@ -378,14 +371,12 @@ fn a_late_result_is_inspectable_against_its_inputs_and_replaces_no_newer_one() {
     let target = experiment(&session, "divider-op");
     assert_eq!(session.ledger().current(&target), Some(&newer_result));
 
-    // Inspected against its own inputs: the exact sheet it read, and what moved since.
     let inspection = session.inspect_result(&older_result).expect("inspects");
     assert!(!inspection.current);
     assert_eq!(inspection.newer, Some(newer_result.clone()));
     assert_eq!(inspection.moved, vec![SHEET_PATH.to_owned()]);
     assert_eq!(inspection.inputs.get(SHEET_PATH), Some(&sheet_before));
     assert!(inspection.missing.is_empty(), "{:?}", inspection.missing);
-    // Its evidence keeps the revision and draft generation it ran at.
     assert_eq!(inspection.evidence.revision, base);
     assert_eq!(inspection.evidence.generation, generation);
     assert!(session.generation() > generation, "the edit moved the draft on");
@@ -396,7 +387,6 @@ fn a_late_result_is_inspectable_against_its_inputs_and_replaces_no_newer_one() {
         .collect();
     assert_eq!(kept, vec![older_result.clone(), newer_result.clone()]);
 
-    // Two runs of unchanged inputs: the one started first, arriving last, still replaces nothing.
     let other = serde_json::json!({ "experiment": "divider-op", "supply": "3.3 V" });
     let first = session
         .run(
@@ -432,8 +422,6 @@ fn a_late_result_is_inspectable_against_its_inputs_and_replaces_no_newer_one() {
     assert!(latest.current);
     assert_eq!(session.ledger().current(&target), Some(&second_result));
 
-    // Reuse: the same kind, files, digests and settings reuse the current result; other
-    // settings run again.
     assert_eq!(
         session
             .run_or_reuse(spec(&session), &runner)
@@ -450,14 +438,12 @@ fn a_late_result_is_inspectable_against_its_inputs_and_replaces_no_newer_one() {
             .expect("answers"),
         Started::Running(_)
     ));
-    // A revoked grant reuses nothing.
     session.offer(&Only::new(&[]));
     assert!(matches!(
         session.run_or_reuse(spec(&session), &runner),
         Err(Error::Unavailable { .. })
     ));
     session.offer(&runner);
-    // After an edit of what it read, nothing is reused.
     let preview = session.preview(&set_r2(&session, "4k7")).expect("previews");
     session.apply(preview).expect("applies");
     assert_eq!(session.reusable(&spec(&session)), None);
@@ -489,7 +475,6 @@ fn a_local_solve_lands_like_a_worker_result() {
     let target = experiment(&session, "divider-op");
     let sheet_before = session.bytes_of(SHEET_PATH).expect("staged").to_vec();
 
-    // Without the grant nothing is solved.
     session.offer(&Only::new(&[]));
     let mut solved = false;
     let refused = session.run_local(spec(&session), |_| {
@@ -499,7 +484,6 @@ fn a_local_solve_lands_like_a_worker_result() {
     assert!(matches!(refused, Err(Error::Unavailable { .. })), "{refused:?}");
     assert!(!solved, "a refused run is never solved");
 
-    // With it, the solve reads exactly the staged sheet and lands current, with evidence.
     session.offer(&runner);
     let landed = session
         .run_local(spec(&session), |inputs| {
@@ -517,7 +501,6 @@ fn a_local_solve_lands_like_a_worker_result() {
     assert_eq!(evidence.target, target);
     assert_eq!(evidence.read, read_of(&session, SHEET_PATH));
 
-    // The same inputs reuse it, locally and through a worker runner alike.
     assert_eq!(
         session
             .run_local(spec(&session), |_| panic!("identical inputs are not solved again"))
@@ -531,7 +514,6 @@ fn a_local_solve_lands_like_a_worker_result() {
         Started::Reused(result.clone())
     );
 
-    // A failed solve lands nothing and the last good result stays current.
     let other = serde_json::json!({ "experiment": "divider-op", "supply": "9 V" });
     let failed = session
         .run_local(
@@ -545,7 +527,6 @@ fn a_local_solve_lands_like_a_worker_result() {
     );
     assert_eq!(session.ledger().current(&target), Some(&result));
 
-    // An edit of the sheet it read makes it stale.
     let preview = session.preview(&set_r2(&session, "2k2")).expect("previews");
     assert!(
         preview.stale.contains(&target),
@@ -553,7 +534,6 @@ fn a_local_solve_lands_like_a_worker_result() {
         preview.stale
     );
 
-    // Started before that edit, landed after it: superseded, inspected against its own sheet.
     let later = serde_json::json!({ "experiment": "divider-op", "supply": "12 V" });
     let running = match session
         .start_local(JobSpec::new(
@@ -576,7 +556,6 @@ fn a_local_solve_lands_like_a_worker_result() {
     assert_eq!(inspection.moved, vec![SHEET_PATH.to_owned()]);
     assert_eq!(inspection.inputs.get(SHEET_PATH), Some(&sheet_before));
 
-    // A read set taken before the edit is refused before anything is solved.
     let stale_spec = JobSpec::new(
         JobKind::NativeDc,
         BTreeMap::from([(SHEET_PATH.to_owned(), evidence.read[SHEET_PATH].clone())]),
@@ -616,13 +595,11 @@ fn the_work_at_a_selection_moves_through_pending_stopped_failed_current_and_stal
     };
     assert_eq!(state(&session, &sheet), None, "nothing has read the sheet for it yet");
 
-    // Pending while it runs.
     let first = session.run(spec(&session), &runner).expect("starts");
     assert_eq!(state(&session, &sheet), Some(WorkState::Pending));
     assert_eq!(session.work_of(&target).pending, vec![first.id]);
     assert_eq!(state(&session, &board), None, "it never read the board");
 
-    // Stopped, then resumed with the same spec; there is nothing left to resume after.
     session.stop_with(&first, &runner).expect("stops");
     assert_eq!(state(&session, &sheet), Some(WorkState::Stopped));
     assert!(session.work_of(&target).resumable);
@@ -634,7 +611,6 @@ fn the_work_at_a_selection_moves_through_pending_stopped_failed_current_and_stal
     assert_eq!(state(&session, &sheet), Some(WorkState::Pending));
     assert!(session.resume(&target, &runner).is_err());
 
-    // Failed, with its reason, and no result.
     let failed = session
         .deliver(Reply {
             running: resumed,
@@ -647,7 +623,6 @@ fn the_work_at_a_selection_moves_through_pending_stopped_failed_current_and_stal
     assert!(work.failed.as_deref().is_some_and(|why| why.contains("diverged")));
     assert_eq!(work.current, None);
 
-    // Current once a run lands, and reused while it holds.
     let again = session.run(spec(&session), &runner).expect("starts");
     let result = match session.deliver(completed(&again)).expect("lands") {
         Landed::Current { result } => result,
@@ -663,7 +638,6 @@ fn the_work_at_a_selection_moves_through_pending_stopped_failed_current_and_stal
             .expect("answers"),
         Started::Reused(result.clone())
     );
-    // Selecting the result answers for its target.
     assert!(
         session
             .work_at(&result)
@@ -671,7 +645,6 @@ fn the_work_at_a_selection_moves_through_pending_stopped_failed_current_and_stal
             .any(|work| work.target == target && work.state == WorkState::Current)
     );
 
-    // Stale after an edit of what it read; the result stays named beside it.
     let preview = session.preview(&set_r2(&session, "2k2")).expect("previews");
     session.apply(preview).expect("applies");
     let work = session.work_of(&target);

@@ -126,44 +126,20 @@ pub const STAGING_ENVIRONMENT: &[(&str, &str)] = &[("HOME", "home")];
 pub const SAVE_IMAGE: Adapter = Adapter {
     id: "espflash.save-image",
     program: "espflash",
-    // The versions whose `save-image` argument definitions were read in full. `--chip`, `--merge`,
-    // `--skip-padding` and `--flash-freq` are spelled identically in all three and the two
-    // positionals keep their order (the ELF, then the output), even though 4.1.0 reshuffles which
-    // struct declares them; all three carry the per-chip boot loaders this step depends on, and
-    // all three resolve the same `clap` 4.5 whose derive accepts `80mhz`.
     reviewed: &["3.3.0", "4.0.1", "4.1.0"],
     arguments: &[
-        // The one subcommand this adapter runs. `flash`, `write-bin`, `erase-flash`, `monitor`
-        // and every other espflash subcommand — above all every one that reaches a chip — is
-        // simply not reachable from here.
         Arg::Word("save-image"),
         Arg::Word("--chip"),
         Arg::Choice {
             name: "chip",
             allowed: CHIPS,
         },
-        // The whole reason this capability exists: one file holding the boot loader, the
-        // partition table and the application, from espflash's own bundled per-chip copies.
         Arg::Word("--merge"),
-        // Without it a merged image is padded with 0xff up to the declared flash capacity, so a
-        // 4 MiB board would produce a 4 MiB artifact that is almost all erase pattern. The
-        // segments still sit at their real flash offsets; only the tail is left off.
         Arg::Word("--skip-padding"),
-        // The one flash-configuration flag that travels, because espflash's default (40 MHz)
-        // disagrees with the board profile's declared clock. `--flash-size` and `--flash-mode`
-        // are omitted: their defaults already match. See this module's contract.
         Arg::Word("--flash-freq"),
         Arg::Word("80mhz"),
-        // espflash otherwise asks crates.io for a newer release on every run (`interval` zero in
-        // 3.3.0), and that request is a `socket` call, which the system-call filter answers by
-        // ending the process: this job has no network and needs none. Spelled identically in
-        // every reviewed release, where it is a global flag.
         Arg::Word("--skip-update-check"),
-        // The linked program, staged read-only in this invocation's own input folder. espflash
-        // takes the ELF first and the output file second, as positionals.
         Arg::Input(ELF),
-        // Relative to the working directory the launcher gives the tool, which is the one folder
-        // it may write and the one the launcher adopts from.
         Arg::Output(MERGED),
     ],
     inputs: &[ELF],
@@ -238,8 +214,6 @@ pub fn image(name: &str, bytes: &[u8], flash_bytes: u64) -> Result<(), String> {
             bytes.len()
         ));
     }
-    // A merged image starts with the second stage boot loader, and the boot ROM reads its magic
-    // byte first. A file without it is not an image, whatever produced it.
     if bytes[0] != IMAGE_MAGIC {
         return Err(format!(
             "{name} begins with 0x{:02x}, not the ESP image magic 0x{IMAGE_MAGIC:02x}",
@@ -266,8 +240,6 @@ mod tests {
     #[test]
     fn the_merged_image_step_names_no_device_and_its_one_parameter_is_a_closed_set() {
         assert_eq!(SAVE_IMAGE.program, "espflash");
-        // Nothing here is a device operation: no port, no baud rate, no write, no erase, and the
-        // one subcommand is the one that writes a file.
         for arg in SAVE_IMAGE.arguments {
             if let Arg::Word(word) = arg {
                 assert!(
@@ -281,14 +253,10 @@ mod tests {
             }
         }
         assert!(SAVE_IMAGE.arguments.contains(&Arg::Word("save-image")));
-        // The one word that closes the boot loader and partition table hole.
         assert!(SAVE_IMAGE.arguments.contains(&Arg::Word("--merge")));
         assert!(SAVE_IMAGE.arguments.contains(&Arg::Word("--skip-padding")));
         assert!(SAVE_IMAGE.arguments.contains(&Arg::Output(MERGED)));
         assert!(SAVE_IMAGE.arguments.contains(&Arg::Input(ELF)));
-        // Exactly one flash-configuration flag travels, and it is the clock: espflash's default
-        // mode and size already match the board, and its default clock does not. The value is the
-        // verified `clap` spelling of `FlashFrequency::_80Mhz`. See the module header.
         assert!(SAVE_IMAGE.arguments.contains(&Arg::Word("--flash-freq")));
         assert!(SAVE_IMAGE.arguments.contains(&Arg::Word("80mhz")));
         let configured: Vec<&str> = SAVE_IMAGE
@@ -300,7 +268,6 @@ mod tests {
             })
             .collect();
         assert_eq!(configured, ["--flash-freq"]);
-        // One closed set, and nothing else a caller could put a word into.
         let choices: Vec<(&str, &[&str])> = SAVE_IMAGE
             .arguments
             .iter()
@@ -319,14 +286,12 @@ mod tests {
     fn the_merged_image_is_validated_by_name_size_and_magic_before_anything_is_adopted() {
         let merged = [&[IMAGE_MAGIC][..], &[0xffu8; 1023]].concat();
         assert!(image(MERGED, &merged, 4 * MIB).is_ok());
-        // Exactly the flash it would be written to is admitted; one byte more is not.
         assert!(image(MERGED, &merged, 1024).is_ok());
         assert!(
             image(MERGED, &merged, 1023)
                 .expect_err("past the flash")
                 .contains("past the 1023 bytes of flash")
         );
-        // The magic the boot ROM reads first.
         assert!(
             image(MERGED, &[0x11; 64], 4 * MIB)
                 .expect_err("no magic")
@@ -337,13 +302,11 @@ mod tests {
                 .expect_err("empty")
                 .contains("is empty")
         );
-        // A name this step does not produce is refused by name, not validated loosely.
         assert!(
             image("head.bin", &merged, 4 * MIB)
                 .expect_err("an unknown name")
                 .contains("is not the image this step produces")
         );
-        // The adapter's own check is the same one, against the largest reviewed flash.
         assert!(validate(MERGED, &merged).is_ok());
         assert!(validate(MERGED, &[0x00; 8]).is_err());
         assert_eq!(diagnose(MERGED, &merged).len(), 1);

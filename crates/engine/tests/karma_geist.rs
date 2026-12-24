@@ -122,7 +122,6 @@ async fn threshold_crossing_publishes_one_dated_sample_and_wakes_a_second_rule()
     engine.append_user(&stock, 1.0).await.unwrap();
     assert!(engine.run_due_effects().await.unwrap().is_empty());
     engine.append_user(&stock, 1.0).await.unwrap();
-    // The worker must retain an intent even if Cell startup is incomplete.
     assert!(engine.run_due_effects().await.unwrap().is_empty());
     engine.set_karma_geist_host(host.clone());
     let effects = engine.run_due_effects().await.unwrap();

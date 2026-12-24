@@ -15,8 +15,6 @@ use std::{path::PathBuf, sync::OnceLock};
 use connection::{Profile, Request as Connection};
 use voice::Request as Voice;
 
-// Check field names, types and completeness against the native Rust enums.
-// The independent source inventory also checks wire spellings and nesting.
 macro_rules! variants {
     ($family:ident { $($key:literal => $variant:ident $({ $($name:ident:$ty:ty),+ $(,)? })? ),+ $(,)? }) => {{
         const _: fn($family) = |operation| match operation {

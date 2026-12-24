@@ -112,7 +112,6 @@ async fn a_known_part_is_placed_and_its_permitted_closure_reopens_offline() {
     assert_eq!(part.library, "Lince parts/Resistors/R-10K-0805");
     assert_eq!(part.version, "3");
 
-    // Placed in the B43 circuit through a normal edit, then saved and reopened.
     let mut doc = Document::reopen(include_bytes!("fixtures/b43.json")).unwrap();
     doc.edit(1, |d| {
         catalogue::place(
@@ -154,8 +153,6 @@ async fn a_known_part_is_placed_and_its_permitted_closure_reopens_offline() {
             .unwrap()
     );
 
-    // The locally permitted closure: symbol, footprint and 3D model; the model is kept but not
-    // shareable.
     let package = fetched.package();
     assert_eq!(package.files.len(), 3);
     assert_eq!(package.shareable().count(), 2);
@@ -168,7 +165,6 @@ async fn a_known_part_is_placed_and_its_permitted_closure_reopens_offline() {
     cat.close().await.unwrap();
     drop(dir);
 
-    // Offline: no catalogue, no library roots.
     let reopened = Package::reopen(&saved).unwrap();
     assert_eq!(
         serde_json::to_value(reopened.part().unwrap()).unwrap(),
@@ -313,7 +309,6 @@ async fn search_is_typed_paged_and_filtered_by_capability_and_role() {
         })
         .await
         .unwrap();
-    // Six: the header's square first pad is typed geometry, so it imports too.
     assert_eq!(importable.matches, 6);
     let referenced = cat
         .search(&Query {
@@ -347,7 +342,6 @@ async fn typed_lands_and_missing_files_stay_inspectable() {
     let mut cat = open(dir.path()).await;
 
     let header = cat.fetch("Connectors", "CONN-1X02-254").await.unwrap();
-    // The header's square first pad is typed geometry now, not an unsupported land.
     let part = header
         .part
         .as_ref()
@@ -385,7 +379,6 @@ async fn typed_lands_and_missing_files_stay_inspectable() {
         &"3D model Lince_Connector.3dshapes/PinHeader_1x02.wrl: file missing".to_string()
     ));
 
-    // The op amp: package pin numbers are not the subcircuit's terminal order.
     let amp = cat.fetch("Amplifiers", "OPA2-DIP8").await.unwrap();
     let ins = &amp.inspection;
     let pins: Vec<_> = ins
@@ -428,7 +421,6 @@ async fn typed_lands_and_missing_files_stay_inspectable() {
         None
     );
 
-    // A row with no revision is pinned to the catalogue file's hash.
     let unrevised = cat.fetch("Resistors", "R-100K-0805").await.unwrap();
     assert!(unrevised.inspection.notices[0].starts_with("revision not stated"));
     assert_eq!(unrevised.part.unwrap().version, cat.revision);
@@ -451,7 +443,6 @@ async fn the_catalogue_is_read_only_and_its_inputs_are_bounded() {
     cat.close().await.unwrap();
     assert_eq!(std::fs::read(&sqlite).unwrap(), before);
 
-    // A library file naming a database outside its own directory is refused.
     let text = std::fs::read_to_string(&dbl).unwrap();
     std::fs::write(&dbl, text.replace("${CWD}/parts.sqlite", "../parts.sqlite")).unwrap();
     assert!(
@@ -461,7 +452,6 @@ async fn the_catalogue_is_read_only_and_its_inputs_are_bounded() {
     );
     std::fs::write(&dbl, &text).unwrap();
 
-    // An oversized symbol library is refused; the row stays inspectable.
     let symbols = dir.path().join("symbols/Lince_Passive.kicad_sym");
     std::fs::write(&symbols, " ".repeat((1 << 20) + 1)).unwrap();
     let mut cat = Catalogue::open(&dbl, profile, roots).await.unwrap();

@@ -81,8 +81,6 @@ fn solids_extrude_revolve_combine_drill_round_shell_pattern_and_section() {
     let mut part = edit::new_part("carrier").expect("a blank part");
     let base = part.features[0].id;
 
-    // A plate drawn and extruded; a boss drawn on a named upright datum through the plate's
-    // middle and turned about its own edge; the two made one.
     let outline = draw(
         &mut part,
         base,
@@ -97,20 +95,16 @@ fn solids_extrude_revolve_combine_drill_round_shell_pattern_and_section() {
     );
     let boss = solid(&mut part, &format!("revolve {} about e4 as boss", profile.0));
     let carrier = solid(&mut part, "union plate boss as carrier");
-    // A Ø10 hole through the plate's top face, a second as its pattern copy, a round on the
-    // plate's corner edge and a section along the datum.
     let hole = solid(&mut part, "drill plate/face:top 10 at 20,20");
     let pattern = solid(&mut part, &format!("pattern {}/face:bore 2 40", hole.0));
     solid(&mut part, "round plate/edge:p1 2");
     let section = solid(&mut part, "section side as mid");
-    // A second body nothing combines: a Ø10 pin, shelled to a 1 mm wall from its top.
     let circle = draw(&mut part, base, &["circle 120,20 r 5"]);
     let pin = solid(&mut part, &format!("extrude {} 10 as pin", circle.0));
     solid(&mut part, "shell pin/face:top 1");
 
     let built = cad::rebuild(&part).expect("the part rebuilds");
 
-    // Several bodies: the carrier and the pin; the plate and the boss went into the carrier.
     assert_eq!(built.bodies, BTreeSet::from([carrier, pin]));
     assert_eq!(built.merged_into.get(&plate), Some(&carrier));
     assert_eq!(built.merged_into.get(&boss), Some(&carrier));
@@ -121,14 +115,12 @@ fn solids_extrude_revolve_combine_drill_round_shell_pattern_and_section() {
     assert_eq!(part.named("carrier"), Some(carrier));
     assert_eq!(part.named("side"), Some(side));
 
-    // The named datum stands upright through y = 20, facing −y.
     let datum = built.frames[&Reference::new(side, "plane", "base")];
     assert_eq!(datum.origin, [0., 20., 0.]);
     assert_eq!(datum.normal, [0., -1., 0.]);
 
     let steps = &built.program.steps;
     assert_eq!(steps.len(), 8, "{steps:?}");
-    // The plate: 80 × 40 mm, 8 mm high, on the base plane.
     let Step::Extrude {
         body,
         region,
@@ -142,8 +134,6 @@ fn solids_extrude_revolve_combine_drill_round_shell_pattern_and_section() {
     assert_eq!(body, &cad::body_key(plate));
     assert!((region.area() - 3_200.).abs() < 1e-9);
     assert_eq!((*height_mm, *top_scale), (8., 1.));
-    // The boss: 72 mm² turned a full turn about the line x = 40 of the upright datum, its
-    // centroid 3 mm from it, so Pappus gives 432π mm³ (π × 6² × 12).
     let Step::Revolve {
         region,
         axis_origin,
@@ -171,7 +161,6 @@ fn solids_extrude_revolve_combine_drill_round_shell_pattern_and_section() {
             tool: cad::body_key(boss),
         }
     );
-    // Both holes drill the carrier straight down from the plate's top face, through.
     for (step, x) in [(&steps[3], 20.), (&steps[4], 60.)] {
         assert_eq!(
             *step,
@@ -184,7 +173,6 @@ fn solids_extrude_revolve_combine_drill_round_shell_pattern_and_section() {
             }
         );
     }
-    // The round finds the plate's corner edge half way up it.
     assert_eq!(
         steps[5],
         Step::Fillet {
@@ -209,13 +197,11 @@ fn solids_extrude_revolve_combine_drill_round_shell_pattern_and_section() {
     assert_eq!(body, &cad::body_key(pin));
     assert!(near(*face_point, [120., 20., 10.]), "{face_point:?}");
     assert_eq!((*face_normal, *thickness_mm), ([0., 0., 1.], 1.));
-    // The section cuts every body along the datum.
     assert_eq!(built.sections, vec![section]);
     assert_eq!(built.program.sections.len(), 1);
     assert_eq!(built.program.sections[0].origin, [0., 20., 0.]);
     assert_eq!(built.program.sections[0].normal, [0., -1., 0.]);
 
-    // Both holes are mounts of the part, the pattern's copy included.
     let mounts = edit::mounts(&part, &built);
     for reference in [
         Reference::new(hole, "face", "bore"),
@@ -229,7 +215,6 @@ fn solids_extrude_revolve_combine_drill_round_shell_pattern_and_section() {
         );
     }
 
-    // Saved and reopened, names and all, byte for byte.
     let bytes = part.to_json();
     let reopened = cad::from_json(&bytes).expect("the saved part reads back");
     assert_eq!(reopened, part);
@@ -250,12 +235,10 @@ fn solid_features_refuse_what_they_cannot_build() {
     let circle = draw(&mut part, base, &["circle 120,20 r 5"]);
     solid(&mut part, &format!("extrude {} 10 as pin", circle.0));
 
-    // An outline that does not close is no profile.
     let open = draw(&mut part, base, &["line 0,60 10,60", "line 10,60 10,70"]);
     let why = fails(&part, &format!("extrude {} 5", open.0));
     assert!(why.contains("open at"), "{why}");
 
-    // A profile across its axis cannot turn.
     let side = solid(&mut part, "datum plane side at 0,20,0 tilt 90");
     solid(&mut part, "datum axis spin at 40,20,0");
     let across = draw(
@@ -265,12 +248,10 @@ fn solid_features_refuse_what_they_cannot_build() {
     );
     let why = fails(&part, &format!("revolve {} about spin", across.0));
     assert!(why.contains("crosses the axis"), "{why}");
-    // An axis outside the drawing's plane is refused by name.
     solid(&mut part, "datum axis level at 0,0,4 tilt 90 turn 90");
     let why = fails(&part, &format!("revolve {} about level", across.0));
     assert!(why.contains("does not lie in the plane"), "{why}");
 
-    // A body already combined cannot be combined again.
     solid(&mut part, "union plate pin as both");
     let lid = draw(
         &mut part,
@@ -281,15 +262,12 @@ fn solid_features_refuse_what_they_cannot_build() {
     let why = fails(&part, "union plate lid");
     assert!(why.contains("already combined into"), "{why}");
 
-    // A name names one feature; a malformed name is refused before anything is evaluated.
     let taken = edit::parse_solid(&part, &format!("extrude {} 3 as plate", lid.0)).expect("read");
     assert!(edit::preview(&part, &taken).is_err());
     let malformed =
         edit::parse_solid(&part, &format!("extrude {} 3 as Plate", lid.0)).expect("read");
     assert!(edit::preview(&part, &malformed).is_err());
-    // An unknown name is no feature.
     assert!(edit::parse_solid(&part, "union plate nothing").is_err());
-    // A command the editor cannot read says how to type one.
     let unread = edit::parse_solid(&part, "spin plate").unwrap_err().to_string();
     assert!(unread.contains("not a solid command"), "{unread}");
     assert!(unread.contains("datum plane NAME"), "{unread}");
@@ -307,7 +285,6 @@ fn a_folded_sheet_and_its_flat_drawing_follow_the_same_bends_and_stock() {
     let up = solid(&mut part, "flange strip length 30 radius 3 angle 90");
     solid(&mut part, "flange strip length 20 radius 2 angle -45");
 
-    // By hand, K = 0.44: bends of 90° about R 3 and −45° about R 2.
     let allowances = |t: f64| [(3. + 0.44 * t) * PI / 2., (2. + 0.44 * t) * PI / 4.];
     let flat_length = |t: f64| {
         let [a1, a2] = allowances(t);
@@ -334,13 +311,11 @@ fn a_folded_sheet_and_its_flat_drawing_follow_the_same_bends_and_stock() {
         "{}",
         folded.area()
     );
-    // The flat drawing: the blank's four edges and one line per bend, at the same stations.
     let drawing = strip.flat_drawing().expect("a flat drawing");
     assert_eq!(drawing.curves.len(), 6);
     assert!((drawing.points[1][0] - flat_length(2.)).abs() < 1e-9);
     assert!((drawing.points[4][0] - stations(2.)[0]).abs() < 1e-9);
     assert!((drawing.points[6][0] - stations(2.)[1]).abs() < 1e-9);
-    // The folded body the kernel builds is that same section, across the stock's width.
     let Step::Extrude {
         body,
         region,
@@ -354,7 +329,6 @@ fn a_folded_sheet_and_its_flat_drawing_follow_the_same_bends_and_stock() {
     assert_eq!(*height_mm, 40.);
     assert_eq!(region, &folded);
 
-    // Thicker stock moves both the folded section and the blank: one statement, two views.
     add(
         &mut part,
         Change::Parameter {
@@ -368,7 +342,6 @@ fn a_folded_sheet_and_its_flat_drawing_follow_the_same_bends_and_stock() {
     assert!((strip.flat().expect("flat").length - flat_length(3.)).abs() < 1e-9);
     assert!((strip.folded().expect("folded").area() - folded_area(3.)).abs() < 1e-9);
 
-    // A flange continues the free end only.
     let mut parameters = BTreeMap::new();
     for (key, text, unit) in [
         ("length_mm", "10", "mm"),
@@ -387,7 +360,6 @@ fn a_folded_sheet_and_its_flat_drawing_follow_the_same_bends_and_stock() {
     assert!(!preview.acceptable());
     let why = cad::describe(preview.failures());
     assert!(why.contains("free end"), "{why}");
-    // And states its bend in full: no default angle stands in for the builder's.
     assert!(edit::parse_solid(&part, "flange strip length 10 radius 2").is_err());
 }
 
@@ -431,7 +403,6 @@ fn the_plain_plate_lowers_to_its_closed_form() {
     solid(&mut part, &format!("shell {}/face:top 2", body.0));
     let built = cad::rebuild(&part).expect("the bracket rebuilds");
 
-    // (outline − 25π) ∫₀⁸ f² − (pocket − 25π) ∫₂⁸ f², the bore inside the pocket.
     let f2 = |a: f64, b: f64| ((1. + b / 80.).powi(3) - (1. + a / 80.).powi(3)) * 80. / 3.;
     let outline = 3_200. - 64. * (1. - PI / 4.);
     let pocket = 2_736. - 16. * (1. - PI / 4.);
@@ -465,17 +436,14 @@ fn the_plain_plate_lowers_to_its_closed_form() {
         .collect();
     assert_eq!(extrusions.len(), 3, "{extrusions:?}");
     let key = cad::body_key(body);
-    // The outline with its four rounds, a frustum to 1.1 at the top.
     let (b, z, area, h, s) = extrusions[0];
     assert_eq!((b, z, h), (key.as_str(), 0., 8.));
     assert!((area - outline).abs() < 1e-9, "{area}");
     assert!((s - 1.1).abs() < 1e-12);
-    // The bore: a cone over the whole height, Ø10 at the base.
     let (_, z, area, h, s) = extrusions[1];
     assert_eq!((z, h), (0., 8.));
     assert!((area - 25. * PI).abs() < 1e-9, "{area}");
     assert!((s - 1.1).abs() < 1e-12);
-    // The pocket: from the 2 mm floor, its section the base pocket grown by f(2)² = 1.025².
     let (_, z, area, h, s) = extrusions[2];
     assert_eq!((z, h), (2., 6.));
     assert!((area - pocket * 1.025 * 1.025).abs() < 1e-9, "{area}");

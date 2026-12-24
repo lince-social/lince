@@ -152,9 +152,6 @@ pub(super) fn copy_file(from: &Path, to: Option<&Path>) -> io::Result<Entry> {
         sha384: hash.finalize().iter().map(|b| format!("{b:02x}")).collect(),
     })
 }
-// A missing chunks/ directory cannot make a model journal invisible.
-// Use the same filenames as DirStorage. Reject alternate spellings that
-// would be listed under one sequence and subsequently opened under another.
 fn journal_file(name: &str) -> io::Result<bool> {
     for (prefix, suffix) in [("journal-", ".log"), ("snapshot-", ".scene")] {
         if let Some(seq) = name
@@ -427,7 +424,6 @@ pub(super) async fn capture(pair: &Exchange, proposal: Proposal) -> io::Result<V
     sync_directories(&dir, &files)?;
     let scratch = private_copy(&dir, &files)?;
     let recovered = rehearse(scratch.path(), &files, &before_replay).await?;
-    // Require a stable cut even for assets written by an external editor.
     if names != data_files(source)? {
         return Err(invalid("The asset list changed while the Cell was stopped"));
     }
@@ -518,9 +514,6 @@ pub(super) async fn install(pair: &Exchange, restored: &Restored) -> io::Result<
     }
     let new_db = stage.path().join("lince.db");
     admitted.insert("lince.db".to_owned(), copy_file(&db, Some(&new_db))?);
-    // Replayed Record requests have receipts in that database. Do not queue
-    // them again. Scene/model journals are restored byte for byte, including
-    // the verified tails, so their native openers see the original save point.
     for (name, expected) in &restored.inventory.files {
         if name == DATABASE || name.starts_with("edits/") {
             continue;
@@ -534,8 +527,6 @@ pub(super) async fn install(pair: &Exchange, restored: &Restored) -> io::Result<
     }
     sync_directories(stage.path(), &admitted)?;
     pair.confirm_retirement(&restored.proof)?;
-    // This directory remains intact on all exits, including failures before
-    // the first new file can be installed. No active state is overwritten.
     let old = tempfile::Builder::new()
         .prefix("retired-data-")
         .tempdir_in(&staging_root)?

@@ -25,8 +25,6 @@ pub const VOLTS: PortId = 2;
 pub const FAILED: PortId = 3;
 const INPUT: PortId = 4;
 const MAX_EVENTS: usize = 65_536;
-// Speculate only while the analog state is moving. A hidden crossing becomes
-// a real master communication point even when no digital edge is scheduled.
 const WINDOW_NS: Time = 1_000_000;
 
 #[repr(u8)]
@@ -181,8 +179,6 @@ impl Circuit {
         {
             return Err(Failure::Profile);
         }
-        // Sorted stable source identities supply both the port map and the
-        // kernel tie breaker. Source zero belongs to continuous crossings.
         model.drivers.sort_by_key(|d| d.source);
         let mut elements = model.elements.clone();
         let mut last_id = elements.iter().map(|e| e.id).max().unwrap_or(0);
@@ -221,8 +217,6 @@ impl Circuit {
             last_id = high_id;
             previous = d.source;
         }
-        // A declared supply must be present in the authored circuit. Otherwise
-        // the added drivers could create a spurious floating rail.
         if !model
             .elements
             .iter()
@@ -308,8 +302,6 @@ impl Circuit {
         result
     }
     pub fn receiver(&self) -> Logic {
-        // An X command has no unique analog source. Retain its leakage stamp
-        // for continued integration; suppress a definitive receiver reading.
         Self::read_receiver(self.resolved(), &self.commands, self.sensed)
     }
     fn read_receiver(resolved: Logic, commands: &[Logic], sensed: Logic) -> Logic {
@@ -363,9 +355,6 @@ impl Circuit {
         }
         let start = self.group.get_state();
         let mut until = self.now().saturating_add(WINDOW_NS);
-        // Locate each active hysteresis boundary from the same start. The
-        // earliest accepted candidate is cached for the master. Discard all
-        // trial state, including controller history, from the live group.
         loop {
             let mut best: Option<Forecast> = None;
             let mut error = None;
@@ -409,8 +398,6 @@ impl Circuit {
                 self.forecast = best;
                 return Ok(());
             };
-            // A future numerical failure must not suppress an earlier input
-            // that could remove it. Retry closer to the accepted point.
             let remaining = until - self.now();
             if remaining <= 1 {
                 self.forecast = Some(Forecast {

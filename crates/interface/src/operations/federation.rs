@@ -197,7 +197,6 @@ impl Source {
             grants: BTreeMap::new(),
             tokens: BTreeMap::new(),
             receipts: BTreeMap::new(),
-            // Each Organ's tokens are its own numbers.
             next_token: match organ {
                 Organ::Home => 1_000,
                 Organ::City => 9_000,
@@ -439,7 +438,6 @@ impl Session {
             .map(|e| {
                 let a = self.window.admit(e.seq);
                 if matches!(a, Admit::New | Admit::Late) {
-                    // A later revision of a key wins over a late, older one.
                     let keep = self.rows.get(&e.key).is_none_or(|r| r.seq < e.seq);
                     if keep {
                         self.rows.insert(
@@ -738,8 +736,6 @@ pub fn fixture() -> Result<Fixture, String> {
     }
     let ana_home = home.issue(Principal::Ana, Grant::new(&HOME_FIELDS, &["home/"]));
     let ana_city = city.issue(Principal::Ana, Grant::new(&CITY_PUBLIC, &["city/request/"]));
-    // Fiote: furnishing at home (no camera, no precise position beyond what Ana reads), and at
-    // the city only reading what Ana reads; it may not file requests there.
     let fiote_home = home
         .delegate(
             Principal::Ana,
@@ -783,7 +779,6 @@ pub fn run() -> Result<Run, String> {
     let mut fiote_home = Session::open(f.fiote_home.clone());
     let mut fiote_city = Session::open(f.fiote_city.clone());
 
-    // No borrowed credentials: Ana's home credential does not open the city.
     let borrowed = f.city.read(&f.ana_home, 0).err();
     if borrowed != Some(Refusal::Credential) {
         outside.push("the credentials");
@@ -792,7 +787,6 @@ pub fn run() -> Result<Run, String> {
         "Two Organs, two sign-ins · Ana's home credential at the city: {}",
         borrowed.map_or("accepted".to_string(), |r| r.to_string())
     ));
-    // Delegation never widens: the city did not give Fiote the reporter Ana may not read.
     let widened = f
         .city
         .grant(Principal::Fiote)
@@ -801,7 +795,6 @@ pub fn run() -> Result<Run, String> {
         outside.push("the delegation");
     }
 
-    // Workflow 1: furnish the place. Fiote places a sofa and a table; Ana moves the table.
     let sofa = fiote_home
         .submit(
             &mut f.home,
@@ -856,7 +849,6 @@ pub fn run() -> Result<Run, String> {
         moved.organ.name()
     ));
 
-    // Workflow 2: coordinate the repair and the delivery, through the same path.
     ana_city.sync(&f.city).map_err(e)?;
     let issue = ana_city
         .row("city/issue/a")
@@ -872,7 +864,6 @@ pub fn run() -> Result<Run, String> {
         issue.fields.get("cell").map_or("", String::as_str),
         issue.fields.get("reports").map_or("", String::as_str),
     ));
-    // Fiote drafts the delivery at home; it may not file the city request.
     fiote_home
         .submit(
             &mut f.home,
@@ -897,7 +888,6 @@ pub fn run() -> Result<Run, String> {
         fiote_refused.map_or("accepted".to_string(), |r| r.to_string())
     ));
 
-    // Disconnect the city: Ana's request stays a draft; home goes on.
     f.city.disconnect();
     let offline = ana_city.submit(&mut f.city, request).err();
     let _ = ana_city.sync(&f.city);
@@ -932,7 +922,6 @@ pub fn run() -> Result<Run, String> {
         view.badge()
     ));
 
-    // Revoke: home withdraws Fiote's furnishing and its reading of the precise position.
     f.home.revoke(Principal::Fiote, Some("position"), false);
     fiote_home.refresh(&f.home).map_err(e)?;
     let fiote_after = fiote_home.submit(
@@ -959,7 +948,6 @@ pub fn run() -> Result<Run, String> {
         fiote_home.receipts.len()
     ));
 
-    // Reconnect: the draft is still a draft until Ana sends it; a retry gets the same receipt.
     f.city.reconnect();
     let still_draft = ana_city.drafts.len() == 1 && f.city.receipts() == 0;
     let sent = ana_city
@@ -982,7 +970,6 @@ pub fn run() -> Result<Run, String> {
         sent.seq
     ));
 
-    // A late event inside the window is merged once (D14.3).
     let mut watcher = Session::open(f.ana_city.clone());
     let events = f.city.read(&f.ana_city, 0).map_err(e)?;
     let late = events.get(1).cloned();
@@ -1003,8 +990,6 @@ pub fn run() -> Result<Run, String> {
         watcher.window.remembered()
     ));
 
-    // The doorway camera (stage 094): pixels for Ana, metadata for Fiote; Ana's viewing revoked,
-    // the camera released. No source credential is lent to the feed.
     let (mut feeds, link, _room) =
         lince_av::feed::fixture::feeds().ok_or("the camera fixture was refused")?;
     let (ana_v, fiote_v) = (lince_av::feed::Viewer(1), lince_av::feed::Viewer(2));
@@ -1035,7 +1020,6 @@ pub fn run() -> Result<Run, String> {
         fiote_view.descriptor.image.advertised[0], fiote_view.descriptor.image.advertised[1]
     ));
 
-    // The composed list paged with one cursor per source, each page with its cut (D14.1, D14.2).
     ana_city.sync(&f.city).map_err(e)?;
     let mut cursor = Cursor::default();
     let mut pages = 0;

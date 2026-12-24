@@ -99,7 +99,6 @@ fn mark_balls(
             let mut keys = [None, None];
             for (i, mark) in f.marks.iter().enumerate() {
                 let m = frames.frame(*mark)?;
-                // The feature's units into the mark's.
                 let scale = frames.frames.rel(feature, m).ok()?.scale;
                 let radius = f.authored * MARK_RADIUS * scale;
                 keys[i] = Some(frames.frames.add_element(
@@ -318,7 +317,6 @@ mod tests {
             assert!(a.budget < f.authored * 1e-9, "{}: {}", f.name, a.budget);
             assert!((a.metres - f.authored * unit).abs() <= a.budget * unit);
         }
-        // Each close-up draws its own feature within a thousandth of its size.
         for (ci, fi) in [(0, 0), (1, 1)] {
             let f = &features[fi];
             let size = f.authored * doc.placements[&f.frame].frame_unit().to_metres();
@@ -383,7 +381,6 @@ mod tests {
         .collect();
         assert_eq!(canonical, still, "no canonical pose drifted");
 
-        // Both cameras moved across their close-ups: the render origins shift, nothing else.
         let shifted = read(
             &doc,
             &features,

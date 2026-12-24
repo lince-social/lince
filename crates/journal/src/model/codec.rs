@@ -505,7 +505,6 @@ impl Codec for Interface {
 /// A device's interface as stage 006 wrote it (definition kind 3): every port a directed signal.
 fn interface_v1(r: &mut Reader<'_>) -> Decoded<Interface> {
     let revision = get_u32(r)?;
-    // A port is at least its id, two lengths and a direction.
     let n = r.count(19)?;
     let mut ports = Vec::with_capacity(n);
     for _ in 0..n {
@@ -634,7 +633,6 @@ fn model_head(r: &mut Reader<'_>) -> Decoded<BehaviorModel> {
 /// A behavior model as stage 006 wrote it (definition kind 4): every parameter with a default.
 fn behavior_model_v1(r: &mut Reader<'_>) -> Decoded<BehaviorModel> {
     let mut model = model_head(r)?;
-    // A parameter is at least two lengths, three decimals.
     let n = r.count(8)?;
     let mut parameters = Vec::with_capacity(n);
     for _ in 0..n {
@@ -650,7 +648,6 @@ fn put_behavior_model_v1(w: &mut Writer<'_>, model: &BehaviorModel) {
     put_model_head(w, model);
     w.var(model.parameters.len() as u64);
     for spec in &model.parameters {
-        // Every parameter has a default here: `defaulted_only` said so.
         if let Some(default) = spec.default {
             put_parameter_spec_v1(w, spec, default);
         }
@@ -1330,7 +1327,6 @@ impl Codec for Wall {
         let length = r.get()?;
         let height = r.get()?;
         let thickness = r.get()?;
-        // Each opening takes at least five bytes.
         let n = r.count(5)?;
         let mut openings = Vec::with_capacity(n);
         for _ in 0..n {
@@ -1650,7 +1646,6 @@ impl Codec for Harness {
         w.put(&self.rating);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        // A conductor is two contacts, each at least a path length, a port and a cavity length.
         let n = r.count(36)?;
         let mut ends = Vec::with_capacity(n);
         for _ in 0..n {
@@ -2370,7 +2365,6 @@ mod tests {
             "a move that only translates stays small"
         );
 
-        // An op of stage 005b's layout still reads, as the same move.
         let mut legacy = vec![5u8];
         let mut w = Writer { buf: &mut legacy };
         w.pid(slot.0);
@@ -2426,7 +2420,6 @@ mod tests {
             get_record(&buf),
             Ok((8, Ok((edit.clone(), [9; 32], Some(detail.clone()), Some([4; 32])))))
         );
-        // A record of 02.T13's kind reads with its detail and no source root.
         let mut detailed = vec![2u8];
         let mut w = Writer { buf: &mut detailed };
         w.var(10);
@@ -2437,7 +2430,6 @@ mod tests {
             get_record(&detailed),
             Ok((10, Ok((edit.clone(), [9; 32], Some(detail), None))))
         );
-        // A record of stage 005b's kind reads with no detail.
         let mut old = vec![1u8];
         let mut w = Writer { buf: &mut old };
         w.var(9);
@@ -2646,7 +2638,6 @@ mod tests {
         let mounted = Some(wall_mount());
         let slot = ids.first;
 
-        // No optional field: tags 10 and 11, byte for byte the layout of stage 005c.
         for (tag, op) in [
             (
                 10u8,
@@ -2675,8 +2666,6 @@ mod tests {
             assert_eq!(decode::<DocOp>(&expected), Ok(op));
         }
 
-        // Every combination of behaviors (bit 0), a unit (bit 1), a mount (bit 2, stage 022),
-        // hidden paths (bit 3, stage 076) and a support (bit 4, stage 013): tags 40 and 41.
         for flags in 1..32u64 {
             let p = Placement {
                 behaviors: if flags & WITH_BEHAVIORS != 0 {
@@ -2746,7 +2735,6 @@ mod tests {
             }
             assert_eq!(decode::<Placement>(&encode(&p)), Ok(p));
         }
-        // A placement that is only mounted is a record too: 40 to place, 41 to remove.
         let only_mounted = Placement {
             mount: mounted,
             ..plain.clone()
@@ -2762,7 +2750,6 @@ mod tests {
         assert_eq!(encode(&place)[0], 40);
         assert_eq!(encode(&remove)[0], 41);
 
-        // Stage 006's layout (tags 16 and 17) and stage 007's (tags 20 and 21) still read.
         let both = Placement {
             behaviors: selecting.behaviors.clone(),
             unit: micro,
@@ -2819,7 +2806,6 @@ mod tests {
             );
         }
 
-        // Reject both the first unknown bit and the high bit, even as fields are added.
         for bit in [(!KNOWN_FIELDS).trailing_zeros(), 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
@@ -2834,7 +2820,6 @@ mod tests {
                 })
             );
         }
-        // A bit naming an empty field is refused: the encoder writes no bit for it.
         let mut bytes = Vec::new();
         let mut w = Writer { buf: &mut bytes };
         put_placement_v2(&mut w, &plain);
@@ -2848,7 +2833,6 @@ mod tests {
         w.put(&Vec::<Vec<SlotId>>::new());
         assert!(decode::<Placement>(&bytes).is_err());
 
-        // Stage 076's hide (op 28) and the field it writes (field tag 13) read back.
         let hide = DocOp::Hide {
             slot,
             path: vec![SlotId::generate()],
@@ -2915,7 +2899,6 @@ mod tests {
         let bytes = encode(&field);
         assert_eq!(bytes[0], 17);
         assert_eq!(decode::<Field>(&bytes), Ok(field));
-        // A shading this version does not know is refused.
         let mut bytes = encode(&Wall::new(mm(1_000), mm(1_000), mm(100)).expect("wall"));
         let at = bytes.len() - 6;
         bytes[at] = 9;
@@ -2972,7 +2955,6 @@ mod tests {
         let field = Field::Relations(ids.carriage);
         assert_eq!(encode(&field)[0], 20);
         assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
-        // A shape (bit 7, op 51, field 21) reads back with every feature.
         let shape = Shape {
             features: vec![
                 Feature::Block {
@@ -3010,7 +2992,6 @@ mod tests {
         let field = Field::Shape(ids.carriage);
         assert_eq!(encode(&field)[0], 21);
         assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
-        // A record with bit 6 and no relation is refused.
         let mut bytes = Vec::new();
         let mut w = Writer { buf: &mut bytes };
         put_placement_v2(&mut w, &carriage);

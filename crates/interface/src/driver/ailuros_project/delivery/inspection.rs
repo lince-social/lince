@@ -176,7 +176,6 @@ fn drills(text: &str, expected: &Expected, radius: Decimal) -> Result<Judged, St
     let mut off = Vec::new();
     let mut uncertain = false;
     for (a, b) in sorted(got)?.into_iter().zip(sorted(want)?) {
-        // Both diameters are positive, so their difference fits in i128.
         let distance = (a - b).abs();
         if distance > tolerance {
             off.push(format!("{} mm where {} mm is drilled", mm(a), mm(b)));

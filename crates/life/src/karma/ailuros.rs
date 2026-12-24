@@ -843,8 +843,6 @@ mod tests {
             "K114"
         );
         assert_eq!(rfc3339_utc(0), "1970-01-01T00:00:00+00:00");
-        // Ailuros 03: the device choice pairs each device with its Signal's stream, from the
-        // nameless row the product adds after the devices.
         let audience = form::Row {
             id: 2,
             name: "".into(),

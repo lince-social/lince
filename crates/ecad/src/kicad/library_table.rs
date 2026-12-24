@@ -130,8 +130,6 @@ impl LibraryTable {
                 )
             })?;
         if version > LIB_TABLE_VERSION {
-            // Table versions are small integers, not dates: a higher one is newer
-            // than this codec, so the file stays readable and read-only.
             return Ok(Self {
                 kind,
                 version,

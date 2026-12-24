@@ -142,8 +142,6 @@ pub enum Received {
     Video(VideoFrame),
 }
 
-// Raw images can be replaced freely. An encoded delta depends on earlier
-// images, including any that were skipped in the single-slot queues.
 #[derive(Default)]
 struct VideoSync {
     ready: bool,
@@ -159,8 +157,6 @@ impl VideoSync {
         self.ready
     }
 
-    // Keyframe requests can themselves be lost. Retry while frames arrive,
-    // without requesting a full picture on every skipped delta.
     fn missing(&mut self, now: Instant) -> bool {
         self.ready = false;
         if self
@@ -195,7 +191,6 @@ impl VideoInput {
     }
 
     fn decode_failed(&mut self) {
-        // A replacement keyframe can arrive while the worker decodes the old packet.
         if !matches!(self.packet, Some((_, true))) {
             self.packet = None;
             self.sync.ready = false;
@@ -507,8 +502,6 @@ impl Peer {
                             let pt = writer.payload_params().next()?.pt();
                             Some((writer, pt))
                         });
-                    // A local skip happens before RTP assigns sequence numbers.
-                    // Only this peer can tell that its receiver needs a new key.
                     if !source.audio() {
                         let sync = &mut self.video_sync[index - 2];
                         if route.is_none() || !sync.accepts(packet.keyframe, consecutive) {

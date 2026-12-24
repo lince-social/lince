@@ -95,7 +95,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
 
     let row = look::wrap_row(w, section);
     caption(w, row, "Solid command");
-    // A whole command, so longer than the other fields.
     let command = look::input(
         w,
         row,
@@ -148,8 +147,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Solid evaluation", move |w| w.get(s.result));
     }
 
-    // One body of the last answer, its volume first, so it reads as a number; and its area in
-    // one section.
     let row = look::wrap_row(w, section);
     caption(w, row, "Evaluated body");
     let body_field = look::input(
@@ -202,8 +199,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
 
-    // The order of the features: suppress, restore, move or insert, each previewed with every
-    // reference it breaks before it is accepted, through the rebuild's checkpoints.
     let row = look::wrap_row(w, section);
     caption(w, row, "Feature order");
     let order = look::input(
@@ -231,8 +226,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Rebuild reuse", move |w| w.get(e.reuse));
     }
 
-    // What each watched face became in the last evaluation, and the builder's choice among a
-    // split face's descendants, journaled with the part.
     {
         let (s,v) = (solids.clone(),view.clone());
         look::status(w, section, "Face matches", move |w| {
@@ -326,7 +319,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             });
         });
     }
-    // The split face's descendants drawn on its plane: the chosen one teal, the others amber.
     let picture = w.image_canvas(DRAWING);
     let image = w.image(
         section,
@@ -355,7 +347,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             let pixels = {
                 let answer = s.answer.borrow();
                 let faces = answer.as_ref().map(|(_, _, e)| e.faces.as_slice()).unwrap_or(&[]);
-                // The face named, else the first split one.
                 let face = faces
                     .iter()
                     .find(|m| *m.reference == *shown)
@@ -606,7 +597,6 @@ fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<S
             );
         }
     };
-    // An imported solid travels as the file the part recorded, read from the project now.
     let mut program = built.program.clone();
     if let Err(why) = super::exchange::attach(&shared.session.borrow(), &mut program) {
         return refuse(w, format!("Refused for {path}: {why}."));
@@ -837,9 +827,7 @@ mod tests {
         assert!(text.contains("refolds to the same flanges"), "{text}");
         let bodies = bodies_text("mechanical/bracket.json", &part);
         assert!(bodies.starts_with("1 body(ies): strip ("), "{bodies}");
-        // A flange is stated in full: no default angle stands in for the builder's.
         assert!(part_edit::parse_solid(&part, "flange strip length 30 radius 3").is_err());
-        // Renaming keeps every reference.
         let sheet = part.named("strip").expect("named");
         let renamed = part_edit::propose(
             &part,
@@ -886,8 +874,6 @@ mod tests {
              (0, 0, 4) mm | section mid (9) through plate (4): 3200 mm²"
         );
 
-        // `Show body` finds a body and a section by name, number or label, and says when the
-        // answer has no such body.
         let path = "mechanical/plate.json";
         for (body, section) in [("plate", "mid"), ("4", "9"), ("plate (4)", "mid (9)")] {
             assert_eq!(
@@ -905,7 +891,6 @@ mod tests {
         assert_eq!(cut, volume);
         let (_, cut) = shown_body(path, &labels, &e, "plate", "far");
         assert_eq!(cut, "mechanical/plate.json has no evaluated section \"far\"");
-        // A name is not a prefix: "pla" names nothing.
         assert!(shown_body(path, &labels, &e, "pla", "").0.contains("no evaluated body"));
     }
 }

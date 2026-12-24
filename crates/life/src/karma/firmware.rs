@@ -504,8 +504,6 @@ fn learn(w: &mut World, cx: &Rc<Panels>, a: &J) {
         }
         l.seen = [f.texts.get(PORT), f.texts.get(PROJECT), f.texts.get(PINS)];
     }
-    // A record of a folder exported from an Ailuros project goes back to that project, staged
-    // there only when it is open and its id and placement match; otherwise it stays here.
     if let Some(record) = a.get("project_record").filter(|r| !r.is_null()) {
         let said = match (record.get("refused"), w.ext::<ProjectRecords>()) {
             (Some(_), _) => Err(format!(
@@ -553,8 +551,6 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
         look::button(w, row, label, move |w| run(w, &c, op, None));
     };
     {
-        // Ailuros 01: an Ailuros project is started or opened from here as from the Store and
-        // Files; the Program places the Castle.
         let row = look::wrap_row(w, frame);
         let (scope, item) = (w.current_scope(), cx.item);
         for (label, event) in [
@@ -678,8 +674,6 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
         });
     }
     {
-        // The C3's Rust firmware is a Cargo project (Ailuros 14): its manifest and entry point
-        // open as IDE tabs.
         let k3 = k.clone();
         look::button(w, row, "Open Cargo project", move |w| {
             let project = k3.firmware.texts.trimmed(PROJECT);
@@ -692,8 +686,6 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
             }
         });
     }
-    // Ailuros 14, existing projects: an old ESP-IDF project's folder is reviewed for a Rust port
-    // and never rewritten; the port is written into the empty folder chosen after the review.
     step(w, row, "Review Rust port", "port-review");
     step(w, row, "Write reviewed Rust port", "port");
     step(w, row, "Check board binding", "binding");
@@ -718,7 +710,6 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
             None => status(w, &k4, "Enroll or select a device first"),
         }
     });
-    // Installing, enrolling and enabling, apart: each its own record (Authoring 74).
     let k9 = k.clone();
     look::value_label(
         w,
@@ -871,7 +862,6 @@ mod tests {
         let mut actions = Actions::default();
         assert!(actions.lines().contains("Installed image: not done here"));
 
-        // A flashed unit is not enrolled, and not enabled.
         actions.take(&record("install", "probed ESP aa:bb", "image f1 written to aa:bb"));
         assert!(actions.install.as_deref().is_some_and(|l| l.contains("image f1 written")));
         assert_eq!((&actions.enroll, &actions.enable), (&None, &None));
@@ -883,13 +873,11 @@ mod tests {
             "{lines}"
         );
 
-        // Provisioning and the other steps record no action at all.
         let before = actions.clone();
         actions.take(&json!({ "status": "Configuration stored.", "password_written": "x" }));
         actions.take(&json!({ "status": "Wi-Fi connected" }));
         assert_eq!(actions, before);
 
-        // An enrolled unit is not enabled; its own record says its access is disabled.
         actions.take(&record(
             "enroll",
             "this Cell's Karma access",
@@ -899,13 +887,11 @@ mod tests {
         assert_eq!(actions.enable, None);
         assert!(actions.lines().contains("Enabled access: not done here"));
 
-        // Enabling is its own record, and it leaves the other two as they were.
         let (install, enroll) = (actions.install.clone(), actions.enroll.clone());
         actions.take(&record("enable", "this Cell's Karma access", "device e_a enabled"));
         assert!(actions.enable.as_deref().is_some_and(|l| l.contains("device e_a enabled")));
         assert_eq!((actions.install, actions.enroll), (install, enroll));
 
-        // An enable alone, on a fresh setup, implies neither an install nor an enrolment here.
         let mut fresh = Actions::default();
         fresh.take(&record("enable", "this Cell's Karma access", "device e_b enabled"));
         assert_eq!((&fresh.install, &fresh.enroll), (&None, &None));

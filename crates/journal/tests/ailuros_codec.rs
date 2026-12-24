@@ -272,7 +272,6 @@ fn every_new_type_reads_back() {
         decode::<RatingReading>(&encode(&service.ratings[0])),
         Ok(service.ratings[0].clone())
     );
-    // A tag no version wrote is refused, never guessed.
     assert_eq!(
         decode::<MateKind>(&[9]),
         Err(DecodeError::Tag {
@@ -320,8 +319,6 @@ fn a_typed_interface_takes_its_own_definition_kind() {
         assert_eq!(bytes[0], tag, "{kind:?}");
         assert_eq!(decode::<DefinitionKind>(&bytes), Ok(kind));
     }
-    // A kind tag this version does not know is an error, not a truncated definition: this is how
-    // an older reader meets kinds 5 and 6, a rejected downgrade.
     assert_eq!(
         decode::<DefinitionKind>(&[7]),
         Err(DecodeError::Tag {
@@ -337,7 +334,6 @@ fn a_typed_interface_takes_its_own_definition_kind() {
 #[test]
 fn an_older_store_decodes_into_the_migrated_form() {
     let ids = ports();
-    // Definition kind 3: a device as stage 006 wrote it.
     let mut bytes = vec![3u8];
     let mut w = Writer { buf: &mut bytes };
     w.var(1);
@@ -374,7 +370,6 @@ fn an_older_store_decodes_into_the_migrated_form() {
     );
     assert_eq!(encode(&decoded), bytes, "written again byte for byte");
 
-    // Definition kind 4: a behavior model as stage 006 wrote it, every parameter defaulted.
     let device = ObjectId::generate();
     let mut bytes = vec![4u8];
     let mut w = Writer { buf: &mut bytes };
@@ -479,7 +474,6 @@ fn a_placement_record_carries_the_new_fields() {
         assert_eq!(decode::<Placement>(&expected), Ok(placement.clone()));
     }
 
-    // All four at once, and the placing and removing ops that carry them.
     let whole = Placement {
         mates: vec![mate()],
         installation: Some(installation()),
@@ -508,7 +502,6 @@ fn a_placement_record_carries_the_new_fields() {
         assert_eq!(bytes[0], tag, "a placement record");
         assert_eq!(decode::<DocOp>(&bytes), Ok(op));
     }
-    // A placement that holds none of them keeps stage 005c's tag and bytes.
     let bare = DocOp::Place {
         slot: SlotId::generate(),
         placement: base.clone(),
@@ -516,7 +509,6 @@ fn a_placement_record_carries_the_new_fields() {
     assert_eq!(encode(&bare)[0], 10, "stage 005c's layout");
     assert_eq!(decode::<DocOp>(&encode(&bare)), Ok(bare));
 
-    // A bit this version does not know is refused; so is a bit naming an empty field.
     let mut bytes = Vec::new();
     let mut w = Writer { buf: &mut bytes };
     put_placement_v2(&mut w, &base);
@@ -609,7 +601,6 @@ fn every_new_op_reads_back_and_its_inverse_is_exact() {
         assert_eq!(decode::<DocOp>(&encode(&inverse)), Ok(inverse.clone()));
         assert_eq!(inverse.inverse(), op, "the inverse of the inverse");
     }
-    // The fields they write, under their own tags.
     for (tag, field) in [
         (18u8, Field::Mate(slot)),
         (19, Field::Installation(slot)),
@@ -620,7 +611,6 @@ fn every_new_op_reads_back_and_its_inverse_is_exact() {
         assert_eq!(bytes[0], tag);
         assert_eq!(decode::<Field>(&bytes), Ok(field));
     }
-    // A field tag this version does not know is refused.
     assert_eq!(
         decode::<Field>(&[25]),
         Err(DecodeError::Tag {
@@ -643,19 +633,16 @@ fn a_mixed_old_and_new_history_replays() {
     let slot = SlotId::generate();
     let mut history = Vec::new();
 
-    // Stage 005c's define (tag 8) of the device, whose interface is written at kind 3.
     for key in [ids.presence, ids.timed, ids.device] {
         history.push(DocOp::Define {
             key,
             definition: fixture.definitions[&key].clone(),
         });
     }
-    // Stage 005c's place (tag 10): a placement that holds no optional field.
     history.push(DocOp::Place {
         slot,
         placement: Placement::new(ids.device, Pose::IDENTITY),
     });
-    // This stage's selection of a model, then an installation of the unit fitted there.
     let model = fixture.definitions[&ids.presence]
         .behavior_model()
         .expect("a model")
@@ -679,7 +666,6 @@ fn a_mixed_old_and_new_history_replays() {
         }),
     });
 
-    // The whole history through the codec, op by op, then replayed.
     let mut replayed = Vec::new();
     for op in &history {
         let bytes = encode(op);
@@ -699,7 +685,6 @@ fn a_mixed_old_and_new_history_replays() {
         PortKind::Signal(Direction::Input)
     );
 
-    // The same history inside one edit record reads back whole.
     let edit = Edit {
         request: text("ailuros-1"),
         actor: None,
@@ -735,7 +720,6 @@ fn a_required_parameter_survives_the_round_trip() {
     assert!(held.defaults().is_empty(), "no value is invented");
     assert_eq!(held.required().len(), 1);
 
-    // A selection that gives it reads back with the value it was given.
     let selection = DocOp::Select {
         slot: SlotId::generate(),
         path: Vec::new(),
@@ -769,7 +753,6 @@ fn a_placement_key_takes_bit_12_op_47_and_field_24() {
     assert_eq!(encode(&keyed), expected);
     assert_eq!(decode::<Placement>(&expected), Ok(keyed.clone()));
 
-    // With service (bit 11) too, the key comes after it.
     let both = Placement {
         service: service(),
         ..keyed.clone()
@@ -783,7 +766,6 @@ fn a_placement_key_takes_bit_12_op_47_and_field_24() {
     assert_eq!(encode(&both), expected);
     assert_eq!(decode::<Placement>(&expected), Ok(both));
 
-    // An older placement, with no key, keeps stage 005c's bytes and reads back with none.
     let old = encode(&base);
     assert_eq!(decode::<Placement>(&old).map(|p| p.key), Ok(None));
 

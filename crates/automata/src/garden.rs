@@ -461,7 +461,6 @@ impl Stepping for Garden {
         let mut work = 0u32;
         while self.generation < target {
             if self.still {
-                // Every later generation equals this one.
                 self.generation = target;
                 break;
             }

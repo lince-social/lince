@@ -15,7 +15,6 @@ struct Counts {
     iterations: u64,
     rejected_steps: u64,
     crossings: usize,
-    // Retain the controller grid, including a step carried across polls.
     accepted_ends_ns: Vec<u64>,
 }
 

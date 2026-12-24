@@ -22,8 +22,6 @@ fn record(out: &mut Receipts, family: &str, member: &str, value: &Value, refusal
     out.entry(format!("{family}/{member}")).or_insert(detail);
 }
 
-// Run through a real binding as well as the top-level operator requests. The
-// binding checks independently reject a foreign version before installation.
 async fn action(engine: &Engine, member: &str, args: Value) -> Value {
     let mut draft = json!({"name":format!("Laboratory {member}"),"runtime":"rule","reads":{},
         "budget_ms":60000,"actions":[{"call":{"owner":"laboratory",
@@ -146,8 +144,6 @@ impl Training<'_> {
     }
 }
 
-// The Cell automatically continues a started job. Use the public queue in a
-// separate scratch directory for the manual Step route to avoid racing it.
 fn manual_step(out: &mut Receipts) {
     use lince_worker::{Cancel,Launcher};
     let root = tempfile::tempdir().unwrap();
@@ -261,8 +257,6 @@ async fn learning(t: &mut Training<'_>, project: &Value) {
     let data = capture.clone().run(||false).unwrap();
     assert_eq!(data.rows.len(),64);
     let journal = Journal::from_capture(data.clone()).unwrap();
-    // The forecast learns the complete owner state, including target and wind.
-    // Encode just its moving coordinates to avoid constant latent dimensions.
     let encoder = Model::rule("x0,x1",data.schema.inputs.len(),2).unwrap();
     let latent = t.submit(json!({"CreateForecast":{"data":data,"config":config(),
         "method":{"Latent":{"encoder":encoder}},"lifetime":"View"}}),None).await;
@@ -286,8 +280,6 @@ async fn learning(t: &mut Training<'_>, project: &Value) {
 
 #[cfg(unix)]
 async fn provider(t: &mut Training<'_>, project: &Value) {
-    // The shipping loopback example has no network provider or credentials.
-    // Always reap our child, including on an assertion failure.
     struct Service(std::process::Child);
     impl Drop for Service {
         fn drop(&mut self) {

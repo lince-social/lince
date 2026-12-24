@@ -240,7 +240,6 @@ impl Placements {
         let i = row as usize;
         self.resolved[i] = pose;
         let h = self.half_ext[i];
-        // With other scales the bounds round h * scale in f32 and the root uses f64.
         if pose.scale != 1.0
             || pose.pos[2] != 0.0
             || pose.is_rotated()
@@ -271,7 +270,6 @@ impl Placements {
         };
     }
 
-    // Keep quaternion and general scale work out of the flat pose loop.
     #[inline(never)]
     fn resolve_transformed_root(&mut self, row: Row, root: &mut RootGpu) {
         self.refresh_bounds(row);
@@ -554,8 +552,6 @@ mod tests {
             .push(0, Pose::flat(0., 0.), [3.1, 5.2, 1.], 0, Authority::Physics)
             .unwrap();
         for k in 0..512 {
-            // Repeated sub-cell steps across negative and positive boundaries, then
-            // a jump large enough to lose the fractional origin in a single float.
             let x = (k as f64 - 256.) * 0.31;
             let mut pose = Pose::flat(x, -x);
             match k {
@@ -583,8 +579,6 @@ mod tests {
             let radius = pl.sphere_r[0];
             pl.refresh_bounds(row);
             assert_eq!(radius, pl.sphere_r[0]);
-            // Carry the entire previous slot across every transition, including
-            // changes of clip, scale, rotation and depth followed by flat motion.
             pl.resolve_motion_into(row, pose, Some(slot.cell), &mut slot);
             assert_eq!(
                 bytemuck::bytes_of(&slot),

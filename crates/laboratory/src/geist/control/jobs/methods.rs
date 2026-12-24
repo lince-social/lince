@@ -238,8 +238,6 @@ impl Run {
             Method::Provider(_) | Method::External => "training rows disclosed to approved provider",
             _ => "row evaluations",
         };
-        // Estimate the *next* dispatch. A closed job has no pending block.
-        // Constructing a Fit for it would attempt to resume a final checkpoint.
         let cost = if matches!(self.head.status, super::Status::Completed | super::Status::Cancelled) {
             0
         } else {

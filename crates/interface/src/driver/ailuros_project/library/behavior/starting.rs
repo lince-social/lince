@@ -233,7 +233,6 @@ pub(crate) fn build(part: &Part) -> Result<(ComponentDraft, Option<Authored>), S
     for (number, name) in part.pins {
         draft.add_pin(number, name, "passive", "left")?;
     }
-    // A leaded example's leads, in a row: no footprint is needed to test it on a breadboard.
     if let Some((pitch, thickness)) = part.leads {
         let pitch = lince_ecad::kicad::mm_to_nm(pitch, "lead pitch")?;
         for (index, (number, _)) in part.pins.iter().enumerate() {
@@ -242,8 +241,6 @@ pub(crate) fn build(part: &Part) -> Result<(ComponentDraft, Option<Authored>), S
         }
     }
     if !part.joined.is_empty() {
-        // The connector's contacts: one pad per pin, and each extra pad joined to a pin's
-        // function, which is all a contact group is.
         for (index, (number, _)) in part.pins.iter().enumerate() {
             let y = format!("{}", 2.54 * index as f64);
             draft.add_pad(number, "thru_hole", "circle", "0", &y, "1.8", "1.8", "1")?;
@@ -457,8 +454,6 @@ mod tests {
             assert!(shown.contains(part.declares), "{} declared in {shown}", part.name);
             match (part.model, model) {
                 (Some(_), Some(model)) => {
-                    // The model is the reader's own reading of the bytes kept, and the draft
-                    // links it through the example's own map.
                     let read = behavior::parse(&model.bytes).expect("the kept bytes read");
                     assert_eq!(read, model.definition);
                     read.check(&behavior::Limits::default()).expect("and check");
@@ -469,8 +464,6 @@ mod tests {
                         shown.contains(&format!("model {} revision 1", model.definition.id)),
                         "{shown}"
                     );
-                    // Leaded: its measured leads are its contacts, and Accept library edit asks
-                    // for no footprint and writes none.
                     assert!(draft.pads.is_empty() && !draft.leads.is_empty(), "{}", part.name);
                     assert_eq!(draft.findings(), Vec::<String>::new(), "{} accepts", part.name);
                     let files = lince_ecad::kicad::component::LibraryFiles::resolve(None, None)
@@ -509,8 +502,6 @@ mod tests {
                 }
             }
         }
-        // The LED's light is an indicator: its model says so, and its 10 mA at 2 V is the
-        // lamp's synthetic LED.
         let Ok(Started::Part { model: Some(led), .. }) = start("led") else {
             panic!("the LED starts");
         };
@@ -605,7 +596,6 @@ mod tests {
         let digest = lince_ailuros_project::session::sha256_hex(&led.bytes);
         let models = BTreeMap::from([(led.file.clone(), led.bytes.clone())]);
 
-        // Which of R2's pins is on SENSE decides the anode.
         let plain = Sheet::parse(SHEET, divider().as_bytes()).expect("the divider reads");
         let ret = plain.resolve("RET").expect("RET");
         let c = Checked::of(&plain, &ret).expect("it compiles");
@@ -649,7 +639,6 @@ mod tests {
             .expect("SENSE is solved");
         let solved = group.volts(sense).expect("SENSE");
 
-        // By hand: bisect 5 − V − 1000 Is (exp(V / Vt) − 1) = 0 on 0..5 V.
         let residual = |v: f64| 5. - v - 1000. * saturation_amps * (v / thermal_volts).exp_m1();
         let (mut low, mut high) = (0., 5.);
         for _ in 0..200 {
@@ -730,7 +719,6 @@ mod tests {
         let sheet = linked_r2(&link, map, &linked.digest, original.clone());
         assert_eq!(said_at_r2(&sheet), None, "the pinned bytes link");
 
-        // Edited by hand, revision 1 kept: still a model the reader admits.
         let edited = String::from_utf8(led.bytes.clone())
             .expect("text")
             .replace("authored in New component → Behavior", "edited by hand")

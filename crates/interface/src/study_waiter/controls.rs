@@ -48,7 +48,6 @@ impl StudyControls {
         });
         let row = look::wrap_row(w, parent);
         look::guarded_button(w, row, names[0], duplicate, move |w| {
-            // Two clicks in the same turn can precede the reactive flush.
             let values = read(w);
             let previous = w.peek(self.submitted).flatten();
             if previous.as_deref() == Some(values.as_slice()) {
@@ -56,8 +55,6 @@ impl StudyControls {
             }
             w.set(self.submitted, Some(values.clone().into()));
             if let Err(message) = run(w, values) {
-                // Local validation failed before the worker was asked.
-                // An older request may still own its receipt and Stop button.
                 let note = if previous.is_some() {
                     format!("{message} The previous run is still active.")
                 } else {

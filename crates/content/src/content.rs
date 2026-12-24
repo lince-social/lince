@@ -338,9 +338,6 @@ impl Content {
                     }
                     it.scale = scale;
                     if level == Lod::Live && it.demand != Lod::Live {
-                        // Camera motion and the delay before painting a newly
-                        // visible control belong to the display clock. A frozen
-                        // simulation must not strand a view at Summary.
                         it.live_at = if moving && !w.immediate.contains(&item) {
                             Some(real_ns())
                         } else {
@@ -908,7 +905,6 @@ impl Content {
             }
         }
         let focus = self.w.focus.map(|f| f.1);
-        // Menu or Shift+F10 opens the same actions as a secondary click.
         let chord = mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER);
         if !repeat
             && ((ks == 0xff67 && chord == 0) || (ks == 0xffc7 && chord == Mods::SHIFT))
@@ -1461,8 +1457,6 @@ impl Content {
         self.w.now_ns = t0;
         let runs0 = self.w.rt.stats.runs;
         self.w.flush();
-        // A virtual circuit can be paused indefinitely. Its clock must
-        // neither suspend the budget for UI work nor spend it in one step.
         let deadline = real_ns() + BUS_BUDGET_NS;
         while let Some(env) = self.bus.pop_front() {
             self.ran = true;
@@ -1720,8 +1714,6 @@ impl Content {
                 self.free(m);
             }
             while let Some(ev) = ends.ui_rx.recv() {
-                // A release can run an expensive action. Publish the pressed
-                // button before consuming a release already waiting on the ring.
                 let press = match &ev {
                     UiEvent::Pointer { kind: PointerKind::Press { .. }, node, .. } => Some(node.0),
                     _ => None,

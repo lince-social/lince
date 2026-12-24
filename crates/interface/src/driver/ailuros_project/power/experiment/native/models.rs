@@ -371,8 +371,6 @@ impl Plan {
                 Model::Frames(_) => Box::new(FrameClock::default()),
                 Model::Branch(..) => return Err("Branch must be in its physical network.".into()),
             };
-            // Scene ports initially declare every dependency. Resolve the
-            // selected model's exact dependency graph before checking cycles.
             let mut ports = BTreeMap::new();
             for p in &n.interface.ports {
                 let e = End {
@@ -470,8 +468,6 @@ impl Plan {
         let mut run = compiled
             .launch_named(&self.graph, adapters, &self.names)
             .map_err(refusals)?;
-        // Initialise physical levels, including a constant supply and an
-        // undriven GPIO. A timestamp has no initial frame to deliver.
         let mut levels = BTreeSet::new();
         for n in &self.graph.nodes {
             for p in n

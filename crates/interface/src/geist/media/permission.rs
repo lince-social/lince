@@ -121,8 +121,6 @@ impl Request {
                 .map_err(|_|"Photo decoder stopped")??
         } else {spec.patch.photo()};
         if stop.load(Ordering::Acquire) || now_ns()>=until {return Err("Grant expired".into());}
-        // Keep approved files and idle sockets bounded while the operator
-        // decides whether to start. The running worker has a separate quota.
         static AVAILABLE:tokio::sync::Semaphore=tokio::sync::Semaphore::const_new(8);
         let permit=AVAILABLE.try_acquire().map_err(|_|"Use or withdraw a pending media grant")?;
         let grant=match source {

@@ -357,10 +357,6 @@ fn seated_holes(
     pose: &Seat,
     at: &BTreeMap<Point, &String>,
 ) -> Result<Vec<(Pin, String)>> {
-    // A seat states a quarter turn, so there are exactly four. A fifth would seat the package
-    // exactly where the first does — `quarter_turns * 90_000` is reduced modulo a full turn
-    // downstream — and the board would then have two spellings for one pose, which a saved
-    // prototype must not: reopening it has to give back the pose it was written from.
     if pose.quarter_turns > 3 {
         return Err(format!(
             "a seat turns by 0, 1, 2 or 3 quarters, not {}",
@@ -432,8 +428,6 @@ fn extract(
     let at: BTreeMap<_, _> = layout.holes.iter().map(|(h, item)| (item.at, h)).collect();
     for (name, hole) in &layout.holes {
         let i = ordinals[name.as_str()];
-        // A project-defined rail split makes two conductors of one printed group: the named
-        // hole starts the second one.
         let part = match state.rails.get(&hole.group) {
             Some(Some(split)) if name.as_str() >= split.as_str() => 1,
             _ => 0,
@@ -441,8 +435,6 @@ fn extract(
         let first = groups.entry((&hole.group, part)).or_insert(i);
         sets.join(*first, i);
     }
-    // A split must name an actual hole of this conductor, with at least
-    // one hole before it. Apply the same checks to previews and saved state.
     for (group, split) in &state.rails {
         if !groups.contains_key(&(group, 0)) {
             return Err("unknown rail or empty first conductor".into());

@@ -68,8 +68,6 @@ fn the_old_s3_projects_export_and_open_as_they_were() {
         for path in C_PROJECT {
             assert!(old.files.contains_key(path), "{board}: {path}");
         }
-        // Byte for byte as shipped, but for the three iroh files whose relative paths the export
-        // adjusts.
         for (path, shipped) in project::source_files() {
             if matches!(
                 path,
@@ -86,7 +84,6 @@ fn the_old_s3_projects_export_and_open_as_they_were() {
         );
         assert_eq!(package.workflows, ["camera", "scalar", "custom", "scalar-demo"]);
         assert_eq!(old.board.chip().unwrap(), Chip::Esp32S3);
-        // Opening and reviewing read; they write nothing.
         let _ = port::review(&old);
         assert_eq!(project::source_sha384(folder.path()).unwrap(), before);
         assert_eq!(old.source_sha384, before);
@@ -110,11 +107,9 @@ fn the_camera_profile_reads_with_the_pins_the_c_firmware_tests() {
             r#""sda":4,"scl":5,"pwdn":-1,"reset":-1}"#
         )
     );
-    // The C firmware's own test provisions exactly these pins.
     let (_folder, old) = exported(CAMERA);
     let c_test = text(&old, "components/lince_core/test/protocol_test.c");
     assert!(c_test.contains(&pins.replace('"', "\\\"")), "{pins}");
-    // The board the project was exported for is the profile, unchanged.
     let board = serde_json::to_value(&old.board).unwrap();
     assert_eq!(board, serde_json::to_value(&camera).unwrap());
 }
@@ -147,7 +142,6 @@ fn the_signing_protocol_signs_the_bytes_the_c_firmware_and_the_cell_sign() {
     .unwrap();
     let stream = std::str::from_utf8(&out[..length]).unwrap().to_owned();
 
-    // The C firmware: its format strings, and its own test's expected payloads.
     let (_folder, old) = exported(profile::DEFAULT_BOARD);
     let protocol_c = text(&old, "components/lince_core/protocol.c");
     assert!(protocol_c.contains(
@@ -160,7 +154,6 @@ fn the_signing_protocol_signs_the_bytes_the_c_firmware_and_the_cell_sign() {
         assert!(c_test.contains(&quoted), "{quoted}");
     }
 
-    // The Cell: the payloads its own tests pin.
     let cell = include_str!("../../engine/tests/signal_endpoints.rs");
     let pinned = "lince-ailuros-v1\\n{}\\nr_00000000000000000000000001\\n1\\n\
                   r_00000000000000000000000002\\n1\\n1900000000\\n12.5\\n";
@@ -177,7 +170,6 @@ fn the_signing_protocol_signs_the_bytes_the_c_firmware_and_the_cell_sign() {
         format!("lince-ailuros-stream-v1\n{audience}\n{device}\n1\n{signal}\n{audience}\npublish\n")
     );
 
-    // The decimal rule: the fixture the C firmware, the host and the Cell share.
     let cases: Vec<serde_json::Value> =
         serde_json::from_str(text(&old, "fixtures/decimals.json")).unwrap();
     assert!(!cases.is_empty());
@@ -192,7 +184,6 @@ fn the_signing_protocol_signs_the_bytes_the_c_firmware_and_the_cell_sign() {
 
 #[test]
 fn the_s3_worker_keeps_its_bounds_and_refuses_the_rust_port_by_name() {
-    // The S3's install bounds and Rust target, as the worker and its SDK tests rely on them.
     assert_eq!(project::installable_offsets(Chip::Esp32S3), [0, 0x8000, 0x10000]);
     assert_eq!(
         project::protected_storage(Chip::Esp32S3),
@@ -204,7 +195,6 @@ fn the_s3_worker_keeps_its_bounds_and_refuses_the_rust_port_by_name() {
     assert!(project::export_for_board(tempfile::tempdir().unwrap().path(), profile::C3_BOARD)
         .is_err());
 
-    // The port of an old project is the C3's: the S3 worker refuses it by name before any tool.
     let (folder, old) = exported(CAMERA);
     let reviewed = port::review(&old);
     let scratch = tempfile::tempdir().unwrap();
@@ -219,7 +209,6 @@ fn the_s3_worker_keeps_its_bounds_and_refuses_the_rust_port_by_name() {
         assert!(refused.contains("esp32c3"), "{refused}");
     }
     assert!(!rust.join("build").exists());
-    // ... and the old project the worker builds is still the S3 project it was.
     assert_eq!(project::board(folder.path()).unwrap().chip, "esp32s3");
     assert_eq!(project::source_sha384(folder.path()).unwrap(), old.source_sha384);
 }

@@ -149,8 +149,6 @@ fn choose(
                 if let Some(g) = plan.gates.iter().find(|g| g.to == *signal) {
                     return Some(g.name.clone());
                 }
-                // A primary input may feed several gates. Do not silently
-                // attribute a whole clock tree to its first register.
                 let mut loads = plan.gates.iter().filter(|g| g.from.contains(signal));
                 let first = loads.next()?;
                 loads.next().is_none().then(|| first.name.clone())

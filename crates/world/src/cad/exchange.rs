@@ -195,7 +195,6 @@ pub fn unhex(text: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
-// ── Import ──────────────────────────────────────────────────────────────────────────────────
 
 /// What an import names its file by: where it is kept and the SHA-256 of its bytes. The worker
 /// echoes both into the [`Imported`] it answers, so the history records the version it read.
@@ -675,7 +674,6 @@ pub fn survey(text: &str) -> Result<Survey, String> {
                 ));
             }
         }
-        // Each face's surface: its last reference, past its bounds.
         if (k == "ADVANCED_FACE" || k == "FACE_SURFACE")
             && let Some(&surface) = e.refs().last()
             && let Some(kind) = kind_of(surface)
@@ -683,8 +681,6 @@ pub fn survey(text: &str) -> Result<Survey, String> {
         {
             *s.unsupported.entry(kind.to_owned()).or_default() += 1;
         }
-        // Each edge's curve: its third reference, after its two vertices; a curve on a surface
-        // is read through the 3D curve it carries.
         if k == "EDGE_CURVE"
             && let Some(&curve) = e.refs().get(2)
             && let Some(kind) = kind_of(curve)
@@ -775,7 +771,6 @@ fn tessellation_list(t: &BTreeMap<String, usize>) -> String {
         .join(", ")
 }
 
-// ── AP242 ───────────────────────────────────────────────────────────────────────────────────
 
 /// A STEP string: quotes doubled, a backslash doubled, anything outside printable ASCII as a
 /// `\X2\` run (past U+FFFF as `?`).
@@ -869,7 +864,6 @@ pub fn ap242(
         });
         n
     };
-    // The part's own frame, the first item of its representation.
     let origin = add("CARTESIAN_POINT", "CARTESIAN_POINT('',(0.,0.,0.))".into());
     let z = add("DIRECTION", "DIRECTION('',(0.,0.,1.))".into());
     let x = add("DIRECTION", "DIRECTION('',(1.,0.,0.))".into());
@@ -987,7 +981,6 @@ pub fn surfaces(step: &str) -> Result<BTreeMap<String, usize>, String> {
     Ok(out)
 }
 
-// ── 3MF ─────────────────────────────────────────────────────────────────────────────────────
 
 /// Which of the part's axes points up on the build plate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1166,7 +1159,6 @@ pub fn placement(orientation: Orientation, extent: [[f64; 2]; 3]) -> Transform {
         -(turned[1][0] + turned[1][1]) / 2.,
         -turned[2][0],
     ];
-    // m_ij = r[j][i]: row i of the 3MF matrix is what part axis i contributes to each build axis.
     [
         [r[0][0], r[1][0], r[2][0]],
         [r[0][1], r[1][1], r[2][1]],
@@ -1551,7 +1543,6 @@ pub fn mesh_section(vertices: &[[f64; 3]], triangles: &[[u32; 3]], z: f64) -> (f
             [p, q] => [*p, *q],
             _ => continue,
         };
-        // Along ẑ × n = (−n_y, n_x).
         let along = [-n[1], n[0]];
         let (p, q) = if (q[0] - p[0]) * along[0] + (q[1] - p[1]) * along[1] >= 0. {
             (p, q)
@@ -1716,7 +1707,6 @@ pub fn layer_heights(height_mm: f64) -> [f64; 3] {
     [0.2513, 0.5013, 0.7513].map(|f| height_mm * f)
 }
 
-// ── Export ──────────────────────────────────────────────────────────────────────────────────
 
 /// A part to export: its program, the revision of the history it was lowered from, and what to
 /// write.
@@ -1913,7 +1903,6 @@ impl ExportAnswer {
     }
 }
 
-// ── The record ──────────────────────────────────────────────────────────────────────────────
 
 /// One export of the record: where it is, the revision it was made from and the SHA-256 of its
 /// bytes.
@@ -2189,9 +2178,7 @@ mod tests {
         assert!(text.contains("#7=PRODUCT_CONTEXT('',#6,'mechanical');"));
         assert!(text.contains("'ap242_managed_model_based_3d_engineering',2014,#6"));
         assert!(text.contains("#9=PRODUCT('carrier','carrier','',(#7));"));
-        // The cylinder, its placement and the solid keep their numbers and text.
         assert!(text.contains("#17=CYLINDRICAL_SURFACE('', #16, 5.000000000000000E0);"));
-        // The part frame is the representation's first item, then the solid.
         assert!(text.contains("#21=ADVANCED_BREP_SHAPE_REPRESENTATION('carrier',(#27,#20),#5);"));
         assert!(text.contains("#27=AXIS2_PLACEMENT_3D('part frame',#24,#25,#26);"));
         assert!(text.contains("#28=PRODUCT_RELATED_PRODUCT_CATEGORY('part','',(#9));"));
@@ -2199,10 +2186,8 @@ mod tests {
             surfaces(&text).expect("surfaces"),
             BTreeMap::from([("CYLINDRICAL_SURFACE".to_owned(), 1)])
         );
-        // It surveys as one solid on readable surfaces.
         let s = survey(&text).expect("a survey");
         assert_eq!((s.solids, s.unsupported.len(), s.missing.len()), (1, 0, 0));
-        // A kernel STEP with a tessellation or two products is refused.
         let tessellated = KERNEL_STEP.replace(
             "#23 = SHAPE",
             "#30 = TRIANGULATED_FACE('',#5,0,(),$,(),());\n#23 = SHAPE",
@@ -2281,7 +2266,6 @@ mod tests {
             [1., 1., 1.],
             [0., 1., 1.],
         ];
-        // Outward, counter-clockwise seen from outside.
         let t: Vec<[u32; 3]> = vec![
             [0, 2, 1],
             [0, 3, 2],

@@ -80,8 +80,6 @@ fn three_independent_decisions_are_never_one() {
         },
     ]));
 
-    // No decision has been recorded, so nothing is established — whatever the licence field says.
-    // A detected licence name is evidence to review, not an acceptance.
     let before = review.status("kicad-cli");
     assert_eq!(before.included, Tri::Unknown);
     assert_eq!(before.available, Tri::Unknown);
@@ -106,8 +104,6 @@ fn three_independent_decisions_are_never_one() {
     assert_eq!(after.available, Tri::Yes);
     assert_eq!(after.independent, Tri::Yes);
 
-    // Availability is decided by the dependency itself, not by the decision: an accepted item
-    // whose bytes and source are both absent is still unavailable.
     review
         .record(Decision::accept("housing-thermal", "builder"))
         .expect("a decision on an absent item is still a decision");
@@ -174,8 +170,6 @@ fn an_unreviewed_asset_is_withheld() {
         .record(Decision::accept("reviewed-part", "builder"))
         .expect("the reviewed part records");
 
-    // The unreviewed asset is withheld from a shared copy, and the operation that depended on it
-    // is named for review rather than quietly disappearing.
     let shared = review.shareable();
     assert!(shared.excluded.contains(&"mystery-model".to_owned()));
     assert!(!shared.excluded.contains(&"reviewed-part".to_owned()));
@@ -195,8 +189,6 @@ fn an_unreviewed_asset_is_withheld() {
             .any(|one| one.operation == "repeat the thermal run")
     );
 
-    // Commodity blocks nothing: the equipment is used under its terms and the limits are recorded
-    // for the next review.
     review
         .adoptable(Phase::Commodity)
         .expect("Commodity blocks nothing");
@@ -244,8 +236,6 @@ fn a_required_service_blocks_acceptance_until_the_replacement_passes() {
         "the replacement path is offered beside the block"
     );
 
-    // The replacement run passes: the same obligation now carries evidence that an independent
-    // procedure answers the same question.
     review
         .record(Decision {
             item: "vendor-thermal".to_owned(),
@@ -262,7 +252,6 @@ fn a_required_service_blocks_acceptance_until_the_replacement_passes() {
         .releasable(&RevisionId("head-2".to_owned()))
         .expect("and the release is against the exact selected revision");
 
-    // A shared copy still withholds the payload: the terms prohibit redistribution.
     let shared = review.shareable();
     assert!(shared.excluded.contains(&"vendor-thermal".to_owned()));
 }
@@ -288,7 +277,6 @@ fn changing_one_input_invalidates_only_dependent_decisions() {
     review
         .record(Decision::accept("ngspice", "builder"))
         .expect("records");
-    // The deck generator's decision rests on the ngspice comparison, so it depends on it.
     review
         .record(Decision {
             item: "deck-generator".to_owned(),
@@ -426,7 +414,6 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
         .expect("adding the tool previews");
     session.apply(preview).expect("the tool is declared");
 
-    // Before adoption, its terms and replacement path stand beside the operation they affect.
     let undecided = session
         .review()
         .adoptable(Phase::Custom)
@@ -466,7 +453,6 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
         .expect("recording the decision previews");
     session.apply(preview).expect("the decision is recorded");
 
-    // The draft saves; adoption is blocked and names the subscription and the replacement.
     let draft = scratch.path().join("Head.ailuros");
     let blocked = match session
         .save_revision(&draft, Expectation::absent())
@@ -495,7 +481,6 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
     );
     assert_eq!(session.base(), None, "nothing was adopted");
 
-    // The draft stays editable while blocked.
     session
         .stage_source(
             "experiments/housing.json",
@@ -504,7 +489,6 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
         )
         .expect("the draft takes another source");
 
-    // Reopened elsewhere, the recorded subscription still blocks the same operation.
     let mut archive = Archive::open_path(&draft).expect("the draft opens");
     let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
     let decision = reopened
@@ -521,7 +505,6 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
             .any(|one| one.reason.contains("subscription"))
     );
 
-    // The subscription service is removed. A cited comparison that never ran verifies nothing.
     session.offer(&NativeOnly);
     let unverified = scratch.path().join("Head-unverified.ailuros");
     let record = |session: &mut Session, evidence: ObjectRef| {
@@ -552,7 +535,6 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
     }
     assert_eq!(session.base(), None, "nothing was adopted");
 
-    // The native alternative runs on the same check here, and its current result is cited.
     let read = BTreeMap::from([(
         "experiments/housing.json".to_owned(),
         session.read_set()["experiments/housing.json"].clone(),
@@ -638,7 +620,6 @@ fn a_recipient_copy_is_rebuilt_from_permitted_assets_and_its_references_checked_
     assert!(copy.members.keys().any(|p| p.ends_with(".kicad_sch")), "the sheet travels");
     assert_eq!(session.sources(), &before, "the author's copy is untouched");
 
-    // A replacement also stays out if the first revision was never approved.
     let changed = b"sample_id,length_mm,width_mm,thickness_mm,mass_g\nC1,101.00,20.00,2.00,10.00\n";
     session.stage_source(payload, changed.to_vec(), Role::Source).unwrap();
     assert_eq!(session.recipient_copy().withheld, copy.withheld);
@@ -655,8 +636,6 @@ fn a_recipient_copy_is_rebuilt_from_permitted_assets_and_its_references_checked_
     change(&mut session, accept());
     assert!(session.recipient_copy().members.contains_key(payload));
 
-    // The old approval still exists. Even after restoring the review from the project,
-    // it covers only the old bytes. The fit needs review and the sheet is unaffected.
     session.stage_source(payload, changed.to_vec(), Role::Source).unwrap();
     session.reload_review().unwrap();
     let before = session.sources().clone();
@@ -756,8 +735,6 @@ fn a_symbol_a_collection_and_an_unknown_model_take_distinct_decisions() {
         evidence: Vec::new(),
     });
 
-    // Three decisions, never one: the symbol and the collection are each decided, and deciding
-    // them left the model exactly as undecided as it was.
     let review = session.review();
     assert_eq!(review.status("regulator-symbol").included, Tri::Yes);
     assert_eq!(review.status("passives-collection").available, Tri::Yes);
@@ -765,8 +742,6 @@ fn a_symbol_a_collection_and_an_unknown_model_take_distinct_decisions() {
     assert_eq!(review.status("regulator-model").included, Tri::Unknown);
     assert!(review.decision("regulator-model").is_none());
 
-    // The copy: the symbol travels with its notice; the collection and the model stay behind,
-    // each naming its item; the sweep made from the model is named as broken.
     let copy = session.recipient_copy();
     assert!(copy.members.contains_key(symbol.0));
     assert!(copy.notices.contains(&notice));
@@ -780,7 +755,6 @@ fn a_symbol_a_collection_and_an_unknown_model_take_distinct_decisions() {
         copy.broken
     );
 
-    // The operation the model served is the one that becomes unavailable.
     assert!(copy.needs_review.iter().any(|op| op == "run the regulator transient"));
     assert!(!copy.needs_review.iter().any(|op| op == "open the sheet"));
     let blocked = session
@@ -851,7 +825,6 @@ fn the_published_study_keeps_its_two_tool_entries_as_incomplete_inventories() {
     assert_eq!(shared.excluded, ["kicad-cli", "ngspice"]);
     assert!(session.bytes_of("requirements/decisions.json").is_none());
 
-    // A decision with no builder is no decision.
     let unsigned = session.preview(&Edit::Dependency(Change::Record(Box::new(Decision {
         item: "ngspice".to_owned(),
         obligations: Vec::new(),
@@ -908,7 +881,6 @@ fn acceptance_is_withheld_when_the_last_way_to_fabricate_disappears() {
         );
     }
 
-    // The open tool is still a way: the design adopts.
     let first = scratch.path().join("Head.ailuros");
     let adopted = match session
         .save_revision(&first, Expectation::absent())
@@ -918,7 +890,6 @@ fn acceptance_is_withheld_when_the_last_way_to_fabricate_disappears() {
         other => panic!("a design with a way to fabricate adopts, got {other:?}"),
     };
 
-    // The open tool is removed: the vendor tool was the last way, and it is gone.
     change(
         &mut session,
         Change::Remove {
@@ -952,7 +923,6 @@ fn acceptance_is_withheld_when_the_last_way_to_fabricate_disappears() {
     );
     assert_eq!(session.base(), Some(&adopted), "the earlier adoption stands");
 
-    // The revision adopted before is intact, with both decisions.
     let mut archive = Archive::open_path(&first).expect("the earlier revision opens");
     let (earlier, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
     assert!(earlier.review().decision("open-cam").is_some());
@@ -962,7 +932,6 @@ fn acceptance_is_withheld_when_the_last_way_to_fabricate_disappears() {
         .adoptable(Phase::Custom)
         .expect("the earlier revision still has its way");
 
-    // A replacement procedure that passed is a way again.
     let project = ProjectId("Head".to_owned());
     let mut review = Review::from_inventory(&Inventory::new(vec![vendor]));
     review

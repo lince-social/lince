@@ -35,7 +35,6 @@ fn the_reader_keeps_the_binders_rules() {
     assert_eq!(devices.bindings.len(), 1);
     assert_eq!(devices.bindings[0].unit, "A");
     assert_eq!(devices.interfaces[0].max_age_ms, 100);
-    // A record with no binding yet is valid: a project before its first Bind device.
     let empty = json!({ "schema": "lince.bench-devices/1", "bindings": [] });
     assert!(bench_devices::read(PATH, &bytes(&empty)).is_ok());
 
@@ -149,7 +148,6 @@ fn schema_2_bindings_follow_their_profile() {
     assert_eq!(head.device.as_deref(), Some("e_1"));
     assert_eq!(devices.interfaces[1].max_frame, None, "a scalar states no frame");
 
-    // Every profile reads with the kind and sources it observes through.
     for (profile, kind, camera) in [
         ("usb-camera", "camera", true),
         ("esp32c3", "scalar", false),
@@ -177,7 +175,6 @@ fn schema_2_bindings_follow_their_profile() {
         bench_devices::read(PATH, &bytes(&value)).unwrap_or_else(|e| panic!("{profile}: {e}"));
     }
 
-    // Two cameras of the Workspace computer name no device, so they are not compared as one.
     let mut value = record_2();
     let mut second = value["bindings"][0].clone();
     second["placement"] = "cam2".into();
@@ -298,7 +295,6 @@ fn the_first_binding_goes_through_a_source_edit_and_undoes() {
     session.redo().expect("the binding redoes");
     assert_eq!(session.bytes_of(PATH), Some(first.as_slice()));
 
-    // A record the binder would refuse is refused before anything is staged.
     let mut broken = record();
     broken["bindings"][0]["session"] = 0.into();
     let refused = session.preview(&Edit::Source {

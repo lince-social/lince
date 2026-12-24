@@ -55,8 +55,6 @@ impl Engine {
         let inputs=crate::karma_history::geist_arguments(&binding,None)?;
         let key = key(&ctx, &uid)?;
         let prefix = CAPTURE.try_with(|c| {
-            // Repeated occurrences of the same operand in one formula reuse
-            // the first result, even when more fields have since been read.
             let snapshot = c.borrow();
             let readings = &snapshot.evaluation.readings;
             let end = readings.iter().position(|r|r.function == "query_geist" && r.reference == name)

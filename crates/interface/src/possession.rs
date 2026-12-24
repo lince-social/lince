@@ -88,7 +88,6 @@ pub fn compile(p: &Profile) -> Result<Compiled, Refusal> {
     let speed = f.push(Op::State(speed_slot));
     let one = f.push(Quantity::new(1.0, Dim::NONE).op());
     let minus_one = f.push(Quantity::new(-1.0, Dim::NONE).op());
-    // clamp(x, lo, hi) = if x < lo then lo else if hi < x then hi else x
     let clamp = |f: &mut Form, x, lo, hi| {
         let below = f.push(Op::Lt(x, lo));
         let above = f.push(Op::Lt(hi, x));
@@ -381,10 +380,8 @@ mod tests {
         ];
         let mut out = Vec::new();
         c.form.evaluate(&ports, &[Value::Real(0.0)], &mut out);
-        // Forward clamped to 1; 2 m/s² for 0.25 s gives 0.5 m/s, 0.125 m.
         assert_eq!(out[c.speed as usize], Value::Real(0.5));
         assert_eq!(out[c.advance as usize], Value::Real(0.125));
-        // A unit mismatch is refused by the one checker.
         let mut f = Form::new("bad");
         let a = f.push(Quantity::new(1.0, Dim::LENGTH).op());
         let b = f.push(Quantity::new(1.0, Dim::TIME).op());
@@ -411,7 +408,6 @@ mod tests {
         let start = store.document().placements[&first].pose;
         let revision = store.revision();
 
-        // Cancel once: nothing changes.
         let mut p = Possession::enter(&store, first, &Profile::authored()).unwrap();
         p.press(1.0, 0.0, 0.5).unwrap();
         assert_eq!(said(&p.proposed()), "(0.5, 0, 0) m, turned 0°");
@@ -419,7 +415,6 @@ mod tests {
         assert_eq!(store.revision(), revision);
         assert_eq!(store.receipts().count(), 0);
 
-        // Move, turn, move, commit: one receipt.
         let mut p = Possession::enter(&store, first, &Profile::authored()).unwrap();
         p.press(1.0, 0.0, 0.5).unwrap();
         p.press(0.0, 1.0, 0.5).unwrap();
@@ -435,7 +430,6 @@ mod tests {
             definition
         );
 
-        // Undo, then reopen: both copies where they started.
         done.undo(&mut store).unwrap();
         assert_eq!(store.document().placements[&first].pose, start);
         drop(store);
@@ -452,7 +446,6 @@ mod tests {
         let mut store = ModelStore::create_dir(&dir.path().join("b"), example).unwrap();
         let mut p = Possession::enter(&store, first, &Profile::authored()).unwrap();
         p.press(1.0, 0.0, 0.5).unwrap();
-        // Another writer moves the same occurrence first.
         let mut other = Possession::enter(&store, first, &Profile::authored()).unwrap();
         other.press(0.0, 1.0, 0.5).unwrap();
         other.commit(&mut store, "other-writer").unwrap();

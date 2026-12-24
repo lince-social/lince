@@ -198,8 +198,6 @@ pub fn evaluate(features: &[Feature]) -> Result<Solid, Failure> {
                 }
                 solid.shell = Some(t);
                 map.insert(TOP, BTreeSet::new());
-                // The cavity's floor and four walls, and its four inner edge faces when the
-                // outer edges are finished deeper than the wall.
                 let inner = if inner_edge(solid.edge, t) > 0.0 {
                     9
                 } else {
@@ -558,7 +556,6 @@ mod tests {
         let d = 0.004;
         let chamfered = evaluate(&[block(), Feature::Chamfer { distance: d }]).expect("cut");
         assert!(near(chamfered.volume(), (L * W - 2.0 * d * d) * H));
-        // Shelled at 3 mm after the 5 mm round: an inner round of 2 mm, a floor of 3 mm.
         let t = 0.003;
         let shelled = evaluate(&[
             block(),
@@ -606,15 +603,12 @@ mod tests {
             chamfered.area(),
             2.0 * (L * W - 2.0 * d * d) + around * H
         ));
-        // Shelled at 3 mm with sharp edges: the bottom, the rim, the outer and inner walls and
-        // the cavity's floor.
         let t = 0.003;
         let shelled = evaluate(&[block(), Feature::Shell { thickness: t }]).expect("shelled");
         let (li, wi) = (L - 2.0 * t, W - 2.0 * t);
         let faces =
             L * W + (L * W - li * wi) + 2.0 * (L + W) * H + 2.0 * (li + wi) * (H - t) + li * wi;
         assert!(near(shelled.area(), faces));
-        // Three holes of 10 mm through the 30 mm bar: each takes two discs and adds its wall.
         let holed = evaluate(&[
             block(),
             Feature::Pattern {
@@ -715,7 +709,6 @@ mod tests {
             })
         );
         assert_eq!(doc, before);
-        // A sweep moves the bottom face's centre: the port follows and the arm is solved again.
         let mut longer = arm_shape(0.008);
         longer.features.push(Feature::Sweep { length: 0.1 });
         let edit = reshape(&doc, ids.arm, longer).expect("swept");

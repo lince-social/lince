@@ -100,7 +100,6 @@ pub(super) fn assignments(
             .values()
             .map(|t| (t.path.clone(), t.symbol.clone()))
             .collect();
-        // Even a broken selection must block the component it belongs to.
         if parts.is_empty() {
             parts.extend(
                 bound

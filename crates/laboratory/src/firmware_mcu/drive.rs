@@ -23,21 +23,19 @@ const QUARTER: usize = 8;
 pub const DEVICE_STEPS: usize = QUARTER * 4;
 const MAX_PER_STEP: usize = 24;
 
-// The virtual timer and PWM carrier use the same 40 MHz counter. Keep the
-// compare in x2 so the probe can link the register write to the output.
 fn controller() -> Vec<u8> {
     elf(&[
-        LAB_IO | 0xb7, // lui x1, LAB_IO
-        0x00032237,    // lui x4, 0x32  (204800 ticks)
-        0x0040a423,    // sw x4, 8(x1)
-        0x0000a103,    // loop: lw x2, 0(x1)
-        0x0040a183,    // lw x3, 4(x1)
-        0x00317463,    // bgeu x2, x3, +8
-        0x00018113,    // addi x2, x3, 0
-        0x40310133,    // sub x2, x2, x3
-        0x0020a823,    // sw x2, 16(x1)
-        0x10500073,    // wfi
-        0xfe5ff06f,    // jal x0, -28
+        LAB_IO | 0xb7,
+        0x00032237,
+        0x0040a423,
+        0x0000a103,
+        0x0040a183,
+        0x00317463,
+        0x00018113,
+        0x40310133,
+        0x0020a823,
+        0x10500073,
+        0xfe5ff06f,
     ])
 }
 
@@ -113,8 +111,6 @@ fn execute_step(cpu: &mut Cpu, inputs: [f64; 2]) -> Result<(usize, u64, f64), St
     Err("controller missed its timer deadline".into())
 }
 
-// Independent closed-form reference for the two real poles of the
-// unloaded winding with this flywheel. Apply the same interval voltage.
 fn reference(m: Motor, state: (f64, f64), voltage: f64) -> (f64, f64) {
     let k = m.newton_metres_per_amp;
     let j = m.rotor_kg_m2 + m.load_kg_m2;
@@ -192,8 +188,6 @@ fn run(image: &[u8], input: &[f64], mut sensor: Option<sensor::Sensor>) -> Resul
         volts: Vec::with_capacity(count),
         switches: Vec::new(),
         ports: Default::default(),
-        // Component state only. Do not attribute the allocator, worker,
-        // physics scratch or inactive GPIO solver to the controller.
         mcu_bytes: size_of::<Cpu>()
             + cpu.memory.capacity() * size_of::<super::Segment>()
             + cpu.memory.iter().map(|s| s.data.capacity()).sum::<usize>(),
@@ -304,8 +298,6 @@ mod tests {
 
     #[test]
     fn single_rv32i_motor_loop_regression() {
-        // With no tachometer motion, zero requested voltage leaves the
-        // shaft at rest. A positive step must drive that same shaft.
         let bytes=solve(&controller(),vec![0.,0.,1.,1.]).unwrap();
         let record:ControlLoop=serde_json::from_slice(&bytes).unwrap();
         assert_eq!(record.steps.len(),4);
@@ -370,7 +362,6 @@ mod tests {
             retired += before_store + 1;
             assert_eq!(step.compare_ns, start + before_store as u64 * 25);
             assert_eq!(step.ns, start + 5_120_000);
-            // The PWM carrier starts three ticks before the controller loop.
             let high = |compare: u32| compare.saturating_sub(3).min(before_store as u32);
             let ticks = 50 * step.x2 + high(old) - high(step.x2);
             assert_eq!(step.duty, f64::from(ticks) / 204_800.);
@@ -381,8 +372,6 @@ mod tests {
         assert_eq!(live.retired, retired);
         assert!(angle > 0. && live.steps[0].amps > 0.);
         assert!(live.max_speed_error <= 1e-4);
-        // Reopen the recorded plan without live board state. Ignore only
-        // runtime counters; every tick and handoff must be identical.
         let offline = run(serde_json::from_slice(&serde_json::to_vec(&plan).unwrap()).unwrap());
         assert_eq!(offline.switches, live.switches);
         assert_eq!(offline.steps, live.steps);

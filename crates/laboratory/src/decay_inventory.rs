@@ -10,7 +10,6 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     let t = number(&t, "elapsed days", 0.0..=80.2)?;
     let n = integer(&n, "intervals", 16..=4096)?;
     let lambda = std::f64::consts::LN_2 / 8.02;
-    // The independent [1/1] Padé update conserves the parent + daughter count.
     let numerical = |steps: u32| {
         let h = lambda * t / (2. * f64::from(steps));
         atoms * ((1. - h) / (1. + h)).powi(steps as i32)

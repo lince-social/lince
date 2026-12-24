@@ -886,7 +886,6 @@ impl Fork {
             &up.names,
         ));
 
-        // A removed terminal still connected in the document blocks the accept.
         let design = doc.design();
         let mut blocked = Vec::new();
         for (pin, terminal) in &c.removed {
@@ -1330,7 +1329,6 @@ mod tests {
     #[test]
     fn terminals_correspond_by_number_and_a_shared_name_is_only_reported() {
         let pinned = BTreeMap::from([(s("1"), 1), (s("2"), 2), (s("3"), 3)]);
-        // Pin 3 renumbered to 5 upstream; pin 4 is new.
         let c = correspond(&pinned, &[s("1"), s("2"), s("4"), s("5")]).unwrap();
         assert_eq!(
             c,
@@ -1434,7 +1432,6 @@ mod tests {
             "pins, pads, unit and unused all come back"
         );
 
-        // Two unused contacts never collide; one symbol pin on two terminals does.
         let open = [mapping(4, &[], &["4"], None), mapping(6, &[], &["6"], None)];
         assert!(terminal_fields(&open, &mut BTreeMap::new()).is_ok());
         let twice = [

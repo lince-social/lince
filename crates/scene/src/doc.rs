@@ -436,7 +436,6 @@ impl Document {
         if let Some(link) = &self.canvas {
             check_link(self, link)?;
         }
-        // One unit stands in one place: a rule of the document, not of one placement.
         mount::check_installations(self)?;
         check_calibration(&self.calibration)
     }
@@ -661,7 +660,6 @@ fn check_definition(
             "a definition needs an identity, a name of 1 to 128 bytes and a valid kind",
         ));
     }
-    // What each port's kind requires, with its own reason (stage 02).
     if let DefinitionKind::Device { interface } = &definition.kind {
         behavior::check_ports(interface)?;
     }
@@ -1592,7 +1590,6 @@ impl DocOp {
                     mount::check_mate(doc, held, mate)?;
                 }
                 let Some(named) = from.as_ref().or(to.as_ref()) else {
-                    // Neither a mate to write nor one to release: its own inverse.
                     return Ok(self.clone());
                 };
                 let key = named.key();
@@ -1639,8 +1636,6 @@ impl DocOp {
                 if placement.installation != *from {
                     return Err(DocError::Changed(slot.pid()));
                 }
-                // The earlier intervals kept here must still end before the interval as it
-                // becomes.
                 mount::check_service(to.as_ref(), &placement.service)?;
                 placement.installation = to.clone();
                 Ok(DocOp::Install {
@@ -1732,7 +1727,6 @@ pub fn apply_all(doc: &mut Document, ops: &[DocOp]) -> Result<Vec<DocOp>, (usize
             Ok(inverse) => inverses.push(inverse),
             Err(e) => {
                 for inverse in inverses.iter().rev() {
-                    // An inverse applies to the state its op just left: it cannot be refused.
                     let _ = inverse.apply(doc);
                 }
                 return Err((i, e));
@@ -1887,7 +1881,6 @@ mod tests {
     fn an_assembly_placed_twice_takes_a_local_override_and_its_undo() {
         let (mut doc, ids) = bracket_assembly();
         assert!(doc.validate().is_ok());
-        // The screw's slot is the assembly's own, posed in the frame of the plate's slot.
         let screw_in = |placement| Occurrence {
             placement,
             path: vec![ids.bolt],
@@ -1987,7 +1980,6 @@ mod tests {
         assert_eq!(doc.validate(), Err(DocError::Cycle(ids.assembly.pid())));
         doc.definitions.insert(ids.assembly, was);
 
-        // A chain of definitions seventeen deep is refused at its seventeenth level.
         let mut below = ids.screw;
         let mut refused = None;
         for level in 0..MAX_DEPTH + 1 {
@@ -2017,7 +2009,6 @@ mod tests {
             ))
         );
 
-        // A frame parent may not be the placement itself, nor below it.
         let reparent = |slot, to| DocOp::Reparent {
             slot,
             from: None,

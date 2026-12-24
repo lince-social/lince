@@ -80,8 +80,6 @@ pub fn fit_density(coupons: &[Coupon], observations: &Observations, held_out: &[
         .filter(|text| !text.trim().is_empty())
         .cloned()
         .ok_or("the metadata states no instrument calibration: a reusable coupon study records it")?;
-    // A duplicate row cannot count as a second independently measured
-    // coupon, or stand for two members of the held-out set.
     let mut ids = BTreeSet::new();
     for sample in coupons {
         let id = sample.sample_id.trim();
@@ -310,13 +308,11 @@ mod tests {
         let observations = read_metadata(&metadata(STATED)).unwrap();
         assert!(observations.conditioning.is_some() && observations.calibration.is_some());
 
-        // Metadata written before conditioning and calibration still reads, but does not fit.
         let old = read_metadata(&metadata("")).unwrap();
         assert!(old.conditioning.is_none());
         let refused = fit_density(&coupons[..4], &old, &["C4"]).unwrap_err();
         assert!(refused.contains("conditioning"), "{refused}");
 
-        // Fitted on C1–C3, tested on C4 (inside) and C5 (twice the size: extrapolated).
         let fit = fit_density(&coupons[..5], &observations, &["C4", "C5"]).unwrap();
         assert_eq!(fit.fitted_on, ["C1", "C2", "C3"]);
         assert!((fit.density_kg_m3 - 2500.83).abs() < 0.1, "{}", fit.density_kg_m3);
@@ -328,14 +324,12 @@ mod tests {
         assert!(fit.reason.contains("outside them"), "{}", fit.reason);
         assert_eq!(Fit::from_json(&fit.to_json()).unwrap(), fit);
 
-        // C6 is 15 % heavy: the fit fails on it and is kept whole for inspection.
         let failed = fit_density(&coupons, &observations, &["C4", "C6"]).unwrap();
         assert!(!failed.passed);
         assert!(failed.reason.contains("C6"), "{}", failed.reason);
         assert!(failed.text().starts_with("failed, kept for inspection"));
         assert_eq!(Fit::from_json(&failed.to_json()).unwrap(), failed);
 
-        // Holding out only the extrapolated sample validates nothing.
         let outside = fit_density(&coupons[..5], &observations, &["C5"]).unwrap();
         assert!(!outside.passed);
         assert!(outside.reason.contains("extrapolation is not validation"));

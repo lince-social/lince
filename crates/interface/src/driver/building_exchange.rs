@@ -80,7 +80,6 @@ pub fn bench() -> (String, Vec<String>) {
         ));
     }
 
-    // The wall's quantities against a cut list computed apart from the file.
     let wall = elements
         .iter()
         .find(|e| e.class == "IFCWALL")
@@ -104,7 +103,6 @@ pub fn bench() -> (String, Vec<String>) {
     }
     out.push(cut);
 
-    // Reopened from the retained text: the same bytes, elements and quantities.
     let reopened = Exchange::read(model.write_ifc());
     let same = reopened.as_ref().is_ok_and(|r| {
         r.write_ifc() == IFC
@@ -126,7 +124,6 @@ pub fn bench() -> (String, Vec<String>) {
         Err(e) => format!("Reopened from the retained text: refused, {e}"),
     });
 
-    // The issue located on its element.
     let mut located = false;
     match issues(&model, BCF) {
         Ok(found) => {

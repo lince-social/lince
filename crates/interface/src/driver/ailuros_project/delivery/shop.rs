@@ -169,8 +169,6 @@ impl Source {
             );
         }
 
-        // Electrical harnesses are placements of their own, not child
-        // slots of the assembly. Join a matching routed cut just once.
         if s.bytes_of(handoff::PATH).is_some() {
             self.read.add(s, handoff::PATH)?;
         }

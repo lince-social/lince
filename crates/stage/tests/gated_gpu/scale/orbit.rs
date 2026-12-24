@@ -13,8 +13,6 @@ const FRAMES: u32 = 360;
 const PERIOD: Duration = Duration::from_nanos(16_666_667);
 
 fn grid() -> AtomCloud {
-    // specimen_root::synthetic_grid, in the SiteId order produced by read_mmcif.
-    // Residues are numerical, but their atom names sort C0, C1, C10, …, C2.
     let mut xs = (0..100).collect::<Vec<u32>>();
     xs.sort_by_cached_key(|x| format!("C{x}"));
     let q = |i: u32| (i as f32 / 99. * 65535.).round() as u32;
@@ -110,8 +108,6 @@ fn million_site_orbit() {
     assert_eq!((slot, sites, indices), (FIRST, 1_000_000, 6_000_000));
     assert!(stage.settle(Duration::from_millis(100), PATIENCE));
 
-    // As in the driver, start before preparing cameras. Do not align the
-    // click with a vblank, move deadlines, or send more requests during play.
     let start = Instant::now();
     let start_ns = now_ns();
     let run = Arc::new(ScaleRun {
@@ -144,8 +140,6 @@ fn million_site_orbit() {
     assert!(stage.settle(Duration::from_millis(100), PATIENCE));
     let report = stage.stop().unwrap();
 
-    // Keep every camera in order, including expired slots. A held texture
-    // can produce an output frame with no camera receipt.
     let serials = cameras
         .iter()
         .map(|v| v.atoms.as_ref().unwrap().submitted.get().copied())
@@ -158,8 +152,6 @@ fn million_site_orbit() {
     let submitted = count(&run.submitted);
     let presented = count(&run.presented);
     let timely = count(&timing.on_time);
-    // The host scores lateness against each chosen vblank. A timely flip
-    // may still miss the requested camera's original absolute deadline.
     let host_on_time = (count(&run.unknown) == 0).then(|| presented - count(&run.late));
     let mut by_deadline = 0u64;
     for (k, serial) in serials.iter().enumerate() {

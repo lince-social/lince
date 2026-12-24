@@ -192,8 +192,6 @@ pub enum Operation {
 }
 
 impl Operation {
-    // Hash the submitted intent before generating IDs or resolving an inverse. The receipt's
-    // edit digest alone cannot tell which source a copy was made from.
     fn fingerprint(&self) -> Text {
         let mut bytes = b"desk/1".to_vec();
         let mut w = Writer { buf: &mut bytes };
@@ -232,9 +230,6 @@ impl Operation {
         if let Some(detail) = &done.receipt.detail {
             return detail == &self.fingerprint();
         }
-        // Legacy logs predate intent fingerprints. Preserve read-only retries
-        // when every argument can still be recovered from their operation.
-        // The source of PlaceCopy was never encoded in the resulting Place.
         match (self, done.ops.as_slice()) {
             (
                 Self::Move { target, to },
@@ -756,8 +751,6 @@ impl Desk {
         let doc = store.document();
         let mut targets = Vec::new();
         let mut available = Vec::new();
-        // The rooms the client furnishes: every room for the native controls, its own for an
-        // Actor. Their frames are readable to an Actor and not editable by it.
         let rooms: Vec<&Room> = self
             .rooms
             .iter()
@@ -785,8 +778,6 @@ impl Desk {
             available.push(Available::PlaceCopy { source: *slot });
             available.push(Available::Move { target: *slot });
         }
-        // New placements: an Actor places its room's assets in its room; the native controls
-        // place any part definition in any furnished room.
         let mut assets: Vec<Asset> = Vec::new();
         let mut frames: Vec<SlotId> = Vec::new();
         for room in &rooms {
@@ -1097,8 +1088,6 @@ impl Desk {
         {
             return Err(Refused::OutOfScope(slot));
         }
-        // An operator may have brought a new placement into scope while the Actor
-        // was working. The action must have been available at both boundaries.
         let action = Available::of(operation);
         if grant.is_some_and(|(_, frozen)| !frozen.available.contains(&action))
             || !self.offer(store, scope).available.contains(&action)
@@ -1128,30 +1117,20 @@ impl Desk {
                     record: None,
                     overrides: from.overrides.clone(),
                     behaviors: from.behaviors.clone(),
-                    // A copy stands where it is put, not on the source's support.
                     mount: None,
                     unit: from.unit,
                     hidden: from.hidden.clone(),
                     support: from.support.clone(),
                     wall: from.wall.clone(),
-                    // A copy stands where it is put: it holds no joint to its parent, so its
-                    // shape keeps no anchor.
                     relations: Vec::new(),
                     shape: from.shape.clone().map(|s| lince_scene::doc::finish::Shape {
                         anchors: Vec::new(),
                         ..s
                     }),
-                    // A copy stands where it is put: it holds no mate to another occurrence,
-                    // as it holds no joint.
                     mates: Vec::new(),
-                    // Cloning the design creates no physical stock: the unit fitted at the
-                    // source stays where it is (stage 01).
                     installation: None,
                     harness: from.harness.clone(),
-                    // Nor any history: the units that stood at the source, and their wear,
-                    // belong to it.
                     service: lince_scene::doc::mount::Service::default(),
-                    // A key names one placement: the copy is named by its own editor, if ever.
                     key: None,
                 };
                 let edit = Edit {
@@ -1160,9 +1139,6 @@ impl Desk {
                     ops: vec![DocOp::Place { slot, placement }],
                 };
                 let mut guard = Guard::of(&edit, seen);
-                // The copy also reads the complete source including its
-                // variable-length overrides and the absence of hidden paths.
-                // A generated Place does not describe those negative reads.
                 if let Some((_, offer)) = grant {
                     guard.revision = Some(offer.revision);
                 }
@@ -1183,8 +1159,6 @@ impl Desk {
                 let mut guard = Guard::of(&edit, seen);
                 if grant.is_some() {
                     use lince_scene::doc::Field;
-                    // A local coordinate also reads its frame and any
-                    // constraints that can be installed while an actor waits.
                     let mut read = |field| guard.reads.push(super::Read { field, seen });
                     read(Field::Parent(*target));
                     read(Field::Relations(*target));
@@ -1223,8 +1197,6 @@ impl Desk {
                     actor,
                     ops,
                 };
-                // The inverse stands while nothing it undoes was written after the edit it
-                // undoes.
                 let guard = Guard::of(&edit, done.receipt.seq);
                 (edit, guard)
             }

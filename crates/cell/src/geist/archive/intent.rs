@@ -26,8 +26,6 @@ impl Private {
     }
 
     pub(super) fn prepare_intent(&self, id: &Revision) -> Result<(), String> {
-        // Do not truncate on activation or supervisor restart. The caller
-        // fences this directory chain before it registers the source.
         let mut options = fs::File::options();
         #[cfg(unix)]
         {
@@ -54,8 +52,6 @@ impl Private {
             return Err("Behavior data exceeds 64 MiB".into());
         }
         let frame = encode(&body);
-        // A new directory entry would need another barrier. Never create
-        // one on this path. A torn, short write cannot authorize an effect.
         let mut file = fs::File::options()
             .write(true)
             .truncate(true)
@@ -111,8 +107,6 @@ fn is_attempt(t: &Trace) -> bool {
         && t.effects.is_empty()
 }
 
-// A short frame can only precede the completed write. A complete frame
-// with damaged content must block recovery rather than allow a retry.
 fn payload(bytes: &[u8]) -> Result<Option<&[u8]>, String> {
     if bytes.len() < HEADER {
         return Ok(None);

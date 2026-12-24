@@ -94,8 +94,6 @@ pub fn measure(
     let rank = (samples * 99).div_ceil(100) - 1;
     let mut work = 1;
     for controllers in [10, 100] {
-        // Charge all private scratch, routing and recurrent state before
-        // forking. Static weights remain shared between the activations.
         let mut batch = Batch {
             controllers,
             p99_ns: None,

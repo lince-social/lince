@@ -95,9 +95,6 @@ pub fn curve(
                         definition.id
                     )
                 })?;
-            // The source's current runs from its + terminal through it to its − terminal; what
-            // leaves its + terminal enters the model at `plus`. Subtracting from +0 keeps a zero
-            // current +0, never −0.
             Ok(Point {
                 volts: v,
                 amps: 0. - through,

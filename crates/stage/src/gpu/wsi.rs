@@ -152,8 +152,6 @@ impl PresentationClock {
         match self {
             Self::Monotonic => ts,
             Self::Raw => {
-                // Transfer the event's age, including any dispatch delay.
-                // RAW and MONOTONIC can drift, so sample afresh per report.
                 let (raw, monotonic) = sample();
                 monotonic.saturating_sub(raw.saturating_sub(ts))
             }
@@ -374,8 +372,6 @@ impl WaylandTap {
         Ok(SurfaceTap {
             conn: self.conn.clone(),
             surface,
-            // Without a usable clock Stage already reports presentation at
-            // the frame callback. Never request a second report in that case.
             presentation: self.presentation().cloned(),
             qh: self.queue.handle(),
             output,

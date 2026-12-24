@@ -523,7 +523,6 @@ mod tests {
         assert!(run("Save candidate", &v, &AtomicU8::new(RUNNING)).is_err());
         assert_eq!(fs::read(&v[5]).unwrap(), bytes);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
-        // Transparent image block, missing height, outside the DEM and outside the image.
         for xy in [[21, 11], [10, 10], [39, 12], [-1, 2]] {
             v[6] = json!([xy, [30, 21]]).to_string();
             assert!(matches!(run("Preview drape", &v, &AtomicU8::new(RUNNING)),

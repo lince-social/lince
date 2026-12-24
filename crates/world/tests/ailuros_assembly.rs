@@ -211,7 +211,6 @@ fn connector_clearance() {
     );
     let board_pose = head.board_pose(root);
 
-    // Initial fit: +0.50 mm, read from the files.
     let opening = Opening::open(root).expect("the opening");
     let x = j1_x_mm(&open_board(root));
     assert!((x - 10.).abs() <= NOMINAL_MM, "J1 stands at x = {x} mm");
@@ -222,16 +221,13 @@ fn connector_clearance() {
         first.gap_mm
     );
     assert!(first.clear());
-    // The witnesses are keyed to the two occurrences, so both ends can be framed.
     assert_eq!(first.witness[0].occurrence, plug);
     assert_eq!(first.witness[1].occurrence, housing);
     assert!((first.witness[0].point_mm[0] - 12.50).abs() <= NOMINAL_MM);
     assert!((first.witness[1].point_mm[0] - 13.00).abs() <= NOMINAL_MM);
     assert_eq!(first.witness[0].feature.as_deref(), Some("section"));
-    // The left side has the other half of the 1 mm of play.
     assert!((opening.left_gap(x, &plug, &housing).gap_mm - 0.50).abs() <= NOMINAL_MM);
 
-    // Move J1 right by 1 mm on the board and save it: the right gap becomes −0.50 mm.
     let revision = board.revision();
     board
         .edit(revision, |d| {
@@ -259,7 +255,6 @@ fn connector_clearance() {
     assert!(second.interfering() && !second.clear());
     let board_bytes = std::fs::read(root.join("electronics").join("board.json")).expect("bytes");
 
-    // Change only the opening, then reopen everything from the files: +0.50 mm again.
     let mut repaired = Opening::open(root).expect("the opening");
     repaired.opening_centre_x_mm = 11.;
     repaired.save(root).expect("the opening saved");
@@ -275,19 +270,14 @@ fn connector_clearance() {
     );
     assert!(third.clear());
 
-    // The board did not move again: the opening edit left the board file byte for byte, J1
-    // still stands where it was moved to, and the board's place in the assembly is the one it
-    // had before any edit.
     assert_eq!(
         std::fs::read(root.join("electronics").join("board.json")).expect("bytes"),
         board_bytes
     );
     assert!((x - 11.).abs() <= NOMINAL_MM);
     assert_eq!(head.board_pose(root), board_pose);
-    // The seven electrical terminals stayed connected: each is on the net it started on.
     assert_eq!(terminal_nets(&reopened_board), nets);
 
-    // A file of another layout is refused, not half read.
     let mut tampered: serde_json::Value = serde_json::from_str(OPENING_JSON).expect("JSON");
     tampered["mystery"] = serde_json::json!(1);
     assert!(matches!(
@@ -303,8 +293,6 @@ fn connector_clearance() {
 fn a_measured_interval_decides_clearance_interference_or_refinement() {
     let tongue = vec![SlotId::generate()];
     let opening = vec![SlotId::generate()];
-    // A 20.0 ± 0.2 mm tongue in a 20.4 ± 0.3 mm opening: 0.4 mm nominal total clearance and
-    // 0.1 mm worst-case interference. Per side each is half of that.
     let part = Body::box_mm(tongue, [0., 0., 1.], [20.0, 8., 2.]);
     let wall = Body::box_mm(opening, [10.2 + 2., 0., 1.], [4., 8., 2.]);
     let side = interference::clearance(&Placed::of(&part), &Placed::of(&wall));
@@ -313,7 +301,6 @@ fn a_measured_interval_decides_clearance_interference_or_refinement() {
     let (low, high) = toleranced.interval_mm();
     assert!((low * 2. + 0.1).abs() < 1e-9, "worst case {}", low * 2.);
     assert!((high * 2. - 0.9).abs() < 1e-9);
-    // An interval spanning zero establishes neither clearance nor interference.
     assert!(toleranced.needs_refinement());
     assert!(!toleranced.clear());
     assert!(!toleranced.interfering());
@@ -325,17 +312,14 @@ fn removal_path() {
     let frame = vec![SlotId::generate()];
     let moving = Body::box_mm(head.clone(), [0., 0., 1.], [2., 2., 2.]);
     let fixed = Body::box_mm(frame.clone(), [5., 0., 1.], [2., 2., 2.]);
-    // Only the endpoints are previewed: nothing in between is sampled.
     let path = [Transform::IDENTITY, Transform::translate([10., 0., 0.])];
 
-    // Both endpoint poses clear, and the static fit at the end is clear on its own.
     let start = interference::clearance(&Placed::of(&moving), &Placed::of(&fixed));
     let end = interference::clearance(&Placed::of(&moving).moved(&path[1]), &Placed::of(&fixed));
     assert!((start.gap_mm - 3.).abs() <= NOMINAL_MM);
     assert!((end.gap_mm - 3.).abs() <= NOMINAL_MM);
     assert!(start.clear() && end.clear());
 
-    // The insertion path is checked separately, and it reports the first collision.
     let result = interference::along_path(&moving, &fixed, &path, 0.);
     let (index, contact) = result
         .first_collision
@@ -348,23 +332,18 @@ fn removal_path() {
         result.travel_mm
     );
     assert!(contact.gap_mm.abs() <= NOMINAL_MM, "{}", contact.gap_mm);
-    // Witness points on both occurrences: the faces meet at x = 4 mm.
     assert_eq!(contact.witness[0].occurrence, head);
     assert_eq!(contact.witness[1].occurrence, frame);
     assert!((contact.witness[0].point_mm[0] - 4.).abs() <= NOMINAL_MM);
     assert!((contact.witness[1].point_mm[0] - 4.).abs() <= NOMINAL_MM);
-    // Deepest overlap halfway along, where the two cubes coincide.
     assert!((result.minimum.gap_mm + 2.).abs() <= NOMINAL_MM);
 
-    // The reversed insertion path: first contact 3 mm in, which is the 7 mm point of the forward
-    // path — the overlap lasts from 3 mm to 7 mm of travel.
     let reversed = [path[1], path[0]];
     let back = interference::along_path(&moving, &fixed, &reversed, 0.);
     assert!((back.travel_mm.expect("the reversed travel") - 3.).abs() <= NOMINAL_MM);
     let (_, met) = back.first_collision.clone().expect("the reversed contact");
     assert!((met.witness[0].point_mm[0] - 6.).abs() <= NOMINAL_MM);
 
-    // Offset the obstruction by 3 mm in y: the path clears with 1 mm of minimum clearance.
     let aside = Body::box_mm(frame.clone(), [5., 3., 1.], [2., 2., 2.]);
     let clear = interference::along_path(&moving, &aside, &path, 0.);
     assert!(clear.first_collision.is_none());
@@ -382,21 +361,16 @@ fn removal_path() {
 fn the_bound_grows_through_a_turn_and_is_never_reset() {
     let body = Body::box_mm(vec![SlotId::generate()], [0., 0., 1.], [2., 2., 2.]);
     let rest = Placed::of(&body);
-    // An exact placement starts with no approximation at all.
     assert_eq!(rest.bound_mm, 0.);
     assert!((rest.reach_mm - std::f64::consts::SQRT_2).abs() < 1e-12);
 
-    // A turn grows the bound by reach × TURN_SLOP, the documented amount.
     let turned = rest.moved(&Transform::turn(std::f64::consts::FRAC_PI_2));
     assert_eq!(turned.bound_mm, rest.reach_mm * interference::TURN_SLOP);
     assert!(turned.bound_mm > 0.);
-    // It accumulates through the motion rather than being reset.
     let again = turned.moved(&Transform::turn(std::f64::consts::FRAC_PI_2));
     assert!(again.bound_mm > turned.bound_mm);
-    // A translation is exact: it adds nothing.
     let shifted = again.moved(&Transform::translate([5., 0., 0.]));
     assert_eq!(shifted.bound_mm, again.bound_mm);
-    // A pair's bound is the sum of both placements'.
     let other = Placed::of(&Body::box_mm(
         vec![SlotId::generate()],
         [10., 0., 1.],
@@ -405,11 +379,9 @@ fn the_bound_grows_through_a_turn_and_is_never_reset() {
     let pair = interference::clearance(&shifted, &other);
     assert_eq!(pair.bound_mm, shifted.bound_mm + other.bound_mm);
 
-    // A placement that tilts the extrusion axis is not representable, never approximated.
     assert!(Transform::from_matrix([[1., 0., 0.], [0., 0., -1.], [0., 1., 0.]], [0.; 3]).is_none());
     assert!(Transform::from_matrix([[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]], [0.; 3]).is_some());
 
-    // A tessellated placement starts at its own deflection, and keeps it.
     let rounded = Body {
         edge: lince_world::exact_finish::Edge::Fillet(0.5),
         ..body.clone()
@@ -445,7 +417,6 @@ fn a_turning_path_carries_its_bound_between_the_ends() {
     assert!(lower <= lowest + NOMINAL_MM, "{lower} reaches down to {lowest}");
     assert!(!result.minimum.clear(), "{:?}", result.minimum);
     assert!(result.minimum.needs_refinement());
-    // Nothing in between was solved, so no contact is claimed either.
     assert!(result.first_collision.is_none());
 
     let far = Body::box_mm(cube, [50., 50., 1.], [2., 2., 2.]);

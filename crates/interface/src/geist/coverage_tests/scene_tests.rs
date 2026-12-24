@@ -178,7 +178,6 @@ async fn edit_scene(engine: &engine::Engine, workspace: u64, cases: &mut Cases) 
         "write":[-100.,100.]}]);
     args["commands"] = json!([{"port":0,"value":next}]);
     let keep = call(subject, "keep", args);
-    // Keep has its own independent receipt in the Design group.
     let saved = design_tests::publish(owner.as_ref(), &mut Cases::default(), keep, "fork").await;
     assert_eq!(inspect(engine, workspace).await, before);
     let transfer = call(

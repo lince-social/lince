@@ -66,7 +66,6 @@ impl Identity {
         if signing == self.signing || public == self.public || !shared.was_contributory() {
             return Err(bad());
         }
-        // Both identities are bound to the channel, including the Cell keys.
         let kdf = Hkdf::<Sha256>::new(Some(b"lince.radio.v1 link"), shared.as_bytes());
         let derive = |from: &[u8; 32], to: &[u8; 32], kind: u8| {
             let mut key = Zeroizing::new([0; 32]);

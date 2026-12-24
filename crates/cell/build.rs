@@ -12,7 +12,6 @@ mod registration;
 #[path = "build/references.rs"]
 mod references;
 
-// Most owners declare multiple operation families. Parse each source once.
 #[derive(Default)]
 struct Sources(BTreeMap<String, syn::File>);
 
@@ -71,8 +70,6 @@ fn name(text: String, style: Option<&str>) -> String {
     }
 }
 
-// Keep registry declarations independent of the running clients. Source slots
-// identify declarations for comparison only, never a persisted subject.
 fn registry(sources: &mut Sources, relative: &str, symbol: &str) -> Value {
     let item = sources
         .get(relative)
@@ -122,8 +119,6 @@ fn registry(sources: &mut Sources, relative: &str, symbol: &str) -> Value {
     json!({"declaration":format!("{relative}::{symbol}"),"fields":entries,"registry":true})
 }
 
-// The bench checks member names before admitting a change. Read its actual
-// guard, independently of the descriptions sent to an attached client.
 fn bench(sources: &mut Sources) -> Value {
     const SOURCE: &str = "interface/src/driver/bench_castle/owner.rs";
     let guard = sources
@@ -163,9 +158,6 @@ fn bench(sources: &mut Sources) -> Value {
     json!({"declaration":format!("{SOURCE}::perform"),"fields":entries})
 }
 
-// The Cell accepts a few selectors before decoding the worker enum (for
-// example a job ID instead of a model). Inventory the outer routing guards.
-// Inside such a branch, further keys are arguments of that operation.
 struct Selectors<'a> {
     argument: &'a str,
     keys: Vec<String>,
@@ -215,8 +207,6 @@ struct Members(serde_json::Map<String, Value>);
 
 impl Members {
     fn insert(&mut self, key: String) {
-        // The corresponding file and function are recorded on the family.
-        // Do not copy a function body into a live owner description.
         assert!(self.0.insert(key.clone(), json!({"native":key})).is_none(), "Ambiguous owner guard");
     }
 }
@@ -570,8 +560,6 @@ fn main() {
             "content":attribute(&item.attrs,"content"),"fields":entries,"metadata":metadata});
         if let Some((operation, path)) = nested.get(family) {
             row["parent"] = json!({"family":"engine","member":operation,"path":path});
-            // A pointer alone is ambiguous for nested tagged commands.
-            // Record the concrete discriminators at every enclosing level.
             let selectors=match family {
                 "engine.trust-claims" => json!({"/request/kind":"claims"}),
                 "engine.trust-recipes" => json!({"/request/kind":"claims","/request/request/kind":"recipes"}),
@@ -600,9 +588,6 @@ fn main() {
             "Duplicate family {family}"
         );
     }
-    // Preserve native variants independently of their authored address
-    // types. For example item IDs can only enter OrganOp through stable
-    // placement UIDs. Never advertise process-local IDs as writable fields.
     for (family, file, adapter) in [
         ("organ", "interface/src/geist/features.rs", "OrganAction"),
         ("castle", "interface/src/geist/features.rs", "CastleAction"),
@@ -776,8 +761,6 @@ fn main() {
         ("interface/src/driver/bench_castle/owner.rs","handles"),
         ("interface/src/geist/features.rs","handles"),
     ]);
-    // A typed operation that reads has a single source slot. Verify the
-    // corresponding live dispatcher explicitly before folding its alias.
     let topology=readings["fields"].as_object_mut().unwrap().remove("topology/read")
         .expect("Register the typed topology read on the placement mailbox");
     assert!(result["topology"]["fields"]["read"].is_object());
@@ -785,8 +768,6 @@ fn main() {
     result.insert("desktop-reads".into(),readings);
     result.insert("laboratory-members".into(), guards(&mut sources, &[("cell/src/geist/lab.rs","command")]));
     result.insert("selection".into(), guards(&mut sources, &[("interface/src/geist/workspace.rs", "invoke")]));
-    // These call sites use named structures instead of enum variant fields.
-    // Read those definitions as well as the outer member guard.
     let starts=result["call-start"]["fields"].as_object().expect("Call intent names")
         .keys().cloned().collect::<Vec<_>>();
     let mut payloads=vec![
@@ -797,8 +778,6 @@ fn main() {
         ("laboratory-members","form","laboratory/src/geist/logic.rs","Program"),
         ("laboratory-members","ports","laboratory/src/geist/logic.rs","Link"),
     ];
-    // Each native intent travels in a Start. Its thread, peer and chosen
-    // inputs are typed arguments rather than properties of the placement.
     payloads.extend(starts.iter().map(|name|
         ("call-start",name.as_str(),"media-components/src/calls.rs","Start")));
     for (family,key,file,symbol) in payloads {
@@ -807,8 +786,6 @@ fn main() {
             _=>None,
         }).unwrap_or_else(||panic!("Missing argument definition {file}::{symbol}"));
         assert!(result[family]["fields"][key].is_object(), "Unlinked payload {family} {key}");
-        // This guard has a concrete payload. The source position is
-        // retained in metadata, never presented as an argument named "native".
         let origin=std::mem::replace(&mut result[family]["fields"][key],json!({}));
         result[family]["metadata"][key] = json!({"symbol":symbol,"form":"named",
             "declaration":format!("{file}::{symbol}"),"registration":origin,"fields":{}});
@@ -818,8 +795,6 @@ fn main() {
             let ty=field.ty.to_token_stream().to_string();
             let accepts_default = symbol=="Spec" || ty.starts_with("Option <")
                 || field.attrs.iter().any(|a|a.path().is_ident("serde") && a.to_token_stream().to_string().contains("default"));
-            // The manual button is allowed to use defaults. A reviewed
-            // Start must explicitly choose inputs, including an empty Join.
             let optional=accepts_default && !(family=="call-start" && id=="inputs");
             result[family]["fields"][key][&id] = json!(ty);
             result[family]["metadata"][key]["fields"][&id] = json!({
@@ -867,8 +842,6 @@ fn defines(items: &[Item], name: &str) -> bool {
     })
 }
 
-// Share links across all members of an owner. A missing production handler
-// or renamed case must fail generation even when no client is connected.
 fn handlers(sources: &mut Sources) -> Value {
     let mut links = json!({});
     for (owner, file, symbols) in [

@@ -122,7 +122,6 @@ async fn a_split_symbol_with_repeated_grounds_and_an_unused_contact_round_trips(
     assert_eq!(ins.import, Ok(()), "{:?}", ins.notices);
     assert!(ins.unmapped_pads.is_empty(), "{:?}", ins.unmapped_pads);
 
-    // Four terminals, not five symbol pins or six contacts.
     let rows: Vec<_> = ins
         .pins
         .iter()
@@ -174,7 +173,6 @@ async fn a_split_symbol_with_repeated_grounds_and_an_unused_contact_round_trips(
             ),
         ]
     );
-    // The one-to-one mirrors: the first pin and the first pad.
     let ground = &ins.pins[2];
     assert_eq!(
         (ground.symbol_pin.as_str(), ground.pad.as_deref(), ground.name.as_str()),
@@ -187,7 +185,6 @@ async fn a_split_symbol_with_repeated_grounds_and_an_unused_contact_round_trips(
     );
     assert_eq!(open.model_pin, ModelPin::NoModel);
 
-    // The importer took every association as stated.
     let part = fetched
         .part
         .as_ref()
@@ -202,13 +199,10 @@ async fn a_split_symbol_with_repeated_grounds_and_an_unused_contact_round_trips(
     assert!(part.terminals[&4].symbol_pins().is_empty());
     assert!(!part.terminals[&4].required);
 
-    // The packed closure reopens offline with the same inspection.
     let package = fetched.package();
     let reopened = Package::reopen(&package.save().unwrap()).unwrap();
     assert_eq!(reopened.inspection, fetched.inspection);
 
-    // Pinned: the definition keeps every association, keyed by the first pin, or by `=` and the
-    // first pad for the unused contact.
     let mut fork = Fork::new(package).expect("the part pins");
     assert_eq!(
         fork.ids().keys().map(String::as_str).collect::<Vec<_>>(),
@@ -228,7 +222,6 @@ async fn a_split_symbol_with_repeated_grounds_and_an_unused_contact_round_trips(
     assert_eq!(field("=4", PinField::Unused), Some("yes"));
     assert_eq!(field("=4", PinField::Pins), None);
     assert_eq!(base.names.get("=4").map(String::as_str), Some("unused 4"));
-    // The definition rebuilds the same part: nothing was dropped on the way.
     assert_eq!(
         serde_json::to_value(fork.part().unwrap()).unwrap(),
         serde_json::to_value(part).unwrap()
@@ -237,8 +230,6 @@ async fn a_split_symbol_with_repeated_grounds_and_an_unused_contact_round_trips(
     assert_eq!(saved.base(), fork.base());
     assert_eq!(saved.ids(), fork.ids());
 
-    // Upstream splits the ground: pin 3 keeps pad 3 and the exposed pad, pin 5 becomes its own
-    // terminal. The changed pads and pins are fields in the compare; the new terminal is added.
     let mut doc = document(part.clone());
     publish(dir.path(), "1=1 2=2 3=3,EP 5=5 =4").await;
     let upstream = fetch(dir.path()).await;
@@ -317,7 +308,6 @@ async fn a_pin_named_twice_in_the_pin_map_is_refused() {
     let why = ins.import.clone().unwrap_err();
     assert!(why.contains("symbol pin 3 twice"), "{why}");
     assert!(fetched.part.is_err());
-    // Every symbol pin is still listed, none of them mapped.
     assert_eq!(ins.pins.len(), 4);
     assert!(ins.pins.iter().all(|p| p.pad.is_none()));
 }

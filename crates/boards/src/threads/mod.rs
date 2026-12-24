@@ -447,8 +447,6 @@ pub fn thread_view(
     left: Rc<dyn Fn(&mut World)>,
 ) -> lince_component_hosts::ThreadHandle {
     let f = fields(w);
-    // The Record's threads keep the shown thread's title and privacy in the store, for the
-    // host's title field.
     if !w.store.subs.contains_key(&def.threads) {
         let fields: Vec<FieldId> = [f.head, f.privacy].into_iter().flatten().collect();
         w.subscribe(
@@ -487,8 +485,6 @@ pub fn thread_view(
             left: Some(left),
         },
     );
-    // No gaps of its own: a part that is empty (a status, the strip, a mention's links) takes no
-    // room, so nothing stands blank under the composer; the parts space themselves.
     let col = w.node(
         parent,
         NodeKind::Box,
@@ -1201,9 +1197,6 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         let visible = s
             .messages(w)
             .into_iter()
-            // Fiote opens a reply before it knows whether the first thing
-            // shown will be speech or a tool. Don't draw an empty author
-            // above the tool, especially when two Fiotes answer together.
             .filter(|&(_, r)| {
                 let f = s.f;
                 !s.single
@@ -1346,8 +1339,6 @@ fn receipts(w: &mut World, st: &Rc<St>) {
         for x in sending.iter() {
             let outcome = s.outbox.outcome(w, x.id);
             let listed = s.messages(w);
-            // The Record it made, once listed; by its words only when the answer named none (a
-            // picked @-mention is stored as a link, so the words differ).
             let arrived = match &outcome {
                 Some(Outcome::Accepted(Some(id))) => listed.iter().any(|&(_, r)| r == *id),
                 _ => {

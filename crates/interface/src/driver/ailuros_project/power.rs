@@ -666,7 +666,6 @@ pub(crate) fn replace_estimate_in(
         .find(|e| e.at.key.components().last().is_some_and(|(_, v)| v == wanted))
         .cloned()
         .ok_or_else(|| format!("the traced round trip has no element {wanted:?}"))?;
-    // What the replacement takes out of the path, before anything is written.
     let mut replacing = traced.path.graph.clone();
     let replaced = replacing
         .replace(
@@ -987,7 +986,6 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Power");
 
-    // The drive on its stand, fed through the traced loop.
     {
         let row = look::wrap_row(w, section);
         let speed = field(w, row, "Imposed speed (rad/s)", "50", 70.);
@@ -1034,8 +1032,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The selected assembly as one coupled experiment (17): its keyed devices and mated contacts,
-    // compiled into solver nodes, with an open return or a signal cycle refused by name.
     {
         let row = look::wrap_row(w, section);
         let v = view.clone();
@@ -1054,7 +1050,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     experiment::controls(w, section, view);
     drive::controls(w,section,view);
 
-    // The supply.
     let row = look::wrap_row(w, section);
     let plus = field(w, row, "Supply lead", "J1.1", 70.);
     let minus = field(w, row, "Supply return lead", "J1.2", 70.);
@@ -1098,8 +1093,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The source's limits. The temperature factors apply to each figure typed in this press;
-    // a figure left empty keeps what is stated.
     let row = look::wrap_row(w, section);
     let max_amps = field(w, row, "Source current limit (A)", "", 70.);
     let usable = field(w, row, "Usable energy (Wh)", "", 70.);
@@ -1122,7 +1115,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // A converter between the source and its loads.
     let row = look::wrap_row(w, section);
     let converter_fields = [
         ("Converter", 60.),
@@ -1155,7 +1147,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The selected load's idle draw and startup peak.
     let row = look::wrap_row(w, section);
     let draw_fields = [
         ("Idle draw (A)", 60.),
@@ -1180,7 +1171,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // A load, at the selected pin.
     let row = look::wrap_row(w, section);
     let ret = field(w, row, "Load return pin", "", 70.);
     let amps = field(w, row, "Demand (A)", "", 60.);
@@ -1198,7 +1188,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // A contact's resistance, at the selected contact.
     let row = look::wrap_row(w, section);
     let ohms = field(w, row, "Contact resistance (Ω)", "", 80.);
     let contact_source = field(w, row, "Contact source", "", 160.);
@@ -1218,7 +1207,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The trace.
     let row = look::wrap_row(w, section);
     {
         let v = view.clone();
@@ -1254,7 +1242,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     answer(w, "Losses moved", moved_line);
     answer(w, "Elements", elements_line);
 
-    // A jumper's or cable's resistance.
     let row = look::wrap_row(w, section);
     let part = field(w, row, "Jumper or cable", "", 80.);
     let carries = field(w, row, "Supply lead it carries (cables)", "", 80.);
@@ -1276,7 +1263,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Replacing an estimate on the traced round trip with a measurement.
     let row = look::wrap_row(w, section);
     let element = field(w, row, "Element (hole, jumper, cable or copper id)", "", 160.);
     let measured = field(w, row, "Measured (Ω)", "", 70.);
@@ -1294,7 +1280,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The saved experiment's timing limits and source schedule.
     link::controls(w, section, view);
     wireless::controls(w, section, view);
     let row = look::wrap_row(w, section);
@@ -1358,7 +1343,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     energy::controls(w, section, view, experiment);
 
-    // Every supply and return, followed from the source.
     let row = look::wrap_row(w, section);
     let ambient = field(w, row, "Ambient (°C)", "", 50.);
     {
@@ -1373,8 +1357,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             done(w, &v, &shared, said);
         });
     }
-    // All six lines describe one solve at the selected temperature. Editing
-    // the ambient alone changes the preview, never the retained evidence.
     let v = view.clone();
     let account = w.memo(move |w| -> Result<Rc<Account>, Arc<str>> {
         let Some(shared) = v.shared(w) else {
@@ -1400,11 +1382,8 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     accounted(w, "Account elements", Account::elements_line);
     accounted(w, "Losses by location", Account::losses_line);
 
-    // A board's copper: its thickness and material, an estimated path and its replacement, a
-    // pad's contact, and a path between two pads calculated.
     paths::controls(w, section, view, ambient);
 
-    // The designer's timeline over its declared ranges, at the same ambient.
     timeline::controls(w, section, view, ambient);
 }
 
@@ -1595,8 +1574,6 @@ fn trace_here(shared: &Shared, traces: &Traces) -> Result<String, String> {
         .ok_or("Select a load's pin on the sheet, or the contact its lead is in.")?;
     let pin = selected_pin(&shared.session.borrow(), &selected.key)?;
     let mut all = traces.0.borrow_mut();
-    // The same load traced again keeps its prior prediction, so an open return withholds a
-    // fresh verdict instead of starting from nothing.
     if let Some(traced) = all
         .iter_mut()
         .find(|t| t.project == shared.project && t.compiled.load == pin.part)
@@ -1683,8 +1660,6 @@ pub(crate) fn drive_stand_text(
         ),
         (Availability::Unavailable, None) => "unavailable".to_owned(),
     };
-    // One second of the steady stand over the drive, its loop and the stand (17): nothing is
-    // stored, the shaft's work is absorbed by the stand, and the loop and winding are losses.
     let energy = {
         use lince_ailuros_project::coupled::{Budget, Term};
         Budget {
@@ -1744,7 +1719,6 @@ pub(crate) fn reduced_drive_text(
         .observe(drive.supply_volts, loop_ohms, DRIVE_THRESHOLD_V)
         .map_err(refused)?;
     let draw = reduced.at_terminal(r.rail_volts).map_err(refused)?;
-    // The resolved stand, built only to compare and dropped before anything is said.
     let reference = {
         let stand = drive
             .on_stand(Wiring::bench(), Boundary::ImposedSpeed { radians_per_s })
@@ -1808,7 +1782,6 @@ mod tests {
         let before = drive_stand_text(50., None, None).unwrap();
         assert!(before.contains("2.00000 A") && before.contains("rail 4.60000 V"), "{before}");
         assert!(before.contains("observer unavailable"), "{before}");
-        // 17 line 16: the steady second balances over the drive, its loop and the stand.
         assert!(before.contains("closes within the numerical tolerance"), "{before}");
         let after = drive_stand_text(50., None, Some(0.10)).unwrap();
         assert!(after.contains(&format!("{:.5} A", 4. / 1.90)), "{after}");
@@ -1910,7 +1883,6 @@ mod tests {
         state_load(&mut session, supply, "U1.2", 2.0, Some(4.70), "trial limit").unwrap();
         assert!(session.bytes_of(record::PATH).is_some());
 
-        // Trace supply and return, from the load's other lead.
         let pin = selected_pin(&session, &contact("C5")).unwrap();
         let mut traced = trace_in(&mut session, &pin.part).unwrap();
         let round = round_line(&traced);
@@ -1926,7 +1898,6 @@ mod tests {
         let holes = traced.compiled.route.as_ref().map(|r| r.holes().len());
         assert_eq!(holes, Some(8), "the overlay marks every contact");
 
-        // The traced path is kept for 13, each segment at its own revision.
         let kept = saved::traced(&session);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].0, "bench/paths/U1.trace.json");
@@ -1936,7 +1907,6 @@ mod tests {
         };
         assert_eq!(revision(&kept), "bench/power.json contact A1 revision 1");
 
-        // Set measured contact resistance at the selected A1: the loss moves there only.
         let before = set_contact(&mut session, "A1", 0.01, Stated::Measured, "after cleaning");
         assert_eq!(before.unwrap(), Some(0.11));
         retrace_in(&mut session, &mut traced).unwrap();
@@ -1951,7 +1921,6 @@ mod tests {
         let kept = saved::traced(&session);
         assert_eq!(revision(&kept), "bench/power.json contact A1 revision 2");
 
-        // The saved experiment's timing limits and source schedule.
         let limit = |farads: f64, max: Option<f64>| TimingLimit {
             link: "SDA".to_owned(),
             pull_up_ohms: 1_000.0,
@@ -2014,7 +1983,6 @@ mod tests {
                   bench/power.json conductor W1 revision 1";
         assert!(elements.contains(w1), "{elements}");
         assert_eq!(elements.matches(" | ").count(), 10, "eleven elements: {elements}");
-        // One resistor per element, beside the source and the load.
         assert_eq!(traced.path.graph.elements().unwrap().len(), 11 + 2);
         assert!(round_line(&traced).contains("loop 0.2100 Ω"), "{}", round_line(&traced));
 
@@ -2034,7 +2002,6 @@ mod tests {
         assert!(moved.contains("conductor(W1) 0.3600 W → 0.0400 W ← moved"), "{moved}");
         assert_eq!(moved.matches("← moved").count(), 1, "{moved}");
 
-        // The published card: its board places the load, so the board's copper is compiled.
         const BOARD: &str = "electronics/divider.kicad_pcb";
         const RET_TRACK: &str = "9a510d2b-744a-40a6-aaeb-000000000151";
         let card = concat!(
@@ -2109,7 +2076,6 @@ mod tests {
         let supply = selected_pin(&session, &contact("C3")).unwrap();
         state_load(&mut session, supply, "U1.2", 2.0, Some(4.70), "trial limit").unwrap();
 
-        // The 0.20 Ω row.
         let mut traced = trace_in(&mut session, "U1").unwrap();
         let round = round_line(&traced);
         for said in ["loop 0.2000 Ω", "4.6000 V at the load", "0.8000 W in the loop"] {
@@ -2117,7 +2083,6 @@ mod tests {
         }
         assert_eq!(traced.path.verdict(), Status::Failed, "4.60 V is below 4.70 V");
 
-        // The 0.10 Ω row: 4.60 V becomes 4.80 V and 0.80 W becomes 0.40 W.
         set_contact(&mut session, "A1", 0.01, Stated::Measured, "after cleaning").unwrap();
         retrace_in(&mut session, &mut traced).unwrap();
         let round = round_line(&traced);
@@ -2127,17 +2092,14 @@ mod tests {
         assert_eq!(traced.path.verdict(), Status::Passed, "4.80 V is above 4.70 V");
         let prior = traced.path.prior().cloned().expect("a prediction");
 
-        // Lift lead at A6: the supply's return lead leaves the board.
         let (layout, contacts) = circuit::bench(&session).unwrap().unwrap();
         let lifted = super::super::bench::wires::plan_lift(&layout, &contacts, "A6").unwrap();
         let preview = session.preview(&lifted.edit).unwrap();
         session.apply(preview).unwrap();
-        // Until it is traced again, the trace says it is stale and gives no fresh verdict.
         assert_eq!(traced.changed(&session), ["bench/contacts.csv"]);
         let stale = stale_or(&session, &traced, margin_line);
         assert!(stale.starts_with("stale: bench/contacts.csv changed"), "{stale}");
 
-        // Traced again: an incomplete circuit, the prior prediction kept, the verdict withheld.
         retrace_in(&mut session, &mut traced).unwrap();
         assert!(traced.changed(&session).is_empty());
         assert!(matches!(
@@ -2154,13 +2116,11 @@ mod tests {
         assert!(round.contains("4.8000 V at the load"), "{round}");
         let margin = margin_line(&traced);
         assert!(margin.ends_with("no fresh verdict: the round trip is open"), "{margin}");
-        // The kept path is still the last closed one.
         let kept = saved::traced(&session);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].0, "bench/paths/U1.trace.json");
         assert_eq!(kept[0].1.returns.len(), 5, "its return still closes");
 
-        // Undo repairs the return: a fresh solve, a fresh verdict.
         session.undo().unwrap();
         assert_eq!(traced.changed(&session), ["bench/contacts.csv"]);
         retrace_in(&mut session, &mut traced).unwrap();
@@ -2202,10 +2162,8 @@ mod tests {
         let u3 = selected_pin(&session, &contact("E4")).unwrap();
         state_load(&mut session, u3, "U3.2", 0.2, Some(3.2), "datasheet").unwrap();
 
-        // An external supply stores nothing that runs out.
         let a = account_in(&session, None).unwrap();
         assert!(a.energy_line().contains("an external supply stores no energy"));
-        // U3's supply pin is on strip 4, which no source reaches until U2 is stated.
         assert!(close(a.source_amps, 0.5));
         assert!(a.unfed.iter().any(|(part, _)| part == "U3"));
 
@@ -2261,10 +2219,8 @@ mod tests {
         assert!(close(load("U1").volts, 5.0 - 0.08 * (0.5 + x) - 0.02 * 0.5));
         assert!(close(load("U3").volts, 3.294 + 0.01 * (x - 0.2)));
         assert_eq!(load("U3").chain, ["U2 (switching 3.3 V)", "removable battery J1"]);
-        // At 25 °C the pack's table gives all of its 10 Wh.
         assert!(close(a.usable_j.unwrap(), 36_000.0));
         assert!(close(a.runtime_s.unwrap(), 36_000.0 / (5.0 * (0.5 + x))));
-        // What is not stated stays visible: U3's draws, U2's peak and limit, U1's least rail.
         let energy = a.energy_line();
         assert!(energy.contains("idle at the source unknown until U3's idle draw"), "{energy}");
         assert!(energy.contains("startup peak at the source unknown until U2's startup peak, \
@@ -2283,7 +2239,6 @@ mod tests {
         }
         assert!(a.tree_line().contains("U3 ← U2 (switching 3.3 V) ← removable battery J1"));
 
-        // Saved with the project: the record reads back with every figure and its evidence.
         let kept = PowerRecord::read(session.bytes_of(record::PATH)).unwrap();
         let supply = kept.supply.as_ref().unwrap();
         assert_eq!(supply.kind, SourceKind::Battery);

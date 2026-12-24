@@ -321,8 +321,6 @@ pub(crate) fn controls(
         let goto = super::display::select_pin(&s, i, w, true);
         view.say(w, goto.unwrap_or_else(|why| why));
     });
-    // A selection or source edit can change the binding. A light edge
-    // changes only the signal and must not parse all project records.
     let origin = v.clone();
     let key = w.memo(move |w| -> Result<String, String> {
         let s = origin.shared(w).ok_or("No project")?;
@@ -407,8 +405,6 @@ mod tests {
             )
             .unwrap();
         let mut contacts = Contacts::new();
-        // 1 = supply, 2 = return, 3 = Q, 4 = anode. W1 alone joins
-        // R1's timing end on strip 5 to C1 and the trigger on strip 6.
         for (part, pin, hole) in [
             ("V1", "1", "A1"),
             ("U1", "1", "B1"),
@@ -490,8 +486,6 @@ mod tests {
         apply(&mut s, move_end("C6"));
         wired.current(&s).unwrap();
         assert!(lamps.require_timer(Some(i)).is_err());
-        // Review has to re-evaluate the repaired circuit. The old drawn
-        // trace must also be refused on a fresh wired checkpoint.
         super::super::revision::review_saved(&mut lamps, &s, vec!["one".into()]).unwrap();
         let review = lamps.review.take().unwrap();
         let applied = review.adopt(&mut lamps, 0).unwrap();
@@ -591,7 +585,6 @@ mod tests {
                 bytes: part.to_json(),
             },
         );
-        // A trigger supply sits on the same net but is not the source.
         assert!(Source::select(&s, Which::AsDrawn, "RET", "D1", "U1.1").is_err());
         assert!(Source::select(&s, Which::AsDrawn, "RET", "D1.2", "V1.1").is_err());
         let source = Source::select(&s, Which::AsDrawn, "RET", "D1.1", "V1").unwrap();
@@ -623,8 +616,8 @@ mod tests {
         let shape = lamps.lens_of(Some(a));
         assert_eq!(shape.name(), path);
         assert!(shape.contains(60, 40));
-        assert!(!shape.contains(44, 40)); // through hole
-        assert!(!shape.contains(44, 60)); // short axis
+        assert!(!shape.contains(44, 40));
+        assert!(!shape.contains(44, 60));
         assert!(
             lamps
                 .choose_lens(&s, Some(b), "mechanical/absent.json")

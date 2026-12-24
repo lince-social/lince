@@ -110,8 +110,6 @@ fn unicast(port: &mut impl Write, packet: Packet) -> Result<()> {
     )
 }
 
-// Preserve incomplete headers and bodies over timeouts. Drop serial log text
-// and oversized frames before the decoder can allocate from a wire length.
 fn decode(input: &mut Vec<u8>) -> Option<FromRadio> {
     while input.len() >= 4 {
         let len = u16::from_be_bytes([input[2], input[3]]) as usize;

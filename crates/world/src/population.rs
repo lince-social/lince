@@ -123,7 +123,6 @@ pub fn rock(revision: u64) -> MeshData {
             error,
         });
     }
-    // Each level's indices count from its own first vertex (`first_vertex`).
     data
 }
 
@@ -364,7 +363,6 @@ impl Population {
         let mut meshes = Meshes::default();
         let mut products = Shared::new(SLOTS, SLOT_BYTES);
         let first = key(1);
-        // The fixture's own demand while it places the table (released at its first frame).
         let opener = Consumer(0);
         let _ = products.demand(first, opener, 0);
         let (product, bytes) = make(&mut meshes, 1);
@@ -463,10 +461,8 @@ impl Population {
             }
         }
         if f == 1 {
-            // The fixture's own demand, held while it placed the table.
             self.products.release_all(Consumer(0), 0);
         }
-        // The new revision landed: the table draws it, the views let the old one go.
         if current != self.drawn
             && let Some(p) = self.products.get(current).cloned()
         {
@@ -485,7 +481,6 @@ impl Population {
                 current.source.revision, old.source.revision
             ));
         }
-        // Frames up to f − IN_FLIGHT completed: what nobody demands goes.
         let completed = f.saturating_sub(IN_FLIGHT);
         for (k, payload) in self.products.frames_completed(completed) {
             if let Some(p) = payload {
@@ -703,7 +698,6 @@ mod tests {
                 outward += 1;
             }
         }
-        // Every triangle away from the poles faces outward (those at the poles are degenerate).
         assert!(
             outward * 10 >= d.triangles(0) * 9,
             "{outward} of {}",
@@ -754,7 +748,6 @@ mod tests {
         assert_eq!(closed.resident, 0, "nothing stays once no view demands it");
         assert_eq!(closed.resident_bytes, 0);
         assert_eq!(closed.released, 2);
-        // Both revisions were held at once at the peak, and both are released.
         assert_eq!(closed.released_bytes, closed.peak_bytes as u64);
         assert!(closed.peak_slots <= 2);
         assert!(closed.view_bytes_freed > 0);

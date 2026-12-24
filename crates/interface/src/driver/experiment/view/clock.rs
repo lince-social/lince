@@ -242,8 +242,6 @@ struct Wiring {
     /// Where each control lands, by the control's name.
     routes: BTreeMap<String, Route>,
     accepted: BTreeMap<String, Value>,
-    // One receipt per input in delivery order. Roll back alongside the
-    // solver if a later input in the same clock transaction is refused.
     updates: Vec<Update>,
     /// The run's time minus the groups' own: a fresh circuit mounted mid-run starts at its 0.
     base: Time,
@@ -498,8 +496,6 @@ impl Stepping for Knob {
                     }
                     batches.entry(group).or_insert_with(Vec::new).push((id, model));
                 }
-                // Keep every involved group locked, in the same order as the
-                // clock. Each group solves once and a refusal restores all.
                 let solves = batches.len() as u64;
                 {
                     let mut locked = Vec::new();
@@ -797,8 +793,6 @@ impl Run {
             let now = (self.wall)();
             let spent = now.saturating_sub(last);
             last = now;
-            // A slice should cost a quarter of the budget at most: halve a dear one, double a
-            // cheap one.
             if spent > BUDGET_NS / 4 {
                 self.slice = (self.slice / 2).max(MIN_SLICE);
             } else if spent < BUDGET_NS / 16 {
@@ -983,9 +977,6 @@ impl Run {
             let old = previous.as_ref().and_then(|m| m.controls.iter().find(|c| c.name == name));
             match live.controls.iter().find(|c| c.name == name) {
                 Some(c) if old.is_some_and(|old| c.retains(old)) => {
-                    // A setting at rest is still a stimulus. The next model
-                    // expansion needs all held controls, even a pressed one
-                    // whose release is waiting on the clock.
                     kept.push((c, value));
                 }
                 Some(c) => said.push(format!(
@@ -1248,8 +1239,6 @@ impl Run {
             .knobs
             .get(name)
             .ok_or_else(|| format!("{name} is no control of this run"))?;
-        // Applying the input can solve the entire circuit synchronously. Start
-        // here so that cost reaches the meter, but never count a refused input.
         let accepted_at = (source != KEPT).then(|| (self.wall)());
         let source = self.authority.source(source);
         let accepted = self
@@ -1445,7 +1434,6 @@ impl Run {
         match release {
             Ok(stamp) => Ok((press, stamp)),
             Err(e) => {
-                // Never left pressed: what was pressed is released now.
                 let _ = self.deliver(
                     name,
                     before,
@@ -1702,8 +1690,6 @@ mod tests {
         let names: Vec<&str> = run.controls().iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, [SUPPLY_SETPOINT, "R1 resistance", "R2 resistance"]);
 
-        // A pointer gesture on R2: three samples, each stamped where the wall clock brought the
-        // run's clock.
         run.begin("R2 resistance");
         for (at, ohms) in [(1, 1200.), (2, 1500.), (3, 2000.)] {
             wall.set(at * MS);
@@ -1729,13 +1715,11 @@ mod tests {
             "{journal}"
         );
 
-        // A value the element cannot take is refused at its stamp; the circuit stays as it was.
         wall.set(4 * MS);
         assert!(run.apply("R2 resistance", Value::Real(-5.), TYPED).is_err());
         assert_eq!(wired(&run.wiring).control_solves, 3);
         close(reading(&live), 5. * 2000. / 3000., "the refused value changed nothing");
 
-        // The supply's setpoint, typed: a gesture of one sample.
         wall.set(5 * MS);
         run.begin(SUPPLY_SETPOINT);
         run.apply(SUPPLY_SETPOINT, Value::Real(3.), TYPED)
@@ -1743,7 +1727,6 @@ mod tests {
         run.end();
         close(reading(&live), 3. * 2000. / 3000., "3 V across 1 kΩ and 2 kΩ");
 
-        // A momentary press holds the supply at 0 V for 1 ms; its release lands on the clock.
         wall.set(6 * MS);
         let (press, release) = run
             .momentary(SUPPLY_SETPOINT, Some(Value::Real(0.)), MS)
@@ -1769,11 +1752,9 @@ mod tests {
             ),
             "{journal}"
         );
-        // The supply is the experiment's own: its gesture is never a design change.
         let refused = run.adoptable().expect_err("the supply is the experiment's");
         assert!(refused.contains("experiment's own"), "{refused}");
 
-        // Another gesture on R2, adopted: one sheet edit, which one Undo reverts.
         run.begin("R2 resistance");
         for (at, ohms) in [(9, 1500.), (10, 2000.)] {
             wall.set(at * MS);
@@ -1811,8 +1792,6 @@ mod tests {
         assert!(said.starts_with("the run goes on"), "{said}");
         close(reading(&live), 3. * 1000. / 2000., "R2 back at 1 kΩ");
 
-        // A structural edit: R1's second lead from SENSE's row to RET's. The run pauses, previews
-        // it, and its clock stands still; no control is accepted.
         wall.set(12 * MS);
         run.catch_up().expect("caught up");
         let paused_at = run.now();
@@ -1829,8 +1808,6 @@ mod tests {
             .expect_err("paused");
         assert!(refused.contains("paused on a structural edit"), "{refused}");
 
-        // Every group kept its nets: the state transfers and the run resumes where it paused.
-        // The preview meter must leave before the resumed meter is attached.
         live.observe(observed.clone(), Some(1000.)).unwrap();
         let said = run.transfer(&mut live).expect("a valid state transfer");
         assert_eq!(live.occurrences(live.load()), 0);
@@ -1844,8 +1821,6 @@ mod tests {
         );
         assert_eq!(run.now(), paused_at, "resumed at the instant it paused");
 
-        // R1 back and W2 gone: a net appears, so no state maps onto the new topology. Only a
-        // reset resumes, from the initial state, every control at its design value.
         rewire(&mut session, "R1,2,B3", "R1,2,B6");
         rewire(&mut session, "W2,1,C3\nW2,2,C7\n", "");
         let said = follow(&mut run, &mut live, &session);
@@ -1899,7 +1874,6 @@ mod tests {
         live.observe(sense(&live, &session), None).expect("ideal");
         run.follow(&live, false);
 
-        // Held at 0 V from 1 ms for 4.6 ms: the release is stamped at 5.6 ms.
         wall.set(MS);
         let (press, release) = run
             .momentary(SUPPLY_SETPOINT, Some(Value::Real(0.)), 4_600_000)
@@ -1933,7 +1907,6 @@ mod tests {
             "{timing}"
         );
 
-        // Cheap slices again: the run catches up through the release, at its own stamp.
         cost.set(0);
         run.catch_up().expect("caught up");
         assert_eq!(run.backlog(), 0);
@@ -2165,7 +2138,6 @@ mod tests {
         assert!(refused.contains("outside"), "{refused}");
         close(reading(&live), 3., "the refused setting changed nothing");
 
-        // A gesture on it stays in the experiment: the position is the model's control.
         wall.set(3 * MS);
         run.begin("R2 position");
         run.apply("R2 position", Value::Real(0.5), POINTER)
@@ -2174,7 +2146,6 @@ mod tests {
         let refused = run.adoptable().expect_err("not a sheet value");
         assert!(refused.contains("behavior model"), "{refused}");
 
-        // Held at 0.99 for 1 ms, released on the clock to 0.5.
         wall.set(4 * MS);
         run.momentary("R2 position", Some(Value::Real(0.99)), MS)
             .expect("pressed");

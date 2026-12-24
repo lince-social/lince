@@ -351,8 +351,6 @@ fn bind_in(
         Candidate::Workspace(_) => None,
     };
     lince_ailuros_project::ledger::transfer::may_bind(session, &unit, device)?;
-    // The C3's Rust firmware workflow enrolled one identity for this placement: the bound unit
-    // is that identity, so its readings are the ones the firmware signs.
     if profile == Profile::Esp32C3
         && let Candidate::Karma(device) = candidate
         && let Some((path, enrolled)) = enrolled_here(session, &id)?
@@ -531,7 +529,6 @@ fn stop_placement(w: &mut World, project: &ProjectId, placement: &str) {
 /// The stage 03 controls and answers, mounted in the Inspector group.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Bench devices");
-    // Karma Castle reaches the open projects through the views mounted here.
     from_karma::register(w);
     {
         let bench = bench(w);
@@ -587,8 +584,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 Ok((_, object)) => object,
                 Err(why) => return v.say(w, why),
             };
-            // The existing Karma list of enrolled devices, read while this view is open. Nothing
-            // here enrolls, issues or enables anything.
             let sub = match v.devices.get() {
                 Some(sub) => {
                     form::close_rows(w, sub);
@@ -613,7 +608,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // A sensor placement needs no live device, firmware or lamp timer.
         let v = view.clone();
         look::button(w, row, "Place sensor", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -692,7 +686,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     let panel: Option<Rc<live::Panel>> = None;
     let panel = Rc::new(std::cell::RefCell::new(panel));
-    // The newest observation a scalar head's or a USB camera's session posts beside the viewer.
     let observation = w.signal(None::<observed::Observed>);
     {
         let v = view.clone();
@@ -746,9 +739,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 &binding.unit,binding.device.as_deref(),interface.measure().quantity.name()) {
                 return v.say(w,why);
             }
-            // Each unit through what Ailuros already has: a camera board through the Cell's
-            // receiver, a scalar head through its accepted readings, a USB camera through the
-            // media adapter's camera.
             leases::release(w, &bench, |l| l.item == v.item, false);
             hand::revoke(w, v.item);
             let calibration = calibrate::revision_of(shared.session.borrow().scene(), &object);
@@ -795,15 +785,11 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     live::start(w, &shown, target, worker)
                 }
                 (Host::Controller, Kind::Scalar) => {
-                    // A head's observations are taken as a camera board's are: the placement as
-                    // the occurrence, the placement under its session as the installation.
                     let at = observed::Occurrence {
                         occurrence: describe(&object),
                         installation: recording::installation(&id, binding.session),
                         calibration: calibration.clone(),
                     };
-                    // Six inertial axes arrive on the device's stream; every other quantity
-                    // as a signed reading.
                     if interface.measure().quantity == Quantity::Inertial {
                         heads::inertial(
                             w,
@@ -829,7 +815,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     }
                 }
                 (Host::Workspace, _) => {
-                    // Frames are numbered on past the session's kept samples.
                     let first = newest_kept(&shared.session.borrow(), &id, binding.session)
                         .map_or(0, |(_, kept, _)| kept.sequence.saturating_add(1));
                     heads::usb(
@@ -964,7 +949,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 r.device_actions,
                 r.karma_grants
             );
-            // The viewer shows the newest accepted kept frame, marked as a rehearsal.
             if let Some(shown) = p.borrow().clone() {
                 if let Some((size, rgba)) = rehearsed.latest().and_then(offline::picture) {
                     w.set_image_pixels(shown.key, size, rgba.into());
@@ -1035,9 +1019,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     devices_list(w, section, view);
     answers(w, section, view, &panel, observation);
     *panel.borrow_mut() = live::panel(w, section).map(Rc::new);
-    // Calibrate sensor (16) stands right under the preview, next to the feed.
     calibrate::controls(w, section, view, &panel, observation);
-    // Closing one panel releases its view. The last subscriber stops the producer.
     let item = view.item;
     w.on_cleanup(move |w| {
         if let Some(bench) = w.ext::<Bench>() {
@@ -1159,7 +1141,6 @@ fn devices_list(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         w,
         host,
         move |w| {
-            // `Bind device` moves the turn when it opens the list, so the list follows it.
             if let Some(shared) = keys.shared(w) {
                 let _ = w.get(shared.turn);
             }
@@ -1215,7 +1196,6 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
         .and_then(|l| l.viewer.as_ref()?.record()) else {
         return "Nothing was kept. Recording access has ended.".into();
     };
-    // The calibration revision the running session observes the unit under.
     let calibration = bench
         .live
         .borrow()
@@ -1280,7 +1260,6 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
         }),
         age_ns: seen.age_ns,
         verdict: &seen.verdict,
-        // The revision the frame itself was observed under, as the session took it.
         calibration: seen
             .observation
             .as_ref()
@@ -1333,8 +1312,6 @@ fn keep_held(
             timing,
             measured,
         } => {
-            // Withheld unless the session retains consented samples; `evidence` then refuses
-            // the whole sample with the same reason.
             raw = all
                 .of(placement)
                 .and_then(|binding| retained(binding, measured).ok());
@@ -1451,7 +1428,6 @@ fn choose(w: &mut World, view: &Rc<Castle>, record: u64) {
         Ok(bound) => bound,
         Err(why) => return view.say(w, format!("{} was not bound: {why}", choice.name)),
     };
-    // The previous session ends here: its live view stops and its replay no longer applies.
     bound_anew(w, &shared, &id);
     view.say(
         w,
@@ -1476,8 +1452,6 @@ fn answers(
     panel: &Rc<std::cell::RefCell<Option<Rc<live::Panel>>>>,
     observation: lince_content::reactive::Signal<Option<observed::Observed>>,
 ) {
-    // Every answer reads the live view's latest observation, so it follows the session as it
-    // starts, reports and ends.
     let follow = |w: &mut World, panel: &Rc<std::cell::RefCell<Option<Rc<live::Panel>>>>| {
         let shown = panel.borrow().clone();
         shown.map(|p| (w.get(p.seen), w.get(p.status)))
@@ -1570,7 +1544,6 @@ fn answers(
         let (v, p) = (view.clone(), panel.clone());
         look::status(w, section, "Observation source", move |w| {
             let Some(shared) = v.shared(w) else {
-                // Never blank and never defaulting to live.
                 return Arc::from("simulated · no project opened");
             };
             let _ = w.get(shared.turn);
@@ -2456,7 +2429,6 @@ mod tests {
             ("A", Some("e_a"), Some("r_camera_a"), 1)
         );
         assert_eq!(first.placement, placement);
-        // The bound unit is the serial Physical units installed there.
         assert_eq!(
             session.scene().installed_at(&first.unit).map(|slot| slot.to_string()),
             Some(placement.clone())
@@ -2466,7 +2438,6 @@ mod tests {
             bind_in(&mut session, &other, CAM, &a).expect_err("A stands in one placement");
         assert!(elsewhere.contains("one placement at a time"), "{elsewhere}");
 
-        // Saved with the project and read back from the reopened archive alone.
         let dir = tempfile::tempdir().expect("a scratch directory");
         let path = dir.path().join("Bench.ailuros");
         let outcome = session
@@ -2481,7 +2452,6 @@ mod tests {
         assert_eq!(read.of(&placement), Some(&first));
         assert_eq!(read.all().len(), 1);
 
-        // Replay against session 1: one row qualifies, measured at 90 ms on the recording's clock.
         let rows = recording::parse(RECORDING).expect("the recording reads");
         let bound = |binding: &Binding| recording::Bound {
             placement: placement.clone(),
@@ -2502,7 +2472,6 @@ mod tests {
             (0, 0, 0)
         );
 
-        // Rebinding, even to the same unit, starts session 2 and retains nothing again.
         stage(
             &mut reopened,
             &{
@@ -2516,7 +2485,6 @@ mod tests {
         let second = bind_in(&mut reopened, &here, CAM, &a).expect("A binds again");
         assert_eq!(second.session, 2);
         assert_eq!(second.retention, Retention::Nothing);
-        // B is installed where A stood; binding B's device names B's serial.
         install(&mut reopened, &here, "B", 2);
         let swapped = bind_in(&mut reopened, &here, CAM, &b).expect("B replaces A");
         assert_eq!((swapped.unit.as_str(), swapped.session), ("B", 3));
@@ -2576,8 +2544,6 @@ mod tests {
         let project = session.project().clone();
         let bench = Bench::default();
 
-        // What every stage below must still say: nothing live, the same binding, and resolution
-        // decided here by the local enrolment alone.
         let inactive = |session: &Session, when: &str| {
             assert!(bench.live.borrow().is_empty(), "{when}: a live session started");
             for item in [1, 2] {
@@ -2614,7 +2580,6 @@ mod tests {
         };
         inactive(&session, "bound");
 
-        // A delivered job result over the bound record.
         let path = file::PATH.to_owned();
         let digest = session.sources()[&path].digest.clone();
         let spec = JobSpec::new(
@@ -2640,15 +2605,12 @@ mod tests {
         assert!(matches!(landed, Landed::Current { .. }), "{landed:?}");
         inactive(&session, "after a delivered result");
 
-        // Undo then Redo of Bind device itself, as the Castle's buttons do: undone, the binding
-        // is gone and nothing went live; redone, it is the same binding, still inactive.
         session.undo().expect("Bind device undoes");
         assert!(session.bytes_of(file::PATH).is_none(), "the undone bind leaves no binding");
         assert!(bench.live.borrow().is_empty(), "undoing a bind started a live session");
         session.redo().expect("and redoes");
         inactive(&session, "after Undo then Redo of Bind device");
 
-        // Saved, then reopened from the archive alone.
         let dir = tempfile::tempdir().expect("a scratch directory");
         let saved = dir.path().join("Bench.ailuros");
         let outcome = session
@@ -2663,7 +2625,6 @@ mod tests {
         drop(archive);
         inactive(&reopened, "after a reopen");
 
-        // The shared copy, opened elsewhere: a session of its own, with no view of this one's.
         let mut archive = Archive::open_path(&copy).expect("the copy opens");
         let (elsewhere, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
         inactive(&elsewhere, "after a shared copy is opened elsewhere");
@@ -2783,7 +2744,6 @@ mod tests {
         assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
         drop(session);
 
-        // Reopened from the archive alone: nothing in this test can reach hardware.
         let mut archive = Archive::open_path(&path).expect("the archive opens");
         let (mut reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
         drop(archive);
@@ -2812,7 +2772,6 @@ mod tests {
             "stale by one millisecond, and says so"
         );
 
-        // The live Rule and the device: offered every replayed row, it takes none.
         let origin = Origin::Replay {
             recording: one.recording.clone(),
         };
@@ -2832,13 +2791,9 @@ mod tests {
             (0, 0, 0),
             "zero live messages, zero device actions, zero Karma grants"
         );
-        // The same first row, had it arrived live, would have driven the Rule: the refusal above
-        // is the replay's origin, not the row.
         let as_live = recording::observed(&one.decisions[0].row, &one.bound, &Origin::Live);
         assert!(qualifies(&as_live, &rule(&first, 1_090)));
 
-        // Change the session: rebinding A starts session 2, and session 1's delayed rows are
-        // refused as unbound. Row 5, session 2's own, is the one that qualifies now.
         let second = bind_in(&mut reopened, &here, CAM, &a).expect("A binds again");
         assert_eq!(second.session, 2);
         let two = rehearse_in(&reopened, &placement, "A placement", "bench.csv", RECORDING.as_bytes())
@@ -2855,7 +2810,6 @@ mod tests {
             (0, 0, 0)
         );
 
-        // A replay stages nothing: only the rebinding changed the project.
         let staged_after: Vec<(String, Vec<u8>)> = reopened
             .sources()
             .iter()
@@ -2940,7 +2894,6 @@ mod tests {
         assert!(line.contains("enrolled device e_c, the bound unit"), "{line}");
         assert!(line.starts_with(&controller.path(folder::ENROLLMENT_FILE)), "{line}");
 
-        // A camera placement: its consented sample, kept, reads back as a recorded sample.
         let [camera] = <[ObjectRef; 1]>::try_from(place(&mut session, 1)).expect("one placement");
         install(&mut session, &camera, "CAM-1", 2);
         let a = device_of(
@@ -2954,7 +2907,6 @@ mod tests {
         let mut all = Bindings::read(session.bytes_of(file::PATH)).expect("the record reads");
         all.retain(&id, Retention::Consented).expect("bound");
         stage(&mut session, &all, "Retain consented samples").expect("the choice stages");
-        // SOI, an APP0 of 16 bytes, then SOF0: precision 8, height 480, width 640.
         let jpeg: [u8; 33] = [
             0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0, 1, 1, 0, 0, 1, 0, 1,
             0, 0, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x01, 0xe0, 0x02, 0x80, 0x03, 0x01, 0xff, 0xd9,
@@ -3066,7 +3018,6 @@ mod tests {
             verdict: if age_ms <= 100 { "fresh" } else { "stale" }.into(),
         };
 
-        // Nothing is retained until the operator chooses to.
         let refused = keep_held(&mut session, &c, &frame(7, 5_000, 40), None).expect_err("no consent");
         assert!(refused.contains("retains nothing"), "{refused}");
         retain(&mut session, &h);
@@ -3081,7 +3032,6 @@ mod tests {
         keep_held(&mut session, &c, &frame(8, 5_100, 150), None).expect("a late frame is kept");
         let again = keep_held(&mut session, &c, &frame(8, 5_100, 150), None).expect_err("kept once");
         assert!(again.contains("already recorded"), "{again}");
-        // A camera that reopens numbers its frames on past the kept ones.
         let (_, newest, _) = newest_kept(&session, &c, 1).expect("frames are kept");
         assert_eq!(newest.sequence + 1, 9);
 
@@ -3125,7 +3075,6 @@ mod tests {
             assert_eq!((r.consumers_reached, r.device_actions, r.karma_grants), (0, 0, 0));
         }
 
-        // Reproducible: again, and after save and reopen with nothing connected.
         let twice = offline::rehearse(&session, &h, "the head").expect("again");
         assert_eq!(twice.rehearsal, heads_offline.rehearsal);
         let dir = tempfile::tempdir().expect("a scratch directory");
@@ -3144,7 +3093,6 @@ mod tests {
         let after = offline::rehearse(&reopened, &c, "the camera").expect("offline after reopen");
         assert_eq!(after.rehearsal, frames.rehearsal);
 
-        // A rebinding starts session 2: the samples of session 1 no longer qualify.
         bind_in(&mut reopened, &head, Profile::Esp32C3, &t).expect("rebinds");
         retain(&mut reopened, &h);
         keep_held(&mut reopened, &h, &reading(43, "2047", 14_000, 500), None).expect("kept");
@@ -3206,7 +3154,6 @@ mod tests {
         }
         let [cam, t, f, i] = [&camera, &thermo, &flow, &imu].map(named);
 
-        // Set measure: a quantity of the other kind is refused by its name.
         let mut all = Bindings::read(session.bytes_of(file::PATH)).expect("the record");
         let wrong = all.measure(&cam, "temperature °C").expect_err("a camera measures frames");
         assert!(
@@ -3225,7 +3172,6 @@ mod tests {
         all.measure(&i, "inertial").expect("an inertial head");
         stage(&mut session, &all, "Set measure").expect("the measures stage");
 
-        // Saved in bench/devices.json and read back from the reopened archive.
         let dir = tempfile::tempdir().expect("a scratch directory");
         let path = dir.path().join("Bench.ailuros");
         let outcome = session
@@ -3257,7 +3203,6 @@ mod tests {
         assert_eq!(interface(&i).content_type, file::INERTIAL);
         assert_eq!(interface(&cam).measure().quantity, Quantity::Frames);
 
-        // The Cell's receiver times each arrival at 1 900 000 000 250 ms on its clock.
         let clock =
             nucleus::execution::Execution::new([16; 32], 1_900_000_000_250).expect("a clock");
         let receiver = engine::ailuros::receiver::Receiver::default();
@@ -3269,7 +3214,6 @@ mod tests {
                 receiver.receive_picture("e_i", 1, 3, 1_900_000_000_240),
             )
         });
-        // A reading's timing travels in its fact payload and reads back whole.
         let stored = |r: &engine::ailuros::receiver::Received| {
             engine::ailuros::receiver::Received::timing_of(&r.json()).expect("the timing")
         };
@@ -3293,7 +3237,6 @@ mod tests {
             calibration: calibration.to_owned(),
         };
 
-        // The camera board's frame: captured 40 ms before it arrived, stamped in milliseconds.
         let seen = live::observation(
             observation::SensorRef::occurrence(&describe(&camera)).with_unit("U-CAM"),
             &recording::installation(&cam, 1),
@@ -3306,7 +3249,6 @@ mod tests {
             7,
             &frame.timing,
         );
-        // The three heads' samples, read as their placements' quantities.
         let (t_measured, t_seen) = observed::scalar(
             &at(&thermo, &t, &revisions[1]),
             &binding(&t),
@@ -3335,7 +3277,6 @@ mod tests {
         )
         .expect("six axes");
 
-        // Occurrence, unit, installation, calibration, sequence, capture ± bound, validity.
         let identity = |o: &observation::Observation<observation::Reading>| {
             (
                 o.sensor.occurrence.clone(),
@@ -3393,7 +3334,6 @@ mod tests {
                 )
             );
         }
-        // A reading stamped in whole seconds, 250 ms before its arrival: bound ½ s.
         for o in [&t_seen, &f_seen] {
             assert_eq!(
                 timed(&o.captured, &o.validity),
@@ -3407,7 +3347,6 @@ mod tests {
                 )
             );
         }
-        // The inertial head's stream is stamped in milliseconds, 10 ms before arrival.
         assert_eq!(
             timed(&i_seen.captured, &i_seen.validity),
             (
@@ -3419,8 +3358,6 @@ mod tests {
                 arrived + 10 * MS + 2_000 * MS
             )
         );
-        // At 60 ms after delivery the 40 ms already in flight reaches the
-        // limit exactly. Waiting 90 ms after delivery is too late.
         assert_eq!(seen.usable(arrived + 60 * MS, 100 * MS), observation::Usable::Yes);
         assert_eq!(
             seen.usable(arrived + 90 * MS, 100 * MS),
@@ -3438,7 +3375,6 @@ mod tests {
             }
         );
 
-        // The values, in the units the observations keep them in.
         let observation::Reading::Temperature(kelvin) = t_seen.value else {
             panic!("a temperature: {:?}", t_seen.value)
         };
@@ -3465,7 +3401,6 @@ mod tests {
         assert_eq!((t_measured.raw.clone(), t_measured.sent.as_str()), (vec![2048.0], "counts"));
         assert_eq!(f_measured.sent, "L/min");
 
-        // Refused by name: one value where six are measured, and a count outside the curve.
         let short = observed::scalar(
             &at(&imu, &i, &revisions[3]),
             &binding(&i),
@@ -3487,7 +3422,6 @@ mod tests {
         .expect_err("past the curve");
         assert!(beyond.contains("outside the correction curve"), "{beyond}");
 
-        // Keep sample: the raw block is withheld until the session retains consented samples.
         let held = heads::Held::Reading {
             device: "e_t".into(),
             key_epoch: 1,

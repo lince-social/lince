@@ -113,8 +113,6 @@ pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
         })
         .map(|(i, _)| i)
         .collect();
-    // Passive pins also belong to connectors, capacitors and pull-downs. Only a
-    // resistor whose other end reaches a supply can bias an open-collector net high.
     let mut high = BTreeMap::<&str, BTreeSet<usize>>::new();
     for (i, net) in nets.iter().enumerate() {
         if returns.contains(&i) {
@@ -157,7 +155,6 @@ pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
             ));
         }
         let powered = of(&[E::PowerIn]);
-        // A return carries no supply: a `power_in` ground pin is what it should be.
         if !powered.is_empty()
             && !returns.contains(&index)
             && of(&[E::PowerOut]).is_empty()
@@ -231,7 +228,6 @@ pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
             }
         }
     }
-    // A part that takes power must reach a return.
     let mut parts: BTreeMap<&str, (Vec<&Pin>, bool)> = BTreeMap::new();
     for (i, net) in nets.iter().enumerate() {
         for pin in &net.pins {
@@ -323,7 +319,6 @@ pub(crate) fn check_sheet(session: &Session) -> Result<Vec<Finding>, String> {
         let file = sheet.at(&id.path)?;
         let instance = file.symbol_by_uuid(&id.symbol)?;
         let symbol = file.lib_symbols().iter().find(|s| s.name == instance.lib_id)?;
-        // A derived symbol takes its pins from the symbol it extends.
         let role = symbol
             .pin(&id.number)
             .or_else(|| {
@@ -491,7 +486,6 @@ mod tests {
         assert!(rule("voltage domains")[0].why.contains("3.3 V and 5 V"));
         assert!(rule("missing return path").iter().any(|f| f.pins == vec!["U2.8"]));
 
-        // An exception keeps the finding, with its basis.
         let excused = vec![net(
             &["IN"],
             vec![Pin {
@@ -503,7 +497,6 @@ mod tests {
         assert!(said.starts_with("0 open finding(s)"), "{said}");
         assert!(said.contains("excused: driven by the test fixture through J9"), "{said}");
 
-        // A substituted part rated 3.6 V on the 5 V rail is found when it is checked again.
         let mut substituted = healthy.clone();
         substituted[0].pins[1].max_volts = Some(3.6);
         let found = check(&substituted);

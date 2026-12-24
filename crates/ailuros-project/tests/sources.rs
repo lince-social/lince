@@ -141,7 +141,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     let registry = Registry::standard();
     let project = ProjectId("Head".to_owned());
 
-    // Valid samples: every file the six blank seeds write, plus the families no seed writes.
     let mut valid: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for seed in [
         Seed::Sheet,
@@ -181,8 +180,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         ])
         .expect("a selection list writes"),
     );
-    // The plan's contact table (10-schematics.lingua): one lead and one jumper, so a contact can
-    // be selected in it.
     valid.insert(
         "bench/contacts.csv".to_owned(),
         b"part,pin,socket\nJ1,1,A1\nW1,1,C2\nW1,2,C6\n".to_vec(),
@@ -204,10 +201,8 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     );
     valid.insert(
         "assembly/bindings/J1-sense.json".to_owned(),
-        // The plan's version 1 binding record (02-interfaces.lingua), before a board exists.
         b"{\n  \"schema\": \"lince.hardware-bindings/1\",\n  \"occurrence\": \"head-test\",\n  \"port\": \"sense\",\n  \"sheet_path\": \"/9a510d2b-744a-40a6-aaeb-000000000001\",\n  \"symbol_uuid\": \"9a510d2b-744a-40a6-aaeb-000000000002\",\n  \"pin\": \"2\"\n}\n".to_vec(),
     );
-    // The design and its connectors, as Lince writes them for a project with no part yet.
     valid.insert(
         "assembly/scene.json".to_owned(),
         lince_ailuros_project::scene::write(&lince_scene::doc::Document::new())
@@ -220,8 +215,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             .expect("an empty connectors file writes"),
     );
 
-    // A kept supplier part, as the catalogue packs it: its closure, its fork and the 3D and SPICE
-    // files the fixture holds for it.
     let kept = kept_led();
     let folder = "electronics/parts/Diodes/LED-RED-0603/";
     valid.insert(
@@ -246,7 +239,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         valid.insert(format!("{folder}{file}"), text.as_bytes().to_vec());
     }
 
-    // The requirement set, as its own writer leaves it with one requirement.
     let mut requirements = lince_ailuros_project::requirements::Requirements::default();
     requirements
         .apply(&lince_ailuros_project::requirements::Change::Add(
@@ -269,7 +261,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         requirements.write().expect("the set writes"),
     );
 
-    // The first bench binding, in the form the binder (`lince_ailuros::bench`) writes it.
     valid.insert(
         lince_ailuros_project::bench_devices::PATH.to_owned(),
         BENCH_DEVICES.as_bytes().to_vec(),
@@ -295,26 +286,21 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         br#"{"schema":"ailuros.service/1","placements":{}}"#.to_vec(),
     );
 
-    // The removal steps of an assembly that names none yet, as `removals::Removals::write` writes
-    // an empty set.
     valid.insert(
         lince_ailuros_project::removals::PATH.to_owned(),
         b"{\n  \"removals\": [],\n  \"schema\": \"ailuros.removals/1\"\n}\n".to_vec(),
     );
 
-    // A schema 1 original as a conversion keeps it: B43, byte for byte.
     valid.insert(
         "electronics/schema1/b43.json".to_owned(),
         include_bytes!("../../ecad/tests/fixtures/b43.json").to_vec(),
     );
 
-    // The housing opening, exactly as the card publishes it.
     valid.insert(
         lince_ailuros_project::opening::PATH.to_owned(),
         card(lince_ailuros_project::opening::PATH),
     );
 
-    // The firmware records of one folder, as Devices writes them.
     valid.insert(
         "firmware/head/installation.json".to_owned(),
         FIRMWARE_INSTALLATION.as_bytes().to_vec(),
@@ -324,14 +310,12 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         FIRMWARE_ENROLLMENT.as_bytes().to_vec(),
     );
 
-    // The solid exchange files (04): an import kept as it arrived, an AP242 export and a 3MF build.
     valid.insert(
         "mechanical/imports/bracket.step".to_owned(),
         BRACKET_STEP.as_bytes().to_vec(),
     );
     valid.insert("mechanical/plate.step".to_owned(), PLATE_AP242.as_bytes().to_vec());
     valid.insert("mechanical/plate.3mf".to_owned(), plate_3mf());
-    // The measured record of the plate's accepted solid (04): derived, though it ends in `.json`.
     valid.insert(
         "mechanical/plate.solid.json".to_owned(),
         PLATE_RECORD.as_bytes().to_vec(),
@@ -349,14 +333,12 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         registry.role_of("mechanical/plate.json"),
         lince_ailuros_package::manifest::Role::Source
     );
-    // The bench power record (12), as its own writer leaves an empty one.
     valid.insert(
         lince_ailuros_project::power::record::PATH.to_owned(),
         lince_ailuros_project::power::record::PowerRecord::default()
             .bytes()
             .expect("an empty power record writes"),
     );
-    // The system record (15), as its own writer leaves an empty one.
     valid.insert(
         lince_ailuros_project::system::PATH.to_owned(),
         lince_ailuros_project::system::SystemRecord::default()
@@ -364,7 +346,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             .expect("an empty system record writes"),
     );
 
-    // The cable record (10), an empty one.
     valid.insert(
         lince_ailuros_project::cables::PATH.to_owned(),
         lince_ailuros_project::cables::Cables::new()
@@ -372,8 +353,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             .expect("an empty cable record writes"),
     );
 
-    // The accepted manufacturing delivery (19): the IPC-2581 revision C export of the published
-    // card, and the record of its acceptance.
     let card_board = lince_ecad::prototype::divider_board().expect("the accepted card");
     valid.insert(
         "release/divider.xml".to_owned(),
@@ -389,10 +368,7 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         "release/delivery.json".to_owned(),
         b"{\"schema\": \"ailuros.delivery/1\", \"history\": []}\n".to_vec(),
     );
-    // A drawing of the delivery: the carrier's 80 mm width in its canonical dimensioned line,
-    // worked by hand (the edge from (-40, -20) to (40, -20), its box 6 mm around it), and a note.
     valid.insert("release/carrier.svg".to_owned(), CARRIER_DRAWING.as_bytes().to_vec());
-    // A material's evidence (06): a coupon table, its metadata and an offline supplier pack.
     valid.insert(
         "evidence/materials/coupon-c1.csv".to_owned(),
         b"sample_id,length_mm,width_mm,thickness_mm,mass_g\nC1,100.00,20.00,2.00,10.00\n".to_vec(),
@@ -408,8 +384,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         "evidence/materials/sheet-7.json".to_owned(),
         b"{\"schema\": 1, \"revision\": \"sheet-7\", \"entries\": []}".to_vec(),
     );
-    // The rating checks a run of the compiled circuit keeps (Blink): derived, though it ends in
-    // `.json` under the recipes' folder.
     valid.insert(
         "experiments/compiled.rating-checks.json".to_owned(),
         b"{\"schema\": \"ailuros.rating-checks/1\", \"checks\": []}\n".to_vec(),
@@ -451,8 +425,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             Support::Writable,
             "{path}: Lince's own bytes are writable"
         );
-        // Each family resolves selections of its own kind: a contact table answers for a hole,
-        // a model-selection list for an occurrence port, every other family for the file itself.
         let key = match family.id {
             "bench-contacts" => ObjectKey::Contact {
                 hole: "A1".to_owned(),
@@ -495,7 +467,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             ),
             _ => {}
         }
-        // A selection the file does not contain is unresolved, not invented.
         let absent = match family.id {
             "bench-contacts" => Some(ObjectKey::Contact {
                 hole: "Z9".to_owned(),
@@ -517,8 +488,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         registry.families().iter().map(|family| family.id).collect();
     assert_eq!(covered, every, "every registered family was exercised");
 
-    // The published card's own contact table and binding are in the plan's formats
-    // (10-schematics.lingua, 02-interfaces.lingua), so the families that own them can edit them.
     for path in [
         "bench/contacts.csv",
         "assembly/bindings.json",
@@ -536,8 +505,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         );
     }
 
-    // Library tables count versions with small integers: the blank seed's own table is writable
-    // (above), and only a table newer than the codec stays read-only.
     match registry.support(
         "electronics/fp-lib-table",
         b"(fp_lib_table\n  (version 99)\n)\n",
@@ -546,7 +513,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         other => panic!("a newer table stays read-only, got {other:?}"),
     }
 
-    // Broken samples: each family refuses one, naming the file.
     let build = plate_3mf();
     let broken: &[(&str, &[u8])] = &[
         ("logic/adder.sv", b"\0"),
@@ -582,42 +548,33 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             "assembly/service.json",
             br#"{"schema":"ailuros.service/1","placements":[]}"#,
         ),
-        // Material evidence: a table without its units, metadata with no bounds, and a file of
-        // another kind under the evidence folder.
         (
             "evidence/materials/coupon-c1.csv",
             b"sample_id,length,width,thickness,mass\nC1,100,20,2,10\n",
         ),
         ("evidence/materials/coupon-c1.json", b"{\"source\": \"synthetic\"}"),
         ("evidence/materials/coupon-c1.xlsx", b"PK"),
-        // A delivery that is not IPC-2581 XML, and a delivery record that is no JSON object.
         (
             "release/divider.xml",
             b"<?xml version=\"1.0\"?><Gerber/>",
         ),
         ("release/delivery.json", b"[]"),
-        // A drawing whose drawn length was edited by hand: 79 mm drawn over an 80 mm edge.
         ("release/carrier.svg", CARRIER_DRAWING_EDITED.as_bytes()),
-        // A rating-check record of another schema.
         (
             "experiments/compiled.rating-checks.json",
             b"{\"schema\": \"ailuros.recipe/1\", \"checks\": []}",
         ),
         ("bench/power.json", b"{\"schema\": \"lince.bench-power/9\"}"),
         ("assembly/system.json", b"{\"schema\": \"lince.system/9\"}"),
-        // A solid record of another schema, and one whose part is not the part its path names.
         (
             "mechanical/plate.solid.json",
             b"{\"schema\": \"ailuros.features/1\", \"part\": \"plate\"}",
         ),
         ("mechanical/lid.solid.json", PLATE_RECORD.as_bytes()),
-        // Not ISO 10303-21 text: an STL kept under the import folder is refused, not imported.
         ("mechanical/imports/bracket.step", b"solid bracket\nendsolid bracket\n"),
         ("mechanical/imports/bracket.json", BRACKET_STEP.as_bytes()),
-        // An export is AP242: an AP214 file at an export path is refused by its schema.
         ("mechanical/plate.step", BRACKET_STEP.as_bytes()),
         ("mechanical/parts/plate.step", PLATE_AP242.as_bytes()),
-        // A 3MF build is a package: neither STL text nor a ZIP cut short reads.
         ("mechanical/plate.3mf", b"solid plate\nendsolid plate\n"),
         ("mechanical/lid.3mf", &build[..build.len() - 8]),
         ("electronics/schema1/b43.json", b"{\"schema\": 1}"),
@@ -699,7 +656,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
     assert_eq!(refused, every, "every family refused a broken member");
 
-    // A path no family claims is a complete answer: kept intact, read-only, with a reason.
     for path in [
         "experiments/divider.cir",
         "evidence/notes.md",
@@ -713,7 +669,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         );
     }
 
-    // The published card opens with every member claimed or kept, and nothing executed.
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let listed = Session::inspect(&mut archive, Limits::DEFAULT).expect("the card inspects");
     for file in &listed.files {

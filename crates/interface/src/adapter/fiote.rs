@@ -70,7 +70,6 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
         .as_ref()
         .ok_or("Fiote is unavailable in this Cell")?;
     let mut request: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
-    // A Fiote's picture comes as the picker's grant of one file.
     if let Some(picture) = request.pointer_mut("/Picture/picture")
         && let Some(line) = picture.as_str()
     {
@@ -96,7 +95,6 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
         }
         dirs.retain(|path| unique.insert(path.clone()));
     }
-    // A Fiote's folder chosen in Settings comes as the picker's grant too.
     if let WorkingDirectory { directory, .. } | ThreadProject { directory, .. } = &mut request {
         granted(&cell, directory, engine::file_grants::Scope::Folder)?;
     }
@@ -121,7 +119,6 @@ async fn settle(
     changes: &mut tokio::sync::watch::Receiver<u64>,
 ) {
     tokio::time::sleep(SETTLE).await;
-    // Polled once: it takes a record change that came meanwhile, and waits for no other.
     let _ = tokio::time::timeout(Duration::ZERO, records.changed()).await;
     changes.borrow_and_update();
 }
@@ -170,7 +167,6 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
         .fiote
         .as_deref()
         .ok_or("Fiote is unavailable in this Cell")?;
-    // The thread whose writers its status shows (none for a Fiote's own pages).
     let thread = if query.thread.is_empty() {
         Vec::new()
     } else {
@@ -222,7 +218,6 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
             previous = Some(next);
         }
         if answered != record {
-            // A thread's status named its Fiote: read again with that Fiote's digest.
             record = answered;
             continue;
         }
@@ -242,8 +237,6 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
                         live = false;
                         continue;
                     }
-                    // A change elsewhere leaves this status as it was: another Fiote's, outside
-                    // this thread.
                     if !same(host, &record, &thread, seen).await {
                         break;
                     }
@@ -264,7 +257,6 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
                     }
                     tick.as_mut().reset(tokio::time::Instant::now() + TICK);
                 }
-                // The Cell is closing: nothing will change again.
                 else => return Ok(None),
             }
         }
@@ -376,7 +368,6 @@ async fn threads(
                     }
                     tick.as_mut().reset(tokio::time::Instant::now() + TICK);
                 }
-                // The Cell is closing: nothing will change again.
                 else => return Ok(None),
             }
         }

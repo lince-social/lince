@@ -387,10 +387,6 @@ fn source_paths(root: &Path) -> Result<Vec<PathBuf>> {
             let entry = entry.map_err(|e| e.to_string())?;
             let path = entry.path();
             let name = entry.file_name();
-            // `vendor/` is the Rust project's vendored registry (`c3::VENDOR`): thousands of
-            // files the `cargo.vendor` job wrote, every one pinned by its checksum in
-            // `Cargo.lock`, which is digested here. Walking it would refuse the project as too
-            // many source files.
             if (directory == root && matches!(name.to_str(), Some("build" | "target" | "vendor")))
                 || (directory == root.join("iroh")
                     && matches!(name.to_str(), Some("build" | "target" | ".embuild")))
@@ -529,8 +525,6 @@ impl Artifact {
         let profile = board(root)?;
         let chip = Chip::parse(&self.chip)?;
         self.target()?;
-        // The revision record is a project file, so a changed one also changes the source
-        // digest below; it is checked first so the refusal names it.
         if let Some(built) = &self.build {
             built.revision_matches(root)?;
         }
@@ -919,8 +913,6 @@ pub fn recovery(profile: &BoardProfile) -> Recovery {
     }
 }
 
-// The five results a firmware project displays live in `crate::firmware` ([`crate::firmware::Stage`],
-// [`crate::firmware::Results`]): one model, kept with the sources each result ran over.
 
 /// Permission to write an image to one device.
 ///
@@ -1264,8 +1256,6 @@ fn compile_mode(
     mode: FirmwareMode,
 ) -> Result<Artifact> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
-    // The ESP-IDF worker is the S3's. Another chip is refused here, by name, before the package
-    // manifest is read and before any tool starts: a C3 project never silently reaches it.
     let selected = board(&root)?;
     if selected.chip()? != Chip::Esp32S3 {
         return Err(format!(
@@ -1357,9 +1347,6 @@ fn finish_artifact(
     images: Vec<Image>,
     source_sha384: &str,
 ) -> Result<Artifact> {
-    // The ESP-IDF and iroh providers leave `bindings_sha384` and `target`
-    // empty, which serializes to exactly the document they wrote before those
-    // fields existed, so S3 fingerprints are unchanged.
     let artifact = Artifact {
         version: 1,
         mode,
@@ -1544,8 +1531,6 @@ pub fn install_on<D: Device>(
         .zip(&images)
         .map(|(image, bytes)| (image.offset, bytes.as_slice()))
         .collect();
-    // An interrupted write records nothing and says how to recover: the ROM's download mode,
-    // then the same installation from the start, every check above run again.
     if let Err(why) = device.write(chip, &plan) {
         return Err(format!(
             "The write was interrupted: {why}. Nothing was recorded, and the device may hold part \
@@ -1890,8 +1875,6 @@ mod tests {
 
     #[test]
     fn exports_and_profile_switches_preserve_custom_source_and_have_no_private_state() {
-        // The ESP-IDF project is the ESP32-S3 path; the C3 catalog entry has
-        // its own Rust project and is refused here on purpose.
         let s3: Vec<&str> = crate::profile::catalog()
             .into_iter()
             .map(|(id, _)| id)

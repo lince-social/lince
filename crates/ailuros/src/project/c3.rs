@@ -302,8 +302,6 @@ impl TargetDescriptor {
         {
             return Err("Firmware target `board` must name the purchased board".into());
         }
-        // Prefer wired operation for the first head. A radio build pulls in the
-        // vendor stack and needs its own dependency review before adoption.
         if !["wired", "radio"].contains(&self.transport.as_str()) {
             return Err("Firmware target `transport` must be `wired` or `radio`".into());
         }
@@ -845,12 +843,8 @@ pub fn build_request(root: &Path, chip: Chip) -> Result<BuildRequest> {
             chip.id()
         ));
     }
-    // The occurrence is bound to its board revision here, so a pin that reaches no connector,
-    // sits on a part the board already drives or names no net is explained before compiling.
     super::revision::binding(root)?;
     let locked = locked(root)?;
-    // Credentials never enter a build job. Only these variables are set, and
-    // the adapter clears the rest of the environment.
     let env = BTreeMap::from([
         ("CARGO_TERM_COLOR".to_owned(), "never".to_owned()),
         ("CARGO_NET_OFFLINE".to_owned(), "true".to_owned()),
@@ -863,8 +857,6 @@ pub fn build_request(root: &Path, chip: Chip) -> Result<BuildRequest> {
         chip: chip.id().to_owned(),
         flash_mode: FLASH_MODE.to_owned(),
         flash_freq: FLASH_FREQ.to_owned(),
-        // The board profile decides this, not a literal: a 4 MiB DevKitM-1 and an 8 MiB sibling
-        // get different headers from the same project.
         flash_size: flash_size(&profile)?.to_owned(),
         elf: elf_path(root, &descriptor.target, &locked.profile)?,
         output: MERGED.to_owned(),
@@ -1057,19 +1049,12 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
             chip.id()
         ));
     }
-    // Reads the manifest, the lockfile, the toolchain pin and `.cargo/config.toml`, and refuses
-    // a project whose locked inputs do not agree. A tree is staged only for a build that is
-    // already described.
     locked(root)?;
     let mut named: Vec<(String, Vec<u8>)> = Vec::new();
     for (path, limit) in TREE {
         named.push((path.to_owned(), regular_bytes(&root.join(path), limit)?));
     }
-    // Every Rust source the builder keeps under `src/`, the entry point included when the
-    // project has one ([`steps`] refuses a project without), and modules the builder added.
     named.extend(rust_sources(root)?);
-    // Read the pin document only once and compare against the very bytes
-    // that will enter the confined job, including any hand edits to Rust.
     let pins = root.join("pins.json");
     let bindings = if pins.exists() {
         let bytes = regular_bytes(&pins, 65536)?;
@@ -1225,7 +1210,6 @@ pub(crate) fn split(merged: &[u8]) -> Result<Vec<(&'static str, u32, Vec<u8>)>> 
         }
         images.push((name, offset, span[..kept].to_vec()));
     }
-    // split has already required a nonempty application at 0x10000.
     let reserved = (PARTITION_TABLE_OFFSET + PARTITION_TABLE_BYTES) as usize..APPLICATION_OFFSET as usize;
     if merged[reserved].iter().any(|&byte| byte != ERASED) {
         return Err("The merged flash image contains data in protected storage.".into());
@@ -1308,8 +1292,6 @@ pub fn adopt_build(
             "Cargo build output `{MERGED}` does not fit the board"
         ));
     }
-    // A merged image starts with the second stage boot loader, and the boot ROM reads its magic
-    // byte first. A file without it is not an image, whatever produced it.
     if merged[0] != IMAGE_MAGIC {
         return Err(format!(
             "Cargo build output `{MERGED}` begins with 0x{:02x}, not the ESP image magic \
@@ -1339,8 +1321,6 @@ pub fn adopt_build(
     let revision = super::revision::binding(&root)?.map(|(bound, _)| bound);
     let build = root.join("build");
     fs::create_dir_all(&build).map_err(|e| e.to_string())?;
-    // The adopted output is kept beside the images taken out of it, so what the tool wrote and
-    // what an installation writes are both on disk and both reviewable.
     fs::write(build.join(MERGED), merged).map_err(|e| e.to_string())?;
     fs::write(build.join(DEBUG_ELF), elf).map_err(|e| e.to_string())?;
     let mut images = Vec::new();
@@ -1897,9 +1877,9 @@ impl Board for Head {
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
 
-    let pin_sensor = peripherals.GPIO3; // analog
-    let pin_sensor_present = peripherals.GPIO4; // input
-    let pin_indicator = peripherals.GPIO8; // output
+    let pin_sensor = peripherals.GPIO3;
+    let pin_sensor_present = peripherals.GPIO4;
+    let pin_indicator = peripherals.GPIO8;
     let indicator = Output::new(pin_indicator, PinLevel::Low, OutputConfig::default());
     let present = Input::new(pin_sensor_present, InputConfig::default().with_pull(Pull::Up));
     let mut converter = AdcConfig::new();
@@ -2118,10 +2098,6 @@ pub fn source_files() -> Vec<(&'static str, &'static str)> {
         ("rust-toolchain.toml", RUST_TOOLCHAIN_TOML),
         (".cargo/config.toml", CARGO_CONFIG),
         ("requirements/dependencies.json", DEPENDENCIES_JSON),
-        // The binary target's entry point. Without it a build links a library and leaves no ELF,
-        // so the image step would have nothing to read and [`steps`] would refuse the chain. It
-        // is not part of [`controller_source`]: that is the host-testable half, and this is the
-        // board shell around it, the one file that names a peripheral.
         ("src/main.rs", MAIN_RS),
     ];
     files.extend(controller_source());
@@ -2265,14 +2241,11 @@ mod tests {
         assert!(request.arguments().contains(&"--locked".to_owned()));
         assert_eq!(request.env["CARGO_NET_OFFLINE"], "true");
         assert!(!request.env.keys().any(|key| key.contains("TOKEN")));
-        // The build carries the image step with it: the ELF it leaves, and the image that ELF
-        // becomes, with the flash parameters of the selected board and not of a literal.
         assert_eq!(request.image.capability, IMAGE_CAPABILITY);
         assert_eq!(request.image.chip, "esp32c3");
         assert_eq!(request.image.flash_size, "4MB", "the profile declares 4 MiB");
         assert_eq!(request.image.flash_mode, FLASH_MODE);
         assert_eq!(request.image.flash_freq, FLASH_FREQ);
-        // One output, not three: the merged flash map, which is the only one with a producer.
         assert_eq!(request.image.output, MERGED);
         assert_eq!(OUTPUTS, [(MERGED, 0)]);
         assert_eq!(IMAGE_CAPABILITY, "espflash.save-image");
@@ -2281,14 +2254,11 @@ mod tests {
             request.image.elf,
             "target/riscv32imc-unknown-none-elf/release/lince-head-firmware"
         );
-        // A profile with a capacity no image header may name is refused while the project is
-        // still being described.
         let mut odd = crate::profile::builtin(crate::profile::C3_BOARD).unwrap();
         assert_eq!(flash_size(&odd).unwrap(), "4MB");
         odd.minimum_flash_bytes = 3 * 1024 * 1024;
         assert!(flash_size(&odd).unwrap_err().contains("4MB, 8MB, 16MB, 32MB"));
         assert!(build_request(folder.path(), Chip::Esp32S3).is_err());
-        // No credentials, keys or enrollment state are generated.
         for absent in ["keys", "tls", "enrollment.json", "target", "build"] {
             assert!(!folder.path().join(absent).exists());
         }
@@ -2326,15 +2296,12 @@ mod tests {
             !CARGO_LOCK.contains("git+"),
             "no git source reaches a capability that cannot start git"
         );
-        // One local member — the firmware crate itself, which carries neither source nor
-        // checksum — and every other entry pinned by digest.
         assert!(packages > 1, "the lockfile is resolved, not a stub");
         assert_eq!(
             checksums,
             packages - 1,
             "every package but the local member states its checksum"
         );
-        // The manifest it was resolved from names exactly one dependency, from the registry.
         assert!(CARGO_TOML.contains("esp-hal = { version = \"=1.0.0\""));
         assert!(
             !CARGO_TOML.contains("git ="),

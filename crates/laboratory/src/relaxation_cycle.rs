@@ -49,8 +49,6 @@ impl Study for Method {
         for _ in 0..s.resolution {
             h.hold(dt);
         }
-        // Backward Euler decays by (1 + dt)^(-n). The log discrepancy is
-        // bounded by n·dt²/2. Compare stress and energy to continuous decay.
         let lag = 0.5 * t * dt;
         let jump = (e - z).abs();
         let comparison = [

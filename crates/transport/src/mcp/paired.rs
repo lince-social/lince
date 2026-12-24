@@ -33,7 +33,7 @@ use crate::native::{
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_SESSIONS: usize = 8;
-const TOKEN_BYTES: usize = 43; // 32 random bytes as unpadded base64url.
+const TOKEN_BYTES: usize = 43;
 
 fn socket(id: &str) -> Result<PathBuf, String> {
     if !nucleus::valid_uid(id, "mcp") {
@@ -172,7 +172,6 @@ impl Listener {
             return Err("Invalid saved MCP credential. Revoke and pair again.".into());
         }
         let path = socket(&client.id)?;
-        // A crash can leave a socket inode. Never unlink a live socket or a regular file.
         if let Ok(meta) = std::fs::symlink_metadata(&path) {
             use std::os::unix::fs::FileTypeExt;
             if !meta.file_type().is_socket()

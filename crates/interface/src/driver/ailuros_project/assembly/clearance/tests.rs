@@ -83,7 +83,6 @@ fn copper_groups_are_available_before_the_first_opening_or_binding() {
 fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
     let mut session = open(EXAMPLE.to_vec());
 
-    // Initial fit: +0.50 mm on each side.
     let (right, x) = read_now(&session);
     assert!((x - 10.0).abs() <= NOMINAL_MM, "J1 at x = {x} mm");
     assert!((right - 0.5).abs() <= NOMINAL_MM, "{right}");
@@ -112,7 +111,6 @@ fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
     );
     assert_eq!(terminals_text(&session), format!("{PCB}: {GROUPS}"));
 
-    // The board takes its place in the assembly, 2 mm up.
     assert_eq!(
         placement_text(&session),
         "The project has no assembly yet: the board has no place in one."
@@ -127,7 +125,6 @@ fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
     apply(&mut session, Edit::Scene(ops));
     assert_eq!(placement_text(&session), PLACED);
 
-    // Move J1 right 1 mm with the Board editor's own move: −0.50 mm, an interference.
     let board = BoardFile::parse("divider.kicad_pcb", session.bytes_of(PCB).expect("the board"))
         .expect("the board reads");
     let moved = super::super::super::board::move_part(
@@ -137,7 +134,6 @@ fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
         [11_000_000, 5_000_000],
     )
     .expect("J1 moves");
-    // Its three track starts move with it, as one edit of the board.
     assert_eq!(moved.len(), 4, "J1's placement and its three track starts");
     let moved = Edit::Batch(moved.into_iter().map(Edit::Sheet).collect());
     assert_eq!(apply(&mut session, moved), vec![PCB.to_owned()]);
@@ -155,7 +151,6 @@ fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
     assert!(moved_trace.contains("Firmware · ") && moved_trace.contains("Cable · "));
     let board_bytes = session.bytes_of(PCB).expect("the board").to_vec();
 
-    // Change only the opening: one source restaged, the board's bytes and place untouched.
     let typed = Typed {
         centre: "11".to_owned(),
         ..Typed::default()
@@ -181,8 +176,6 @@ fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
     session.redo().expect("redo the repair");
     assert_eq!(impact::trace(&session).unwrap(), repaired);
 
-    // Save, reopen from the archive alone: +0.50 mm, J1 still at 11 mm, the board where it was
-    // placed and every terminal on the copper it started on.
     let dir = tempfile::tempdir().expect("a scratch directory");
     let path = dir.path().join("Clearance.ailuros");
     assert!(matches!(
@@ -264,7 +257,6 @@ fn save_opening_changes_only_what_is_typed_and_refuses_the_rest() {
     .unwrap_err();
     assert!(why.contains("kept as it is"), "{why}");
 
-    // A new file needs every field.
     let partial = edited(
         None,
         &Typed {
@@ -291,7 +283,6 @@ fn save_opening_changes_only_what_is_typed_and_refuses_the_rest() {
     .expect("a whole new opening");
     assert_eq!(whole, current, "the Record's file, byte for byte");
 
-    // The session takes the opening only whole.
     assert!(
         session
             .preview(&Edit::Source {
@@ -348,7 +339,6 @@ fn the_opening_occurrence_is_resolved_once_from_a_reference_or_the_selection_to_
     let why = occurrence_key(&session, "", Some(&contact)).expect_err("a contact is no part");
     assert!(why.contains("the selection is no placement"), "{why}");
 
-    // A new opening made from the reference stores the key.
     let key = occurrence_key(&session, "J1", None)
         .expect("resolved")
         .expect("an occurrence");

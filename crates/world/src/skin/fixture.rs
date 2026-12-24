@@ -207,7 +207,6 @@ fn bridge(arm: &mut Arm) {
             .find(|r| r.tube == tube && (r.x - x).abs() < 1e-6)
             .and_then(|r| r.vertices.get(k).copied())
     };
-    // The thumb's vertex 3 points to −y, the finger's vertex 0 to +y.
     let (Some(a0), Some(a1), Some(b0), Some(b1)) = (
         facing(arm, Tube::Thumb, 0.68, 3),
         facing(arm, Tube::Thumb, 0.72, 3),
@@ -279,7 +278,6 @@ pub fn corrective(arm: &Arm) -> Morph {
     let mut deltas = Vec::new();
     for ring in arm.rings.iter().filter(|r| r.tube == Tube::Arm) {
         let fall = 1.0 - (ring.x - 0.30).abs() / 0.05;
-        // Rings at the edges of the blend (and rounding just inside them) take nothing.
         if fall <= 1e-3 {
             continue;
         }

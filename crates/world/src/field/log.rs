@@ -176,7 +176,6 @@ impl Shape {
         match pieces.len() {
             0 => None,
             1 => pieces.pop().map(Cow::Owned),
-            // Separate runs of the path near the box: the whole brush (exact, rarely slower).
             _ => Some(Cow::Borrowed(self)),
         }
     }

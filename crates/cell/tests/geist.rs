@@ -310,8 +310,6 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
     );
 }
 
-// Exercise the public reconciliation path with a client that reports the
-// right number of entries, but shadows a real route with an unrelated one.
 struct Catalogue(Value);
 
 #[async_trait::async_trait]
@@ -359,8 +357,6 @@ async fn source_slots_reject_substitutions_duplicates_and_incompatible_clients()
     let clean = call(&engine, json!({"do":"coverage"})).await.unwrap();
     assert_eq!(clean["families"]["items"]["status"], "described");
     drop(lease);
-    // Even a full set of member names is insufficient when the only
-    // argument is an unresolvable reference. Repair just that reference.
     let mut unresolved = catalog.clone();
     unresolved["insight-update"] = json!({"oneOf":[
         {"properties":{"op":{"const":"check"}}},
@@ -672,8 +668,6 @@ async fn protein_group_reselects_on_review_and_refuses_caller_supplied_members()
     let receipt = call(&engine,accept("after")).await.unwrap();
     assert_eq!(receipt["status"],"committed");
     assert_eq!(call(&engine,run("after")).await.unwrap(),receipt);
-    // An invocation retry can read its receipt. An approval is single-use
-    // and cannot reverse a previous decline or target the next proposal.
     assert!(call(&engine, accept("after")).await.is_err());
     assert_eq!(
         call(&engine, run("decline")).await.unwrap()["status"],

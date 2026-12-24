@@ -204,7 +204,6 @@ fn keep_offline(s: &State, dir: &Path) -> Result<(), String> {
 }
 
 fn open(s: &mut State, dir: &Path) -> Result<String, String> {
-    // The store there is closed first: it holds the folder's lock.
     *s = State::default();
     if dir.exists() {
         std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
@@ -283,7 +282,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
                 accepted += published.accepted.len();
                 kept += published.kept.len();
             }
-            // Both connected drafts now hold the store's document with every side's moves.
             if let Some(store) = &s.store {
                 if let Some(draft) = s.this.as_mut() {
                     draft.rehold(store);
@@ -307,7 +305,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
                 return Err(view::ALREADY_CONNECTED.into());
             }
             let store = s.store.as_ref().ok_or(view::NO_WRITERS)?;
-            // Read back from its file, as a restarted writer finds it.
             let draft =
                 Overlay::load(&path(dir, Writer::Second), store).map_err(|e| e.to_string())?;
             s.second = Some(draft);

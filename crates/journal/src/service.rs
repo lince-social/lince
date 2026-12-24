@@ -727,8 +727,6 @@ fn run<S: Storage>(
             if let Err(e) = core.finish_sync(done.id, done.result, done.took, done.ended) {
                 shared.fail(events, &e);
             }
-            // The helper completes jobs in order. A flush either starts a new
-            // job or joins the newest one, so its waiters are ordered too.
             while let Some((_, lane, token, waiter)) = waiting.pop_front_if(|w| w.0 <= done.id) {
                 ack(lanes, lane, token, waiter);
             }
@@ -737,11 +735,8 @@ fn run<S: Storage>(
     loop {
         let stopping = shared.stop.load(Ordering::Acquire);
         collect(&mut core, &lanes, &mut events, &mut waiting);
-        // A completion can make the next batch due immediately. Start it before
-        // handling more scene work, even when producers keep the queues full.
         handoff_due(&mut core, &mut events);
         for (i, lane) in lanes.iter_mut().enumerate() {
-            // A producer may refill slots while we pop. Leave refills for the next turn.
             for _ in 0..lane.rx.slots() {
                 let Ok(msg) = lane.rx.pop() else { break };
                 drained.push((i, msg));
@@ -753,8 +748,6 @@ fn run<S: Storage>(
         let mut queries: Vec<Query> = Vec::new();
         let mut retirements = Vec::new();
         let mut versions = Vec::new();
-        // A write, scene copy or callback can take us past the deadline.
-        // Recheck between them, including before waiting for the labels lock.
         let before_work = |core: &mut JournalCore<S>, events: &mut _, waiting: &mut _| {
             if !core.is_synced() {
                 collect(core, &lanes, events, waiting);
@@ -791,8 +784,6 @@ fn run<S: Storage>(
                     }
                 }
                 Msg::Flush { token, waiter } => {
-                    // Submit this sender's prefix now. A later edit in the
-                    // same drain may block before we can service the next one.
                     let covering = match core.begin_sync() {
                         Ok(Some(task)) => {
                             let id = task.id;
@@ -862,11 +853,8 @@ fn run<S: Storage>(
                 }
             }
         }
-        // Another sender in the same drain may have restored a reference.
-        // Decide after every lane's edits and only against a durable scene.
         for (mut candidates, retire) in retirements {
             before_work(&mut core, &mut events, &mut waiting);
-            // A refill deferred to the next turn might restore one of the candidates.
             if !core.is_synced()
                 || shared.failed.load(Ordering::Acquire)
                 || lanes.iter().any(|lane| !lane.rx.is_empty())

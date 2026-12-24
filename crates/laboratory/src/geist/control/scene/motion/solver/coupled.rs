@@ -226,8 +226,6 @@ impl Runtime {
         let fixture = Fixture {
             bodies,
             hinges,
-            // This runtime drives revolute pins alone; a general mate reaches the rigid world
-            // through `jointed::MateDef`, which nothing here authors.
             mates: Vec::new(),
             step: 0.001,
             gravity: p.settings.gravity_m_s2,
@@ -241,7 +239,6 @@ impl Runtime {
             offsets,
             loads: p.drives(),
         };
-        // Rank is recomputed only at the ends of a trial, never per microstep.
         report.initial_freedom = runtime.freedom(setup)?;
         report.final_freedom = report.initial_freedom;
         report.singular = runtime.singular(report.initial_freedom);
@@ -261,9 +258,6 @@ impl Runtime {
         degree == [2; 4] && freedom != 1
     }
 
-    // Linearized hinge equation: both anchor velocities must agree and
-    // relative angular velocity must be parallel to the hinge axis. Fixed
-    // supports contribute no columns. Rank also handles redundant loop rows.
     fn jacobian(&self, setup: &Setup) -> Result<lsq::Matrix, String> {
         let width = self.moving.len() * 6;
         let mut m = lsq::Matrix::zeros(self.pins.len() * 6, width);
@@ -288,8 +282,6 @@ impl Runtime {
                     let angular = moment(unit, axis)?;
                     for row in 0..3 {
                         m.set(i * 6 + row, col + 3 + axis_index, translation[row]);
-                        // Row normalization must not magnify roundoff on
-                        // the redundant component of a planar hinge.
                         if angular[row].abs() > 1e-12 {
                             m.set(i * 6 + 3 + row, col + 3 + axis_index, angular[row]);
                         }

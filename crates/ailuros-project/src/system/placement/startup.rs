@@ -53,8 +53,6 @@ impl<'a> Startup<'a> {
             }
         }
         state.mirror_host();
-        // Only boot a part after all its declared prerequisites are
-        // available. A cycle has no first member and stays unavailable.
         loop {
             let before = ready.len();
             for part in &system.parts {

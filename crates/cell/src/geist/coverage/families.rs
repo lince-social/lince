@@ -1,6 +1,3 @@
-// The Action family owns these subcommands. Keep native syntax and wire
-// comparison separate: the build reads the item, the Cell asks JsonSchema.
-// The last column is the actual enclosing Action and the argument path.
 macro_rules! nested_actions {
     ($consume:ident) => {
         $consume! {

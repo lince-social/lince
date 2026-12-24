@@ -89,7 +89,6 @@ fn bodies_carry_their_mass_inertia_and_provenance() {
 #[test]
 fn the_mechanism_switches_between_controllers_without_a_jump() {
     let mut a = mechanism();
-    // Animation: the authored pose, exactly, and no solver.
     drive(&mut a, 0.5, swing, |a| {
         let (bends, _) = swing(seconds(a.now()));
         for (got, want) in a.rig_bends().iter().zip(bends) {
@@ -97,7 +96,6 @@ fn the_mechanism_switches_between_controllers_without_a_jump() {
         }
     });
 
-    // Animation to motors: the pose and the authored rate carry over exactly.
     a.switch(Controller::Motors);
     let before = a.state().q.clone();
     drive(&mut a, DT, swing, |_| {});
@@ -113,7 +111,6 @@ fn the_mechanism_switches_between_controllers_without_a_jump() {
         "the first step is continuous"
     );
 
-    // Motors: the solver writes the pose, tracking the authored one within the limits.
     let mut worst: f64 = 0.0;
     drive(&mut a, 0.5, swing, |a| {
         assert!(within_limits(a));
@@ -124,12 +121,10 @@ fn the_mechanism_switches_between_controllers_without_a_jump() {
     assert!(worst < 0.35, "the motors track within {worst} rad");
     assert!(worst > 0.0, "the clip did not overwrite the solver");
 
-    // Passive: the motors let go; limits still hold.
     a.switch(Controller::Passive);
     drive(&mut a, 1.0, swing, |a| assert!(within_limits(a)));
     assert_eq!(a.handoffs().last().map(|h| h.to), Some(Controller::Passive));
 
-    // Back to animation: the physical pose blends into the authored one.
     a.switch(Controller::Animation);
     let before = a.state().q.clone();
     drive(&mut a, DT, swing, |_| {});
@@ -246,8 +241,6 @@ fn an_incompatible_map_is_refused_and_the_last_valid_pose_recovered() {
     assert!(a.state().qd.iter().all(|r| *r == 0.0));
     assert_eq!(a.recoveries(), 1);
 
-    // A supported map under which the pose would leave the limits: the lower link's rest turned
-    // 100° down, so its bend now reads 100° lower.
     let mut bent = rig.clone();
     let turn = (-100f64).to_radians();
     bent[2].origin = [0.32 + 0.22 * turn.cos(), 0.22 * turn.sin(), 0.0];
@@ -259,12 +252,10 @@ fn an_incompatible_map_is_refused_and_the_last_valid_pose_recovered() {
     assert_eq!(a.state().q, valid);
     assert_eq!(a.recoveries(), 2);
 
-    // An authored pose outside the limits is not taken: the chain holds its last valid pose.
     drive(&mut a, DT, |_| ([-90.0, 170.0], [0.0, 0.0]), |_| {});
     assert_eq!(a.state().q, valid);
     assert_eq!(a.recoveries(), 3);
 
-    // The supported map is accepted again and the swing goes on.
     a.remap(&rig, &MECHANISM_MAP)
         .expect("the mechanism's own map");
     drive(&mut a, 0.1, swing, |a| assert!(within_limits(a)));
@@ -453,10 +444,8 @@ fn a_held_chain_reports_the_weight_outboard_of_each_hinge_as_its_reaction() {
     let links = &a.chain().links;
     let (m1, m2) = (links[0].mass, links[1].mass);
     let mid = |i: usize| (p[i][0] + p[i + 1][0]) / 2.0;
-    // Gravity pulls along −y, so a weight at a lever x along the chain needs +g m x about z.
     let upper = GRAVITY * (m1 * (mid(0) - p[0][0]) + m2 * (mid(1) - p[0][0]));
     let lower = GRAVITY * m2 * (mid(1) - p[1][0]);
-    // The level chain is 0.54 m long: these are moments of several newton-metres, not zero.
     assert!(upper > 4.0 && lower > 0.6, "{upper} {lower}");
     let held = |k: usize| reactions.by_constraint[&k][5];
     assert!(

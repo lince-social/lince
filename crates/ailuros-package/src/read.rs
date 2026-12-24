@@ -99,7 +99,6 @@ impl<R: Read + Seek> Archive<R> {
                 CompressionMethod::Stored | CompressionMethod::Deflated => (),
                 _ => return Err(Error::UnsupportedCompression(name)),
             }
-            // A mode that states a file type must state the regular one.
             if entry.unix_mode().is_some_and(|mode| {
                 let kind = mode & FILE_TYPE_MASK;
                 kind != 0 && kind != REGULAR_FILE
@@ -213,7 +212,6 @@ impl Source for Directory {
             }
             for child in std::fs::read_dir(&directory)? {
                 let child = child?;
-                // A name that is not UTF-8 is refused, never rewritten into one that is.
                 let name = child
                     .file_name()
                     .to_str()
@@ -224,8 +222,6 @@ impl Source for Directory {
                 } else {
                     format!("{prefix}/{name}")
                 };
-                // What a tool keeps beside the project for itself is never a member, and the walk
-                // does not count it: the directory stays a place KiCad and Cargo work in.
                 if tool_local(&relative) {
                     continue;
                 }
@@ -306,7 +302,6 @@ impl Package {
         if !members.iter().any(|name| name == MANIFEST_NAME) {
             return Err(Error::MissingMember(MANIFEST_NAME.to_owned()));
         }
-        // The declared version picks the reader before any entry is typed or exposed.
         let manifest = Manifest::dispatch(&read_manifest(source, limits)?)?;
 
         if manifest.files.len() > limits.max_members {

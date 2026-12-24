@@ -183,8 +183,6 @@ impl Host {
         let answers = self.physical_answers(&turn.source).await?;
         let running = self.running.lock().await;
         for answer in answers.iter().filter(|answer| answer.state == "writing") {
-            // The reply's author is the Fiote that writes it; an author that no run names
-            // stops every reply in the thread, as before.
             let writer = running
                 .keys()
                 .any(|(thread, fiote)| *thread == turn.thread && *fiote == answer.author);
@@ -225,7 +223,6 @@ impl Host {
         {
             return Err("Choose a Fiote conversation Record.".into());
         }
-        // The Fiote the conversation names: its recipient, or the Fiote it was made for.
         let fiote = self
             .thread_fiote_of(thread)
             .await?

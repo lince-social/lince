@@ -169,8 +169,6 @@ impl Editable {
             },
         ];
         if self.scope {
-            // A docked scope observes the same terminal with its own ideal channel. It adds no
-            // load, so it cannot change the reading the meter already gives.
             out.push(Instrument::Meter {
                 name: "Scope channel A".to_string(),
                 plus: fixture::J1_2,
@@ -347,8 +345,6 @@ impl Editable {
                 .insert(lince_ecad::VALUE.to_owned(), stated);
             Ok(())
         })?;
-        // The prototype is pinned to the revision it was authored against: rebind it by terminal
-        // identity rather than leaving a stale assembly bound to a newer sheet.
         if self.prototype.is_some() {
             self.prototype = Some(fixture::divider_bench(&self.document)?);
         }
@@ -363,9 +359,6 @@ impl Editable {
         let instrumented = self.instrumented()?;
         let mut experiment = self.experiment(&instrumented);
         let old = &self.study.recipe.experiment;
-        // A restatement that asks exactly the same question keeps its record. Staleness must
-        // follow the inputs, not the number of times a view recomputed its labels: without this,
-        // reopening a panel would mark a perfectly current result stale.
         if old.circuit == experiment.circuit && old.fingerprint() == experiment.fingerprint() {
             experiment.recorded = old.recorded;
         }
@@ -454,30 +447,25 @@ mod tests {
     #[test]
     fn a_run_that_lands_after_an_edit_is_kept_against_its_own_revision() {
         let mut editable = Editable::divider().expect("the divider builds");
-        // Start: hold what the run plans against, then run on the unedited divider.
         let held = editable.started().expect("the start is held");
         let ran_on = held.revision;
         let (results, _) = editable.run().expect("the experiment runs");
         let digest = results.digest();
         let recorded = editable.study.recipe.experiment.recorded;
 
-        // Edit while it runs: the design takes the next revision.
         editable.set_value("2k").expect("R2 takes a new value");
         let now = editable.document.revision();
         assert_eq!(now, ran_on + 1);
         assert_ne!(editable.read_set().expect("it reads"), held.read);
 
-        // Land.
         let landed = editable
             .adopt(false, results, &held)
             .expect("a completed run is kept");
         assert_eq!(landed, Landed::Superseded { ran: ran_on, now });
 
-        // The trace is filed under the read set the run started with, not the edited one.
         assert_eq!(editable.study.traces.len(), 1);
         assert_eq!(editable.study.traces[0].read, held.read);
         assert_eq!(editable.study.traces[0].results.digest(), digest);
-        // Nothing is current for the edited circuit, and the recipe's record did not move.
         assert_eq!(editable.study.recipe.experiment.recorded, recorded);
         assert!(
             editable
@@ -487,7 +475,6 @@ mod tests {
                 .all(|t| !t.current(&editable.study.recipe.experiment))
         );
         assert_eq!(editable.stale().len(), 1);
-        // The status says so exactly, and the last valid result is left unchanged.
         let (status, last) = landed.said(digest);
         assert_eq!(
             status,

@@ -63,7 +63,6 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
     let mut store = ModelStore::create_dir(dir.path(), Document::new()).expect("a store");
     assert_eq!(store.sources(), None, "no source before the first source edit");
 
-    // One edit: a scene change and two disciplines' files, together.
     let first = store
         .accept_sourced(
             &edit("e1", vec![define("Head")]),
@@ -82,7 +81,6 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
     ]);
     assert_eq!(store.sources_at(first.seq).expect("read"), Some(one.clone()));
 
-    // A scene-only edit keeps the same files under a new scene revision.
     let scene_only = store
         .accept_guarded(&edit("e2", vec![define("Arm")]), &Guard::default())
         .expect("accepted")
@@ -90,13 +88,10 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
     assert_ne!(scene_only.revision, first.revision);
     assert_eq!(scene_only.sources, first.sources);
 
-    // A draft frozen here holds this scene root with these files, whatever lands after it.
     let frozen = Overlay::hold(&store, Kind::Draft, None);
     assert_eq!(frozen.root(), scene_only.revision);
     assert_eq!(frozen.sources(), first.sources);
 
-    // A source-only edit: the sheet changes, the layout goes, a recipe arrives; the scene
-    // revision stays.
     let second = store
         .accept_sourced(
             &edit("e3", Vec::new()),
@@ -128,7 +123,6 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
         "the frozen draft still reads the layout the newer root removed"
     );
 
-    // Blobs are content-addressed: the recipe's blob is named by its bytes.
     let root = store.source_files().expect("the root");
     assert_eq!(
         root[&Text::from("experiments/divider.json")],
@@ -141,8 +135,6 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
         recipe
     );
 
-    // A blob kept outside any edit (a saved revision's derived cache) is stored and named, and
-    // no source root changes for it.
     let root_before = store.sources();
     let kept = store
         .put_blobs([b"cache bytes".as_slice(), recipe])
@@ -151,7 +143,6 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
     assert_eq!(store.blob(&kept[0]).expect("it reads"), b"cache bytes");
     assert_eq!(store.sources(), root_before);
 
-    // An empty or control-character path is refused, and nothing is written.
     let before = store.sources();
     assert!(matches!(
         store.accept_sourced(
@@ -163,7 +154,6 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
     ));
     assert_eq!(store.sources(), before);
 
-    // A snapshot drops the log it covers; reopened, every revision's files come back.
     store.snapshot().expect("a snapshot");
     drop(store);
     let (store, opened) = ModelStore::open_dir(dir.path()).expect("it reopens");
@@ -179,7 +169,6 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
     assert_eq!(store.sources_at(999).expect("read"), None);
     drop(store);
 
-    // A damaged blob on disk is refused by name, and the reopened store says so.
     let blob = sources::blob_hash(recipe);
     let name: String = blob.iter().map(|b| format!("{b:02x}")).collect();
     let path = dir.path().join("chunks").join(&name);

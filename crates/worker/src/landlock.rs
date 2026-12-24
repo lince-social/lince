@@ -93,8 +93,6 @@ impl Access {
             Access::Read => READ_FILE | READ_DIR,
             Access::ReadWrite => READ_WRITE,
             Access::Execute => EXECUTE | READ_FILE | READ_DIR,
-            // Exactly `ReadWrite`, plus the one bit that lets a compiler run what it just wrote.
-            // Nothing that does not ask for this variant can reach it.
             Access::ReadWriteExecute => READ_WRITE | EXECUTE,
         }
     }
@@ -225,7 +223,6 @@ mod tests {
 
     #[test]
     fn only_the_declared_access_can_write_and_execute_one_tree() {
-        // The three older accesses are exactly what they were.
         assert_eq!(Access::Read.bits(), READ_FILE | READ_DIR);
         assert_eq!(Access::Execute.bits(), EXECUTE | READ_FILE | READ_DIR);
         assert_eq!(
@@ -240,14 +237,10 @@ mod tests {
                 | REFER
                 | TRUNCATE
         );
-        // Moving a file between two folders is a staging grant alone: no read-only or executable
-        // path carries it, so nothing can be moved out of or into a declared path.
         assert_eq!(Access::Read.bits() & REFER, 0);
         assert_eq!(Access::Execute.bits() & REFER, 0);
-        // Neither of the two a tool is given otherwise can write and execute the same tree.
         assert_eq!(Access::ReadWrite.bits() & EXECUTE, 0);
         assert_eq!(Access::Execute.bits() & WRITE_FILE, 0);
-        // The fourth is that set and one further bit, and nothing else.
         assert_eq!(
             Access::ReadWriteExecute.bits(),
             Access::ReadWrite.bits() | EXECUTE
@@ -256,8 +249,6 @@ mod tests {
             Access::ReadWriteExecute.bits() & !Access::ReadWrite.bits(),
             EXECUTE_BIT
         );
-        // ABI 1 handles all of it but REFER (ABI 2) and TRUNCATE (ABI 3); from 3 on the whole
-        // grant is handled, so it is never silently widened by a bit the kernel does not know.
         assert_eq!(
             Access::ReadWriteExecute.bits() & handled(1),
             Access::ReadWriteExecute.bits() & !(REFER | TRUNCATE)

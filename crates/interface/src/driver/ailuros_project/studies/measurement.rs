@@ -40,7 +40,6 @@ fn heat(trace: &Trace, region: &str, ns: u64, selection: &Selection) -> Result<f
     {
         return Err("Review the saved temperatures and number of slab cells.".into());
     }
-    // Equal cells. The two end nodes each have half an interior node's capacity.
     Ok(nodes.windows(2).map(|p| 0.5 * (p[0] + p[1])).sum::<f64>() / cells as f64)
 }
 fn prediction(s: &Session, t: &Trial, selection: &Selection) -> Result<f64, String> {

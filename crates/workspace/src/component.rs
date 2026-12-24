@@ -302,8 +302,6 @@ fn act(w: &mut World, st: &State, command: Command) {
         },
         None => Arc::from(NOT_YET),
     };
-    // Dispatch is not acceptance. Redrawing here would destroy the draft
-    // on either an immediate refusal or an outstanding canvas request.
     w.set(st.status, said);
 }
 
@@ -452,8 +450,6 @@ fn draw(w: &mut World, holder: NodeIdx, st: &Rc<State>, target: ItemId, offset: 
             look::button(w, pages, NEXT, move |w| w.set(first, offset + PAGE));
         }
     }
-    // Changing the selection must keep the row that owns keyboard focus.
-    // Only the editor and details depend on which part is selected.
     let st = st.clone();
     w.effect(move |w| {
         st.editor.set(None);

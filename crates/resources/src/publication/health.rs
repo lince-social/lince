@@ -73,8 +73,6 @@ pub(super) fn select(
             }
         }
     }
-    // Cross-module references remain ordinary address links. They can be
-    // followed later without importing the target Record now.
     let mut links = BTreeMap::new();
     for doc in documents.iter().filter(|doc| !keep.contains(&doc.base)) {
         for record in &doc.project.records {
@@ -103,8 +101,6 @@ pub(super) fn select(
                 }
             }
         }
-        // Reopening an exported module from any of its documents must load
-        // the same selection. A star avoids a quadratic number of edges.
         let mut declarations = Vec::new();
         for uri in &keep {
             if uri != &doc.base && (doc.base == first || uri == &first) {
@@ -117,8 +113,6 @@ pub(super) fn select(
         declarations.extend(parsed.declarations);
         parsed.declarations = declarations;
         doc.text = lingua::format(&parsed);
-        // Variant hashes prevent an existing partial import being treated as
-        // identical when the user subsequently requests the full course.
         doc.hash = fingerprint(doc.text.as_bytes());
         doc.project.imports = lingua::project(&parsed).map_err(|e| e.to_string())?.imports;
         for record in &mut doc.project.records {

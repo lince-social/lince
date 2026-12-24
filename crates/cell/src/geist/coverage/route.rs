@@ -39,8 +39,6 @@ pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(
     }
 }
 
-// These are Engine calls. The published scene and its retained edit
-// history are owned by the mounted Canvas, including on a null Stage.
 fn mounted_scene(family:&str,member:&str)->bool {
     matches!(family,"scene"|"scene-operations") || (family=="canvas" && member=="scene")
 }
@@ -617,8 +615,6 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         add("restore", "interface/src/store.rs::declare_base")?;
         add("withdraw", "interface/src/store.rs::forget")?;
     }
-    // Only nested Engine actions are routed through dispatch_action.
-    // Services resolve their request through the linked transport owner.
     let nested = if owner=="engine" { &declaration["parent"]["member"] } else { &Value::Null };
     let dispatch = if let Some(name) = nested.as_str() {
         &inventory()["engine"]["metadata"][name]["dispatch"]

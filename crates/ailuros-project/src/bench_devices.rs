@@ -164,7 +164,6 @@ pub struct Correction {
     pub curve: Vec<[f64; 2]>,
 }
 
-// Every point is checked finite before a curve is returned, so equality on one is reflexive.
 impl Eq for Correction {}
 
 /// One placement and the unit standing in it.

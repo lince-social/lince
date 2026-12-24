@@ -17,8 +17,6 @@ impl Budget {
             bytes:AtomicUsize::new(limits.bytes as usize),
             spend:AtomicUsize::new(limits.max_microusd as usize) })
     }
-    // Reserve before invoking the next owner. A failed reservation is never
-    // recycled into another branch of the same attempt.
     fn reserve(&self,calls:usize,bytes:usize,cost:usize) -> Result<(),String> {
         for (counter,amount) in [(&self.calls,calls),(&self.bytes,bytes),(&self.spend,cost)] {
             if amount!=0 && counter.try_update(Ordering::Relaxed,Ordering::Relaxed,
@@ -204,8 +202,6 @@ pub(super) async fn apply(
     let value = tokio::time::timeout(std::time::Duration::from_millis(left),
         CHAIN.scope(chain, engine.geist(actor, req))).await
         .map_err(|_|"Parent expired before the child acknowledged")?.map_err(error)?;
-    // Keep the complete receipt with its own owner. Do not duplicate private
-    // inputs, memory or recursively expanded child effects into each parent.
     if call.member == "invoke" {
         Ok(
             json!({"binding":value["binding"],"ticket":value["ticket"],"status":value["status"],

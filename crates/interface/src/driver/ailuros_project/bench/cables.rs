@@ -163,7 +163,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let typed = [id, face, from, to, length, shield, cavities].map(|f| look::field_text(w, f));
             let typed_ref: [&str; 7] = typed.each_ref().map(String::as_str);
             let id_text = typed[0].trim().to_owned();
-            // The read borrow ends before the guarded write borrows the session again.
             let authored = author_in(&shared.session.borrow(), typed_ref);
             let said = authored
                 .and_then(|cables| write(&shared, &cables, "Author cable"))

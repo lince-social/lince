@@ -60,7 +60,6 @@ async fn every_setting_is_saved_during_a_reply_and_applies_from_the_next_one() {
     .await;
     writing(&host, &thread, &record).await;
 
-    // The folder.
     let folder = tempfile::tempdir().unwrap();
     let status = host
         .handle(Request::WorkingDirectory {
@@ -75,7 +74,6 @@ async fn every_setting_is_saved_during_a_reply_and_applies_from_the_next_one() {
         folder.path().canonicalize().unwrap()
     );
 
-    // Choosing a connection, an outside program, and none.
     let status = connections(
         &host,
         &record,
@@ -113,7 +111,6 @@ async fn every_setting_is_saved_during_a_reply_and_applies_from_the_next_one() {
     assert_eq!(status.saved.as_deref(), Some(NEXT));
     assert!(status.connections.profiles.selected.is_none());
 
-    // Signing out of an account.
     let native = Settings {
         enabled: true,
         provider: fiote::config::ProviderKind(fiote::communication::auth::PROVIDER.into()),
@@ -157,7 +154,6 @@ async fn every_setting_is_saved_during_a_reply_and_applies_from_the_next_one() {
             .contains("Signed out")
     );
 
-    // An agent program that is not connected cannot sign out, but not because of the reply.
     let error = host
         .handle(Request::AgentLogout {
             record: record.clone(),
@@ -166,7 +162,6 @@ async fn every_setting_is_saved_during_a_reply_and_applies_from_the_next_one() {
         .unwrap_err();
     assert!(!error.contains("Stop"), "{error}");
 
-    // The reply is untouched, and once it ends a save applies at once.
     assert!(host.running.lock().await.in_thread(&thread));
     host.running.lock().await.clear();
     let status = host

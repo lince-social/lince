@@ -280,8 +280,6 @@ fn rankings_require_consistent_scores_winner_and_trajectory_before_preview() {
         [0.25, 0.25, 2.25]
     );
 
-    // This private process responds differently. Choosing its true winner
-    // as the reported forecast winner would conceal a 0.25 regret.
     struct Counter {
         version: (Digest, Digest),
         calls: usize,
@@ -344,8 +342,6 @@ fn rankings_require_consistent_scores_winner_and_trajectory_before_preview() {
     swapped.scores.swap(1, 2);
     refuse(swapped);
 
-    // A report from before prefix counters still verifies. No failed or
-    // cancelled attempt may spend a trial or poison the next request.
     let mut wire = serde_json::to_value(&rank).unwrap();
     for field in ["model_steps", "reused_prefix_steps"] {
         wire.as_object_mut().unwrap().remove(field);
@@ -407,16 +403,11 @@ fn same_hover_request_compares_native_learned_and_withdrawn_predictions() {
         trials,
     };
     let native = reference(None, 3).run(|| false).unwrap();
-    // At 0.2 kg and 20 ms the three final speeds are -0.1962,
-    // +0.0038 and +0.2038 m/s under the same 9.81 m/s² acceleration.
     for (row, v) in native.scores.iter().zip([-0.1962_f64, 0.0038, 0.2038]) {
         assert!((row.cost.unwrap() - (v - 0.2).powi(2)).abs() < 1e-12);
     }
     assert_eq!(native.selected, Some(2));
 
-    // Every label is an actual owner observation. A height of zero is
-    // reserved for the decision itself. Fit a linear transition on the
-    // outer pair of heights, then calibrate and test on disjoint starts.
     let mut data = Dataset {
         schema: snapshot.schema,
         invariant_inputs: Dataset::native_invariants(&problem.world).to_vec(),
@@ -517,8 +508,6 @@ fn same_hover_request_compares_native_learned_and_withdrawn_predictions() {
     assert_eq!(retried.missed_feasible, 3);
     assert_eq!(retried.regret, None);
 
-    // Reusing an earlier successful ranking after a physical change is
-    // rejected even though the input/output names and units are intact.
     let mut changed = reference(Some(ranked), 3);
     let World::Hover { board, .. } = &mut changed.problem.world else {
         unreachable!()

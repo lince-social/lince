@@ -258,8 +258,6 @@ fn run(
         if stop() {
             return Err("Settling trial cancelled before the final boundary".into());
         }
-        // Each request expires at the following decision. The initial state
-        // enters the same stamped decoder as every subsequent observation.
         let stamp = Stamp {
             hinge: 1, generation: 1, positive_axis: [0, 0, 1], origin: 1,
             time_ns: k as u64 * PERIOD_NS,
@@ -296,7 +294,6 @@ fn run(
             }
             other = ask(independent, convert(text, stamp)?)?;
         }
-        // The owner limits even a request already scaled by the network.
         let torque = request.clamp(-TORQUE, TORQUE);
         let text_torque = other.clamp(-TORQUE, TORQUE);
         if log {

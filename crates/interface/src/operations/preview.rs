@@ -476,10 +476,8 @@ pub fn evaluate(scenario: &Scenario, proposals: &mut Proposals) -> Option<(Strin
         }
         changed.push(Node::Event(id));
     }
-    // The summary (limit, cost, swept) is shown right after this head, the detail after it.
     let detail_from = lines.len();
 
-    // Stocks: the plan beside the scenario.
     for (key, stock) in plan.stocks.iter().enumerate() {
         if reach.contains_key(&Node::Stock(key)) {
             lines.push(format!(
@@ -496,7 +494,6 @@ pub fn evaluate(scenario: &Scenario, proposals: &mut Proposals) -> Option<(Strin
         }
     }
 
-    // Orders: dates and lateness, with the earliest and latest outcomes.
     let mut later = 0usize;
     for (id, e) in plan.events.iter().enumerate() {
         let What::Order { quantity, to, .. } = &e.what else {
@@ -528,8 +525,6 @@ pub fn evaluate(scenario: &Scenario, proposals: &mut Proposals) -> Option<(Strin
         }
     }
 
-    // The first limiting input: the first stock on the way from the change that now runs out
-    // earlier than in the plan.
     let summary_from = lines.len();
     let mut limiting: Option<(KeyId, Q)> = None;
     for (key, _) in plan.stocks.iter().enumerate() {
@@ -579,7 +574,6 @@ pub fn evaluate(scenario: &Scenario, proposals: &mut Proposals) -> Option<(Strin
         }
     };
 
-    // The cost of the delay, beside the dates.
     let (cents, incomplete) = cost(plan, &base, &nominal)?;
     let bounds = corners
         .iter()
@@ -599,7 +593,6 @@ pub fn evaluate(scenario: &Scenario, proposals: &mut Proposals) -> Option<(Strin
         money(late)
     ));
 
-    // Only what follows the change, on the stocks it reaches, was swept again.
     let mut swept = 0usize;
     let mut per_stock = Vec::new();
     for (key, stock) in plan.stocks.iter().enumerate() {
@@ -671,8 +664,6 @@ mod tests {
 
     #[test]
     fn the_delay_matches_the_independent_quantity_and_calendar_case() {
-        // 13.X01: 30 t on hand at the shipment's day, 10 t a day, five working days late: a
-        // two-day input gap. Seven calendar days from Wednesday are five working days.
         let plan = b14();
         let base = run(&plan, &BTreeMap::new(), Corner::Nominal, None).unwrap();
         let s = run(&plan, &delayed(S1), Corner::Nominal, Some(&base)).unwrap();
@@ -682,16 +673,13 @@ mod tests {
         assert_eq!(mineral.first_out(q(15)), Some(q(5)));
         assert_eq!(sweep::idle(mineral)[0], (q(5), Some(q(7))));
         assert_eq!(base.timelines[0].first_out(q(15)), None);
-        // O1 waits for the line: picked two working days later, two days late at the Harbour.
         let (was, now) = (
             outcome(&plan, &base, 4).unwrap(),
             outcome(&plan, &s, 4).unwrap(),
         );
         assert_eq!((was.picked, now.picked), (Some(q(6)), Some(q(8))));
         assert_eq!((was.late(), now.late()), (Ok(Q::ZERO), Ok(q(2))));
-        // O2 has no declared transport: its arrival is incomplete, not guessed.
         assert!(outcome(&plan, &s, 5).unwrap().late().is_err());
-        // Cost: two idle days at 1,200.00 and two late days at 250.00.
         let (cents, incomplete) = cost(&plan, &base, &s).unwrap();
         assert_eq!(cents, q(290_000));
         assert_eq!(incomplete.len(), 1);
@@ -776,7 +764,6 @@ mod tests {
         assert!(has(
             "Proposal (not sent) · Expedite Shipment S1 from Quarry A"
         ));
-        // Withheld details are not shown: no quantity of Supplier B's appears anywhere.
         assert!(
             !lines
                 .iter()

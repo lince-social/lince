@@ -397,9 +397,6 @@ pub fn run(task: Task, stop: impl Fn() -> bool) -> Result<ResultData, String> {
     })
 }
 
-// Large datasets and checkpoints are emitted only once. Check both the
-// uncompressed budget and cancellation at buffer boundaries, before a large
-// JSON value can grow the allocation or produce an oversized staged file.
 struct Bounded<W, F> {
     sink: W,
     remaining: u64,
@@ -558,9 +555,6 @@ pub(super) fn dispatch_in(
     if file.name != "answer" || file.len > 64 << 20 || answer.as_slice() != file.hash.as_bytes() {
         return Err("Invalid stored reply".into());
     }
-    // Recheck the seal while reading and poll cancellation at bounded
-    // decompression boundaries. The expansion and its decoded result stay
-    // charged against the block until the receiver has accepted the reply.
     let source_file = std::fs::File::open(&file.kept).map_err(|e| e.to_string())?;
     let mut compressed = Vec::with_capacity(file.len as usize);
     let mut transfer = Bounded {

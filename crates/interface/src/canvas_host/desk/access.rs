@@ -199,9 +199,6 @@ pub(super) fn offer(w: &mut World, p: Prompt) {
         p.work.call.who.clone()
     };
     let order = w.peek(s.changed).unwrap_or(0);
-    // Expire the desktop decision even if the engine's own timer has
-    // not run yet. Neither side depends on the other waking first.
-    // An answer or a newer request for the same pair supersedes this timer.
     let waiting = key.clone();
     w.after(WorkspaceCall::TIMEOUT.as_nanos() as u64, move |w| {
         let s = state(w);
@@ -252,7 +249,6 @@ pub(super) fn status(w: &mut World, key: Key, grant: &Grant, text: String, sketc
 }
 
 fn decline(w: &mut World, key: &Key, reason: &str) {
-    // Declining a new Castle leaves earlier sketch and Undo rights intact.
     let s = state(w);
     let mut rows = s.rows.borrow_mut();
     if let Some(b) = rows.get_mut(key)
@@ -460,9 +456,6 @@ pub(crate) fn controls(w: &mut World, parent: NodeIdx, thread: String, show: Con
     w.effect(move |w| {
         w.get(s.changed);
         let rows = s.rows.borrow();
-        // At mount the panel may still know only the previous Fiote. A
-        // thread can also have multiple speakers. Render by thread, while
-        // every individual decision keeps its precise actor and grant.
         let mut waiting = rows
             .iter()
             .filter(|((_, t), b)| *t == thread && b.pending.as_ref().is_some_and(|p| p.work.live()))
@@ -472,8 +465,6 @@ pub(crate) fn controls(w: &mut World, parent: NodeIdx, thread: String, show: Con
         let held = rows.iter().filter(|((_, t), b)| {
             *t == thread && b.pending.is_none() && b.grant.live.load(Ordering::Acquire)
         });
-        // A single grant has its own shortcut under the title. When several
-        // people are working here keep the action beside the right name.
         let locate = match show {
             Controls::Held(near) if held.clone().nth(1).is_some() => Some(near),
             _ => None,
@@ -499,7 +490,6 @@ fn banner(
     locate: Option<ItemId>,
 ) {
     let order = b.order;
-    // Omit the whole decision subtree from the delegated Geist catalog.
     let card = look::column(w, parent, 4.);
     w.part_key(card, "geist-authority");
     let row = look::wrap_row(w, card);

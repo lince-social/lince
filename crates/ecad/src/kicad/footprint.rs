@@ -126,7 +126,6 @@ impl PadShape {
         let scaled = fraction.checked_mul(i128::from(side))
             .and_then(|n| n.checked_add(unit / 2))
             .ok_or_else(|| format!("corner ratio {ratio:?} exceeds the supported precision"))?;
-        // Quantize only once, after multiplication by the shorter side.
         Ok(((scaled / unit) as i64).min(side / 2))
     }
 }

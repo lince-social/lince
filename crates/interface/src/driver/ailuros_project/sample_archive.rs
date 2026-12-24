@@ -80,7 +80,6 @@ pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
         Session::new_project("Archive", Seed::Sheet).map_err(|e| e.to_string())?;
     placements::place_in(&mut s, &opened.project, None, "Synthetic pack", 1)?;
     let slot = placements::nth(s.scene(), 1).ok_or("Missing test installation")?;
-    // Record the installation and service history together, just like Physical units.
     apply(
         &mut s,
         Edit::Service {
@@ -102,8 +101,6 @@ pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
     p.rule.limit = Limit::AtMost(5.0);
     freeze(&mut s, &p)?;
     sample(&mut s, "noon", &p.id, 4.0, 0.0)?;
-    // A second observation independently identifies zero idle demand for the
-    // charge-efficiency case. It is never used to erase the noon workload.
     sample(&mut s, "idle", &p.id, 0.0, 0.0)?;
     match s.save_revision(&path, Expectation::absent()).map_err(|e| e.to_string())? {
         SaveOutcome::Saved { .. } => Ok(path),

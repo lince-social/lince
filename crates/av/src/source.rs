@@ -795,7 +795,6 @@ impl Run {
         if want && let Some(since) = self.waiting_since {
             by(since.saturating_add(self.stuck_after));
         }
-        // `soon` and `aside_soon` are on the real clock; the sleep's deadline is on `now`'s.
         let real = real_ns();
         if let Some(at) = self.soon {
             by(now.saturating_add(at.saturating_sub(real)));

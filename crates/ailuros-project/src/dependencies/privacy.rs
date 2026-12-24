@@ -258,8 +258,6 @@ impl Review {
             }
             share.items.push(public);
         }
-        // Validate generated IDs as well. A user-declared ID cannot impersonate
-        // the placeholder of an undisclosed item.
         let share = Inventory::from_json(share.to_json()?.as_bytes())?;
         let mut safe = Self::from_inventory(&share);
         let mut deliverable = self.for_delivery(members);
@@ -274,7 +272,6 @@ impl Review {
                 continue;
             }
             for duty in &mut decision.obligations {
-                // Only duties that must accompany a file carry the notice itself.
                 if !duty.kind.travels() {
                     duty.text = duty.kind.id().to_owned();
                 }
@@ -288,7 +285,6 @@ impl Review {
                     crate::objects::ObjectKey::Source { path } => {
                         members.contains_key(path) && public_text(path)
                     }
-                    // Runtime-only references cannot prove a run on a second installation.
                     _ => false,
                 }
             });

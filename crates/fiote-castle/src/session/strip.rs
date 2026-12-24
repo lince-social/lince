@@ -123,7 +123,6 @@ pub(super) fn mount(
                 Ask::Instructions => "The instructions changed",
                 Ask::Recovery(_) => "A spoken request was not sent",
             };
-            // Announced as it appears; it never takes the keyboard from the message field.
             let said = w.label(
                 top,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
@@ -232,8 +231,6 @@ pub(super) fn mount(
 /// An agent's permission: what it asks for, its options and Dismiss.
 fn permission(p: &Rc<Panel>, w: &mut World, card: NodeIdx, activity: &Value) {
     let body = operator_group(w, card);
-    // A multi-line command or patch can exceed the height of the Castle.
-    // Keep the decision buttons in view while the person reads the request.
     let details = w.node(
         body,
         NodeKind::Scroll,

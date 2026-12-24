@@ -921,7 +921,6 @@ mod tests {
             let mut mcu = Mcu::boot(&laboratory_fixture()).unwrap();
             mcu.set_inputs(u32::from(pin3) << 3);
             assert_eq!(mcu.run(20).unwrap(), Stop::Halt);
-            // Laboratory: pc 0x42000024 after ten retirements, x5 = the byte, one UART byte.
             assert_eq!((mcu.pc(), mcu.retired()), (0x4200_0024, 10));
             assert_eq!(mcu.register(5), u32::from(expected));
             assert_eq!(mcu.uart(), [expected]);
@@ -933,8 +932,6 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-            // The enable at the third retirement and the output at the sixth, as in the
-            // Laboratory's `isolated_devices_and_restart`.
             assert_eq!(
                 gpio,
                 [(75, 4, 0), (150, 4, if pin3 { 4 } else { 0 })],
@@ -945,7 +942,6 @@ mod tests {
 
     #[test]
     fn an_unmodelled_peripheral_is_refused_with_its_address() {
-        // lui x1, 0x60040 ; lw x2, 0(x1) — the C3's own SAR converter, which is not modelled.
         let mut mcu = Mcu::boot(&elf(0x4200_0000, &[0x6004_00b7, 0x0000_a103])).unwrap();
         let fault = mcu.run(4).unwrap_err();
         assert_eq!(
@@ -958,7 +954,6 @@ mod tests {
             fault.to_string(),
             "unsupported peripheral access at 0x60040000"
         );
-        // mul x1, x1, x1 is M, not RV32I.
         let mut mcu = Mcu::boot(&elf(0x4200_0000, &[0x0210_80b3])).unwrap();
         assert_eq!(
             mcu.run(1).unwrap_err(),
@@ -968,14 +963,12 @@ mod tests {
             }
         );
         assert_eq!(mnemonic(0x0210_80b3), None);
-        // ecall and a CSR read are outside the subset too.
         assert_eq!(mnemonic(0x0000_0073), None);
         assert_eq!(mnemonic(0xc000_2573), None);
     }
 
     #[test]
     fn the_converter_reads_counts_or_an_unavailable_code() {
-        // lui x1, 0x7ff00 ; lw x2, 0(x1) ; wfi ; lw x2, 0(x1) ; ebreak
         let image = elf(
             0x4200_0000,
             &[
@@ -1014,8 +1007,6 @@ mod tests {
 
     #[test]
     fn two_devices_keep_their_own_memory_and_reset_history() {
-        // An SRAM segment at 0x3fc80000 and code that increments its first word:
-        // lui x2, 0x3fc80 ; lw x3, 0(x2) ; addi x3, x3, 1 ; sw x3, 0(x2) ; ebreak
         let mut image = elf(
             0x4200_0000,
             &[
@@ -1039,12 +1030,10 @@ mod tests {
         assert_eq!(first.run(10).unwrap(), Stop::Halt);
         first.reset();
         assert_eq!(first.run(10).unwrap(), Stop::Halt);
-        // A warm reset keeps SRAM: two increments. The other device never ran.
         assert_eq!(first.peek(0x3fc8_0000).unwrap(), 2);
         assert_eq!(second.peek(0x3fc8_0000).unwrap(), 0);
         assert_eq!(first.resets(), [Reset::Warm { ns: 125 }]);
         assert!(second.resets().is_empty());
-        // A checkpoint is its own device too.
         let checkpoint = first.clone();
         first.power_cycle();
         assert_eq!(first.peek(0x3fc8_0000).unwrap(), 0);
@@ -1055,7 +1044,6 @@ mod tests {
         );
         assert_eq!(second.run(10).unwrap(), Stop::Halt);
         assert_eq!(second.peek(0x3fc8_0000).unwrap(), 1);
-        // A store into the code is refused with its address.
         let mut code = Mcu::boot(&elf(0x4200_0000, &[0x4200_00b7, 0x0010_a023])).unwrap();
         assert_eq!(
             code.run(2).unwrap_err(),
@@ -1067,7 +1055,6 @@ mod tests {
 
     #[test]
     fn a_lent_state_runs_one_access_at_a_time() {
-        // The Laboratory keeps each device's state itself and lends it for every access.
         let mut flagged = laboratory_fixture();
         flagged[36] = 1;
         assert!(Mcu::boot(&flagged).is_err());
@@ -1076,7 +1063,6 @@ mod tests {
         assert_eq!((kept.pc, kept.memory.len()), (0x4200_0000, 1));
         *mcu.state_mut() = kept;
         mcu.set_inputs(1 << 3);
-        // lui x1, 0x60004 ; addi x2, x0, 4 ; sw x2, 32(x1): the store is an event at 75 ns.
         for _ in 0..3 {
             assert_eq!(mcu.step().unwrap(), None);
         }
@@ -1089,7 +1075,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             [(75, 0x4200_0008, 0x0220_a023)]
         );
-        // Single accesses at the device's current time.
         assert_eq!(mcu.read(GPIO + 0x3c, 4).unwrap(), 1 << 3);
         mcu.write(GPIO + 4, 4, 4).unwrap();
         assert_eq!(mcu.gpio(), (4, 4));
@@ -1111,7 +1096,6 @@ mod tests {
             mcu.read(0x4200_0000, 3).unwrap_err(),
             Fault::Value("an access is 1, 2 or 4 bytes wide")
         );
-        // A faulting step leaves the pc where it was.
         mcu.state_mut().r[1] = 0x6004_0000;
         mcu.state_mut().pc = 0x4200_000c;
         assert_eq!(

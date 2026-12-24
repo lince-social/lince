@@ -139,8 +139,6 @@ impl Parameter {
                 text: text.to_owned(),
                 expected: unit.to_owned(),
             }),
-            // Not a number at all: the name of a dimension, letters, digits and underscores,
-            // starting with a letter.
             Err(_) => {
                 let named = text.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
                     && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
@@ -559,8 +557,6 @@ impl History {
     pub fn dependents(&self, id: FeatureId) -> Vec<FeatureId> {
         let mut reached = BTreeSet::from([id]);
         let mut found = BTreeSet::new();
-        // One pass per feature is enough for a list, but the features are not required to be
-        // ordered by identity, so repeat until nothing more is reached.
         for _ in 0..self.features.len() {
             let mut grown = false;
             for f in self.features.iter().filter(|f| !f.suppressed) {
@@ -985,8 +981,6 @@ pub fn remove_reference(history: &mut History, reference: &Reference) -> Repair 
         choices.append(&mut mine);
     }
     history.removed.insert(reference.clone());
-    // With no dependent at all the removal still has to be recorded, and the empty choice list
-    // says so: the reference is gone, and no feature had to be repaired.
     Repair::Choices(choices)
 }
 
@@ -1335,7 +1329,6 @@ impl Rebuilds {
                 };
                 product.shape.clone().finish(history, require_body)
             }
-            // Only a malformed key or too many features end here: evaluate in full instead.
             Err(_) => {
                 self.last = Reuse {
                     evaluated: history.features.len(),
@@ -1449,7 +1442,6 @@ impl Stage {
             return;
         }
         if feature.inputs.iter().any(|r| self.failed.contains(&r.feature)) {
-            // Already reported as a dependent of the feature that failed.
             self.failed.insert(feature.id);
             return;
         }
@@ -1512,20 +1504,15 @@ fn finished(
             dependents: Vec::new(),
         }]);
     }
-    // A removed face or edge is gone from the rebuilt part: a study or mate that still names it
-    // sees an unresolved reference, never a silently reused neighbour.
     for reference in &history.removed {
         built.references.remove(reference);
         built.anchors.remove(reference);
     }
     watch_faces(history, built);
     let has_body = !built.bodies.is_empty();
-    // The plate's closed form describes the part only while the plate is a body of its own.
     let plate_alone = state.plate.is_some() && built.bodies.len() == 1;
     match state.extent.filter(|_| plate_alone) {
         Some(extent) => {
-            // The base footprint is what every feature was checked against; a widening taper
-            // makes the top the larger section.
             let grow = state.taper.max(1.);
             built.solid = Solid {
                 extent_mm: [
@@ -1669,8 +1656,6 @@ fn step(
             return Err(unpublished(history, built, input));
         }
     }
-    // A finish on a body other than the plain plate, or on the plate once a Boolean combined it,
-    // has no closed form here: it is checked and lowered for the kernel alone.
     if matches!(
         feature.kind,
         FeatureKind::Hole
@@ -1788,9 +1773,6 @@ fn step(
             state.taper = top_scale;
             let added = width * depth * sweep(state, z0, z0 + height);
             state.volume += added;
-            // A reference's representative point is the point of it nearest the part's origin
-            // plane: the base of a side face or a vertical edge, the centre of a cap. Holding a
-            // side face as the assembly datum therefore holds one coordinate, not the height.
             let mid = z0 + height / 2.;
             emit(built, feature, "face", "bottom", [0., 0., z0]);
             emit(built, feature, "face", "top", [0., 0., z0 + height]);
@@ -1803,7 +1785,6 @@ fn step(
             emit(built, feature, "edge", "right-front", [hx, -hy, z0]);
             emit(built, feature, "edge", "right-back", [hx, hy, z0]);
             emit(built, feature, "body", "solid", [0., 0., mid]);
-            // The kernel's plate: the same prism or frustum, its caps with the part's own axes.
             let half_way = (1. + top_scale) / 2.;
             for (tag, corner) in VERTICAL.iter().zip([[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]) {
                 state.edge_points.insert(
@@ -1815,7 +1796,6 @@ fn step(
                 Reference::new(feature.id, "face", "top"),
                 Frame::at_height(z0 + height),
             );
-            // Each cap's outline as made: the profile, scaled at the top by the taper.
             built.outlines.insert(
                 Reference::new(feature.id, "face", "top"),
                 Region::rectangle(width * top_scale, depth * top_scale),
@@ -1958,9 +1938,6 @@ fn step(
                 FeatureKind::Fillet => "fillet",
                 _ => "chamfer",
             };
-            // The outer corner goes over the whole height. Under a pocket the wall follows the
-            // finish, so the pocket's inner corner is the finish offset by the wall: that much of
-            // the pocket's sharp corner is wall again.
             let outer = corner_area(feature.kind, size, 0.) * sweep(state, extent[2][0], extent[2][1]);
             let inner = match state.shell {
                 Some(thickness) => {
@@ -1999,8 +1976,6 @@ fn step(
                     "a {thickness} mm wall leaves no cavity in a {sx} × {sy} × {height} mm body"
                 ));
             }
-            // The pocket removes everything above the floor inside the walls, except what a hole
-            // already took from there: the two features must not count the same material twice.
             let mut already = 0.;
             for (hole, span) in state.holes.iter().zip(&state.hole_spans) {
                 match pocket_overlap(extent, thickness, hole.centre_mm, hole.diameter_mm / 2.) {
@@ -2020,7 +1995,6 @@ fn step(
                 }
             }
             let (ix, iy) = (sx - 2. * thickness, sy - 2. * thickness);
-            // The pocket's corners follow the finishes already on the outer corners.
             let corners: f64 = state
                 .finishes
                 .iter()
@@ -2038,8 +2012,6 @@ fn step(
                 "floor",
                 [0., 0., extent[2][0] + thickness],
             );
-            // The kernel's pocket: the inner section, offset by the wall and following the taper,
-            // taken from the floor to the top.
             let plate = state.plate.ok_or("there is no plate to shell")?;
             let floor = extent[2][0] + thickness;
             state.pocket_step = Some(built.program.steps.len());
@@ -2090,8 +2062,6 @@ fn step(
                 let at = frame.point(drawing.anchor(i, &analysis));
                 emit(built, feature, "edge", &format!("e{}", i + 1), at);
             }
-            // Its profile: where an extrusion or a revolution takes it. An outline that does not
-            // close is published all the same, and refused by name where it is used.
             if !drawing.curves.is_empty() {
                 let centre = solid::region_of(&drawing, &analysis, None)
                     .map_or([0., 0.], |r| r.centroid());
@@ -2119,7 +2089,6 @@ fn step(
                 .get(face)
                 .cloned()
                 .ok_or_else(|| format!("{face} was not lowered"))?;
-            // A copy starts on the same face as its source.
             let from_top = state.hole_spans[at][1] >= extent[2][1];
             let mid = (extent[2][0] + extent[2][1]) / 2.;
             if feature.kind == FeatureKind::Mirror {
@@ -2527,7 +2496,6 @@ fn finished_rectangle(half: [f64; 2], corners: [Option<(FeatureKind, f64, f64)>;
         [half[0], half[1]],
         [-half[0], half[1]],
     ];
-    // The direction of the edge leaving each corner, counter-clockwise.
     let leaving = [[1., 0.], [0., 1.], [-1., 0.], [0., -1.]];
     let leg = |i: usize| corners[i].map_or(0., |(_, l, _)| l.max(0.));
     let mut segments = Vec::new();
@@ -2537,7 +2505,6 @@ fn finished_rectangle(half: [f64; 2], corners: [Option<(FeatureKind, f64, f64)>;
         let s = leg(i);
         let p_in = [c[0] - a[0] * s, c[1] - a[1] * s];
         let p_out = [c[0] + b[0] * s, c[1] + b[1] * s];
-        // The straight run from the previous corner's end to this corner's start.
         let prev = points[(i + 3) % 4];
         let sp = leg((i + 3) % 4);
         let from = [prev[0] + a[0] * sp, prev[1] + a[1] * sp];
@@ -2744,8 +2711,6 @@ fn revolve(
             k,
         )
     };
-    // A centreline drawn beside the outline is left out of it; an outline closed along the axis
-    // keeps the line.
     let region = match leave_out {
         Some(k) => solid::region_of(&drawing, &analysis, Some(k))
             .or_else(|_| solid::region_of(&drawing, &analysis, None)),
@@ -2760,7 +2725,6 @@ fn revolve(
     if low < -SNAP_MM && high > SNAP_MM {
         return Err("the profile crosses the axis of revolution: draw it on one side".into());
     }
-    // A profile on the axis' left starts moving along the frame's normal.
     let side = if high > SNAP_MM { 1. } else { -1. };
     let axis3 = frame.point(origin);
     let along_axis: [f64; 3] =
@@ -3102,14 +3066,11 @@ fn drill(
             ));
         }
     }
-    // The hole's span: down from the top face or up from the bottom face.
     let span = if from_top {
         [extent[2][1] - depth, extent[2][1]]
     } else {
         [extent[2][0], extent[2][0] + depth]
     };
-    // Under a pocket only the floor is left to drill through: the pocket already removed the
-    // material above it.
     let mut removed = span;
     if let Some(thickness) = state.shell {
         match pocket_overlap(extent, thickness, centre, radius) {
@@ -3366,7 +3327,6 @@ pub fn plain_plate(history: &History) -> Result<PlainPlate, Error> {
     let mut counts = BTreeMap::new();
     for feature in history.features.iter().filter(|f| !f.suppressed) {
         match feature.kind {
-            // A drawing changes no solid.
             FeatureKind::Plane | FeatureKind::Drawing => {}
             FeatureKind::Sketch | FeatureKind::Extrude | FeatureKind::Hole => {
                 *counts.entry(feature.kind.word()).or_insert(0usize) += 1;
@@ -3690,7 +3650,6 @@ mod tests {
                 bore_mm: 10.,
             }
         );
-        // The width is the named dimension, so the plate follows it.
         let mut wide = history.clone();
         wide.parameters
             .insert("width_mm".into(), Parameter::of(120., "mm").unwrap());
@@ -3748,8 +3707,6 @@ mod tests {
 
     #[test]
     fn a_tapered_body_sweeps_its_section_and_keeps_its_holes_on_the_axis() {
-        // By hand: an 80 × 40 mm section less a Ø10 bore, scaled linearly to 1.1 over 8 mm, holds
-        // (3200 − 25π) × ∫₀⁸ (1 + 0.1 z / 8)² dz = (3200 − 25π) × 8 × (1.1³ − 1) / 0.3 mm³.
         let mut history = plate(80., 40., 8., 10.).unwrap();
         let extrude = history.features[2].id;
         history
@@ -3761,11 +3718,9 @@ mod tests {
         let by_hand = (3200. - 25. * PI) * 8. * (1.1f64.powi(3) - 1.) / 0.3;
         assert!((built.solid.volume_mm3 - by_hand).abs() <= 0.01);
         assert_eq!(built.solid.taper, Some(1.1));
-        // The top is the wider section: 80 × 1.1 = 88 mm across.
         let [x0, x1] = built.solid.extent_mm[0];
         assert!((x0 + 44.).abs() < 1e-9 && (x1 - 44.).abs() < 1e-9);
         assert!(plain_plate(&history).is_err());
-        // A unit other than the ratio's own is refused, as is a hole off the axis.
         let mut wrong = history.clone();
         wrong
             .feature_mut(extrude)
@@ -3784,9 +3739,6 @@ mod tests {
 
     #[test]
     fn a_round_under_a_pocket_rounds_the_pocket_corner_by_the_wall_less() {
-        // By hand: 80 × 40 × 8 with a 2 mm pocket wall and floor and 4 mm rounds on the four
-        // vertical edges. The outer section loses (4 − π) × 4² per height; the pocket's corners
-        // are rounds of 4 − 2 = 2 mm, so the pocket is (76 × 36 − (4 − π) × 2²) × 6 mm³.
         let mut history = History::default();
         let plane = history.push(FeatureKind::Plane, Vec::new(), BTreeMap::new()).unwrap();
         let mm = |v: f64| Parameter::of(v, "mm").unwrap();

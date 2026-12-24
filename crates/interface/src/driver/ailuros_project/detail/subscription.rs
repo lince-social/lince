@@ -175,9 +175,6 @@ impl Detail {
         studies.insert(c.id().to_string(), r);
         Ok(c)
     }
-    // A study may change or be attached after the switch to a timer.
-    // Passive inspection probes can wait for their explicit override.
-    // Persistent loads and assertions may never advance on missing data.
     pub(crate) fn watch_studies(
         &self,
         session: &Session,

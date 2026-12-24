@@ -38,7 +38,6 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
     let clip_a = m.port(0, Which::Clip).expect("A's clip port");
     let clip_b = m.port(1, Which::Clip).expect("B's clip port");
 
-    // A starts walking at 0.5 s, through its port on the kernel's clock.
     m.advance_to(500 * MS);
     m.set_input(clip_a, Value::Int(WALK as i64))
         .expect("A enters Walk");
@@ -52,7 +51,6 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
     let blend_a = m.port(0, Which::Blend).expect("A's blend port");
     assert_eq!(m.output(blend_a), Some(Value::Real(f64::from(a.blend))));
     assert!(b.transition.is_none() && b.clip == IDLE && b.blend == 0.0);
-    // The blended elbow lies between Idle's and Walk's at that time.
     let t = a.last.expect("A updated");
     let from = m.clips()[IDLE]
         .pose(joints, t)
@@ -65,7 +63,6 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
         now >= from.min(to) - 1e-3 && now <= from.max(to) + 1e-3 && (from - to).abs() > 1.0,
         "{from} {now} {to}"
     );
-    // B is unchanged by A's transition: its pose is Idle's.
     let tb = b.last.expect("B updated");
     assert!(
         (bend(&b, SHOULDER, Vec3::Z)
@@ -76,7 +73,6 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
             < 1e-4
     );
 
-    // A has finished its transition; B starts at 1.25 s.
     m.advance_to(SECOND);
     let (a, b) = (occurrence(&m, 0), occurrence(&m, 1));
     assert!(a.clip == WALK && a.transition.is_none() && a.since == 500 * MS);
@@ -90,7 +86,6 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
     assert_eq!(b.transition.map(|t| t.start), Some(1_250 * MS));
     assert!(b.blend > 0.0 && b.blend < 1.0);
 
-    // Both walk, each at its own phase.
     m.advance_to(2 * SECOND);
     let (a, b) = (occurrence(&m, 0), occurrence(&m, 1));
     assert!(a.clip == WALK && b.clip == WALK && b.since == 1_250 * MS);
@@ -104,14 +99,11 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
             (bend(o, WRIST, Vec3::X) - expected.bend(usize::from(WRIST), Vec3::X)).abs() < 1e-4
         );
     }
-    // A is half way through its step (shoulder back at −115°); B a quarter step behind.
     assert!((bend(&a, SHOULDER, Vec3::Z) + 115.0).abs() < 0.2);
     assert!((bend(&a, SHOULDER, Vec3::Z) - bend(&b, SHOULDER, Vec3::Z)).abs() > 5.0);
-    // Entering the clip it already plays does nothing.
     assert_eq!(m.transition(0, WALK), Ok(false));
     assert_eq!(m.transition(0, 7), Err(PlayError::NoClip(7)));
 
-    // Inspect a joint curve: Walk's elbow.
     let walk = clips::walk();
     let elbow = walk.channel(ELBOW, Axis::Z).expect("Walk drives the elbow");
     let view = inspect(&walk, &m.clips()[WALK], &rig, elbow, 101).expect("a curve");
@@ -129,7 +121,6 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
         view.line()
     );
 
-    // A compatible retarget: the longer forearm (lengths differ, axes agree).
     let longer = arm::longer_forearm(&rig);
     let r = retarget(&walk, &rig, &longer, &Map::by_name(&rig, &longer)).expect("compatible");
     assert_eq!(r.channels.len(), 3);
@@ -139,7 +130,6 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
     );
     assert!(Sampled::bake(&r, TOLERANCE).is_ok());
 
-    // Incompatible: the wrist's rest axes are turned a quarter turn.
     let turned = clips::turned_wrist(&rig);
     let refused = retarget(&walk, &rig, &turned, &Map::by_name(&rig, &turned));
     match &refused {
@@ -156,10 +146,8 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
             .unwrap_or_default()
             .starts_with("Wrist's rest axes are turned 90° from the source's")
     );
-    // Idle never drives the wrist, so it carries over.
     assert!(retarget(&clips::idle(), &rig, &turned, &Map::by_name(&rig, &turned)).is_ok());
 
-    // A differently named mechanism: by name nothing maps; an explicit map does.
     let mech = clips::mechanism();
     assert_eq!(
         retarget(&walk, &rig, &mech, &Map::by_name(&rig, &mech)),
@@ -241,8 +229,6 @@ fn the_sampled_clip_stays_inside_its_stated_error_and_a_distant_occurrence_updat
         }
         assert!(s.bytes() > 0);
     }
-    // The rate is chosen by the bound: Walk needs 60 Hz, Idle 30 Hz; Walk at 30 Hz is outside the
-    // tolerance, and its own (larger) stated bound still holds.
     let walk = clips::walk();
     assert_eq!(Sampled::bake(&walk, TOLERANCE).map(|s| s.rate), Ok(60));
     assert_eq!(
@@ -258,7 +244,6 @@ fn the_sampled_clip_stays_inside_its_stated_error_and_a_distant_occurrence_updat
     ));
     assert_eq!(Sampled::bake(&walk, 0.0), Err(ClipError::BadTolerance));
 
-    // A near occurrence at the full rate, a distant one at the reduced rate.
     let (_, mut m) = domain((WALK, 3.0), (WALK, 30.0));
     assert_eq!(occurrence(&m, 0).rate, Rate::Full);
     assert_eq!(occurrence(&m, 1).rate, Rate::Reduced);
@@ -273,13 +258,11 @@ fn the_sampled_clip_stays_inside_its_stated_error_and_a_distant_occurrence_updat
     let (a1, b1) = counts(&m);
     assert!((59..=61).contains(&(a1 - a0)), "{}", a1 - a0);
     assert!((14..=16).contains(&(b1 - b0)), "{}", b1 - b0);
-    // Between its updates the distant pose is held.
     let held = occurrence(&m, 1).pose;
     let last = occurrence(&m, 1).last.expect("updated");
     assert!(occurrence(&m, 1).next > last + play::FULL.period);
     assert_eq!(occurrence(&m, 1).pose, held);
 
-    // Approached: back at the full rate at once.
     m.set_input(distance_b, Value::Real(3.0))
         .expect("B approaches");
     assert_eq!(m.output(rate_b), Some(Value::Int(60)));
@@ -289,7 +272,6 @@ fn the_sampled_clip_stays_inside_its_stated_error_and_a_distant_occurrence_updat
     assert!((59..=61).contains(&(a2 - a1)));
     assert!((60..=62).contains(&(b2 - b1)), "{}", b2 - b1);
 
-    // The gap between the two distances keeps the rate from flickering.
     assert_eq!(m.set_distance(1, 18.0), Ok(Rate::Full));
     assert_eq!(m.set_distance(1, 25.0), Ok(Rate::Reduced));
     assert_eq!(m.set_distance(1, 18.0), Ok(Rate::Reduced));
@@ -298,7 +280,6 @@ fn the_sampled_clip_stays_inside_its_stated_error_and_a_distant_occurrence_updat
     assert!(m.set_input(distance_b, Value::Int(3)).is_err());
     assert!(m.set_input(rate_b, Value::Int(3)).is_err());
 
-    // A snapshot restores the same state.
     let snapshot = m.get_state();
     let hash = m.state_hash();
     assert_eq!(snapshot.hash, hash);

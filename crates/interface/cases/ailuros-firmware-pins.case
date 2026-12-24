@@ -154,7 +154,7 @@ click button "Save" in "IDE Castle"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "firmware/*/src/main.rs is unchanged*"
 front group "Ailuros Project"
 click button "Build target" in "Ailuros Project"
-wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing was built: src/main.rs must have one assignment *let pin_indicator = peripherals.GPIO9; // output*Check the source and pin map."
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing was built: src/main.rs must have one assignment *let pin_indicator = peripherals.GPIO9;*Check the source and pin map."
 expect label "Ailuros Project notice" in "Ailuros Project" painted
 snapshot "source-conflicts-with-pin-map"
 wait for label "Target build" in "Ailuros Project" value "not run · *"

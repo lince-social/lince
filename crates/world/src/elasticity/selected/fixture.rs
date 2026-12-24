@@ -126,8 +126,6 @@ impl Fixture {
             }
             moment += offset.cross(&resultant);
         }
-        // D is the second moment of the nodal weights. D b = M ensures the
-        // sum of r × (b × r) equals the input couple with zero net force.
         let mut d = Matrix3::zeros();
         for (&j, &weight) in &q.loaded.weights {
             let r = of(j) - centre;

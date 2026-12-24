@@ -56,9 +56,6 @@ impl Switches {
         for &(i, x) in &drive {
             self.state[i] = Some(x)
         }
-        // A static phase begins after the complementary controls driven
-        // directly by an input have settled. No overlap timing claim is
-        // made by this ideal-switch comparison.
         for &(gate, source, drain, is_n) in &self.devices {
             if is_n
                 && source == self.rails[0]
@@ -95,8 +92,6 @@ impl Switches {
                     }
                 })
                 .collect::<Vec<_>>();
-            // Keep ideal sources fixed even during a transition. Any
-            // contention still present at equilibrium is a hard failure.
             for &(i, x) in &drive {
                 next[i] = Some(x)
             }
@@ -121,8 +116,6 @@ impl Switches {
 }
 pub fn compare(c: &Circuit, t: &Technology) -> Result<usize, String> {
     if c.behavior == Behavior::Dff {
-        // Both data values at each of two consecutive rising edges.
-        // Settle a full low phase, then perturb D while CK remains high.
         let mut checked = 0;
         for a in [false, true] {
             for b in [false, true] {

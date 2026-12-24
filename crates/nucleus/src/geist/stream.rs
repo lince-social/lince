@@ -345,7 +345,6 @@ struct Reader {
     permits: Vec<Arc<Permit>>,
     overflow: Overflow,
     counts: Counts,
-    // Dropping this key revokes new accesses, even on outstanding clones.
     _access: Arc<()>,
     gap: bool,
     stopped: bool,
@@ -404,7 +403,7 @@ impl Pool {
         let size = self.format.layout()? as u64;
         let mut limit = u64::from(quota.items).min(quota.bytes / size) as usize;
         if quota.overflow == Overflow::Latest {
-            limit = limit.min(2); // one active and one replaceable preview
+            limit = limit.min(2);
         }
         self.retired.retain(|p| Arc::strong_count(p) > 1);
         let reserved = self.readers.values().map(|r| r.permits.len()).sum::<usize>() + self.retired.len();
@@ -461,8 +460,6 @@ impl Pool {
         self.closed = true;
         self.readers.clear();
         self.retired.clear();
-        // Hold only weak counters after revocation. Buffers are freed with
-        // the last outstanding access even if the retired pool stays alive.
         for slot in self.storage.drain(..) {
             if Arc::strong_count(&slot) > 1 {
                 self.retiring.push(Arc::downgrade(&slot));
@@ -493,8 +490,6 @@ impl Pool {
         let serial = self.sequence.checked_add(1).ok_or("Stream exhausted")?;
         let size = self.storage[0].0.len() as u64;
         if self.in_use() == self.storage.len() {
-            // Only unconsumed previews are replaceable. Never drop a queued
-            // ordered block or reuse a slot still held by a GPU fence.
             for reader in self.readers.values_mut() {
                 reader.replace_preview();
             }
@@ -576,8 +571,6 @@ impl Reader {
         if self.overflow == Overflow::Latest {
             self.counts.skipped = self.counts.skipped.saturating_add(1);
         } else {
-            // Deliver the accepted prefix first, the gap next and any later
-            // blocks last. Coalesce successive lost blocks into one boundary.
             self.counts.gaps = self.counts.gaps.saturating_add(1);
             self.gap = true;
             self.stopped = self.overflow == Overflow::Stop;

@@ -563,7 +563,6 @@ mod tests {
         assert_eq!(step.volts, None);
         assert_eq!(step.reading, Reading::Unavailable);
         assert_eq!(step.bytes, None);
-        // A 100 kΩ pull-down determines it: 0 V, zero counts, sequence 1.
         bench
             .bias_model(Bias {
                 volts: 0.,
@@ -582,7 +581,6 @@ mod tests {
                 })
                 .is_err()
         );
-        // A bias above the converter's range is refused by the converter, not clamped.
         bench
             .bias_model(Bias {
                 volts: 5.,
@@ -595,11 +593,8 @@ mod tests {
                 .unwrap_err()
                 .contains("converter input outside 0–3.3 V")
         );
-        // The track refuses its endpoints rather than clamping them.
         assert!(bench.turn(1.).is_err());
         assert_eq!(bench.position(), 0.5);
-        // A program that reaches for the C3's own converter is refused with that address.
-        // lui x1, 0x60040 ; wfi ; lw x2, 0(x1)
         let mut image = ELF.to_vec();
         let text = 0x1000;
         image[text..text + 12].copy_from_slice(

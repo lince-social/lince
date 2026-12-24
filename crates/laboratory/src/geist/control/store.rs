@@ -450,8 +450,6 @@ pub fn keep_service(
         expected,
         &receipt.snapshot.schema,
         &receipt.binding,
-        // The schema and mapping are already stored in Binding. Recreate
-        // the decoded commands on reopen and compare the complete receipt.
         [(
             Product::Evidence,
             encode(&(

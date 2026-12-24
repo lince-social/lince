@@ -51,8 +51,6 @@ pub struct Invocation {
 pub struct Completed {
     receipt: Invocation,
     arrived_ns: u64,
-    // The parent owns the only strong handle. Cancelling or completing it
-    // retires even replies that have already left the queue.
     parent: Option<Weak<()>>,
 }
 
@@ -120,8 +118,6 @@ impl Completed {
                 }
             }
             (Skill::Hover, Senses::Board(board)) => {
-                // The fixture's support is 4 N in world up. Refuse a heavier
-                // transfer instead of treating saturation as a hover.
                 if !(board.mass_kg > 0.0 && board.mass_kg * 9.81 <= 4.0)
                     || !board.height_m.is_finite()
                     || !board.speed_m_s.is_finite()
@@ -199,8 +195,6 @@ impl Calls {
         bytes: &[u8],
         now_ns: u64,
     ) -> Result<Invocation, &'static str> {
-        // A child can never outlive its parent, so one pass purges every
-        // descendant of a timed-out invocation, even at queue capacity.
         self.active
             .retain(|_, pending| pending.receipt.until_ns > now_ns);
         if bytes.len() > 1_024 || self.active.len() >= 64 || self.budget == 0 {
@@ -275,8 +269,6 @@ impl Calls {
 
     pub fn cancel(&mut self, id: u64) {
         self.active.remove(&id);
-        // Parents always precede children. Four levels bound cleanup even
-        // when cancellation happens with the normal queue at capacity.
         for _ in 0..3 {
             let mut missing = [0; 64];
             let mut count = 0;

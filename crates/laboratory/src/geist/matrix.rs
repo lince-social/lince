@@ -13,8 +13,6 @@ use super::{
 const RUNS: usize = 64;
 const LIMIT: usize = 2 << 20;
 const CHECKS: usize = 96;
-// v1 labelled the Pareto frontier count as all feasible layouts. Regenerate
-// that exact history on reopen while reporting both populations in v2.
 const SCHEMA: u16 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,8 +99,6 @@ pub struct Matrix {
     pub trials: Vec<Trial>,
 }
 
-// These describe the verification boundary. Obtain grants, unavailable engineering
-// actions and operation versions from their actual owners when preparing the index.
 const STAGES: [(&str, &str, &str, &str, &str); 16] = [
     (
         "Control",
@@ -340,8 +336,6 @@ impl Matrix {
             repeated_trace,
             measurements: rows.0,
         };
-        // Check capacity and schema before changing any counters. No raw traces or
-        // private regional pages are retained in the index.
         if trial.measurements.len() > CHECKS
             || self.bytes()?.len() + encode(&trial)?.len() + 512 > LIMIT
         {
@@ -388,7 +382,6 @@ impl Matrix {
         generated.schema = self.schema;
         generated.record(capture)?;
         let mut observed = generated.trials.pop().ok_or("Empty measurement")?;
-        // The independent record has no history. Reopen validates this link.
         observed.repeated_trace = last.repeated_trace;
         if encode(&observed)? != encode(last)? {
             return Err("Measurement belongs to another capture".into());
@@ -540,8 +533,6 @@ impl Rows {
                             (point.response.dc_out_v-10_000./10_559.5).abs());
                     }
                 }
-                // Older captures predate the moving insertion. Retain their
-                // original rows when validating their stored measurements.
                 if let Some(transfer) = e.pin_transfer {
                     self.measure(
                         4,
@@ -568,8 +559,6 @@ impl Rows {
                         transfer.speed_error_rad_s,
                     );
                     let [light, heavy] = e.shoulder_load;
-                    // Independent horizontal rail references at 100 ms,
-                    // including saturation at 0.5 N m on the heavier load.
                     self.measure(
                         5,
                         "one kilogram shoulder angle error",
@@ -1019,7 +1008,6 @@ impl Rows {
     }
 
     fn chair(&mut self, c: &scenarios::chair::Comparison) {
-        // The last branch is the hardware chosen without the withheld loads.
         let branch = c.branches.last();
         self.measure(
             15,
@@ -1156,7 +1144,6 @@ impl Rows {
             s.brief.ridge_mm as f64,
             beam.map(|b| b.length_mm as f64),
         );
-        // Absolute fixture numbers apply only to the unedited synthetic input.
         static SYNTHETIC: std::sync::OnceLock<Digest> = std::sync::OnceLock::new();
         let synthetic = SYNTHETIC.get_or_init(|| {
             fingerprint(&site::Study::default(), 16 << 20)
@@ -1254,8 +1241,6 @@ impl Rows {
         use learning::{Study, package, swing, training};
         use serde_json::Value;
 
-        // Only fixed fixture labels and scalar measurements enter this index. Never
-        // derive row counts or labels from the size or contents of a private trace.
         fn bit(value: bool) -> f64 {
             f64::from(u8::from(value))
         }
@@ -1308,8 +1293,6 @@ impl Rows {
             );
         }
 
-        // An infeasible controller can reproduce its actions exactly. Check
-        // completion, the physical result and solver agreement independently.
         fn half_step(rows: &mut Rows, original: &Value, replay: &Value) {
             for (name, key, expected) in [
                 ("half-step integration steps", "steps", 40_000.),
@@ -1347,8 +1330,6 @@ impl Rows {
                 1.,
                 peaks.map(|(a, b)| bit(a.len() == b.len())),
             );
-            // Track signed peaks at matching indices. A missing extremum
-            // provides no displacement or timing measurement.
             for (name, key, unit) in [
                 ("largest half-step peak change", "angle_deg", "deg"),
                 ("largest half-step reversal time change", "at_s", "s"),
@@ -1473,8 +1454,6 @@ impl Rows {
                     number("/block_cost/regenerated_steps"),
                 );
                 if data["stopped"].as_bool() == Some(true) {
-                    // A continuation can stop after validation but before the exam.
-                    // Missing final measurements are intentional here.
                     self.flag(7, "no early export", report.artifact.is_none());
                     self.measure(
                         7,
@@ -1558,8 +1537,6 @@ impl Rows {
                         })
                     }),
                 );
-                // Reconstruct the cohort independently. A count alone cannot catch a
-                // training or validation case copied into a 48-entry final report.
                 let cohort = data["final_starts"].as_array();
                 let frozen = settings.and_then(|(n, _)| training::final_starts(n).ok());
                 let matches = cohort.zip(frozen.as_ref()).and_then(|(actual, expected)| {
@@ -1669,8 +1646,6 @@ impl Rows {
                 artifact: input,
                 target_degrees,
             } if !learning::package::is_wind(input) => {
-                // Open only the bounded native profile. A report cannot change the
-                // expected period by rewriting its own timer or compatibility fields.
                 let binding = package::Binding::default();
                 let profile = package::Prepared::open(input)
                     .and_then(|p| p.compatibility(binding))
@@ -1878,8 +1853,6 @@ impl Rows {
                         3.,
                         count("/distillation/evidence/teacher/reference_reversed_shifted"),
                     );
-                    // An unrepresentable teacher has no deployed compact law. Do
-                    // not substitute the source controller's successful evaluation.
                     self.measure(
                         8,
                         "distilled law training error",
@@ -1998,8 +1971,6 @@ impl Rows {
                     8.,
                     count("/actions"),
                 );
-                // The held probe starts at trajectory 16, after all 16 training
-                // trajectories. Verify the physical inputs without retaining them.
                 let phase = 16_f32 * 0.73;
                 let aligned = number("/held_start/0")
                     .zip(number("/held_start/1"))
@@ -2456,7 +2427,6 @@ mod learning_rows {
     fn observe(study: &Study, report: &Report) -> Rows {
         let mut rows = Rows::default();
         rows.learn(study, report);
-        // Matrix::record adds budget checks in addition to the fixture checks.
         assert!(rows.0.len() + 3 <= CHECKS);
         rows
     }

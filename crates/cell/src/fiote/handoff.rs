@@ -146,7 +146,6 @@ impl Host {
         {
             return Err("Use a stable request ID of at most 128 letters/digits, a Fiote Record UID, and a request of at most 64 KiB.".into());
         }
-        // Any Fiote answering in the source thread may delegate from it.
         if !self
             .thread_participant(&source.thread, &source.fiote)
             .await?
@@ -253,7 +252,6 @@ impl Host {
         save(&path, &receipt)?;
         let started = async {
             let head = format!("Delegated from {}", self.record(&source.fiote).await?.head);
-            // The side thread answers with its recipient when someone writes there later.
             let thread = self.fiote_thread(&request.target, &head).await?;
             receipt.thread = Some(thread.clone());
             save(&path, &receipt)?;

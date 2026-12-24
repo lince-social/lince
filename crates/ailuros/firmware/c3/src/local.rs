@@ -207,9 +207,6 @@ impl Local {
         now >= self.next_ns
     }
     pub fn stop(&mut self, now: u64, reason: Reason) {
-        // Preserve the first cause of a stop through a trailing in-flight
-        // heartbeat, disconnect, late request or withdrawal. The next
-        // valid ARM begins a new stop record, still without permission.
         if self.window.is_none() && self.reason.is_some_and(|r| r != Reason::Disabled) {
             return;
         }
@@ -268,8 +265,6 @@ impl Local {
     }
     fn stationary(&self, now: u64) -> bool {
         let l = self.config.limits;
-        // Elapsed wall time alone cannot establish standstill. Require
-        // three distinct feedback points spanning two control periods.
         let Some((start, last)) = self.rest_since.zip(self.last_sample) else {
             return false;
         };
@@ -674,8 +669,6 @@ mod tests {
         board.poll(75 * MS, HELD);
         assert_eq!(board.reason, Some(Reason::LinkLost));
         assert!(!board.gate());
-        // Even with a live link and usable feedback, missing controller
-        // updates disable the gate on the local clock.
         let mut cfg = config();
         cfg.limits.sensor_age_ns = 100 * MS;
         let mut board = moving_with(cfg);
@@ -723,7 +716,6 @@ mod tests {
         assert!(!board.gate());
         board.operator(32 * MS, message(MOVE, 3, 32 * MS), HELD);
         assert!(!board.gate());
-        // An in-flight request cannot overwrite the cause of the stop.
         assert_eq!(board.reason, Some(Reason::LocalStop));
         let mut board = moving();
         board.poll(46 * MS, HELD);

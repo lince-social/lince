@@ -71,7 +71,6 @@ impl Group {
         if !density.is_finite() {
             return Err(Error::InvalidModel);
         }
-        // Re Z of a passive network is never negative; a rounding residue below zero is none.
         Ok(density.max(0.))
     }
 }
@@ -90,7 +89,6 @@ impl ThermalNoise {
             return Err(Error::InvalidModel);
         }
         let scale = std::f64::consts::TAU * self.tau;
-        // atan subtraction as a single atan2 avoids cancellation in narrow bands.
         let bandwidth = if scale == 0. {
             hi - lo
         } else {

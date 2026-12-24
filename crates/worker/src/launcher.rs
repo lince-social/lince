@@ -248,7 +248,6 @@ pub enum Outcome {
 impl Outcome {
     pub fn words(&self) -> String {
         match self {
-            // The worker answered that the job failed: the job failed, it did not complete.
             Outcome::Completed(JobResult::Failed(why)) => format!("failed: {why}"),
             Outcome::Completed(result) => format!("completed: {}", result.words()),
             Outcome::Stopped(limit) => format!("stopped at its {}", limit.words()),
@@ -660,8 +659,6 @@ impl Launcher {
             &request.inputs,
             data_limit,
             request.limits.wall.as_secs() + 1,
-            // A worker runs a registered method and never reaches a network: there is no field on
-            // a `Request` that could ask for one.
             namespaces::Plan::Offline,
         );
         let (child, channel) = match spawned {
@@ -683,7 +680,6 @@ impl Launcher {
         };
         let outcome = worker.drive(&request, applied, data_limit, cancel, &mut counters);
         let (outcome, enforcement, decided, cause, acknowledged) = outcome;
-        // Dispatch stops: nothing more is sent or read.
         let _ = worker.channel.shutdown(std::net::Shutdown::Both);
         let dispatch_stopped = decided.elapsed();
         let stderr = worker.end();
@@ -804,8 +800,6 @@ impl Launcher {
         if request.inputs.len() > MAX_INPUTS {
             return refuse(format!("more than {MAX_INPUTS} inputs"), counters);
         }
-        // No queued tool starts after a confirmed cancellation; the lease goes back with this
-        // return, before anything was spawned.
         if cancel.is_cancelled() {
             return early(Outcome::Cancelled, counters);
         }
@@ -815,15 +809,8 @@ impl Launcher {
                 counters,
             );
         };
-        // The one writable directory is this launcher's own staging folder: the shim is told that
-        // folder, confines itself to it and makes it the tool's working directory. A caller's
-        // value is replaced, because adoption and removal both happen here. Naming it costs
-        // nothing on disk, so it is named before the job is checked and before anything is made.
         let (name, staging) = self.names("tool", &request.name);
         job.work = staging.clone();
-        // The variables whose value is a folder inside that staging folder. The folder name is
-        // the caller's, the path is this launcher's: a name that is not a plain file name cannot
-        // reach the environment, so no variable can point a build outside its own tree.
         for (variable, folder) in &request.staging_env {
             if !staging::plain_name(folder) {
                 return refuse(
@@ -834,8 +821,6 @@ impl Launcher {
             job.env
                 .push((variable.clone(), staging.join(folder).display().to_string()));
         }
-        // Every word of the exec table, the filled-in environment included, before anything is
-        // made on disk and before any process exists.
         if let Err(why) = job.check() {
             return refuse(why, counters);
         }
@@ -857,9 +842,6 @@ impl Launcher {
                 );
             }
         }
-        // The destination of a declared directory output is this launcher's to write and the
-        // caller's to choose; it is checked before anything starts, so a job that could not hand
-        // its tree over never runs at all.
         if let Some((name, to)) = &request.produces {
             if !to.is_absolute() {
                 return refuse(
@@ -897,11 +879,6 @@ impl Launcher {
         }
         let (leaf, applied) = self.leaf(&name, &request.limits);
         let data_limit = data_limit(&applied, &request.limits);
-        // The declared grants, and the only place either is ever asked for: the shim reads its own
-        // argument list and grants `Access::ReadWriteExecute` over the staging folder it is told
-        // about, and this launcher's own pre-exec step keeps the network namespace for a job that
-        // declares a fetch. A worker (`CHILD_COMMAND`) never gets either word, and neither does a
-        // tool whose adapter does not declare it.
         let shim_args = shim_arguments(&request);
         let spawned = self.spawn(
             &shim,
@@ -931,12 +908,10 @@ impl Launcher {
         };
         let (ran, enforcement, decided, cause, acknowledged) =
             worker.drive_tool(&request, &job, applied, data_limit, cancel, &mut counters);
-        // Dispatch stops: nothing more is sent or read.
         let _ = worker.channel.shutdown(std::net::Shutdown::Both);
         let dispatch_stopped = decided.elapsed();
         let shim_stderr = worker.end();
         let worker_ended = decided.elapsed();
-        // The tool has ended: nothing changes its folder from here to the removal below.
         let (stdout, stdout_truncated) = capture_up_to(&worker.staging.join(&job.stdout), stdout_limit);
         let (stderr, stderr_truncated) = capture(&worker.staging.join(&job.stderr));
         let staged = staged_names(&worker.staging, &[job.stdout.as_str(), job.stderr.as_str()]);
@@ -944,7 +919,6 @@ impl Launcher {
             Ran::Exited(exit) => {
                 let outputs = declared_outputs_unless(&worker.staging, &request.outputs, &|| cancel.is_cancelled());
                 match tool_outcome(exit, worker.counters(), &shim_stderr, outputs) {
-                    // Only a completion can publish the tool's outputs.
                     (Outcome::Completed(JobResult::Tool { status, outputs }), _) => {
                         match staging::adopt_unless(&worker.staging, &outputs, store, &|| cancel.is_cancelled()) {
                             Ok(None) => (Outcome::Cancelled, None, Vec::new()),
@@ -956,15 +930,11 @@ impl Launcher {
                             Err(why) => (Outcome::Failed(why), Some(status), Vec::new()),
                         }
                     }
-                    // A signal or a limit recorded between the last poll and exit.
                     (outcome, status) => (outcome, status, Vec::new()),
                 }
             }
             Ran::Decided(outcome) => (outcome, None, Vec::new()),
         };
-        // The one declared output that is a directory, handed over before the staging folder is
-        // removed and only for a run the tool itself completed cleanly: a tree is not adopted by
-        // hash, and a half-written one is never handed on as a completion.
         let completed_cleanly = matches!(
             outcome,
             Outcome::Completed(JobResult::Tool { status: 0, .. })
@@ -1242,7 +1212,6 @@ fn capture_up_to(path: &Path, limit: usize) -> (Vec<u8>, bool) {
         return (Vec::new(), false);
     };
     let mut bytes = Vec::new();
-    // One byte past the cap: reading it is how the truncation is known.
     if file
         .take(limit as u64 + 1)
         .read_to_end(&mut bytes)
@@ -1296,8 +1265,6 @@ fn move_out(from: &Path, to: &Path) -> Result<(), String> {
     if fs::rename(from, to).is_ok() {
         return Ok(());
     }
-    // A different filesystem: copied member by member, and a partial copy is removed rather than
-    // left behind as though it were whole.
     if let Err(e) = copy_tree(from, to) {
         let _ = fs::remove_dir_all(to);
         return Err(format!(
@@ -1314,7 +1281,6 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
-        // `file_type` here does not follow links, so a link is seen as a link and refused.
         let kind = entry.file_type()?;
         let target = to.join(entry.file_name());
         if kind.is_dir() {
@@ -1482,12 +1448,7 @@ impl Worker {
             files: report.files,
             system_calls: report.system_calls,
             network,
-            // A registered method runs inside the worker and starts no program: its staging
-            // folder is writable and never executable, and there is no word that would change
-            // that on this path.
             staging: Staging::NoExecute,
-            // Nor is there one that would give it an interface: a worker is always given a
-            // network namespace of its own, and `Request` has no field that could ask otherwise.
             interfaces: Interfaces::None,
         };
         let refusal = match (&request.requirement, &request.job) {
@@ -1631,10 +1592,6 @@ impl Worker {
         counters: &mut Counters,
     ) -> Drove {
         let (applied, network) = self.start(applied);
-        // For a declared fetch the namespace was deliberately not made, so the hold says that
-        // instead of `own_network`'s guess that the kernel refused one. It stays a `Missing`
-        // hold, honestly: what keeps it from refusing the job is the declared grant beside it
-        // ([`Interfaces::Declared`]), which `Enforcement::missing` does not count.
         let network = if request.needs_network {
             Hold::Missing(
                 "no network namespace was made for it: this capability declares a dependency \
@@ -1675,13 +1632,7 @@ impl Worker {
             files: unasked(),
             system_calls: unasked(),
             network,
-            // Nothing has been confined yet, so nothing was executable yet either. The declared
-            // grant is recorded below, once the shim says it applied its rule set.
             staging: Staging::NoExecute,
-            // This one is known the moment the shim exists: the namespace was decided between
-            // fork and exec, so it is recorded here and carried into the report below. It is why
-            // a declared fetch is not refused by the check that follows — `missing` does not
-            // count a grant.
             interfaces: if request.needs_network {
                 Interfaces::Declared {
                     declared_by: request.name.clone(),
@@ -1699,7 +1650,6 @@ impl Worker {
             return refused(launcher_holds);
         }
         let confinement = ToWorker::Confine(Confinement {
-            // The same staging directory as seen by the shim after its private mounts.
             staging: job.work.clone(),
             readable: request.readable.clone(),
             inputs: input_slots(&request.inputs),
@@ -1717,7 +1667,6 @@ impl Worker {
         }
         let report = match self.wait(Instant::now() + START_WAIT, cancel, counters) {
             Wake::Frame(FromWorker::Ready(report)) => report,
-            // The one frame a shim sends after its report: the tool did not start.
             Wake::Frame(FromWorker::Done(JobResult::Failed(why))) => return fault(why),
             Wake::Frame(FromWorker::Done(result)) => {
                 return fault(format!("the shim answered a job: {}", result.words()));
@@ -1742,10 +1691,6 @@ impl Worker {
         let enforcement = Enforcement {
             files: report.files,
             system_calls: report.system_calls,
-            // What the staging tree actually was, and the capability that asked for it. The shim
-            // applies one rule set or refuses to exec at all, so a held `files` hold with this
-            // request is exactly the grant the shim was started with — and a shim that could not
-            // confine itself never ran the tool, whatever this says.
             staging: if request.runs_what_it_writes {
                 Staging::Executable {
                     declared_by: request.name.clone(),
@@ -1764,7 +1709,6 @@ impl Worker {
             (ran, Some(enforcement.clone()), now, cause, Duration::ZERO)
         };
         match ended {
-            // tool_outcome checks the final kernel counters after descendants exit.
             Ended::Exited(status) => decided(Ran::Exited(status), Cause::Finished),
             Ended::Shim(why) => decided(Ran::Decided(Outcome::Failed(why)), Cause::Fault),
             Ended::Gone => decided(
@@ -1867,7 +1811,6 @@ impl Worker {
                             "the shim sent {message:?} after its report"
                         ));
                     }
-                    // The shim's channel closed: the tool has replaced it and speaks no protocol.
                     Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => open = false,
                     Err(e) => return Ended::Broken(format!("the shim's frame: {e}")),
                 }
@@ -2124,8 +2067,6 @@ mod tests {
         fs::write(work.join("scratch.tmp"), b"junk").expect("written");
         fs::write(work.join("out"), b"said\n").expect("written");
         fs::write(work.join("err"), b"").expect("written");
-        // The whole listing, minus the shim's own captures: the adapter layer discards and names
-        // what it did not declare, which it cannot do from the declared part alone.
         assert_eq!(
             staged_names(work, &["out", "err"]),
             ["report.rpt", "scratch.tmp"]

@@ -72,7 +72,6 @@ fn an_expired_lease_stops_at_a_hundred_milliseconds_and_reconnecting_does_not_re
     let mut controller = activated();
     let mut commands: Vec<Command> = Vec::new();
 
-    // One command, leased from 0 up to but excluding 100 ms.
     commands.push(controller.update(
         0,
         Some(encoder(0, 1)),
@@ -80,7 +79,6 @@ fn an_expired_lease_stops_at_a_hundred_milliseconds_and_reconnecting_does_not_re
     ));
     assert_eq!(controller.state(), State::Following { since_ns: 0 });
 
-    // No renewal, a 10 ms period: every update up to 90 ms is still following.
     for step in 1..10u64 {
         let at_ns = step * PERIOD_NS;
         commands.push(controller.update(at_ns, Some(encoder(at_ns, step + 1)), None));
@@ -90,7 +88,6 @@ fn an_expired_lease_stops_at_a_hundred_milliseconds_and_reconnecting_does_not_re
         );
     }
 
-    // The first update at 100 ms enters the stopping state.
     commands.push(controller.update(LEASE_NS, Some(encoder(LEASE_NS, 11)), None));
     assert_eq!(
         controller.state(),
@@ -105,7 +102,6 @@ fn an_expired_lease_stops_at_a_hundred_milliseconds_and_reconnecting_does_not_re
         "the reason is the expiry, not a lost sample"
     );
 
-    // Reconnecting at 110 ms cannot restart it.
     commands.push(controller.update(
         RECONNECT_NS,
         Some(encoder(RECONNECT_NS, 12)),
@@ -117,9 +113,6 @@ fn an_expired_lease_stops_at_a_hundred_milliseconds_and_reconnecting_does_not_re
     );
     assert_eq!(controller.last_refusal(), Some(Refusal::NotActivated));
 
-    // The time taken to reach rest is a separate question: the value walks down under
-    // `max_accel` (20 rad/s² over a 10 ms period is 0.2 rad/s a step) and only then is it
-    // stopped.
     let mut at_ns = RECONNECT_NS;
     while controller.state() != State::Stopped && at_ns < 2_000 * MS {
         at_ns += PERIOD_NS;
@@ -132,7 +125,6 @@ fn an_expired_lease_stops_at_a_hundred_milliseconds_and_reconnecting_does_not_re
         "rest comes after the stop decision, not with it"
     );
 
-    // No persisted or simulated request may reach a physical output.
     assert!(
         commands.iter().all(|c| c.simulated_only),
         "every command is simulated only"
@@ -189,7 +181,6 @@ fn a_pod_exchange_returns_to_simulation_and_needs_a_fresh_local_activation() {
         Some(StopReason::PodChange)
     );
 
-    // Nothing is followed until a fresh local activation.
     let command = controller.update(
         10 * MS,
         Some(encoder(10 * MS, 2)),
@@ -228,7 +219,6 @@ fn the_local_stop_and_the_watchdog_are_enforced_without_a_workspace() {
         "the activation went with the stop"
     );
 
-    // The watchdog alone: a controller that stops being fed stops.
     let mut fed = activated();
     fed.update(
         0,
@@ -278,19 +268,16 @@ fn an_unbounded_observation_ends_the_active_request() {
 #[test]
 fn the_two_request_rows_map_to_the_wheel_rates_and_back() {
     let base = RollingBase::AILUROS;
-    // Row 1: 100 mm/s straight.
     let straight = base.wheel_rates(0.1, 0.0);
     assert!((straight[0] - 2.0).abs() < 1e-12 && (straight[1] - 2.0).abs() < 1e-12);
     let (forward, yaw) = base.body_rates(2.0, 2.0);
     assert!((forward - 0.1).abs() < 1e-12, "100 mm/s forward");
     assert!(yaw.abs() < 1e-12, "no turn");
-    // Row 2: 1 rad/s left in place.
     let spin = base.wheel_rates(0.0, 1.0);
     assert!((spin[0] + 2.0).abs() < 1e-12 && (spin[1] - 2.0).abs() < 1e-12);
     let (forward, yaw) = base.body_rates(-2.0, 2.0);
     assert!(forward.abs() < 1e-12, "a fixed midpoint");
     assert!((yaw - 1.0).abs() < 1e-12, "1 rad/s left");
-    // One second of each, integrated: 100 mm forward, and 1 rad left about a fixed midpoint.
     let second = 1_000_000_000u64;
     let ramp = |rate: f64| Input::Prescribed {
         joint: 0,

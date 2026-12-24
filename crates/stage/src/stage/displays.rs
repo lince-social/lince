@@ -300,7 +300,6 @@ impl<H: Host> Stage<H> {
     /// "Keep": the deadline is disarmed and the displays stay as they are. Whether an
     /// arrangement was being tried.
     pub fn keep_arrangement(&mut self) -> bool {
-        // A queued confirmation can run before the next tick after expiry.
         self.arrangement_trial_tick(now_ns());
         if self.seat.arrangement_trial.as_ref().is_some_and(|t| t.reverting) {
             return false;

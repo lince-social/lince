@@ -37,7 +37,6 @@ fn option(key: &str, label: &str, fallback: &str, value: &str) -> Result<Value, 
     } else {
         value
     };
-    // Errors in the environment must not echo a credential into the status line.
     let parsed = serde_json::from_str::<Value>(value).ok();
     parsed
         .filter(|v| match key {
@@ -305,8 +304,6 @@ fn clear_program(p: &Panel) {
 }
 
 pub(super) fn begin_form(p: &Rc<Panel>, w: &mut World) {
-    // The account editor uses the same field names. Never carry arguments,
-    // secrets or folder grants between that editor and a new executable.
     clear_program(p);
     let panel = p.clone();
     w.on_cleanup(move |_| clear_program(&panel));
@@ -364,7 +361,6 @@ pub(super) fn program(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str,
             }
         });
         let (panel, record) = (p.clone(), record.to_owned());
-        // The form's one main action (Fiote.md, Look): the others have no edge.
         main_button(w, row, "Save agent", move |w| {
             let p = &panel;
             match config(p, w, &Value::Null) {
@@ -535,7 +531,6 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         );
     }
     if !thread.is_empty() && *p.thread.borrow() == thread {
-        // One way back for every kind of Fiote (Fiote.md, Thread details: Who answers).
         p.send_button(
             w,
             body,

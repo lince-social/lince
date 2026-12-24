@@ -257,7 +257,6 @@ impl DocOp {
                 out.extend([Field::Placed(*slot), Field::Wall(*slot)]);
             }
             DocOp::Relate { slot, to, .. } => {
-                // The relations, the frame parent they name and the pose they are checked at.
                 out.extend([
                     Field::Placed(*slot),
                     Field::Relations(*slot),
@@ -272,9 +271,6 @@ impl DocOp {
             DocOp::Mate { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Mate(*slot)]);
             }
-            // The one-place-at-a-time rule reads every other placement's installation when the
-            // op applies; the fields named here are the placement's own: its installation, and
-            // the history its wear readings must stay inside.
             DocOp::Install { slot, .. } => {
                 out.extend([
                     Field::Placed(*slot),
@@ -282,7 +278,6 @@ impl DocOp {
                     Field::Service(*slot),
                 ]);
             }
-            // Its history is checked against the placement's current installation.
             DocOp::Service { slot, .. } => {
                 out.extend([
                     Field::Placed(*slot),
@@ -293,8 +288,6 @@ impl DocOp {
             DocOp::Harness { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Harness(*slot)]);
             }
-            // Uniqueness reads every other placement's key when the op applies; the fields
-            // named here are the placement's own.
             DocOp::Key { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Key(*slot)]);
             }

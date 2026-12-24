@@ -109,9 +109,6 @@ struct Stream {
     generation: String,
 }
 
-// Serde's defaults allow omitted fields. Do not let an unrecognized
-// field silently disappear when a proposed request is decoded. Compare
-// names recursively, including each item in a nested list of inputs.
 fn declared_shape(input: &Value, decoded: &Value) -> bool {
     match (input,decoded) {
         (Value::Object(fields), Value::Object(form)) => fields.iter().all(|(name,value)|
@@ -127,10 +124,6 @@ fn assistant_arguments(input: &Value, message: &Message) -> Result<(), String> {
 
     let decoded = match message {
         Message::Fiote { request, .. } => {
-            // A reviewed local service still runs with an operator principal.
-            // Keep the initiating Fiote's identity through Check AND Apply.
-            // A different project, agent or policy can restore command access
-            // even when this particular request never mentions commands.
             if engine::operation_origin::is_fiote() && matches!(request,
                 Fiote::ThreadProject { .. } | Fiote::WorkingDirectory { .. }
                 | Fiote::ThreadChoose { .. } | Fiote::SessionDirectories { .. }
@@ -217,7 +210,6 @@ fn message(call: &Call) -> Result<Message, String> {
     }
     args.insert("type".into(), json!(call.member));
     let m = if matches!(call.member.as_str(), "fiote" | "speech") {
-        // A serde error can embed the offending credential or audio.
         let message = serde_json::from_value(fields).map_err(|_| "Invalid local service request")?;
         assistant_arguments(&call.args["request"], &message)?;
         message
@@ -231,8 +223,6 @@ fn message(call: &Call) -> Result<Message, String> {
 }
 
 impl Services {
-    // Re-evaluate caller-sensitive policy after review and before creating
-    // a stream. A previous Check is neither authentication nor permission.
     async fn authorized(&self, actor: Option<&str>, call: &Call) -> Result<Message,String> {
         let request=message(call)?;
         if actor.is_some() && matches!(&request,
@@ -368,8 +358,6 @@ impl Owner for Services {
                     let mut map = streams();
                     map.retain(|_, s| !s.sender.is_closed());
                     let key = (principal.clone(), call.subject);
-                    // A first request reviewed before a stream existed cannot
-                    // be applied to a different stream that appeared meanwhile.
                     let same = match map.get(&key) {
                         Some(slot) => guard.as_str() == Some(slot.generation.as_str()),
                         None => guard.is_null(),
@@ -424,8 +412,6 @@ impl Services {
         };
         let runtime = self.runtime.clone();
         tokio::spawn(async move {
-            // Cursor changes are signalled immediately. The slower periodic
-            // refresh is only needed for live time-dependent subscriptions.
             let mut sync = SyncEvents::new(&runtime.engine).with_presence(session.presence_changes());
             let (out, mut output) = mpsc::channel(64);
             let (done, mut closed) = mpsc::channel(16);
@@ -506,9 +492,6 @@ impl Client {
                     .commands
                     .request(&self.runtime.engine, request)
                     .await?;
-                // Retain the original direct response for existing callers.
-                // Subscriptions see the canonical command frame in their
-                // own bounded log, just like every other service event.
                 let frame = serde_json::to_value(ServerMessage::Command {
                     id, response: result,
                 }).map_err(error)?;
@@ -552,8 +535,6 @@ impl Client {
                 let replies = if matches!(&other, Message::Act {
                     action:engine::actions::Action::PresentComponent { .. }, ..
                 }) && self.session.geist_subject().is_none() {
-                    // Mirror only the resolved presentation delivered for
-                    // this action. The immediate ActionOk is unchanged.
                     let (replies, delivered) = engine::component_presentation::with_component_receipt(
                         self.session.handle(other)
                     ).await;

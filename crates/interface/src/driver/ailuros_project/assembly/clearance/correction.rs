@@ -227,16 +227,12 @@ pub(in crate::driver::ailuros_project) fn preview(
             )
         }
     };
-    // A plug beyond the outer edge of a finite wall is clear of the wall but outside the
-    // opening. Keep the inner faces in order before measuring their distances.
     let half_room = (opening.opening_width_mm - opening.plug_width_mm) / 2.;
     if (centre - opening.opening_centre_x_mm).abs() >= half_room {
         return Err(format!("{path} · both walls need positive clearance"));
     }
     let left = gap(&opening, centre, Wall::Left).with_limits(limit);
     let right = gap(&opening, centre, Wall::Right).with_limits(limit);
-    // In this board-top model each inner face is straight. During straight insertion
-    // each gap varies linearly with lateral offset, so its minimum is at one end.
     let worst = (left.gap_mm + offset.min(0.)).min(right.gap_mm - offset.max(0.));
     let bound = left.bound_mm.max(right.bound_mm);
     let rounding = 8. * f64::EPSILON * (1. + centre.abs() + opening.opening_width_mm);

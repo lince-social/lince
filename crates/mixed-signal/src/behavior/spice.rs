@@ -100,7 +100,6 @@ pub fn document(
             model.ports().len()
         )));
     }
-    // A port as the variant spells it; an internal node as the subcircuit first wrote it.
     let named = |node: &str| -> String {
         model
             .ports()

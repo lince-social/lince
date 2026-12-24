@@ -371,8 +371,6 @@ impl Contents {
             self.status = Some(OUT_OF_REACH);
         }
         for (i, (p, st)) in self.panels.iter().zip(&mut self.state).enumerate() {
-            // What it is in the view that shows it best, and the largest scale a view it reads
-            // in asks.
             let mut best = Reach::OffScreen;
             let mut asked: Option<i8> = None;
             for s in self.seen.iter().filter_map(|row| row.get(i)) {
@@ -615,8 +613,6 @@ fn south_facing(corner: DVec3) -> Chart {
 /// second room's north wall (2.5 m east, 1.4 m up), behind the dividing wall from the first room.
 /// Both are animated: they want a frame on every frame.
 pub fn panels() -> Vec<Panel> {
-    // The dividing wall's face towards the first room is y = 0.85 m; the north wall's inner face
-    // y = 5.7 m; both 4 m east and 2.6 m up at their top-left corner.
     let wall = south_facing(DVec3::new(400.0, 85.0, 260.0));
     let north = south_facing(DVec3::new(400.0, 570.0, 260.0));
     vec![

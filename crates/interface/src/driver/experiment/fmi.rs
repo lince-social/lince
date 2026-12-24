@@ -280,7 +280,6 @@ pub(crate) fn open(
     if cancel.is_cancelled() {
         return Err("Comparison cancelled".into());
     }
-    // The recorded-input comparator never needs peers to roll back.
     let (host, opened) = WorkerHost::start(launcher, &fmu, archive, budget, cancel.clone(), false)?;
     let platform=worker_fmi::platform().ok_or("No supported FMI platform")?;
     if opened.platform != platform || opened.fmi_version!=worker_fmi::FMI_VERSION
@@ -299,8 +298,6 @@ pub(crate) fn open(
         recipe: recipes.join("thermal.replay.jsonl"),
     };
     let (host,probe)=if opened.state.serialize && opened.state.get_and_set {
-        // The two confined instances never overlap. The first closes
-        // before we reserve the second worker's memory and CPU budget.
         let proof=FmuDomain::probe_runtime(&fmu,binding,Box::new(host),&run).map_err(|e|e.to_string())?;
         if cancel.is_cancelled() {return Err("Cancelled after state verification".into())}
         let (mut live,loaded)=WorkerHost::start(launcher,&fmu,archive,budget,cancel,false)?;

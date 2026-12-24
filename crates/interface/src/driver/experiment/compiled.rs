@@ -462,7 +462,6 @@ pub fn compile_with(
 fn assemble(sheet: &Sheet, reference: &Terminal, checked: Checked) -> Result<Compiled, String> {
     let reference_name = sheet.display(reference);
 
-    // The part of the design that reaches the reference.
     let mut reached: BTreeSet<Node> = BTreeSet::from([0]);
     loop {
         let before = reached.len();
@@ -490,7 +489,6 @@ fn assemble(sheet: &Sheet, reference: &Terminal, checked: Checked) -> Result<Com
             .part_of(id)
             .map_or_else(|| format!("element {id}"), |p| p.reference.clone())
     };
-    // A part as the findings say it: its name, and a source's own value.
     let said = |id: ElementId| {
         let model = checked.elements.iter().find(|e| e.id == id).map(|e| e.model);
         match model {
@@ -506,7 +504,6 @@ fn assemble(sheet: &Sheet, reference: &Terminal, checked: Checked) -> Result<Com
     let mut other = Vec::new();
     let mut unsolved = Vec::new();
 
-    // Missing models first, at their pins; one on the solved circuit blocks it.
     for u in &checked.unsupported {
         let line = u.line(sheet);
         let on_group = u
@@ -522,7 +519,6 @@ fn assemble(sheet: &Sheet, reference: &Terminal, checked: Checked) -> Result<Com
         missing.push(line);
     }
 
-    // The design check on every modelled part, said at the parts and their terminals.
     let circuit = diagnosis::Circuit {
         authority: AUTHORITY,
         parts: checked
@@ -582,9 +578,6 @@ fn assemble(sheet: &Sheet, reference: &Terminal, checked: Checked) -> Result<Com
             )),
         }
     }
-    // Each trigger on the group that holds its drive, Q at its declared initial level, so the
-    // drawn initial state is the one the trigger starts from. A trigger whose part reaches no
-    // group was said above as floating.
     let mut triggers: Vec<Vec<Trigger>> = groups.iter().map(|_| Vec::new()).collect();
     for bound in &checked.triggers {
         let Some(index) = groups
@@ -760,7 +753,6 @@ impl Compiled {
             .flat_map(|t| [t.drive, t.mirror])
             .collect();
         for (index, group) in self.groups.iter().enumerate() {
-            // Its elements in this group, in the order the run reads them.
             let of: Vec<ElementId> = group
                 .elements()
                 .iter()
@@ -893,7 +885,6 @@ impl Compiled {
                 Some((terminal, index, node, level))
             }
         };
-        // Each limit on the element it reads, observed at the drawn initial state.
         let check_ns = Policy::default().check_ns.max(1);
         let mut limited: Vec<Watched> = Vec::with_capacity(limits.len());
         for limit in limits {
@@ -940,7 +931,6 @@ impl Compiled {
                             .collect(),
                         _ => Vec::new(),
                     };
-                    // Where a limit is still watched, the state to locate a change from.
                     let before = limited
                         .iter()
                         .any(|l| l.group == index && l.held != Held::Breached)
@@ -963,7 +953,6 @@ impl Compiled {
                                 earliest = Some(earliest.map_or(t, |e| e.min(t)));
                             }
                         }
-                        // Back to the earliest change, run again from the same state to it.
                         if let Some(t) = earliest.filter(|&t| t < stop) {
                             group.set_state(state).map_err(|e| format!("{e:?}"))?;
                             triggers[index] = kept.clone();
@@ -986,8 +975,6 @@ impl Compiled {
             }
         }
         edges.sort_by_key(|(_, edge)| edge.at_ns);
-        // A trigger's drive and its supply's mirror are the trigger, not sources of the design:
-        // the supply that feeds it delivers its output current, counted once there.
         let drives: BTreeSet<ElementId> = self
             .checked
             .triggers
@@ -1021,8 +1008,6 @@ impl Compiled {
                 ));
             }
             let elements = group.elements();
-            // How many elements each part has here, so a part of several is read element by
-            // element.
             let mut count: BTreeMap<&str, usize> = BTreeMap::new();
             for e in &elements {
                 if let Some(part) = self.checked.map.part_of(e.id) {
@@ -1051,13 +1036,10 @@ impl Compiled {
                         watts: group.watts(e.id).map_err(read)?,
                     });
                 }
-                // A device's own elements, such as a zener's breakdown source, are not sources
-                // of the design.
                 if self.is_device(e.id) {
                     continue;
                 }
                 if matches!(e.model, Model::Voltage { .. } | Model::Current { .. }) {
-                    // The solver reports a source's current into its positive terminal.
                     let amps = group.amps(e.id).map_err(|err| format!("{err:?}"))?;
                     ran.sources.push((part.reference.clone(), -amps));
                 } else if let Some(rated) = part.rated_watts {
@@ -1071,7 +1053,6 @@ impl Compiled {
                 }
             }
         }
-        // What each trigger's model declares unmodelled, such as driver losses and supply aging.
         for bound in &self.checked.triggers {
             if let Some(limits) = self.checked.limits.get(&bound.occurrence) {
                 ran.assumed.push((
@@ -1422,7 +1403,6 @@ mod tests {
             .enumerate()
             .map(|(i, d)| draw(d, 0x100 + 0x10 * i as u32))
             .collect();
-        // The stage placed twice, its IN port on VIN, each with its own upper arm.
         for (identity, name, rt, y, n) in [
             (STAGE_A, "Stage A", "1k", 80, 0x900u32),
             (STAGE_B, "Stage B", "3k", 120, 0x910),
@@ -1488,7 +1468,6 @@ mod tests {
             compiled.solved[0]
         );
 
-        // The two placements, by the designators their instances give them.
         let out_a = terminal(&sheet, "R1.2");
         let out_b = terminal(&sheet, "R3.2");
         assert!(sheet.display(&out_b).contains("on Stage B"), "{}", sheet.display(&out_b));
@@ -1501,7 +1480,6 @@ mod tests {
         assert!((a - 2.5).abs() < 1e-9, "Stage A {a}");
         assert!((b - 1.25).abs() < 1e-9, "Stage B {b}");
 
-        // The filter.
         let tau_ns = 1e3 * 1e-6 * 1e9;
         match ran.crossing {
             Some((level, Some((ns, Crossing::Rising)))) => {
@@ -1517,7 +1495,6 @@ mod tests {
         let (_, at_end) = ran.watched.clone().expect("the watched terminal");
         assert!((at_end - settled).abs() < 5e-4, "{at_end} against {settled}");
 
-        // The lamp.
         let [(lamp, watts, rated, bright)] = ran.lamps.as_slice() else {
             panic!("one lamp: {:?}", ran.lamps);
         };
@@ -1526,7 +1503,6 @@ mod tests {
         assert_eq!(*rated, 0.25);
         assert!((bright - 0.25).abs() < 1e-6, "{bright}");
 
-        // The source, turned round by its pin map, delivers into the design.
         let [(source, amps)] = ran.sources.as_slice() else {
             panic!("one source: {:?}", ran.sources);
         };

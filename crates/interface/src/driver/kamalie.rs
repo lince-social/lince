@@ -382,8 +382,6 @@ mod tests {
         let area = |d: &StageDouble| value(d, 2, "Area run");
         click(&mut d, 2, "Enter Area run");
         click(&mut d, 2, "Bind next mounted application");
-        // Losing a different window and turning the bound window in place
-        // leave this mount intact.
         for (window, workspace) in [(7, None), (9, Some(0))] {
             d.send(UiEvent::MountedWindow { window, workspace });
         }
@@ -391,8 +389,6 @@ mod tests {
         d.press(RIGHT);
         assert!(area(&d).contains("Bumped mounted application #9."));
 
-        // Both receipts arrive before the next key. The window is available
-        // again, but binding it to the trial requires an explicit choice.
         for workspace in [None, Some(0)] {
             d.send(UiEvent::MountedWindow {
                 window: 9,
@@ -408,8 +404,6 @@ mod tests {
         d.press(RIGHT);
         assert!(area(&d).contains("Bumped mounted application #9."));
 
-        // Moving the still-mounted window to another workspace and back
-        // also ends its old binding.
         for workspace in [1, 0] {
             d.send(UiEvent::MountedWindow {
                 window: 9,
@@ -431,9 +425,6 @@ mod tests {
         click(&mut d, 2, "Enter Area run");
         assert_eq!(area(&d), castle(&d));
 
-        // Move sixteen steps to the final bend. Both adapters can put a
-        // blocker on the corridor we just left, without blocking the exit.
-        // Bump it, move away, return and bump it again before finishing.
         let keys = route()
             .take(16)
             .chain([RIGHT, DOWN, UP, RIGHT])
@@ -455,8 +446,6 @@ mod tests {
             d.press(key);
             let trial = area(&d);
 
-            // A blocked key must leave both the actor and accepted route
-            // unchanged. Only the Area can name the synthetic window.
             let blocked = matches!(i, 16 | 19);
             assert_eq!(trial.contains("Bumped mounted application #9."), blocked);
             if !blocked {
@@ -510,8 +499,6 @@ mod tests {
             assert_eq!(castle(&d), start);
         }
 
-        // The mounted application occupies the same cell as the Castle's O
-        // obstacle. Only the Area's local collision text may name the proxy.
         for (end, status) in [("Exit run", "Muted"), ("Discard Area run", "Connected")] {
             click(&mut d, 4, "Outside control");
             let focus = d.c.w.focus;
@@ -576,8 +563,6 @@ mod tests {
             assert_eq!(placements(&d), before);
         }
 
-        // Both adapters now have no obstacle. Compare the room entities and
-        // accepted route after every key, ignoring Area-only messages.
         click(&mut d, 1, "Play Kamalie");
         d.press('o' as u32);
         let expected: Vec<_> = route()

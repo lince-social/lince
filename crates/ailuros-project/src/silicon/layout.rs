@@ -243,8 +243,6 @@ impl Layout {
                 ));
             }
             let mut contacts = Vec::new();
-            // PDN terminals may have several PORTs at separate origins.
-            // Preserve every contact, including those not chosen for a bond.
             for port in row.split(|w| *w == "PORT").filter(|v| v.contains(&"LAYER")) {
                 let (origin, orientation) = position(port, dbu)?;
                 let mut i = 0;

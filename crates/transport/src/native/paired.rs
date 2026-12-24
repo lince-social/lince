@@ -88,7 +88,6 @@ impl Permissions {
     }
 
     pub(super) fn authorize(&self, action: &Action) -> Result<(), String> {
-        // Inspect the actual deserialized Action, never a name supplied separately.
         let wire = serde_json::to_value(action).map_err(error)?;
         if !self.allows(wire["action"].as_str().unwrap_or_default()) {
             return Err("This Action is outside the paired agent's permissions.".into());
@@ -96,7 +95,6 @@ impl Permissions {
         match action {
             Action::CreateRecord { kind, .. } if *kind != RecordKind::Plain =>
                 return Err("Use create-record for plain Records and the dedicated Actions for other objects.".into()),
-            // A previously saved program may already have active readers or schedules.
             Action::SaveKarmaCommand { target: Some(_), .. } if !self.execute_commands =>
                 return Err("Changing a saved program also needs execution access. A rule may already run it.".into()),
             Action::SaveKarmaFrequency { frequency_uid: Some(_), .. } if !self.execute_commands =>
@@ -120,8 +118,6 @@ impl Permissions {
         let Some(records) = &self.records else {
             return Ok(());
         };
-        // Constrain the query before execution, including lookups by UID.
-        // Nested reads, graph predicates and aggregates could cross the selection.
         const FIELDS: &[&str] = &["uid", "kind", "slug", "head", "body", "quantity"];
         if query.source != Source::Record
             || query.include != Include::default()

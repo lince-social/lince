@@ -244,7 +244,6 @@ pub(crate) fn show(
         };
         let theta = playing.borrow().as_ref().map_or(theta, Orbit::angle);
         if let Some(i) = view.atoms.as_ref().and_then(|a| pick(a, theta, at)) {
-            // Freeze the orientation used for the hit when selecting a residue.
             w.set_always(frame, theta);
             select(w, i);
         }
@@ -323,12 +322,8 @@ pub(crate) fn show(
             counted: Default::default(),
         });
         w.update_timed_scale_view(node, orbit.cameras[0].clone(), Some(timing.clone()));
-        // Visibility jobs are disabled until the end and require this exact
-        // camera's submission receipt. Picks use the most recent submission.
         *source.borrow_mut() = Some((orbit.cameras.last().unwrap().clone(), angle(base, FRAMES)));
 
-        // Only the final status needs a Content wake. No camera is produced
-        // by a timer and the start time includes sequence preparation.
         let done = active.clone();
         let delay = (start + PERIOD * FRAMES).saturating_duration_since(Instant::now());
         let timer = w.after(delay.as_nanos() as u64, move |w| {

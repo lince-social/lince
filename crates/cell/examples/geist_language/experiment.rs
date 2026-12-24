@@ -67,8 +67,6 @@ pub struct Offer {
 
 impl Offer {
     pub async fn new(engine: &Engine, subject: Subject, title: &str, purpose: &str) -> Self {
-        // Start in the same incomplete editor for both clients. The granted
-        // skill carries typed fields, a one-trial ceiling and no remote calls.
         let source = subject.draft();
         let mut draft = source.clone();
         draft.outcome = None;

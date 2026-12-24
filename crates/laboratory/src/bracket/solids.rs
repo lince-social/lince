@@ -323,7 +323,6 @@ mod tests {
         let answer = solids_method(&mut Prism { drop_section: false }, &input, &[])
             .expect("a prism is measured");
         let e = Evaluation::from_json(&answer, &program).expect("a checked answer");
-        // 80 × 40 × 8 mm by hand.
         assert_eq!(e.body("2").map(|b| b.volume_mm3), Some(25_600.));
         assert_eq!(e.section("9", "2"), Some(3_200.));
         assert!(solids_method(&mut Prism { drop_section: true }, &input, &[]).is_err());

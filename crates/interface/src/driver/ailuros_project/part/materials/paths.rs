@@ -27,7 +27,6 @@ struct Link {
     region: String,
     assigned: Assigned,
     owner: Owner,
-    // Length, width and thickness in m and temperature in °C.
     dimensions: [f64; 4],
     ohms: f64,
     range: [f64; 2],

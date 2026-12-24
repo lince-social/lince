@@ -13,7 +13,6 @@ fn row(p: &Panel, w: &World) -> Option<Row> {
 
 /// The conversation of the shown thread under `body`.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
-    // Back from Thread details: the "…" that opened it takes the keyboard.
     let back_to_menu = p.refocus.get() == Refocus::Menu;
     if back_to_menu {
         p.refocus.set(Refocus::Nothing);
@@ -28,9 +27,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             .gap(8.),
         Visual::NONE,
     );
-    // No gap of its own: the title starts at the content's left edge while the drawer's
-    // button is not there (an empty child would add one).
-    // Its buttons on the title's line, not centred on the title and the source together.
     let header = w.node(
         col,
         NodeKind::Box,
@@ -55,8 +51,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         NodeKind::Box,
         LayoutStyle {
             padding: [0., 0., 8., 0.],
-            // A long first message can extend under the thread menu
-            // when the Castle is narrow. Keep the menu's column clear.
             ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.).clip()
         },
         Visual::NONE,
@@ -139,7 +133,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             None
         }
     };
-    // Settings' way back names the thread as its header shows it, while its row is not listed.
     p.title.borrow_mut().clear();
     if let Some(field) = field {
         let panel = p.clone();
@@ -150,8 +143,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             }
         });
     }
-    // The source Record under the title, once the list has the thread's row: after sending, on
-    // reopening and after ⤢ the page is built before it does.
     let meta = w.node(
         heading,
         NodeKind::Box,
@@ -201,8 +192,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             } else {
                 name.as_str()
             };
-            // Secondary words that open the Record: the accent is kept for the main button.
-            // At the title's left edge: no inset of its own.
             let n = w.label(
                 slot,
                 LayoutStyle::default().pad_xy(0., 2.),
@@ -217,7 +206,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             w.rows.handlers.entry(n).or_default().tooltip = Some("Open the thread's Record".into());
         });
     });
-    // A live call and the workspace access the thread holds, under the title.
     let marks = w.node(
         heading,
         NodeKind::Box,
@@ -260,7 +248,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     if back_to_menu {
         w.set_focus(Some(more));
     }
-    // A new thread's first message goes once its thread is shown, by the ordinary send.
     let first = p.first.borrow().clone();
     if let Some((_, text)) = first.filter(|(id, _)| *id == thread) {
         p.first.take();
@@ -385,7 +372,6 @@ fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                     .gap(8.),
                 Visual::NONE,
             );
-            // The lynx, the same whichever Fiote the Castle is for.
             if !crate::character::portrait(w, moment) {
                 faces::face(w, moment, "fiote", "Fiote", "", 0, true, 48.);
             }
@@ -605,7 +591,6 @@ struct Addressed {
 
 /// Every Fiote and person the thread can address, with how each is addressed now.
 fn addressable(s: &Value) -> (Vec<Person>, Vec<(String, bool)>) {
-    // Automatic: the hierarchy chooses who answers, inside the thread.
     let mut people = vec![Person {
         id: AUTOMATIC.into(),
         name: "Automatic".into(),
@@ -654,7 +639,6 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                 Some(Addressed { person, always })
             })
             .collect();
-        // Who is linked with @ in the message hears it too, this time.
         let mut extra: Vec<Person> = people
             .iter()
             .filter(|p| p.id != AUTOMATIC)
@@ -662,7 +646,6 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             .filter(|p| !to.iter().any(|a| a.always && a.person.id == p.id))
             .cloned()
             .collect();
-        // Only annotate the displayed recipients, after resolving mentions by name.
         for person in to.iter_mut().map(|a| &mut a.person).chain(&mut extra) {
             if array(&s.visible["thread_choices"])
                 .iter()
@@ -772,7 +755,6 @@ fn picker(
                 .scroll_y(),
             Visual::NONE,
         );
-        // Recipients are the person's own: the picker is theirs.
         let body = operator_group(w, col);
         look::paragraph(
             w,
@@ -783,7 +765,6 @@ fn picker(
         );
         let p = panel.clone();
         let thread = thread.clone();
-        // The choice that had the keyboard keeps it when the choices are drawn again.
         let again: Rc<RefCell<Option<String>>> = Rc::default();
         let drawn: Rc<RefCell<Vec<(NodeIdx, String)>>> = Rc::default();
         let roster = w.memo(move |w| {
@@ -895,8 +876,6 @@ fn moving(s: &Value, talk: Option<String>, asking: &[String]) -> Moving {
     let names = |activity: &str| -> Vec<&str> {
         people
             .iter()
-            // The decision names its Fiote. Don't also say that Fiote is
-            // writing or working. Its turn is still available to Stop.
             .filter(|p| p.activity == activity && !asking.contains(&p.id))
             .map(|p| p.name.as_str())
             .collect()
@@ -907,8 +886,6 @@ fn moving(s: &Value, talk: Option<String>, asking: &[String]) -> Moving {
         [a, b] => Some(format!("{a} and {b} {many}")),
         [a, rest @ ..] => Some(format!("{a} and {} others {many}", rest.len())),
     };
-    // Who messages wait for (Fiote.md: "Waits for Design"): the participants the Cell marks,
-    // and the thread's waiting entries by name.
     let mut waited: Vec<String> = people
         .iter()
         .filter(|p| p.fiote() && p.waited_for())
@@ -1031,7 +1008,6 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                         .align(Align::Start, Align::Centre),
                     Visual::NONE,
                 );
-                // In place of the reply: who could not answer and why, with what mends it.
                 let said = match failure.reason.trim() {
                     "" => format!("{name} couldn't answer"),
                     reason => format!("{name} couldn't answer. {reason}"),
@@ -1048,11 +1024,8 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                     let n = plain(w, line, "Sign in again", move |w| {
                         settings::open_account_of(&p, w, &fiote)
                     });
-                    // Accounts are the person's own.
                     w.part_key(n, "geist-authority");
                 } else if failure.repair == "choose-model" {
-                    // A thread can override its Fiote's saved model. Keep the
-                    // original message and let the person explicitly retry.
                     let p = panel.clone();
                     let n = plain(w, line, "Choose a model", move |w| {
                         p.open_page(w, Page::Details);
@@ -1138,8 +1111,6 @@ fn stop_fiote(p: &Rc<Panel>, w: &mut World, fiote: &str) {
         json!({"thread":thread,"fiote":fiote}),
         |p, w, reply| {
             if reply.is_some() {
-                // The transcript already marks the interrupted reply. A
-                // global "Stopped" footer would outlive it across threads.
                 w.set(p.status, "".into());
             }
         },
@@ -1260,14 +1231,11 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
                 .scroll_y(),
             Visual::NONE,
         );
-        // Access is the operator's to share or take back.
         let body = operator_group(w, col);
         let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() else {
             return col;
         };
         let item = panel.item;
-        // The access mark goes away with the last grant. A popup can no
-        // longer return focus to it, so continue in this thread's composer.
         let (p, id, close, live) = (panel.clone(), thread.clone(), close.clone(), grants.clone());
         w.effect(move |w| {
             if !(live.list)(w, item).iter().any(|g| g.thread == id) {

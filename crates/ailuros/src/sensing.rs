@@ -219,7 +219,6 @@ pub struct KeptLens {
     pub lens: Lens,
 }
 
-// Every number is checked finite before a lens is kept ([`KeptLens::check`]).
 impl Eq for KeptLens {}
 
 impl KeptLens {
@@ -270,7 +269,6 @@ pub struct SelectedPose {
     pub verified: Option<Verified>,
 }
 
-// Every number is checked finite before a pose is kept ([`SelectedPose::check`]).
 impl Eq for SelectedPose {}
 
 /// How a selected pose was verified: the surveyed points, metres in the base frame, none of them
@@ -397,7 +395,6 @@ mod tests {
         for secret in ["token", "grant", "key_epoch", "/home/"] {
             assert!(!text.contains(secret), "the record carries no {secret}");
         }
-        // Another unit or a later session keeps nothing of this one.
         let other = Calibration {
             unit: "V".into(),
             ..record()

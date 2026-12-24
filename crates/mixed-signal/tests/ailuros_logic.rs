@@ -41,12 +41,9 @@ fn all_65536_pairs_match_the_rust_saturating_reference() {
     assert_eq!(saturating_reference(255, 255), 255);
     assert_eq!(saturating_reference(100, 55), 155);
 
-    // Combinational and registered, including the flushed final sample.
     compare_all_pairs(correct_pixel).unwrap();
     compare_all_pairs_registered(correct_pixel).unwrap();
 
-    // A block that drops the last pair would be caught by the count, not
-    // silently accepted.
     let short = |pixel: u64, bias: u64| {
         if (pixel, bias) == (255, 255) {
             0
@@ -61,13 +58,11 @@ fn all_65536_pairs_match_the_rust_saturating_reference() {
 
 #[test]
 fn a_truncated_carry_locates_its_failing_vector_in_source_and_waveform() {
-    // A wraparound implementation first fails at 1 + 255.
     let difference = compare_all_pairs(wrapping_pixel).unwrap_err();
     assert_eq!(difference.signal, "result");
     assert_eq!(difference.vector, vec![1, 255]);
     assert_eq!(difference.expected, "255");
     assert_eq!(difference.observed, "0");
-    // Pixel 1, bias 255 is the 512th pair, applied at nanosecond 511.
     assert_eq!(difference.at_ns, 511);
     assert_eq!(
         difference,
@@ -80,13 +75,11 @@ fn a_truncated_carry_locates_its_failing_vector_in_source_and_waveform() {
         }
     );
 
-    // The registered wrapper sees it one edge later.
     let registered = compare_all_pairs_registered(wrapping_pixel).unwrap_err();
     assert_eq!(registered.signal, "result_q");
     assert_eq!(registered.at_ns, 512);
     assert_eq!(registered.vector, vec![1, 255]);
 
-    // The same vector is locatable in a waveform without the source.
     let byte = |bits: u64| Value::Vector { width: 8, bits };
     let mut reference = Trace::default();
     let mut candidate = Trace::default();
@@ -111,7 +104,6 @@ fn a_truncated_carry_locates_its_failing_vector_in_source_and_waveform() {
     assert_eq!(located.signal, "result");
     assert_eq!(located.expected, "11111111");
     assert_eq!(located.observed, "00000000");
-    // The vector carries the other signals: bias then pixel, in name order.
     assert_eq!(located.vector, vec![255, 1]);
     assert!(first_difference(&reference, &reference).is_none());
 }
@@ -128,13 +120,10 @@ fn a_missing_synthesis_provider_leaves_the_trace_readable_and_the_claim_open() {
     };
     assert!(reason.contains("synthesis"));
     assert!(reason.contains("simulation evidence stays readable"));
-    // The trace is still readable, and still labelled as simulation.
     let readable = readable_evidence(&simulated);
     assert_eq!(readable["simulation"], ["logic/pixels.vcd"]);
     assert!(!readable.contains_key("synthesis"));
 
-    // Each claim is independent: a netlist does not close timing, and closed
-    // timing is not a fabricated part.
     let mut claims = simulated.to_vec();
     claims.push(Claim::Synthesized {
         netlist: "logic/correct_pixel.synth.v".to_owned(),
@@ -158,14 +147,12 @@ fn a_missing_synthesis_provider_leaves_the_trace_readable_and_the_claim_open() {
     };
     assert_eq!(evidence.len(), 4);
 
-    // Simulation, synthesis, timing and fabrication stay distinguishable.
     let readable = readable_evidence(&claims);
     assert_eq!(readable.len(), 4);
     for kind in ["simulation", "synthesis", "timing", "fabrication"] {
         assert_eq!(readable[kind].len(), 1, "{kind} evidence is not separate");
     }
 
-    // No evidence at all is open on simulation first.
     assert!(hardware_claim(&[]).is_open());
 }
 
@@ -244,7 +231,6 @@ fn the_vcd_reader_refuses_an_oversized_document_too_many_signals_and_changes() {
             .contains("more than 3 changes")
     );
 
-    // A change naming a signal that was never declared is refused by name.
     assert!(
         read_vcd(
             b"$timescale 1ns $end\n$var wire 1 s0 a $end\n$enddefinitions $end\n#0\n1s9\n",
@@ -253,13 +239,11 @@ fn the_vcd_reader_refuses_an_oversized_document_too_many_signals_and_changes() {
         .unwrap_err()
         .contains("s9")
     );
-    // A different timescale is not the kernel time base.
     assert!(
         read_vcd(b"$timescale 1ps $end\n$enddefinitions $end\n", limits)
             .unwrap_err()
             .contains("1ps")
     );
-    // Time may not move backwards.
     assert!(
         read_vcd(
             b"$timescale 1ns $end\n$var wire 1 s0 a $end\n$enddefinitions $end\n#4\n1s0\n#1\n0s0\n",
@@ -281,10 +265,8 @@ fn the_structural_evaluator_still_works_and_now_carries_its_waveform() {
         &cancel,
     )
     .unwrap();
-    // The old surface is untouched.
     assert!(run.part.terminals().contains(&"q".to_owned()));
     assert!(!run.changes.is_empty());
-    // The waveform is the same transitions, by name.
     let y = run.waveform("y").unwrap();
     assert_eq!(
         y,
@@ -304,13 +286,11 @@ fn the_structural_evaluator_still_works_and_now_carries_its_waveform() {
     assert_eq!(run.timing.changes, run.changes.len());
     assert_ne!(run.timing, Timing::default());
 
-    // The waveform leaves and returns through VCD.
     let mut document = Vec::new();
     write_vcd(&run.trace, &mut document).unwrap();
     let read_back = read_vcd(&document, VcdLimits::default()).unwrap();
     assert_eq!(read_back.at("q", 4), Some(Value::Scalar(Logic::High)));
 
-    // An unsupported construct is still refused with its line.
     assert_eq!(
         hdl::evaluate("always clk", &cancel).unwrap_err(),
         "Line 1: unsupported construct always"

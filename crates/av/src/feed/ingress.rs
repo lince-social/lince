@@ -283,9 +283,6 @@ impl Provider for EspWire {
         };
         let mut out = VecDeque::new();
         let mut chunk = vec![0u8; READ_CHUNK];
-        // Read while there is room for one more frame and the connection has bytes, parsing as
-        // it comes, so the buffer never holds more than a frame and a chunk. On an error the
-        // connection is dropped: the wire is closed.
         loop {
             if self.buffer.len() >= HEADER_BYTES + MAX_DATA {
                 break;

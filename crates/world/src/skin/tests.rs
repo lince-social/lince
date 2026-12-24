@@ -73,7 +73,6 @@ fn editing_a_weight_posing_the_joint_and_inspecting_the_deformed_region() {
     let before = bind.clone();
     let revision = bind.revision();
 
-    // Edit the elbow's weight on the elbow ring: the shoulder takes the rest.
     let changed = bind
         .set_weight(&rig, &elbow_ring, ELBOW, 0.8)
         .expect("the weight is set");
@@ -85,10 +84,8 @@ fn editing_a_weight_posing_the_joint_and_inspecting_the_deformed_region() {
     }
     assert_eq!(bind.validate(&rig), Ok(()));
     assert_ne!(bind.revision(), revision);
-    // Out of range joints and non-finite weights are refused.
     assert!(bind.set_weight(&rig, &elbow_ring, 9, 0.5).is_err());
     assert!(bind.set_weight(&rig, &elbow_ring, ELBOW, f32::NAN).is_err());
-    // A vertex with one influence gives the rest to the joint's parent.
     let forearm = ring(&arm, Tube::Arm, 0.45);
     let mut lone = bind.clone();
     lone.set_weight(&rig, &forearm[..1], ELBOW, 0.7)
@@ -97,7 +94,6 @@ fn editing_a_weight_posing_the_joint_and_inspecting_the_deformed_region() {
     assert!((weight_of(&inf, ELBOW) - 0.7).abs() < 1e-5);
     assert!((weight_of(&inf, SHOULDER) - 0.3).abs() < 1e-5);
 
-    // Pose the elbow 90° about z and inspect the region, without the corrective first.
     let pose = elbow_at(&rig, 90.0);
     assert!((pose.bend(usize::from(ELBOW), BEND_AXIS) - 90.0).abs() < 1e-3);
     let plain = bind
@@ -123,9 +119,6 @@ fn editing_a_weight_posing_the_joint_and_inspecting_the_deformed_region() {
             }
         }
     }
-    // Everything moves except the six shoulder-only rings (x ≤ 0.25 m) and the elbow ring's two
-    // vertices on the bend axis itself, (0.30, 0, ±0.04): a turn about z through the elbow leaves
-    // them where they are.
     let on_axis = arm
         .surface
         .positions
@@ -136,14 +129,12 @@ fn editing_a_weight_posing_the_joint_and_inspecting_the_deformed_region() {
     let (moved, most, distance) = plain.moved(&arm.surface.positions, 1e-6);
     assert_eq!(moved, arm.surface.positions.len() - 6 * 8 - on_axis);
     assert!(most.is_some() && distance > 0.3);
-    // The edit shows in the deformed region: the elbow ring sits elsewhere than before it.
     let old = before
         .deform(&rig, &arm.surface, &pose, &[0.0])
         .expect("the old bind is current");
     let shift =
         (plain.positions[elbow_ring[0] as usize] - old.positions[elbow_ring[0] as usize]).length();
     assert!(shift > 0.01, "the edited weights moved the ring by {shift}");
-    // The corrective, full at 90°, pushes only its outer-side vertices.
     let full = bind
         .deform(&rig, &arm.surface, &pose, &[1.0])
         .expect("the bind is current");
@@ -154,7 +145,6 @@ fn editing_a_weight_posing_the_joint_and_inspecting_the_deformed_region() {
         let moved = (*a - *b).length() > 1e-6;
         assert_eq!(moved, pushed.contains(&(v as u32)), "vertex {v}");
     }
-    // The bracelet follows the wrist.
     let wrist = full.joints[usize::from(fixture::WRIST)];
     assert!(close(
         full.attachments[0].translation,
@@ -182,7 +172,6 @@ fn a_new_edge_loop_makes_the_bind_stale_and_its_repair_is_only_an_offer() {
     };
     assert_eq!(bound, bind.topology);
     assert_eq!(now, surface.topology());
-    // Every old vertex is found again (reordered past the loop); the loop's ring lies between.
     assert_eq!(offer.same(), bind.reference.positions.len());
     assert_eq!(offer.between(), 8);
     assert!(offer.complete());
@@ -197,7 +186,6 @@ fn a_new_edge_loop_makes_the_bind_stale_and_its_repair_is_only_an_offer() {
         assert!(same_influences(&inf, &want, 1e-3), "{inf:?}");
     }
 
-    // Nothing changed until the repair is accepted.
     assert!(matches!(
         topology::check(&bind, &rig, surface),
         State::StaleTopology { .. }
@@ -211,7 +199,6 @@ fn a_new_edge_loop_makes_the_bind_stale_and_its_repair_is_only_an_offer() {
             assert_eq!(repaired.influences[i], bind.influences[*v as usize]);
         }
     }
-    // The old vertices deform as before.
     let old = bind
         .deform(&rig, &fixture::arm().surface, &pose, &[1.0])
         .expect("the old bind on its own surface");
@@ -223,7 +210,6 @@ fn a_new_edge_loop_makes_the_bind_stale_and_its_repair_is_only_an_offer() {
             assert!(close(new.positions[i], old.positions[*v as usize], 1e-5));
         }
     }
-    // The repaired bind reads back from its text with the same revision.
     let read = text::read_bind(&text::bind(&repaired)).expect("reads back");
     assert_eq!(read.revision(), repaired.revision());
 }
@@ -263,7 +249,6 @@ fn an_ambiguous_vertex_needs_a_choice_before_the_repair() {
     assert_eq!(repaired.influences[bridge as usize], one(FINGER));
     assert_eq!(topology::check(&repaired, &rig, surface), State::Current);
 
-    // A vertex far from the bound surface gets no offer at all.
     let mut far = arm.surface.clone();
     far.positions.push(Vec3::new(2.0, 2.0, 2.0));
     let State::StaleTopology { offer, .. } = topology::check(&bind, &rig, &far) else {
@@ -435,10 +420,8 @@ fn the_bounds_hold_every_pose_of_the_fixture_clip() {
             }
         }
     }
-    // The clip really moves the arm out of where it rests: the check is not empty.
     assert!(left_rest_box > 0);
 
-    // The same holds for a repaired bind on the looped surface.
     let looped = fixture::arm_shaped(Shape {
         looped: true,
         bridged: false,

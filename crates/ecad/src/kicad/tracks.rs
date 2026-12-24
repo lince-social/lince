@@ -151,7 +151,6 @@ pub fn remaining(board: &BoardFile) -> Result<Vec<Connection>> {
     }
     let mut out = Vec::new();
     for (net, pads) in pads_by_net(board) {
-        // A pad on no copper layer of this board is a piece of its own.
         let mut groups: BTreeMap<usize, Vec<(PadRef, Point)>> = BTreeMap::new();
         for (k, (pad, at)) in pads.into_iter().enumerate() {
             let group = island_of.get(&pad).copied().unwrap_or(islands.len() + k);
@@ -448,7 +447,6 @@ fn uuid_of(item: &ItemRef) -> &str {
 fn target_of(item: &ItemRef) -> Target {
     match item {
         ItemRef::Via(u) => Target::Via { uuid: u.clone() },
-        // An arc is addressed by its identity like a segment.
         other => Target::Segment {
             uuid: uuid_of(other).to_owned(),
         },
@@ -987,7 +985,6 @@ fn push_aside(scene: &Scene, plan: &mut Plan) -> Result<Vec<String>> {
     if shifts.is_empty() {
         return Ok(said);
     }
-    // What the pushes lay must itself keep clear of everything, the operation's copper included.
     let pushed = Plan {
         moves: pushed_moves.clone(),
         tracks: links.clone(),
@@ -1480,7 +1477,6 @@ pub fn push(
                 nm_to_mm(rules.clearance)
             ));
         }
-        // The selection itself stays: only what was pushed is written.
         probe.moves.retain(|u, _| !plan.moves.contains_key(u));
         probe.via_moves.clear();
         (probe.edits(board, file, ids), said)

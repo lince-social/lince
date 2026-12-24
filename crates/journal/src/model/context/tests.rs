@@ -70,7 +70,6 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
             .expect("visitor"),
     );
 
-    // The host is delivered all 16 and withholds nothing; its members do not fit one page.
     assert_eq!(h.total, 16);
     assert_eq!(h.omitted.fields, Fields::NONE);
     assert_eq!(h.omitted.unavailable, 0);
@@ -80,8 +79,6 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
     assert!(h.nearby.is_empty() && h.omitted.nearby > 0);
     assert!(h.encode().len() <= SMALL);
 
-    // The visitor: the cases and the shelves, poses and names only; the modules and the host's
-    // annotations are unavailable, not told apart.
     assert_eq!(v.total, 8);
     assert_eq!(
         v.omitted.fields,
@@ -95,7 +92,6 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
     assert_ne!(h.revision, v.revision);
     assert_ne!(h.encode(), v.encode());
 
-    // Units, the local frame (the root: no member has a frame parent) and the bounds.
     for c in [&h, &v] {
         assert_eq!(c.units, "m");
         let frame = c.frame.expect("poses are granted");
@@ -108,7 +104,6 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
         }
     }
 
-    // Everything the visitor is given is something it may see, named once by alias.
     let told: Vec<Alias> = v.identities.iter().map(|(a, _)| *a).collect();
     for m in v.members.iter().chain(&v.nearby) {
         assert!(
@@ -126,8 +121,6 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
         assert!(m.name.is_some());
     }
     assert!(!v.nearby.is_empty(), "the visitor's nearby shelves");
-    // Its frame is the root, so its bounds are those of the members' points: the nearby items
-    // are looked for within NEAR of them, and the ones not given are counted.
     let around = v.bounds.expect("bounds");
     let region = Bounds {
         min: around.min.map(|m| m - NEAR),
@@ -139,8 +132,6 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
         .expect("near");
     assert_eq!(v.omitted.nearby, all - v.nearby.len() as u64);
 
-    // The host's next page continues, naming no identity twice; nearby items come once every
-    // member is given.
     let first = h.next.clone().expect("a continuation");
     let second = host.resume(&server, &doc, &first).expect("page 2");
     assert_eq!(second.first, h.members.len() as u64);
@@ -149,7 +140,6 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
         assert!(h.identities.iter().all(|(a, _)| a != alias));
     }
 
-    // A selected shelf moves: the continuation captured the target before, so it expired.
     let shelf = selection.last().expect("a shelf").placement;
     shift(&mut server, &mut doc, shelf, 0.25);
     assert_eq!(host.resume(&server, &doc, &first), Err(Refused::Expired));
@@ -195,7 +185,6 @@ fn ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta() {
     assert!(second.encode().len() <= CAP);
     assert_eq!(second.first, page.members.len() as u64);
 
-    // Deterministic: a new session asked the same gives the same bytes.
     let mut other = Session::new("fiote");
     assert_eq!(
         other
@@ -205,7 +194,6 @@ fn ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta() {
         first.encode()
     );
 
-    // One edit, then the same request naming the revision it was given.
     let slot = selection[7_777].placement;
     shift(&mut server, &mut doc, slot, 100.0);
     let delta = s
@@ -240,7 +228,6 @@ fn ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta() {
         "the continuation expired with the edit"
     );
 
-    // Unchanged since: an empty delta.
     let still = s
         .serve(&server, &doc, &ask(&selection, CAP, Some(d.revision)))
         .expect("unchanged");
@@ -250,7 +237,6 @@ fn ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta() {
     assert!(e.changed.is_empty() && e.removed.is_empty() && e.identities.is_empty());
     assert_eq!(e.revision, d.revision);
 
-    // A revision the session never served gives the whole context.
     assert!(matches!(
         s.serve(&server, &doc, &ask(&selection, CAP, Some([7; 32])))
             .expect("whole"),
@@ -296,7 +282,6 @@ fn a_delegated_actor_is_asked_with_the_context_of_its_selection() {
         ModelStore::create_dir(&dir.path().join("store"), f.doc.clone()).expect("store");
     let mut server = fixture::server(&f, store.document());
     let selection = display_corner(&f);
-    // The scope: the four display cases (and so the modules inside them), not the shelves.
     let cases: Vec<SlotId> = selection
         .iter()
         .filter(|o| {
@@ -323,14 +308,11 @@ fn a_delegated_actor_is_asked_with_the_context_of_its_selection() {
     let Some(Served::Whole(c)) = &ask.context else {
         panic!("the first ask carries the whole context");
     };
-    // The visitor sees the four cases; the modules are not granted, and the annotations and
-    // shelves are outside the scope: 12 unavailable, not told apart.
     assert_eq!(c.total, 4);
     assert_eq!(c.omitted.unavailable, 12);
     assert_eq!(desk.pending().len(), 1);
     assert_eq!(desk.pending()[0].context, ask.context);
 
-    // A case moves by hand; the next ask carries a delta of that one member.
     let edit = crate::model::Edit {
         request: Text::from("request-move-case"),
         actor: None,

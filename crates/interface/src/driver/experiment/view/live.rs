@@ -207,8 +207,6 @@ impl Live {
         for path in read.keys() {
             session.require_current(path)?;
         }
-        // The circuit is named by what it read, not by the session's edit count: an edit of a
-        // file it does not read leaves its runs current.
         let circuit = Revision {
             name: format!("{which} · bench"),
             revision: read_revision(&read),
@@ -288,8 +286,6 @@ impl Live {
         for (i, next) in self.groups.iter().enumerate() {
             let (want, here) = {
                 let next = held(next);
-                // A preview can already have the meter attached. The bench
-                // attaches that probe again after transferring the groups.
                 let mut elements = next.group().elements();
                 elements.retain(|e| e.id != self.load);
                 (elements, nets_of(next.group()))
@@ -481,8 +477,6 @@ impl Live {
     /// Every finding of the compiled topology, each said at the parts as drawn.
     pub fn findings(&self) -> Vec<String> {
         let c = &self.compiled;
-        // The model gaps first, as every study says them: the unsupported parts of the compiled
-        // design, then the library's gaps for the parts on this sheet.
         let mut out: Vec<String> = super::super::study::gaps(c);
         out.extend(c.unsolved.iter().map(|l| format!("not solved: {l}")));
         for lines in [&c.floating, &c.contradictory, &c.missing, &c.other] {
@@ -495,8 +489,6 @@ impl Live {
                 .map(|part| format!("{part} is left out of simulation")),
         );
         out.extend(self.notes.iter().cloned());
-        // A line said twice word for word (a missing model is both a gap and a finding) is said
-        // once, where it first appears.
         let mut seen = BTreeSet::new();
         out.retain(|line| seen.insert(line.clone()));
         out
@@ -544,7 +536,6 @@ impl Live {
                     }
                     probes.push(probe);
                 }
-                // On the reference's own conductor: 0 V by construction, nothing to run.
                 Ok(None) => {}
                 Err(why) => return Err(why.clone()),
             }
@@ -780,7 +771,6 @@ fn controls(
             }
         }
     }
-    // Each model control: every element its model made driven at once, all of them or none.
     'turned: for t in turnable {
         let name = format!("{} {}", t.reference, t.control);
         let mut ports = Vec::with_capacity(t.elements.len());
@@ -797,8 +787,6 @@ fn controls(
             setting: if matches!(t.rest,Value::Bool(_)){Drives::Closed}else{Drives::Ohms},
             rest: t.rest,
             group,
-            // Only native controls use a bench input port. A linked model
-            // publishes a single batch directly to the coupled group.
             port: 0,
             turn: Some(Turn {
                 unit: t.unit.clone(),
@@ -810,7 +798,6 @@ fn controls(
             }),
         });
     }
-    // The supply first, then the parts by name: the order a builder reads them in.
     found.sort_by(|a, b| (a.part.is_some(), &a.name).cmp(&(b.part.is_some(), &b.name)));
     found
 }
@@ -959,7 +946,6 @@ pub(crate) fn with_partition(
 ) -> Sheet {
     let graph = &mut sheet.hierarchy.graph;
     graph.groups = groups;
-    // The drawn names and loose ends belong to the drawn partition, by its group indices.
     graph.names.clear();
     graph.net_names.clear();
     graph.dangling.clear();
@@ -1143,8 +1129,6 @@ fn expand_models(
                     first
                 }
             };
-            // model_part advances past the entire expansion, including the
-            // drive and supply of a trigger-only definition.
             let first_element = checked.next_id();
             let key=OccurrenceKey{occurrence:reference.clone(),ports,first_private_node,first_element};
             let mut model=BoundModel::new(selection.file.clone(),selection.digest.clone(),key,definition,revision);
@@ -1357,14 +1341,12 @@ pub(crate) mod tests {
             assert_eq!(live.reference_of(&observed).as_deref(), Some("J1"));
             live.observe(observed.clone(), None).expect("ideal");
             close(live.meter().expect("a meter").expect("reads"), 2.5, "ideal");
-            // 5 V across 2 kΩ, delivered out of the supply's positive terminal.
             close(live.supply_amps().expect("reads"), -2.5e-3, "supply");
             assert_eq!(
                 live.observed().as_deref(),
                 Some("J1.2 (SENSE) against J1.3 (RET)")
             );
 
-            // A 1 kΩ meter: 5/3 V, its resistance in the circuit once, however often attached.
             live.observe(observed.clone(), Some(1000.)).expect("loaded");
             live.observe(observed.clone(), Some(1000.)).expect("again");
             close(
@@ -1373,12 +1355,10 @@ pub(crate) mod tests {
                 "loaded",
             );
             assert_eq!(live.occurrences(live.load), 1);
-            // The run is given the circuit without the load: its probe brings it.
             assert!(live.circuit().elements.iter().all(|e| e.id != live.load));
             let (_, experiment) = live.experiment(true).expect("it plans");
             assert_eq!(experiment.probes.len(), 3, "scope, meter, supply current");
 
-            // Detached, the ideal reading is back and the load is gone.
             live.unobserve().expect("detached");
             assert!(live.meter().is_none());
             assert_eq!(live.occurrences(live.load), 0);
@@ -1408,14 +1388,12 @@ pub(crate) mod tests {
         wired
             .observe(observed.clone(), Some(1000.))
             .expect("attached");
-        // SENSE now shares RET's conductor: 0 V, and the meter's load is shorted out.
         close(
             wired.meter().expect("a meter").expect("reads"),
             0.,
             "shorted",
         );
         assert_eq!(wired.occurrences(wired.load), 0);
-        // R1.2 is stranded, so the supply drives nothing.
         close(wired.supply_amps().expect("reads"), 0., "open");
 
         let mut drawn = Live::build(&session, Which::AsDrawn, &values()).expect("compiles");
@@ -1457,7 +1435,6 @@ pub(crate) mod tests {
             .observe(observed.clone(), Some(1000.))
             .expect("a loaded meter");
 
-        // R1.2 from B6 (SENSE, through W1) to B3, RET's row.
         rewire(&mut session, "R1,2,B6", "R1,2,B3");
         let mut after = Live::build(&session, Which::AsWired, &values()).expect("compiles");
         assert_eq!(
@@ -1468,7 +1445,6 @@ pub(crate) mod tests {
                 groups: 1
             }
         );
-        // The meter's loading left with the old group; the bench attaches it again.
         assert!(after.meter().is_none());
         assert_eq!(after.occurrences(before.load), 0);
         after.observe(observed.clone(), None).expect("ideal");
@@ -1490,7 +1466,6 @@ pub(crate) mod tests {
             "the carried group is the compiled one"
         );
 
-        // R1.2 back on B6, and W2 out: R2.2's row is a net of its own, so nothing is carried.
         rewire(&mut session, "R1,2,B3", "R1,2,B6");
         rewire(&mut session, "W2,1,C3\nW2,2,C7\n", "");
         let mut split = Live::build(&session, Which::AsWired, &values()).expect("compiles");
@@ -1534,7 +1509,6 @@ pub(crate) mod tests {
             "{why}"
         );
         for _ in 0..2 {
-            // The same question, asked again after each recompilation, keeps its sample.
             kept.ask(&question);
             assert_eq!(
                 kept.meter(Err(why.clone())),
@@ -1557,7 +1531,6 @@ pub(crate) mod tests {
             "reconnected",
         );
 
-        // Another terminal or another implementation is another question: no stale answer.
         let other = (
             back.terminal(&session, None).expect("SENSE"),
             Some(1000f64.to_bits()),
@@ -1645,7 +1618,6 @@ pub(crate) mod tests {
             );
             let observed = sense(&live, &session);
             live.observe(observed, None).expect("ideal");
-            // 5 V × 2 kΩ / 3 kΩ: the model, not the sheet's 1k.
             close(
                 live.meter().expect("a meter").expect("reads"),
                 10. / 3.,
@@ -1746,7 +1718,6 @@ pub(crate) mod tests {
             findings.contains("R2") && findings.contains("pins revision 7"),
             "{findings}"
         );
-        // Not solved with the sheet's 1k instead.
         let observed = sense(&live, &session);
         live.observe(observed, None).expect("observed");
         assert!(live.meter().expect("a meter").is_err());
@@ -1793,7 +1764,6 @@ pub(crate) mod tests {
             "J1.2 is still on SENSE",
         );
 
-        // Detached: nothing is bound, and A2 names its new occupant.
         binding.clear();
         assert!(binding.0.is_none());
         let renamed = binding

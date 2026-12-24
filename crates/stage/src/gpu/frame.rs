@@ -2773,8 +2773,6 @@ impl<'a> FrameEncoder<'a> {
                 end += 1;
             }
             self.bind(pipeline);
-            // A cached command buffer reads the next frame's commands from staging.
-            // Only embed CPU draw arguments when recording a one-use command buffer.
             if self.fast.is_none() && cmds.len() <= 8 {
                 for cmd in &cmds[start..end] {
                     // SAFETY: same active pass, bound pipeline, scene set and DrawCmd

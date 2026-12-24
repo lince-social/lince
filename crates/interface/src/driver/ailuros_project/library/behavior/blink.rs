@@ -327,7 +327,6 @@ fn check_edges(edges: &[(String, Edge)], expected: &[(f64, Level)], what: &str) 
 
 #[test]
 fn blink_circuit() {
-    // The analytic half-cycle is τ ln 2, about 500 ms, and every one of the twenty is the same.
     let expected = analytic(20);
     let half = R1_OHMS * C1_FARADS * std::f64::consts::LN_2;
     close(half, 0.5, 1e-3, "τ ln 2");
@@ -345,28 +344,22 @@ fn blink_circuit() {
         compiled.findings_line()
     );
     assert!(compiled.groups_line().contains("U1"), "{}", compiled.groups_line());
-    // Drawn initial state: C1 at 5/3 V, Q high at the battery's 5 V, the LED lit at 2 V.
     close(compiled.volts(&at("SENSE")).unwrap(), LOWER, 1e-9, "C1 at the start");
     close(compiled.volts(&at("Q")).unwrap(), RAIL, 1e-9, "Q high at the start");
     close(compiled.volts(&at("ANODE")).unwrap(), 2., 1e-3, "the lit LED at the start");
 
-    // One run, read once at its end.
     let reference = compiled.run(&sheet, SPAN_NS, None).expect("the run");
     check_edges(&reference.edges, &expected, "read once");
     assert_eq!((reference.frame_ns, reference.frames), (None, 1));
-    // After twenty edges Q is high again and the LED carries (5 − 2) V / 300 Ω, lit.
     close(compiled.volts(&at("Q")).unwrap(), RAIL, 1e-9, "Q after twenty edges");
     let lit_amps = (RAIL - compiled.volts(&at("ANODE")).unwrap()) / 300.;
     close(lit_amps, 0.010, 1e-5, "the LED after twenty edges");
     assert!(lince_mixed_signal::trigger::lit(lit_amps));
-    // The battery delivers the LED's current and R1's, once; the trigger is not a source.
     assert_eq!(
         reference.sources.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
         ["V1"]
     );
 
-    // A different display rate: 60 Hz and 1 kHz frames end requests, never solver steps, so the
-    // edges are the same instants and the same levels.
     for frame_ns in [16_666_667_u64, 1_000_000] {
         let framed = compiled
             .run_framed(&sheet, SPAN_NS, None, Some(frame_ns))
@@ -383,20 +376,17 @@ fn blink_circuit() {
         );
     }
 
-    // Halfway through the first low interval the LED is dark: Q at RET, nothing through R2.
     let low = compiled
         .run_framed(&sheet, 750_000_000, Some((&at("SENSE"), Some(UPPER))), None)
         .expect("the run to 750 ms");
     assert_eq!(low.edges.len(), 1);
     close(compiled.volts(&at("Q")).unwrap(), 0., 1e-9, "Q low");
     close(compiled.volts(&at("ANODE")).unwrap(), 0., 1e-6, "the dark LED");
-    // The watched crossing of SENSE through 10/3 V is the first edge's instant.
     assert_eq!(
         low.crossing,
         Some((UPPER, Some((reference.edges[0].1.at_ns, Crossing::Rising))))
     );
 
-    // Whatever solves one fixed revision refuses the trigger by name rather than hold Q stuck.
     let fixed = Checked::of(&sheet, &ret).expect("it checks");
     assert!(
         fixed
@@ -496,7 +486,6 @@ fn blink_power_limit() {
         for_ns,
     };
 
-    // 25 mW for 10 ms: a breach at 10 ms.
     let first = compiled
         .run_limited(&sheet, SPAN_NS, None, None, &[limit("R2", 0.025, 10_000_000)])
         .expect("the run with a 25 mW limit");
@@ -512,7 +501,6 @@ fn blink_power_limit() {
         lines.contains("breach at 10.000 ms") && lines.contains(RATING_CAVEAT),
         "{lines}"
     );
-    // A limit changes nothing the solver solves: the same edges as the run without one.
     let plain = compiled.run(&sheet, SPAN_NS, None).expect("the run without a limit");
     let instants = |ran: &Ran| -> Vec<(u64, Option<Level>)> {
         ran.edges.iter().map(|(_, e)| (e.at_ns, e.output)).collect()
@@ -521,7 +509,6 @@ fn blink_power_limit() {
     assert_eq!(instants(&first), instants(&plain));
     assert_eq!(keep_limits(&mut session, &sheet, &compiled, &first), Ok(1));
 
-    // Only the rating changed, to 50 mW, from reset: no breach.
     let second = compiled
         .run_limited(&sheet, SPAN_NS, None, None, &[limit("R2", 0.050, 10_000_000)])
         .expect("the run with a 50 mW limit");
@@ -534,7 +521,6 @@ fn blink_power_limit() {
     assert_eq!(instants(&second), instants(&plain), "repeated from reset");
     assert_eq!(keep_limits(&mut session, &sheet, &compiled, &second), Ok(2));
 
-    // The locator: back within at the first edge, above again from the second, no breach.
     let located = compiled
         .run_limited(&sheet, SPAN_NS, None, None, &[limit("R2", 0.025, 600_000_000)])
         .expect("the run with a 600 ms limit");
@@ -546,7 +532,6 @@ fn blink_power_limit() {
     close(to as f64 * 1e-9, half, 1e-3, "back within at τ ln 2");
     close(to as f64, plain.edges[0].1.at_ns as f64, 1e3, "back within at the first edge");
 
-    // Refused by name: a part the design does not have, a limit that is no power.
     match compiled.run_limited(&sheet, SPAN_NS, None, None, &[limit("R9", 0.025, 1)]) {
         Err(why) => assert!(why.contains("R9"), "{why}"),
         Ok(_) => panic!("a limit on R9 is refused"),
@@ -556,7 +541,6 @@ fn blink_power_limit() {
         Ok(_) => panic!("a 0 W limit is refused"),
     }
 
-    // Saved, closed and reopened: both results, differing only in the rating.
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let to = scratch.path().join("Blink.ailuros");
     let outcome = session
@@ -570,7 +554,6 @@ fn blink_power_limit() {
         .expect("the saved lamp opens");
     let kept = kept_limits(&reopened).expect("the kept checks read");
     assert_eq!(kept.len(), 2, "{kept:?}");
-    // Still derived from the sheets after the reopen, never taken for a source.
     let staged = &reopened.sources()[LIMITS_PATH];
     assert_eq!(staged.role, lince_ailuros_package::Role::Derived);
     assert!(staged.inputs.contains(&sheet.path), "{:?}", staged.inputs);
@@ -634,7 +617,6 @@ fn blink_doubled_r1() {
     let before = compiled.run(&sheet, SPAN_NS, None).expect("the run at R1");
     check_edges(&before.edges, &analytic(20), "R1 as drawn");
 
-    // Double R1 through the sheet.
     set_r1(&mut session, "144269.504 Ω", doubled);
     let changed = Sheet::of(&session).expect("the changed lamp reads");
     assert_ne!(changed.digest, sheet.digest, "the design changed");
@@ -643,7 +625,6 @@ fn blink_doubled_r1() {
         Ok(_) => panic!("the design compiled at the old R1 does not run the changed one"),
     }
 
-    // The expected period recomputed from the doubled τ: 2 s, every half-cycle 1 s.
     let expected = analytic_with(doubled, 20);
     let half = doubled * C1_FARADS * std::f64::consts::LN_2;
     close(2. * half, 2., 2e-3, "the period at 2 × R1");
@@ -653,7 +634,6 @@ fn blink_doubled_r1() {
         .run(&changed, DOUBLED_SPAN_NS, None)
         .expect("the run at 2 × R1");
     check_edges(&slower.edges, &expected, "2 × R1");
-    // Not the old rate: the first edge is a whole second in, where the old one was at 500 ms.
     let first = slower.edges[0].1.at_ns as f64 * 1e-9;
     let old = before.edges[0].1.at_ns as f64 * 1e-9;
     assert!(first - old > 0.4, "first edge at {first} s, at the old R1 {old} s");
@@ -664,7 +644,6 @@ fn blink_doubled_r1() {
         check_edges(&framed.edges, &expected, &format!("2 × R1, {frame_ns} ns frames"));
     }
 
-    // Restore R1 before the remaining tests: the drawn rate again.
     set_r1(&mut session, "72134.752 Ω", R1_OHMS);
     let (restored, mut again) = compiled_of(&session);
     let back = again.run(&restored, SPAN_NS, None).expect("the run at R1 again");

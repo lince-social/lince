@@ -600,9 +600,6 @@ impl Trigger {
             Some(Level::High) => (self.supply_volts(group)?, -1.),
             _ => (0., 0.),
         };
-        // The same level on a supply that has not moved is no new revision: re-solving the
-        // instant would only discard the step the solver holds, and move where later steps fall
-        // with where a run happens to be read.
         if wanted.1 == self.applied.1 && (wanted.0 - self.applied.0).abs() <= FOLLOW_VOLTS {
             return Ok(());
         }
@@ -822,7 +819,6 @@ pub fn run_together(
             }
             continue;
         }
-        // No crossing: the run stands at `stop`, where the earliest samples fall due.
         let now = group.time_ns();
         for (index, trigger) in triggers.iter_mut().enumerate() {
             if trigger.due_ns().is_some_and(|due| due <= now) {

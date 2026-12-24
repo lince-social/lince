@@ -162,8 +162,6 @@ impl<H: Host> Stage<H> {
         if self.shell.move_to_workspace(row, workspace) {
             self.damage_row(row, &b);
             self.shell.area_bodies.touch(from);
-            // The previous room must release its obstacle even when the
-            // window moves back before the next input event.
             if let ContentRef::Window(window) = self.shell.placements.content[row as usize]
                 && self.window_mounted(window)
             {

@@ -33,8 +33,6 @@ pub struct BellPlan {
     pub pushes: [i8; 3],
 }
 
-// The plan index identifies the entire action sequence in a saved trial.
-// Generate the same stable order once for simulation, ranking and replay.
 static PLANS: std::sync::LazyLock<Vec<BellPlan>> = std::sync::LazyLock::new(|| {
     let mut result = Vec::with_capacity(PLAN_COUNT);
     for count in 0..=2 {
@@ -227,18 +225,12 @@ struct Shadow {
     direct: Readout,
 }
 
-// Fit the local odd transition in the same normalized coordinates as the
-// encoder. The impulse is applied at the beginning of the interval. Its
-// effect on the observed velocity is available before predicting any state.
 fn features([x, v]: [f32; 2], sign: f32) -> [f32; 8] {
     let w = v + sign * (IMPULSE / Pendulum::default().inertia() / 0.5) as f32;
     let x3 = x * x * x;
     [x, v, sign, x3, x * x * w, x * w * w, w * w * w, x3 * x * x]
 }
 
-// A decision interval may contain an entire threshold excursion. Interpolate
-// the two predicted endpoints at the owner's event cadence, using the right
-// derivative at an impulse. No intermediate owner state enters the forecast.
 fn interpolate(state: &mut Bell, next: Motion, sign: i8, clearance: &mut f64) {
     let x = state.motion.angle;
     let slope =
@@ -379,8 +371,6 @@ impl Calibration {
         let probabilities: [f64; 2] = std::array::from_fn(|i| {
             f64::from(self.actual_success[i] + 1) / f64::from(self.counts[i] + 2)
         });
-        // The comparison forecaster has the same smoothing and validation
-        // data, but cannot see the candidate or the ranker's prediction.
         let base_rate = f64::from(self.actual_success.iter().sum::<u32>() + 1)
             / f64::from(self.counts.iter().sum::<u32>() + 2);
         let total = f64::from(held.counts.iter().sum::<u32>());
@@ -395,9 +385,6 @@ impl Calibration {
                     + f64::from(held.counts[i] - held.actual_success[i]) * p.powi(2)
             })
             .sum::<f64>();
-        // Fit a conservative empirical envelope using the validation starts
-        // alone. All plans sharing a start are correlated. This is an observed
-        // radius, with no claim about coverage on an unknown mechanism.
         let radius = self
             .cases
             .iter()
@@ -479,8 +466,6 @@ fn contact_probe(model: &Model) -> Result<(serde_json::Value, u64), String> {
         strikes: 1,
         ..Default::default()
     };
-    // Bracket a grazing contact over the last 20 ms. Both continuations
-    // start clear of the neighbour and use the same pulse history.
     let (mut hit, mut clear) = (NEIGHBOR + 0.0001, NEIGHBOR + 0.005);
     const REFINEMENTS: u64 = 48;
     for _ in 0..REFINEMENTS {
@@ -593,7 +578,6 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     let (abstention, abstention_steps) = abstention_probe(&shadow, &plans, stop)?;
     steps += abstention_steps;
     let worst = if let Some((start, prediction, owner)) = held.worst {
-        // Replay only after validation and evaluation have both been frozen.
         let mut trace = Vec::with_capacity(DEADLINE as usize);
         trajectory(start, prediction.plan, |row| trace.push(row))?;
         steps += trace.len() as u64 * 20;
@@ -672,7 +656,6 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
         applied.push(full.command());
         steps += 20;
     }
-    // Missing predictions cannot earn zero-regret or cost-savings credit.
     let complete = replans.iter().all(|r| r.unavailable.is_none());
     let decision = if abstention["abstained"] == true {
         "At rest with 20 ms left, no plan could strike in time. The planner passed."
@@ -738,8 +721,6 @@ fn tied_bell_plans_keep_the_canonical_winner_and_infeasible_search_abstains() {
         .collect();
     assert_eq!(pulses.len(), 2);
     for _ in 0..2 {
-        // With an earlier strike both single pulses have equal effort and
-        // strike time. Search this tied subset, then restore the passive plan.
         let tied = search::Search::run(settled, &plans, |id| id != 0, &|| false).unwrap();
         let [a, b] = [pulses[0], pulses[1]].map(|p| tied.checked[p.id].unwrap());
         assert!(a.feasible() && b.feasible());
@@ -771,7 +752,6 @@ fn ranker_interpolates_thresholds_even_when_both_endpoints_miss_them() {
     let mut state = Bell::default();
     state.tick = 2;
     state.motion.angle = STRIKE - 0.0001;
-    // Incoming rate is negative. The impulse reverses it to +0.05.
     state.motion.rate = -0.15;
     let next = Motion { angle: state.motion.angle, rate: -0.05 };
     let mut clearance = state.motion.angle - NEIGHBOR;

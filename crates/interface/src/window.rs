@@ -1378,13 +1378,10 @@ pub fn run_on(
                 );
                 crate::driver::bench_castle::install(&mut c.w, &lesson_dir);
                 crate::character_appearance::install(&mut c.w, &lesson_dir);
-                // Ailuros 13: the reference ngspice run names its program through the builder's
-                // file grant, and is confined by this program's own `bounded-tool`.
                 crate::driver::experiment::worker::install_program_grants(
                     &mut c.w,
                     content_carry_grants.clone(),
                 );
-                // Ailuros 01: a revision is unpacked into, and opened from, a granted folder.
                 crate::driver::ailuros_project::unpack::install_grants(
                     &mut c.w,
                     content_carry_grants.clone(),
@@ -3060,8 +3057,6 @@ pub fn run_on(
         && opts.pan_seconds == 0;
     #[cfg(feature = "measure")]
     let workflow_intervals: Vec<_> = intervals.iter().flat_map(|rx| rx.try_iter()).collect();
-    // Workflow intervals overlap the session. Include them only in the per-display
-    // trace, where their monotonic bounds identify the corresponding accepted row.
     #[cfg(feature = "measure")]
     let traced_phases: Vec<_> = phases
         .iter()

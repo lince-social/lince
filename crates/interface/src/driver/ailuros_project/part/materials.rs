@@ -699,19 +699,15 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     source,
                     &revision,
                 )?;
-                // Empty, the basis the source implies; stated, it must fit the source.
                 let p = match basis.trim() {
                     "" => p,
                     typed => p.resting_on(Basis::parse(typed)?)?,
                 };
-                // Read before anything is accepted, so a bad axis or curve enters nothing.
                 let axis = direction(&axis)?;
                 let curve = match curve.trim() {
                     "" => None,
                     typed => Some(curve_of(typed, &unit, valid_k)?),
                 };
-                // Stated test conditions are kept with the value as its original, exactly as
-                // typed; without them the value has none, and nothing of an earlier entry stays.
                 match conditions.trim() {
                     "" => draft.accept(p)?,
                     stated => draft.accept_imported(&Imported {
@@ -726,8 +722,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     })?,
                 }
                 pin_source(&shared.session.borrow(), &mut draft, name.trim())?;
-                // Entered again without an axis or a curve, the value is isotropic and constant:
-                // nothing of an earlier entry lingers.
                 match axis {
                     Some(axis) => draft.direct(name.trim(), axis)?,
                     None => {
@@ -744,8 +738,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             })();
             match entered {
                 Ok(draft) => {
-                    // A different material or revision starts afresh: evidence read for the old
-                    // draft is not published with this one.
                     let continuing = m
                         .draft
                         .borrow()
@@ -764,7 +756,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
 
-    // From grain to part: a crystal specimen's elastic constants predict the aggregate's moduli.
     let crystal_row = look::wrap_row(w, section);
     caption(w, crystal_row, "Crystal constants");
     let constants_field = field(w, crystal_row, "Crystal constants", "", 160.);
@@ -794,7 +785,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     Some(d) if d.id == id && d.revision == revision => d,
                     _ => MaterialRevision::new(&id, &revision)?,
                 };
-                // The run is a project member, as any specimen value's evidence is.
                 let Source::Specimen { run } = source(&shared.session.borrow(), "specimen", &run)?
                 else {
                     return Err("the specimen run does not read".into());
@@ -900,7 +890,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Material draft", move |w| w.get(m.draft_text));
     }
 
-    // The grade and lot of stock the draft describes.
     let row = look::wrap_row(w, section);
     caption(w, row, "Grade");
     let grade_field = field(w, row, "Grade", "", 110.);
@@ -996,7 +985,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Material basis", move |w| w.get(m.basis_text));
     }
 
-    // Evidence: a coupon table entered here, or a pack or table read from a file.
     let row = look::wrap_row(w, section);
     caption(w, row, "Evidence name");
     let evidence_name = field(w, row, "Evidence name", "coupon-c1", 110.);
@@ -1078,8 +1066,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             }
         });
     }
-    // A coupon study as a reusable experiment: fitted on some samples, tested on the rest, and
-    // kept under evidence/ whether it passed or failed.
     let row = look::wrap_row(w, section);
     caption(w, row, "Held-out samples");
     let held_field = field(w, row, "Held-out samples", "", 120.);
@@ -1126,7 +1112,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     super::super::apply_edit(w, &v, &shared, &what, edit);
                     let session = shared.session.borrow();
                     if !files.iter().all(|(p, bytes)| session.bytes_of(p) == Some(bytes.as_slice())) {
-                        // Keep apply_edit's preview, conflict or journal error visible.
                         return;
                     }
                     v.say(
@@ -1203,8 +1188,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
 
-    // Ask the part's material for a property at an operating point. `Material part` names the
-    // part both this row and the assignment below act on; empty, the open part.
     let row = look::wrap_row(w, section);
     caption(w, row, "Material part");
     let part_field = field(w, row, "Material part", "", 110.);
@@ -1219,7 +1202,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     let direction_field = field(w, row, "Query direction", "", 80.);
     caption(w, row, "Operating pressure");
     let pressure_field = field(w, row, "Operating pressure", "101325 Pa", 90.);
-    // The operating temperature is the one the material preview uses, below.
     let at_field = {
         caption(w, row, "Operating temperature");
         field(w, row, "Operating temperature", "293.15 K", 80.)
@@ -1257,7 +1239,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Property answer", move |w| w.get(m.answer));
     }
 
-    // Friction: a property of a pair of revisions under stated conditions, never of one.
     let friction_answer = w.signal(Arc::<str>::from("no friction asked"));
     let row = look::wrap_row(w, section);
     caption(w, row, "Friction pair");
@@ -1333,8 +1314,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
     look::status(w, section, "Friction answer", move |w| w.get(friction_answer));
 
-    // Select among the project's revisions by grade, lot, use and the basis of a property, at
-    // the operating temperature and pressure above.
     let row = look::wrap_row(w, section);
     caption(w, row, "Select grade");
     let select_grade = field(w, row, "Select grade", "", 110.);
@@ -1429,7 +1408,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         let Some(shared) = v.shared(w) else {
             return "no project opened".to_owned();
         };
-        // Tracked, so the line follows the part named as it is typed.
         let typed = tracked_text(w, part_field);
         let path = match target(&shared, e, &typed) {
             Ok(path) => path,
@@ -1461,7 +1439,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         format!("{path} · {} · {mass}", assigned.identity())
     });
 
-    // The grade, lot and bases of the revision assigned to the part.
     let v = view.clone();
     status(w, section, view, editor, "Part grade", move |w, e, _| {
         let Some(shared) = v.shared(w) else {
@@ -1491,8 +1468,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         format!("{path} · {} · {grade} · {}", assigned.identity(), m.basis_text())
     });
 
-    // The steady heat study's material inputs for the part, at the operating temperature: each
-    // resolved, or the one it lacks named.
     let v = view.clone();
     status(w, section, view, editor, "Thermal study", move |w, e, _| {
         let Some(shared) = v.shared(w) else {
@@ -1512,7 +1487,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         thermal_study(&shared.session.borrow(), &path, at_k)
     });
 
-    // The coupon evidence behind the part's density, against a test band.
     let row = look::wrap_row(w, section);
     caption(w, row, "Density test band");
     let band_field = field(w, row, "Density test band", "2475–2525 kg/m3", 130.);
@@ -1535,8 +1509,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Density check", move |w| w.get(m.check));
     }
 
-    // A property removed from the part's material: a new revision without it, assigned in its
-    // place in one guarded edit, which Undo takes back whole.
     let row = look::wrap_row(w, section);
     caption(w, row, "Removed property");
     let removed_field = field(w, row, "Removed property", "thermal_conductivity", 150.);
@@ -2074,7 +2046,6 @@ fn publish_draft(
         let mut kept = Vec::new();
         for (path, bytes) in &evidence {
             may_keep(&session, &[], path, bytes)?;
-            // A file the project already keeps byte for byte is cited, not written again.
             if session.bytes_of(path).is_none() {
                 kept.push((path.clone(), bytes.clone()));
             }
@@ -2246,7 +2217,6 @@ mod tests {
         write(&mut s, OBS, observations);
         write(&mut s, "evidence/copy.txt", constants.as_bytes());
 
-        // Isotropic cubic solid: lambda = mu = 40 GPa gives E = 100 GPa.
         let predicted = predict::elastic(
             &crystal(constants).unwrap(), constants, RUN, "1", (280., 320.), 30e-6,
         ).unwrap();
@@ -2282,7 +2252,6 @@ mod tests {
         }
         build(&mut s, OBS, 102., "GPa");
         assert!((read(&s).answer.value().unwrap() - 100e9).abs() < 1.);
-        // Studies read the same project-bound material as the part inspector.
         let study = |s: &Session| {
             let lib = project_library(s).unwrap();
             let m = lib.revision(lib.assigned(REGION).unwrap()).unwrap();
@@ -2328,7 +2297,6 @@ mod tests {
             (evidence_path("test", "json").unwrap(), metadata.to_vec()),
             (evidence_path("test", "fit.json").unwrap(), fit.to_json()),
         ];
-        // An imported table can be cited again, but its bytes must survive Undo.
         let (table_path, csv) = files[0].clone();
         s.stage_source(&table_path, csv.clone(), Role::Source).unwrap();
         let original = s.read_set();
@@ -2348,7 +2316,6 @@ mod tests {
         assert_eq!(kept_fit(&s, "test").unwrap(), None);
         s.redo().unwrap();
         assert_eq!(kept_fit(&s, "test").unwrap().unwrap(), kept);
-        // A valid JSON shape cannot attest a forged pass on reopen.
         let (path, forged) = files.pop().unwrap();
         s.stage_source(&path, forged, Role::Source).unwrap();
         assert!(kept_fit(&s, "test").unwrap_err().contains("disagrees"));

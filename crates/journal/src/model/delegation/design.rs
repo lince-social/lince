@@ -329,8 +329,6 @@ impl DesignOffer {
         }
         store.check(&guard).map_err(Refused::Store)?;
 
-        // The store authenticates the edit itself. Bind its receipt to the rest of the
-        // proposal too, so a plain move or a preview for another branch cannot claim it.
         let mut bytes = b"design/1".to_vec();
         let mut w = Writer { buf: &mut bytes };
         put_hash(&mut w, &self.base.0);

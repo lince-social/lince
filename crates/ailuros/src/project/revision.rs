@@ -875,8 +875,6 @@ mod tests {
         std::fs::write(root.join(REVISION), record.bytes().unwrap()).unwrap();
         let (read, found) = check(&root).unwrap().expect("a record");
         assert_eq!(read, record);
-        // The starter map names no net, so each of its three signals is explained; GPIO3, 4 and
-        // 8 all have pads.
         assert_eq!(found.len(), 3, "{found:?}");
         assert!(found.iter().all(|c| c.contains("names no net from 10")), "{found:?}");
     }

@@ -299,7 +299,6 @@ impl Tour {
                 }
             }
         };
-        // The transition's demand: its target and at most two declared neighbours, in budget.
         self.release();
         self.lease(atlas, view(hop));
         let neighbours: Vec<ViewId> = (0..atlas.places.len() as u64)
@@ -346,7 +345,6 @@ impl Tour {
             self.nav.surroundings(atlas, reduced, false)
         };
         if moved.is_err() {
-            // The step became unavailable on the way: that target is skipped.
             if let Some(t) = self.target {
                 self.skipped.push(t);
             }
@@ -361,7 +359,6 @@ impl Tour {
         if !(seconds.is_finite() && seconds > 0.0) {
             return;
         }
-        // A permission change under the subject stops the tour and repairs the view.
         if !self.current().is_some_and(|c| atlas.available(view(c))) {
             self.nav.recover(atlas, Some(view(self.start)));
             self.release();
@@ -485,7 +482,6 @@ mod tests {
     fn interrupting_a_transition_returns_to_the_start_and_releases_demand() {
         let atlas = showoff();
         let mut t = Tour::start(showcase_plan(false), 0, &atlas).unwrap();
-        // The first transition, from the room into the bracket assembly, is under way.
         t.advance(0.5, &atlas);
         assert!(matches!(t.phase(), Phase::Moving { hop: 1, .. }));
         assert!(t.demand().0 >= 1);
@@ -496,10 +492,8 @@ mod tests {
         assert_eq!(t.actions(), (1, 1));
         assert_eq!(t.demand(), (0, 0));
         assert_eq!(t.next_wake(), None);
-        // Idle time does not resume it.
         t.advance(10.0, &atlas);
         assert_eq!(t.phase(), Phase::Paused);
-        // Resume, reach the screw, then return.
         t.resume(&atlas);
         t.advance(2.0, &atlas);
         assert_eq!(t.current(), Some(2));
@@ -513,7 +507,6 @@ mod tests {
     fn private_offline_and_revoked_subjects_never_become_the_next_target() {
         let mut atlas = showoff();
         let mut t = Tour::start(showcase_plan(true), 0, &atlas).unwrap();
-        // Reduced motion: transitions are immediate; the screw is reached at once.
         assert_eq!(t.current(), Some(2));
         atlas.revoked.push(3);
         for _ in 0..10 {

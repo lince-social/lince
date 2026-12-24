@@ -95,8 +95,6 @@ fn lamp_probe(doc: &Document, package: &Package) -> Result<String, String> {
         return Err("DRIVE is not routed".into());
     }
 
-    // B49's housing is a closed rectangular shell. Compare its measured 3D envelope
-    // with the bare substrate, without inferring component clearance or wall thickness.
     let shell = counts::lamp_room().housing_mesh;
     if !matches!(counts::measure(&shell), Measured::Shell { volume: Some(v), .. } if v > 0.) {
         return Err("The housing is not closed".into());

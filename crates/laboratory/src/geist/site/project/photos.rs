@@ -43,8 +43,6 @@ impl Luma {
         {
             return Err("supply calibrated frames up to one megapixel".into());
         }
-        // Minimum eigenvalue of the gradient structure tensor. Both image
-        // directions must have support. Each tile offers at most one peak.
         let n = w.div_ceil(10);
         let mut peaks = vec![(0f32, 0usize); n * h.div_ceil(10)];
         let pixel = |i: usize| f32::from(self.pixels[i]);
@@ -207,8 +205,6 @@ impl Photos {
             voxel_m: self.voxel_m,
             sigma_m: self.sigma_m,
         }
-        // These points are still in the camera frame. Coverage is checked
-        // after applying the registered transform below.
         .extract(review, stop, None)?;
         for r in &mut regions {
             r.primitives = r.primitives.iter().map(|&n| ids[n as usize - 1]).collect();

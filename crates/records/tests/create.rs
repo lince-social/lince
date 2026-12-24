@@ -284,8 +284,6 @@ fn a_press_on_a_match_opens_it() {
 fn a_match_keeps_the_field_focused_through_a_separate_press_and_release() {
     use lince_wire::{Mods, PointerKind, PointerSource, UiEvent, button};
 
-    // One popup chain belongs to the Content thread. After cancellation
-    // the next click must work in that same open Castle.
     let (mut d, _r) = matched();
     let title = d.find(Role::TextInput, "Title").unwrap();
     for (seq, cancel) in [(1, true), (3, false)] {

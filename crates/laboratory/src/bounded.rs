@@ -21,9 +21,6 @@ const BASE_MEMORY: u64 = 96 * MIB;
 /// The limits for a study of `residues` residues, never above the Laboratory ceiling.
 pub fn limits_for(residues: usize) -> Limits {
     let n = 3 * residues as u64;
-    // One (3N)² matrix of f64; at the peak the solver holds the Hessian, its working copy and
-    // the eigenvectors while the control's eigenvectors are kept for the comparison: four, and
-    // half as much again for slack.
     let matrix = n * n * 8;
     let memory = (BASE_MEMORY + 6 * matrix).min(Limits::LABORATORY.memory);
     let wall = if residues <= 200 {
@@ -142,7 +139,6 @@ mod tests {
     #[test]
     fn limits_are_sized_to_the_specimen_under_the_laboratory_ceiling() {
         let small = limits_for(36);
-        // Six matrices of 108² f64 on 96 MiB.
         assert_eq!(small.memory, BASE_MEMORY + 6 * 108 * 108 * 8);
         assert_eq!(small.cores, 1);
         assert_eq!(small.wall, Duration::from_secs(60));

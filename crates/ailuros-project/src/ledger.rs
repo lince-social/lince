@@ -212,8 +212,6 @@ impl Ledger {
                 splits.push(interval.from_s);
                 was = Some(interval.state());
             }
-            // Coincident load consumes the net offer directly. Only the
-            // difference reaches storage or a bound during this span.
             let delta = interval.offered_wh - interval.losses_wh - interval.demanded_wh;
             let next = storage + delta;
             let closed = next.clamp(floor, capacity);

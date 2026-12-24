@@ -97,7 +97,6 @@ fn a_scene_is_generated_around_the_fountain_and_one_object_is_edited_by_hand() {
     let candidate =
         generate(&f.store, Some(&mut worker as &mut dyn Worker), &request).expect("a candidate");
 
-    // The refused recipe, kept in detail.
     assert_eq!(candidate.attempts, 2);
     assert_eq!(
         candidate.failures,
@@ -121,7 +120,6 @@ fn a_scene_is_generated_around_the_fountain_and_one_object_is_edited_by_hand() {
         "the repair is told why"
     );
 
-    // The envelope: method, inputs, target and provenance.
     assert_eq!(candidate.method.seed, Some(92));
     assert!(candidate.method.reproducible);
     assert_eq!(
@@ -133,7 +131,6 @@ fn a_scene_is_generated_around_the_fountain_and_one_object_is_edited_by_hand() {
     assert_eq!(candidate.frame, f.ids.square);
     assert!(candidate.objects.iter().all(|o| o.provenance.estimated));
 
-    // Laid out and settled; the fountain is kept clear.
     assert_eq!(candidate.objects.len(), 6);
     assert_eq!(
         candidate.settled,
@@ -156,7 +153,6 @@ fn a_scene_is_generated_around_the_fountain_and_one_object_is_edited_by_hand() {
         assert!(Footprint::around(at[0], at[2], o.size).apart(&well, CLEARANCE));
     }
 
-    // The native preview: the store is unchanged, the preview holds the scene and the fountain.
     let preview = candidate.preview(&f.store).expect("previewed");
     assert_eq!(f.store.revision(), candidate.target);
     let shown = preview.overlay.document();
@@ -169,7 +165,6 @@ fn a_scene_is_generated_around_the_fountain_and_one_object_is_edited_by_hand() {
         assert_eq!(shown.placements[slot].parent, Some(f.ids.square));
     }
 
-    // Adopted through the delegation desk: one receipt an object, in Fiote's name.
     let adopted = candidate
         .adopt(&mut f.desk, &mut f.store, &f.delegation)
         .expect("adopted");
@@ -193,7 +188,6 @@ fn a_scene_is_generated_around_the_fountain_and_one_object_is_edited_by_hand() {
         f.ids.bench
     );
 
-    // One generated object edited by hand.
     let moved = f
         .desk
         .native(
@@ -211,7 +205,6 @@ fn a_scene_is_generated_around_the_fountain_and_one_object_is_edited_by_hand() {
     );
     assert!(candidate.landmarks_kept(f.store.document()));
 
-    // A second adoption of the same candidate is stale: the document moved on.
     assert!(matches!(
         candidate.adopt(&mut f.desk, &mut f.store, &f.delegation),
         Err(NotAdopted::Stale)

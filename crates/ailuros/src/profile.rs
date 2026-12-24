@@ -162,8 +162,6 @@ impl BoardProfile {
                 Chip::Esp32C3 => "Choose an ESP32-C3 profile with 4, 8 or 16 MiB minimum physical flash; installation must retain the protected NVS layout".into(),
             });
         }
-        // The purchased C3 development board has neither memory. Naming the
-        // field keeps the refusal actionable in the Inspector.
         if chip == Chip::Esp32C3 {
             if self.psram.is_some() {
                 return Err(
@@ -253,7 +251,6 @@ mod tests {
             "riscv32imc-unknown-none-elf"
         );
         assert_eq!(architecture(Chip::Esp32S3).target, "xtensa-esp32s3-espidf");
-        // 32 MiB exists on S3 modules only.
         let mut wide = c3.clone();
         wide.minimum_flash_bytes = 32 * 1024 * 1024;
         assert!(wide.validate().is_err());

@@ -130,7 +130,6 @@ impl Scripted {
 impl Drop for Scripted {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
-        // Wakes the listener so it sees the stop.
         let _ = TcpStream::connect_timeout(&self.address, Duration::from_millis(200));
     }
 }
@@ -174,7 +173,6 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
         if name == "content-length" {
             length = value.parse().map_err(|_| "bad content-length")?;
         } else if name == "authorization" {
-            // Keep only whether this is the expected synthetic value.
             replaced_key = value == "Bearer replaced-in-fixture";
         } else if name == "transfer-encoding" && value.eq_ignore_ascii_case("chunked") {
             chunked = true;
@@ -182,7 +180,6 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
     }
     let mut body = buffer[end..].to_vec();
     if chunked {
-        // Until the last chunk ("0\r\n\r\n"), then decoded.
         while !body.windows(5).any(|w| w == b"0\r\n\r\n") {
             if body.len() > MAX_BODY {
                 return Err("request body too large".into());
@@ -368,8 +365,6 @@ fn editable_list(body: &Value, said: &str) -> Answer {
     };
     if last["role"] == "user" {
         let id = if said.contains("shopping list") && said.contains("plums") {
-            // The prior turn can end in a save. A plain rename should
-            // still start with just the workspace and receipt tools.
             if body["tools"].as_array().is_none_or(|tools| {
                 !tools
                     .iter()
@@ -422,9 +417,6 @@ fn editable_list(body: &Value, said: &str) -> Answer {
                 if !repeat_list {
                     return Answer::Workspace("update_fruit", retry.clone());
                 }
-                // Replay the local model's next call. It repeated both
-                // requested changes, its original note and an unchanged
-                // button, despite the correction on the canvas.
                 let mut again = request;
                 again["pieces"]
                     .as_array_mut()
@@ -461,8 +453,6 @@ fn editable_list(body: &Value, said: &str) -> Answer {
         "save_shopping" if result["name"] == "Pantry" && result["count"] == 4 => {
             Answer::Reply(vec!["Your shopping list is ready.".into()], Duration::ZERO)
         }
-        // A model inspected again but still sent the original contents of
-        // both notes. The next edit must succeed at this same revision.
         "read_groceries"
             if pieces.iter().any(|p| {
                 p["id"] == "first" && p["text"] == "Oat milk" && p["edited_since_write"] == true
@@ -476,8 +466,6 @@ fn editable_list(body: &Value, said: &str) -> Answer {
                 ]}),
             )
         }
-        // A verified revision ends locally. A model asked to describe its
-        // previous draft could repeat words the person has since changed.
         "update_fruit" => Answer::Fail,
         "read_canvas" if pieces.is_empty() => Answer::Workspace(
             "make_list",
@@ -509,7 +497,6 @@ fn editable_list(body: &Value, said: &str) -> Answer {
         ),
         "read_again" if pieces.len() == 3 => Answer::Workspace(
             "copy_list",
-            // Local models sometimes repeat the exact source group on add.
             json!({"op":"add","name":"Road trip","revision":revision,"group":pieces[0]["group"]}),
         ),
         "copy_list" if result["verified"] == true && pieces.len() == 6 => {
@@ -540,8 +527,6 @@ fn project_card(body: &Value, copy: bool) -> Answer {
     };
     if last["role"] == "user" {
         if copy {
-            // Replay a local model's first two attempts to save after a
-            // person typed into the card. Neither may replace the edit.
             return Answer::Workspace(
                 "missing_group",
                 json!({"op":"save","name":"Project plan","revision":"before-typing"}),
@@ -580,8 +565,6 @@ fn project_card(body: &Value, copy: bool) -> Answer {
         return Answer::Fail;
     }
     if call.is_none() && last_user_text(body).starts_with("Make a travel card") {
-        // A local model used each label's visible words instead of its id.
-        // Require both links in the desktop's readback before reporting success.
         if pieces.is_empty() {
             return Answer::Workspace(
                 "travel",
@@ -610,9 +593,6 @@ fn project_card(body: &Value, copy: bool) -> Answer {
         return Answer::Fail;
     }
     match call {
-        // A real model supplied linked pieces without any coordinates or
-        // group. Exercise the desktop's layout and use the returned group.
-        // Ollama sends the tool result without a call ID.
         Some("inspect_canvas") | None if !copy && pieces.is_empty() => Answer::Workspace(
             "make_card",
             json!({"op":"edit","revision":revision,"pieces":[
@@ -786,7 +766,6 @@ fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
 
 /// The reply rules (the module's doc), for the last user message `said` and model `model`.
 fn answer(said: &str, model: &str, failed_once: &Mutex<HashSet<String>>) -> Answer {
-    // ASCII lowercase keeps every byte where it was, so an index in `lower` is one in `said`.
     let lower = said.to_ascii_lowercase();
     if lower.contains("fail once") {
         let mut seen = failed_once.lock().unwrap_or_else(|e| e.into_inner());
@@ -956,7 +935,6 @@ fn chat(
         } else {
             json!({ "content": piece })
         };
-        // A write that fails is a reply stopped by the other side: it ends here.
         event(
             &mut *stream,
             &json!({

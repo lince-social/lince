@@ -417,11 +417,6 @@ fn flush_table<T: Pod>(
     table: &mut Table<T>,
     n: &mut FrameCounts,
 ) -> GpuResult<u64> {
-    // The base tables are read past their last written cell (an exact cell of a context that has
-    // not prepared that font instance yet), so a buffer of theirs that nothing has written whole
-    // yet, new or grown, is written whole: the fill value (NONE) past the shadow. Its memory holds
-    // whatever it held, and stale bases there drew glyphs from a set of another size. Only after
-    // creation or growth, never per frame; the base tables are small.
     let id = table.id();
     let read_past = {
         use crate::gpu::bindings::TableId as Id;
@@ -460,8 +455,6 @@ fn flush_table<T: Pod>(
         enc.table_filled(id);
         return Ok(written);
     }
-    // Every other table is read only where it was written; its new buffer takes the whole
-    // shadow (above), as before.
     if unfilled {
         enc.table_filled(id);
     }
@@ -720,10 +713,6 @@ impl<H: Host> Stage<H> {
             return;
         }
 
-        // Opening a Scale view asks the memory worker for the staging
-        // ring before its geometry. While those requests are in flight a
-        // flat frame must not allocate and fault in a second 16 MiB ring.
-        // land_memory pins before binding any new geometry descriptors.
         let worlds = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o])
             || !self.spatial.flat.is_empty()
             || self.spatial.scale.has_buffers()
@@ -885,8 +874,6 @@ impl<H: Host> Stage<H> {
             } else {
                 view.promote_core(&self.shell.placements, &mut self.demand_scratch);
             }
-            // A zoom can leave the draw list and LOD unchanged. Park still needs the
-            // new projected buffer scale, including on a plane that skips list building.
             if !self.surfaces.windows.is_empty()
                 && self.surfaces.window_zoom.get(vi as usize) != Some(&view.camera.zoom)
             {
@@ -1070,8 +1057,6 @@ impl<H: Host> Stage<H> {
                     n.list_rebuilds += 1;
                 }
             }
-            // DrawList::build places the workspace edge stream first. Count
-            // the actual command even when this frame reuses an existing list.
             #[cfg(feature = "measure")]
             if let Some(cmd) = self.lists[vf.id as usize].cmds.first()
                 && cmd.class() == crate::scene::types::CmdClass::Edges
@@ -2404,8 +2389,6 @@ impl<H: Host> Stage<H> {
     fn encode_streams(&mut self, wsi: usize) {
         let (proxies_dirty, edges_dirty, marks_dirty) = {
             let ws = &self.shell.workspaces[wsi];
-            // One edge per prim. Leave an impossible stream dirty without encoding it or
-            // invalidating the list on every frame. Retired ranges may make room later.
             let edges_dirty = ws.edge_stream.dirty
                 && ws.edges.len() <= BLOCK_PRIMS as usize
                 && (self.gfx.can_add_block() || self.arena_alloc.can_fit(ws.edges.len() as u32));
@@ -2469,8 +2452,6 @@ impl<H: Host> Stage<H> {
             return None;
         }
         let count = self.scratch_prims.len() as u32;
-        // A large stream can miss even with a quarter of the arena free. One fresh block
-        // holds any single legal range, so retry exactly once before keeping the old stream.
         let range = self.arena_alloc.alloc(count).or_else(|| {
             self.grow_stage_arena().ok()?;
             self.arena_alloc.alloc(count)
@@ -3327,8 +3308,6 @@ impl<H: Host> Stage<H> {
             let view_off = enc.staging().push_pod(std::slice::from_ref(&vf.gpu), 256)?;
             let list = &lists[vf.id as usize];
             let spatial_view = vf.gpu.flags & view_flags::SPATIAL != 0;
-            // The full-frame path ordinarily replays the entire cached list.
-            // Only pay for a second pass over large, dense lists during a pan.
             let clip_pan = vf.gpu.flags & view_flags::MOVING != 0
                 && vf.gpu.flags & (view_flags::SPATIAL | view_flags::SCALING | view_flags::CAPTURE)
                     == 0
@@ -3532,8 +3511,6 @@ impl<H: Host> Stage<H> {
                 }
                 _ => Some(all),
             };
-            // A full canvas with no holes draws the grid once over this exact
-            // scissor. Keep panning, partial damage and split lists on their usual path.
             let dense_grid = region.is_full()
                 && hole_count[k] == 0
                 && filtered_at[k].is_none()
@@ -3848,7 +3825,6 @@ mod tests {
         assert!(stage.shell.workspaces[ws as usize].edge_stream.dirty);
         assert!(!stage.shell.views[vi as usize].list_dirty);
         assert_eq!(stage.arena_alloc.blocks(), 1);
-        // Other writers can hold every remaining binding.
         let Gfx::Null(gfx) = &mut stage.gfx else {
             unreachable!()
         };
@@ -3949,8 +3925,6 @@ mod tests {
             pl.motion_flags[5] = 0;
             pl.clip[1] = 17;
             let prepared = PoseSampler::new(blend);
-            // A new table is left for the ordinary loop. After it has grown,
-            // stale shadow cells are hints only, even after large jumps.
             assert_eq!(
                 resolve_full_run(
                     &mut pl,
@@ -3990,8 +3964,6 @@ mod tests {
             }
             assert_eq!(pl.last_move_ns, [0, 19, 0, 19, 0, 0, 0, 0]);
             assert_eq!(pl.resolved[2], Pose::flat(0., 0.));
-            // Repeated samples skip unchanged rows. With glide disabled rows
-            // five and six now update, leaving the next workspace untouched.
             let continued = resolve_full_run(
                 &mut pl,
                 &mut roots,
@@ -4031,8 +4003,6 @@ mod tests {
         let mut pl = Placements::default();
         let mut old = PoseSnapshot::default();
         let mut next = PoseSnapshot::default();
-        // Offscreen changes precede a visible strip. The two snapshots
-        // contain different rows, as when several bodies just woke.
         for k in 0..=128 + MAX_DAMAGE_RECTS {
             let x = if k < 128 {
                 -500.

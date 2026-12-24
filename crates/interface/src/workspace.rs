@@ -366,8 +366,6 @@ impl Feed {
         Some(old)
     }
 
-    // Match Scene::workspaces_in_order even with sparse or tied imported
-    // numbers. A queued operation always addresses its original slot.
     fn ordered(&self) -> Vec<(usize, &Saved)> {
         let mut rows: Vec<_> = self.workspaces.iter().enumerate().collect();
         rows.sort_unstable_by_key(|(_, row)| (row.order, row.pid));

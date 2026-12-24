@@ -33,8 +33,6 @@ pub(super) struct Stamp {
     file: Identity,
 }
 
-// Compare the same encoding archive::write_file writes, without keeping a
-// second copy of a potentially large world or decoding an untrusted file.
 struct Compare<R>(R);
 
 impl<R: BufRead> Write for Compare<R> {
@@ -77,8 +75,6 @@ pub(super) fn persist(
     candidate: &str,
     trial: &Trial,
 ) -> Result<(), String> {
-    // Take the stamp out before checking. No file I/O under the page lock,
-    // and a failed write (including a failed directory sync) leaves no hit.
     let prior = {
         let mut pages = pages.lock().map_err(error)?;
         let recent = &mut pages.persisted;
@@ -162,7 +158,6 @@ mod tests {
         assert_eq!(original.metadata().unwrap().ino(), inode());
         assert_eq!(pages.lock().unwrap().persisted.len(), 1);
 
-        // Matching bytes alone cannot prove a successful file and directory sync.
         let tmp = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
         fs::write(tmp.path(), &bytes).unwrap();
         let unverified = tmp.persist(&path).unwrap();
@@ -178,7 +173,6 @@ mod tests {
         longer.push(b' ');
         for invalid in [&corrupt[..], &longer[..], &bytes[..bytes.len() - 1]] {
             fs::write(&path, invalid).unwrap();
-            // Even if metadata matched, the entire byte stream must agree.
             let stamp = identity(fs::symlink_metadata(&path).unwrap()).unwrap();
             assert!(!unchanged(&path, &stamp, &trial).unwrap());
             save([2; 32]);

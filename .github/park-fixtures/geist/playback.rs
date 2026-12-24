@@ -12,7 +12,6 @@ pub struct Schedule {
 impl Schedule {
     pub fn new(samples: usize, short: bool) -> Self {
         let (warm, frames) = if short { (30, 120) } else { (600, 3600) };
-        // Include the end of long timelines in the short rehearsal too.
         let phase = if short { samples.saturating_sub(warm + 8) } else { 0 };
         Self { warm, frames, samples, phase }
     }
@@ -25,7 +24,6 @@ impl Schedule {
 
     pub fn slot(&mut self, index: usize) -> (bool, usize) {
         let press = |i: usize| i >= self.warm && (i - self.warm) % 30 == 15;
-        // Leave a real next sample for the button, including at wraparound.
         if press(index + 1) && (index + self.phase) % self.samples == self.samples - 1 {
             self.phase += 1;
         }
@@ -60,9 +58,6 @@ impl Playback {
         presented_turn: u64,
         fresh_pose: bool,
     ) -> Update {
-        // A post can reach Content before its pointer events, or an old
-        // post can arrive after a newer activation. Neither may move the
-        // slider. Never synthesize a click, retry it, or change its deadline.
         if activations.len() == issued {
             let Some(&[_, requested, drawn, turn, paint]) = activations.last() else {
                 return Update::Advance;
@@ -101,8 +96,6 @@ mod tests {
                 position = sample;
             }
             if tick == 137 {
-                // The observed Stage delay was 37 ms. Scheduled playback
-                // has reached 99, where Next step would have no effect.
                 assert_eq!((sample, position), (99, 96));
             }
             if (press && tick < 135) || tick == 137 {

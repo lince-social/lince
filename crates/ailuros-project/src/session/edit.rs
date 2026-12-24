@@ -437,9 +437,6 @@ impl Session {
             }
             _ => (self.compose(edit)?, scene_ops(edit)),
         };
-        // The scene ops are checked against a copy of the document, as one unit: an op the
-        // document refuses is named here, before anything is issued. The design as the edit
-        // leaves it must be valid whole and encodable, and its source is restaged with it.
         if !ops.is_empty() {
             let mut copy = self.store.document().clone();
             apply_all(&mut copy, &ops).map_err(|(at, why)| {
@@ -457,8 +454,6 @@ impl Session {
             {
                 crate::service::check_scene(&log.bytes, &copy)?;
             }
-            // Guard even an unobserved placement, including a Place inside a batch.
-            // Calibration, wear and ratings can still be edited independently.
             if !matches!(edit, Edit::Service { .. })
                 && ops.iter().any(changes_installation)
             {
@@ -473,8 +468,6 @@ impl Session {
                 Staged::new(crate::scene::write(&copy)?, role),
             );
         }
-        // A whole-file replacement must respect the same read-only boundary as
-        // every other edit. Firmware has a text editor for existing sources.
         for (path, next) in &bytes {
             if next.role == Role::Evidence || self.staged.get(path).is_some_and(|m|m.role==Role::Evidence) {
                 return Err(Error::Refused(format!("{path} is physical evidence. Record a new observation instead.")));
@@ -497,8 +490,6 @@ impl Session {
                 });
             }
         }
-        // Exactly the sources this edit restages, and nothing else: an edit of the board must not
-        // be allowed to claim the sheet changed merely because they share a directory.
         let sources: BTreeSet<String> = bytes.keys().chain(&retired).cloned().collect();
         let mut base = BTreeMap::new();
         let mut conflicts = Vec::new();
@@ -613,7 +604,6 @@ impl Session {
         if self.undo.last().is_some_and(|last| matches!(last.edit, Edit::Stock(_))) {
             return Err(Error::Refused("Undo cannot reverse a confirmed physical cut".into()));
         }
-        // Keep the boundary on the stack. Repeated Undo cannot reach a pre-exchange scene.
         if self.undo.last().is_some_and(|last| {
             matches!(last.edit, Edit::Service { .. }) || last.scene.iter().any(|op| {
                 matches!(op, DocOp::Install { from, to, .. }
@@ -776,8 +766,6 @@ impl Session {
 
     /// Stage the pending bytes and publish one guarded journal edit.
     fn publish(&mut self, pending: PendingEdit) -> Result<Applied, Error> {
-        // A recovered draft can restart the in-memory generation. Journal
-        // request IDs must stay unique across that boundary (including undo).
         let request = Text::from(format!(
             "{}/edit/{}/{}",
             self.project.0,
@@ -791,7 +779,6 @@ impl Session {
             actor: None,
             ops,
         };
-        // The scene ops and the bytes of every source they restage, in one journal record.
         let mut members = self.journal_members(
             pending
                 .bytes
@@ -799,8 +786,6 @@ impl Session {
                 .map(|(path, staged)| (path.as_str(), Some(staged)))
                 .chain(pending.retired.iter().map(|path| (path.as_str(), None))),
         )?;
-        // The journal requires one strictly ordered change set. A retired
-        // sheet can sort before, between or after the replacement files.
         if !pending.retired.is_empty() {
             members.sort_unstable_by_key(|&(path, _)| path);
         }
@@ -858,8 +843,6 @@ impl Session {
                 )));
             }
         }
-        // The journal takes the scene ops and the restored files first; nothing is restaged and
-        // the undo record is unchanged if it refuses them.
         let members = self.journal_members(
             undoable
                 .before
@@ -872,7 +855,6 @@ impl Session {
             self.store.next_seq(),
             undoable.edit.field()
         ));
-        // The scene ops that undo what last applied; their own inverses redo it next time.
         let journal = JournalEdit {
             request,
             actor: None,
@@ -886,13 +868,9 @@ impl Session {
             })?;
         self.store.commit()?;
         undoable.scene = inverses(&journal.ops);
-        // Swap only after the journal has committed. The next guard must see
-        // the exact restored state, including absence when undoing a creation.
         for (path, previous) in &mut undoable.before {
             *previous = match previous.take() {
                 Some(staged) => {
-                    // Most edits replace an existing member. Reuse its guard on
-                    // every undo and redo instead of rebuilding the whole map.
                     if let Some((role, digest, basis)) = undoable.after.get_mut(path) {
                         *role = staged.role;
                         digest.clone_from(&staged.digest);
@@ -938,8 +916,6 @@ impl Session {
             self.compose_kicad(&kicad, &mut out)?;
         }
         self.compose_into(edit, &mut out)?;
-        // A renamed sheet reference renames its rows of the contact table in the same edit, by
-        // symbol UUID (`bench::follow_renames`), wherever the bench's writer is installed.
         if self.writers.contains_key(&Discipline::Bench)
             && let Some(bytes) = crate::bench::follow_renames(&self.staged, &out)?
         {
@@ -1039,7 +1015,6 @@ impl Session {
                     )));
                 }
                 let path = sources::MODEL_SELECTIONS_PATH.to_owned();
-                // An earlier change of the same batch is built on, not overwritten.
                 let mut selections = match out.get(&path).or_else(|| self.staged.get(&path)) {
                     Some(staged) => sources::read_model_selections(&staged.bytes)?,
                     None => Vec::new(),
@@ -1065,7 +1040,6 @@ impl Session {
                 Ok(())
             }
             Edit::Requirement(change) => {
-                // An earlier change of the same batch is built on, not overwritten.
                 let path = crate::requirements::PATH;
                 let current = out
                     .get(path)
@@ -1078,7 +1052,6 @@ impl Session {
                 Ok(())
             }
             Edit::Connector(change) => {
-                // An earlier change of the same batch is built on, not overwritten.
                 let path = crate::connectors::PATH;
                 let current = out
                     .get(path)
@@ -1097,7 +1070,6 @@ impl Session {
                 if crate::objects::discipline_of(path).is_none() {
                     return Err(refuse("not under one of the eleven version 1 directories"));
                 }
-                // The scene's file is written from the design's own ops; text cannot move it.
                 if crate::acceptance::campaign::reserved(path) {
                     return Err(refuse("preserve the original criteria and observations. Record a new comparison in Acceptance"));
                 }
@@ -1138,10 +1110,7 @@ impl Session {
                 out.insert(path.clone(), Staged::new(bytes.clone(), Role::Source));
                 Ok(())
             }
-            // Already staged as one change set by [`Session::compose_kicad`].
             Edit::Sheet(_) => Ok(()),
-            // The scene's ops travel in the journal edit itself; its source is encoded at preview
-            // from the design they leave, once for the whole tree.
             Edit::Scene(_) => Ok(()),
             Edit::Stock(_) => Err(Error::Refused("confirm each cut separately".into())),
             Edit::Service { .. } => Err(Error::Refused(
@@ -1153,11 +1122,6 @@ impl Session {
                 }
                 Ok(())
             }
-            // Every other variant carries a discipline's own typed change. The discipline owns the
-            // transformation of its own source and registers it with
-            // [`Session::install_writer`]. With no writer installed the edit is refused, naming
-            // the families that stay read-only: the session will not claim a source changed when
-            // it cannot say how, and will not publish an edit that changes no byte.
             other => {
                 let disciplines = other.disciplines();
                 let installed: Vec<Discipline> = disciplines
@@ -1168,15 +1132,10 @@ impl Session {
                 if installed.is_empty() {
                     return Err(self.unwritten(other, &disciplines));
                 }
-                // Any installed writer of a discipline this edit spans may produce the bytes of
-                // a family registered to one of those disciplines, and nothing else.
                 let allowed: Vec<FamilyWriter> = installed
                     .iter()
                     .map(|discipline| FamilyWriter::Installed(*discipline))
                     .collect();
-                // A writer reads the sources as the earlier parts of this edit leave them, so two
-                // changes of one file in one batch compose instead of the later one dropping the
-                // earlier.
                 let composed;
                 let staged = if out.is_empty() {
                     &self.staged
@@ -1261,7 +1220,6 @@ impl Session {
             return Ok(());
         };
         let folder = at.folder();
-        // The folder as this edit leaves it: kept members, then this edit's, then this file.
         let mut members: BTreeMap<&str, &[u8]> = BTreeMap::new();
         for (member, staged) in self.staged.iter().chain(out.iter()) {
             if member.starts_with(&folder) {
@@ -1320,8 +1278,6 @@ impl Session {
             Some(staged) => lince_ailuros_package::Inventory::from_json(&staged.bytes)?,
             None => lince_ailuros_package::Inventory::new(Vec::new()),
         };
-        // Preserve all decisions from earlier edits in the same transaction,
-        // including changes to permissions and invalidation edges.
         let mut review = if let Some(doc) = prior.get("requirements/decisions.json") {
             let mut current = dependencies::Review::from_inventory(&inventory);
             current.restore_decisions(&doc.bytes)?;
@@ -1427,7 +1383,6 @@ impl Session {
                     let key = match (op.definition(), op.slot()) {
                         (Some(revision), _) => ObjectKey::Definition(revision),
                         (None, Some(slot)) => ObjectKey::Placement(slot),
-                        // A canvas link or a calibration belongs to the document, not an object.
                         (None, None) => continue,
                     };
                     out.insert(ObjectRef::new(

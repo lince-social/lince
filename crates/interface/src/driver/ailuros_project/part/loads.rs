@@ -49,12 +49,9 @@ struct Recipe {
     reaction: Option<Pick>,
     loss: Option<Pick>,
     source_face: String,
-    // Support, loaded, lower and upper thermal faces, in that order.
     faces: [String; 4],
     force_n: Option<f64>,
     start_k: f64,
-    // "none" = mechanics only, "insulated" = imposed volumetric source,
-    // "fixed" = steady conduction with both face temperatures imposed.
     heat: String,
     source_w: f64,
     duration_s: f64,
@@ -234,7 +231,6 @@ struct Fields {
     material_hash: String,
     settings_hash: String,
     summary: String,
-    // Cell-centred displacement in mesh order and temperature nodes across z.
     grid: [usize; 3],
     displacement_mm: Vec<f64>,
     temperatures_k: Vec<f64>,
@@ -394,7 +390,6 @@ fn solve_oriented(
             area_m2: size[0] * size[1] * 1e-6,
         };
         steady_heat::admits(geometry).map_err(|e| e.to_string())?;
-        // Use the actual perimeter as well as the equivalent-square check.
         if size[2] * (size[0] + size[1]) > size[0] * size[1] {
             return Err("Insulated sides exceed the area of the two conducting faces".into());
         }
@@ -526,9 +521,6 @@ fn solve_oriented(
     })
 }
 
-// Assembly displays one-based occurrence numbers. Resolve them at the editor
-// boundary only. A saved recipe always names the slot, even if the row is
-// later renumbered or another copy of the same part occupies that row.
 fn occurrence_input(s: &Session, entry: &str) -> Result<String, String> {
     if let Ok(number) = entry.strip_prefix('#').unwrap_or(entry).parse::<usize>() {
         let doc = s.scene();
@@ -1077,7 +1069,7 @@ mod tests {
         let (mut s, _) = Session::new_project("Mount", Seed::Sheet).unwrap();
         s.install_writer(Discipline::Mechanical, super::super::writer);
         let mut history = cad::plate(100., 8., 5., 2.).unwrap();
-        history.features.pop(); // no bore in the 40 mm² section
+        history.features.pop();
         history.placement = None;
         let built = cad::rebuild(&history).unwrap();
         apply(
@@ -1148,12 +1140,9 @@ mod tests {
     fn mount_study() {
         let (mut s, history, built) = project();
         let part = PART;
-        // An occurrence turned +90° about z carries the -x reaction to -y.
         let d = |text| lince_ailuros_project::scene::parse_decimal(text).unwrap();
         let (ops, slot) = model::add_occurrence(s.scene(), part, [d("0"); 3], d("90")).unwrap();
         apply(&mut s, Edit::Scene(ops));
-        // 200 × 100 / (40 × 50,000) = 0.010 mm. The 0.010 kg bar holds
-        // 100 J/K, so 2 W for 60 s raises its mean by 1.2 K.
         for level in ["0", "1"] {
             let mut study = recipe(
                 part,
@@ -1251,8 +1240,6 @@ mod tests {
         unsupported.start_k = 329.9;
         assert!(solve(&unsupported, &built, &m, String::new()).is_err());
 
-        // A point source heats only the matching face. Its integral is still
-        // 2 W × 60 s. A changed motion recipe must invalidate this input.
         use crate::driver::ailuros_project::studies::{Key, Point};
         let mut s = s;
         let key = Key::new("motion", "bench").unwrap();

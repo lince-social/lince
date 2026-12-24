@@ -172,7 +172,6 @@ impl Room {
 
     fn change_live(&mut self, s: &Session) -> Result<(), String> {
         if self.live.take().is_some() {
-            // Attempt both even if the other stream is shutting down.
             let playback = send(s, Media::Interrupt);
             let monitor = send(s, Media::Monitor(None));
             playback?;
@@ -299,8 +298,6 @@ impl Room {
         snapshot: &mut Snapshot,
         tracks: &mut Tracks,
     ) -> Result<(), String> {
-        // Withdraw before processing a queued request (including an explicit
-        // transcript save), even when reannouncing the local tracks takes time.
         if self.live.is_some() && !permitted(snapshot) {
             self.change_live(s)?;
             self.note(
@@ -416,8 +413,6 @@ impl Room {
                         visible.insert(format!("{who}/camera"), None);
                     }
                 }
-                // A window can be replaced without turning off the screen track.
-                // Cancel any pending encoding/reply before accepting its new frames.
                 let withdrawn = live
                     .visible
                     .iter()

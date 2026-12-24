@@ -343,9 +343,6 @@ impl Engine {
             .ok_or_else(|| invalid("Rule inputs unavailable"))?;
         self.refuse_unreadable_karma_inputs(request.actor.as_deref(), &inputs)
             .await?;
-        // Recheck every captured leaf at the original evaluation boundary.
-        // Pulses have already passed, nested value() leaves are recorded
-        // separately and a query command must never be repeated here.
         let at = chrono::DateTime::from_timestamp_millis(request.issued_at_ms)
             .ok_or_else(|| invalid("Invalid Rule evaluation time"))?;
         for reading in &evidence.evaluation.readings {

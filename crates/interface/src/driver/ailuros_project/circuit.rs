@@ -590,7 +590,6 @@ pub(crate) fn trace(session: &Session, circuit: &Circuit, pin: &PinId) -> Result
             at(pin)
         ));
     };
-    // In reading order, as a builder reads the terminals.
     let list = |pins: &BTreeSet<PinId>| {
         let mut each: Vec<String> = pins.iter().map(at).collect();
         each.sort();
@@ -603,8 +602,6 @@ pub(crate) fn trace(session: &Session, circuit: &Circuit, pin: &PinId) -> Result
     if !found.left.is_empty() {
         out.push(format!("apart on the bench from {}", list(&found.left)));
     }
-    // Trace each accidental connection through real edges. A solder bridge
-    // or a strip with only two jumper ends can be in the middle of a path.
     let strip = |label: &str| {
         socket(label).and_then(|hole| layout.holes.get(&hole).map(|h| h.group.clone()))
     };
@@ -733,8 +730,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The simulation inputs, the copper and one selected discrepancy, all read from the session
-    // and none of them an edit (10, "After acceptance, move W1 only on the bench …").
     type Read = fn(&Session, &Circuit) -> String;
     let reads: [(&str, Read); 2] = [
         ("Simulation inputs", |session, circuit| match inputs(session, circuit) {
@@ -823,7 +818,6 @@ mod tests {
             circuit.intended_text()
         );
 
-        // The projection is bound with the sheet; with no bench there is nothing to derive.
         let projected = circuit.projection.as_ref().expect("the sheet projects");
         assert_eq!(projected.document.design().nets.len(), 3);
         assert!(circuit.prototype.is_none() && circuit.wiring.is_none());
@@ -832,7 +826,6 @@ mod tests {
             "2 part(s) · 3 occurrence(s) · 3 net(s) · no prototype: the project has no bench"
         );
 
-        // One turn binds once; the next turn binds afresh.
         let first = bound("divider", 7, &session);
         assert!(Rc::ptr_eq(&first, &bound("divider", 7, &session)));
         assert!(!Rc::ptr_eq(&first, &bound("divider", 8, &session)));
@@ -989,7 +982,6 @@ mod tests {
             session.apply(preview).unwrap();
         };
 
-        // Parts first: the sheet keeps its symbols and loses every connection it draws.
         let name = "divider.kicad_sch";
         let path = format!("{ELECTRONICS}{name}");
         let file = SheetFile::parse(name, session.bytes_of(&path).unwrap()).unwrap();
@@ -1016,7 +1008,6 @@ mod tests {
         apply(&mut session, Edit::Batch(bare));
         assert!(sheet(&session).unwrap().intended().is_empty(), "no connection is drawn");
 
-        // The archive's contact table on a strip board: A to E of a row are one strip.
         let mut board = Vec::new();
         for row in 1..=7_i64 {
             for (column, letter) in "ABCDE".chars().enumerate() {
@@ -1040,7 +1031,6 @@ mod tests {
         }
         apply(&mut session, Edit::Batch(board));
 
-        // Accept the proposed sheet.
         let mut ids = Identities::seeded("after-acceptance");
         let accepted = super::super::sheet::accept(&session, &mut ids).unwrap();
         assert_eq!((accepted.wires, accepted.open.len()), (4, 0));
@@ -1051,7 +1041,6 @@ mod tests {
         assert!(differing(&agreed.drawn.groups, &agreed.wired.groups).is_empty());
         let drawn_bytes = session.bytes_of(&path).unwrap().to_vec();
 
-        // Move W1 from C6 to E3, on the bench alone.
         apply(
             &mut session,
             Edit::Batch(vec![
@@ -1072,7 +1061,6 @@ mod tests {
             "the sheet is not edited by the bench"
         );
 
-        // The two simulation inputs.
         let circuit = bind(&session).unwrap();
         let moved = inputs(&session, &circuit).unwrap();
         let five = ["J1.2", "J1.3", "R1.2", "R2.1", "R2.2"].map(str::to_owned).to_vec();
@@ -1085,7 +1073,6 @@ mod tests {
             "{text}"
         );
 
-        // J1.2's short, traced to both sockets and the jumpers that make it.
         let terminal = |label: &str| circuit.sheet.terminal(label).unwrap().clone();
         let traced = trace(&session, &circuit, &terminal("J1.2")).unwrap();
         assert!(traced.starts_with("J1.2 at A2 · "), "{traced}");
@@ -1099,8 +1086,6 @@ mod tests {
         let vin = trace(&session, &circuit, &terminal("J1.1")).unwrap();
         assert_eq!(vin, "J1.1 at A1 · no discrepancy: the bench joins it as the sheet does");
 
-        // The third graph, from copper alone: it keeps the sheet's three groups, so it differs
-        // from the moved bench exactly where the sheet does.
         let routed = moved.routed.as_ref().expect("the archive carries a board");
         assert!(differing(&moved.drawn.groups, &routed.groups).is_empty());
         assert_eq!(differing(&moved.wired.groups, &routed.groups), five);

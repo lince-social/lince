@@ -50,7 +50,6 @@ use lince_worker::{
     Outcome, Requirement, SealedBlob, Staging, TOOL_COMMAND, ToolJob, ToolReport,
 };
 
-// ---------------------------------------------------------------------------- fixtures
 
 /// The divider netlist of Ailuros 10, as `kicad-cli sch export netlist --format kicadxml` writes
 /// it: three nets and seven component terminals.
@@ -108,7 +107,6 @@ const DRC_REPORT: &str = "** Drc report for divider.kicad_pcb **\n\
                           ** Found 0 Footprint errors **\n\
                           ** End of Report **\n";
 
-// ---------------------------------------------------------------------------- helpers
 
 fn sealed(name: &str, bytes: &[u8]) -> Input {
     Input::Sealed(SealedBlob::from_bytes(name, bytes).expect("sealed memory"))
@@ -228,14 +226,12 @@ fn prepared(scratch: &Path, adapter: &'static Adapter) -> Invocation {
         .expect("a prepared invocation")
 }
 
-// ------------------------------------------------- fixed argument construction
 
 #[test]
 fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reach_argv() {
     let scratch = tempfile::tempdir().expect("scratch");
     let build = tool::adapter("cargo.build").expect("cargo.build is registered");
 
-    // A value outside the closed set, however plausible it looks.
     let hostile = String::from("riscv32imc-unknown-none-elf; rm -rf /");
     let refused = prepare(
         build,
@@ -252,7 +248,6 @@ fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reac
         }
     );
 
-    // A choice the adapter does not declare is refused rather than ignored.
     assert!(matches!(
         prepare(
             build,
@@ -263,8 +258,6 @@ fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reac
         Err(Refused::Argument { .. })
     ));
 
-    // A missing declared member. `cargo.build` is handed a tree, so its members are named by the
-    // project-relative path they are staged at: the lockfile is `Cargo.lock`, where Cargo looks.
     let mut short = every_input(build);
     short.remove(cargo::LOCKFILE);
     assert_eq!(
@@ -278,8 +271,6 @@ fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reac
         Refused::MissingInput(cargo::LOCKFILE)
     );
 
-    // The accepted value arrives as a freshly allocated String; what reaches argv is the
-    // adapter's own static word, and every other word is fixed or a path in the scratch folder.
     let chosen = String::from("riscv32imc-unknown-none-elf");
     let inv = prepare(
         build,
@@ -296,16 +287,11 @@ fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reac
         .collect();
     assert_eq!(argv[0], "build");
     assert_eq!(argv[1], "--locked");
-    // The namespace has no interfaces; this makes a build say so instead of waiting on a network
-    // it does not have, and a build script that starts Cargo itself inherits the same.
     assert_eq!(argv[2], "--offline");
-    // The profile the firmware artifact records, and the one that decides where the ELF lands.
     assert_eq!(argv[3], "--release");
     assert_eq!(argv[4], "--target");
     assert_eq!(argv[5], "riscv32imc-unknown-none-elf");
     assert_eq!(argv[6], "--manifest-path");
-    // The staged tree's entry point: a real `Cargo.toml`, with `Cargo.lock` beside it, inside
-    // this invocation's own folder. A renamed handle would not have been a project.
     assert!(
         Path::new(&argv[7]).starts_with(scratch.path()),
         "the manifest is a staged path, not caller text"
@@ -316,15 +302,11 @@ fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reac
         "--manifest-path points at the staged Cargo.toml"
     );
     assert!(inv.input_dir().join(cargo::LOCKFILE).is_file());
-    // The project's own configuration, staged with the tree: Cargo would not find it from the
-    // staging folder it runs in.
     assert_eq!(argv[8], "--config");
     assert_eq!(
         Path::new(&argv[9]),
         inv.input_dir().join(cargo::PROJECT_CONFIG)
     );
-    // The source replacement this adapter writes for itself, at a fixed path of its own, last, so
-    // it wins every key both files set.
     assert_eq!(argv[10], "--config");
     assert_eq!(
         Path::new(&argv[11]),
@@ -333,7 +315,6 @@ fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reac
     assert_eq!(argv.len(), 12, "no argument is added and none is dropped");
     assert_eq!(inv.chosen(), [("target", "riscv32imc-unknown-none-elf")]);
 
-    // Every registered adapter builds an argv of fixed parts alone.
     for adapter in adapters() {
         let inv = prepared(scratch.path(), adapter);
         assert!(inv.only_fixed_parts(), "{}", adapter.id);
@@ -347,7 +328,6 @@ fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reac
     }
 }
 
-// ------------------------------------------------- availability and version review
 
 #[test]
 fn a_missing_provider_is_unavailable_and_an_unreviewed_version_is_refused() {
@@ -358,7 +338,6 @@ fn a_missing_provider_is_unavailable_and_an_unreviewed_version_is_refused() {
     let cancel = Cancel::new().expect("a cancel");
     let mut store = ContentDir::new(scratch.path().join("store")).expect("store");
 
-    // No installation selected at all.
     let inv = prepared(scratch.path(), netlist);
     let outcome = tool::run(inv, &budget, &cancel, &mut store);
     assert!(
@@ -369,7 +348,6 @@ fn a_missing_provider_is_unavailable_and_an_unreviewed_version_is_refused() {
     assert_eq!(budget.free(), whole, "no lease was taken");
     assert!(store_contents(&scratch.path().join("store")).is_empty());
 
-    // Selected, but the file is not there.
     let mut profile = Profile::empty();
     let absent = scratch.path().join("absent").join("kicad-cli");
     profile
@@ -385,7 +363,6 @@ fn a_missing_provider_is_unavailable_and_an_unreviewed_version_is_refused() {
     );
     assert_eq!(budget.free(), whole, "no lease was taken");
 
-    // Present, but the version was never reviewed.
     let bin = scratch.path().join("bin");
     fs::create_dir_all(&bin).expect("bin");
     fs::write(bin.join("kicad-cli"), b"#!/bin/false\n").expect("a stand-in installation");
@@ -404,7 +381,6 @@ fn a_missing_provider_is_unavailable_and_an_unreviewed_version_is_refused() {
     );
     assert_eq!(budget.free(), whole, "no lease was taken");
 
-    // Present and reviewed, but with no version reported at all: still not verified.
     let mut profile = Profile::empty();
     profile
         .select("kicad.sch.netlist", bin.join("kicad-cli"))
@@ -423,8 +399,6 @@ fn missing_isolation_is_an_unavailable_job_and_nothing_runs() {
     let scratch = tempfile::tempdir().expect("scratch");
     let netlist = tool::adapter("kicad.sch.netlist").expect("registered");
 
-    // Before anything is started: without a cgroup base, memory, CPU and the process count are
-    // held nowhere, so the job is refused and the program is never spawned.
     let launcher = Launcher::new("/nonexistent/kicad-cli", Vec::new(), scratch.path())
         .with_cgroups(Err("no delegated cgroup on this kernel".into()));
     assert_eq!(
@@ -432,7 +406,6 @@ fn missing_isolation_is_an_unavailable_job_and_nothing_runs() {
         Err(Refused::NoIsolation(vec!["memory", "cpu", "processes"]))
     );
 
-    // After it ran: a worker that did not hold every limit is unavailable, naming the holds.
     let mut partly = all_held();
     partly.files = Hold::Missing("no Landlock on this kernel".into());
     partly.system_calls = Hold::Missing("no seccomp filter".into());
@@ -445,7 +418,6 @@ fn missing_isolation_is_an_unavailable_job_and_nothing_runs() {
         Err(Refused::NoIsolation(tool::HOLDS.to_vec()))
     );
 
-    // And the whole interpretation says so, adopting nothing, even for a completed tool.
     let root = scratch.path().join("store");
     let mut store = ContentDir::new(&root).expect("store");
     let inv = prepared(scratch.path(), netlist);
@@ -470,7 +442,6 @@ fn missing_isolation_is_an_unavailable_job_and_nothing_runs() {
     );
 }
 
-// ------------------------------------------------- outputs: validate before adoption
 
 #[test]
 fn an_oversized_a_malformed_and_a_revoked_result_each_adopt_nothing() {
@@ -478,10 +449,8 @@ fn an_oversized_a_malformed_and_a_revoked_result_each_adopt_nothing() {
     let netlist = tool::adapter("kicad.sch.netlist").expect("registered");
     let root = scratch.path().join("store");
     let mut store = ContentDir::new(&root).expect("store");
-    // A netlist export that exited cleanly: the declared output decides everything that follows.
     let answered = || exited(0);
 
-    // One good result first: this is the last good result that must stay readable.
     let good = prepared(scratch.path(), netlist);
     fs::write(good.output_dir().join("netlist.xml"), DIVIDER_NETLIST).expect("staged");
     let cancel = Cancel::new().expect("a cancel");
@@ -515,7 +484,6 @@ fn an_oversized_a_malformed_and_a_revoked_result_each_adopt_nothing() {
     let after_good = store_contents(&root);
     assert_eq!(after_good.len(), 1);
 
-    // Oversized: refused unread, nothing added.
     let big = prepared(scratch.path(), netlist);
     let cap = netlist.max_output_bytes;
     fs::write(
@@ -539,7 +507,6 @@ fn an_oversized_a_malformed_and_a_revoked_result_each_adopt_nothing() {
     );
     assert_eq!(store_contents(&root), after_good, "nothing was added");
 
-    // Malformed: a document type declaration is refused, and so is a netlist with no net.
     for bad in [
         "<!DOCTYPE export SYSTEM \"x.dtd\">\n<export version=\"E\"><nets/></export>",
         "<export version=\"E\"><nets/></export>",
@@ -564,7 +531,6 @@ fn an_oversized_a_malformed_and_a_revoked_result_each_adopt_nothing() {
         assert_eq!(store_contents(&root), after_good, "nothing was added");
     }
 
-    // Revocation between completion and adoption: the bytes are good, the grant is gone.
     let revoked = prepared(scratch.path(), netlist);
     fs::write(revoked.output_dir().join("netlist.xml"), DIVIDER_NETLIST).expect("staged");
     let withdrawn = Cancel::new().expect("a cancel");
@@ -579,7 +545,6 @@ fn an_oversized_a_malformed_and_a_revoked_result_each_adopt_nothing() {
     assert_eq!(outcome, Outcome2::Refused(Refused::Revoked));
     assert_eq!(store_contents(&root), after_good, "nothing was added");
 
-    // And the last good result is still readable, unchanged.
     assert_eq!(fs::read_to_string(&kept).expect("still there"), DIVIDER_NETLIST);
 }
 
@@ -616,11 +581,9 @@ fn an_undeclared_staged_file_is_discarded_and_never_adopted() {
     staged.validate().expect("the declared output validates");
 }
 
-// ------------------------------------------------- stop
 
 #[test]
 fn a_cancellation_returns_the_lease_inside_the_budget_and_starts_no_queued_job() {
-    // The budget itself, as the Performance Record states it: 250 ms to lease release.
     assert_eq!(CANCELLATION_BUDGET, Duration::from_millis(250));
     let inside = Ending {
         cause: Cause::Cancelled,
@@ -637,8 +600,6 @@ fn a_cancellation_returns_the_lease_inside_the_budget_and_starts_no_queued_job()
     assert!(!outside.within_budget());
     assert_eq!(inside.events().len(), 4);
 
-    // No queued job starts after a confirmed cancellation: run takes no lease, writes no
-    // argument, starts no program and adopts nothing.
     let scratch = tempfile::tempdir().expect("scratch");
     let netlist = tool::adapter("kicad.sch.netlist").expect("registered");
     let bin = scratch.path().join("bin");
@@ -668,7 +629,6 @@ fn a_cancellation_returns_the_lease_inside_the_budget_and_starts_no_queued_job()
     assert!(store_contents(&root).is_empty(), "no partial output");
 }
 
-// ------------------------------------------------- the bounded input set
 
 #[test]
 fn a_closure_is_bounded_at_and_beyond_every_limit_and_names_the_excess() {
@@ -678,7 +638,6 @@ fn a_closure_is_bounded_at_and_beyond_every_limit_and_names_the_excess() {
     assert_eq!(limits.max_file_bytes, 16 * MIB);
     assert_eq!(limits.max_path_len, 255);
 
-    // Exactly at the file count: sealed. One beyond: refused, naming the excess.
     let mut exact = Closure::new();
     for i in 0..MAX_INPUTS {
         exact.add(&format!("m{i:02}.sv"), vec![1; 4]).expect("member");
@@ -693,7 +652,6 @@ fn a_closure_is_bounded_at_and_beyond_every_limit_and_names_the_excess() {
             found: 33
         }
     );
-    // A caller cannot raise the launcher's own bound.
     let generous = Limitsx {
         max_files: 1024,
         ..limits
@@ -706,7 +664,6 @@ fn a_closure_is_bounded_at_and_beyond_every_limit_and_names_the_excess() {
         }
     );
 
-    // Exactly at the total, and one beyond.
     let tight = Limitsx {
         max_files: 4,
         max_total_bytes: 8,
@@ -726,7 +683,6 @@ fn a_closure_is_bounded_at_and_beyond_every_limit_and_names_the_excess() {
         }
     );
 
-    // Exactly at one member's size, and one beyond, under a tightened limit.
     let mut per_file = Closure::new();
     per_file.add("exact", vec![0; 4]).expect("exact");
     assert_eq!(
@@ -751,7 +707,6 @@ fn a_closure_is_bounded_at_and_beyond_every_limit_and_names_the_excess() {
         }
     );
 
-    // The absolute per-file ceiling is refused by `add` itself: no tightening could admit it.
     let mut huge = Closure::new();
     let beyond = (Limitsx::DEFAULT.max_file_bytes + 1) as usize;
     assert_eq!(
@@ -766,7 +721,6 @@ fn a_closure_is_bounded_at_and_beyond_every_limit_and_names_the_excess() {
 
 #[test]
 fn a_project_of_33_files_bundles_and_an_unrelated_private_sibling_is_absent() {
-    // 33 reviewed members and one private sibling that is never added.
     let mut closure = Closure::new();
     for i in 0..33 {
         closure
@@ -783,7 +737,6 @@ fn a_project_of_33_files_bundles_and_an_unrelated_private_sibling_is_absent() {
     );
     assert!(closure.get("salary.ods").is_none());
 
-    // 33 handles are refused, naming the excess...
     assert_eq!(
         closure.seal(&Limitsx::DEFAULT).expect_err("33 handles"),
         Excess::Files {
@@ -791,7 +744,6 @@ fn a_project_of_33_files_bundles_and_an_unrelated_private_sibling_is_absent() {
             found: 33
         }
     );
-    // ...and the same reviewed contents travel as one handle instead.
     let bundle = closure.bundle("closure.bundle").expect("one handle");
     assert!(bundle.len() > 33 * 32);
     let members = unbundle(&closure.bundled().expect("the archive")).expect("read back");
@@ -815,8 +767,6 @@ fn admit_refuses_a_missing_dependency_and_an_unavailable_profile_before_dispatch
     let drc = tool::adapter("kicad.pcb.drc").expect("registered");
     assert_eq!(drc.inputs, ["board", "sheet", "project"]);
 
-    // Schematic parity compares the board with the sheet: without the sheet the check would pass
-    // without comparing anything, so the dispatch is refused and the member is named.
     let mut without_sheet = Closure::new();
     without_sheet.add("board", b"(kicad_pcb)".to_vec()).expect("board");
     without_sheet.add("project", b"{}".to_vec()).expect("project");
@@ -835,7 +785,6 @@ fn admit_refuses_a_missing_dependency_and_an_unavailable_profile_before_dispatch
         }
     );
 
-    // With every member present, the tool profile is what is left to answer.
     let mut whole = without_sheet.clone();
     whole.add("sheet", b"(kicad_sch)".to_vec()).expect("sheet");
     let refused = admit(&whole, &Limitsx::DEFAULT, drc.inputs, &profile, drc.id)
@@ -848,7 +797,6 @@ fn admit_refuses_a_missing_dependency_and_an_unavailable_profile_before_dispatch
         other => panic!("expected an unavailable profile: {}", other.words()),
     }
 
-    // Excessive expansion is answered first, before either of those.
     let mut sprawling = whole.clone();
     for i in 0..40 {
         sprawling
@@ -866,14 +814,12 @@ fn admit_refuses_a_missing_dependency_and_an_unavailable_profile_before_dispatch
         Err(Excess::Files { .. })
     ));
 
-    // A capability Lince serves natively needs no provider at all.
     assert!(native("lince.pcb.drc"));
     assert_eq!(
         admit(&whole, &Limitsx::DEFAULT, &["board"], &profile, "lince.pcb.drc"),
         Ok(())
     );
 
-    // A selected, present, reviewed and self-tested installation admits the dispatch.
     let bin = scratch.path().join("bin");
     fs::create_dir_all(&bin).expect("bin");
     fs::write(bin.join("kicad-cli"), b"#!/bin/false\n").expect("a stand-in installation");
@@ -900,7 +846,6 @@ fn admit_refuses_a_missing_dependency_and_an_unavailable_profile_before_dispatch
     );
 }
 
-// ------------------------------------------------- the readers
 
 #[test]
 fn read_kicadxml_recovers_the_three_nets_and_seven_terminals_and_refuses_the_rest() {
@@ -918,13 +863,11 @@ fn read_kicadxml_recovers_the_three_nets_and_seven_terminals_and_refuses_the_res
     assert_eq!(terminals("SENSE"), ["J1.2", "R1.2", "R2.1"]);
     assert_eq!(terminals("RET"), ["J1.3", "R2.2"]);
 
-    // A document type declaration.
     let doctype = "<!DOCTYPE export SYSTEM \"export.dtd\">\n<export version=\"E\"/>";
     let why = kicad::read_kicadxml(doctype.as_bytes(), ReadLimits::DEFAULT)
         .expect_err("a doctype is refused");
     assert!(why.contains("declaration is refused"), "{why}");
 
-    // An entity reference, in text and in an attribute value.
     for hostile in [
         "<export version=\"E\"><design>&xxe;</design></export>",
         "<export version=\"&xxe;\"/>",
@@ -934,7 +877,6 @@ fn read_kicadxml_recovers_the_three_nets_and_seven_terminals_and_refuses_the_res
         assert!(why.contains("entity reference"), "{why}");
     }
 
-    // Excessive depth.
     let mut deep = String::from("<export version=\"E\">");
     for _ in 0..40 {
         deep.push_str("<a>");
@@ -947,7 +889,6 @@ fn read_kicadxml_recovers_the_three_nets_and_seven_terminals_and_refuses_the_res
         kicad::read_kicadxml(deep.as_bytes(), ReadLimits::DEFAULT).expect_err("too deep");
     assert!(why.contains("depth limit"), "{why}");
 
-    // An oversized document, refused unread.
     let small = ReadLimits {
         max_bytes: 16,
         ..ReadLimits::DEFAULT
@@ -955,20 +896,17 @@ fn read_kicadxml_recovers_the_three_nets_and_seven_terminals_and_refuses_the_res
     let why = kicad::read_kicadxml(DIVIDER_NETLIST.as_bytes(), small).expect_err("too large");
     assert!(why.contains("past the 16 byte limit"), "{why}");
 
-    // An external entity declaration travels inside a doctype, so the doctype refusal covers it.
     let external = "<!DOCTYPE export [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>\n\
                     <export version=\"E\"><nets/></export>";
     let why = kicad::read_kicadxml(external.as_bytes(), ReadLimits::DEFAULT)
         .expect_err("an external entity declaration is refused");
     assert!(why.contains("declaration is refused"), "{why}");
 
-    // A close tag that does not match the element it closes.
     let mismatched = DIVIDER_NETLIST.replace("</export>", "</netlist>");
     let why = kicad::read_kicadxml(mismatched.as_bytes(), ReadLimits::DEFAULT)
         .expect_err("a mismatched end tag is an error, not silence");
     assert!(why.contains("does not close"), "{why}");
 
-    // And a root that is not a kicadxml export.
     assert!(kicad::read_kicadxml(b"<netlist/>", ReadLimits::DEFAULT).is_err());
 }
 
@@ -988,7 +926,6 @@ fn read_kicadxml_resolves_an_escaped_name_and_refuses_an_unknown_entity() {
         .expect_err("an entity nothing defines is refused");
     assert!(why.contains("&nope;"), "the refusal names the entity: {why}");
 
-    // The same in text, where a silently empty expansion would read as missing data.
     let in_text = DIVIDER_NETLIST.replace(
         "<source>divider.kicad_sch</source>",
         "<source>&nope;</source>",
@@ -1022,16 +959,13 @@ fn read_print_recovers_the_ideal_and_the_loaded_divider() {
 
 #[test]
 fn an_imported_control_section_is_refused_and_an_equivalent_deck_is_generated_locally() {
-    // The Record's own divider.cir carries a .control section, so it is never run as imported.
     let why = ngspice::refuses_imported_control(DIVIDER_CIR).expect("it carries a control section");
     assert!(why.contains("`.control` section"), "{why}");
     assert!(why.contains("generate the control commands locally"), "{why}");
 
-    // A deck of cards alone has nothing to refuse.
     let cards = "Vtest VIN 0 DC 5\nR1 VIN SENSE 1k\nR2 SENSE 0 1k\n";
     assert_eq!(ngspice::refuses_imported_control(cards), None);
 
-    // The equivalent, built locally from typed commands.
     let built = ngspice::deck(
         cards,
         &[
@@ -1046,7 +980,6 @@ fn an_imported_control_section_is_refused_and_an_equivalent_deck_is_generated_lo
     }
     assert!(built.contains("\n.control\nop\nprint v(sense) i(vtest)\nquit\n.endc\n.end\n"));
 
-    // An imported control block's commands never survive into a generated deck.
     let hostile = "R1 VIN SENSE 1k\n.control\nshell cat /etc/passwd\nwrite out.raw\n.endc\n.end\n";
     let built = ngspice::deck(hostile, &[Command::Op, Command::Quit]);
     assert!(!built.contains("shell"), "{built}");
@@ -1058,7 +991,6 @@ fn an_imported_control_section_is_refused_and_an_equivalent_deck_is_generated_lo
             .contains("shell")
     );
 
-    // A transient command is generated with its own numbers, never with caller text.
     let transient = ngspice::deck(
         cards,
         &[Command::Tran {
@@ -1077,21 +1009,17 @@ fn an_imported_control_section_is_refused_and_an_equivalent_deck_is_generated_lo
     );
 }
 
-// ------------------------------------------------- the DRC adapter
 
 #[test]
 fn a_violation_exit_with_a_report_completes_and_one_without_a_report_fails() {
     let scratch = tempfile::tempdir().expect("scratch");
     let drc = tool::adapter("kicad.pcb.drc").expect("registered");
     assert!(drc.exit_code_violations);
-    // The report is the captured standard output, which the shim writes to a file of its own.
     assert_eq!(drc.from_stdout, Some("drc.rpt"));
     let root = scratch.path().join("store");
     let mut store = ContentDir::new(&root).expect("store");
     let cancel = Cancel::new().expect("a cancel");
 
-    // With a readable report: a completed check that found something. The exit status is the
-    // tool's own, carried through from the launcher's answer and not inferred from a message.
     let found = prepared(scratch.path(), drc);
     let outcome = interpret(
         &found,
@@ -1126,13 +1054,11 @@ fn a_violation_exit_with_a_report_completes_and_one_without_a_report_fails() {
         other => panic!("a found violation is not a failure: {}", other.words()),
     }
     assert_eq!(store_contents(&root).len(), 1);
-    // And the captured text became the adopted report, byte for byte.
     assert_eq!(
         fs::read_to_string(&outcome.adopted()[0].kept).expect("the adopted report"),
         DRC_REPORT
     );
 
-    // With no readable report at all: the tool itself failed, and nothing is adopted.
     let broken = prepared(scratch.path(), drc);
     let outcome = interpret(
         &broken,
@@ -1148,7 +1074,6 @@ fn a_violation_exit_with_a_report_completes_and_one_without_a_report_fails() {
     );
     assert_eq!(store_contents(&root).len(), 1, "nothing was added");
 
-    // A report with no trailer is a malformed output, not a clean board.
     let truncated = prepared(scratch.path(), drc);
     assert!(
         matches!(
@@ -1169,8 +1094,6 @@ fn a_violation_exit_with_a_report_completes_and_one_without_a_report_fails() {
     );
     assert_eq!(store_contents(&root).len(), 1, "nothing was added");
 
-    // A capture the launcher had to cut is refused **as a report**, before it is parsed at all:
-    // what is in hand may look complete and not be, so it is never read as complete.
     let cut = prepared(scratch.path(), drc);
     let outcome = interpret(
         &cut,
@@ -1193,8 +1116,6 @@ fn a_violation_exit_with_a_report_completes_and_one_without_a_report_fails() {
         "a truncated capture is not even held under the declared name"
     );
 
-    // A clean exit with a readable report completes the same way; the status says it found
-    // nothing to report beyond the report itself.
     let clean = prepared(scratch.path(), drc);
     let outcome = interpret(
         &clean,
@@ -1209,7 +1130,6 @@ fn a_violation_exit_with_a_report_completes_and_one_without_a_report_fails() {
         outcome.words()
     );
 
-    // The report reader itself.
     let read = kicad::read_drc(DRC_REPORT.as_bytes(), ReadLimits::DEFAULT).expect("the report");
     assert_eq!(read.violations.len(), 1);
     assert_eq!(read.found["DRC violations"], 1);
@@ -1217,7 +1137,6 @@ fn a_violation_exit_with_a_report_completes_and_one_without_a_report_fails() {
     assert!(!read.clean());
 }
 
-// ------------------------------------------------- dispatch through the shim
 
 #[test]
 fn a_missing_provider_is_unavailable_before_any_shim_is_started_and_takes_no_lease() {
@@ -1229,8 +1148,6 @@ fn a_missing_provider_is_unavailable_before_any_shim_is_started_and_takes_no_lea
     let root = scratch.path().join("store");
     let mut store = ContentDir::new(&root).expect("store");
 
-    // The confining shim is named, so the only thing missing is the tool itself. The provider is
-    // decided before the launcher exists, which is why no lease is taken and nothing is spawned.
     let inv = prepared(scratch.path(), netlist).confined_by(shim());
     let outcome = tool::run(inv, &budget, &cancel, &mut store);
     match &outcome {
@@ -1247,7 +1164,6 @@ fn a_missing_provider_is_unavailable_before_any_shim_is_started_and_takes_no_lea
 #[test]
 fn every_adapter_declares_what_its_tool_may_read_and_execute_without_a_wildcard() {
     for adapter in adapters() {
-        // The paths the kernel is told about: a reviewed set, never a pattern.
         let readable = declared_readable(adapter);
         assert!(!readable.is_empty(), "{} declares nothing readable", adapter.id);
         for path in &readable {
@@ -1259,8 +1175,6 @@ fn every_adapter_declares_what_its_tool_may_read_and_execute_without_a_wildcard(
                 adapter.id
             );
         }
-        // Every tool opens its dynamic loader before its own first instruction, and the shim
-        // grants nothing that is not declared.
         assert!(
             readable
                 .iter()
@@ -1268,16 +1182,12 @@ fn every_adapter_declares_what_its_tool_may_read_and_execute_without_a_wildcard(
             "{} names no loader",
             adapter.id
         );
-        // The prose a Tools view shows is a separate field from those paths.
         assert!(!adapter.needs.is_empty(), "{} names no runtime need", adapter.id);
-        // The two capture files are the same everywhere and are never a declared output.
         assert_ne!(adapter.stdout, adapter.stderr, "{}", adapter.id);
         for name in adapter.outputs {
             assert!(*name != adapter.stdout && *name != adapter.stderr, "{}", adapter.id);
         }
     }
-    // ngspice is the one whose share tree is deliberately absent: `spinit` lives there, and no
-    // command may run before the deck.
     let spice = tool::adapter("ngspice.batch").expect("registered");
     assert!(
         !declared_readable(spice)
@@ -1285,11 +1195,6 @@ fn every_adapter_declares_what_its_tool_may_read_and_execute_without_a_wildcard(
             .any(|path| path.contains("ngspice")),
         "its initialisation file must stay unreachable"
     );
-    // `git` is declared by nothing, including the one capability that has a network. A git
-    // dependency therefore cannot be fetched: `cargo.vendor` refuses such a graph rather than
-    // reaching for a second networked program with its own transports, configuration and
-    // credential helpers. The firmware graph is registry-only by construction, which
-    // `lince_ailuros::project::c3`'s own test holds the lockfile to.
     for adapter in adapters() {
         for path in declared_readable(adapter) {
             assert!(
@@ -1316,8 +1221,6 @@ fn a_graph_with_a_build_script_is_admitted_and_the_fact_is_reported() {
     let root = scratch.path().join("store");
     let mut store = ContentDir::new(&root).expect("store");
 
-    // A stand-in installation that is present and reports a reviewed version, so nothing else can
-    // be the reason this run is unavailable.
     let bin = scratch.path().join("bin");
     fs::create_dir_all(&bin).expect("bin");
     fs::write(bin.join("cargo"), b"#!/bin/false\n").expect("a stand-in installation");
@@ -1329,7 +1232,6 @@ fn a_graph_with_a_build_script_is_admitted_and_the_fact_is_reported() {
     let provider = profile.provider("cargo.build").expect("provider");
     assert!(provider.reviewed, "1.90.0 is a reviewed version");
 
-    // `cargo.build` is handed a tree: each member is named by the path it is staged at.
     let graph = |manifest: &str| -> BTreeMap<&'static str, Input> {
         BTreeMap::from([
             (cargo::MANIFEST, sealed("manifest", manifest.as_bytes())),
@@ -1347,8 +1249,6 @@ fn a_graph_with_a_build_script_is_admitted_and_the_fact_is_reported() {
     let choices = BTreeMap::from([("target", "riscv32imc-unknown-none-elf")]);
     let launcher = Launcher::new(shim(), Vec::new(), scratch.path().join("workers"));
 
-    // A graph that declares a build script is **admitted**: a compiler that compiles a program
-    // and then runs it is what this capability is, and it declares that it is.
     let with_script = prepare(
         build,
         graph("[package]\nname = \"head\"\nbuild = \"build.rs\"\n"),
@@ -1364,14 +1264,12 @@ fn a_graph_with_a_build_script_is_admitted_and_the_fact_is_reported() {
     );
     match preflight_invocation(&with_script, &launcher) {
         Ok(()) => {}
-        // The only thing left to decide is this host's cgroup, which is not about build scripts.
         Err(Refused::NoIsolation(missing)) => {
             assert_eq!(missing, ["memory", "cpu", "processes"], "the host's cgroup");
         }
         Err(other) => panic!("a build script is not a refusal: {}", other.words()),
     }
 
-    // And the fact is reported, by name, so a reader of the result knows one ran.
     let facts = tool::declared_facts(&with_script);
     assert_eq!(facts.len(), 1, "{facts:?}");
     assert!(facts[0].contains("build script"), "{}", facts[0]);
@@ -1386,8 +1284,6 @@ fn a_graph_with_a_build_script_is_admitted_and_the_fact_is_reported() {
         "the graph's own bytes answered the question"
     );
 
-    // Running it is unavailable only for reasons that have nothing to do with build scripts: no
-    // cgroup on this host, or a stand-in that is not a program. Never "a build script cannot run".
     let outcome = tool::run(with_script, &budget, &cancel, &mut store);
     assert!(
         !outcome.words().contains("build script"),
@@ -1397,7 +1293,6 @@ fn a_graph_with_a_build_script_is_admitted_and_the_fact_is_reported() {
     assert_eq!(budget.free(), whole, "the lease came back on every path");
     assert!(store_contents(&root).is_empty(), "nothing was adopted");
 
-    // A graph with no build script says so, and nothing is reported about one.
     let plain = prepare(
         build,
         graph("[package]\nname = \"head\"\nversion = \"0.1.0\"\n"),
@@ -1424,7 +1319,6 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
         "exactly the two Cargo jobs compile a program and then run it"
     );
     assert_eq!(tool::RUNS_WHAT_IT_WRITES.to_vec(), declaring);
-    // The Tools view carries it beside the rights, so a reader of the capability list sees it.
     let row = Profile::empty()
         .report()
         .into_iter()
@@ -1433,8 +1327,6 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
     assert!(row.runs_what_it_writes());
     assert!(row.words().contains("runs what it writes"), "{}", row.words());
 
-    // Its argv is fixed words and staged paths, with the two that make a build reproducible and
-    // offline, and no caller text at all.
     let scratch = tempfile::tempdir().expect("scratch");
     let inv = prepare(
         build,
@@ -1452,8 +1344,6 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
     assert!(argv.contains(&"--locked".to_string()), "{argv:?}");
     assert!(argv.contains(&"--offline".to_string()), "{argv:?}");
 
-    // The environment is explicit, and no part of it names a home directory: no Cargo
-    // configuration file, credential file or registry token is reachable through it.
     let env = tool::environment(build);
     let staging_env = tool::staging_environment(build);
     assert!(!env.is_empty() && !staging_env.is_empty());
@@ -1467,8 +1357,6 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
         Some("/usr/bin"),
         "PATH is the one directory the declared toolchain programs sit in"
     );
-    // Every writable location a build looks for is a plain folder name inside its own staging
-    // tree, which the launcher makes and removes with the job.
     for (name, folder) in staging_env {
         assert!(!folder.contains('/'), "{name}: {folder}");
         assert!(!folder.starts_with('.'), "{name}: {folder}");
@@ -1482,12 +1370,6 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
         "the manifest's folder is read-only, so the target directory is in staging"
     );
 
-    // Only Cargo build and test run what they write. The silicon tools have a fixed
-    // thread limit and two private folders. Other non-Cargo tools have no fixed
-    // environment. A vendor job has one of its own — a Cargo home
-    // inside staging is what keeps a registry token out of reach — and it is not a build's: it
-    // carries no CARGO_NET_OFFLINE, because fetching is the whole of what it does. The image
-    // step and ngspice receive only a new empty home inside their own staging tree.
     for adapter in adapters().iter().filter(|a| !a.runs_what_it_writes()) {
         if adapter.id == "cargo.metadata" {
             assert!(!adapter.needs_network());
@@ -1575,10 +1457,6 @@ fn a_real_dispatch_goes_through_the_confining_shim_or_says_why_it_could_not() {
     let drc = tool::adapter("kicad.pcb.drc").expect("registered");
     let bin = scratch.path().join("bin");
     fs::create_dir_all(&bin).expect("bin");
-    // A stand-in that really is a program: `/bin/sh` under the name the adapter expects. It does
-    // not understand `kicad-cli`'s arguments, which is the point — what this proves is that the
-    // dispatch reaches the shim, the shim confines and execs, and the exit the program reached
-    // comes back and is read here. KiCad itself is not needed for that.
     if fs::copy(&sh, bin.join("kicad-cli")).is_err() {
         return skip(test, "/bin/sh could not be copied beside the test");
     }
@@ -1600,15 +1478,10 @@ fn a_real_dispatch_goes_through_the_confining_shim_or_says_why_it_could_not() {
         .provided_by(provider)
         .confined_by(shim());
     let outcome = tool::run(inv, &budget, &cancel, &mut store);
-    // Whatever happened, the lease came back.
     assert_eq!(budget.free(), whole, "the lease came back on every path");
     match &outcome {
-        // This host cannot hold what the run would prove: no delegated cgroup, no Landlock, no
-        // system-call filter. It is never run with the missing limit ignored.
         Outcome2::Unavailable(why) => skip(test, why),
         Outcome2::Stopped(limit) => skip(test, &limit.words()),
-        // The stand-in ran and exited non-zero with no report to show for it: a findings tool
-        // with no readable report is a failure, and nothing is adopted from one.
         Outcome2::Failed(why) => {
             assert!(why.contains("exited") || why.contains("signal"), "{why}");
             assert!(
@@ -1616,7 +1489,6 @@ fn a_real_dispatch_goes_through_the_confining_shim_or_says_why_it_could_not() {
                 "nothing is adopted from a failure"
             );
         }
-        // A stand-in that exited zero left no report either, which is a refusal, not a pass.
         Outcome2::Refused(Refused::MalformedOutput { name, .. }) => {
             assert_eq!(name, "drc.rpt");
             assert!(store_contents(&root).is_empty());
@@ -1625,7 +1497,6 @@ fn a_real_dispatch_goes_through_the_confining_shim_or_says_why_it_could_not() {
     }
 }
 
-// ------------------------------------------------- a program's own loader and libraries
 
 /// What the host's own dynamic loader maps to start `program`: every path of its
 /// `LD_TRACE_LOADED_OBJECTS` listing (what `ldd` prints), canonical. The loader is asked, not the
@@ -1664,23 +1535,17 @@ fn a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names() {
     let test = "a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names";
     let scratch = tempfile::tempdir().expect("scratch");
     let image = tool::adapter("espflash.save-image").expect("registered");
-    // A stand-in that really is a program, linked where the build linked it: the shim itself,
-    // under the name the adapter expects. Run as a tool it finds no channel, says so and exits
-    // 64, which only a program that started and reached its own `main` can do.
     let bin = scratch.path().join("bin");
     fs::create_dir_all(&bin).expect("bin");
     let program = bin.join("espflash");
     fs::copy(shim(), &program).expect("the stand-in");
 
-    // What the worker reads from the ELF is exactly what the host's loader maps.
     let loaded = elf::loaded_by(&program).expect("the shim is a dynamically linked ELF");
     assert_eq!(
         loaded.iter().cloned().collect::<BTreeSet<_>>(),
         mapped_by_the_loader(&program),
         "the files read from the ELF are the files the loader maps"
     );
-    // The grant is those files less what the declared set already holds. Each is one file: no
-    // folder, so no sibling of the same store path and nothing else under `/nix/store`.
     let derived = tool::loaded_readable(image, &program);
     let declared: Vec<PathBuf> = tool::readable_here(image)
         .iter()
@@ -1705,7 +1570,6 @@ fn a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names() {
         );
     }
 
-    // The real dispatch: the adapter's own invocation, through the confining shim.
     let mut profile = Profile::empty();
     profile
         .select("espflash.save-image", program.clone())
@@ -1729,7 +1593,6 @@ fn a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names() {
     match &outcome {
         Outcome2::Unavailable(why) => return skip(test, why),
         Outcome2::Stopped(limit) => return skip(test, &limit.words()),
-        // The stand-in's own number and its own words: it started.
         Outcome2::Failed(why) => {
             assert!(why.contains("espflash exited 64"), "{why}");
             assert!(why.contains("started without its channel"), "{why}");
@@ -1746,7 +1609,6 @@ fn a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names() {
         );
         return;
     }
-    // The same request with and without the derived files: only they make the difference.
     let request = |readable: Vec<PathBuf>| ToolRequest {
         name: "loaded".into(),
         job: Job::Tool(ToolJob {
@@ -1795,7 +1657,6 @@ fn a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names() {
     assert_eq!(budget.free(), whole, "both leases came back");
 }
 
-// ------------------------------------------------- the IPC-2581 delivery
 
 #[test]
 fn an_ipc2581_delivery_validates_as_revision_c_before_adoption() {
@@ -1810,8 +1671,6 @@ fn an_ipc2581_delivery_validates_as_revision_c_before_adoption() {
     let ipc = tool::adapter("kicad.pcb.ipc2581").expect("registered");
     assert_eq!((ipc.validate)("delivery.xml", good.as_bytes()), Ok(()));
 
-    // A different revision, a different namespace and a different root are each refused with the
-    // Record's own wording.
     for wrong in [
         "<IPC-2581 xmlns=\"http://webstds.ipc.org/2581\" revision=\"B\"/>",
         "<IPC-2581 xmlns=\"http://example.invalid/2581\" revision=\"C\"/>",
@@ -1822,7 +1681,6 @@ fn an_ipc2581_delivery_validates_as_revision_c_before_adoption() {
         assert!(why.contains("Unexpected IPC format"), "{why}");
     }
 
-    // The version and the units are closed sets, so a shop profile selects without free text.
     let scratch = tempfile::tempdir().expect("scratch");
     assert!(matches!(
         prepare(
@@ -1844,7 +1702,6 @@ fn an_ipc2581_delivery_validates_as_revision_c_before_adoption() {
     assert_eq!(inv.chosen(), [("version", "C"), ("units", "in")]);
 }
 
-// ------------------------------------------------- restricted inputs and rights
 
 #[test]
 fn a_restricted_input_is_named_so_it_cannot_enter_a_shared_package() {
@@ -1860,11 +1717,9 @@ fn a_restricted_input_is_named_so_it_cannot_enter_a_shared_package() {
         "the editable script is the builder's own"
     );
 
-    // A capability with nothing restricted says so, with an empty answer.
     let netlist = tool::adapter("kicad.sch.netlist").expect("registered");
     assert!(openroad::restricted_inputs(&prepared(scratch.path(), netlist)).is_empty());
 
-    // Every adapter carries the rights facts a dependency inventory needs.
     for adapter in adapters() {
         assert!(!adapter.rights.licence.is_empty(), "{}", adapter.id);
         assert!(!adapter.rights.notes.is_empty(), "{}", adapter.id);
@@ -1879,7 +1734,6 @@ fn a_restricted_input_is_named_so_it_cannot_enter_a_shared_package() {
     }
 }
 
-// ------------------------------------------------- the Tools view
 
 #[test]
 fn select_retest_and_report_keep_paths_local_and_never_inherit_a_self_test() {
@@ -1890,7 +1744,6 @@ fn select_retest_and_report_keep_paths_local_and_never_inherit_a_self_test() {
     fs::write(bin.join("ngspice"), b"#!/bin/false\n").expect("installation");
     let mut profile = Profile::empty();
 
-    // A wrong basename is a different program wearing the name.
     let wrong = profile
         .select("kicad.sch.erc", bin.join("ngspice"))
         .expect_err("ngspice is not kicad-cli");
@@ -1898,10 +1751,8 @@ fn select_retest_and_report_keep_paths_local_and_never_inherit_a_self_test() {
         wrong,
         Refused::Argument { ref name, .. } if name == "program"
     ));
-    // So is a capability that is not registered.
     assert!(profile.select("kicad.sch.magic", bin.join("kicad-cli")).is_err());
 
-    // A symlink that leaves its own directory is refused; a sibling link is an installation.
     let elsewhere = scratch.path().join("elsewhere");
     fs::create_dir_all(&elsewhere).expect("elsewhere");
     fs::write(elsewhere.join("kicad-cli"), b"#!/bin/false\n").expect("other");
@@ -1920,7 +1771,6 @@ fn select_retest_and_report_keep_paths_local_and_never_inherit_a_self_test() {
         .select("kicad.sch.erc", linked.join("kicad-cli"))
         .expect("a sibling link is an ordinary installation");
 
-    // A changed version clears the previous self-test rather than inheriting it.
     assert!(profile.retest("kicad.sch.erc", Some("10.0".into())).is_some());
     assert!(
         profile
@@ -1948,13 +1798,11 @@ fn select_retest_and_report_keep_paths_local_and_never_inherit_a_self_test() {
         "evidence belongs to the version that produced it"
     );
     assert!(upgraded.reviewed, "10.0.1 is reviewed");
-    // An unreviewed upgrade is not available at all.
     let unreviewed = profile
         .retest("kicad.sch.erc", Some("11.0".into()))
         .expect("the provider");
     assert!(!unreviewed.reviewed);
 
-    // The report: every requested capability, with its reason for being unavailable.
     let rows = profile.report();
     assert_eq!(rows.len(), adapters().len());
     let erc = rows.iter().find(|row| row.id == "kicad.sch.erc").expect("row");
@@ -1981,13 +1829,11 @@ fn select_retest_and_report_keep_paths_local_and_never_inherit_a_self_test() {
         silicon.unavailable
     );
     assert!(silicon.provider.is_none(), "nothing was selected for it");
-    // The one-line form names no path: a report that leaves this machine carries no local path.
     for row in &rows {
         let words = row.words();
         assert!(!words.contains(&scratch.path().display().to_string()), "{words}");
     }
 
-    // Native work is distinguished from an external provider.
     assert!(native("lince.circuit.operating-point"));
     assert_eq!(
         native_for("ngspice.batch"),
@@ -2004,13 +1850,11 @@ fn select_retest_and_report_keep_paths_local_and_never_inherit_a_self_test() {
     );
 }
 
-// ------------------------------------------------- the project tree
 
 /// A tree keeps the paths its members were named with, and there is no way out of its root.
 #[test]
 fn a_tree_keeps_its_paths_and_every_way_out_of_its_root_is_named() {
     let mut tree = Closure::new();
-    // Each refusal names the offence, so nobody has to guess which rule was broken.
     let offence = |path: &str| -> String {
         let mut one = Closure::new();
         match one.add_at(path, Vec::new()).expect_err(path) {
@@ -2032,7 +1876,6 @@ fn a_tree_keeps_its_paths_and_every_way_out_of_its_root_is_named() {
     let long = format!("src/{}.rs", "a".repeat(Limitsx::DEFAULT.max_path_len));
     assert!(offence(&long).contains("past the limit"));
 
-    // A tree of real members, at the paths Cargo expects them.
     tree.add_at("Cargo.toml", b"[package]\nname = \"head\"\n".to_vec())
         .expect("the manifest");
     tree.add_at("Cargo.lock", b"version = 4\n".to_vec())
@@ -2045,15 +1888,11 @@ fn a_tree_keeps_its_paths_and_every_way_out_of_its_root_is_named() {
         ["Cargo.toml", "Cargo.lock", "src/main.rs"],
         "declaration order, not name order"
     );
-    // A member is added once, and an unrelated private sibling was never named at all.
     assert!(tree.add_at("Cargo.toml", Vec::new()).is_err());
     assert!(tree.tree_get("salary.ods").is_none());
-    // The flat form is untouched by any of it.
     assert_eq!(tree.len(), 0);
     assert!(tree.names().is_empty());
 
-    // Written out, the tree is a project: the members at their real paths, only the directories
-    // they name, and nothing outside the root.
     let root = tempfile::tempdir().expect("a root");
     let staged = tree
         .stage_into(root.path(), &Limitsx::DEFAULT)
@@ -2071,7 +1910,6 @@ fn a_tree_keeps_its_paths_and_every_way_out_of_its_root_is_named() {
         fs::read(root.path().join("src/main.rs")).expect("a source"),
         b"fn main() {}\n"
     );
-    // Only what the members name: `src` and the three files, and no `.cargo`, no `vendor`.
     let mut made: Vec<String> = fs::read_dir(root.path())
         .expect("the root")
         .flatten()
@@ -2079,7 +1917,6 @@ fn a_tree_keeps_its_paths_and_every_way_out_of_its_root_is_named() {
         .collect();
     made.sort();
     assert_eq!(made, ["Cargo.lock", "Cargo.toml", "src"]);
-    // An over-budget tree is refused before a byte is written, naming the bound it passed.
     let narrow = Limitsx {
         max_files: 2,
         ..Limitsx::DEFAULT
@@ -2129,7 +1966,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
         "the registered adapters handed a whole project"
     );
     assert_eq!(tool::STAGES_A_TREE.to_vec(), staging);
-    // Its declared members are project-relative paths, because a tree is what it reads.
     assert_eq!(
         build.inputs,
         [
@@ -2163,8 +1999,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
         tree
     };
 
-    // A declared member that is absent is named, and a member the adapter writes for itself may
-    // not be supplied by a caller.
     let mut short = Closure::new();
     short
         .add_at(cargo::MANIFEST, b"[package]\n".to_vec())
@@ -2182,8 +2016,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
         prepare_tree(build, &forged, choices(), None, scratch.path()),
         Err(Refused::Argument { .. })
     ));
-    // A builder's whole project is one tree input: forty sources pass the default bound, which
-    // counts as many files as a flat set has handles, and travel within a project's own bound.
     let mut large = project();
     for n in 0..40 {
         large
@@ -2207,12 +2039,9 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
     };
     assert!(prepare_tree_within(build, &large, choices(), None, scratch.path(), &tight).is_err());
 
-    // Only an adapter that declares a tree may be prepared with one.
     let netlist = tool::adapter("kicad.sch.netlist").expect("registered");
     assert!(prepare_tree(netlist, &project(), BTreeMap::new(), None, scratch.path()).is_err());
 
-    // Staged, the tree is a project: the manifest `--manifest-path` names, with its lockfile,
-    // its own configuration and `src/` beside it.
     let bare = prepare_tree(build, &project(), choices(), None, scratch.path())
         .expect("a prepared build");
     assert!(bare.only_fixed_parts(), "no caller string reaches argv");
@@ -2229,11 +2058,9 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
     assert!(argv.contains(&manifest.to_string_lossy().into_owned()));
     assert!(bare.input_dir().join("src/main.rs").is_file());
     assert!(bare.input_dir().join(".cargo/config.toml").is_file());
-    // Without a declared directory the adapter writes no replacement at all.
     assert!(!bare.input_dir().join(cargo::VENDORED_CONFIG).exists());
     assert_eq!(bare.reads(), None);
 
-    // A provider that is present and reviewed, so nothing else can be the reason.
     let bin = scratch.path().join("bin");
     fs::create_dir_all(&bin).expect("bin");
     fs::write(bin.join("cargo"), b"#!/bin/false\n").expect("a stand-in installation");
@@ -2249,8 +2076,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
     let root = scratch.path().join("store");
     let mut store = ContentDir::new(&root).expect("store");
 
-    // No vendored registry: the job is unavailable and says which directory and what to do. It
-    // is never a fetch — the worker has no interfaces.
     let outcome = tool::run(
         bare.provided_by(provider),
         &budget,
@@ -2272,8 +2097,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
     assert_eq!(budget.free(), whole, "the lease came back on every path");
     assert!(store_contents(&root).is_empty());
 
-    // With one, the adapter writes its own replacement from its own template, and the directory
-    // travels as a declared read-only path rather than as a word of argv.
     let vendor = scratch.path().join("crates-vendor");
     fs::create_dir_all(&vendor).expect("a vendored registry");
     let ready = prepare_tree(
@@ -2303,7 +2126,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
             .any(|word| Path::new(word).starts_with(&vendor)),
         "the caller's directory reaches a configuration file, never argv"
     );
-    // It is admitted now: whatever is left to say has nothing to do with the registry.
     let provider = profile.provider("cargo.build").expect("provider");
     let outcome = tool::run(
         ready.provided_by(provider),
@@ -2319,7 +2141,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
     assert_eq!(budget.free(), whole, "the lease came back on every path");
     assert!(store_contents(&root).is_empty(), "nothing was adopted");
 
-    // A `build.rs` beside the manifest is reported as a fact, read from the staged tree itself.
     let mut with_script = project();
     with_script
         .add_at("build.rs", b"fn main() {}\n".to_vec())
@@ -2336,8 +2157,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
     assert_eq!(facts.len(), 1, "{facts:?}");
     assert!(facts[0].contains("build.rs"), "{}", facts[0]);
 
-    // A tree is bounded by its file count and its bytes, because its members are files and not
-    // descriptors: the launcher's handle limit has nothing to say about them.
     let mut many = Closure::new();
     for i in 0..MAX_INPUTS + 8 {
         many.add_at(&format!("src/unit-{i:02}.rs"), vec![0; 8])
@@ -2359,7 +2178,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
         max_files: 1024,
         ..Limitsx::DEFAULT
     };
-    // Raising the bound admits the count; the declared members are still looked for by path.
     assert_eq!(
         admit(&many, &generous, build.inputs, &Profile::empty(), build.id),
         Err(Excess::Missing {
@@ -2383,13 +2201,11 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
     ));
 }
 
-// ------------------------------------------------- the declared grants
 
 /// Two capability-level grants exist, each held by exactly one capability, each disjoint from the
 /// other, and neither of them a missing limit.
 #[test]
 fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes() {
-    // One list, one answer, one capability.
     assert_eq!(tool::NEEDS_NETWORK.to_vec(), ["cargo.vendor"]);
     let granted: Vec<&str> = adapters()
         .iter()
@@ -2407,7 +2223,6 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
         ["cargo.build", "cargo.test"],
         "exactly the two Cargo jobs run what they write"
     );
-    // The two grants are never held together: a fetch compiles nothing, a build has no network.
     for adapter in adapters() {
         assert!(
             !(adapter.needs_network() && adapter.runs_what_it_writes()),
@@ -2416,7 +2231,6 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
         );
     }
 
-    // Neither grant is counted by `missing`, and both are printed and named.
     let plain = all_held();
     assert!(plain.missing().is_empty());
     assert_eq!(plain.trust().words(), "confined");
@@ -2440,7 +2254,6 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
         "{:?}",
         fetch.lines()
     );
-    // An isolated job with the grant is still a job this layer will run.
     assert_eq!(isolation(Some(&fetch), Requirement::Confined), Ok(()));
 
     let mut build = all_held();
@@ -2455,8 +2268,6 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
         build.lines()
     );
 
-    // A fetch is confined in every other respect, which is what the adapter declares: a tree it
-    // alone writes, a Cargo home inside it, no $HOME, and no device word anywhere.
     let vendor = tool::adapter("cargo.vendor").expect("registered");
     assert_eq!(vendor.requirement, Requirement::Confined);
     assert!(vendor.stages_a_tree(), "a fetch resolves a project, not a handle");
@@ -2467,8 +2278,6 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
         vendor.needs
     );
 
-    // Without a destination the directory would be deleted with the staging folder, so the job
-    // says so instead of producing a tree nobody kept.
     let scratch = tempfile::tempdir().expect("scratch");
     let mut tree = Closure::new();
     tree.add_at(cargo::MANIFEST, b"[package]\nname = \"head\"\n".to_vec())
@@ -2515,7 +2324,6 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
     assert_eq!(budget.free(), whole, "the lease came back on every path");
     assert!(store_contents(&root).is_empty());
 
-    // A destination that already exists is refused too: a vendored registry is written whole.
     let taken = scratch.path().join("already-there");
     fs::create_dir_all(&taken).expect("a directory in the way");
     let again = prepare_tree(vendor, &tree, BTreeMap::new(), None, scratch.path())
@@ -2532,7 +2340,6 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
     assert_eq!(budget.free(), whole, "the lease came back on every path");
 }
 
-// ------------------------------------------------- the image step
 
 /// `esptool.elf2image` is what turns a build's ELF into a flashable image: every word of it is
 /// fixed or a closed choice, and every image it admits is validated before anything is adopted.
@@ -2543,8 +2350,6 @@ fn the_image_step_builds_fixed_words_and_validates_every_image_before_adoption()
     assert_eq!(image.program, "esptool");
     assert_eq!(image.id, esptool::ELF2IMAGE.id);
 
-    // The whole argv, from the adapter's own words, a closed choice each for the chip and the
-    // three header fields, one staged input path and one declared output name.
     let chosen = String::from("esp32c3");
     let inv = prepare(
         image,
@@ -2592,7 +2397,6 @@ fn the_image_step_builds_fixed_words_and_validates_every_image_before_adoption()
         ]
     );
 
-    // A value outside any of the four sets is refused by the name of the thing it was chosen for.
     for (name, hostile) in [
         ("chip", "esp32c6"),
         ("flash_mode", "dio; rm -rf /"),
@@ -2622,8 +2426,6 @@ fn the_image_step_builds_fixed_words_and_validates_every_image_before_adoption()
         );
     }
 
-    // The images it admits, validated before adoption: the magic the boot ROM reads, a file with
-    // something in it, and a size the board's flash can hold.
     let good = [&[esptool::IMAGE_MAGIC][..], &[0u8; 255]].concat();
     let staged = prepare(
         image,
@@ -2642,8 +2444,6 @@ fn the_image_step_builds_fixed_words_and_validates_every_image_before_adoption()
     assert_eq!(collected.names(), [esptool::APPLICATION]);
     collected.validate().expect("a real image validates");
 
-    // A boot loader without the magic byte, an empty image, and one larger than the board's
-    // declared flash are each refused — by name, before anything is adopted.
     let four_mib = 4 * MIB;
     assert!(
         esptool::image(esptool::BOOTLOADER, &[0x11; 64], four_mib)
@@ -2665,7 +2465,6 @@ fn the_image_step_builds_fixed_words_and_validates_every_image_before_adoption()
             .expect_err("an undeclared name")
             .contains("is not one of the images")
     );
-    // The same refusal through the adapter's own validator, which is what runs before adoption.
     let wrong = prepare(
         image,
         BTreeMap::from([(esptool::ELF, sealed("elf", b"\x7fELF"))]),
@@ -2685,7 +2484,6 @@ fn the_image_step_builds_fixed_words_and_validates_every_image_before_adoption()
         Err(Refused::MalformedOutput { ref name, .. }) if name == esptool::APPLICATION
     ));
 
-    // It neither flashes nor reaches anything: no network, no executable staging, no device word.
     assert!(!image.needs_network());
     assert!(!image.runs_what_it_writes());
     assert!(image.produces_a_directory().is_none());
@@ -2701,8 +2499,6 @@ fn the_merged_image_step_builds_fixed_words_and_validates_the_whole_flash_map() 
     assert_eq!(image.program, "espflash");
     assert_eq!(image.id, espflash::SAVE_IMAGE.id);
 
-    // The whole argv, from the adapter's own words, one closed choice for the chip, one staged
-    // input path and one declared output name. Nothing else.
     let chosen = String::from("esp32c3");
     let inv = prepare(
         image,
@@ -2732,36 +2528,19 @@ fn the_merged_image_step_builds_fixed_words_and_validates_the_whole_flash_map() 
             "80mhz"
         ]
     );
-    // `--merge` is the word that makes espflash write its own bundled boot loader and partition
-    // table into the image: without it this step would close nothing.
     assert!(argv.contains(&"--merge".to_owned()));
-    // No update check: it would open a socket in a job that has no network.
     assert_eq!(argv[7], "--skip-update-check");
-    // The ELF first, the output file second: espflash's two positionals, in that order.
     assert_eq!(Path::new(&argv[8]), inv.input_dir().join(espflash::ELF));
     assert_eq!(argv[9], espflash::MERGED, "a relative name in its own folder");
     assert_eq!(argv.len(), 10);
     assert_eq!(inv.chosen(), [("chip", "esp32c3")]);
-    // Exactly one flash-configuration flag is passed, and it is the clock, because espflash's own
-    // default (40 MHz) is the one of the three that disagrees with the board profile. The image
-    // header must say what the project declares; `--flash-size` and `--flash-mode` already match
-    // espflash's defaults and stay unspoken. See the adapter's module header.
-    // Flags only: the staged ELF's own path sits under a folder named for this capability, so it
-    // carries the word "espflash" without being a flag of any kind.
     let configured: Vec<&String> = argv
         .iter()
         .filter(|word| word.starts_with("--") && word.contains("flash"))
         .collect();
     assert_eq!(configured, ["--flash-freq"], "{argv:?}");
-    // The word it carries is the clock the board profile declares, in espflash's own spelling:
-    // `crates/ailuros/src/project/c3.rs` writes `FLASH_FREQ` as `80m` for esptool's closed set,
-    // and this adapter writes `80mhz` for clap's. Neither crate can see the other — the worker is
-    // below Ailuros and names its capability by id — so the two spellings are tied by this test
-    // and by the comment on `c3::FLASH_FREQ`, which names this file.
     assert_eq!(argv[6], "80mhz");
 
-    // A chip outside the closed set is refused by the name of the thing it was chosen for, and
-    // never reaches argv.
     for hostile in ["esp32c6", "esp32c3; rm -rf /", ""] {
         let refused = prepare(
             image,
@@ -2779,8 +2558,6 @@ fn the_merged_image_step_builds_fixed_words_and_validates_the_whole_flash_map() 
         );
     }
 
-    // The image it admits, validated before adoption: the magic the boot ROM reads first, a file
-    // with something in it, and a size the board's flash can hold.
     let good = [&[espflash::IMAGE_MAGIC][..], &[0xffu8; 255]].concat();
     let staged = prepare(
         image,
@@ -2794,8 +2571,6 @@ fn the_merged_image_step_builds_fixed_words_and_validates_the_whole_flash_map() 
     assert_eq!(collected.names(), [espflash::MERGED]);
     collected.validate().expect("a real merged image validates");
 
-    // An image without the magic byte, an empty one, and one larger than the board's declared
-    // flash are each refused — by name, before anything is adopted.
     let four_mib = 4 * MIB;
     assert!(
         espflash::image(espflash::MERGED, &[0x11; 64], four_mib)
@@ -2817,7 +2592,6 @@ fn the_merged_image_step_builds_fixed_words_and_validates_the_whole_flash_map() 
             .expect_err("an undeclared name")
             .contains("is not the image this step produces")
     );
-    // The same refusal through the adapter's own validator, which is what runs before adoption.
     let wrong = prepare(
         image,
         BTreeMap::from([(espflash::ELF, sealed("elf", b"\x7fELF"))]),
@@ -2832,15 +2606,12 @@ fn the_merged_image_step_builds_fixed_words_and_validates_the_whole_flash_map() 
         Err(Refused::MalformedOutput { ref name, .. }) if name == espflash::MERGED
     ));
 
-    // It neither flashes nor reaches anything: no network, no executable staging, no device word,
-    // and nothing beyond the loader to read.
     assert!(!image.needs_network());
     assert!(!image.runs_what_it_writes());
     assert!(image.produces_a_directory().is_none());
     assert!(espflash::RUNTIME.is_empty(), "a Rust binary needs no interpreter");
 }
 
-// ------------------------------------------------- the registry itself
 
 #[test]
 fn every_capability_the_trail_names_is_registered_exactly_once() {
@@ -2874,23 +2645,14 @@ fn every_capability_the_trail_names_is_registered_exactly_once() {
     assert!(tool::adapter("kicad.sch.erc_and_more").is_none());
     assert!(ids.contains(&"yosys.synthesize"));
     assert!(!ids.iter().any(|id| id.starts_with("icarus.") && id.contains("synth")));
-    // Nothing registered here reaches a device. The image step's `--flash_mode`, `--flash_freq`
-    // and `--flash_size` are fields of an image **header**, written into a file: the words that
-    // would reach a chip — a port, a baud rate, a write, an erase — appear nowhere at all.
     for adapter in adapters() {
         assert_eq!(adapter.requirement, Requirement::Confined, "{}", adapter.id);
         for arg in adapter.arguments {
             if let Arg::Word(word) = arg {
-                // Whole segments, not substrings: a flag and a subcommand are `-`-separated
-                // words, so `--port`, `--baud-rate`, `write-bin` and `erase-flash` are all
-                // caught, while `export` — which is how `kicad-cli` spells a read-only export,
-                // and which merely contains the letters of "port" — is not.
                 let reaches_a_device = word
                     .split('-')
                     .any(|part| matches!(part, "port" | "baud" | "erase" | "write"));
                 assert!(!reaches_a_device, "{}: {word}", adapter.id);
-                // esptool spells these with underscores and espflash with hyphens; both name
-                // fields of an image **header**, not anything that reaches a chip.
                 let header_field = matches!(
                     *word,
                     "--flash_mode"
@@ -2930,7 +2692,6 @@ fn an_invocation_removes_its_scratch_folder() {
     assert!(!staged.exists(), "the staged copy went with the invocation");
 }
 
-// ------------------------------------------------- the reviewed system-call exception
 
 /// The network grant is two-sided, and this is the half the system-call filter holds: one named
 /// set, carved out of what the filter otherwise refuses, admitted for the one capability that
@@ -2946,19 +2707,13 @@ fn the_socket_exception_names_exactly_what_a_dependency_fetch_needs() {
         ["socket", "connect", "bind"],
         "the endpoint, the connection and the local address a client is given, and nothing else"
     );
-    // The same three words a reviewer reads in one job's `system calls` hold.
     assert_eq!(seccomp::admitted_calls(), "`socket`, `connect`, `bind`");
-    // Nothing that serves: a dependency fetch is a client and never accepts a connection.
     for serving in ["listen", "accept", "accept4"] {
         assert!(!names.contains(&serving), "{serving} belongs to a server");
     }
-    // Absent a declaration there is no exception at all: the default filter refuses sockets, so
-    // a job, a worker or a caller that says nothing gets the filter that always was.
     assert_eq!(Sockets::default(), Sockets::Refused);
     assert_ne!(Sockets::Refused, Sockets::Admitted);
 
-    // And exactly one capability can obtain it: the same one list the launcher reads for the
-    // namespace half, so the two halves can never be granted to different tools.
     assert_eq!(tool::NEEDS_NETWORK.to_vec(), ["cargo.vendor"]);
     let declaring: Vec<&str> = adapters()
         .iter()
@@ -2979,7 +2734,6 @@ fn the_socket_exception_names_exactly_what_a_dependency_fetch_needs() {
     );
 }
 
-// ------------------------------------------------- the packaging script
 
 /// The Arch and NixOS install script and the registry name the same capabilities, it prints a line
 /// for every one of them on both systems, it refuses a capability it has no adapter for, and
@@ -3002,7 +2756,6 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
     }
     let source = fs::read_to_string(&script).expect("the script");
 
-    // It parses.
     let checked = std::process::Command::new("/bin/bash")
         .arg("-n")
         .arg(&script)
@@ -3014,15 +2767,11 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
         String::from_utf8_lossy(&checked.stderr)
     );
 
-    // The system is read from /etc/os-release, line by line, which a test cannot fabricate: the
-    // two dry runs below are of a copy whose one `release=` line points at a description this
-    // test wrote. Nothing else about the script is changed, and neither run is given --install.
     let line = "local release=/etc/os-release";
     assert!(source.contains(line), "the script reads /etc/os-release");
     let scratch = tempfile::tempdir().expect("scratch");
     let ids: Vec<&str> = adapters().iter().map(|a| a.id).collect();
     assert_eq!(ids.len(), 19);
-    // Every registered capability is in the script: no carve-out is left.
     let listed_ids: Vec<&str> = ids.clone();
     assert_eq!(listed_ids.len(), 19);
 
@@ -3047,7 +2796,6 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
             assert!(listed.contains(id), "{system}: --list omits {id}");
         }
 
-        // The whole set, printed. `--all` and no --install: the plan and nothing else.
         let printed = std::process::Command::new("/bin/bash")
             .arg(&copy)
             .arg("--all")
@@ -3066,8 +2814,6 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
         for id in &listed_ids {
             assert!(out.contains(id), "{system}: no block for {id}");
         }
-        // Derived from the registry, not written down: a capability added to one and not the
-        // other is what this test exists to catch, so neither count may be a literal.
         assert_eq!(
             out.matches("would run:").count(),
             listed_ids.len(),
@@ -3084,7 +2830,6 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
         );
         match system {
             "arch" => {
-                // Two silicon tools and the two pinned FPGA tools use upstream recipes.
                 const WITHOUT_AN_ARCH_PACKAGE: usize = 4;
                 assert_eq!(
                     out.matches("Arch has no official package for it.").count(),
@@ -3109,7 +2854,6 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
             }
         }
 
-        // A capability this build has no adapter for is refused, and nothing is printed for it.
         let refused = std::process::Command::new("/bin/bash")
             .arg(&copy)
             .arg("cargo.fetch")
@@ -3174,7 +2918,6 @@ fn cargo_test_runs_only_the_projects_own_tests_offline_and_reads_each_verdict() 
     ] {
         assert!(words.iter().any(|w| w == fixed), "{fixed} in {words:?}");
     }
-    // A bare-metal target is never a host the binary could run on.
     let bare = BTreeMap::from([("target", "riscv32imc-unknown-none-elf")]);
     assert!(prepare_tree(test, &tree, bare, Some(vendored.as_path()), scratch.path()).is_err());
 
@@ -3197,7 +2940,6 @@ fn cargo_test_runs_only_the_projects_own_tests_offline_and_reads_each_verdict() 
     assert!((test.validate)(cargo::TEST_REPORT, report).is_ok());
     let lines = (test.diagnose)(cargo::TEST_REPORT, report);
     assert!(lines.iter().any(|l| l.ends_with("recorded_board: failed")), "{lines:?}");
-    // A compile error leaves no summary: refused, never read as a pass.
     let broken = b"error[E0425]: cannot find value `x`\n";
     assert!((test.validate)(cargo::TEST_REPORT, broken).is_err());
     assert!(cargo::test_results(broken).is_empty());

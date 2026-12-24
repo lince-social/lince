@@ -30,7 +30,6 @@ fn a_study_runs_bounded_a_repeat_is_cancelled_and_the_retained_result_reopens() 
     let opened = specimen::open(FIXTURE_NAME, FIXTURE.as_bytes()).expect("opened");
     let conditions = Conditions::default();
 
-    // The run.
     let cancel = Cancel::new().expect("a cancel");
     let first = bounded::run(
         &launcher,
@@ -52,7 +51,6 @@ fn a_study_runs_bounded_a_repeat_is_cancelled_and_the_retained_result_reopens() 
     let r = results.control.correlation.expect("r");
     assert!((r - 0.8535).abs() < 2e-3, "control r {r}");
 
-    // A repeat with many replicas, cancelled from another thread soon after it starts.
     let many = Conditions {
         replicas: 1024,
         ..conditions.clone()
@@ -82,14 +80,12 @@ fn a_study_runs_bounded_a_repeat_is_cancelled_and_the_retained_result_reopens() 
             let ending = repeat.report.ending.expect("an ending");
             assert!(ending.within_budget(), "lease back within the budget");
         }
-        // A machine fast enough to finish 1,024 replicas in 60 ms proves nothing here.
         other => eprintln!(
             "the repeat finished before its cancellation: {}",
             other.words()
         ),
     }
 
-    // The retained result reopens from the store by its hash, with its source and worker.
     let kept = std::fs::read(store.path_of(&blake3::Hash::from_hex(&hash).expect("hex")))
         .expect("the retained answer");
     assert_eq!(kept, answer);

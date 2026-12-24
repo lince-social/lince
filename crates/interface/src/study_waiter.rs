@@ -95,7 +95,6 @@ where
             }
         });
     if started.is_ok() {
-        // The result lands in a later turn of this thread, so it finds this landing in place.
         waiting.landings.borrow_mut().insert(
             token,
             Box::new(move |w: &mut World, out: Box<dyn Any + Send>| {

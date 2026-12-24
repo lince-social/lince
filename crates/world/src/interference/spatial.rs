@@ -145,8 +145,6 @@ pub fn span_sweep(
     let dot = |u: Point, v: Point| (0..3).map(|i| u[i] * v[i]).sum::<f64>();
     let origin = [0, 1, 2].map(|k| span[0][k] - centre[k]);
     let delta = [0, 1, 2].map(|k| span[1][k] - span[0][k]);
-    // Clip the unit square in (distance fraction along span, fraction of stroke)
-    // against the six slab inequalities. The remaining vertices bound every hit.
     let mut uv = vec![[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
     for (axis, extent) in axes.into_iter().zip(half) {
         let a = dot(origin, axis);
@@ -406,8 +404,6 @@ mod tests {
     #[test]
     fn accepted_taper_refines_a_box_overlap() {
         use crate::cad::solid::{Frame, Region, SCHEMA};
-        // A 10 by 10 base shrinks to 2 by 2 over 10 mm. At z >= 9, x <= 1.4.
-        // The probe's nearest corner at (3,0,9) lies 1.6/sqrt(1+0.4²) from the flank.
         let program = Program {
             schema: SCHEMA.into(),
             tolerance_mm: 0.001,

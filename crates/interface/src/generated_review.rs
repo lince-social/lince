@@ -182,7 +182,6 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
         &current.documents[&p.scene].document,
         &mut review,
     )?;
-    // Freeze actual input roots again after decoding; refuse a head changed during review.
     let after = v[..3]
         .iter()
         .map(|p| {

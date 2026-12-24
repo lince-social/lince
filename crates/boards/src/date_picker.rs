@@ -198,8 +198,6 @@ fn show(w: &mut World, anchor: NodeIdx, target: Target, which: DateEnd) {
     let today = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| (d.as_secs() / 86_400) as i32);
-    // Own the signals in this popup's scope. Reopening a calendar should
-    // not leave a month, chooser and notice behind for the life of Lince.
     let build: lince_content::world::Builder = Rc::new(move |w, item, root| {
         let p = Rc::new(Picker {
             target: target.clone(),

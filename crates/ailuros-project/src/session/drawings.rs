@@ -15,7 +15,6 @@ type Reading<T> = Result<Arc<T>, String>;
 #[derive(Default)]
 pub(super) struct Drawings {
     sheet: OnceCell<Reading<ProjectSheet>>,
-    // Bound retention to the most recently inspected board even in a large assembly.
     board: RefCell<Option<(String, Reading<BoardFile>)>>,
 }
 

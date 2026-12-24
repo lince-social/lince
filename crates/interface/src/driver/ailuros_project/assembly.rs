@@ -381,7 +381,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         w.set(tick, n.wrapping_add(1));
     };
 
-    // Add occurrence.
     let row = look::wrap_row(w, section);
     let design = field(w, row, "Occurrence design", model::BENCH, 220.);
     let at = field(w, row, "Occurrence at", "0, 0, 0", 120.);
@@ -445,7 +444,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The view's camera.
     let cameras = look::wrap_row(w, section);
     let change = |w: &mut World, label: &'static str, act: fn(&mut State) -> Result<String, String>| {
         let v = view.clone();
@@ -513,7 +511,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         },
     );
 
-    // Picks, mates and the joint's travel.
     let picks = look::wrap_row(w, section);
     let pick_as = field(w, picks, "Pick as", "face", 60.);
     {
@@ -670,7 +667,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Removal.
     let removal = look::wrap_row(w, section);
     let moving = field(w, removal, "Moving occurrence", "2", 40.);
     let along = field(w, removal, "Removal along", "0, 0, 1", 100.);
@@ -764,7 +760,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The connection the removal undoes and the ordered steps that release the part.
     let row = look::wrap_row(w, section);
     let connection = Connection {
         insertion: field(w, row, "Insertion along", "0, 0, -1", 100.),
@@ -876,7 +871,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The removal steps saved under assembly/, by name.
     let saved = look::wrap_row(w, section);
     let name = field(w, saved, "Removal name", "out", 120.);
     {
@@ -1000,8 +994,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // A drag orbits the 3D view or pans the overhead one, or with Drag joint on moves the joint;
-    // a press that does not move picks the face under it; the wheel zooms.
     {
         let v = view.clone();
         let st = state.clone();
@@ -1043,7 +1035,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                         };
                         let (dx, dy) = (at[0] - p.at[0], at[1] - p.at[1]);
                         p.moved |= dx.abs() > STILL_PX || dy.abs() > STILL_PX;
-                        // A press that has not moved yet is still a pick: the view stays put.
                         if !p.moved {
                             return;
                         }
@@ -1109,15 +1100,12 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                             Ok(scene) => scene,
                             Err(why) => return v.say(w, why),
                         };
-                        // A pick in the exploded view takes the same block and face: its frame is
-                        // the occurrence's own, wherever the view draws it.
                         let shown = if explode_mm > 0.0 {
                             model::exploded(&scene.boxes, explode_mm)
                         } else {
                             scene.boxes.clone()
                         };
                         let (from, dir) = camera.ray(p.at);
-                        // An axis over a board's drilled hole is that hole's axis.
                         let picked = model::pick(&shown, from, dir, mode)
                             .map(|pick| model::bored(pick, &scene.designs));
                         match picked {
@@ -1131,8 +1119,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                                     let which = if s.picks.len() == 1 { "First" } else { "Second" };
                                     format!("{which} face: {}.", pick.text())
                                 };
-                                // The pick also selects what it landed on, as the bench views and
-                                // the sheet name it (Workbench line 40).
                                 let chosen = super::bench::assembly::picked_ref(
                                     &shared.session.borrow(),
                                     &shared.project,
@@ -1190,8 +1176,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                         Ok(scene) => {
                             s.fit(&scene.boxes, &scene.members);
                             if s.explode_mm > 0.0 {
-                                // The removal's ghost and witnesses stand in the assembled
-                                // view; the exploded one shows the picks alone.
                                 let shown = model::exploded(&scene.boxes, s.explode_mm);
                                 let (selected, spots) = selection_marks(&shared, turn, &shown);
                                 let marks = Marks {
@@ -1293,7 +1277,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     handoff::controls(w, column, view, state.clone(), tick);
     clearance::controls(w, column, view);
     motion::controls(w,column,view,state.clone());
-    // 15: the computer this assembly is, and a planned exchange of one of its modules.
     super::system::controls(w, column, view);
 }
 
@@ -1333,7 +1316,6 @@ fn nesting(
         apply_edit(w, &v, &shared, "Make subassembly", Edit::Scene(ops));
         if w.peek(shared.turn) != before {
             {
-                // The occurrences are numbered anew and the mates keyed anew.
                 let mut s = state.borrow_mut();
                 s.picks.clear();
                 s.travel.clear();

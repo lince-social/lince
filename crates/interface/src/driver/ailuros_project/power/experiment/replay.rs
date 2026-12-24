@@ -8,8 +8,6 @@ use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
 use lince_controls::look;
 use std::{rc::Rc, sync::Arc};
 
-// Keep the visible report tied to the exact recipe, optional recording
-// and generated field. Selecting an unrelated object changes none of them.
 #[derive(Clone, PartialEq, Eq)]
 struct Displayed {
     attachment: u64,
@@ -29,8 +27,6 @@ fn saved(w: &World, s: &Session, f: Fields, key: &Key) -> Result<Recipe, String>
         return Err("Save coupled input before starting a native replay.".into());
     }
     let recipe = Recipe::read(s, &key.id)?;
-    // A run parses the retained CSV once below. A result checks the
-    // retained member digest through Key::result without decoding it.
     if recipe.source != f.stimulus(w)? {
         return Err("Save coupled input to include the edited source in the replay.".into());
     }

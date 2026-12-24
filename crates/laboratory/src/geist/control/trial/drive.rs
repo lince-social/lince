@@ -52,8 +52,6 @@ impl Driver for Policy {
     fn said(&self) -> &[f64] {
         match self {
             Self::Local(c) => c.output(),
-            // Service responses can be Pass or Release, with no numeric
-            // output. Their applied actions are always recorded separately.
             Self::Service(..) => &[],
         }
     }

@@ -93,8 +93,6 @@ pub fn describe() -> Value {
         "capabilities":super::coverage(), "max_edits":1024, "max_pins":256, "max_nets":64})
 }
 
-// Internally tagged enums buffer fields before the tag is resolved. Restore
-// JSON's numeric object-key decoder for native terminal and face IDs.
 fn keyed<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
     d: D,
 ) -> Result<T, D::Error> {
@@ -183,8 +181,6 @@ enum Request {
     },
 }
 
-// Keys are the document's own identities. A missing replacement means delete.
-// The ECAD journal checks the complete graph once at the transaction boundary.
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
 enum Edit {
@@ -548,7 +544,6 @@ mod tests {
         let run = |input: &Value| evaluate(&serde_json::to_vec(input).unwrap(), &[]);
         let report = |input: &Value| serde_json::from_slice::<Value>(&run(input).unwrap()).unwrap();
         let result = report(&fixture);
-        // Five squares at 101 ohms plus 4 ohms of contacts and 0.5 ohms of vias.
         assert_eq!(result["extraction"]["area_nm2"], 50_000);
         assert_eq!(result["response"]["series_ohm"], 509.5);
         assert_eq!(result["electrical_pass"], true);

@@ -186,7 +186,6 @@ impl City {
         if file.metadata().map_err(|e| e.to_string())?.len() > 256 << 20 {
             return Err("Index exceeds size limit".into());
         }
-        // Files are published under new names; mappings are read only.
         let bytes = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| e.to_string())?;
         if bytes.get(..8) != Some(MAGIC.as_slice()) {
             return Err("Unrecognized city index".into());

@@ -733,8 +733,6 @@ impl Review {
             Some((path.to_owned(), Self::pin(member(path)?)))
         }).collect();
         if self.source_pins.get(item).is_some_and(|old| old != &pins) {
-            // Same citation text, new bytes or producing tool. The author
-            // renewed this decision, not the approvals that cite it.
             self.invalidate_from(item, true);
         }
         self.source_pins.insert(item.to_owned(), pins);
@@ -882,7 +880,6 @@ impl Review {
         let mut blocked = Vec::new();
         for (key, entry) in &self.entries {
             if key.which == Use::Redistribute {
-                // Redistribution is a release question, not an adoption question.
                 continue;
             }
             let decision = self.decisions.get(&key.item);
@@ -933,11 +930,6 @@ impl Review {
                 });
             }
         }
-        // Acceptance is withheld when the last way to perform an operation is gone (Openness,
-        // "Withhold acceptance if the last way to verify, fabricate or repair the design
-        // disappears"). A way is an item serving the operation that can still be obtained,
-        // travels inside the package, or whose current decision cites an independent procedure
-        // that passed. Each item responsible is named beside the operation.
         let mut ways: BTreeMap<&str, Vec<(&Key, &Entry, bool)>> = BTreeMap::new();
         for (key, entry) in &self.entries {
             if key.which != Use::Run {
@@ -1025,8 +1017,6 @@ impl Review {
     /// covers nothing, and any obligation text carrying an absolute path, a home-directory
     /// reference or a drive prefix — a private contract must not reach the portable copy.
     pub fn record(&mut self, decision: Decision) -> Result<(), Error> {
-        // A citation update retains the decision's stated acts. A record entered by the
-        // inventory API can cover a project payload only, never a tool or factory delivery.
         let uses = self.permissions.get(&decision.item).copied()
             .unwrap_or(Permissions { project: true, ..Permissions::default() });
         self.record_for(decision, uses)
@@ -1071,7 +1061,6 @@ impl Review {
                 }
             }
         }
-        // Replacing a citation must also forget its old reverse edges.
         if self.decisions.get(&decision.item).is_some_and(|old|
             old != &decision || self.permissions(&decision.item) != uses) {
             self.invalidate(&decision.item);
@@ -1118,8 +1107,6 @@ impl Review {
             };
             if !permitted {
                 excluded.insert(item.clone());
-                // An external service never travels. A portable, independently
-                // repeated procedure can serve its operation without it.
                 if self.entry_of(item).is_some_and(|e| e.kind == "service" && !e.included && !e.private && !e.unresolved)
                     && self.status(item).independent == Tri::Yes
                     && decision.is_some_and(privacy::portable_decision)
@@ -1200,7 +1187,6 @@ impl Review {
                 self.entries.retain(|key, _| key.item != id);
                 self.entries.extend(added.entries);
                 self.at.extend(added.at);
-                // The digest can stay fixed while supplier, version or use changes.
                 Ok(if moved {
                     self.invalidate(&id)
                 } else {

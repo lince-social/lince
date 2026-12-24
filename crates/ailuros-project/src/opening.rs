@@ -96,8 +96,6 @@ impl Opening {
     pub fn write(&self) -> Result<Vec<u8>, Error> {
         self.check()?;
         let text = |s: &str| serde_json::Value::String(s.to_owned()).to_string();
-        // `f64`'s `Display` never uses an exponent and prints a whole number without a point, so
-        // every finite value is a JSON number that reads back to the same `f64`.
         let out = format!(
             "{{\n  \"occurrence\": {},\n  \"frame\": {},\n  \"port\": {},\n  \
              \"opening_centre_x_mm\": {},\n  \"opening_width_mm\": {},\n  \"plug_width_mm\": {}\n}}\n",

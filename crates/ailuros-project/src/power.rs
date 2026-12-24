@@ -355,7 +355,6 @@ impl PathGraph {
                 )));
             }
             let id = elements.len() as ElementId + 1;
-            // The load draws its current out of the supply end and into the return end.
             elements.push(Element {
                 id,
                 a: high,
@@ -449,8 +448,6 @@ pub fn trace(from: &ObjectRef, graph: &PathGraph) -> Round {
             missing: from.clone(),
         };
     };
-    // The loop is solved by the network solver, one resistance per modelled segment: the load
-    // voltage, the delivered current and the loss are its readings, not a formula restated here.
     let Ok(circuit) = graph.circuit() else {
         return Round::Incomplete {
             missing: from.clone(),
@@ -466,7 +463,6 @@ pub fn trace(from: &ObjectRef, graph: &PathGraph) -> Round {
     };
     let reading = || -> Result<(f64, f64, f64), lince_network_solver::Error> {
         let load_volts = solved.volts(circuit.high)? - solved.volts(circuit.low)?;
-        // A solver branch current is defined into the source's positive terminal.
         let current_a = -solved.amps(circuit.source)?;
         let mut loop_watts = 0.0;
         for id in &circuit.segments {
@@ -750,8 +746,6 @@ impl Accounting {
 
     /// Declare a detailed electrical load that is currently accounted for.
     pub fn add_electrical(&mut self, object: &str) {
-        // A physical path brings back its whole boundary. Withdraw any
-        // covering estimate, even when the new load is an internal branch.
         let overlapping = self.counted.keys()
             .filter(|name|within(object,name)||within(name,object)).cloned().collect::<Vec<_>>();
         for name in overlapping {
@@ -840,8 +834,6 @@ impl Accounting {
     pub fn release(&mut self, object: &str, electrical: bool) -> Option<Quantity> {
         let left = self.counted.remove(object);
         self.bases.remove(object);
-        // An estimate waiting for its recheck stays expired: going into detail and back does not
-        // check it.
         if !self.pending.contains_key(object) {
             self.expired.remove(object);
         }

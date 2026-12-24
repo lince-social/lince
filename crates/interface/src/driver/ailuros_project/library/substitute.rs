@@ -629,8 +629,6 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) {
         ("Affected designs", 251.),
     ]
     .map(|(label, width)| studies::forms::input(w, row, label, "", width));
-    // A preview and its five decisions belong to one view of one open session.
-    // Reading this signal also refreshes the impact panel on a preview without a scene edit.
     type Subject = (
         lince_content::reactive::Signal<u64>, lince_ailuros_project::Generation, Fields,
     );

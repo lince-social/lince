@@ -587,8 +587,6 @@ pub fn resolve_demand(
             conflicts.join("; ")
         )));
     }
-    // Overlapping groups form a single coupled component. Retain the
-    // reverse index even when the consumer starts at the far end.
     let mut adjacent: BTreeMap<&str,Vec<&str>> = BTreeMap::new();
     for group in &deps.groups {
         if let Some(first) = group.first() {
@@ -599,7 +597,6 @@ pub fn resolve_demand(
         }
     }
     let mut out = Resolved::default();
-    // The work list: (object, output, who needs it).
     let mut pending: Vec<(String, String, String)> = consumers
         .iter()
         .filter(|(_, c)| c.active())
@@ -647,7 +644,6 @@ pub fn resolve_demand(
 /// that the run requires. The error names the missing outputs, which are **unavailable**, not
 /// zero: a room may need only light, while a connected battery study also needs a load.
 pub fn replaceable(substitute: &Policy, demand: &BTreeSet<String>) -> Result<(), Vec<String>> {
-    // A required output is a demand, never evidence of a producer.
     let missing: Vec<String> = demand.iter().chain(&substitute.required_outputs)
         .filter(|name| substitute.outputs.get(*name).is_none_or(|port| port.trim().is_empty()))
         .cloned().collect::<BTreeSet<_>>().into_iter().collect();

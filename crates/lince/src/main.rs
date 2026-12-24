@@ -150,8 +150,6 @@ fn main() -> Result<(), Error> {
             .enable_all()
             .build()?;
         let result = runtime.block_on(cell::bridge_stdio());
-        // Revocation can close the socket while the client still has stdin open.
-        // An outstanding blocking stdin read must not hold the bridge open.
         runtime.shutdown_background();
         return result.map_err(Error::other);
     }

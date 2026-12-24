@@ -731,7 +731,6 @@ pub(crate) fn accept(session: &Session, ids: &mut Identities) -> Result<Acceptan
             if missing.len() == 1 { "is" } else { "are" }
         ));
     }
-    // The board's partition: a lead seated in no hole is a group of its own.
     let mut parts = proposal.groups.clone();
     parts.extend(proposal.open.iter().map(|t| BTreeSet::from([t.clone()])));
     let mut open: Vec<String> = parts
@@ -752,8 +751,6 @@ pub(crate) fn accept(session: &Session, ids: &mut Identities) -> Result<Acceptan
     let mut routes = lince_ecad::kicad::sheet::WireRoutes::new(&file)?;
     let mut edits = Vec::new();
     for group in &parts {
-        // One run: each terminal the sheet does not already join to an earlier one is wired to
-        // the last terminal drawn.
         let mut joined: BTreeSet<String> = BTreeSet::new();
         let mut previous: Option<lince_ecad::Point> = None;
         for terminal in group {
@@ -782,7 +779,6 @@ pub(crate) fn accept(session: &Session, ids: &mut Identities) -> Result<Acceptan
             previous = Some(at);
         }
     }
-    // Stage on a scratch copy and read the sheet back.
     let mut files = circuit::kicad_files(session);
     let bytes = files
         .get(&name)
@@ -834,7 +830,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         )
     };
 
-    // Place a symbol of the project's own library.
     let row = look::wrap_row(w, section);
     let symbol = input(w, row, "Library symbol", "", 160.);
     let designator = input(w, row, "Reference designator", "R1", 70.);
@@ -868,7 +863,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Rename the selected symbol; its rows of the contact table follow in the same edit.
     let row = look::wrap_row(w, section);
     let renamed = input(w, row, "New reference", "", 70.);
     {
@@ -893,7 +887,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Rotate, delete or copy the selected symbol: one guarded edit each, undone as one.
     let row = look::wrap_row(w, section);
     for action in ["Rotate symbol", "Delete symbol", "Copy symbol"] {
         let v = view.clone();
@@ -918,8 +911,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Wires (10, "Give a wire a visible endpoint and an electrical net"): what the sheet draws
-    // by kind, one wire's ends and net, and a reroute that keeps every terminal's net.
     {
         let v = view.clone();
         super::value(w, section, "Sheet elements", move |w| {
@@ -931,7 +922,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        // Rechecked on every change of the project, a substituted part's limits included.
         let v = view.clone();
         super::value(w, section, "Electrical rules", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -975,7 +965,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Connect two terminals, name a net, select a terminal.
     let row = look::wrap_row(w, section);
     let terminal = input(w, row, "Terminal", "R1.2", 70.);
     let other = input(w, row, "Other terminal", "R2.1", 70.);
@@ -1065,7 +1054,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // A jumper between the selected Contact and another hole.
     let row = look::wrap_row(w, section);
     let jumper_to = input(w, row, "Jumper to", "", 60.);
     {
@@ -1088,8 +1076,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             }
             let id = jumper_id(&contact, &other);
             let part = format!("W{id:x}");
-            // The jumper's identity, its appearance and both of its contact rows as ONE guarded
-            // edit: a jumper with one end recorded and the other missing is never published.
             super::apply_edit(
                 w,
                 &v,
@@ -1143,8 +1129,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The sheet the bench proposes: previewed here as the session moves, written only by Accept
-    // proposed sheet, as one edit that Undo takes back whole.
     let row = look::wrap_row(w, section);
     {
         let v = view.clone();
@@ -1158,8 +1142,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 Ok(acceptance) if acceptance.wires == 0 => {
                     v.say(w, format!("Nothing to accept: {}.", acceptance.text()));
                 }
-                // The open connection is named in the edit's own summary, so it is shown whether
-                // the session writes the wires or refuses them.
                 Ok(acceptance) => {
                     let what = format!("Accept proposed sheet · {}", acceptance.text());
                     super::apply_edit(w, &v, &shared, &what, acceptance.edit);
@@ -1175,7 +1157,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return Arc::from("no project opened");
             };
             let _ = w.get(shared.turn);
-            // A preview mints nothing the project keeps: its identities are thrown away.
             let mut scratch = Identities::seeded("proposed sheet preview");
             Arc::from(match accept(&shared.session.borrow(), &mut scratch) {
                 Ok(acceptance) => acceptance.text(),
@@ -1184,7 +1165,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // The selected terminal's two answers, never merged.
     for (name, intended) in [("Intended net", true), ("Actual strip", false)] {
         let v = view.clone();
         look::status(w, section, name, move |w| {
@@ -1200,7 +1180,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 Ok(pin) => pin,
                 Err(why) => return Arc::from(format!("no terminal: {why}")),
             };
-            // The holes the Protoboard marks for each answer, when the project has a bench.
             let marked = circuit::highlight(&session, &pin).ok();
             Arc::from(match &*circuit::bound(&shared.project.0, turn, &session) {
                 Ok(circuit) => {
@@ -1389,8 +1368,6 @@ mod tests {
         let undone = circuit::bind(&session).unwrap();
         assert!(undone.sheet.net_names().is_empty(), "the label was the last edit");
 
-        // 10 line 41: the wire's ends and net, a join previewed before it is drawn, a reroute
-        // that keeps every net, one that would join a third terminal refused.
         let wire = wire_text(&session, "1");
         assert!(wire.starts_with("wire 1 · ("), "{wire}");
         assert!(wire.contains("on an unnamed net: R1.2, R2.1"), "{wire}");
@@ -1454,7 +1431,6 @@ mod tests {
         let mut ids = Identities::seeded("wire_from_blank");
         draw_divider_parts(&mut session, &mut ids);
 
-        // Name the three nets on the sheet.
         for (net, terminals) in NETS {
             for terminal in terminals {
                 let edit = label(&session, terminal, net, &mut ids).unwrap();
@@ -1462,7 +1438,6 @@ mod tests {
             }
         }
 
-        // Enter the board and the contact table.
         let apply = |session: &mut Session, edit: Edit| {
             let preview = session.preview(&edit).unwrap();
             session.apply(preview).unwrap();
@@ -1496,7 +1471,6 @@ mod tests {
         assert_eq!(differ, 0);
         assert_eq!(names, BTreeSet::from(["RET", "SENSE", "VIN"].map(str::to_owned)));
 
-        // Move W1 from C6 to E3, as one guarded edit of the contact table.
         apply(
             &mut session,
             Edit::Batch(vec![
@@ -1536,7 +1510,6 @@ mod tests {
             .count();
         assert_eq!(shorts, 1, "exactly one short");
 
-        // Undo, save, reopen, compare with the independent netlist.
         session.undo().unwrap();
         let (_, bench, _, differ) = read(&session);
         assert_eq!((bench, differ), (expected.clone(), 0), "undo restores the three groups");
@@ -1608,7 +1581,6 @@ mod tests {
         assert!(unwired[0].differences.iter().any(|d| d.contains("short: J1.1, R1.1")),
             "unconnected pins may not silently share a conductor: {unwired:?}");
 
-        // The proposal: three groups to wire and R1.2 shown open.
         let acceptance = accept(&session, &mut ids).unwrap();
         assert_eq!(acceptance.wires, 3, "one wire for each group of two terminals");
         assert_eq!(acceptance.open, vec!["R1.2".to_owned()]);
@@ -1618,7 +1590,6 @@ mod tests {
             acceptance.text()
         );
 
-        // Accepted as one edit: the sheet now draws the board's groups and leaves R1.2 alone.
         let preview = session.preview(&acceptance.edit).unwrap();
         session.apply(preview).unwrap();
         let read = |session: &Session| {
@@ -1644,14 +1615,12 @@ mod tests {
         assert_eq!(again.wires, 0, "an accepted sheet has nothing left to propose");
         assert_eq!(again.open, vec!["R1.2".to_owned()], "and still shows R1.2 open");
 
-        // Savable while R1.2 stays unresolved.
         let dir = tempfile::tempdir().unwrap();
         let saved = dir.path().join("Partly.ailuros");
         let _ = session
             .save_revision(&saved, Expectation::absent())
             .expect("a partly wired prototype saves");
 
-        // One Undo takes the whole acceptance back, and nothing physical moves with it.
         session.undo().unwrap();
         assert_eq!(session.bytes_of(&sheet).unwrap(), sheet_before.as_slice());
         assert_eq!(read(&session), (Vec::new(), true), "no wire is left on the sheet");
@@ -1675,7 +1644,6 @@ mod tests {
         let redo = accept(&session, &mut ids).unwrap();
         assert_eq!((redo.wires, redo.open), (3, vec!["R1.2".to_owned()]));
 
-        // The saved revision reopens as accepted, R1.2 still open.
         drop(session);
         let mut archive = Archive::open_path(&saved).unwrap();
         let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();

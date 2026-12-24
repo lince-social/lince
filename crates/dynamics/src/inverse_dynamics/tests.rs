@@ -52,7 +52,6 @@ fn the_recursion_equals_the_lagrangian_on_exact_inputs() {
         );
         assert!((l.elbow_nm - exact[1]).abs() < 1e-9, "{t}: {l:?} {exact:?}");
     }
-    // At rest with the forearm horizontal, the elbow holds the forearm's and the load's weight.
     let still = Kinematics {
         q: [-PI / 2., PI / 2.],
         rate: [0., 0.],
@@ -162,7 +161,6 @@ fn an_unmeasured_load_is_underdetermined() {
             .iter()
             .any(|u| u.starts_with("the hand load"))
     );
-    // The loads are those of an empty hand, and far from the loaded reference.
     let empty = Load {
         mass: 0.,
         grip: load.grip,

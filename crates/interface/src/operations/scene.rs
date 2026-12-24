@@ -193,8 +193,6 @@ impl ScenarioScene {
             actor: Some(planner),
             ops,
         };
-        // Monday 14 December: the fence goes, the tank moves aside, the foundation and the floor
-        // arrive; the walls on Wednesday, the roof on Friday.
         let mut queued = vec![
             (
                 edit(
@@ -242,8 +240,6 @@ impl ScenarioScene {
             scenario.push(e).map_err(|e| e.to_string())?;
             days.push(day);
         }
-        // A scenario occurrence is not an accepted object: an accepted edit naming one is
-        // refused, and nothing is written.
         let refusal = match first_ghost {
             None => "The scenario places nothing".to_string(),
             Some((slot, at)) => {
@@ -355,7 +351,6 @@ impl ScenarioScene {
         let count = |s: Style| rows.iter().filter(|r| r.style == s).count();
         let mut out = Vec::new();
         if !self.granted(principal) {
-            // Not even the scenario's name: the principal was not granted it.
             out.push(format!(
                 "Accepted scene · seen by the {principal} · no scenario granted"
             ));
@@ -524,7 +519,6 @@ mod tests {
             status,
             "Scenario time Fri 18 Dec: 5 ghosted, 1 moved, 1 removed beside 1 accepted"
         );
-        // Scenario occurrences are not accepted objects.
         assert!(
             s.refusal
                 .starts_with("An accepted edit naming a ghost is refused"),
@@ -546,7 +540,6 @@ mod tests {
             status,
             "The visitor sees no scenario: 3 accepted occurrences"
         );
-        // No scenario row and no scenario name: not its title, not a planned part.
         assert!(!lines.iter().any(|l| l.contains(TITLE)));
         assert!(!lines.iter().any(|l| l.contains("Shed")));
         assert!(

@@ -257,7 +257,6 @@ impl Design {
                 if before[e.id] != self.values[e.id]
                     && self.values[e.id].number() == Some(u64::from(e.high))
                 {
-                    // An asserted asynchronous reset is decisive even at t=0.
                     Word::unsigned(1, 1)
                 } else {
                     e.event(before, &self.values)

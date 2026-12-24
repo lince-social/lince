@@ -20,8 +20,6 @@ use lince_worker::{
     Limits, MIB, Outcome, Probe, ProbeResult, Report, Request, Requirement, SealedBlob,
 };
 
-// The reference host unpacks the CI test and its worker side by side.
-// An ordinary Cargo test always uses Cargo's binary, even if a sibling exists.
 fn reference_host() -> bool {
     std::env::var_os("LINCE_TEST_SIBLING_WORKER").as_deref() == Some(std::ffi::OsStr::new("1"))
 }
@@ -109,11 +107,8 @@ fn a_64_mib_input_reaches_the_worker_with_no_copy_and_its_output_is_adopted_by_h
     };
     assert_eq!(hash, expected.as_bytes());
     assert_eq!(*mapped, 64 * MIB);
-    // The byte counters: the input travelled as a descriptor, the frames are tiny.
     assert_eq!(report.counters.input_bytes, 64 * MIB);
     assert!(report.counters.channel_out + report.counters.channel_in < 4096);
-    // Under a cgroup the worker's own memory stays below the input it read (it held a 48 MiB
-    // cap while reading 64 MiB).
     if let Some(peak) = report.counters.worker_memory_peak {
         eprintln!(
             "B53 mapped {mapped} bytes · worker peak {peak} bytes · cap {} bytes",

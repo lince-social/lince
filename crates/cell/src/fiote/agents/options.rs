@@ -10,8 +10,6 @@ pub(super) struct Preview {
 
 impl Agents {
     pub(super) async fn clear_options(&self, record: &str) {
-        // A checked session can share the discovery connection. Dropping
-        // this preview must leave its sign-in methods usable.
         self.options.lock().await.remove(record);
         if let Some(info) = self
             .info
@@ -96,7 +94,6 @@ impl Host {
             .change_agent_choice(record, &mut preview, option, value)
             .await
         {
-            // A newer check may already have replaced the old preview.
             let mut discovery = self.agents.discovery.lock().await;
             if discovery
                 .get(record)

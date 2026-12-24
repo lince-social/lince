@@ -518,9 +518,6 @@ mod tests {
 
     #[test]
     fn normal_modes_track_the_files_b_factors_at_both_cutoffs() {
-        // Reference values from an independent implementation of the same model (the
-        // stage's Python check, EISPACK-style solver): control 15 Å r = 0.8535, 428 contacts;
-        // condition 10 Å r = 0.8529, 220 contacts; lowest mode at 15 Å λ = 0.21046 γ.
         let results = fixture(&Conditions::default());
         let control = &results.control;
         assert_eq!(control.contacts, 428);
@@ -539,8 +536,6 @@ mod tests {
         assert!((r10 - 0.8529).abs() < 2e-3, "condition r {r10}");
         assert_eq!(condition.modes.len(), 6);
         assert_eq!(condition.predicted.len(), 36);
-        // The fitted prediction has the file's scale (a fit through the origin: the reference
-        // implementation gives a mean of 0.73 of the file's at 10 Å).
         let file_mean = results.experimental().iter().flatten().sum::<f64>() / 36.0;
         let predicted_mean = condition.predicted.iter().sum::<f64>() / 36.0;
         let ratio = predicted_mean / file_mean;
@@ -608,7 +603,6 @@ mod tests {
         .expect("answered");
         let mut decoded = decode(&answer).expect("decoded");
         let mut direct = fixture(&Conditions::default());
-        // Timings differ between runs; nothing else does.
         decoded.control.milliseconds = 0.0;
         decoded.condition.milliseconds = 0.0;
         direct.control.milliseconds = 0.0;

@@ -490,8 +490,6 @@ impl Session {
                 let mut scene = Scene::default();
                 let first = scene.add_part("Bracket")?;
                 let second = scene.place_again(&first)?;
-                // The bracket is linked as if selected alone, with the Record attached to it (the
-                // setting its placement keeps), as a link made by hand would take it.
                 let mut chosen = bridge::Canvas {
                     selected: vec![Some(bracket)],
                     ..canvas.clone()
@@ -526,8 +524,6 @@ impl Session {
                     dirty: true,
                     ..Session::default()
                 };
-                // Beside the draft, the bracket assembly on the one store; why it could not be
-                // opened is shown in its own section, and the draft stands either way.
                 let _ = assembly::open_example(&mut self.assembly, &assembly_dir);
                 Ok(ui::EXAMPLE_READY.into())
             }
@@ -556,8 +552,6 @@ impl Session {
             Command::Open => {
                 let folder = folder.ok_or(NO_FOLDER)?;
                 let opened = workspace_scene::open(&folder.path).map_err(|e| e.to_string())?;
-                // A folder of the first format is read and imported, never written: the draft
-                // has no folder yet, and Save asks for one.
                 let imported = opened.imported;
                 let (scene, revision) = (opened.scene, opened.revision);
                 let projection = bridge::projection(canvas, &scene);
@@ -1147,7 +1141,6 @@ fn run(w: &mut World, d: &Rc<Docs>, item: ItemId, command: Command) {
         let mut slots = d.slots.borrow_mut();
         let slot = slots.entry(ws).or_default();
         if slot.waiting || slot.session.is_none() {
-            // Another command runs: this one waits its turn.
             Err(queue(
                 &mut slot.queued,
                 Queued {
@@ -1366,7 +1359,6 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
                 value: PlacementValue::Pos(mv.pos),
             }]);
         }
-        // The canvas placement holds the identity of the occurrence it shows.
         if let Some((pid, value)) = fx.mark {
             adder.save(vec![SceneOp::Setting {
                 pid,
@@ -1375,12 +1367,10 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
             }]);
         }
     }
-    // Selecting a linked placement in the inspector selects its canvas item.
     if let Some(item) = select {
         w.select(vec![item]);
     }
     bump(w, &d);
-    // The next command that waited runs now; a drag seen meanwhile follows it.
     if let Some(next) = next {
         match (next.item, next.folder) {
             (Some(item), None) => run(w, &d, item, next.command),
@@ -1963,7 +1953,6 @@ mod tests {
         );
         let reply = |s: &Session| s.view().authorized.reply.expect("a reply");
 
-        // The visitor: the public closure, with poses and names.
         assert_eq!(
             run(&mut s, Action::Query),
             Ok("Answered the visitor: 8 of 52 occurrences.".to_string())
@@ -1975,8 +1964,6 @@ mod tests {
         assert!(run(&mut s, Action::Next).is_ok());
         assert_eq!(reply(&s).first, 9);
 
-        // The editor pages, loses the interior between two pages, and its first page can no
-        // longer attach.
         assert_eq!(
             run(&mut s, Action::AskAs(Who::Editor)),
             Ok("Asking as editor.".to_string())
@@ -2005,7 +1992,6 @@ mod tests {
             Ok(ui::authorized::LATE_REFUSED.to_string())
         );
 
-        // 10,000 hidden objects: the visitor's page is the same bytes as before.
         run(&mut s, Action::AskAs(Who::Visitor)).unwrap();
         run(&mut s, Action::Query).unwrap();
         let before = reply(&s);
@@ -2018,7 +2004,6 @@ mod tests {
         assert_eq!(s.view().authorized.same_bytes, Some(true));
         assert_eq!(reply(&s), before);
 
-        // A captured page stays current until a member changes.
         assert_eq!(
             run(&mut s, Action::Capture),
             Ok(ui::authorized::captured(8))
@@ -2121,7 +2106,6 @@ mod tests {
         );
         let shown = |s: &Session| s.view().fiote_context.shown.expect("a context");
 
-        // The host: 16 members, nothing withheld, more than one page under the cap.
         assert_eq!(
             run(&mut s, Action::Whole),
             Ok("Gave the host the whole context: 16 members.".to_string())
@@ -2135,7 +2119,6 @@ mod tests {
         assert_eq!(run(&mut s, Action::Next), Ok(fc::PAGED.to_string()));
         assert_eq!(shown(&s).first, h.last + 1);
 
-        // A new first page; a selected shelf moved by hand expires its continuation.
         run(&mut s, Action::Whole).unwrap();
         assert_eq!(run(&mut s, Action::Move), Ok(fc::moved("Public shelf")));
         assert_eq!(run(&mut s, Action::Next), Ok(fc::EXPIRED.to_string()));
@@ -2144,7 +2127,6 @@ mod tests {
             Ok("Gave the host a delta: 1 changed, 0 removed.".to_string())
         );
 
-        // The visitor: 8 members, poses and names only, 8 unavailable.
         assert_eq!(
             run(&mut s, Action::ReadAs(Reader::Visitor)),
             Ok("Reading as visitor.".to_string())
@@ -2159,7 +2141,6 @@ mod tests {
         assert_eq!(v.omitted.unavailable, 8);
         assert!(!v.more && v.bytes <= v.cap);
 
-        // Fiote is asked with the context, then with a delta after a move by hand.
         assert_eq!(
             run(&mut s, Action::Hand),
             Ok("Asked Fiote with the whole context: 8 members.".to_string())
@@ -2174,7 +2155,6 @@ mod tests {
             Ok("Asked Fiote with a delta: 1 changed, 0 removed.".to_string())
         );
 
-        // 10,000 selected as the host: under the cap; one edit, then a delta.
         run(&mut s, Action::ReadAs(Reader::Host)).unwrap();
         assert_eq!(
             run(&mut s, Action::Select(Chosen::Many)),

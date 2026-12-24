@@ -122,8 +122,6 @@ fn desk(session: &mut live::Session, call: &Call, decision: Decision, cancel: &C
     }
     let grant = session.desk.delegation(&session.id).ok_or("Grant unavailable")?;
     let offer = session.desk.inspect(&session.store, Some(&session.id)).map_err(error)?;
-    // Fail closed on a journal edit written just before a crash that
-    // interrupted the separate grant save. Never spend that edit twice.
     if session.store.receipts().filter(|r| r.actor == Some(grant.actor)).count() != grant.used as usize {
         return Err("Reconcile the desk history with its saved grant before continuing".into());
     }

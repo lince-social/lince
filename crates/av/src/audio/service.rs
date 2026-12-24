@@ -781,8 +781,6 @@ impl Service {
             (self.events)(AudioEvent::OutputFailed(
                 AudioError::Device(why).to_string(),
             ));
-            // Drop monitoring demand before deciding whether to reopen for
-            // other sounds. A replacement can call render inside open_output.
             self.revoke_monitors();
         }
         self.monitors.retain(|monitor| !monitor.revoked());
@@ -794,7 +792,6 @@ impl Service {
             if self.out.is_none() {
                 self.open_output();
             }
-            // A backend can signal failure during open, before returning its stream.
             if !self.monitors.is_empty()
                 && self.out_failed.lock().is_ok_and(|failure| failure.is_none())
             {
@@ -1117,8 +1114,6 @@ mod tests {
         assert_eq!(live.buffered(), 14);
         taken(&events);
 
-        // Keep both writers alive. Even the first buffer on the new stream
-        // must contain only ordinary playback, before the monitor polls again.
         pump.fail_output("unplugged");
         assert!(audio.settle(WAIT));
         assert_eq!(pump.render(4), vec![0.125; 8]);

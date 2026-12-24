@@ -8,7 +8,6 @@ use std::collections::BTreeSet;
 impl Host {
     pub(super) async fn session_owner(&self, record: &str, thread: &str) -> Result<String, String> {
         if let Some(fiote) = self.conversation_fiote(record, thread).await? {
-            // A Fiote asks for its own session, never for another participant's.
             if fiote != record && self.is_fiote(record).await? {
                 return Ok(record.into());
             }
@@ -134,7 +133,6 @@ impl Host {
         if rows.len() > 10_000 {
             return Err("Fiote discovery supports up to 10,000 Fiotes. Narrow the local hierarchy before using assistant discovery.".into());
         }
-        // Each Fiote's prompt parent, read at once, when it is one of these Fiotes.
         let mut parents = match store::vocabulary::feature_read(&self.engine.store.pool, "ancestry")
             .await
             .map_err(|e| e.to_string())?
@@ -284,7 +282,6 @@ impl Host {
                 save(&self.path(record)?, &config)?;
             }
         }
-        // A thread begins with its first message: preparing a Fiote makes none.
         Ok(())
     }
 
@@ -414,7 +411,6 @@ impl Host {
             )
             .await
             .map_err(|e| e.to_string())?;
-        // Its first thread answers with it, as a new thread chosen for it does.
         self.fiote_thread(&record, "Thread 1").await?;
         save(&path, &record)
     }
@@ -494,8 +490,6 @@ impl Host {
             .iter()
             .any(|row| row.uid == thread)
             && self.conversation_fiote(record, thread).await?.as_deref() != Some(record)
-            // A participant of another Record's thread: a standing recipient, or a Fiote that
-            // already answered there.
             && !self
                 .stored_recipients(thread)?
                 .is_some_and(|recipients| recipients.iter().any(|kept| kept.id == record))
@@ -550,8 +544,6 @@ impl Host {
             .record_fiote_session(thread, record, &revisions)
             .await
             .map_err(|e| e.to_string())?;
-        // A refusal must not leave an unrecorded instruction snapshot that
-        // a later retry would accept as a fully initialized child session.
         save(&self.instruction_path(thread, record)?, &value)?;
         Ok(value)
     }
@@ -588,7 +580,6 @@ impl Host {
                 in_thread && !agent,
             )
             .await?;
-        // An ACP program uses its own launch folder and manages its own tools.
         if in_thread
             && agent
             && let Some((directory, _)) = self.effective_working_directory(record).await?
@@ -622,9 +613,6 @@ impl Host {
             .as_str()
             .ok_or("Missing session instructions.")?
             .to_string();
-        // Keep the pinned identity and instructions. A conversation-only
-        // reply needs neither workspace context nor directions to look up
-        // Records or read files that the model cannot access.
         if chat_only {
             system.push_str(
                 "\n\nChat only is on for your replies in this thread. Answer the user's question \

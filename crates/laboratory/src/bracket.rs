@@ -171,7 +171,6 @@ impl Solid {
             centroid_z: cz,
         };
         let mut angles: Vec<f64> = (0..128).map(|i| TAU * i as f64 / 128.).collect();
-        // Include exact tangent and sharp corner directions at both profiles.
         for inset in [0., s.shell] {
             let (w, h, r) = (
                 s.width / 2. - inset,

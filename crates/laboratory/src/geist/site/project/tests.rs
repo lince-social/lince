@@ -208,8 +208,6 @@ fn an_upstream_fill_outside_the_crop_increases_the_outlet_load() {
     for (cell, height) in ground.heights_m.iter_mut().enumerate() {
         *height = (cell % 10 + cell / 10) as f64;
     }
-    // The visible crop covers only the drain and its immediate neighbours.
-    // The opposite corner initially drains off the far edge of the plot.
     ground.heights_m[99] = 0.;
     ground.drainage.insert(0);
     let grade = |t: &Terrain| {
@@ -236,7 +234,6 @@ fn an_upstream_fill_outside_the_crop_increases_the_outlet_load() {
             .contains("drainage load exceeded at 0")
     );
 
-    // Compare in a permissive private branch, leaving the constrained site intact.
     world.terrain.as_mut().unwrap().max_extra_drain_cells = 100;
     let before = world.drainage_index().unwrap();
     let mut walk = before.start("planner", [8; 32], 0).unwrap();
@@ -406,8 +403,6 @@ fn interrupted_cut_recovers_one_native_edit_and_one_inventory_posting() {
             committed.then_some(head)
         );
         assert_eq!(store.seen(), before + u64::from(committed));
-        // Retry the exact operation twice even when its first acknowledgement
-        // was lost. The native and scenario receipts must stay in agreement.
         let root = review.keep(&mut branch, &mut store, |_, _| Ok(())).unwrap();
         assert_eq!(
             review
@@ -542,7 +537,6 @@ fn retained_site_beam_is_editable_and_references_the_measured_tree() {
     assert!(mask.pinned_to(pin));
     assert!(!mask.follows_capture(4));
     assert!(mask.follows_capture(1));
-    // T04 has become timber. Unmasking just the source would duplicate it.
     let restore_tree = Operation::Revert {
         camera: camera.clone(),
         subject: 4,
@@ -597,7 +591,6 @@ fn retained_site_beam_is_editable_and_references_the_measured_tree() {
             reopened.world.parts.len()
         );
 
-        // The restricted projection never receives the owner's source bundle.
         let mut server = Server::new(1.);
         server.grant(
             store.document(),
@@ -911,8 +904,6 @@ fn survey_cut_and_remeasurement(world: World) {
         },
     };
 
-    // Identical point data but a new calibration must retire its pending
-    // cut. Unrelated geometry survives and the private stock is available.
     let mut recapture = observation(20, &[[1., 1., 1.], [1.05, 1., 1.]]);
     let Operation::Observe(image) = &mut recapture else {
         unreachable!()

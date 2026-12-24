@@ -163,8 +163,6 @@ fn cool(c: &Config, n: &mut Network, flow: &Flow) -> Result<(), String> {
             .branches
             .get(&effect.intake)
             .ok_or_else(|| format!("Map the fresh intake {} in every module", effect.intake))?;
-        // Single-pass exchanger. The stated effectiveness bounds cooling by
-        // the sensible heat capacity rate of the fresh air.
         let h = effect.effectiveness
             * c.air.density_kg_m3
             * c.air.specific_heat_j_kg_k

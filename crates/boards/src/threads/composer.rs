@@ -115,7 +115,6 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     );
     super::tools::panel(w, col, st);
     if st.single {
-        // The header reflects the people mentioned in this draft.
         let s = st.clone();
         w.effect(move |w| {
             let links = w.get(s.composer.shown_links);
@@ -145,7 +144,6 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             },
         );
     }
-    // Keep Add, the growing input, Stop and Send on one baseline.
     let actions = w.node(
         col,
         NodeKind::Box,
@@ -195,7 +193,6 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             },
         );
     });
-    // The placeholder and the scrolling field share the same box.
     let row = if st.single {
         w.node(
             actions,
@@ -209,7 +206,6 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     } else {
         actions
     };
-    // Fiote's field in a thread shown alone: its height and padding, as its Settings'.
     let high = if st.single {
         single::field_height(w, row)
     } else {
@@ -289,7 +285,6 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             key(w, &s, n, ks, mods, repeat)
         }));
     if st.single {
-        // Stop beside Send: the agent's own when it has one, else the thread's.
         let slot = w.node(actions, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
         let s = st.clone();
         w.effect(move |w| {
@@ -304,7 +299,6 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     let send_button = if st.single {
         let b = single::send(w, actions, move |w| send(w, &s));
-        // Muted until there is something to send: words or an attached item.
         let s = st.clone();
         single::send_state(w, b, move |w| {
             let typed = w
@@ -695,8 +689,6 @@ fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
             };
             let s2 = s.clone();
             let b = kit::button(w, list, &shown, move |w| take(w, &s2, i));
-            // A press keeps the keyboard in the message: taking it would close the suggestions
-            // before the release reaches the choice (the keyboard picks from the field).
             w.rows.handlers.entry(b).or_default().focusable = false;
             w.semantics(
                 b,
@@ -909,8 +901,6 @@ pub(super) fn send(w: &mut World, st: &Rc<St>) {
             literal,
         }
     };
-    // A new conversation submits its first message while mounting. The
-    // reactive write to st.agent can still be pending in that same turn.
     let agent = w.peek(st.agent).flatten().or_else(|| {
         if !st.single {
             return None;

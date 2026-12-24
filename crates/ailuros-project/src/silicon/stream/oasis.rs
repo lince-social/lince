@@ -22,7 +22,6 @@ pub(super) fn write(a: &Artwork) -> Result<Vec<u8>, String> {
     let mut out = START.to_vec();
     out.push(0);
     uint(&mut out, 1000);
-    // Six unrestricted name tables with no index. Offsets are here.
     out.extend_from_slice(&[0; 13]);
     for (id, cell) in &a.0 {
         out.push(14);

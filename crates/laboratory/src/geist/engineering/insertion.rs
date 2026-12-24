@@ -50,8 +50,6 @@ impl PreparedPin {
         {
             return Err("invalid pin source, grant, mass or step");
         }
-        // The old rod is straight. A stop excluding zero relative angle
-        // would require an unaccounted discontinuity or a different model.
         if limits_rad.is_some_and(|[lo, hi]| {
             !lo.is_finite() || !hi.is_finite() || lo >= hi || lo > 0. || hi < 0.
         }) {

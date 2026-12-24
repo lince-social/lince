@@ -8,8 +8,6 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 fn loaded_track() -> (Session, Live) {
-    // Use the divider's three labelled terminals as the potentiometer. The
-    // two fixed resistors must be absent, including their parallel conductance.
     const SHEET: &str = "electronics/divider.kicad_sch";
     let mut session = divider();
     let (path, model) = crate::driver::ailuros_project::test_linear_track();
@@ -62,8 +60,6 @@ fn loaded_meter_burst_keeps_every_turn_and_the_timed_release() {
     assert_eq!(run.setting(KNOB), Some(Value::Real(0.5)));
     assert!((reading() - 2.).abs() < 1e-9);
 
-    // Overload the solver with a release due partway through the gesture.
-    // One slice costs 3 ms against a budget of 8 ms per catch-up.
     wall.set(MS);
     let (press, release) = run
         .momentary(SUPPLY_SETPOINT, Some(Value::Real(4.)), 4_200_000)
@@ -93,7 +89,6 @@ fn loaded_meter_burst_keeps_every_turn_and_the_timed_release() {
             assert!(pending.is_empty());
             5.
         };
-        // Independent loaded divider: lower half in parallel with the meter.
         let lower = 10_000. * position / (1. + position);
         let want = supply * lower / (lower + 10_000. * (1. - position));
         let volts = reading();
@@ -102,8 +97,6 @@ fn loaded_meter_burst_keeps_every_turn_and_the_timed_release() {
             "turn {change}: {volts} vs {want}"
         );
         assert_eq!(run.backlog(), target - run.now());
-        // The two halves share a group. Count one solve for each turn,
-        // plus the supply press and its release once the clock reaches it.
         let solves = wired(&run.wiring).control_solves;
         assert_eq!(solves, change + 2 + u64::from(pending.is_empty()));
         let oldest = pending.first().map(|s| wall.get().saturating_sub(s.time));

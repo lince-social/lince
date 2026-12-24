@@ -220,8 +220,6 @@ fn transfer(w:&mut World,p:NodeIdx,e:Editor,snapshot:NodeIdx) {
     look::button(w,row,"Map settling job to a bounded hinge",move|w|match trial::World::default().snapshot() {
         Ok(mut value)=>{
             use std::f64::consts::PI;
-            // This is a new private target contract. Do not narrow a live
-            // feature's actual published range to make it appear compatible.
             value.schema.identity="Private/bounded hinge".into();
             value.schema.inputs[0].min= -PI;
             value.schema.inputs[0].max= PI;

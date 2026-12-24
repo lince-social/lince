@@ -90,8 +90,6 @@ impl Processor {
                 self.cpu.pc()
             )
         })?;
-        // ADC and pad state are in the CPU. UART stays bounded by its
-        // peripheral. The master watches the exposed register changes.
         let _ = self.cpu.take_events();
         self.due = None;
         match stop {
@@ -219,7 +217,6 @@ impl Stepping for Firmware {
         let high = levels & 4 != 0;
         Some(match port {
             4 => Value::Bool(drives && high),
-            // Mixed-signal four-state logic. A disabled output floats.
             5 => Value::Int(if drives { i64::from(high) } else { 3 }),
             6 => Value::Int(self.state.cpu.retired() as i64),
             7 => Value::Real(f64::from(self.state.cpu.state().duty) / 4096.),

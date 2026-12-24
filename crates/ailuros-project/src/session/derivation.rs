@@ -51,8 +51,6 @@ struct Context {
     dependencies: BTreeMap<String, Vec<String>>,
     tools: Result<Tools, String>,
     selections: BTreeMap<String, Vec<String>>,
-    // A model plus one or more explicit terminal bindings is a study
-    // of those occurrences. A model alone follows every use of the file.
     bound: BTreeMap<String, Vec<String>>,
 }
 impl Context {
@@ -199,7 +197,6 @@ fn embedded(path: &str, file: &Staged, members: &Members) -> Result<(), String> 
     if !path.starts_with("experiments/") || !path.ends_with(".field.json") {
         return Ok(());
     }
-    // Preserve unknown field versions for inspection, never reinterpret their contents.
     #[derive(Deserialize)]
     struct Version {
         schema: String,

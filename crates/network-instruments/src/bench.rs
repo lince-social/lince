@@ -358,7 +358,6 @@ impl Bench {
         for &id in checkpoint.channels() {
             self.probe(id).ok_or(Fault::UnknownProbe)?;
         }
-        // On a clone, so a refusal leaves the display that is there as it is.
         let mut capture = match self.capture.as_ref() {
             Some(capture) => capture.clone(),
             None => Capture::arm(checkpoint.setup().clone(), self.group.time_ns())
@@ -592,13 +591,10 @@ impl Stepping for Bench {
             .downcast_ref::<Saved>()
             .ok_or(StepError::ForeignSnapshot)?;
         if self.group.set_state(&saved.solver).is_err() {
-            // Another topology: a meter attached or detached since the snapshot.
             self.group =
                 Group::from_state(&saved.solver).map_err(|_| StepError::ForeignSnapshot)?;
         }
         self.probes = saved.probes.clone();
-        // Ports stay put for the master's wires; a place the snapshot lacks is empty, and a
-        // driven input stays driven.
         for (port, drive) in &saved.drives {
             self.drives.entry(*port).or_insert_with(|| drive.clone());
         }

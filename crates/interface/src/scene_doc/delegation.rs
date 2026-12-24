@@ -342,7 +342,6 @@ fn script(intent: Intent, outside: Option<SlotId>, ask: &Ask) -> Result<Operatio
             })
         }
         Intent::MoveOutside => {
-            // A target the Actor holds from elsewhere: its offer does not list it.
             let target = outside.ok_or("no other placement")?;
             Ok(Operation::Move {
                 target,
@@ -370,7 +369,6 @@ fn step(doc: &doc::Document, slot: SlotId) -> Result<Operation, String> {
 }
 
 fn open(s: &mut State, dir: &Path) -> Result<String, String> {
-    // The store there is closed first: it holds the folder's lock.
     *s = State::default();
     if dir.exists() {
         std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
@@ -421,7 +419,6 @@ fn deliver(s: &mut State, dir: &Path) -> Result<String, String> {
         return Ok(view::NOTHING_WAITING.into());
     };
     if s.absent {
-        // The request waits for a provider; nothing else does.
         return Ok(view::NO_PROVIDER.into());
     }
     s.asks.pop_front();
@@ -496,7 +493,6 @@ fn reopen(s: &mut State, dir: &Path) -> Result<String, String> {
     store.snapshot().map_err(|e| e.to_string())?;
     s.save(dir)?;
     let absent = s.absent;
-    // Closed first: the store holds the folder's lock.
     *s = State::default();
     let (store, _) = ModelStore::open_dir(dir).map_err(|e| e.to_string())?;
     let desk = Desk::open(&dir.join(DESK)).map_err(|e| e.to_string())?;
@@ -646,8 +642,6 @@ mod tests {
         );
         assert!(st.native_sees.contains("move Bracket assembly 2"));
 
-        // A copy reads the complete source, including the absence of overrides and
-        // hidden paths. Even an unrelated move invalidates its revision guard.
         let expected = s.store.as_ref().unwrap().revision();
         assert_eq!(
             run(&mut s, &view::Action::Ask(Intent::PlaceCopy), &dir),
@@ -676,7 +670,6 @@ mod tests {
         assert_eq!(refused.grant, st.grant);
         assert_eq!(refused.grant.used, 0);
 
-        // Only an explicit new request may copy from the updated document.
         assert_eq!(
             run(&mut s, &view::Action::Ask(Intent::PlaceCopy), &dir),
             Ok(view::asked(Intent::PlaceCopy.what()))
@@ -697,7 +690,6 @@ mod tests {
                 .any(|r| &*r.name == "Bracket assembly 3" && &*r.x == "0.25" && r.in_scope)
         );
 
-        // The operator undoes Fiote's copy by hand.
         assert_eq!(
             run(&mut s, &view::Action::Undo, &dir),
             Ok(view::undid("created Bracket assembly 3"))
@@ -707,7 +699,6 @@ mod tests {
         assert_eq!(&*st.receipts[2].what, "undo of entry 2");
         assert!(st.rows.iter().all(|r| &*r.name != "Bracket assembly 3"));
 
-        // A cancelled request's late answer changes nothing.
         run(&mut s, &view::Action::Ask(Intent::PlaceCopy), &dir).expect("asked");
         assert_eq!(
             run(&mut s, &view::Action::Cancel, &dir),
@@ -720,7 +711,6 @@ mod tests {
         );
         assert_eq!(store_of(&s).entries, entries);
 
-        // A target outside the scope.
         run(&mut s, &view::Action::Ask(Intent::MoveOutside), &dir).expect("asked");
         assert_eq!(
             run(&mut s, &deliver, &dir),
@@ -729,7 +719,6 @@ mod tests {
             ))
         );
 
-        // A superseded request, then the newer one lands.
         run(&mut s, &view::Action::Ask(Intent::PlaceCopy), &dir).expect("asked");
         run(&mut s, &view::Action::Ask(Intent::MoveCopy), &dir).expect("asked");
         assert_eq!(
@@ -742,7 +731,6 @@ mod tests {
         );
         assert_eq!(store_of(&s).entries, entries + 1);
 
-        // The provider absent: nothing is asked, and a native move goes on.
         run(&mut s, &view::Action::Provider, &dir).expect("disconnected");
         assert_eq!(
             run(&mut s, &view::Action::Ask(Intent::PlaceCopy), &dir),
@@ -755,7 +743,6 @@ mod tests {
         );
         run(&mut s, &view::Action::Provider, &dir).expect("connected");
 
-        // Revoked while the provider waits: the late answer changes nothing.
         run(&mut s, &view::Action::Ask(Intent::PlaceCopy), &dir).expect("asked");
         assert_eq!(
             run(&mut s, &view::Action::Revoke, &dir),
@@ -773,7 +760,6 @@ mod tests {
             Ok(view::cannot_ask("the delegation was revoked"))
         );
 
-        // Saved and reopened: receipts, identities and undo are kept.
         let before = store_of(&s);
         assert_eq!(
             run(&mut s, &view::Action::Reopen, &dir),

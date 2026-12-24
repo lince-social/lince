@@ -106,7 +106,6 @@ fn row(what: &str, verdict: Verdict, host: Option<u32>, candidate: Option<u32>) 
 fn define_connector_and_try_replacement_at_an_occurrence() {
     let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
 
-    // Six designs, each placed once: a host, the head on it and four candidates.
     let names = [
         "Bench host",
         "Sense head",
@@ -140,8 +139,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     let [host, head, mirrored, returnless, hungry, unrated] =
         <[SlotId; 6]>::try_from(slots.clone()).expect("six");
 
-    // Define connector at the head: its frame, contacts, roles, limits and evidence, and the host
-    // it plugs into, as one guarded edit. The host's socket first, the same way.
     apply(
         &mut session,
         Edit::Connector(Change::Define(connector(designs[0], "J1", Gender::Socket, HOST))),
@@ -173,14 +170,11 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     assert_eq!(p1.contacts[0].limits[0].evidence, evidence());
     assert_eq!(p1.contacts[3].role, Role::SignalIn);
 
-    // The host has a programmable contact and the head does not: one controller.
     assert_eq!(
         connectors::controllers(session.scene(), &defined),
         vec![host]
     );
 
-    // A design the scene does not hold and contacts out of order are refused, and nothing
-    // changes.
     let generation = session.generation();
     let why = refused(
         &session,
@@ -198,7 +192,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     assert!(why.contains("numbered 1 to n"), "{why}");
     assert_eq!(session.generation(), generation);
 
-    // The four candidates.
     for (design, contacts) in [
         (
             designs[2],
@@ -225,7 +218,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
             Edit::Connector(Change::Define(connector(design, "P1", Gender::Plug, contacts))),
         );
     }
-    // A plug into a plug is refused.
     let generation = session.generation();
     let why = refused(
         &session,
@@ -243,12 +235,9 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     let doc = session.scene().clone();
     let trial = |candidate| connectors::trial(&doc, &defined, head, candidate).expect("a trial");
 
-    // Only a mated occurrence can be replaced.
     let same = connectors::trial(&doc, &defined, mirrored, head);
     assert!(same.is_err(), "the mirrored head is plugged into nothing: {same:?}");
 
-    // Contacts in reverse order: one mirrored-connector violation at contact 1 of both; the
-    // return is judged apart, and met.
     assert_eq!(
         verdicts(&trial(mirrored)),
         vec![
@@ -259,8 +248,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
         ]
     );
 
-    // No return: violated, naming the host's return contact 2 and the candidate's supply
-    // contact 1. Every contact otherwise takes its pair, and 0.80 A of 2.00 A is met.
     let trial_returnless = trial(returnless);
     assert_eq!(
         verdicts(&trial_returnless),
@@ -281,7 +268,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     assert_eq!(missing.candidate.occurrence, returnless);
     assert_eq!(missing.candidate.port.as_deref(), Some("V5"));
 
-    // 2.10 A from a 2.00 A supply: 0.10 A short, with both limits and their evidence.
     let trial_hungry = trial(hungry);
     let short: Vec<&connectors::Condition> = trial_hungry.violated().collect();
     assert_eq!(short.len(), 1, "{short:?}");
@@ -291,7 +277,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     assert!(short[0].detail.contains("supplier datasheet 7a, revision 1"));
     assert_eq!(trial_hungry.counts(), (7, 1, 0));
 
-    // No rating: the draw is unknown, not zero.
     let trial_unrated = trial(unrated);
     assert_eq!(trial_unrated.counts(), (7, 0, 1));
     let unknown = trial_unrated
@@ -302,7 +287,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     assert_eq!(unknown.what, "current on contact 1");
     assert!(unknown.detail.contains("unknown, not zero"));
 
-    // Keep the hungry trial without fitting it: only the connectors file changes.
     let fitted_before = session.scene().clone();
     let sources = apply(
         &mut session,
@@ -317,7 +301,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     session.redo().expect("redo");
     assert_eq!(set(&session).proposals[0].candidate, hungry);
 
-    // Save, then read the archive without the session.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Rig.ailuros");
     assert!(matches!(
@@ -354,7 +337,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     assert_eq!(j1["contacts"][0]["limits"][0]["value"], "2.00");
     assert_eq!(j1["frame"]["turn"][2], "90");
 
-    // Reopened, the same trial answers the same.
     let saved = set(&session);
     drop(session);
     let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
@@ -416,7 +398,6 @@ fn describe_the_boundary_of_a_module() {
         revision: 2,
     };
 
-    // What the builder types into the form.
     let contacts = "1 V5 supply order=2 current=0.25 A range=0..0.25; 2 GND return order=1; \
                     3 SDA terminal order=3; 4 SCL terminal order=3";
     let fastenings = "screw left at -0.004 0 0 along 0 0 1; screw right at 0.004 0 0 along 0 0 1";
@@ -446,7 +427,6 @@ fn describe_the_boundary_of_a_module() {
         })
     };
 
-    // Define connector: the whole boundary in one guarded edit of the connectors file.
     let scene_before = session.scene().clone();
     let generation = session.generation();
     let p1 = typed(contacts, motion).expect("the form reads");
@@ -457,10 +437,8 @@ fn describe_the_boundary_of_a_module() {
 
     let defined = set(&session);
     let p1 = defined.connector(module, "P1").expect("P1 is defined");
-    // Contact order: ground makes first, the supply second, the bus last.
     let orders: Vec<Option<u32>> = p1.contacts.iter().map(|c| c.order).collect();
     assert_eq!(orders, vec![Some(2), Some(1), Some(3), Some(3)]);
-    // A limit with its unit, range, source and revision.
     let current = &p1.contacts[0].limits[0];
     assert_eq!(
         (current.quantity.as_str(), current.value, current.unit.as_str()),
@@ -474,13 +452,11 @@ fn describe_the_boundary_of_a_module() {
         })
     );
     assert_eq!(current.evidence, datasheet);
-    // Fastening points, in the mating frame.
     let m = &p1.mechanics;
     assert_eq!(m.fastenings.len(), 2);
     assert_eq!(m.fastenings[0].name, "screw left");
     assert_eq!(m.fastenings[0].at, at([(-4, 3), (0, 0), (0, 0)]));
     assert_eq!(m.fastenings[1].axis, at([(0, 0), (0, 0), (1, 0)]));
-    // Occupied and removal volumes: the removal reaches 6 mm further out along z.
     let body = Block {
         min: at([(-5, 3), (-2, 3), (0, 0)]),
         max: at([(5, 3), (2, 3), (8, 3)]),
@@ -493,7 +469,6 @@ fn describe_the_boundary_of_a_module() {
             ..body
         }]
     );
-    // Load directions, each with its own ranged limit and evidence.
     assert_eq!(m.loads[0].along, at([(0, 0), (0, 0), (-1, 0)]));
     assert_eq!(m.loads[0].limit.quantity, "force");
     assert_eq!(m.loads[0].limit.value, exact(20, 0));
@@ -506,12 +481,10 @@ fn describe_the_boundary_of_a_module() {
         })
     );
     assert_eq!(m.loads[1].limit.evidence, datasheet);
-    // Permitted motion about the mated position.
     assert_eq!(m.motion[0].freedom, Freedom::Slide);
     assert_eq!(m.motion[0].range.max, exact(6, 3));
     assert_eq!(m.motion[1].freedom, Freedom::Turn);
     assert_eq!(m.motion[1].range.min, exact(-2, 0));
-    // As the builder reads it beside the selection.
     assert_eq!(
         m.describe(),
         "fastening points: screw left at (-0.004, 0, 0) m along (0, 0, 1); screw right at \
@@ -532,7 +505,6 @@ fn describe_the_boundary_of_a_module() {
         "{read}"
     );
 
-    // Each wrong description is refused by name, and nothing changes.
     let generation = session.generation();
     let why = connectors::parse_contacts("1 V5 supply current=0.25 A", &datasheet)
         .expect_err("a limit with no range is refused as typed");
@@ -569,7 +541,6 @@ fn describe_the_boundary_of_a_module() {
     assert!(why.contains("fastening clip holds along no direction"), "{why}");
     assert_eq!(session.generation(), generation);
 
-    // Describe envelope: a purchased module's measured outside, its inside unknown.
     let measured = Evidence {
         source: "caliper measurement 2026-12-01".to_owned(),
         revision: 1,
@@ -595,7 +566,6 @@ fn describe_the_boundary_of_a_module() {
         "envelope (-0.012, -0.012, 0) to (0.012, 0.012, 0.025) m (caliper measurement \
          2026-12-01, revision 1) · interior unknown"
     );
-    // A design the scene does not hold, a flat box and clearing what is not there are refused.
     let generation = session.generation();
     let why = refused(
         &session,
@@ -621,7 +591,6 @@ fn describe_the_boundary_of_a_module() {
     );
     assert!(why.contains("has no envelope described"), "{why}");
     assert_eq!(session.generation(), generation);
-    // Clear envelope, then undo it.
     apply(
         &mut session,
         Edit::Connector(Change::ClearEnvelope { design: module }),
@@ -630,7 +599,6 @@ fn describe_the_boundary_of_a_module() {
     session.undo().expect("undo");
     assert_eq!(set(&session).envelope(module), Some(&envelope));
 
-    // Save, then read the archive without the session.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Camera.ailuros");
     assert!(matches!(
@@ -661,7 +629,6 @@ fn describe_the_boundary_of_a_module() {
     assert_eq!(json["envelopes"][0]["interior"], "unknown");
     assert_eq!(json["envelopes"][0]["max"][2], "0.025");
 
-    // Reopened, the same description.
     let saved = set(&session);
     drop(session);
     let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
@@ -743,7 +710,6 @@ fn a_connectors_file_from_before_the_boundary_reads_and_writes_back_unchanged() 
          · loads: not described · permitted motion: not described"
     );
 
-    // Redefined on a design of a project as it was read, it must state the range.
     let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
     let (designs, _) = placed(&mut session, &["Sense head"]);
     let again = Connector {
@@ -850,16 +816,12 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
         CAMERA.replace(from, to)
     };
     let variations: [(String, Typed<'static>); 8] = [
-        // Allows 3.0 to 3.3 V on its supply, and the carrier applies up to 3.4 V.
         (with("range=3.0..3.6", "range=3.0..3.3"), CAMERA_TERMS),
-        // Speaks i2c revisions 1 and 2 only; the carrier speaks 3 to 6.
         (with("protocol=i2c/5..7", "protocol=i2c/1..2"), CAMERA_TERMS),
-        // Allows 0 to 40 °C, and the carrier's slot reaches 45 °C.
         (
             CAMERA.to_owned(),
             ("temperature=25 °C range=0..40", "", "i2c-controller, camera-frames"),
         ),
-        // Requires pwm, which the carrier does not offer.
         (
             CAMERA.to_owned(),
             (
@@ -868,19 +830,15 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
                 "i2c-controller, camera-frames, pwm",
             ),
         ),
-        // States no voltage it allows on SDA.
         (with(" voltage=3.3 V range=-0.3..3.6", ""), CAMERA_TERMS),
-        // Makes its supply at order 1 and its return at order 2.
         (
             with("supply order=2", "supply order=1").replace("return order=1", "return order=2"),
             CAMERA_TERMS,
         ),
-        // Draws 48 Mbit/s of a 40 Mbit/s stream: 8 Mbit/s more.
         (
             with("bandwidth=24 Mbit/s range=0..24", "bandwidth=48 Mbit/s range=0..48"),
             CAMERA_TERMS,
         ),
-        // States its timing in kHz, which is not compared with µs.
         (
             with("timing=5 µs range=1..20", "timing=200 kHz range=50..1000"),
             CAMERA_TERMS,
@@ -926,7 +884,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
     })));
     apply(&mut session, Edit::Batch(edits));
 
-    // What the contacts and terms read as.
     let defined = set(&session);
     let j1 = defined.connector(designs[0], "J1").expect("J1");
     let sda = j1.contacts[2].protocol.as_ref().expect("SDA speaks a protocol");
@@ -945,7 +902,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
     assert_eq!(camera.terms.requires, vec!["i2c-controller", "camera-frames"]);
     assert_eq!(camera.contacts[3].protocol.as_ref().map(|p| (p.first, p.last)), Some((2, 2)));
 
-    // The camera matches every condition either side states, each on its layer.
     let doc = session.scene().clone();
     let trial =
         |candidate| connectors::trial(&doc, &defined, slots[1], candidate).expect("a trial");
@@ -984,13 +940,11 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
             .detail
             .clone()
     };
-    // 250 mA is 0.250 A of the 0.50 A the carrier supplies.
     assert_eq!(
         detail(&compatible, "current on contact 1"),
         "the candidate draws current 250 mA, range 0 to 250 mA (supplier datasheet 7a, revision \
          1) of current 0.50 A, range 0 to 0.50 A (supplier datasheet 7a, revision 1)"
     );
-    // Revisions 5 and 6 are common to 3..6 and 5..7; the newest is spoken.
     assert_eq!(
         detail(&compatible, "protocol on contact 3"),
         "both speak i2c revision 6: the host i2c revisions 3 to 6 and the candidate i2c \
@@ -1004,7 +958,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
     );
     assert_eq!(compatible.counts(), (17, 0, 0));
 
-    // Each variation fails exactly the condition it changes, naming both contacts.
     let expected: [(&str, Verdict, Option<u32>, Option<u32>, Option<Layer>, &str); 8] = [
         (
             "voltage on contact 1",
@@ -1087,7 +1040,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
         assert!(failed.detail.contains(words), "{what}: {}", failed.detail);
     }
 
-    // A rail shares 2.00 A on V5 across its three sockets.
     let (rail, rail_slots) = placed(
         &mut session,
         &[
@@ -1141,8 +1093,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
             .remove(0),
     };
 
-    // A budget of a quantity occupants do not add up, on a port no contact carries, or with no
-    // range is refused, and nothing changes.
     let generation = session.generation();
     let why = refused(
         &session,
@@ -1180,7 +1130,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
             .expect("the rail is placed")
     };
 
-    // A and B: 0.80 A + 0.90 A = 1.70 A, within 2.00 A.
     let two = checks(&session);
     assert_eq!(two.len(), 1);
     assert_eq!(two[0].verdict, Verdict::Met);
@@ -1194,7 +1143,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
         vec![(rail_slots[1], "J1", Some(1)), (rail_slots[2], "J2", Some(1))]
     );
 
-    // C as well: 2.10 A, 0.10 A more than the rail shares, though each socket alone allows it.
     apply(
         &mut session,
         Edit::Connector(Change::Mate(Mating {
@@ -1212,7 +1160,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
     );
     assert_eq!(three[0].total, Some(Decimal { mantissa: 210, scale: 2 }));
 
-    // Trying D (0.30 A) in C's place adds D's draw, not C's: 2.00 A, met.
     let defined = set(&session);
     let doc = session.scene().clone();
     let rail_trial = |candidate| {
@@ -1242,7 +1189,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
         (rail_slots[4], Some(1))
     );
 
-    // E draws 310 mA, which is 0.310 A: 2.010 A, 0.010 A more.
     let with_e = budget_of(&rail_trial(rail_slots[5]));
     assert_eq!(with_e.verdict, Verdict::Violated);
     assert_eq!(
@@ -1250,7 +1196,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
         format!("0.80 A + 0.90 A + 0.310 A = 2.010 A, 0.010 A more than {limit}")
     );
 
-    // U states no draw: the total is unknown, not zero.
     let with_u = budget_of(&rail_trial(rail_slots[6]));
     assert_eq!(with_u.verdict, Verdict::Unverified);
     assert_eq!(
@@ -1261,7 +1206,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
         )
     );
 
-    // Saved and reopened: the budget, the protocols and the terms travel, and answer the same.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Rig.ailuros");
     assert!(matches!(
@@ -1359,13 +1303,11 @@ fn replacement_preview() {
     apply(&mut session, Edit::Batch(edits));
     let limit = "the shared current 2.00 A, range 0 to 2.00 A (synthetic rail, revision 1)";
 
-    // 0.80 A and 0.90 A together, the idle occupant drawing nothing: 1.70 A of 2.00 A.
     let now = connectors::shared_budgets(session.scene(), &set(&session), rail).expect("placed");
     assert_eq!(now.len(), 1);
     assert_eq!(now[0].verdict, Verdict::Met);
     assert_eq!(now[0].detail, format!("0.80 A + 0.90 A + 0 A = 1.70 A of {limit}"));
 
-    // The fan in the idle occupant's place: 2.10 A, a 0.10 A shortfall, with both endpoints.
     let budget_condition = |session: &Session| {
         let trial = connectors::trial(session.scene(), &set(session), idle, fan).expect("a trial");
         let found = trial
@@ -1392,7 +1334,6 @@ fn replacement_preview() {
         (fan, "P1", Some(1))
     );
 
-    // The fan's rating removed: the total is unknown, not zero, and not a pass.
     apply(
         &mut session,
         Edit::Connector(Change::Define(connector(
@@ -1496,8 +1437,6 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
         ]),
     );
 
-    // The carrier itself compares as met; the camera plugged into it is compared with the
-    // candidate as its new host, and loses what the candidate cannot give it.
     let doc = session.scene().clone();
     let defined = set(&session);
     let trial = |candidate: &str| {
@@ -1534,7 +1473,6 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
         slow.lost[0].describe(&name),
         "Camera P1 FRAMES (lost: occupant on J2: bandwidth on contact 3)"
     );
-    // Its supply cannot carry the camera: all of the camera is lost.
     let weak = trial("Weak carrier");
     assert_eq!(weak.counts(), (14, 1, 0));
     assert_eq!(
@@ -1545,7 +1483,6 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
         weak.lost[0].describe(&name),
         "Camera P1 (all of it) (lost: occupant on J2: current on contact 1)"
     );
-    // No J2: nothing to plug the camera into.
     let bare = trial("Bare carrier");
     assert_eq!(bare.counts(), (6, 1, 0));
     let missing = bare.violated().next().expect("one violation");
@@ -1553,7 +1490,6 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
     assert!(missing.detail.contains("has no connector J2"), "{}", missing.detail);
     assert_eq!(bare.lost, vec![camera_lost(None, "occupant on J2: connector")]);
 
-    // The riser: two connectors, an envelope, and what it states as an adapter.
     let bench = "1 V5 supply current=1.00 A range=0..1.00 voltage=5.0 V range=4.95..5.05; 2 GND \
                  return; 3 CLK signal-out timing=10 µs range=10..10";
     let head = "1 V5 supply current=0.50 A range=0..0.50 voltage=5.0 V range=4.75..5.25; 2 GND \
@@ -1580,8 +1516,6 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
         failure_modes: vec!["contact wear".to_owned(), "open circuit when bent".to_owned()],
     };
 
-    // An adapter is a part with its own space: refused until its envelope is described. A loss
-    // it cannot state is refused by name. Nothing changes.
     let generation = session.generation();
     let why = refused(&session, Edit::Connector(Change::Adapter(riser.clone())));
     assert!(why.contains("describe its design's envelope first"), "{why}");
@@ -1590,7 +1524,6 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
     let why = refused(&session, Edit::Connector(Change::Adapter(resisting)));
     assert!(why.contains("resistance is not a loss it can state"), "{why}");
     assert_eq!(session.generation(), generation);
-    // A placement whose design is not an adapter cannot carry a candidate.
     let not_adapter = connectors::trial_through(
         session.scene(),
         &set(&session),
@@ -1627,15 +1560,12 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
          circuit when bent"
     );
 
-    // Direct, the new head fits the bench: nothing is lost.
     let doc = session.scene().clone();
     let direct =
         connectors::trial(&doc, &defined, slot("Old head"), slot("New head")).expect("a trial");
     assert_eq!(direct.counts(), (9, 0, 0));
     assert!(direct.lost.is_empty());
 
-    // Through the riser: the bench meets the riser carrying the head, the riser's socket takes the
-    // head as metal, and its failure modes stay unverified. Its drop takes the head's supply.
     let risen = connectors::trial_through(
         &doc,
         &defined,
@@ -1680,14 +1610,12 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
             .detail
             .clone()
     };
-    // 0.50 A and the riser's own 0.020 A: 0.520 A of 1.00 A.
     assert_eq!(
         detail("current on contact 1"),
         "the candidate draws current 0.520 A, range 0 to 0.520 A (supplier datasheet 7a through \
          the adapter's current (supplier datasheet 7a), revision 1) of current 1.00 A, range 0 to \
          1.00 A (supplier datasheet 7a, revision 1)"
     );
-    // 4.75 V + 0.30 V = 5.05 V up to 5.25 V + 0.20 V = 5.45 V at the bench; it applies 4.95 V.
     let low = risen
         .conditions
         .iter()
@@ -1707,7 +1635,6 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
     assert!(detail(socket).contains("current 0.50 A"));
     assert!(detail(socket).contains("the host states no current there"));
 
-    // A local rating resolves that uncertainty, independently of the drop at the host.
     let mut rated = defined.clone();
     let rating = rated.connectors.iter()
         .find(|c| c.design == doc.placements[&slot("Bench")].definition && c.name == "J1")
@@ -1721,7 +1648,6 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
     ).expect("a rated output");
     assert_eq!(checked.counts(), (15, 1, 1));
     assert!(checked.conditions.iter().any(|c| c.what == socket && c.verdict == Verdict::Met));
-    // What the riser carries is the head's: its supply, so all of it.
     assert_eq!(
         risen.lost,
         vec![Lost {
@@ -1733,7 +1659,6 @@ fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
         }]
     );
 
-    // Kept as a proposal: the adapter and the lost functions travel and come back.
     apply(&mut session, Edit::Connector(Change::Propose(risen.proposal())));
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Rig.ailuros");

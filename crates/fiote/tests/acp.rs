@@ -201,8 +201,6 @@ async fn private_urls_never_enter_the_shared_question_output() {
     .await
     .unwrap();
     assert!(request.schema.is_none());
-    // An open card can outlive its deadline. A late affirmative answer must
-    // fail even before the connection removes the prompt.
     let mut expired = request.clone();
     expired.expires_ms = 0;
     assert!(

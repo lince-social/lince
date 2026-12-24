@@ -439,7 +439,6 @@ fn place(
             None,
             Kind::Linear,
         ),
-        // The stock's width runs across the blank, beside its far edge.
         (FeatureKind::Sheet, "width_mm") => {
             let blank = built.sheets.get(&feature.id).and_then(|s| s.flat().ok());
             match blank {
@@ -528,7 +527,6 @@ fn length(
         Quantity::new(round(nominal + deviation), unit),
     )
     .map_err(|e| format!("{label}: {e}"))?;
-    // A length is drawn only where its endpoints span exactly the nominal.
     let endpoints = endpoints.filter(|[x0, y0, x1, y1]| {
         unit == "mm" && ((x1 - x0).hypot(y1 - y0) - nominal).abs() <= 1e-6 && nominal > 0.
     });
@@ -580,7 +578,6 @@ fn sheet(
     let mut context = Context::default();
     let mut drills: Vec<String> = Vec::new();
     let mut stock: Option<([f64; 3], String)> = None;
-    // A dimension joins the sheet, or says why it could not be toleranced.
     fn push(result: Result<Length, String>, lengths: &mut Vec<Length>, unresolved: &mut Vec<String>) {
         match result {
             Ok(l) => lengths.push(l),
@@ -594,7 +591,6 @@ fn sheet(
             id: feature.id,
         };
         let label = feature_label(&history, feature);
-        // Each resolved parameter is a dimension or, without a length or an angle, a note.
         for (name, value, unit) in p.all() {
             let bare = name
                 .strip_suffix("_mm")
@@ -605,7 +601,6 @@ fn sheet(
                 notes.push(format!("{label} {bare} {}", round(value)));
                 continue;
             }
-            // A position on the axis and a level plane are no dimension.
             if value == 0.
                 && (matches!(name.as_str(), "x_mm" | "y_mm" | "z_mm" | "offset_mm" | "plane_x_mm")
                     || unit == "deg")
@@ -637,7 +632,6 @@ fn sheet(
             );
         }
 
-        // What this feature fixes for the next, and what it adds to the process geometry.
         match feature.kind {
             FeatureKind::Plane => {
                 context.level.insert(feature.id, p.get("offset_mm").unwrap_or(0.));
@@ -842,7 +836,6 @@ fn sheet(
         }
     }
 
-    // Each sheet laid flat: its blank and its bend lines, from its own stock and flanges.
     for (id, strip) in &built.sheets {
         let label = history
             .features
@@ -921,7 +914,6 @@ fn sheet(
         process.push(format!("drill table: {}", drills.join("; ")));
     }
 
-    // The stock the part is cut from.
     let closed = built.solid.volume_mm3.is_finite() && built.solid.volume_mm3 > 0.;
     let extent = |e: [[f64; 2]; 3]| [0, 1, 2].map(|k| round(e[k][1] - e[k][0]));
     if closed {
@@ -957,11 +949,9 @@ fn sheet(
         }
     };
 
-    // The callouts, then each inspection point, numbered as the dimensions run.
     let mut all_notes = vec![
         format!("general tolerances {} unless stated", class.name()),
         format!("material: {material_text} (06)"),
-        // The finish is the treatment of the lot the material's revision is linked to (06).
         match material.map(|m| m.finish.as_deref()) {
             Some(Some(finish)) => format!("finish: {finish} (06)"),
             Some(None) => "finish: not stated: the material's revision links no grade (06)".to_owned(),

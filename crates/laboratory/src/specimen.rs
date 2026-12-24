@@ -130,8 +130,6 @@ pub fn open(name: &str, bytes: &[u8]) -> Result<Specimen, String> {
             alternate: site.alternate.clone(),
         };
         if last.as_ref() == Some(&site.residue) {
-            // Another alternate of the same residue: the more occupied one stays (the first on
-            // a tie).
             alternates_left += 1;
             let kept = residues.last_mut().expect("the residue just pushed");
             if residue.occupancy.unwrap_or(1.0) > kept.occupancy.unwrap_or(1.0) {

@@ -437,8 +437,6 @@ impl ProjectSheet {
             };
             let symbol = self.at(&pin.path).and_then(|f|f.symbol_by_uuid(&pin.symbol))
                 .ok_or_else(|| format!("{reference}: its symbol is not in the sheet"))?;
-            // No footprint is a leaded part tested on a breadboard: `local_part` reads its leads,
-            // or refuses it by name when its symbol measures none, and no board takes it.
             let footprint = symbol.footprint.clone().unwrap_or_default();
             let occurrence = occurrences
                 .entry((pin.path.clone(), reference.clone()))
@@ -454,8 +452,6 @@ impl ProjectSheet {
             if occurrence.lib_id != symbol.lib_id || occurrence.footprint != footprint {
                 return Err(format!("{reference}: its units name different symbols or footprints"));
             }
-            // Value and model selections belong to the occurrence, not
-            // its shared part. Resolve a reused sheet's actual reference.
             for property in &symbol.properties {
                 let value = if property.key == "Reference" { &reference } else { &property.value };
                 if let Some(previous) = occurrence.properties.get(&property.key) {
@@ -514,7 +510,6 @@ impl ProjectSheet {
     pub fn project(&self, files: &BTreeMap<String, Vec<u8>>, id: Id) -> Result<Projection> {
         let occurrences = self.occurrences()?;
 
-        // One part per symbol and footprint, read from the project's own library alone.
         let mut parts: BTreeMap<(String, String), (Id, Part)> = BTreeMap::new();
         for o in occurrences.values() {
             let key = (o.lib_id.clone(), o.footprint.clone());
@@ -527,7 +522,6 @@ impl ProjectSheet {
             parts.insert(key, (id, part));
         }
 
-        // Occurrences become instances of module 1; terminals map by pin number.
         let mut design = Design {
             parts: BTreeMap::new(),
             instances: BTreeMap::new(),
@@ -570,8 +564,6 @@ impl ProjectSheet {
                     symbols: o.pins.values().map(|p| p.symbol.clone()).collect(),
                 },
             );
-            // Every symbol pin of a terminal answers to it: a split function's pins in each unit
-            // and the pins stacked under its visible one. The first is the one it is named by.
             for (&terminal, t) in &part.terminals {
                 for number in t.symbol_pins() {
                     if let Some(sheet_pin) = o.pins.get(number) {
@@ -594,8 +586,6 @@ impl ProjectSheet {
                 .net_names
                 .get(&index)
                 .and_then(|n| {
-                    // An exported board net keeps the global or root label when the
-                    // matching port also has a qualified child-local alias.
                     n.iter().min_by_key(|label| label.starts_with('/')).cloned()
                 })
                 .unwrap_or_else(|| format!("Net-{}", index + 1));

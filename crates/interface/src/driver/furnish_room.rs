@@ -195,7 +195,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         names.join(", ")
     ));
 
-    // Three requests wait side by side, each with Fiote's context of the selection.
     let mut server = Server::new(1.0);
     server.grant(
         store.document(),
@@ -233,7 +232,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         [SOFA, TABLE, LAMP].map(|(brief, _)| brief).join(" · ")
     ));
 
-    // Fiote places the sofa and the table.
     let mut meter = Meter::default();
     let mut pieces = 0u32;
     let mut table = None;
@@ -245,7 +243,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         table = done.created.first().copied();
     }
 
-    // The lamp's request is cancelled: its late answer changes nothing.
     let lamp = asks.get(2).ok_or("the lamp was not asked")?;
     desk.cancel(&lamp.request).map_err(|e| e.to_string())?;
     let before = store.revision();
@@ -260,7 +257,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         return Err("a refused answer changed the document".into());
     }
 
-    // A lamp outside the room, and a piano the grant does not permit.
     let ask = queue(&mut desk, &store, &d.id, OUTSIDE.0, None)?;
     if let Err(why) = deliver(&mut desk, &mut store, &ask, at(OUTSIDE.1), &mut meter) {
         lines.push(format!(
@@ -282,7 +278,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         return Err("a refused answer changed the document".into());
     }
 
-    // The operator moves the table Fiote placed, by hand, through the same command path.
     let table = table.ok_or("Fiote placed no table")?;
     let moved = desk
         .native(
@@ -300,7 +295,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         metres(&at(BY_HAND))
     ));
 
-    // Saved and reopened: the receipts, the room and the pieces are kept.
     desk.save(&desk_file).map_err(|e| e.to_string())?;
     store.snapshot().map_err(|e| e.to_string())?;
     let revision = store.revision();
@@ -326,7 +320,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         revision.short()
     ));
 
-    // Fiote continues in the reopened room.
     let ask = queue(&mut desk, &store, &d.id, LAMP.0, None)?;
     let done =
         deliver(&mut desk, &mut store, &ask, at(LAMP.1), &mut meter).map_err(|e| e.to_string())?;

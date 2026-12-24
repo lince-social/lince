@@ -54,8 +54,6 @@ pub(super) struct Timeline {
     legend: &'static str,
 }
 
-// Every preparation creates a new immutable timeline. Signal equality must
-// never traverse meshes or all of a run's samples on the Content thread.
 impl PartialEq for Timeline {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self, other)
@@ -340,8 +338,6 @@ fn site_frame(
         (beam.start_m[1] + beam.end_m[1]) * 0.5,
         beam.start_m[2] - 1.2,
     ];
-    // The overview has a fixed instance budget. The close-up always uses the
-    // full one-metre grade around the active assembly.
     let extent = w.max(h) as f64;
     let stride = if detail { 1 } else { w.max(h).div_ceil(20) };
     let (x0, x1, y0, y1) = if detail {
@@ -595,7 +591,6 @@ fn nearest_sample(ordinary: &[Sample], at: u64) -> Option<Sample> {
 fn visit_indices(room: &Room) -> BTreeSet<usize> {
     let trace = &room.visit;
     let mut points: BTreeSet<_> = indices(trace.samples.len()).collect();
-    // Preserve pulse transitions even on a long run with a sparse overview.
     for &(at, _) in trace.override_edges.iter().take(32) {
         let i = trace.samples.partition_point(|s| s.at_ns < at);
         if i < trace.samples.len() {
@@ -680,8 +675,6 @@ fn timekeeping(c: &wind::Clock) -> Timeline {
     }
 }
 
-// A playback consumes only sampled observations returned with the evidence.
-// Opening the panel cannot run the policy or expose a hidden test start.
 fn motions(r: &learning::Report) -> Option<Timeline> {
     let mut frames = Vec::new();
     if let Some(preview) = r.evidence.get("preview").and_then(|v| v.as_array()) {
@@ -745,7 +738,6 @@ fn board_frame(bytes: &[u8]) -> Option<Arc<ScaleView>> {
     let doc = Document::reopen(bytes).ok()?;
     let d = doc.design();
     let mut scene = Scene::default();
-    // Keep local coordinates in millimetres for the board inspection camera.
     let point = |p: Point, z: f64| [p[0] as f64 * 1e-6, p[1] as f64 * 1e-6, z];
     let a = point(d.board.min, 0.);
     let b = point(d.board.max, 0.);
@@ -784,8 +776,6 @@ fn board_frame(bytes: &[u8]) -> Option<Arc<ScaleView>> {
                     STEEL,
                 );
             }
-            // A copper region (schema 2): drawn as the slab of its outline's extent, so a pour
-            // is visible without this view claiming to render its exact boundary.
             Shape::Region { outline, side } => {
                 let tint = if *side == Side::Bottom { WATER } else { MINT };
                 let (mut low, mut high) = ([i64::MAX; 2], [i64::MIN; 2]);
@@ -872,7 +862,6 @@ fn wind_frame(candidate: &wind::Alternative, sample: (u64, f64, f64, f64)) -> Ar
     }
     let [u, v] = design.pivot_m;
     let length = design.model.length_m;
-    // Fixed camera and world datum. Changing link length never moves the support.
     let pivot = [u, 0., 1.25 + v];
     scene.add(cube(), [0., 0., 0.], [1.85, 0.55, 0.06], STEEL);
     bar(&mut scene, [0., 0., 0.04], [0., 0., 1.25], 0.007, WHITE);
@@ -1146,14 +1135,10 @@ fn bridge_frame(
 fn crossing(b: &bridge::Comparison, t: &bridge::Trial) -> Option<Timeline> {
     let stream = b.inspection_stream();
     let placements = &t.arrangement.placements;
-    // Narrow support intervals can add substeps. Use the recorded fixture's
-    // sampling grid so the last frame and the cart agree with the crossing.
     let times = stream.traversal_times(placements).ok()?;
     if times.len() as u64 != t.centered.steps || t.offset.steps != t.centered.steps {
         return None;
     }
-    // Both views use the same approach. Cover the wheel paths and the full
-    // width of the selected slabs even when a slab has been turned.
     let edge = t.centered.offset_m.abs().max(t.offset.offset_m.abs()) + stream.track_m * 0.5 + 0.05;
     let mut half_width = edge;
     for p in placements {

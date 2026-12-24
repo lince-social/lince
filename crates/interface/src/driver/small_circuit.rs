@@ -87,7 +87,6 @@ pub fn bench() -> (String, Vec<String>) {
 fn run(out: &mut Vec<String>) -> Result<bool, Error> {
     let mut ok = true;
 
-    // The divider against Vout = Vin × R2 / (R1 + R2).
     let mut divider = circuit(&[supply(), resistor(1, 1, 2, R1), resistor(2, 2, 0, R2)])?;
     let reference = VIN * R2 / (R1 + R2);
     let (vout, amps) = (divider.volts(2)?, divider.amps(0)?);
@@ -103,7 +102,6 @@ fn run(out: &mut Vec<String>) -> Result<bool, Error> {
         }
     ));
 
-    // The return removed: the lower arm open.
     let open = circuit(&[supply(), resistor(1, 1, 2, R1)])?;
     let (vopen, aopen) = (open.volts(2)?, open.amps(0)?);
     ok &= (vopen - VIN).abs() < 1e-10 && aopen.abs() < 1e-12;
@@ -122,7 +120,6 @@ fn run(out: &mut Vec<String>) -> Result<bool, Error> {
         }
     ));
 
-    // The RC step against 5 × (1 − e^(−t/τ)), and its 2.5 V threshold at τ ln 2.
     let tau_ns = R1 * C * 1e9;
     let mut g = rc()?;
     let initial = g.get_state();
@@ -162,7 +159,6 @@ fn run(out: &mut Vec<String>) -> Result<bool, Error> {
         ));
     }
 
-    // A cancelled run keeps the state; a result for an older revision is rejected.
     let before = g.get_state();
     let checks = std::cell::Cell::new(0);
     let cancelled = g.advance(g.revision(), 9_000_000, None, || {
@@ -194,7 +190,6 @@ fn run(out: &mut Vec<String>) -> Result<bool, Error> {
         }
     ));
 
-    // The settled divider left running: no integration step in 60 simulated seconds.
     let quiet = divider.quiescent();
     let settled = divider.advance_to(60_000_000_000)?;
     ok &= quiet && settled.steps == 0;
@@ -204,7 +199,6 @@ fn run(out: &mut Vec<String>) -> Result<bool, Error> {
         if quiet { "asleep" } else { "awake" }
     ));
 
-    // A snapshot, a resistor changed, the snapshot restored: the same state.
     let mut g = rc()?;
     g.advance_to(5_000_000)?;
     let snapshot = g.get_state();
@@ -227,7 +221,6 @@ fn run(out: &mut Vec<String>) -> Result<bool, Error> {
         }
     ));
 
-    // The RC group's resources.
     let mut g = rc()?;
     let saved = g.get_state();
     let start = Instant::now();

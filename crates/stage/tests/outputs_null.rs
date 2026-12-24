@@ -214,9 +214,6 @@ fn a_windows_popup_area_is_the_output_in_its_own_px() {
         (at_1, at_2)
     })
     .expect("stage");
-    // The window's box spans (-200, -150)..(200, 150) on the canvas: at zoom 1 its top-left
-    // corner is at (200, 90) on the 800 × 480 output; at zoom 2 at (0, -60), two output px a
-    // window px.
     assert_eq!(areas.0, Some([-200.0, -90.0, 800.0, 480.0]), "at zoom 1");
     assert_eq!(areas.1, Some([0.0, 30.0, 400.0, 240.0]), "at zoom 2");
     stage.stop().expect("clean stop");
@@ -288,7 +285,6 @@ fn a_mounted_window_tracks_flat_scale_on_approach_and_sleeps_when_turned_away() 
     let (mut stage, _grants, (canvas, room, flat, mounted)) = spawn_null(cfg, ends, |s| {
         let a = s.add_workspace();
         let canvas = s.add_view(0, a);
-        // Keep even the 8× end of the sweep within the flat camera's zoom range.
         s.set_camera(canvas, [0.0; 2], 0.25);
         let b = s.add_workspace();
         let room = s.add_view(1, b);
@@ -357,8 +353,6 @@ fn a_mounted_window_tracks_flat_scale_on_approach_and_sleeps_when_turned_away() 
         let expected = (120.0 * scale).round() as u32;
         wait_offers(&stage, flat, mounted, expected, expected);
     }
-    // At a lateral offset of 120 the horizontal stretch is (1 + 120/150)/√2.
-    // It now dominates and rounds to 2^(3/8), or 156 in 120ths.
     look(&mut stage, 120.0, 150.0);
     wait_offers(&stage, flat, mounted, 960, 156);
     ask_frame(&mut stage, 1, Attach::Buffer(1));
@@ -372,7 +366,6 @@ fn a_mounted_window_tracks_flat_scale_on_approach_and_sleeps_when_turned_away() 
     wait_offers(&stage, flat, mounted, 960, 120);
     ask_frame(&mut stage, 2, Attach::Unchanged);
     stage.probe(room).expect("stage processed the commit");
-    // Allow the flat zoom and spatial motion to settle before sampling idle time.
     assert!(
         stage.settle(Duration::from_millis(200), PATIENCE),
         "back at rest"

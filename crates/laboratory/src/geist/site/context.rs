@@ -337,8 +337,6 @@ fn smallest_axis_gap(served: &Served) -> Option<f64> {
     (best.is_finite() && best > 0.).then_some(best)
 }
 
-// Bind retries to the exact ordered request without retaining another copy
-// of every selected slot and its path in the host's pending queue.
 fn selection_key(selection: &[Occurrence]) -> Result<Digest, String> {
     if selection.len() > MAX_SELECTION {
         return Err("selection capacity".into());
@@ -521,7 +519,6 @@ impl Host {
                 .and_then(|n| n.checked_add(question.reply_tokens))
                 .is_none_or(|n| n > question.token_limit)
         {
-            // No alias first introduced by a refused message may appear alone later.
             self.session = Session::new(&self.principal);
             return Err("final encoding exceeds the byte or token budget".into());
         }
@@ -652,8 +649,6 @@ impl Host {
             let _ = desk.cancel(&request);
         }
         page.map(|mut page| {
-            // Ask.source is the revision at *delegation*. This exact request
-            // may be the second or later operation under that grant.
             page.source = Some(store.revision());
             page.selection = Some(selection_id);
             page

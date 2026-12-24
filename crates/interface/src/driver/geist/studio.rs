@@ -273,8 +273,6 @@ pub(super) struct Studio {
     backend: Option<Backend>,
     subject: Subject,
     draft: Draft,
-    // A returned draft must belong to this edit, even after restoring the
-    // same experiment digest or selecting the same study a second time.
     edit_revision: u64,
     session: Option<Session>,
     result: Option<Capture>,
@@ -542,8 +540,6 @@ impl Studio {
         if stop.cancel.is_cancelled() {
             return Err("Trial withdrawn".into());
         }
-        // An archived matrix belongs to its build. A full page stays in its
-        // saved branch and the next trial opens a new page of measurements.
         if self.matrix.implementation_revision != utils::build_info::revision()
             || self.matrix.trials.len() >= 64
         {
@@ -553,7 +549,6 @@ impl Studio {
         } else {
             self.matrix.record(&capture)?;
         }
-        // A failed dispatch leaves the last result and its parent available.
         self.index = capture.initial_selection();
         self.parent = parent;
         self.review_pairs = None;
@@ -867,7 +862,6 @@ impl Studio {
         }
         let summary = c.report.summary.clone();
         let mut b = Branch::open(&self.dir)?;
-        // Repeated Keep after reopening must leave the history unchanged.
         if let Some(base) = self.parent
             && b.head()? == Some(base)
         {
@@ -1315,8 +1309,6 @@ impl Studio {
                     if !chosen.mode.controlled() {
                         return Err("This design has no active controller".into());
                     }
-                    // Reopen already regenerated the rule and matched its product
-                    // digest. Restore its hardware and timing as one Direct trial.
                     Subject::WindTrial(wind::Proposal {
                         mode: chosen.mode,
                         design: chosen.design,

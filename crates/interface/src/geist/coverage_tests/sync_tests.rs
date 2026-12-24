@@ -24,7 +24,6 @@ fn mounted(page:Page,dir:&std::path::Path)->(StageDouble,Rc<ui::Panel>) {
     let arm=d.find(Role::Button,"Prepare next action").unwrap();
     let w=d.w();
     assert!(control::catalog(w,ITEM).unwrap().iter().all(|part|part.node!=arm));
-    // Account for the page's automatic readers separately.
     for row in w.store.out.drain(..) {
         if let Bus::Run{id,spec,..}=row && let Some(request)=crate::sync::take(&spec,id,None) {
             assert!(matches!(request.unwrap(),Native::Watch(_)));

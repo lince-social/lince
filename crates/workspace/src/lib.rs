@@ -365,7 +365,6 @@ impl Workspace {
         items: Vec<ItemId>,
         windows: Vec<lince_content::vocab::WindowId>,
     ) {
-        // A modal on a hidden workspace cannot be answered.
         let shown = self.shared.model.notice_workspace(w);
         let dialog = self
             .shared
@@ -786,10 +785,6 @@ impl Workspace {
             picker::PickerState::new(w, ask.clone(), folders, model, key)
         });
         st.item.set(item);
-        // Over the requester: in its workspace when it is one of these components' elements (each
-        // workspace has its own edit panel), else in the one the first output shows. A picker
-        // declared in a workspace no output shows would cover nothing and sit at that canvas's
-        // origin, off the screen.
         let workspace = self
             .shared
             .declared

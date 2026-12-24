@@ -460,16 +460,13 @@ mod tests {
     fn predict_a_full_redraw_when_scattered_edits_exceed_the_scissor_limit() {
         let mut damage = OutputDamage::new(1000, 1000);
         damage.frame_composed();
-        // Four tiny regions can be drawn directly, even this far apart.
         for (x, y) in [(0, 0), (999, 0), (0, 599), (999, 599)] {
             damage.add(IRect::new(x, y, x + 1, y + 1), 0);
         }
         assert!(!damage.current_draw_is_full());
-        // Five require a bounding box. Exactly 60% is still a partial redraw.
         damage.add(IRect::new(450, 300, 451, 301), 1);
         assert!(!damage.current_draw_is_full());
         assert!(!damage.current.for_drawing(damage.bounds()).is_full());
-        // One more row makes the box 60.1%, despite just six changed pixels.
         damage.add(IRect::new(500, 600, 501, 601), 2);
         assert!(damage.current_draw_is_full());
         assert!(damage.current.for_drawing(damage.bounds()).is_full());

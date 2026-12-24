@@ -360,7 +360,6 @@ impl Host {
         }
         let with = serde_json::to_string(&with).map_err(|e| e.to_string())?;
         let live = serde_json::to_string(&context.live.threads()).map_err(|e| e.to_string())?;
-        // One thread's row is read without the filters the sidebar offers.
         let proteins = match only {
             None => self.protein_choices().await?,
             Some(_) => Vec::new(),
@@ -682,7 +681,6 @@ impl Host {
             i64,
             String,
         );
-        // The latest message of each author among the thread's last 200, newest first.
         let authors: Vec<Author> = store::sqlx::query_as(
             "SELECT author, MAX(last_at), uid, state, stopped, name, fiote, ended_at FROM (
                SELECT json_extract(e.fds, '$.author') AS author, m.created_at AS last_at,
@@ -723,7 +721,6 @@ impl Host {
             .map_err(|error| error.to_string())?,
             None => None,
         };
-        // What the local person read: the marker, or their own latest message when later.
         let mut read = context
             .view
             .read
@@ -745,7 +742,6 @@ impl Host {
             }
             _ => false,
         };
-        // Who mentioned the local person since they last read.
         let mentioning: Vec<(Option<String>, String)> = store::sqlx::query_as(
             "SELECT json_extract(e.fds, '$.author'), m.body
                FROM record_assertion a
@@ -774,7 +770,6 @@ impl Host {
             })
             .filter_map(|(author, _)| author)
             .collect();
-        // Who waits for the local person's answer to a question.
         let questions: Vec<Option<String>> = store::sqlx::query_scalar(
             "SELECT DISTINCT json_extract(e.fds, '$.author')
                FROM record_assertion a
@@ -855,8 +850,6 @@ impl Host {
                 }),
             }
         }
-        // Names and kinds: the authors' come with their messages, the others' in one query.
-        // The thread's newest message, when a message was created after a stopped reply ended.
         let newest = last.as_ref().map(|(_, _, at)| at.as_str());
         for (id, _, uid, state, stopped, name, fiote, ended) in &authors {
             let Some(someone) = people.iter_mut().find(|someone| &someone.id == id) else {
@@ -874,8 +867,6 @@ impl Host {
                 } else if raw.last.as_ref() == Some(uid)
                     || newest.is_none_or(|newest| newest <= ended.as_str())
                 {
-                    // Stopped lasts until the next message: one posted while the reply ran,
-                    // before it was stopped, leaves it stopped.
                     someone.activity = someone.activity.min(Activity::Stopped);
                     someone.stopped_at = Some(ended.clone());
                 }
@@ -959,7 +950,6 @@ impl Host {
         let mut participants = Vec::with_capacity(people.len());
         for someone in people {
             let (initials, tint) = face(&someone.id, &someone.name);
-            // A failed reply's last words say why, and what mends it.
             let failure = match someone.failed.as_deref() {
                 Some(reply) if someone.activity == Activity::Failed => {
                     let body: Option<String> = store::sqlx::query_scalar(
@@ -999,7 +989,6 @@ impl Host {
                 waiting,
             });
         }
-        // Fiotes answering each other, while one of them works or waits here.
         let talk = if live.threads().contains(thread) {
             self.talk_budget(thread).await
         } else {
@@ -1057,7 +1046,6 @@ impl Host {
                 _ => {}
             }
             if let Some((at, message)) = newest {
-                // A marker only moves forward: an older read arriving late changes nothing.
                 let later = view.read.get(thread).is_none_or(|marker| {
                     (at.as_str(), message.as_str()) > (marker.at.as_str(), marker.message.as_str())
                 });
@@ -1080,8 +1068,6 @@ impl Host {
     ) -> Result<(String, String), String> {
         let recipients = distinct(recipients)?;
         let mut choices = self.checked_choices(choices).await?;
-        // A thread keeps what each Fiote it addresses starts with, until someone changes it in
-        // the thread: later changes to the Fiote leave it alone.
         for recipient in &recipients {
             if recipient.id == "automatic" || !self.is_fiote(&recipient.id).await? {
                 continue;
@@ -1090,8 +1076,6 @@ impl Host {
                 .iter_mut()
                 .find(|choice| choice.fiote == recipient.id)
             {
-                // Turning on Chat only before the first message still keeps the
-                // starting account, model, thinking and speed.
                 if choice.chat_only
                     && choice.uses_own_model()
                     && let Some(own) = self.own_choice(&recipient.id)?
@@ -1126,8 +1110,6 @@ impl Host {
                         break;
                     }
                 }
-                // The regular Automatic route can also start at the Castle
-                // without a selected Record. Keep Automatic as the recipient.
                 if first.is_none() && recipients.iter().any(|r| r.id == "automatic") {
                     first = self.intake_selection().await?.map(|i| i.record);
                 }
@@ -1158,9 +1140,6 @@ impl Host {
             }
             Ok(())
         })?;
-        // The thread is listed with its recipients only now: wake the lists that read it before
-        // they were saved. A thread made outside a request (a seed, a handoff) marks no change
-        // otherwise.
         self.changes.bump();
         Ok((thread, target))
     }
@@ -1250,7 +1229,6 @@ impl Host {
     ) -> Result<(), String> {
         self.checked_thread(thread).await?;
         self.checked_choice(&choice).await?;
-        // Nothing chosen returns the Fiote to its own settings in this thread.
         let reset = choice.uses_own_model() && !choice.chat_only;
         change(&self.standing_path(), |standing: &mut Standing| {
             let choices = standing.choices.entry(thread.into()).or_default();

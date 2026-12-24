@@ -1981,7 +1981,6 @@ fn fiote_sessions(
         recipient.into(),
         serde_json::json!({ "sources": sources.clone(), "at": now.to_rfc3339() }),
     );
-    // The Fiote that pinned longest ago leaves first.
     while fiotes.len() > FIOTE_SESSIONS {
         let oldest = fiotes
             .iter()

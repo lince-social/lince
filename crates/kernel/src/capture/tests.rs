@@ -139,7 +139,6 @@ fn an_interrupted_capture_reopens_as_a_partial_recording() {
     let mut copy = mechanism();
     assert_eq!(recording.replay(&mut copy).ok(), last);
 
-    // A chunk lost after the first: the recording reads up to it.
     let lost = recording.chunks[1].hash.clone();
     fs::write(dir.join(CHUNKS).join(&lost), b"not the chunk").expect("scratch write");
     let damaged = Recording::open(&dir).expect("still opens");

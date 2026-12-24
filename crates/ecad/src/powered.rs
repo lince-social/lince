@@ -128,7 +128,6 @@ pub struct Lamp {
 }
 impl Lamp {
     pub fn new(writer: u64) -> Result<Self, Error> {
-        // Junctions 1 supply, 2 driver, 3 lamp return, 4 held trigger and 5 gate.
         let components = [
             (1, 1, 0, v(5.)),
             (2, 1, 2, switch(false)),
@@ -147,8 +146,6 @@ impl Lamp {
             ),
         ]
         .map(|(id, a, b, model)| Element { id, a, b, model });
-        // The RC and lamp have independent graphs except for reference. A high-value
-        // input-to-supply bias is the controller input leakage and makes one admitted group.
         let mut components = components.to_vec();
         components.push(Element {
             id: 8,
@@ -197,7 +194,6 @@ impl Lamp {
             .time_ns()
             .checked_add(SAMPLE)
             .ok_or(Error::ResourceLimit)?;
-        // An accepted command at this sample either crosses the sensor slab or remains away.
         let mut movement = self.movement.clone();
         let command = movement
             .sample(

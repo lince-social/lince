@@ -97,8 +97,6 @@ impl Study for Method {
             accepted = next;
         }
         let exact = force / (K + BETA * BETA * INITIAL_K / CAPACITY);
-        // The accepted temperature mismatch bounds the constitutive stress
-        // error by beta * tol. Use the smaller uncoupled modulus for the bound.
         let strain_check = crate::study_input::comparison(
             "Axial strain",
             accepted.strain - exact,

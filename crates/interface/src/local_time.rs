@@ -98,7 +98,6 @@ mod tests {
         let (mut c, _block) =
             headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
         let w = &mut c.w;
-        // Force a stale offset without changing the process time zone.
         w.set_local_time(Rc::new(|_| i32::MAX));
         keep(w, (None, i32::MAX));
         assert!(!w.run_timers(u64::MAX));

@@ -266,7 +266,6 @@ pub fn plot(results: &Results) -> Vec<u8> {
         };
         lower - ((lower - upper) as f64 * f).round() as i64
     };
-    // The axis, quarter lines and chain boundaries.
     for q in 0..=4 {
         let y = lower - (lower - upper) * q / 4;
         for x in left..=right {

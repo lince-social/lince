@@ -104,7 +104,6 @@ fn describe_recovers_variables_units_causality_and_capabilities() {
     assert_eq!(dissipation.variability, Variability::Continuous);
     assert_eq!(dissipation.value_reference, 1);
     assert_eq!(dissipation.start, None);
-    // No start value, so the host must supply it before the model can begin.
     assert!(dissipation.is_required());
     assert_eq!(dissipation.sign, Sign::IntoModel);
 
@@ -120,12 +119,10 @@ fn describe_recovers_variables_units_causality_and_capabilities() {
     assert!(fmu.capabilities.can_handle_variable_step);
     assert!(!fmu.capabilities.event_mode);
 
-    // The declared direct dependency of the output is the input, not an unknown feedthrough.
     assert_eq!(
         fmu.dependencies.get("temperature"),
         Some(&Feedthrough::Declared(vec!["dissipation".to_owned()]))
     );
-    // No source files are declared, so the model is compiled only.
     assert!(!fmu.rights.source_available);
     assert_eq!(fmu.rights.licence, "unknown");
     assert_eq!(fmu.rights.redistribute, Redistribute::Unverified);
@@ -185,7 +182,6 @@ fn describe_resolves_escapes_and_still_refuses_an_unknown_entity() {
         fmu.interface
     );
 
-    // A numeric character reference resolves as well: &#45; is the hyphen.
     let numeric = HOUSING.replace(
         "modelName=\"housing-thermal\"",
         "modelName=\"housing&#45;thermal\"",
@@ -194,7 +190,6 @@ fn describe_resolves_escapes_and_still_refuses_an_unknown_entity() {
         .expect("a character reference is read, not refused");
     assert_eq!(fmu.id, "housing-thermal");
 
-    // An entity nothing defines is still refused, named, rather than expanding to nothing.
     let unknown = HOUSING.replace("modelName=\"housing-thermal\"", "modelName=\"&nope;\"");
     match describe(unknown.as_bytes(), ReadLimits::DEFAULT) {
         Err(Error::Refused(reason)) => assert!(reason.contains("&nope;"), "{reason}"),
@@ -229,21 +224,17 @@ fn describe_refuses_an_external_reference() {
 
 #[test]
 fn describe_refuses_excessive_depth() {
-    // The root is level one and `ModelVariables` is level two, so a variable at level three is one
-    // beyond a two-level bound.
     let limits = ReadLimits::new(1 << 20, 2, 1000, 1000);
     match describe(HOUSING.as_bytes(), limits) {
         Err(Error::Refused(reason)) => assert!(reason.contains("nests deeper than 2"), "{reason}"),
         other => panic!("nesting past the bound must be refused, got {other:?}"),
     }
-    // Exactly at the bound the same document reads.
     let at_bound = ReadLimits::new(1 << 20, 4, 1000, 1000);
     assert!(describe(HOUSING.as_bytes(), at_bound).is_ok());
 }
 
 #[test]
 fn describe_refuses_too_many_variables() {
-    // Two exposed variables and the independent clock.
     let limits = ReadLimits::new(1 << 20, 32, 1000, 1);
     match describe(HOUSING.as_bytes(), limits) {
         Err(Error::Refused(reason)) => {
@@ -278,8 +269,6 @@ fn describe_refuses_more_elements_than_admitted() {
 fn bind_refuses_a_unit_mismatch_naming_both_endpoints() {
     let fmu = describe(HOUSING.as_bytes(), ReadLimits::DEFAULT).expect("a readable description");
     let mut ports = matching_ports();
-    // A voltage mapped to the power input: the rail is 4.60 V, the loss is 0.80 W, and the two are
-    // not interchangeable.
     ports.insert(
         "dissipation".to_owned(),
         port("rail", "V", Causality::Input, Sign::IntoModel),
@@ -291,7 +280,6 @@ fn bind_refuses_a_unit_mismatch_naming_both_endpoints() {
         .expect("the refused variable is named");
     assert!(unit.reason.contains("W"), "{}", unit.reason);
     assert!(unit.reason.contains("V"), "{}", unit.reason);
-    // Both endpoints: the variable by name and the port by its durable reference.
     assert_eq!(unit.variable, "dissipation");
     assert!(unit.port.to_string().contains("rail"), "{}", unit.port);
     assert!(unit.reason.contains(&unit.port.to_string()), "{}", unit.reason);
@@ -379,13 +367,11 @@ fn availability_without_a_provider_reports_the_native_alternative() {
         other => panic!("a stock installation has no FMI provider, got {other:?}"),
     }
 
-    // The job is described and still not dispatchable in that state.
     let unavailable = job_plan(&fmu, &binding, None);
     assert_eq!(unavailable.kind, JobKind::Fmi);
     assert!(!unavailable.available());
     assert_eq!(unavailable.unavailable.len(), 1);
 
-    // A provider that only reports a version earns no approval either.
     let untested = Tool {
         id: "fmi",
         version: Some("3.0.2".to_owned()),
@@ -404,7 +390,6 @@ fn availability_without_a_provider_reports_the_native_alternative() {
         Availability::Available { .. }
     ));
 
-    // The spec a dispatch would carry names the FMI job kind and freezes its read set.
     let spec = plan(&fmu, &binding);
     assert_eq!(spec.kind, JobKind::Fmi);
     assert_eq!(spec.read, binding.read);
@@ -414,18 +399,14 @@ fn availability_without_a_provider_reports_the_native_alternative() {
 fn fmi_thermal_comparison() {
     let fmu = describe(HOUSING.as_bytes(), ReadLimits::DEFAULT).expect("a readable description");
 
-    // The native answer, computed here and not by any model: 0.80 W held for one second is 0.80 J,
-    // and 0.80 J into 10 J/K from 300 K is 300.08 K.
     let one_second = energy_joules(&[(0.80, 1.0)]);
     assert!((one_second - 0.80).abs() < 1e-12);
     assert!((insulated_body(300.0, 10.0, one_second) - 300.08).abs() < 1e-9);
 
-    // Switching the loss off at exactly 350 ms gives 0.28 J and 300.028 K at one second.
     let switched = energy_joules(&[(0.80, 0.350), (0.0, 0.650)]);
     assert!((switched - 0.28).abs() < 1e-12);
     assert!((insulated_body(300.0, 10.0, switched) - 300.028).abs() < 1e-9);
 
-    // The same instants on both sides, with the external model within the synthetic 0.001 K limit.
     let native = [(0.0, 300.0), (0.5, 300.04), (1.0, 300.08)];
     let external = [(0.0, 300.0), (0.5, 300.0405), (1.0, 300.0805)];
     let agreed = comparison(&native, &external, 0.001);
@@ -434,8 +415,6 @@ fn fmi_thermal_comparison() {
     assert!(agreed.native_only.is_empty());
     assert!(agreed.external_only.is_empty());
 
-    // The two series stay distinguishable: an instant only one of them covers is reported on its
-    // own and is never interpolated into agreement.
     let longer = [
         (0.0, 300.0),
         (0.5, 300.0405),
@@ -446,23 +425,18 @@ fn fmi_thermal_comparison() {
     assert_eq!(partial.external_only, vec![1.5]);
     assert!(!partial.within, "a comparison not made is not a comparison passed");
 
-    // A difference beyond the limit is found and located.
     let wrong = [(0.0, 300.0), (0.5, 300.04), (1.0, 300.1)];
     let missed = comparison(&native, &wrong, 0.001);
     assert!(!missed.within);
     assert!((missed.at - 1.0).abs() < 1e-12);
     assert!((missed.max_absolute - 0.02).abs() < 1e-9);
 
-    // Agreement is not reproducibility: this FMU declares no source files.
     assert!(!reproducible(&fmu));
     assert!(agreed.within && !reproducible(&fmu));
 }
 
 #[test]
 fn an_exchange_check_and_a_numerical_check_are_separate_claims() {
-    // The Dahlquist reference: ten Euler steps of 0.1 s give 0.9^10 = 0.34867844, while the
-    // analytical answer is 0.36787944. Reproducing the sequence exactly is an exchange result and
-    // says nothing about accuracy.
     let euler = [(1.0, 0.348_678_44)];
     let external = [(1.0, 0.348_678_44)];
     let analytical = [(1.0, 0.367_879_44)];
@@ -477,8 +451,6 @@ fn an_exchange_check_and_a_numerical_check_are_separate_claims() {
 #[test]
 fn the_350_ms_edge_is_never_silently_moved() {
     let fmu = describe(HOUSING.as_bytes(), ReadLimits::DEFAULT).expect("a readable description");
-    // This model handles a variable step, so the 100 ms schedule ends its active interval at the
-    // edge itself.
     let points =
         schedule(100, &[350], 1000, &fmu).expect("a variable-step model lands on the edge");
     assert!(points.contains(&350));
@@ -487,7 +459,6 @@ fn the_350_ms_edge_is_never_silently_moved() {
     assert_eq!(points.first(), Some(&0));
     assert_eq!(points.last(), Some(&1000));
 
-    // A fixed-step model cannot, so the comparison is refused rather than moved to 400 ms.
     let fixed = describe(
         HOUSING
             .replace(
@@ -505,13 +476,11 @@ fn the_350_ms_edge_is_never_silently_moved() {
         }
         other => panic!("a fixed-step model must refuse the edge, got {other:?}"),
     }
-    // A 50 ms schedule lands on the edge, so the comparison is possible after all.
     assert!(schedule(50, &[350], 1000, &fixed).is_ok());
 }
 
 #[test]
 fn an_unmet_communication_point_is_never_reported_as_reached() {
-    // One second, requested on the nanosecond clock, with a one microsecond resolution.
     let requested = 1_000_000_000i128;
     assert_eq!(accept_step(requested, 1.0, 1_000), Step::Reached);
     match accept_step(requested, 0.35, 1_000) {
@@ -528,7 +497,6 @@ fn an_unmet_communication_point_is_never_reported_as_reached() {
 fn rollback_needs_verified_state_capture() {
     let mut fmu =
         describe(HOUSING.as_bytes(), ReadLimits::DEFAULT).expect("a readable description");
-    // Flags in modelDescription cannot establish that a runtime can actually restore.
     assert!(matches!(rollback(&fmu), Rollback::ReplayOnly { .. }));
     fmu.capabilities.can_serialize_state = true;
     assert!(matches!(rollback(&fmu), Rollback::ReplayOnly { .. }));
@@ -548,14 +516,12 @@ fn unverified_terms_block_adoption_from_custom_onward() {
     assert_eq!(item.redistribution, "unverified");
     assert_eq!(item.sha256, None);
     assert_eq!(item.source, "unavailable");
-    // The bytes are absent, and the replacement path must still answer the thermal question.
     assert!(!item.included);
     assert!(item.alternative.is_some());
     assert!(!item.affects.is_empty());
     assert!(item.is_unresolved());
 
     let review = Review::from_inventory(&Inventory::new(vec![item]));
-    // Commodity blocks nothing: the limits are recorded for the next review.
     assert!(review.adoptable(Phase::Commodity).is_ok());
     let blocked = review
         .adoptable(Phase::Custom)
@@ -566,7 +532,6 @@ fn unverified_terms_block_adoption_from_custom_onward() {
 
 #[test]
 fn a_model_exchange_interface_is_declined_before_running() {
-    // The element is self-closing, so renaming the start tag renames the whole interface.
     let xml = HOUSING.replace("<CoSimulation", "<ModelExchange");
     let fmu = describe(xml.as_bytes(), ReadLimits::DEFAULT).expect("a readable description");
     assert_eq!(fmu.kind, FmuKind::ModelExchange);
@@ -578,7 +543,6 @@ fn a_model_exchange_interface_is_declined_before_running() {
         "{:?}",
         fmu.unsupported
     );
-    // Declined features make the model unavailable whatever provider is installed.
     let reviewed = Tool {
         id: "fmi",
         version: Some("3.0.2".to_owned()),

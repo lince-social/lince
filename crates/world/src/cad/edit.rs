@@ -796,8 +796,6 @@ pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
                     .apply(&Op::Suppress(*k))
                     .map_err(|reason| Error::Refused { reason })?;
             }
-            // A drawing whose constraints hold is kept where they put it, so the next edit starts
-            // from there; one that conflicts is kept as drawn, and its preview fails.
             if let Ok(analysis) = sketch::analyse(&after, &|p: &Parameter, unit: &str| {
                 drawing_value(history, p, unit)
             })
@@ -955,7 +953,6 @@ pub fn mounts(history: &History, built: &Built) -> Vec<Mount> {
             assembly_mm: built.assembly_mm(local),
         });
     }
-    // The holes of every other body, and of the plate once combined.
     for (reference, diameter) in &built.drilled {
         if out.iter().any(|m| m.reference == *reference) {
             continue;
@@ -1200,8 +1197,6 @@ fn preview_by(
         }
         Err(failures) => {
             for old in &was {
-                // A mount hangs on the feature that published its reference. It is lost when that
-                // feature fails or depends on one that does; any other mount keeps its place.
                 let cause = failures.iter().find(|failure| {
                     failure.feature == old.reference.feature
                         || failure.dependents.contains(&old.reference.feature)
@@ -1356,7 +1351,6 @@ impl<'a> Words<'a> {
             }
             self.at += 1;
             let value = self.next(key)?;
-            // A unit typed apart from its number belongs to it.
             let value = match self.items.get(self.at) {
                 Some(&unit) if ["mm", "deg"].contains(&unit) => {
                     self.at += 1;
@@ -1477,7 +1471,6 @@ pub fn parse_solid(history: &History, text: &str) -> Result<Change, Error> {
             } else {
                 Reference::new(feature_named(history, axis)?, "axis", "base")
             };
-            // An angle may follow before the options.
             if let Some(word) = w.items.get(w.at).copied()
                 && word != "as"
             {
@@ -1614,7 +1607,6 @@ pub fn parse_solid(history: &History, text: &str) -> Result<Change, Error> {
                     _ => put(&format!("{key}_mm"), Parameter::typed(value, "mm")?),
                 }
             }
-            // The strip continues at its free end: the last flange added to it.
             let mut end = sheet;
             for _ in 0..history.features.len() {
                 let next = history.features.iter().find(|f| {
@@ -1635,7 +1627,6 @@ pub fn parse_solid(history: &History, text: &str) -> Result<Change, Error> {
         }
         other => return Err(w.refuse(&format!("{other:?} is not a solid command"))),
     };
-    // A sheet's stock and a flange's bend have no defaults: each value is stated.
     if matches!(kind, FeatureKind::Sheet | FeatureKind::Flange) {
         for (key, _) in kind.parameters() {
             if !parameters.contains_key(*key) {

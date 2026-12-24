@@ -1428,7 +1428,6 @@ fn centre(w: &mut World, frame: NodeIdx, cx: &Rc<Ctx>, m: &Moments) {
     let shape = m.shape;
     let stack = LayoutStyle::column().align(Align::Centre, Align::Centre);
     let col = w.owner_node(frame, NodeKind::Box, stack, Visual::NONE);
-    // Keep the order even when a reactive effect rebuilds one part of the face.
     let time_slot = w.node(col, NodeKind::Box, stack, Visual::NONE);
     let list_slot = w.node(col, NodeKind::Box, stack, Visual::NONE);
     let control_slot = w.node(col, NodeKind::Box, stack, Visual::NONE);

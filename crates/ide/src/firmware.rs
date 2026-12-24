@@ -54,8 +54,6 @@ pub(crate) struct State {
     built: Option<Built>,
 }
 pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
-    // A Cargo or ESP-IDF document is never the in-process assembler's (Ailuros 14): it is named
-    // with the reason and goes to the Program as its isolated build, before the assembler sees it.
     let refused = k
         .current(w)
         .and_then(|(tab, _)| refuses(&tab.name).map(|why| (tab, why)));
@@ -76,9 +74,6 @@ pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
             .editor
             .build()
             .map_err(|e| format!("Line {} · {}", e.line, e.reason))?;
-        // What the image needs is reported with the build, so an unsupported
-        // instruction or peripheral is visible before anyone offers it a
-        // device. A refusal here leaves the source and host tests available.
         let requirements =
             inspect(image.elf()).map_err(|e| format!("{} · {}", tab.name, e.reason()))?;
         let message = format!(
@@ -97,7 +92,6 @@ pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
                         .map(|address| format!("{address:#010x}"))
                         .collect::<Vec<_>>();
                     if unresolved > 0 {
-                        // The emulator decides these at run time.
                         listed.push(format!("{unresolved} unresolved access(es)"));
                     }
                     listed.join(" ")
@@ -170,8 +164,6 @@ pub(crate) fn load(w: &mut World, k: &Rc<Kept>) {
         if tab.source != built.source || doc.borrow().revision != built.doc_revision {
             return Err("Source changed · compile again".into());
         }
-        // Check the image again before the load: the emulator is offered only
-        // what it can actually run, and the reason names the object.
         inspect(built.image.elf()).map_err(|e| e.reason())?;
         let install = w
             .ext::<Targets>()

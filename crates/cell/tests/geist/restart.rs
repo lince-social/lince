@@ -37,8 +37,6 @@ async fn interrupt(root: &Path) -> ! {
     })).await;
     let invoke = json!({"do":"invoke","binding":binding,"ticket":"count","review":true});
     assert_eq!(call(&engine, invoke.clone()).await.unwrap()["status"], "proposed");
-    // Refuse the second append inside its own transaction. Both actions
-    // were already valid and reviewed. No substitute owner or fake receipt.
     let pool = &engine.store.pool;
     sqlx::query("CREATE TABLE fixture_blocked(uid TEXT PRIMARY KEY)").execute(pool).await.unwrap();
     sqlx::query("INSERT INTO fixture_blocked VALUES (?)").bind(&right).execute(pool).await.unwrap();
@@ -58,7 +56,6 @@ async fn interrupt(root: &Path) -> ! {
     assert_eq!(quantity(&engine, &right).await, 1.);
     let observed = json!({"left":left,"right":right,"invoke":invoke,"partial":partial});
     fs::write(root.join("before.json"), serde_json::to_vec(&observed).unwrap()).unwrap();
-    // Skip normal destructors, pool close and cache teardown.
     std::process::exit(INTERRUPTED);
 }
 
@@ -96,7 +93,6 @@ async fn interrupted_native_delivery_reopens_only_the_unacknowledged_record() {
     assert_eq!(history(&engine, binding).await, partial);
 
     sqlx::query("DROP TRIGGER block_second").execute(&engine.store.pool).await.unwrap();
-    // A repeated first write would undo this independent operator change.
     engine.append_user(left, 1.).await.unwrap();
     let retry = json!({"do":"redeliver","binding":binding,"ticket":"count",
         "evidence":"First Record persisted, second transaction rolled back"});

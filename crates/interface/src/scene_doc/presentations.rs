@@ -307,7 +307,6 @@ fn population() -> (Vec<String>, Vec<Arc<lince_content::media::ScaleView>>) {
 
 /// A new store of the board in `dir`, in place of the one there, presented on the surface.
 fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
-    // The store there is closed first: it holds the folder's lock.
     let population = std::mem::take(&mut s.population);
     *s = State {
         population,
@@ -739,7 +738,6 @@ mod tests {
         ));
         assert_eq!(v.input, Some(Which::Surface), "the HUD did not take input");
 
-        // Each its own focus; the surface, which has input, is typed on.
         let (b, c) = (key_of(&v, "Part 2"), key_of(&v, "Part 3"));
         assert_eq!(
             ok(
@@ -790,7 +788,6 @@ mod tests {
             "Draw products: 2 made, 2 reused by another presentation, 1 released; 1 resident"
         ));
 
-        // Reopened: the store and the presentations' own file only.
         assert_eq!(
             ok(&mut s, view::Action::Reopen, &dir),
             "Reopened the parts board: the surface and the HUD are open where they were."
@@ -804,7 +801,6 @@ mod tests {
         ));
         assert_eq!(v.input, Some(Which::Surface));
 
-        // Input to the HUD, then closing it: input returns, the surface keeps its lease.
         assert_eq!(
             ok(&mut s, view::Action::Input { which: Which::Hud }, &dir),
             "Input goes to the HUD."
@@ -830,7 +826,6 @@ mod tests {
             Err(view::NOT_OPEN.to_string())
         );
 
-        // Closing the surface too: no lease, nothing resident, the board at its revision.
         assert_eq!(
             ok(
                 &mut s,
@@ -858,7 +853,6 @@ mod tests {
             Err(view::SELECT_FIRST.to_string())
         );
 
-        // A second view of 10,000 occurrences allocates no instance memory.
         assert_eq!(ok(&mut s, view::Action::Population, &dir), view::POPULATED);
         let v = view(&s);
         assert!(has(&v.population, "One view of 10,000 occurrences draws "));
@@ -958,7 +952,7 @@ mod live_tests {
             if *item == surface && *size == [480.,320.] && pose.scale == 75./480.)
         ));
         assert_eq!(d.c.w.field_text(field), Some("0.5"));
-        d.press(0xff57); // End
+        d.press(0xff57);
         d.press('7' as u32);
         assert_eq!(d.c.w.field_text(field), Some("0.57"));
         let draft = d.w().field_value(field).unwrap();
@@ -985,7 +979,7 @@ mod live_tests {
         assert_eq!(d.c.w.focus, Some((surface, field)));
         assert_eq!(d.w().field_value(field).unwrap(), draft);
         assert_eq!(state.borrow().store.as_ref().unwrap().seen(), 0);
-        d.press(0xff0d); // Enter
+        d.press(0xff0d);
         {
             let board = state.borrow();
             assert_eq!(board.store.as_ref().unwrap().seen(), 1);

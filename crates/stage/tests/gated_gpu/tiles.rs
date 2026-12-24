@@ -152,8 +152,6 @@ fn full_rate_tiles() {
         .collect();
     let mut player = routes::playback::Playback::warm(scene.stage_view());
     let mut steps = Vec::new();
-    // All moves and holds share the Stage grid. Charge the edit to its first
-    // frame without shifting the wake-up times of the remaining frames.
     let mut release = player.begin();
     for (name, hold, distance, frames) in [
         ("zoom", "zoom_hold", NEAR, MOVE_FRAMES),

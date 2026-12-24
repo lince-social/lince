@@ -122,7 +122,6 @@ fn next(t: &Tick, period: u64, latched: &mut bool) -> [f64; 2] {
     }
 }
 
-// A capture may only advance. The offline study has no link to this clock.
 trait CaptureClock {
     fn next(&mut self, input: Feedback) -> Result<Tick, String>;
     fn now(&self) -> u64;
@@ -499,8 +498,6 @@ mod tests {
             let seq = self.seq;
             let due_ns = u64::from(seq - 1) * PERIOD;
             let missing = self.missing && seq == 2;
-            // The second computation ends one nanosecond late. The third
-            // input must latch stop before the fourth scheduled request.
             assert_eq!(input.stop, seq >= 3);
             let response = if input.stop { [0; 2] } else { [2000; 2] };
             let finish_ns = due_ns + if missing { PERIOD } else { 5_000_000 };
@@ -570,7 +567,6 @@ mod tests {
             let (report, _) = bench.replay(&saved).unwrap();
             let drops = usize::from(missing);
             assert!(report.summary.contains(&format!("{drops} dropped · 1 foreign or stale replies · 1 overruns · peak host dispatch jitter 500 ns")));
-            // Only the first reply reaches the model, during [20, 40) ms.
             let mut expected = bench.c.clone();
             expected.commands = vec![
                 Command {

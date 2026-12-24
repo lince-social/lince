@@ -230,7 +230,6 @@ impl Pattern {
                     lines.push((Line::Rail { top: true, plus }, y));
                     y += pitch;
                 }
-                // One empty line between the rails and the strips.
                 if self.rails > 0 {
                     y += pitch;
                 }
@@ -238,8 +237,6 @@ impl Pattern {
                     lines.push((Line::Strip { letter }, y));
                     y += pitch;
                 }
-                // The centre gap, measured from the last hole of one side to the first of the
-                // other.
                 y += self.gap_nm - pitch;
                 for letter in self.strip..2 * self.strip {
                     lines.push((Line::Strip { letter }, y));
@@ -484,8 +481,6 @@ pub(crate) struct Board {
 impl Board {
     pub(crate) fn of(doc: LayoutDoc) -> Board {
         let mut holes = doc.to_holes();
-        // Show permanent bridges as part of the board. Keep the source
-        // groups intact so removing a bridge can separate the lands again.
         for (name, group) in doc.conductors(None) {
             if let Some(hole) = holes.get_mut(name) {
                 hole.group = group.to_owned();
@@ -695,7 +690,6 @@ pub(crate) fn propose(session: &Session, change: &Change) -> Result<(LayoutDoc, 
         Change::Hole { name, group, at } => {
             let mut doc = current.clone();
             let name = name.trim();
-            // A moved hole keeps what it is drilled into; a new one takes the board's.
             let surface = doc
                 .holes
                 .get(name)
@@ -794,7 +788,6 @@ fn digest(bytes: Option<&[u8]>) -> u64 {
 /// The Protoboard group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay: &Overlay) {
     let section = group(w, body, "Protoboard");
-    // The hole under this view's pointer, or the one typed into `Reveal hole`.
     let pointer: Signal<Option<String>> = w.signal(None);
     let cache = Cache::default();
     {
@@ -1354,8 +1347,6 @@ fn draw(
             ..Default::default()
         },
     );
-    // Each break first, so the holes sit above the marks: a bar across the gap between the two
-    // holes it separates, labelled with the two conductors.
     for gap in &board.breaks {
         let [a, b] = &gap.between;
         let (pa, pb) = (place(doc.holes[a].at), place(doc.holes[b].at));
@@ -1388,7 +1379,6 @@ fn draw(
         );
     }
     let mut holes: Vec<(NodeIdx, String, String)> = Vec::with_capacity(doc.holes.len());
-    // The hole controls of this drawing, for a dragged part to find the hole it is dropped on.
     overlay.holes.borrow_mut().clear();
     for (name, hole) in &doc.holes {
         let p = place(hole.at);
@@ -1405,8 +1395,6 @@ fn draw(
             let shared = shared.clone();
             let hole = name.clone();
             look::make_button(w, n, Some(format!("Hole {name}").into()), move |w| {
-                // Pressing a hole selects its contact for every view of the session and
-                // reveals its conductor, as pointing at it does.
                 *shared.work.hole.borrow_mut() = hole.clone();
                 shared.select(
                     w,
@@ -1418,7 +1406,6 @@ fn draw(
                 w.set(pointer, Some(hole.clone()));
             });
         }
-        // Escape on a hole cancels a staged placement, as on every staging control.
         overlay.escape(w, n);
         overlay.holes.borrow_mut().push((n, name.clone()));
         {
@@ -1438,7 +1425,6 @@ fn draw(
     let marks = overlay.marks;
     w.effect(move |w| {
         let at = w.get(pointer);
-        // A staged lead or a selected terminal's lead is drawn over the pointer's reveal.
         let marked = w.get(marks);
         let joined = at
             .as_ref()
@@ -1460,8 +1446,6 @@ fn draw(
                 Some(mark) => format!("{} · {} · {group}", state.text(), mark.text()),
                 None => format!("{} · {group}", state.text()),
             };
-            // Only the holes whose state moved are touched: a pointer crossing a board of a few
-            // hundred holes restyles the two conductors it leaves and enters.
             if last
                 .get(n)
                 .is_some_and(|(was, text)| *was == state && *text == said)
@@ -1620,8 +1604,6 @@ mod tests {
                 .contains("top + rail rows 1-15 | top + rail rows 16-30: TP15 | TP16")
         );
 
-        // Under the pointer: the left half of the top + rail, and nothing a printed stripe would
-        // suggest — not its right half, not the bottom + rail.
         let r = reveal(&board, "TP3").expect("TP3 is a hole");
         assert_eq!(r.group, "top + rail rows 1-15");
         let expected: Vec<String> = (1..=15).map(|n| format!("TP{n}")).collect();
@@ -1686,7 +1668,6 @@ mod tests {
         assert_eq!(board.breaks.len(), 16);
         assert_ne!(board.doc.holes["A2"].group, board.doc.holes["B2"].group);
 
-        // A pattern the bench could not use is refused by the number that is wrong.
         let mut wrong = Pattern::offered("Bench");
         wrong.split_after = 30;
         assert!(

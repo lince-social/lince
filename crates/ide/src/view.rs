@@ -333,7 +333,6 @@ fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         ("Save as…", |w, k| state::ask_save_as(w, k)),
         ("Undo", |w, k| state::undo(w, k, false)),
         ("Redo", |w, k| state::undo(w, k, true)),
-        // The sidebar has its own Refresh action for the directory listing.
         ("Refresh file", |w, k| state::refresh(w, k)),
         ("Close tab", |w, k| state::close(w, k)),
         ("Discard…", |w, k| state::discard(w, k)),

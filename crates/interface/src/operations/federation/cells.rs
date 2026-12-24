@@ -152,9 +152,6 @@ impl SourceCell {
             .get_mut(&Principal::Fiote)
             .ok_or("No home delegation")?;
         let pool = &self.cell.runtime().store.pool;
-        // Positions live in the event body. A narrower local subscription alone
-        // would still allow another Protein query to recover them. Withdraw the
-        // dedicated home role atomically, leaving the replica's own receipts.
         let access = store::auth::person_access(pool, &auth.actor)
             .await
             .map_err(err)?
@@ -170,13 +167,10 @@ impl SourceCell {
         auth.grant.propose.clear();
         auth.grant.fields.clear();
         auth.grant.epoch += 1;
-        // Drop every subscription with the old projection before the next refresh.
         client.connection = self
             .cell
             .session(auth.proof.clone(), Some(auth.actor.clone()));
         client.replica.rows.clear();
-        // Unsent furniture proposals also carry precise positions. Receipts
-        // contain only the accepted request identities and may be retained.
         client.replica.drafts.clear();
         client.replica.window = Window::default();
         Ok(())
@@ -302,8 +296,6 @@ impl SourceCell {
                 .map(|(k, v)| (k.to_string(), v.clone()))
                 .collect(),
         };
-        // A Record draft carries the original request UID. The engine checks
-        // the whole payload on replay and returns its persisted creation receipt.
         let draft = Draft {
             uid: change.request.clone(),
             head: serde_json::to_string(&header).map_err(err)?,
@@ -325,9 +317,6 @@ impl SourceCell {
         if receipt != change.request {
             return Err("Receipt identity changed".into());
         }
-        // Authorship puts a record in visible_targets even without a rule. Once
-        // another reader has an explicit grant, Protein requires a matching rule
-        // for the author too. Check the stored grants so retries stay idempotent.
         let rules = store::visibility::rules_for_target(pool, &receipt)
             .await
             .map_err(err)?;

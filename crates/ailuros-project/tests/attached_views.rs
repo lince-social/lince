@@ -52,7 +52,6 @@ fn every_attached_view_reads_the_selected_source_of_one_session() {
     let second = session.attach();
     assert_eq!(session.views(), 2, "two views observe one session");
 
-    // Nothing selected: the entry a new circuit opens on.
     assert_eq!(
         session.selected_source(None),
         SelectedSource::Entry("electronics/Head.kicad_pro".to_owned())
@@ -62,7 +61,6 @@ fn every_attached_view_reads_the_selected_source_of_one_session() {
         "electronics/Head.kicad_pro · the project's entry · nothing is selected"
     );
 
-    // The root sheet, selected by its package path.
     let sheet =
         ObjectRef::source(&opened.project, "electronics/Head.kicad_sch").expect("a source ref");
     assert_eq!(
@@ -77,8 +75,6 @@ fn every_attached_view_reads_the_selected_source_of_one_session() {
         "electronics/Head.kicad_sch · holds the selected source(electronics/Head.kicad_sch)"
     );
 
-    // A pin of a symbol the blank sheet does not have: no source holds it, and the sheet is not
-    // offered in its place.
     let pin = ObjectRef::new(
         opened.project.clone(),
         Vec::new(),
@@ -95,7 +91,6 @@ fn every_attached_view_reads_the_selected_source_of_one_session() {
         SelectedSource::Lost(pin.clone())
     );
 
-    // A board the revision does not carry, and the same sheet path in another project.
     let board =
         ObjectRef::source(&opened.project, "electronics/Head.kicad_pcb").expect("a source ref");
     assert_eq!(
@@ -127,7 +122,6 @@ fn the_save_state_every_view_reads_follows_the_destination_grant() {
     );
     assert!(draft.to_string().starts_with("Never saved · "), "{draft}");
 
-    // The snapshot the interface stages before it hands the bytes to the Program.
     let dir = tempdir().expect("a scratch directory");
     let staged = dir.path().join("Head.ailuros");
     let receipt = match session
@@ -152,7 +146,6 @@ fn the_save_state_every_view_reads_follows_the_destination_grant() {
         "every source travelled"
     );
 
-    // Handed to the destination and not accepted, or refused: never called saved.
     let refused = "Not written: the write grant does not cover it (revoked). Press Save revision \
                    to choose a destination again. The draft is intact.";
     let handed = session.save_state(Published {
@@ -177,7 +170,6 @@ fn the_save_state_every_view_reads_follows_the_destination_grant() {
         )
     );
 
-    // Accepted through the grant: saved, with the digest of the bytes the destination holds.
     let accepted = Published {
         accepted: Some(&receipt),
         ..Published::default()
@@ -197,7 +189,6 @@ fn the_save_state_every_view_reads_follows_the_destination_grant() {
         )
     );
 
-    // One more source in the draft: unsaved edits, named by path, measured from that revision.
     session
         .stage_source(
             "mechanical/Head.json",
@@ -220,7 +211,6 @@ fn the_save_state_every_view_reads_follows_the_destination_grant() {
         )
     );
 
-    // A destination that holds another revision than the draft is based on is not this draft.
     let other = Receipt {
         project: receipt.project.clone(),
         revision: format!("{}-elsewhere", receipt.revision),
@@ -235,8 +225,6 @@ fn the_save_state_every_view_reads_follows_the_destination_grant() {
             if *d == revision && destination.0 == other.revision
     ));
 
-    // The archive reopened in a second session, with no destination yet: the opened revision,
-    // with nothing unsaved, on the entry the manifest names.
     let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
     let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
     assert_eq!(

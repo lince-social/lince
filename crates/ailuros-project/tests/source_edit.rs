@@ -94,25 +94,21 @@ fn a_whole_source_edit_is_one_guarded_undoable_edit() {
         .stage_source(MAIN, BEFORE.to_vec(), Role::Source)
         .expect("the firmware source stages");
 
-    // Previewed: exactly the one member, nothing staged yet.
     let generation = session.generation();
     let preview = session.preview(&source(MAIN, AFTER)).expect("it previews");
     assert_eq!(preview.sources, vec![MAIN.to_owned()]);
     assert_eq!(session.bytes_of(MAIN), Some(BEFORE));
 
-    // Applied as one guarded edit.
     session.apply(preview).expect("it applies");
     assert_eq!(session.generation(), generation.next());
     assert_eq!(session.bytes_of(MAIN), Some(AFTER));
     assert_eq!(session.sources()[MAIN].role, Role::Source);
 
-    // Undone and redone.
     session.undo().expect("undo");
     assert_eq!(session.bytes_of(MAIN), Some(BEFORE));
     session.redo().expect("redo");
     assert_eq!(session.bytes_of(MAIN), Some(AFTER));
 
-    // Refused by name, with nothing changed.
     let generation = session.generation();
     let why = refusal(&session, source("firmware/c3/src/absent.rs", AFTER));
     assert!(why.contains("not a member of this revision"), "{why}");
@@ -142,7 +138,6 @@ fn a_whole_source_edit_is_one_guarded_undoable_edit() {
     assert!(why.contains(&sheet), "the family refuses bytes it cannot read: {why}");
     assert_eq!(session.generation(), generation);
 
-    // Saved and reopened: the edited text travels.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Lamp.ailuros");
     assert!(matches!(
@@ -164,29 +159,23 @@ fn a_claimed_new_member_is_created_and_undo_removes_it() {
     assert!(!session.sources().contains_key(BEHAVIOR), "the member is new");
     let members = session.sources().len();
 
-    // Previewed: the one new member, and nothing staged yet.
     let generation = session.generation();
     let preview = session.preview(&source(BEHAVIOR, MODEL)).expect("it previews");
     assert_eq!(preview.sources, vec![BEHAVIOR.to_owned()]);
     assert!(!session.sources().contains_key(BEHAVIOR));
 
-    // Applied as one guarded edit: one more member, a source, with exactly the typed bytes.
     session.apply(preview).expect("it applies");
     assert_eq!(session.generation(), generation.next());
     assert_eq!(session.bytes_of(BEHAVIOR), Some(MODEL));
     assert_eq!(session.sources()[BEHAVIOR].role, Role::Source);
     assert_eq!(session.sources().len(), members + 1);
 
-    // Undo removes the created member; redo creates it again.
     session.undo().expect("undo");
     assert!(!session.sources().contains_key(BEHAVIOR), "undo removed it");
     assert_eq!(session.sources().len(), members);
     session.redo().expect("redo");
     assert_eq!(session.bytes_of(BEHAVIOR), Some(MODEL));
 
-    // Refused by name, with nothing changed: a path no family claims, one outside the package's
-    // normal form, the scene's own file, bytes the family cannot read and a version it does not
-    // write.
     let generation = session.generation();
     let why = refusal(&session, source("firmware/c3/src/new.rs", b"fn main() {}\n"));
     assert!(why.contains("no source family claims the path"), "{why}");
@@ -212,7 +201,6 @@ fn a_claimed_new_member_is_created_and_undo_removes_it() {
     assert!(!session.sources().contains_key("experiments/plain.json"));
     assert!(!session.sources().contains_key("experiments/later.json"));
 
-    // Saved and reopened: the created member travels as a source.
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Lamp.ailuros");
     assert!(matches!(

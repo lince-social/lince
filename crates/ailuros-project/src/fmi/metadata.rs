@@ -154,8 +154,6 @@ pub(super) fn capabilities(n: &Node, unsupported: &mut Vec<String>) -> Result<Ca
         unsupported
             .push("This model needs another execution tool outside the confined worker".into());
     }
-    // Optional intermediate updates are never requested. A model that
-    // requires clocked variables or event mode is declined separately.
     Ok(flags)
 }
 
@@ -452,8 +450,6 @@ fn structure(
         })
         .collect::<BTreeMap<_, _>>();
     let mut seen = BTreeSet::new();
-    // Reference lists can name the same long string thousands of times.
-    // Bound the expanded port names as well as the original XML bytes.
     let mut room = 4 * 1024 * 1024usize;
     for &i in sections.members("ModelStructure") {
         let row = &nodes[i];
@@ -513,8 +509,6 @@ fn structure(
                     Error::Refused(format!("Repeated or missing dependency {vr} for {name}"))
                 })?;
             if out {
-                // A local or calculated quantity can conceal an input path
-                // the scalar adapter has no means to rule out.
                 unknown |= !matches!(
                     kind,
                     Causality::Independent | Causality::Parameter | Causality::Input

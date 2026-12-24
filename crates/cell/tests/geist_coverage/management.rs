@@ -24,8 +24,6 @@ async fn pair(
     reason: &str,
     expected: impl FnOnce(&Value) -> bool,
 ) -> Value {
-    // Both commands must parse to real requests. A misspelling or unknown
-    // enum discriminator proves nothing about an owner refusal.
     let op = request["do"].as_str().unwrap().to_owned();
     assert_eq!(request["do"], rejected["do"]);
     let invalid: Request = serde_json::from_value(rejected).unwrap();
@@ -38,9 +36,6 @@ async fn pair(
     value
 }
 
-// The management requests and their nested operations are distinct
-// entry points. Check the envelope against a fresh private Cell so no
-// job, model or site created by another test can satisfy the assertion.
 #[cfg(target_os = "linux")]
 pub(super) async fn laboratory_request(out: &mut Receipts, member: &str) {
     let (engine, _storage) = host().await;
@@ -118,8 +113,6 @@ pub(super) async fn exercise() -> Receipts {
     pair(&mut receipts,&engine,json!({"do":"preview","draft":draft}),
         json!({"do":"preview","draft":invalid}), "changed owner version",
         |r|r["decision"]["result"]==true).await;
-    // Export a direct rule into a graph while keeping the original effect
-    // inert. A live source exists but must not be consulted in rehearsal.
     let mapping = json!({"inputs":{},"outputs":{},"state":{},"disclose":false,"retain":false});
     let mut direct = draft.clone();
     direct["runtime"] = json!({"graph":nucleus::geist::graph::Graph::direct()});

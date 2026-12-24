@@ -158,8 +158,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
         look::button(w, holder, name, move |w| run(w, &k, step));
     }
     for (i, picture) in kept.pictures.iter().copied().enumerate() {
-        // Only the first frame makes a node. Updating the camera never remounts
-        // its slot or the other view's input and layout.
         let size = w.memo(move |w| w.get(picture).map(|(view, _)| view.size));
         w.effect(move |w| {
             let Some(size) = w.read(size) else {
@@ -221,8 +219,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
             };
             let on_time = Arc::new(AtomicU64::new(0));
             let mut layer = lince_world::scale::render::Layer::default();
-            // At most one posted wake per camera. If Content falls behind,
-            // replace its unacknowledged frame and keep the final position.
             let latest: [Arc<Mutex<Option<Picture>>>; 2] = std::array::from_fn(|_| Arc::default());
             let mut present = |i: usize, route: &ScaleRoute, deadline: Option<Instant>| {
                 let view = layer.snapshot(route.picture(i), &route.frames, route.lens, |key| {

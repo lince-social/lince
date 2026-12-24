@@ -115,7 +115,6 @@ fn kicad_project(root: &Path) {
         write(root, relative, bytes);
     }
 
-    // A child sheet from a KiCad generation before the supported one.
     let mut ids = lince_ecad::kicad::Identities::seeded("kicad capture child");
     let blank = lince_ecad::kicad::sheet::blank_files("child", &mut ids).expect("a blank sheet");
     let current = format!("(version {})", lince_ecad::kicad::SHEET_VERSION);
@@ -136,7 +135,6 @@ fn kicad_project(root: &Path) {
         b"(version 1)\n(rule \"edge\" (constraint edge_clearance (min 0.5mm)))\n",
     );
 
-    // What a project directory also holds and a revision never does.
     write(root, "divider.kicad_prl", b"{\"board\": {}}\n");
     write(root, "_autosave-divider.kicad_sch", b"(kicad_sch)\n");
     write(root, "~divider.kicad_sch.lck", b"{}\n");
@@ -153,7 +151,6 @@ fn a_kicad_project_is_captured_whole_and_its_local_state_stays_out() {
     kicad_project(&root);
 
     let (mut session, _) = Session::new_project("Head", Seed::Protoboard).expect("a project");
-    // The R_Test model's bytes are declared and their inclusion decided; nothing else is.
     let declared = Item {
         affects: vec!["show the board in 3D".to_owned()],
         alternative: None,
@@ -184,7 +181,6 @@ fn a_kicad_project_is_captured_whole_and_its_local_state_stays_out() {
         .expect("the project is captured");
     assert_eq!(capture.project, "electronics/divider.kicad_pro");
 
-    // Every file the project uses, by relative path and the digest of the bytes on disk.
     let expected = [
         ("divider.kicad_pro", CapturedKind::Project),
         ("divider.kicad_sch", CapturedKind::Sheet),
@@ -226,7 +222,6 @@ fn a_kicad_project_is_captured_whole_and_its_local_state_stays_out() {
         "the model travels because a decision covers its exact bytes"
     );
 
-    // Everything considered and left out is named with its reason.
     for (from, why) in [
         ("divider.kicad_prl", "local KiCad state"),
         ("_autosave-divider.kicad_sch", "local KiCad state"),
@@ -262,7 +257,6 @@ fn a_kicad_project_is_captured_whole_and_its_local_state_stays_out() {
         );
     }
 
-    // The older child sheet is kept and reported read-only with its reason.
     assert!(
         capture
             .read_only
@@ -272,7 +266,6 @@ fn a_kicad_project_is_captured_whole_and_its_local_state_stays_out() {
         capture.read_only
     );
 
-    // Saved and reopened elsewhere: the same bytes, and the same precise reason on inspection.
     let saved = scratch.path().join("Head.ailuros");
     session
         .save_revision(&saved, Expectation::absent())
@@ -320,7 +313,6 @@ fn a_project_missing_a_referenced_sheet_is_refused_and_nothing_is_staged() {
     let after: Vec<String> = session.sources().keys().cloned().collect();
     assert_eq!(after, before, "nothing was staged");
 
-    // A name that is not a bare project file is refused before anything is read.
     assert!(matches!(
         session.capture_kicad(&root, "../divider.kicad_pro"),
         Err(Error::Refused(_))

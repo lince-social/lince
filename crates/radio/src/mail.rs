@@ -69,8 +69,6 @@ impl Mail {
         }
     }
 
-    // Read and replace under a separate stable lock, allowing concurrent enqueue
-    // while the serial bridge is listening. Commit the inbox before any ACK.
     fn update<T>(&self, now: u64, f: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
         fs::create_dir_all(&self.directory)?;
         let lock = File::options()
@@ -238,8 +236,6 @@ impl Mail {
         })
     }
 
-    // Persist the attempt before handing it to the radio. A crash can delay
-    // another attempt, but cannot mark unsent mail as delivered.
     pub fn due(&self, now: u64) -> Result<Option<Packet>> {
         self.update(now, |s| {
             if now < s.next_send {
@@ -300,7 +296,6 @@ impl Mail {
                         if now < l.next || wire != l.wire {
                             return Ok(None);
                         }
-                        // The original ACK may have been lost.
                         l.next = now.saturating_add(MIN_GAP);
                     } else {
                         if s.inbox.len() >= LIMIT {

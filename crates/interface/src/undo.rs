@@ -104,8 +104,6 @@ pub fn replay<H: Host>(
                 .first()
                 {
                     Some(Some(item)) => {
-                        // The additions' path puts it on top: an addition (a removal undone, a
-                        // room's card beneath what is there) asked elsewhere goes where it said.
                         if np.at != ZAt::Top {
                             again.push(SceneOp::Stack {
                                 pid: np.placement.pid,

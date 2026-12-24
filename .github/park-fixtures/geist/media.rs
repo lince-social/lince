@@ -73,8 +73,6 @@ impl Probe {
             return Err("Unexpected generated output".into());
         }
         if self.mode == "multiple" {
-            // Synchronous fan-out under the same grant and quota. A second
-            // asynchronous queue was refused during admission.
             let other = result.video.clone();
             let bytes = other.resolve(result.video.description(), time.epoch, lince_wire::now_ns(),
                                       result.expires_ns).ok_or("Second consumer missed the picture")?;

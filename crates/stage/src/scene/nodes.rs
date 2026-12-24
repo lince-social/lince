@@ -261,8 +261,6 @@ impl NodeTree {
             stick_end: false,
             wheel_remainder: [0.0; 2],
         });
-        // Sample before replacing the extent. A wheel/scrollbar move away from
-        // the end suspends following until the reader returns there.
         let follow = s.stick_end && s.offset[1] >= s.max_offset()[1];
         if s.viewport != viewport || s.content != content {
             s.wheel_remainder = [0.0; 2];
@@ -288,8 +286,6 @@ impl NodeTree {
         pixel_scale: Option<f32>,
         write: &mut impl FnMut(u32, InnerGpu),
     ) -> Option<[f32; 2]> {
-        // The offset is in the parent's coordinate system. Leave transformed
-        // scroll parents continuous, as for a scroller on a zoomable canvas.
         let parent = self.get(slot)?.parent;
         let transformed = inner_flags::SCALED | inner_flags::ROTATED | inner_flags::SCALING;
         let pixel_scale = pixel_scale.filter(|_| self.composed_flags(parent) & transformed == 0);
@@ -299,7 +295,6 @@ impl NodeTree {
         let (offset, remainder) = match pixel_scale {
             Some(scale) => {
                 let target = (before + s.wheel_remainder[axis] + delta).clamp(0.0, max);
-                // A fractional last pixel still reaches the exact scroll limit.
                 let drawn = if target == max {
                     max
                 } else {
@@ -570,7 +565,6 @@ mod tests {
         t.add(300, 1, 10, NONE, IDENTITY, 0, 1.0, &mut write);
         t.set_scroller(300, [0.0, 0.0, 40.0, 40.0], [40.0, 50.5], &mut write);
         let scale = Some(1.25);
-        // A quarter device pixel each time, including a reversal at the top.
         assert_eq!(t.scroll_by(300, 1, 0.2, scale, &mut write), None);
         assert_eq!(t.scroller_for(300, 1, -0.2), Some(300));
         assert_eq!(t.scroll_by(300, 1, -0.2, scale, &mut write), None);

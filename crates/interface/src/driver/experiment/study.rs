@@ -458,7 +458,6 @@ fn readings(compiled: &Compiled, at: At) -> Result<Vec<String>, String> {
                 let Some(part) = compiled.checked.map.part_of(e.id) else {
                     continue;
                 };
-                // The solver reports a source's current into its positive terminal.
                 let delivered = -amps(group, e.id)?;
                 out.push(format!(
                     "{:.6} mA delivered by {}",
@@ -531,8 +530,6 @@ fn readings(compiled: &Compiled, at: At) -> Result<Vec<String>, String> {
                 newton_metres_per_amp,
                 ..
             } => {
-                // The back EMF k·ω stands across the shaft's capacitance, from the last inner
-                // node to the motor's `-`.
                 let ends = (device.inner.last(), device.ends.get(1));
                 if let (Some(&emf), Some(&(_, minus))) = ends {
                     let across = volts(group, emf)? - volts(group, minus)?;
@@ -724,7 +721,6 @@ fn transient_question(
     let span_s = span_ns as f64 * 1e-9;
     let mut commands = vec![
         accuracy(),
-        // A little past the span, so the span itself is inside the run ngspice reads.
         Command::TranFromRest {
             step_s: span_s / 1000.,
             stop_s: span_s * 1.001,
@@ -847,7 +843,6 @@ pub fn frequency(
             v.imag.atan2(v.real).to_degrees(),
             drive.trim()
         ));
-        // ngspice at this one frequency, its real and imaginary parts under names of their own.
         let (real, imag) = (format!("a{k}r"), format!("a{k}i"));
         let vector = format!("v({})", spice_node(node));
         commands.push(Command::AcAt { hz });
@@ -919,7 +914,6 @@ pub fn noise(
     }
     let (node, group) = output(compiled, sheet, output_terminal)?;
     let density = |hz: f64| group.network_noise(node, 0, kelvin, hz).map_err(refused);
-    // Simpson's rule in ln f: ∫ S(f) df = ∫ S(e^x)·e^x dx.
     let (low, high) = (from_hz.ln(), to_hz.ln());
     let step = (high - low) / (NOISE_POINTS - 1) as f64;
     let mut sum = 0.;
@@ -948,9 +942,6 @@ pub fn noise(
         format!("{:.6e} V/√Hz at {at} at {to_hz} Hz", density(to_hz)?.sqrt()),
         format!("{rms:.6e} V rms at {at} from {from_hz} Hz to {to_hz} Hz"),
     ];
-    // ngspice's output noise over the band, and over a band of DENSITY_BAND at each end, whose
-    // RMS is √(S·Δf) for the density S there. It needs an independent voltage source to refer
-    // its input noise to; any one of the group's will do, since only the output is compared.
     let referred = group.elements().into_iter().find(|e| {
         matches!(e.model, Model::Voltage { .. })
             && !compiled.is_device(e.id)
@@ -996,7 +987,6 @@ pub fn noise(
                 rms,
                 format!("the noise at {at} from {from_hz} Hz to {to_hz} Hz"),
             );
-            // Each narrow band lies inside the band asked: above From, below To.
             let (low_width, high_width) = (from_hz * DENSITY_BAND, to_hz * DENSITY_BAND);
             for (name, low, high) in [
                 ("n1", from_hz, from_hz + low_width),
@@ -1149,8 +1139,6 @@ fn device_cards(
         } => {
             let mut model = format!("IS={saturation_amps:e} N={emission:e}");
             if let Some(volts) = breakdown_volts {
-                // ngspice fits its knee to IBV; a current below IS·BV/(kT/q) keeps the breakdown
-                // at BV itself, which is the native model's junction in series with BV.
                 let knee = saturation_amps * volts / (VOLTS_PER_KELVIN * kelvin) * 1e-3;
                 model.push_str(&format!(" BV={volts:e} IBV={knee:e}"));
             }
@@ -1173,9 +1161,6 @@ fn device_cards(
             ]
         }
         Characterized::Thermistor(_) if noise => {
-            // A B source is noiseless in ngspice: for noise the sensor is the resistance the
-            // native model computed at this temperature, whose 4kTR ngspice then adds. Its law
-            // is compared by the operating point and the transient.
             let (a, b) = (end(0), end(1));
             let ohms = solved
                 .iter()
@@ -1198,9 +1183,6 @@ fn device_cards(
             law,
             quiescent_amps,
         } => {
-            // V(x) = min(regulated, input − dropout, V(x) − 1 Ω·(i − limit)): the same three
-            // conditions as one expression, so whichever holds is the one ngspice solves. The
-            // zero-volt source between x and the output carries the delivered current i.
             let (input, ground, output) = (end(0), end(1), end(2));
             let (x, sense) = (format!("x{index}"), format!("VR{index}"));
             let current = format!("i({sense})");
@@ -1442,8 +1424,6 @@ pub fn offer_reference(
             "deck_text": deck,
             "analysis": study.analysis,
             "print": question.expected.iter().map(|e| e.printed.clone()).collect::<Vec<_>>(),
-            // Part of the question: the native answers, and another agreement, are compared
-            // afresh, never reused.
             "native": question.expected.iter().map(|e| e.native).collect::<Vec<_>>(),
             "agreement_volts": agreement_volts,
             "agreement_relative": agreement_relative,
@@ -1659,7 +1639,6 @@ pub fn record(
         waveforms.push_str(&format!("{seconds:e},{},{volts:e}\n", cell(terminal)));
     }
     crate::driver::ailuros_project::workload::job();
-    // Through the kept-results runner, so `Keep result` can store what the study answered.
     crate::driver::ailuros_project::kept::run_local(session, spec, move |_| {
         Ok(match kind {
             JobKind::NativeTransient => BTreeMap::from([
@@ -1827,9 +1806,6 @@ pub(super) fn controls(
             64,
         )
     };
-    // Each study is kept in the session as its analysis's result, with what it read — reused
-    // when nothing it read moved — and here with what it ran on, dropping any comparison of the
-    // one before.
     let keep = move |w: &mut World,
                      shared: &Rc<Shared>,
                      kept: &Kept,
@@ -1928,7 +1904,6 @@ pub(super) fn controls(
     let from_field = field(w, row, "From frequency", "10 Hz", 80.);
     let to_field = field(w, row, "To frequency", "100 kHz", 80.);
     let points_field = field(w, row, "Points", "13", 50.);
-    // The band and the output both studies read.
     let band = move |w: &mut World| -> Result<(String, f64, f64), String> {
         Ok((
             look::field_text(w, output_field),
@@ -2015,8 +1990,6 @@ pub(super) fn controls(
                 };
                 let line = verdict.line();
                 if let Verdict::Running { job, asked } = &verdict {
-                    // The reply comes back on the Content thread in a later turn, to this
-                    // landing, registered before that turn can run.
                     let (shared, kept, asked) = (shared.clone(), kept.clone(), asked.clone());
                     super::worker::on_reply(w, *job, move |w, reply| {
                         let jobs = runner(w);
@@ -2028,7 +2001,6 @@ pub(super) fn controls(
                             kept.said.borrow_mut().insert(result, landed.line());
                         }
                         if let Verdict::Superseded { result } = &landed {
-                            // Kept for Inspect; the line tells the builder to press it.
                             crate::driver::ailuros_project::superseded::kept(w, &shared, result);
                         }
                         *kept.reference.borrow_mut() = landed;
@@ -2476,7 +2448,6 @@ mod tests {
         let divider = |kelvin: f64| 5. * 10e3 / (ntc(kelvin) + 10e3);
         close(volts(&op, &sheet, &compiled, "T"), divider(300.15), 1e-9, "T");
         close(volts(&op, &sheet, &compiled, "F"), 5., 1e-9, "F, C1 open");
-        // U1 regulates: V = 3.3 − 0.2·V/330. U2 has 5 V in and needs 6: 5 − 1 V of dropout.
         close(volts(&op, &sheet, &compiled, "REG"), 3.3 / (1. + 0.2 / 330.), 1e-9, "REG");
         close(volts(&op, &sheet, &compiled, "R5V"), 4., 1e-9, "R5V, in dropout");
         for (part, mode) in [("U1:", "regulating"), ("U2:", "in dropout")] {
@@ -2511,7 +2482,6 @@ mod tests {
         ] {
             assert!(exposed.contains(said), "{said} in {exposed}");
         }
-        // Every node is put to ngspice with its native answer.
         let asked = op.question.as_ref().expect("the operating point is asked");
         let reg = compiled
             .checked
@@ -2524,7 +2494,6 @@ mod tests {
             asked.expected
         );
 
-        // At 0 °C the sensor reads colder; nothing else was asked to change.
         let (cold_sheet, cold) = compiled_at(&session, "0 °C");
         let cold_op = operating_point(&cold, &cold_sheet).expect("the cold operating point");
         close(
@@ -2548,7 +2517,6 @@ mod tests {
         assert!(ran.initialization.contains("M1 from 0 V"), "{}", ran.initialization);
         assert!(ran.limits.iter().any(|l| l.contains("1e-9 absolute")), "{:?}", ran.limits);
         assert!(ran.exposure().contains("R5 1 %"), "every study lists the tolerances");
-        // ngspice is asked F at the native crossing, where it must read the level.
         let asked = ran.question.as_ref().expect("the transient is asked");
         let at = asked
             .commands
@@ -2575,7 +2543,6 @@ mod tests {
         let pole = 1. / (std::f64::consts::TAU * 1e3 * 1e-6);
         let rc = frequency(&compiled, &sheet, "V3", &f, (pole / 10., pole * 10., 3))
             .expect("the filter's response");
-        // The phase is the line's third word: "<dB> dB, <degrees>° at …".
         let phase = |line: &str| -> f64 {
             line.split_whitespace()
                 .nth(2)
@@ -2587,7 +2554,6 @@ mod tests {
             close(figure(line), decibels, 1e-5, "the filter's gain, dB");
             close(phase(line), -ratio.atan().to_degrees(), 1e-3, "the filter's phase");
         }
-        // Each point's real and imaginary parts, 1/(1 + r²) and −r/(1 + r²), are asked.
         let asked = rc.question.as_ref().expect("the response is asked");
         assert_eq!(asked.expected.len(), 6);
         for (pair, ratio) in asked.expected.chunks(2).zip([0.1_f64, 1., 10.]) {
@@ -2625,7 +2591,6 @@ mod tests {
         }
         let rms = (four_ktr / tau * ((tau * 100e3).atan() - (tau * 10.).atan())).sqrt();
         close(figure(&band.results[2]) / rms, 1., 1e-4, "the band's RMS, V");
-        // The band, and a narrow band at each end whose RMS is √(S·Δf), are asked relatively.
         let asked = band.question.as_ref().expect("the noise is asked");
         close(asked.expected[0].native / rms, 1., 1e-4, "the band asked");
         let width = (10. + 10. * DENSITY_BAND) - 10.;
@@ -2633,7 +2598,6 @@ mod tests {
         close(asked.expected[1].native / narrow, 1., 1e-5, "the low band asked");
         assert!(asked.expected.iter().all(|e| e.relative && e.unit == "V rms"));
 
-        // The design moves on: the old compilation answers nothing, and the study is stale.
         let changed = drawn("1k", true);
         let now = Sheet::of(&changed).expect("the changed design");
         assert_ne!(now.digest, op.digest, "the study keeps the revision it was solved at");
@@ -2715,7 +2679,6 @@ mod tests {
         );
         assert!(op.line().contains(&format!(" · gaps: {gap}")), "{}", op.line());
         assert!(op.exposure().ends_with(&format!(" · gaps: {gap}")), "{}", op.exposure());
-        // A design with no gap says none.
         let whole = drawn("470", true);
         let (whole_sheet, whole_compiled) = compiled_at(&whole, "27 °C");
         let whole_op = operating_point(&whole_compiled, &whole_sheet).expect("studied");
@@ -2819,7 +2782,6 @@ mod tests {
             "NPN(IS=1e-14 BF=1e2 BR=1e0 TNOM=27.000000)",
             "D(IS=1e-12 N=1e0 BV=3.3e0",
             "temper+273.15",
-            // U1's law as supplied: regulated, dropout and limited, the least of them.
             "V=min((3.3e0)+(1e-3)*(v(n1,0)-(5e0))-(2e-1)*i(VR4),\
              min(v(n1,0)-(1e0),v(x4,0)-(i(VR4)-(5e-1))))",
             "DC 1e-3",
@@ -2834,7 +2796,6 @@ mod tests {
             .expect("B is compiled");
         assert!(deck.contains(&format!("v(n{b})")), "{deck}");
 
-        // The transient starts each storage card from its IC=, with no operating point first.
         let f = sheet.resolve("F").expect("F");
         let ran = transient(&mut compiled, &sheet, 1_000_000, Some((&f, Some(2.5))))
             .expect("the transient");
@@ -2845,7 +2806,6 @@ mod tests {
         }
         assert_eq!(super::super::worker::generated_only(&deck), Ok(()), "{deck}");
 
-        // The frequency response drives V3 with AC 1, and only V3.
         let rc = frequency(&compiled, &sheet, "V3", &f, (10., 1e3, 3)).expect("the response");
         let deck = reference_deck(&compiled, &sheet, rc.question.as_ref().expect("asked"))
             .expect("the response deck");
@@ -2855,7 +2815,6 @@ mod tests {
         }
         assert_eq!(super::super::worker::generated_only(&deck), Ok(()), "{deck}");
 
-        // Noise is referred to a source carrying an AC value.
         let quiet = drawn("470", false);
         let (quiet_sheet, quiet_compiled) = compiled_at(&quiet, "27 °C");
         let quiet_f = quiet_sheet.resolve("F").expect("F");

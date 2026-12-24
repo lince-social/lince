@@ -119,7 +119,6 @@ impl Constraints {
                 out.unread.push(unread("a rule limited to a layer is not read here".to_owned()));
                 continue;
             }
-            // Every bound of the kinds read here, as nanometres.
             let mut bounds: BTreeMap<(ConstraintKind, Bound), i64> = BTreeMap::new();
             let mut refused = None;
             for c in &rule.constraints {

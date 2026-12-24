@@ -157,7 +157,6 @@ fn carrier_moved(from: doc::Pose) -> doc::Pose {
 
 /// A new store of the distant close-ups in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
-    // The store there is closed first: it holds the folder's lock.
     *s = State::default();
     let opened = (|| {
         if dir.exists() {

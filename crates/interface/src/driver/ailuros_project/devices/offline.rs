@@ -159,7 +159,6 @@ pub(crate) fn rehearse(
                 None if sample.camera.is_some() || sample.content_type == "image/jpeg" => {
                     Capture::unbounded(at, at)
                 }
-                // A scalar without a device clock records Cell receipt time.
                 None => Capture::local(at, 0),
             };
             let now = capture.monotonic_ns.saturating_add(sample.age_ns);

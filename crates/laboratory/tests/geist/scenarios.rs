@@ -37,8 +37,6 @@ fn crossing(stream: &Stream, policy: Policy, offsets: &[f64], removed: &[u64]) -
 fn bridge_planners_screen_weak_stock_and_replan_real_removals() {
     for policy in BRIDGE_PLANNERS {
         let mut stream = Stream::default();
-        // A fourth slab costs less to move than any of the working set.
-        // Its tensile limit is insufficient even under its own weight.
         stream.stones[3] = stream.stones[0];
         stream.stones[3].id = 4;
         stream.stones[3].initial = [-1.25, 0.];
@@ -53,7 +51,6 @@ fn bridge_planners_screen_weak_stock_and_replan_real_removals() {
             assert_eq!(load.outcome, Outcome::Passive);
             assert_eq!(load.restraint_ns, 0.);
         }
-        // The owner scores a manually proposed weak substitute independently.
         let mut unsafe_deck = good.placements.clone();
         unsafe_deck[2].stone = 4;
         let fracture = cross(&stream, &unsafe_deck, 0., true).unwrap();
@@ -69,8 +66,6 @@ fn bridge_planners_screen_weak_stock_and_replan_real_removals() {
         assert_eq!(damaged.ledger.lot(4).unwrap().at, 4);
         assert_eq!(attempt["released"][0]["outcome"], "Incomplete");
 
-        // A sound replacement further along the same bank is available to
-        // both planners. The already-damaged deck still fails on its own.
         stream.stones[3].tensile_pa = 2e6;
         stream.stones[3].initial = [-3.8, 0.];
         let recovered = crossing(&stream, policy, &[0., 0.15], &[removed]);
@@ -105,7 +100,7 @@ fn bridge_layout_uses_the_requested_path_and_local_survey() {
     };
     stream.stones.truncate(3);
     for (i, s) in stream.stones.iter_mut().enumerate() {
-        s.initial[0] *= -1.; // opposite bank
+        s.initial[0] *= -1.;
         s.id += 80;
         s.size = [2.45, [0.50, 0.49, 0.44][i], 0.19];
     }
@@ -138,8 +133,6 @@ fn bridge_layout_uses_the_requested_path_and_local_survey() {
             assert_eq!(run.outcome, Outcome::Passive);
             assert_eq!(wide["traversals"][i][1], json!(run));
         }
-        // A physically changed channel invalidates the old placement. No
-        // replacement receives a lot if the measured conditions preclude it.
         for revised in [
             Stream {
                 slope: 0.,
@@ -166,8 +159,6 @@ fn bridge_layout_uses_the_requested_path_and_local_survey() {
             assert_eq!(refused["traversals"][0][1]["outcome"], "Incomplete");
         }
     }
-    // Only the centralized planner can see a third compatible strip after
-    // it moves beyond radio range. A local agent cannot read the catalogue.
     stream.stones[0].initial = [20., 0.];
     let central = crossing(&stream, BRIDGE_PLANNERS[0], &offsets, &[]);
     let local = crossing(&stream, BRIDGE_PLANNERS[1], &offsets, &[]);
@@ -184,8 +175,6 @@ fn bridge_layout_uses_the_requested_path_and_local_survey() {
 
 #[test]
 fn a_fast_cart_must_touch_the_deck_between_integration_ticks() {
-    // The front axle is inside the channel at (0, 10) ms and the rear at
-    // (40, 50) ms. Both can miss every 20 ms sample, including the endpoint.
     let mut stream = Stream {
         width_m: 0.125,
         speed_m_s: 12.5,
@@ -207,7 +196,6 @@ fn a_fast_cart_must_touch_the_deck_between_integration_ticks() {
     assert!(times.iter().any(|t| (*t - 0.045).abs() < 1e-12));
     assert!((*times.last().unwrap() - 0.05).abs() < 1e-12);
 
-    // A held deck can span the usual 20 ms grid and still have a 20 mm gap.
     stream.width_m = 2.;
     stream.stones[0].size = [1.09, 1.2, 0.16];
     stream.stones[1].size = [0.95, 1.2, 0.16];
@@ -293,8 +281,6 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
         String::from_utf8_lossy(&child.stderr)
     );
 
-    // Simulate a previous writer on independent, sealed branches. Old
-    // evidence must still agree byte for byte with every recorded outcome.
     let mut copy = proposal;
     let mut restore = |saved: &worker::Capture| {
         let root = tempfile::tempdir().unwrap();
@@ -311,8 +297,6 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
     let Evidence::Bridge(report) = &mut source_only.report.evidence else {
         panic!()
     };
-    // Before per-policy disturbances there were 4 × 3 ordinary runs,
-    // one missing slab and two restraint cases, each with 561 samples.
     for t in &mut report.trials {
         t.removal = None;
     }
@@ -326,8 +310,6 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
     };
     let original = report.stream.take().unwrap();
     assert!(json!(&*report).get("stream").is_none());
-    // BLAKE3 of the complete original Bridge evidence, including both
-    // planners' allocations and costs, in Actions 49704206558 / 47486e37d.
     let wire = serde_json::to_vec(&legacy.report.evidence).unwrap();
     assert_eq!(wire.len(), 46_250);
     assert_eq!(
@@ -345,8 +327,6 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
     assert!(older.stream.is_none());
     assert_eq!(older.inspection_stream().as_ref(), &original);
 
-    // Studio replays on a fresh ticket. The comparison uses the original
-    // measurements, while the session pays for every modern disturbance.
     let replay = |saved: &worker::Capture| {
         let mut session = Session::new(live.resolve(live.draft()).unwrap()).unwrap();
         let steps = session.remaining().steps;
@@ -365,8 +345,6 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
     changed_steps.report.steps += 1;
     assert_eq!(replay(&changed_steps).unwrap_err(), "Replay diverged");
 
-    // Internally consistent hashes cannot certify a forged outcome in
-    // any format, or a changed density even on a stone left on shore.
     for mut forged in [legacy, source_only, capture.clone()] {
         let Evidence::Bridge(report) = &mut forged.report.evidence else {
             panic!()
@@ -699,8 +677,6 @@ fn the_nine_scale_drawings_face_the_declared_perturbations() {
     for f in &folding.comparisons[0].frames {
         assert!(f.before[0] <= f.after[0] && f.before[0] >= 0.);
         assert!(f.after[0] <= std::f64::consts::FRAC_PI_2);
-        // The width is monotone on this interval, so the smaller endpoint
-        // bounds clearance on the entire move.
         assert!(2. - f.before[0].cos() >= 1.);
         close(f.after[1], 2. - f.after[0].cos());
     }

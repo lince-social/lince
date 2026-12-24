@@ -47,8 +47,6 @@ impl Orders {
         if !any {
             return Ok(out);
         }
-        // A sheet without part orders still participates in invalidation.
-        // Materialize the hierarchy only if an order needs resolving.
         let files = out
             .inputs
             .iter()

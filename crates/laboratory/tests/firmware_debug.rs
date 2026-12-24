@@ -12,7 +12,6 @@ fn packet(body: &str) -> String {
     format!("${body}#{sum:02x}")
 }
 
-// The worker method itself can always be checked with the built-in fixture.
 #[test]
 fn step_continue_and_reset_on_the_same_image() {
     let image = fixture();

@@ -42,7 +42,6 @@ fn advance(mut q: State, end: f64, mut h: f64) -> Result<(State, usize), String>
     }
     Err("orbit step quota reached".into())
 }
-// Exact Kepler drift of the unperturbed WH split. The perturbation kick vanishes here.
 fn drift(e: f64, mean: f64) -> Result<State, String> {
     let mean = mean.rem_euclid(TAU);
     let mut anomaly = mean;

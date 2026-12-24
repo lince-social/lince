@@ -820,7 +820,6 @@ impl BoardFile {
             }
             index
         }
-        // Bucket by index cell so only nearby pieces are compared.
         let mut cells: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
         let mut inserted = 0usize;
         for (i, piece) in pieces.iter().enumerate() {
@@ -1037,7 +1036,6 @@ impl BoardFile {
         let islands = self.islands()?;
         let mut out = Vec::new();
 
-        // Which sheet net a pad belongs to, by persistent terminal identity.
         let mut pad_net = BTreeMap::<PadRef, usize>::new();
         let mut net_pads = BTreeMap::<usize, BTreeSet<PadRef>>::new();
         let label = |group: usize| {
@@ -1060,7 +1058,6 @@ impl BoardFile {
             }
         }
 
-        // Identical local labels in two sheet instances do not connect them.
         for island in &islands {
             let groups: BTreeSet<_> = island.pads.iter()
                 .filter_map(|pad| pad_net.get(pad).copied()).collect();
@@ -1075,8 +1072,6 @@ impl BoardFile {
             }
         }
 
-        // An open is one intended net whose pads land in more than one island; a
-        // pad alone in its island with no track at all is unrouted.
         let island_of = |pad: &PadRef| islands.iter().position(|i| i.pads.contains(pad));
         for (&group, pads) in &net_pads {
             let name = label(group);
@@ -1552,7 +1547,6 @@ fn point_in_polygon(p: Point, points: &[Point]) -> bool {
             return true;
         }
         if (a[1] > p[1]) != (b[1] > p[1]) {
-            // Exact crossing test: compare cross products instead of dividing.
             let dy = i128::from(b[1] - a[1]);
             let left = i128::from(p[0] - a[0]) * dy;
             let right = i128::from(b[0] - a[0]) * i128::from(p[1] - a[1]);
@@ -1583,8 +1577,6 @@ pub(crate) fn pad_shapes(source: &Source, placement: &Placement, pad: &Pad) -> R
     let offset = pad.drill.map_or([0, 0], |d| rotate(d.offset, spin));
     let hole = placement.pad_at(pad);
     let center = [hole[0] + offset[0], hole[1] + offset[1]];
-    // A point of the pad's own frame, on the board: turned by the pad's board angle, then carried
-    // to the land centre. A back-side placement is already stored mirrored.
     let place = |local: Point| {
         let turned = rotate(local, spin);
         [center[0] + turned[0], center[1] + turned[1]]
@@ -1607,10 +1599,6 @@ pub(crate) fn pad_shapes(source: &Source, placement: &Placement, pad: &Pad) -> R
             }]
         }
         PadShape::Rect => vec![rectangle_shape(pad.size, &place)],
-        // A rounded rectangle exactly: the two rectangles its straight sides bound, crossed, and
-        // a disc of the corner radius at each corner, so copper that only reaches the cut-away
-        // corner does not touch it. KiCad's radius is the ratio of the shorter side, 0.25 when
-        // the file states none.
         PadShape::RoundRect { .. } => {
             let r = pad.shape.corner_radius(pad.size)?;
             if r <= 0 {
@@ -1629,10 +1617,6 @@ pub(crate) fn pad_shapes(source: &Source, placement: &Placement, pad: &Pad) -> R
                 shapes
             }
         }
-        // A custom pad's anchor is the shape its `(options (anchor ...))` names. A circular
-        // anchor is a disc of the pad's size, which is exact; a rectangular one, and any spelling
-        // this codec does not know, stay the full rectangle, which over-states a round anchor and
-        // so can only report a touch early.
         PadShape::Custom => match pad_anchor(source, pad) {
             Anchor::Circle => vec![Shape::Disc {
                 center,
@@ -1716,8 +1700,6 @@ fn outline_shapes(local: &[Point], radius: i64, place: &impl Fn(Point) -> Point)
             points: points.clone(),
         });
     }
-    // With no stroke the filled contour already carries its own boundary; an outline of fewer
-    // than three vertices has no interior, so its edges are all there is of it.
     if radius > 0 || points.len() < 3 {
         for pair in points.windows(2) {
             out.push(Shape::Capsule {
@@ -1793,10 +1775,6 @@ fn pad_primitives(
                 );
                 out.extend(swept(&sampled, radius, 0, place));
             }
-            // A cubic Bézier, flattened to a polyline whose chords hold `CURVE_TOLERANCE`, then
-            // swept exactly as the arc's polyline is: every chord's capsule is inflated by half
-            // its own length, and never by less than the tolerance the flattening guarantees, so
-            // the union contains the stroked curve in full.
             "gr_curve" => {
                 let sampled = flatten_curve(source, item, pad)?;
                 out.extend(swept(&sampled, radius, CURVE_TOLERANCE, place));
@@ -1912,7 +1890,6 @@ pub fn flatten_bezier(control: [Point; 4]) -> Result<Vec<Point>> {
     let round = |p: [f64; 2]| [p[0].round() as i64, p[1].round() as i64];
     let mut out = vec![control[0]];
     let mut stack = vec![(as_float, 0u32)];
-    // The halves are pushed second-then-first, so the polyline comes out in curve order.
     while let Some((piece, depth)) = stack.pop() {
         let deviation = curve_deviation(&piece);
         if deviation <= CURVE_TOLERANCE as f64 {
@@ -1952,7 +1929,6 @@ fn arc_points(start: Point, mid: Point, end: Point) -> Vec<Point> {
     let (cx, cy) = (end[0] as f64, end[1] as f64);
     let determinant = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
     if determinant.abs() < 1.0 {
-        // Collinear within a nanometre: a straight chord is exact enough.
         return vec![start, mid, end];
     }
     let a2 = ax * ax + ay * ay;

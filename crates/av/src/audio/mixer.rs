@@ -72,7 +72,6 @@ impl Monitor {
     const REVOKED: u8 = 2;
 
     pub(super) fn admit(&self) {
-        // A writer dropped during open must never be reactivated.
         let _ = self.0.compare_exchange(
             Self::OPENING,
             Self::READY,
@@ -636,7 +635,6 @@ impl VoiceWriter {
         if self.ctl.playing.swap(on, Ordering::AcqRel) == on {
             return;
         }
-        // Monitors hold their own reservation even before the first samples.
         if self.ctl.monitor.is_none() {
             self.shared.want(on);
         }
@@ -825,8 +823,6 @@ impl Voice {
                 if ctl.closed.load(Ordering::Acquire) {
                     return false;
                 }
-                // Guard the consumer too. A queued microphone buffer (or a write
-                // racing a device failure) must never cross to another output.
                 if let Some(monitor)=&ctl.monitor {
                     let expires=ctl.expires.load(Ordering::Acquire);
                     if expires!=u64::MAX && sounds_at.saturating_add(
@@ -1155,8 +1151,6 @@ mod tests {
             VOICE_FRAMES,
             "the ring's length and no more"
         );
-        // The first frame played starts the clock, which wakes the writer too (`take_started`):
-        // that wake comes first, so the ones counted below are the room's alone.
         buffer(&mut r, 1, 0);
         assert!(voice.take_started());
         assert!(!voice.wait_room());

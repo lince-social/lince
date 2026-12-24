@@ -573,8 +573,6 @@ impl Router {
             let Some(slot) = fault else {
                 return Err(reason.describe(&self.schema));
             };
-            // The shared arbiter commits this withdrawal alongside valid
-            // peers. Rolling back the entire batch would resurrect old holds.
             *slot = Some(reason);
             return Ok(Some(Decision::Expired));
         }
@@ -1210,8 +1208,6 @@ impl ControllerSet {
         Ok(())
     }
 
-    // Failure rolls back proposals, never the expiry of an older command.
-    // Reconstruct only still-live holds, without replaying one-shot inputs.
     fn retire_after_error(&mut self, owner: &mut (impl Feature + ?Sized), now: u64) -> Result<(), String> {
         self.batch.clear();
         let mut expired = false;
@@ -1232,7 +1228,6 @@ impl ControllerSet {
             return self.release(owner);
         }
         if expired {
-            // If the owner cannot accept the remaining subset, fail closed.
             if self.combine().is_err() || (!self.batch.is_empty() && owner.apply(&self.batch).is_err()) {
                 return self.release(owner);
             }
@@ -1398,8 +1393,6 @@ mod shared_cases {
         ).unwrap();
         set.tick(&mut owner, 0).unwrap();
         assert_eq!(owner.level, 4.);
-        // The second proposal exceeds the grant. The previous 3 N hold
-        // has ended, while the peer's original 1 N hold is still valid.
         assert!(set.tick(&mut owner, 10).is_err());
         assert_eq!(owner.level, 1.);
         assert_eq!(set.effective()[0].value, 1.);

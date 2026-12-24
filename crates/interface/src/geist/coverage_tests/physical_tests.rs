@@ -73,8 +73,6 @@ fn physical_credentials_capture_and_external_requests_stay_with_the_operator() {
     }
     let w = stage.w();
     let uid = subject(w, ITEM).unwrap();
-    // Obtain a real formerly valid path and guard before restoring all the
-    // markers. In particular, Connect and Disconnect share a declaration.
     let mut restore = Vec::new();
     for (node, name, ..) in &protected {
         let key = w
@@ -116,8 +114,6 @@ fn physical_credentials_capture_and_external_requests_stay_with_the_operator() {
             "{name}"
         );
         assert!(handle(w, apply(&call, guard), true).is_err(), "{name}");
-        // Neither a scroll container nor a row may forward delegated input
-        // into one of its protected descendants.
         let mut parent = node;
         while parent != w.items[&ITEM].root {
             parent = w.rows.parent[parent as usize];

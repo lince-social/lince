@@ -78,10 +78,8 @@ fn terminal(pad: &Pad, theta: i32, back: bool, whence: &str) -> Result<Terminal>
         return refuse("a pad without a number is not read into a design");
     }
     let flip = |p: Point| if back { [p[0], -p[1]] } else { p };
-    // The pad's angle inside its footprint, in the stored (already flipped) frame.
     let inside = pad.rotation_mdeg - theta;
     let offset = pad.drill.map_or([0, 0], |d| d.offset);
-    // The copper sits at the pad position plus the offset turned with the pad.
     let land_at = add(pad.at, rotate(offset, inside));
     let w = pad.size[0];
     let land = match &pad.shape {
@@ -96,7 +94,6 @@ fn terminal(pad: &Pad, theta: i32, back: bool, whence: &str) -> Result<Terminal>
         }
         PadShape::Custom => return refuse("a custom pad is not read into a design"),
     };
-    // The hole relative to the land, in the land's own frame of the front-side package.
     let back_to_hole = flip([-offset[0], -offset[1]]);
     let hole = match pad.drill.map(|d| d.hole) {
         None => Hole::None,
@@ -143,7 +140,6 @@ fn terminal(pad: &Pad, theta: i32, back: bool, whence: &str) -> Result<Terminal>
         land,
         hole,
         layers,
-        // A KiCad turn is the design turn negated; the flip reverses it once more.
         rotation_mdeg: normal(if back { inside } else { -inside }),
         ..Terminal::default()
     })
@@ -268,7 +264,6 @@ pub fn construction(board: &BoardFile) -> Result<(Stack, Vec<Ply>)> {
         if !(matches!(kind, "core" | "prepreg") || name.starts_with("dielectric")) {
             continue;
         }
-        // Each sublayer: its thickness, permittivity and material, in file order.
         let mut subs: Vec<(i64, f64, Option<String>)> = vec![(0, FR4_PERMITTIVITY, None)];
         for item in layer.items().iter().skip(2) {
             match item {
@@ -376,7 +371,6 @@ fn read(board: &BoardFile, exact: bool) -> Result<Layout> {
         (low, high)
     };
     let mut parts: BTreeMap<Id, Part> = BTreeMap::new();
-    // Identical front-side packages under one library name are one part, as a BOM counts them.
     let mut known: BTreeMap<(String, String), Id> = BTreeMap::new();
     let mut instances = BTreeMap::new();
     let mut placements = BTreeMap::new();
@@ -449,7 +443,6 @@ fn read(board: &BoardFile, exact: bool) -> Result<Layout> {
         instances.insert(id, occurrence);
         placements.insert(placement.uuid.clone(), id);
     }
-    // Net names that only copper carries still name a net.
     for name in board
         .segments()
         .iter()

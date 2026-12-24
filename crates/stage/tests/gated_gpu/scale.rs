@@ -171,8 +171,6 @@ fn opaque_scale_pixels_match_the_general_world_pass() {
     };
     let camera = Camera::from_yaw_pitch(DVec3::new(0., 4., 0.), 0., 0., 1., 0.02, 2.);
     let (cell, off) = camera.split();
-    // The near red box must win against the green box drawn after it.
-    // The third box straddles the right edge of the viewport.
     let mut instances = vec![
         block(0, 0., 1., 0xff0000ff),
         block(1, 0.45, 0., 0xff00ff00),
@@ -194,8 +192,6 @@ fn opaque_scale_pixels_match_the_general_world_pass() {
     let serial = submitted(&mut stage, 1).views[0].1;
     let opaque = settled(&mut stage, "scale-opaque");
 
-    // A translucent box completely behind the red one forces the general
-    // mixed pass without changing any visible pixels.
     instances.push(block(3, 0., -2., 0x80ffffff));
     view.instances = instances.into();
     submit(&mut content, 0, Arc::new(view));
@@ -205,7 +201,6 @@ fn opaque_scale_pixels_match_the_general_world_pass() {
     assert!(r > g && r > b, "near box at centre: {r} {g} {b}");
     for y in (H - 220) / 2..(H + 220) / 2 {
         for x in (W - 440) / 2..(W + 440) / 2 {
-            // Allow a single UNORM rounding step, never a change in alpha.
             let alpha = ((y * W + x) * 4 + 3) as usize;
             assert_eq!(opaque[alpha], general[alpha], "alpha at {x}, {y}");
             assert!(
@@ -292,7 +287,6 @@ fn a_million_atom_submission_charges_all_aligned_world_buffers() {
     let Some((mut stage, mut content)) = layers(1) else {
         return;
     };
-    // A 1000 x 1000 grid of carbon sites, recorded once without an orbit timer.
     let rows = (0..1_000_000u32)
         .map(|i| {
             let q = |v: u32| v * 65535 / 999;
@@ -338,9 +332,6 @@ fn a_million_atom_submission_charges_all_aligned_world_buffers() {
     assert_eq!(result.serial, *serial);
     assert_eq!(result.positioned, sites);
     assert!(result.visible > 0 && result.unsampled > 0);
-    // 0.48 px/Å on both axes. The smallest quantised pitch is larger
-    // than a carbon diameter, and the diameter is smaller than one pixel.
-    // No two rows can win the same sample or one row win two samples.
     assert_eq!((result.missing, result.clipped, result.occluded), (0, 0, 0));
     assert_eq!(result.visible, result.pixels);
     let (lo, hi) = atoms::grid_sample_bounds();

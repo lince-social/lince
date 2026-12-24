@@ -43,8 +43,6 @@ fn seeded_registration_keeps_checkpoints_out_of_the_fit_and_reports_coverage() {
     assert!((accuracy.rms_m - rms).abs() < 1e-12 && rms > 0.);
     assert!((accuracy.worst_m - a.max(b)).abs() < 1e-12 && accuracy.worst_m < 0.03);
     assert_eq!(accuracy.within_3sigma, 2);
-    // A bad check must lower confidence without pulling the fitted frame
-    // towards the bad measurement or concealing its metre-scale error.
     survey.checks[1].target_m[2] += 1.;
     let (same, outlier) = survey.fit().unwrap();
     assert_eq!(fit.apply([1., 1., 1.].into()), same.apply([1., 1., 1.].into()));
@@ -190,7 +188,6 @@ fn a_measured_shell_cannot_verify_a_hidden_mechanism() {
 }
 
 fn check_views(world: &World) {
-    // One primitive per object and an independent background marker.
     let samples = [2., 4., 5.].map(|x| Gaussian {
         pos: Vec3::new(x, 1., 1.),
         rot: Quat::IDENTITY,

@@ -18,7 +18,6 @@ crate::study_profile!(
     Vessel,
     equilibrate
 );
-// GRI-Mech 3.0 O (L1/90) and O2 (TPIS89); reference pressure one atmosphere.
 const O: [f64; 7] = [
     2.56942078,
     -8.59741137e-5,

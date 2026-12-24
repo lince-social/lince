@@ -64,8 +64,6 @@ impl Comparison {
             }
             timer_ns.push(deadline);
         }
-        // Verify the explicit power-loss policy separately. The synthetic
-        // timer's off-and-reset contract says nothing about residual charge.
         let cut = timer_ns[COMPARE_EDGES - 1] + half / 2;
         timed.cut(lamp, cut)?;
         let off = timed.on(lamp) == Some(false)

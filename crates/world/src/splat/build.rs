@@ -190,8 +190,6 @@ pub fn build(mut gaussians: Vec<Gaussian>, opts: &BuildOptions) -> Vec<u8> {
 
 /// Reduce one regional level with the same membership rule on both sides of the merge.
 pub fn reduce_masked(input: &[Gaussian], keep: impl Fn(Vec3) -> bool) -> Vec<Gaussian> {
-    // Remove superseded centres before computing moments. A weighted centroid
-    // can fall back inside a hole even if every contributing point is outside.
     let selected: Vec<_> = input
         .iter()
         .filter(|s| s.is_valid() && keep(s.pos))

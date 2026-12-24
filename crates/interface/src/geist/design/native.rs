@@ -65,8 +65,6 @@ impl Saved {
 
 pub(super) fn initial(actor: Digest, base: Option<&Saved>) -> Document {
     let mut doc = base.map(|s| s.store.document().clone()).unwrap_or_default();
-    // Stable identities allow the reviewed scratch store and a newly
-    // created durable store to have the exact same source revision.
     let mut a = [0; 16];
     let mut b = [0; 16];
     a.copy_from_slice(&actor[..16]);
@@ -97,8 +95,6 @@ pub(super) fn capture(
     let task = digest(&("local-design/1", actor, doc.id.pid().ulid()))?;
     let principal = "local-design";
     let mut server = Server::new(4.);
-    // Only the local document operator reaches this path. The projection
-    // deliberately omits Record bindings and unrelated behavior parameters.
     let grant = Grant::new(
         doc.definitions.values().map(Source::of),
         Fields::POSE.with(Fields::NAME),
@@ -380,8 +376,6 @@ impl WorkspacePreview {
             {
                 return Err("Use Prepare Workspace copy and check the region and proxy dimensions.".to_string());
             }
-            // Reuse only the identical saved revision on the active, unlocked
-            // Canvas. A dirty or switched scene must be saved and selected again.
             if let Some(old) = cached
                 && old.owner.ptr_eq(&owner)
                 && old.bounds == bounds

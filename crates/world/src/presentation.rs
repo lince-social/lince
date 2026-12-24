@@ -679,8 +679,6 @@ impl SharedScene {
                 &mut v.list,
                 &mut v.cmds,
             );
-            // Copied into the one instance list before the view's pass; its view block rides the
-            // staging ring with it.
             self.memory.list_bytes_written += v.list.len() as u64 * 4;
             self.memory.view_bytes_written += size_of::<WorldViewGpu>() as u64;
             out.push(ViewDrawn {

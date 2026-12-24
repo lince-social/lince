@@ -261,7 +261,6 @@ impl Lacks {
                 },
             );
         };
-        // One step at a time: a provider first; its page (model, On) once one is connected.
         if self.provider {
             let (q, record) = (p.clone(), id.to_owned());
             add(
@@ -274,7 +273,6 @@ impl Lacks {
         let (q, record) = (p.clone(), id.to_owned());
         let page: Rc<dyn Fn(&mut World)> =
             Rc::new(move |w: &mut World| settings::open_fiote(&q, w, &record));
-        // One button to its page, which holds both its model and On.
         if self.model {
             add(w, "Choose its model", page);
         } else if self.off {
@@ -554,8 +552,6 @@ const MARKER_GLYPH: &str = "▼";
 /// Every one-line field's and picker's height in the item of node `at`: Search, In, To and the
 /// message, Settings' one height for its preset ([`settings::parts::value_height`]).
 fn follow_height(w: &mut World, node: NodeIdx, layout: LayoutStyle) {
-    // Theme changes rescale padding in place. The line height is computed
-    // separately and must follow them too, even for an already open thread.
     w.effect(move |w| {
         w.track_theme();
         w.set_layout(node, layout.min_h(settings::parts::value_height(w, node)));
@@ -605,7 +601,6 @@ fn popover_look() -> Visual {
 /// as the way to open it.
 fn quiet_combo(w: &mut World, toggle: NodeIdx) {
     w.set_visual(toggle, field_look());
-    // set_layout applies the theme once, including the gap between text and marker.
     follow_height(w, toggle, settings::parts::value_box(w, toggle));
     if let Some(marker) = w.rows.children(toggle).last() {
         let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
@@ -837,7 +832,6 @@ fn send_icon(
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
-    // The accent with something to send; else a muted circle that reads as idle.
     let ready = w.memo(ready);
     w.effect(move |w| {
         let on = w.read(ready);
@@ -1049,9 +1043,6 @@ fn model_offers(accounts: &Value) -> Rc<[ModelOffer]> {
         let label = settings::account_label(a);
         let favorites = array(&a["favorites"]);
         let mut models: Vec<_> = array(&a["models"]).iter().collect();
-        // With no catalog the Cell exposes a default only for an ID the
-        // person entered. Offer it in all three pickers, without inventing
-        // reasoning or speed options the service never advertised.
         for id in array(&a["manual_models"]).iter().filter_map(Value::as_str) {
             out.push(ModelOffer {
                 account: text(a, "id").to_owned(),
@@ -1291,7 +1282,6 @@ fn keys(p: &Rc<Panel>, w: &mut World, root: NodeIdx) {
             old.as_ref().is_some_and(|o| o(w, n, ks, mods, repeat)) || panel.shortcut(w, ks, mods)
         },
     ));
-    // The handler each field carries now, by address: a field is given the keys once.
     let given: Rc<RefCell<BTreeMap<NodeIdx, usize>>> = Rc::default();
     let panel = p.clone();
     w.effect(move |w| {
@@ -1421,8 +1411,6 @@ fn popover_at(
         let col = build(w, root, &close);
         w.keep_tab(item, true);
         w.on_cleanup(move |w| w.keep_tab(item, false));
-        // Opaque, in the Castle's own colours: the popup's item has the shared theme, whose
-        // grounds may differ from the page it covers or let it show through.
         let theme = w.theme_of(owner);
         let ground = Visual {
             fill: theme.colour(look::SAND_FILL),
@@ -1464,8 +1452,6 @@ fn popover_at(
                 true
             },
         ));
-        // Reactive lists can build their buttons after the popup itself.
-        // Give Escape a target immediately, then focus the first available row.
         if let Some(first) = first_focusable(w, col) {
             w.set_focus(Some(first));
         } else {
@@ -1698,7 +1684,6 @@ impl Panel {
     }
     /// The Castle's entries in a thread's message tools: a voice conversation.
     pub fn message_tools(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
-        // The microphone is the person's own.
         self.operator_button(w, parent, "Voice conversation", |p, w| {
             p.start_conversation(w)
         });
@@ -1779,7 +1764,6 @@ impl Panel {
             0x6e | 0x4e if ctrl => {
                 let field = self.message.get();
                 if page != Page::NewThread {
-                    // Its message field takes the keyboard when it is built.
                     self.open_new(w);
                 } else if w.rows.is_live(field) {
                     w.set(self.drawer, false);
@@ -1830,7 +1814,6 @@ impl Panel {
             return false;
         }
         if narrow && !w.peek(self.drawer).unwrap_or(false) {
-            // The drawer gives its first control, Search, the keyboard.
             w.set(self.drawer, true);
             return true;
         }
@@ -1959,8 +1942,6 @@ impl Panel {
             if !w.rt.signal_alive(p.status.id) {
                 return;
             }
-            // A permission can arrive after this command read its response. Read the
-            // latest status again if we skipped a watch update during the command.
             if p.missed_update.replace(false) {
                 w.notify(p.target_changed.id);
             }
@@ -1993,12 +1974,10 @@ impl Panel {
             .as_ref()
             .is_none_or(|old| old != &snapshot);
         let record = text(&snapshot.visible, "record");
-        // A thread no Fiote answers reports no record: its inspection is done all the same.
         if self.inspecting.get() && (record.is_empty() || record == *self.record.borrow()) {
             self.inspecting.set(false);
             w.report_operation(self.item, "inspect a Fiote");
         }
-        // A thread's status names the Fiote it belongs to: what the thread's controls act for.
         if !record.is_empty() && !self.thread.borrow().is_empty() && *self.record.borrow() != record
         {
             self.record.replace(record.into());
@@ -2046,9 +2025,6 @@ impl Panel {
             }
         }
         if page == Page::NewThread && now != page {
-            // Setup can change the speaker, including to a standalone agent
-            // without an account. Wait for fresh status on return. Rebuilding
-            // the same draft (for example, to translate it) keeps its controls.
             w.set(self.dashboards, None);
             w.set(self.accounts, Rc::new(Value::Null));
         }
@@ -2064,7 +2040,6 @@ impl Panel {
         }
         w.notify(self.conversation.id);
         w.set(self.cursor, thread.to_owned());
-        // Chosen in the drawer, which closes: the caret goes to the message field.
         if w.peek(self.drawer).unwrap_or(false) {
             self.focus.set(true);
         }
@@ -2079,8 +2054,6 @@ impl Panel {
         if pinned.is_none() {
             self.marking.replace(thread.into());
         }
-        // Pin and Unpin show at once: the row moves, and the menu reads it, before the list's
-        // next answer.
         let was = w
             .peek(self.rows)
             .unwrap_or_default()
@@ -2102,7 +2075,6 @@ impl Panel {
                     w.set(p.status, if pinned { "Pinned" } else { "Unpinned" }.into());
                     return;
                 }
-                // Not saved: the row says what it was.
                 if p.pins.borrow_mut().remove(&id).is_some()
                     && let Some(was) = was
                 {
@@ -2259,7 +2231,6 @@ impl Panel {
 
     pub fn watch(self: &Rc<Self>, w: &mut World) {
         directories::listen(self, w);
-        // A sign-in started in Settings finishes even if the person returns to chat.
         settings::poll(self, w);
         let panel = self.clone();
         let full = w.memo(move |w| {
@@ -2273,7 +2244,6 @@ impl Panel {
         w.effect(move |w| {
             let full = w.read(full);
             w.get(panel.target_changed);
-            // Hidden, the Castle asks for nothing; shown again, it reads once more.
             if !w.read(shown) {
                 return;
             }
@@ -2413,7 +2383,6 @@ impl Panel {
                     .w(Sizing::Fill(1.))
                     .h(Sizing::Fill(1.))
                     .clip(),
-                // Square, as the Castle's own frame around it: rounded corners would show it.
                 Visual {
                     radius: 0.,
                     ..look::sand_visual()
@@ -2462,7 +2431,6 @@ impl Panel {
                     w.set_layout(main, shown.1);
                 });
             });
-            // The drawer covers the page and takes the keyboard; Escape gives it back.
             let panel = p.clone();
             w.effect(move |w| {
                 if !(w.read(narrow) && w.get(drawer)) {
@@ -2512,7 +2480,6 @@ impl Panel {
                 look::text(look::SMALL, SECONDARY),
                 move |w| w.get(status),
             );
-            // Empty, the status line takes no room under the composer.
             w.effect(move |w| {
                 let empty = w.get(status).is_empty();
                 w.untrack(|w| {

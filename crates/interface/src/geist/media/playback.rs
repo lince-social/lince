@@ -62,7 +62,6 @@ impl Playback {
     pub(super) fn submit_at(&mut self,frame:&ResultFrame,last:bool,at:u64) {
         let Some(output)=&mut self.route else{return};
         if !self.started {
-            // Live capture can take several ticks to acquire its first window.
             output.start_at(frame.index);
             self.started=true;
         }

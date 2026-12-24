@@ -49,7 +49,6 @@ impl Pins {
         };
         let icarus = match program.file_name().and_then(|n| n.to_str()) {
             Some("iverilog" | "vvp") => {
-                // Fixed order and fixed-length digests, independent of the local prefix.
                 let mut hash = blake3::Hasher::new();
                 for file in crate::tool::icarus::installation(program)?.1 {
                     hash.update(fingerprint(&file)?.as_bytes());

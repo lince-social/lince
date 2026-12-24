@@ -243,7 +243,6 @@ fn make_parents(root: &Path, relative: &Path) -> Result<(), EngineError> {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 match std::fs::create_dir(&next) {
                     Ok(()) => {}
-                    // Made meanwhile by someone else: what stands there is checked below.
                     Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                     Err(error) => {
                         return Err(refused(format!(

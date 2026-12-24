@@ -118,8 +118,6 @@ impl Lens {
 }
 
 type P = [f64; 2];
-// Each cell is convex in 3D. Its XY projection is the hull of its
-// projected vertices. Union the filled cells, retaining through holes.
 fn fill(rows: &mut [u64], scale: f64, vertices: &[[f64; 3]]) {
     let origin = SIDE as f64 / 2.;
     let mut pts: Vec<P> = vertices

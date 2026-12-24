@@ -56,9 +56,6 @@ impl Drop for Unpublished {
 
 impl Pending {
     fn publish_group(group: std::vec::Drain<'_, Self>) -> io::Result<()> {
-        // Finish data writes before dirtying the directory with any
-        // rename. A failure syncing the last member still leaves the
-        // whole group unpublished and removes its temporary files.
         for chunk in group.as_slice() {
             chunk.file.sync_data()?;
         }
@@ -103,10 +100,6 @@ impl DirChunks {
         let path = self.path(hash);
         match fs::symlink_metadata(&path) {
             Ok(entry) => {
-                // Undo often reuses both an old blob and its root. A file
-                // with the right name can have been damaged in the meantime.
-                // Check it against the exact proposed bytes before publishing
-                // a receipt. Never overwrite the old revision on a mismatch.
                 let damaged = || {
                     io::Error::new(
                         io::ErrorKind::InvalidData,
@@ -169,15 +162,10 @@ impl Chunks for DirChunks {
     }
 
     fn put_all(&mut self, chunks: &[(Hash, Vec<u8>)]) -> io::Result<()> {
-        // A board edit normally adds a source blob and its new root. Give
-        // the filesystem both writes before the first data sync. Keep the
-        // number of open handles bounded during a multi-file import.
         const BATCH: usize = 8;
         let mut pending = Vec::with_capacity(chunks.len().min(BATCH));
         for group in chunks.chunks(BATCH) {
             for (i, (hash, bytes)) in group.iter().enumerate() {
-                // Equal members share a temporary name. A previous group
-                // has already renamed it by the time we stage this group.
                 if group[..i].iter().any(|(earlier, _)| earlier == hash) {
                     continue;
                 }
@@ -207,8 +195,6 @@ fn a_late_data_sync_failure_leaves_no_chunk_of_the_group_published() {
         .map(|(hash, data)| chunks.stage(hash, data).unwrap().unwrap())
         .collect();
 
-    // The first descriptor is a regular file. Linux refuses fdatasync
-    // on the second descriptor even though both writes have completed.
     group[1].file = File::open("/dev/null").unwrap();
     assert!(Pending::publish_group(group.drain(..)).is_err());
     for (hash, _) in &members {

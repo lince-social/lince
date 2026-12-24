@@ -215,8 +215,6 @@ pub(super) fn prepare(m: &Manifest, bytes: &[u8], check_runtime: bool) -> Result
     if !check_runtime {
         return Ok(graph);
     }
-    // Feed tract only the admitted protobuf. Unknown fields never travel
-    // across this boundary and no file path is supplied to the loader.
     let mut reader = std::io::Cursor::new(model.encode_to_vec());
     let checked = tract_onnx::onnx()
         .model_for_read(&mut reader)

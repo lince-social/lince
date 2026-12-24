@@ -439,8 +439,6 @@ impl Admission {
         if self.generation != generation(self.scope) {
             return Usable::Revoked;
         }
-        // A repeated display of the newest sample keeps the original age.
-        // A delayed older sample is a reversal even while still cached.
         if self.highest_seen.is_some_and(|high| obs.sequence < high) {
             return Usable::SequenceReversed;
         }
@@ -540,8 +538,6 @@ impl Scope {
 /// which generation that is. Revoking bumps the generation and zeroes the count at once, so a
 /// lease issued before it is no longer current and no longer counted.
 struct Counters {
-    // Serialize generation changes with every count update. Reads of the
-    // generation on the frame path still need just the atomic load.
     live: Mutex<usize>,
     generation: AtomicU64,
 }
@@ -629,8 +625,6 @@ impl Lease {
 impl Drop for Lease {
     fn drop(&mut self) {
         let counters = &SCOPES[self.scope.slot()];
-        // Only a lease of the current generation is counted; a revoked one was already
-        // discounted by `revoke`, and must not take the count below zero.
         {
             let mut live = counters.live();
             if self.generation == counters.generation.load(Ordering::SeqCst) {

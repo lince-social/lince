@@ -54,7 +54,6 @@ fn scalar_net_cell_and_source_bounds_are_inclusive() {
 
 #[test]
 fn input_delivery_and_trace_quotas_fail_independently() {
-    // Repeated identical drives consume deliveries without adding transitions.
     let inputs = "@0 x 0\n".repeat(4096);
     assert_eq!(evaluate(&inputs).unwrap().changes.len(), 1);
     assert_eq!(
@@ -62,7 +61,6 @@ fn input_delivery_and_trace_quotas_fail_independently() {
         "HDL input quota exceeded"
     );
 
-    // A single clock-to-Q delivery adds one event beyond the count of inputs.
     let clock = "dff q d c\n@0 d 1\n@0 c 0\n@1 c 1\n";
     let mut batch = format!("{clock}{}", "@0 x 0\n".repeat(4092));
     evaluate(&batch).unwrap();
@@ -72,7 +70,6 @@ fn input_delivery_and_trace_quotas_fail_independently() {
         "HDL delivery quota exceeds 4096"
     );
 
-    // The combinational buffer changes twice as many nets as delivered inputs.
     let mut trace = String::from("buf y a\n");
     for t in 0..2048 {
         writeln!(trace, "@{t} a {}", t % 2).unwrap();

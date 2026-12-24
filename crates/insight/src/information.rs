@@ -342,8 +342,6 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
 pub fn update_controls(w:&mut World,st:&Rc<State>,page:NodeIdx,
     info:lince_content::reactive::Memo<Option<Rc<Info>>>) {
     let actions = look::column(w, page, 10.0);
-    // A Check can also install an update. Do not expose any descendant,
-    // including the reservation buttons, to a generic control binding.
     w.part_key(actions,"geist-authority");
     let (st1, st2) = (st.clone(), st.clone());
     look::keyed(

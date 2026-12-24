@@ -229,8 +229,6 @@ pub struct Encoder {
     scratch: Vec<Prim>,
     uses: Vec<(u32, u32)>,
     block_requested: bool,
-    // An item can have more live chunks than fit in its first grant.
-    // Only a grant reawakens these owners, and only if their slots still match.
     waiting: FxHashMap<NodeIdx, u32>,
     waiting_summaries: BTreeSet<ItemId>,
     pub stats: EncodeStats,
@@ -637,8 +635,6 @@ fn emit_node(
         }
     }
     if own_box && w.pressed_button(n) {
-        // Paint inside the button, behind the label. No change to its hit box,
-        // border width or ordinary visual survives a release or cancellation.
         let scope = w.styles.scope_of(w.rows.item[i]);
         let tint = w.styles.intern_visual_in(scope, Visual {
             fill: crate::theme::faded(crate::theme::colour(crate::theme::slot::ACCENT), 72),
@@ -811,9 +807,6 @@ fn emit_node(
             }
         }
         NodeKind::Editable => {
-            // An unwrapped line may be wider than its field. Keep the caret in view without
-            // moving the border or changing the layout. The inner clip must still inherit
-            // the scroll viewport. Fitting lines need no extra clip or table entry.
             let line = {
                 let World { fields, text, .. } = &mut *w;
                 let Some(fs) = fields.get_mut(&n) else {
@@ -1727,8 +1720,6 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
     let World { enc, shell, .. } = &mut *w;
     let Some(range) = enc.write(shell, &prims) else {
-        // No summary changed, so its old clip must stay live. Return
-        // only slots that have never reached the Stage.
         up.props.truncate(props_before);
         if first {
             enc.unused_inner(id_slot);
@@ -2084,9 +2075,6 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
             if w.enc.block_requested && w.enc.scratch.len() <= BLOCK_PRIMS as usize {
                 w.enc.waiting.insert(o, w.rows.inner[o as usize]);
             }
-            // Slot numbers in every following patch refer to the final
-            // order. Reserve a missing insert now or later patches can
-            // replace another owner's chunk and leak its old primitives.
             if is_new {
                 chunks.push(ChunkPatch::Insert {
                     at: at as u32,
@@ -2099,8 +2087,6 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
                     rec.chunk = None;
                 }
             } else if w.owners.get(&o).is_some_and(|rec| rec.chunk.is_none()) {
-                // A row index may be reused before publication. Its old
-                // contents no longer have a valid transform or clip.
                 replaces.push(ChunkPatch::Replace {
                     slot: at as u32,
                     range: ArenaRange::EMPTY,

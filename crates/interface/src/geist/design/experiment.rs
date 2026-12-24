@@ -53,8 +53,6 @@ impl Dataset {
                     .iter()
                     .find(|a| a.actor == actor)
                     .ok_or("Missing actor")?;
-                // A negative gate relinquishes a lease. It must stay
-                // distinguishable from actively commanding zero.
                 let active = !a.commands.is_empty();
                 if active && a.commands.len() != schema.outputs.len() {
                     return Err("Choose a role which controls its selected outputs together".into());
@@ -90,8 +88,6 @@ impl Dataset {
             }
             let mut rows = report.ordinary.transitions(episode);
             for run in &report.comparisons {
-                // Counterfactuals share the same episode as the unmodified
-                // trajectory. A training split must keep them together.
                 rows.extend(run.transitions(episode));
             }
             (
@@ -245,8 +241,6 @@ impl Course {
                 .ok_or("Reduce the number of cases")?;
             answers.push(answer);
             if self.collect {
-                // A renamed or repeated teacher cannot turn the same
-                // environment into an independent validation episode.
                 if !seen.insert(digest(&(
                     &e.start,
                     &e.ordinary,

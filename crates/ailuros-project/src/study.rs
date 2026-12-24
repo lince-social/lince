@@ -573,11 +573,8 @@ pub enum Withheld {
 /// The status a withheld pass carries. None of these is a failure and none of them is a pass.
 pub fn withhold(reason: Withheld) -> check::Status {
     match reason {
-        // A run that broke established nothing either way.
         Withheld::WorkerFailed(_) | Withheld::Cancelled => check::Status::Inconclusive,
-        // An absent input or an unsupported request means the operation cannot proceed at all.
         Withheld::MissingInput(_) | Withheld::Unsupported { .. } => check::Status::Blocked,
-        // Nothing has been measured yet. The claim stays open.
         Withheld::NeverRun { .. } => check::Status::Unrun,
     }
 }

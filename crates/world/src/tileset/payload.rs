@@ -529,7 +529,6 @@ pub fn decode(bytes: &[u8]) -> Result<Product, PayloadError> {
             blocks: r.take(n)?.to_vec(),
         });
     }
-    // Every vertex takes at least seven bytes and every index one: refuse before allocating.
     if bytes.len() - r.at < nv * 7 + ni {
         return Err(PayloadError("The payload ends early.".into()));
     }
@@ -634,7 +633,6 @@ mod tests {
         assert!(s.packed * 2 < s.source, "{s:?}");
         assert!(s.encoded < s.packed, "{s:?}");
         assert_eq!(s.texture_blocks * 4, s.texture_source);
-        // 81 vertices: 16-bit indices.
         assert_eq!(p.index_width(), 2);
         assert_eq!(p.to_mesh_data().vertices.len(), 81);
     }
@@ -681,13 +679,10 @@ mod tests {
         let mut bad = bytes.clone();
         bad[0] = b'X';
         assert!(decode(&bad).is_err());
-        // A vertex count beyond the limit (offset of the count: magic, layer, tile, revision,
-        // origin, extent, uv box, error).
         let at = 4 + 4 + 8 + 8 + 24 + 12 + 16 + 4;
         let mut huge = bytes.clone();
         huge[at..at + 4].copy_from_slice(&(MAX_VERTICES as u32 + 1).to_le_bytes());
         assert!(decode(&huge).is_err());
-        // An index past the last vertex: the final index delta pushed up.
         let mut p = sample();
         let n = p.vertices.len() as u32;
         if let Some(last) = p.indices.last_mut() {

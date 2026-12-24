@@ -31,7 +31,6 @@ fn a_prepared_snapshot_adopts_nothing_until_its_bytes_are_accepted() {
     let dir = tempdir().expect("a scratch directory");
     let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
 
-    // An accepted first save: the base every later refusal must leave in place.
     let first = match session
         .save_revision(&dir.path().join("first.ailuros"), Expectation::absent())
         .expect("the first save runs")
@@ -41,7 +40,6 @@ fn a_prepared_snapshot_adopts_nothing_until_its_bytes_are_accepted() {
     };
     assert!(session.unsaved().is_empty());
 
-    // An edit, then a snapshot prepared in a staging place: written, valid, not adopted.
     session
         .stage_source(MAIN, b"fn main() {}\n".to_vec(), Role::Source)
         .expect("the edit stages");
@@ -58,14 +56,11 @@ fn a_prepared_snapshot_adopts_nothing_until_its_bytes_are_accepted() {
     assert!(listed.verified, "every member matches its declared digest");
     assert!(listed.files.iter().any(|file| file.path == MAIN));
 
-    // The destination refuses the bytes, so nothing is adopted: the draft is whole.
     assert_eq!(session.base(), Some(&first), "the base did not move");
     assert_eq!(session.exported(), Some(&first), "nothing was exported");
     assert_eq!(session.unsaved(), vec![MAIN.to_owned()], "the edit is still unsaved");
     assert!(!session.history().iter().any(|r| r.0 == revision));
 
-    // Prepared again for a newly granted place: the same contents carry the same revision, and
-    // a receipt no preparation issued adopts nothing.
     let (accepted, again) = written(
         session
             .prepare_revision(&dir.path().join("granted.ailuros"), Expectation::absent())
@@ -83,7 +78,6 @@ fn a_prepared_snapshot_adopts_nothing_until_its_bytes_are_accepted() {
     }
     assert_eq!(session.base(), Some(&first), "a refused adoption moves nothing");
 
-    // An edit made while the bytes are on their way stays unsaved after the adoption.
     session
         .stage_source(LATER, b"// after the snapshot\n".to_vec(), Role::Source)
         .expect("a later edit stages");
@@ -99,13 +93,11 @@ fn a_prepared_snapshot_adopts_nothing_until_its_bytes_are_accepted() {
     assert_eq!(session.unsaved(), vec![LATER.to_owned()], "only the later edit is unsaved");
     assert!(session.history().iter().any(|r| r.0 == again));
 
-    // Adopted once: the same receipt adopts nothing a second time.
     assert!(matches!(
         session.adopt_prepared(&accepted),
         Err(Error::Refused(_))
     ));
 
-    // A later preparation replaces an earlier one: the earlier receipt adopts nothing.
     let (earlier, _) = written(
         session
             .prepare_revision(&dir.path().join("earlier.ailuros"), Expectation::absent())

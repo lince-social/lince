@@ -566,7 +566,6 @@ impl Capture {
                 clipped.push(points.len());
             }
             if min > max {
-                // Nothing finite in this bucket: the reading itself is what there is to show.
                 let v = samples[start].values.get(slot).copied().unwrap_or(f64::NAN);
                 min = v;
                 max = v;
@@ -607,7 +606,6 @@ impl Capture {
         let level = self.setup.trigger.level();
         let samples = self.samples();
         let mut out = Vec::new();
-        // The trigger sample is the first of those after the trigger.
         let triggered = self.trigger_ns.map(|_| self.before.len());
         let mut previous: Option<&Sample> = None;
         for (i, s) in samples.iter().enumerate() {
@@ -791,14 +789,12 @@ mod tests {
         assert!(!fine.decimated);
         assert_eq!(coarse.points.len(), 4);
         assert_eq!(fine.points.len(), capture.len());
-        // The spike is compressed into one of four points and is still that point's peak.
         assert!(coarse.points.iter().any(|p| p.max == 10.));
         assert!(fine.points.iter().any(|p| p.max == 10. && p.min == 10.));
         assert_eq!(coarse.sample_interval_ns, fine.sample_interval_ns);
         assert_eq!(coarse.gaps, fine.gaps);
         assert!(coarse.clipped.is_empty() && fine.clipped.is_empty());
 
-        // The display rate cannot move the trigger, lose the crossing or change a reading.
         assert_eq!(capture.trigger_ns(), Some(5_000));
         assert_eq!(
             capture.events(),
@@ -846,7 +842,6 @@ mod tests {
             (0, 1.),
             (1_000, f64::INFINITY),
             (2_000, 2.),
-            // 2 µs on: the sample due at 3 µs was never taken.
             (4_000, 3.),
             (5_000, 4.),
         ] {
@@ -875,7 +870,6 @@ mod tests {
         assert_eq!(drawn.gaps, [(2_000, 4_000)]);
         assert_eq!(drawn.sample_interval_ns, 1_000);
         assert!(!drawn.decimated);
-        // A window holding a reading with no number has no measurement; one past it has.
         assert_eq!(capture.measure(0, (0, 5_000)), None);
         let measured = capture.measure(0, (2_000, 5_000)).unwrap();
         assert_eq!((measured.min, measured.max, measured.mean), (2., 4., 3.));

@@ -52,7 +52,6 @@ fn validation_and_test_never_contribute_to_normalization_or_gradients() {
     );
     data.reverse();
     assert_eq!(config.partitions(&data).unwrap(), partitions);
-    // A fixed, nonzero initializer checks the inverse coordinate transform.
     let initial = Model::dense(vec![1, 1], vec![vec![2.]], vec![vec![-9.]]).unwrap();
     let original = fit(&data, &config, Some(&initial), None, 1, || false).unwrap();
     for row in &mut data {
@@ -230,7 +229,6 @@ fn masked_cross_entropy_is_stable_and_can_learn_a_non_hinge_action() {
 }
 
 fn reward(model: &Model, seed: u64, split: Split) -> Result<f64, String> {
-    // A two-step plant. Model output is the increment applied to state.
     let mut policy = model.prepare()?;
     let mut command = [0.];
     let mut position = (seed % 5) as f64 * 0.001;
@@ -277,7 +275,6 @@ fn paired_rollouts_recover_partial_generations_and_never_tune_on_final_scores() 
             assert_eq!(calls.iter().filter(|(_, other)| *other == seed).count(), 1);
         }
     }
-    // All candidate directions and the updated policy share starts.
     let first = config.episodes * 2;
     for other in 1..=config.population {
         let start = first + other * config.episodes;

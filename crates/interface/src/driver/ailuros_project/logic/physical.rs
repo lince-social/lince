@@ -87,8 +87,6 @@ impl Case {
             })
         }
         let origins = origins.try_into().map_err(|_| "Choose a pixel kernel.")?;
-        // Both paths have checked the observation's installation interval.
-        // Recover that host by identity even if the IDE selected the testbench.
         let slot = s
             .scene()
             .installed_at(&tile.host)
@@ -514,9 +512,6 @@ pub(super) fn eligibility(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: form
                 ("Why study a chip", "", 350.),
             ],
         );
-        // Authorize the exact handoff reviewed by the designer. Selecting a
-        // different study or replacing an upstream input hides the controls
-        // until the reviewed evidence matches again. No tool runs on a read.
         let state = w.signal(None::<Rc<(Case, Inputs)>>);
         let selected = move |w: &mut World| Case {
             measured: string(w, work),
@@ -533,8 +528,6 @@ pub(super) fn eligibility(w: &mut World, panel: NodeIdx, v: &Rc<Castle>, f: form
             let result = case.check(&shared.session.borrow());
             match result {
                 Ok(proof) => {
-                    // Only an explicit successful review moves the selection.
-                    // Neither editing a study name nor receiving a job does so.
                     shared.select(w, Some(proof.host));
                     w.set(state, Some(Rc::new((case, proof.inputs))));
                     view.say(w, "Registered block verified. Physical design is available.")

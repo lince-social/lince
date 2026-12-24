@@ -24,7 +24,6 @@ pub struct Saved {
     pub authority_node_id: Option<String>,
 }
 impl Saved {
-    // Location grants and the viewpoint they reveal belong to the live session.
     fn for_scene(
         mut self,
         camera: Camera,
@@ -199,7 +198,6 @@ impl Castle {
         })
     }
     pub fn snapshot(&self, w: &mut World) -> String {
-        // Switching a feed can leave the viewpoint unchanged.
         w.get(self.feed.scope);
         let saved = self.saved.borrow().clone().for_scene(
             w.get(self.camera),
@@ -253,8 +251,6 @@ impl Castle {
         w.peek(self.job) == Some(None) && w.peek(self.show_settings) == Some(false)
     }
 
-    // A refresh reuses exactly the current authorized viewport or feed.
-    // Inputs cannot override its query, camera, invitation or bitmap size.
     pub fn refresh(&self, w: &mut World, feed: bool, apply: bool) -> bool {
         let active = w.peek(self.show_settings)==Some(false) &&
             if feed { self.feed_mounted.get() } else { self.paint_mounted.get() };
@@ -608,8 +604,6 @@ impl Castle {
         [(width - 2. * padding).clamp(80., 1536.).round() as u32, 360]
     }
     fn viewport(self: &Rc<Self>, w: &mut World, view: NodeIdx, size: [u32; 2]) {
-        // Images have their own paint chunk above ordinary siblings. Keep
-        // captions and selections in following chunks so the raster cannot hide them.
         let layer = LayoutStyle {
             dir: Dir::Free,
             ..Default::default()
@@ -627,7 +621,6 @@ impl Castle {
             let theme = w.theme_of(p.item);
             let colours = if high_contrast {
                 [
-                    // Water blends 35% accent into land in linear RGB.
                     rgba(0, 0, 0, 255),
                     rgba(255, 255, 255, 255),
                     rgba(0, 220, 255, 255),
@@ -686,7 +679,6 @@ impl Castle {
                     ImageFit::Fill,
                 );
                 for (text, at) in &picture.labels {
-                    // A solid backing keeps labels readable across roads and dark water.
                     let label = w.label(
                         captions,
                         LayoutStyle {

@@ -95,8 +95,6 @@ impl Pairings {
                 }
                 self.clients = clients;
             }
-            // A damaged credential file must neither prevent the Cell starting
-            // nor be silently overwritten with a new list.
             Err(error) => self.unavailable = Some(error),
         }
     }
@@ -261,7 +259,6 @@ impl Pairings {
                     return Err("Choose up to 64 Records.".into());
                 }
                 for record in records.iter_mut() {
-                    // Never reinterpret a pinned ID as another Record's slug.
                     if nucleus::valid_uid(record, "r") {
                         if !store::records::exists(&engine.store.pool, record)
                             .await
@@ -313,13 +310,9 @@ fn current<'a>(clients: &'a mut Clients, id: &str, revision: u64) -> Result<&'a 
         .ok_or_else(|| "This pairing changed. Refresh the agent list.".into())
 }
 
-// A copied configuration is the only response containing a private credential.
-// The TOML form uses the local client's standard mcp_servers table.
 fn configuration(saved: &Saved, toml: bool) -> Result<Secret, String> {
     let id = &saved.client.id;
     let token = &saved.token.0;
-    // Match utils::instance::control_directory even when the client filters
-    // the process environment or starts in another login session.
     let directory = std::env::var_os("XDG_RUNTIME_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
@@ -328,8 +321,6 @@ fn configuration(saved: &Saved, toml: bool) -> Result<Secret, String> {
         .filter(|_| directory.is_absolute())
         .ok_or("Use an absolute UTF-8 runtime directory for MCP.")?;
     if toml {
-        // JSON string escapes are valid TOML basic-string escapes. DEL must
-        // also be escaped in TOML. IDs and tokens are generated locally.
         let quoted = json!(runtime).to_string().replace('\u{7f}', "\\u007f");
         Ok(Secret(format!(
             "[mcp_servers.lince]\ncommand = \"lince\"\nargs = [\"--mcp-stdio\"]\n[mcp_servers.lince.env]\nXDG_RUNTIME_DIR = {quoted}\nLINCE_MCP_PAIRING = \"{id}\"\nLINCE_MCP_TOKEN = \"{token}\"\n"

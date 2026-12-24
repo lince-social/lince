@@ -133,8 +133,6 @@ fn a_new_support_wakes_the_sleeper_onto_it_and_a_late_proxy_is_refused() {
     let mut w = resting();
     let before = w.pose(1).expect("the card").pos;
 
-    // The source is edited twice: the support lowered to 150, then to 100. Until a valid proxy
-    // comes, the one in use stays and the card sleeps on it.
     revise(&mut w, 2);
     revise(&mut w, 3);
     let s = w.support(SUPPORT).expect("the support");
@@ -147,7 +145,6 @@ fn a_new_support_wakes_the_sleeper_onto_it_and_a_late_proxy_is_refused() {
         "kept where it was"
     );
 
-    // The proxy for revision 2 comes late, after revision 3 was accepted: refused.
     support(&mut w, 2, slab(150.0));
     let r = &w.support_reports()[0];
     assert!(!r.accepted && r.woke.is_empty() && r.kept.is_empty());
@@ -161,7 +158,6 @@ fn a_new_support_wakes_the_sleeper_onto_it_and_a_late_proxy_is_refused() {
         "the old support still holds the card"
     );
 
-    // The proxy for revision 3: applied at the boundary, the card wakes.
     support(&mut w, 3, slab(100.0));
     let r = w.support_reports().last().expect("a report").clone();
     assert!(r.accepted, "{r:?}");
@@ -170,7 +166,6 @@ fn a_new_support_wakes_the_sleeper_onto_it_and_a_late_proxy_is_refused() {
     assert!(!asleep(&w), "awake before the next step");
     assert_eq!(w.support(SUPPORT).expect("the support").active, Some(3));
 
-    // It falls, comes into contact with the new support, and sleeps again there.
     let steps = rest(&mut w);
     assert!(steps > 10, "it fell: {steps} steps");
     assert!(asleep(&w), "asleep again");
@@ -187,7 +182,6 @@ fn a_new_support_wakes_the_sleeper_onto_it_and_a_late_proxy_is_refused() {
     let v = w.vel(1).expect("the card");
     assert!(v.lin.iter().all(|c| *c == 0.0), "at rest: {v:?}");
 
-    // Later still, the proxy for revision 2 again: refused, nothing moves.
     let settled = w.pose(1).expect("the card").pos;
     support(&mut w, 2, slab(150.0));
     assert_eq!(w.support(SUPPORT).expect("the support").refused, 2);
@@ -202,8 +196,6 @@ fn a_proxy_whose_support_moved_less_than_the_contact_tolerance_leaves_the_sleepe
     let mut w = resting();
     let before = w.pose(1).expect("the card").pos;
 
-    // Rebaked 0.2 higher, then as a mesh 0.3 below that, then as the first slab again 0.1
-    // higher: each within the tolerance of the proxy it replaces.
     for (revision, shape, moved) in [
         (2, slab(200.2), 0.2),
         (3, sheet(199.9), 0.3),
@@ -236,7 +228,6 @@ fn a_proxy_whose_support_moved_less_than_the_contact_tolerance_leaves_the_sleepe
     }
     assert_eq!(w.support(SUPPORT).expect("the support").active, Some(4));
 
-    // Beyond the tolerance (raised by 3) the sleeper wakes and rests on the raised top.
     support(&mut w, 5, slab(203.0));
     let r = w.support_reports().last().expect("a report").clone();
     assert_eq!(r.woke, vec![1], "{r:?}");
@@ -268,7 +259,6 @@ fn the_support_switches_at_a_kernel_step_boundary() {
     let now = d.now();
     assert_eq!(now, tick(1_200));
 
-    // A proxy queued between steps waits for the next boundary.
     d.push(WorldCmd::SetSupport {
         id: SUPPORT,
         revision: 2,

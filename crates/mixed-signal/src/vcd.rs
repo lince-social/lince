@@ -55,7 +55,6 @@ impl Circuit {
                 time = stamp.time;
                 writeln!(out, "#{time}")?;
             }
-            // The electrical ports publish the settled value for a microstep.
             while let Some(e) =
                 events.next_if(|e| (e.stamp.time, e.stamp.micro) == (stamp.time, stamp.micro))
             {
@@ -226,10 +225,6 @@ pub fn write_vcd(trace: &Trace, mut out: impl Write) -> io::Result<()> {
     let first = times.iter().next().copied().unwrap_or(0);
     writeln!(out, "#{first}")?;
     writeln!(out, "$dumpvars")?;
-    // Only a signal that actually changes at the first time has an initial
-    // value. A signal that starts later stays undumped rather than acquiring
-    // an invented one, so a trace with at most one change per nanosecond
-    // reads back exactly as it was written.
     for (index, name) in names.iter().enumerate() {
         if let Some(value) = trace.at(name, first) {
             write_change(&mut out, &code(index), value)?;
@@ -394,8 +389,6 @@ pub fn read_vcd(bytes: &[u8], limits: VcdLimits) -> Result<Trace, String> {
                 trace.push(name, time, value)?;
             }
             _ => {
-                // The first byte is ASCII once it matches, so slicing at 1 is
-                // always a character boundary.
                 let level = match token.as_bytes().first().copied() {
                     Some(b'0') => Logic::Low,
                     Some(b'1') => Logic::High,

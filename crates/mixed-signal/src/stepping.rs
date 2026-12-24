@@ -39,9 +39,6 @@ impl Circuit {
             work += 1;
         } else if self.now() < time {
             if let Some(f) = &self.forecast {
-                // Every incidental sample starts at the same numerical anchor.
-                // Render cadence and unrelated master points cannot perturb a
-                // future crossing or a driver edge's initial conditions.
                 self.group.set_state(&f.origin)?;
             }
             let step = self.group.advance_to(time)?;
@@ -100,8 +97,6 @@ impl Circuit {
             });
             work = work.saturating_add(1);
         }
-        // Simultaneous driver updates form one accepted electrical solution.
-        // Sample algebraic jumps as well as continuous threshold crossings.
         let old = self.sensed;
         self.sense_voltage()?;
         if old != self.sensed {
@@ -215,8 +210,6 @@ impl Stepping for Circuit {
             }
             let point = due.unwrap_or(target).min(target);
             if self.forecast.is_none() && self.group.quiescent() && due.is_none_or(|t| t > point) {
-                // An observer asking for a sleeping group's output only moves
-                // its accepted integer time. No solver or agenda is copied.
                 self.group
                     .advance_to(point)
                     .expect("forward sleeping group");
@@ -226,8 +219,6 @@ impl Stepping for Circuit {
             match self.point(point) {
                 Ok(n) => work = work.saturating_add(n),
                 Err(err) => {
-                    // Failed electrical candidates cannot consume a drive or
-                    // publish its trace. Reset/restore may retry this point.
                     self.restore(&before).expect("own solver checkpoint");
                     self.fault = Some(err);
                 }

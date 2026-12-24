@@ -26,8 +26,6 @@ fn inspect(s: &Session, choice: &Selection, plan: &Plan, route: &Record) {
     let def = route.product_text(s, "layout", "route.def").unwrap();
     let spef = route.product_text(s, "extraction", "parasitics.spef").unwrap();
     let routed = route.product_text(s, "layout", "layout.v").unwrap();
-    // The only design here is the synthetic registered adder. Show the
-    // router's actual port directions even if an independent reader fails.
     println!("Routed interface\n{}", routed.lines().take(14).collect::<Vec<_>>().join("\n"));
     let layout = chip::layout::Layout::read(def, &tech, plan);
     let rc = chip::spef::parse(spef);
@@ -78,8 +76,6 @@ fn inspect(s: &Session, choice: &Selection, plan: &Plan, route: &Record) {
     );
     assert!(cap.is_finite() && cap > 0. && resistance.is_finite() && resistance > 0.);
 
-    // Match the routed Verilog and each buffered path to the logical
-    // driver before attributing capacitance or transitions to that net.
     use chip::verification::{connectivity, power};
     connectivity::netlist(routed, &layout, &tech).unwrap();
     let logical = connectivity::correspondence(&layout, plan, &tech).unwrap();
@@ -103,8 +99,6 @@ fn inspect(s: &Session, choice: &Selection, plan: &Plan, route: &Record) {
     let activity = power::activity(&layout, plan, &tech, &rc, &tile, &logical, budget).unwrap();
     assert_eq!(activity.pairs, 40);
     assert_eq!(activity.transitions["clk"], 40);
-    // The register latency rotates a repeated tile by one sample. Count
-    // wraparound rises as well as those within the 40 observed pairs.
     let values: Vec<_> = tile.iter().map(|v| v.pixel.saturating_add(v.bias)).collect();
     for bit in 0..8 {
         let mask = 1_u8 << bit;
@@ -125,7 +119,6 @@ fn inspect(s: &Session, choice: &Selection, plan: &Plan, route: &Record) {
     };
     assert_eq!((point.voltage, point.temperature_c), (1.1, 25.));
     let heat = activity.solve(&tech.models, point, 10., budget, 85.).unwrap();
-    // fF × V² × 100 MHz, expressed in milliwatts.
     let delta_mw = wire_ff * 1e-15 * 1.1 * 1.1 * 100e6 * 1e3;
     assert!((heat.dynamic_mw - heat.before_mw - delta_mw).abs() < 1e-9);
     let expected_mw = (heat.dynamic_mw + heat.leakage_mw) * 1.2;
@@ -156,8 +149,6 @@ fn route_and_time_registered_pixels() {
         assert_eq!(mapping.plan.equivalence().unwrap(), 65536);
         let route = execute(s, Step::Route, "26Q3");
         assert_eq!(route.outcome, Outcome::Routed { violations: 0 });
-        // Read back physical results independently. A broken contact must
-        // not hide a separate constraint failure (or vice versa).
         let physical = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             assert!(chip::text(s, &chip::product(STUDY, "layout", "route.def").unwrap()).is_err());
             assert!(route.product_text(s, "layout", "mapped.v").is_err());
@@ -168,7 +159,6 @@ fn route_and_time_registered_pixels() {
         let Outcome::Timed(margins) = timing.outcome else {
             panic!("missing timing paths")
         };
-        // Two eight-bit input banks, eight result flops and eight output ports.
         assert_eq!((margins.setup.len(), margins.hold.len()), (32, 32));
         assert!(margins.passed(), "{}", margins.describe());
         let previous = jobs::prepare(s, STUDY, stage.clone()).unwrap();

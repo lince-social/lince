@@ -14,9 +14,6 @@ fn entries<'a>(v: &'a Value, name: &str) -> impl Iterator<Item = &'a Value> {
     v[name].as_array().into_iter().flatten()
 }
 
-// These Desktop families have a direct family/member address. Nested
-// parameters, control sites and store registrations are not operations.
-// Member names always come from the owner, never from a model response.
 const NAMED: &[&str] = &[
     "desktop-preferences", "desktop-opening", "desktop-mode", "desktop-session",
     "board-arrangement", "topology", "area-drawing",
@@ -32,8 +29,6 @@ const LISTED: &[&str] = &[
 ];
 
 fn listed_args(description: &Value, family: &str, member: &str) -> Value {
-    // The owner publishes only argument *names* here. Do not seed a draft
-    // with current settings, credentials, device IDs or a private selector.
     let names = |fields: &Value| {
         let mut result = json!({});
         for key in fields.as_object().into_iter().flat_map(|map| map.keys()).take(128) {
@@ -60,8 +55,6 @@ fn listed_args(description: &Value, family: &str, member: &str) -> Value {
     }
 }
 
-// A template only carries the editable shape. Required references and
-// numbers must be supplied from the current offer or explicitly authored.
 fn skeleton(schema: &Value, remaining: &mut usize) -> Value {
     if *remaining == 0 { return Value::Null; }
     *remaining -= 1;
@@ -107,8 +100,6 @@ impl Catalogue {
             let spec = &description[family];
             if LISTED.contains(&family) {
                 for member in spec.as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    // An absent payload is intentional for locally prepared
-                    // operations. Never import a file, device or credential.
                     self.desktop_alias(family, member, uid, listed_args(description, family, member));
                 }
                 continue;
@@ -116,8 +107,6 @@ impl Catalogue {
             for variant in std::iter::once(spec).chain(entries(spec, "oneOf")).chain(entries(spec, "anyOf")) {
                 let props = &variant["properties"];
                 if MEDIA.contains(&family) {
-                    // Externally tagged serde enums use a string for a unit
-                    // variant, or a one-key object for a payload.
                     for name in entries(variant, "enum").chain(variant.get("const")).filter_map(Value::as_str) {
                         let args = if family == "call-start" {
                             json!({"thread":null,"person":null,"intent":name,"inputs":{}})
@@ -315,8 +304,6 @@ impl Catalogue {
             part: Vec::new(),
             args,
         };
-        // Dynamic owners may publish a simple member name, its versioned
-        // descriptor, or a fully addressed instance with native arguments.
         for entry in entries(reply, "members")
             .chain(entries(reply, "reads"))
             .chain(entries(reply, "items"))
@@ -354,8 +341,6 @@ impl Catalogue {
         }
         match owner.as_str() {
             "native" if matches!(request, Request::Discover { .. }) && reply["owner"] == "native" => {
-                // The inventory is an index, not a source of granted arguments.
-                // Emit unbound addresses only. The live owner checks the call.
                 for row in entries(reply, "entries") {
                     if row["owner"] != "desktop" || row["version"] != 1 || row["manual"] == true
                         || row["registration"] == true { continue; }
@@ -460,8 +445,6 @@ impl Catalogue {
             }
         }
         self.desktop_templates(v, "");
-        // The tagged enums are the native Workspace command definitions.
-        // A partial template is intentionally visible for parameter editing.
         self.operations("desktop", v, &["workspace","presentation","component","document",
             "organ","castle","placement","mesh","transfer-simulation"]);
         if entries(v,"reads").any(|r|r=="display") {
@@ -488,10 +471,6 @@ impl Catalogue {
                 self.desktop_alias("simulation-native", op, uid, Value::Null);
             }
         }
-        // These require a live owner on this exact placement. A generic
-        // item kind or a template from another subject is insufficient.
-        // Explorer roots are addressed by the placement and a stable opaque
-        // part. A template never carries the granted path or backend token.
         for root in entries(v, "file_roots").take(16) {
             let Some(key) = root["part"][0].as_str().filter(|s| !s.is_empty()) else { continue };
             let name = root["name"].as_str().unwrap_or(label);

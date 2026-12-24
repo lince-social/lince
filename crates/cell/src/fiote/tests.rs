@@ -210,8 +210,6 @@ async fn agent_login_check_and_conversation_workflow_from_saved_account() {
     })
     .await
     .unwrap();
-    // The folder changed in Thread details must also be the one used
-    // by the saved program on its first Check after restarting Lince.
     let folder = root.path().join("work");
     std::fs::create_dir(&folder).unwrap();
     host.handle(Request::WorkingDirectory {
@@ -256,8 +254,6 @@ async fn agent_login_check_and_conversation_workflow_from_saved_account() {
         "browser"
     );
 
-    // An executable can disappear between checks. Its former sign-in
-    // button and model choices must disappear too.
     std::fs::remove_file(executable).unwrap();
     let missing = host.handle(check()).await.unwrap();
     assert!(!missing.connections.check.unwrap().ready);
@@ -320,7 +316,6 @@ async fn agent_login_check_and_conversation_workflow() {
         .await
         .unwrap();
     assert!(status.agent_info.unwrap()["connectionCheck"].is_null());
-    // During a reply the choice is saved too, and applies from the next reply.
     let (stop, _) = watch::channel(false);
     host.running.lock().await.insert(
         (thread.clone(), record.clone()),
@@ -651,8 +646,6 @@ async fn agent_settings_save_directory_and_accept_changes_while_running() {
         },
     );
     config.directory = root.path().into();
-    // While a reply is written, a change is saved and applies from the next reply. Loading or
-    // setting choices of an agent that is not installed fails for that reason alone.
     let status = host
         .handle(Request::AgentConfigure {
             record: record.clone(),
@@ -910,7 +903,6 @@ async fn fixture(block: bool) -> (Arc<Host>, Arc<Script>, tempfile::TempDir, Str
     })
     .await
     .unwrap();
-    // The thread answers with its Fiote, as a thread made for it does.
     host.set_recipients(
         &thread,
         vec![fiote::config::Recipient {
@@ -1553,8 +1545,6 @@ async fn activation_restart_preserves_pending_and_interrupts_running_without_rep
         .unwrap();
     }
     store::sqlx::query("UPDATE fiote_activation SET state = 'running', thread_uid = ? WHERE request_id = 'was-running'").bind(&thread).execute(&host.engine.store.pool).await.unwrap();
-    // Credentials survive restart. Explicitly sign out so the pending request
-    // must wait, and keep the reopened host on the isolated test provider.
     let settings = host.load(&record).unwrap().unwrap().settings;
     host.credentials
         .remove(&credentials::slot(&settings))
@@ -1856,7 +1846,6 @@ async fn mentioning_a_fiote_replies_in_the_record_with_only_recent_context() {
         }),
         "{projection:?}"
     );
-    // A mention makes no Fiote the thread's own: it still has none.
     assert_eq!(host.thread_fiote_of(&thread).await.unwrap(), None);
     let status = host
         .handle(Request::OpenTools {
@@ -1989,7 +1978,6 @@ async fn mentioning_another_fiote_keeps_every_participants_instructions_and_sess
     host.send(&thread, "hello again").await.unwrap();
     wait(&host).await;
     assert!(saved_session.exists());
-    // With nobody answering by default, only the mentioned Reviewer answers.
     host.handle(Request::Recipients {
         thread: thread.clone(),
         recipients: Vec::new(),
@@ -1998,8 +1986,6 @@ async fn mentioning_another_fiote_keeps_every_participants_instructions_and_sess
     .unwrap();
     host.send(&thread, "@Reviewer hello").await.unwrap();
     wait(&host).await;
-    // The Reviewer answers with its own instructions and session; the thread's Fiote keeps
-    // its own.
     assert!(saved_session.exists());
     assert_eq!(
         host.instruction_snapshot(&thread, &other).unwrap().unwrap()["fiote"],
@@ -2015,7 +2001,6 @@ async fn mentioning_another_fiote_keeps_every_participants_instructions_and_sess
         assert!(prompt.contains("Review carefully."));
         assert!(!prompt.contains("Be useful. This is my prompt."));
     }
-    // In a thread without standing recipients too, every Fiote a message mentions answers it.
     let count = rows(&host, &thread).await.len();
     host.send(&thread, &format!("@{agent} @Reviewer hello"))
         .await
@@ -2450,8 +2435,6 @@ async fn local_thread_runs_tools_and_persists_attributed_replies_with_session_is
         std::fs::read_to_string(root.path().join("hello.txt")).unwrap(),
         "Hello from Fiote"
     );
-    // The timeline persists the tool receipt alongside the two conversational
-    // messages. Its own transcript belongs to a separate thread.
     let (tools, messages): (Vec<_>, Vec<_>) = rows(&host, &thread)
         .await
         .into_iter()
@@ -2560,14 +2543,12 @@ async fn stop_marks_reply_interrupted_and_clears_the_message_that_waited() {
     let mut session = local(&host);
     session.handle(send(&thread, "hello")).await;
     let response = session.handle(send(&thread, "second message")).await;
-    // A message sent while the Fiote writes is posted at once and waits for it.
     assert!(
         matches!(&response[0], ServerMessage::ActionOk { .. }),
         "the busy send was refused"
     );
     assert_eq!(rows(&host, &thread).await.len(), 3);
     assert_eq!(host.waiting.lock().await.len(), 1);
-    // Saving is never refused because a reply is being written: that reply keeps running.
     let mut settings = host.load(&record).unwrap().unwrap().settings;
     settings.model = "saved-during-the-reply".into();
     let status = host
@@ -2578,7 +2559,6 @@ async fn stop_marks_reply_interrupted_and_clears_the_message_that_waited() {
         })
         .await
         .unwrap();
-    // The reply being written keeps what it started with, and the page says so.
     assert_eq!(
         status.saved.as_deref(),
         Some("Saved. Applies from the next reply.")
@@ -2590,7 +2570,6 @@ async fn stop_marks_reply_interrupted_and_clears_the_message_that_waited() {
     .await
     .unwrap();
     wait(&host).await;
-    // Nothing follows by itself after Stop.
     assert!(host.waiting.lock().await.is_empty());
     let messages = rows(&host, &thread).await;
     assert_eq!(messages.len(), 3);
@@ -2937,7 +2916,6 @@ async fn preparing_a_fiote_seeds_a_numbered_thread_once_and_preserves_custom_pro
         store::assertions::subjects_pointing_to(&host.engine.store.pool, &predicate, &fresh)
             .await
             .unwrap();
-    // A thread begins with its first message: preparing makes none.
     assert!(threads.is_empty());
 }
 
@@ -3157,7 +3135,6 @@ async fn preparing_plain_fiote_preserves_identity_text_and_numbers_threads() {
     assert_eq!(row.kind, "person");
     assert_eq!(row.body, "My private workflow");
     assert_eq!(row.head, "My agent");
-    // A thread begins with its first message: preparing makes none.
     assert!(host.record_threads(&record).await.unwrap().is_empty());
     let first = host
         .engine
@@ -3494,7 +3471,6 @@ async fn development_seed_inherits_default_and_preserves_user_changes() {
     let threads = host.record_threads(&development).await.unwrap();
     assert_eq!(threads.len(), 1);
     assert_eq!(threads[0].head, "Thread 1");
-    // Its thread answers with it: the To line names it and messages go to it.
     let answered = vec![fiote::config::Recipient {
         id: development.clone(),
         mode: RecipientMode::Always,
@@ -3633,8 +3609,6 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
     assert!(metadata["preview"].as_str().unwrap().contains("+2 lines"));
     let transcript = metadata["thread"].as_str().unwrap();
     assert_eq!(rows(&host, transcript).await.len(), 2);
-    // A transcript is reachable from its message. It must not crowd out
-    // conversations in the sidebar, even when names coincide.
     let same_title = host.fiote_thread(&record, "Tool transcript").await.unwrap();
     let sidebar = threads::list(&host, Default::default()).await;
     assert!(!sidebar.iter().any(|r| r.thread == transcript));
@@ -3643,8 +3617,6 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
         threads::row(&sidebar, &thread).preview,
         "Finished verification."
     );
-    // A sidebar refresh can land just after the transcript is created,
-    // before its UID reaches the originating summary.
     host.engine
         .act(
             Action::SetExtension {
@@ -3682,8 +3654,6 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
     timeline.activity(&serde_json::json!({"sessionUpdate":"tool_call_update","toolCallId":"read","rawOutput":"late output"})).await.unwrap();
     assert_eq!(rows(&host, transcript).await.len(), 2);
     assert_eq!(rows(&host, &thread).await.len(), 3);
-    // Only a workspace request that the person refused gets that status.
-    // A genuine error remains visible without quotes around its message.
     let declined = engine::canvas::WorkspaceCall::DECLINED;
     let stopped = engine::canvas::WorkspaceCall::STOPPED;
     let changed = "The workspace changed.";
@@ -3755,8 +3725,6 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
             );
         }
     }
-    // Only the successful save of that Castle in this reply names the
-    // earlier attempts. Nothing about the private group is published.
     for (id, name) in [("another", "Other name"), ("saved", "Private name")] {
         timeline
             .native_activity(

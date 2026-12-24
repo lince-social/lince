@@ -356,8 +356,6 @@ pub(super) fn plan(
             field!(room, Room);
             field!(summary, Summary);
             field!(content, Content);
-            // The id a placement is read by without its setting is not written (stage 005d: a
-            // canvas edit writes what changed).
             let derived = Value::Text(uid("placement", pid).into());
             for (key, value) in &item.settings {
                 let implied = key.as_ref() == SAVED_ID

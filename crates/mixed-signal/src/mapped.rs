@@ -721,7 +721,6 @@ pub fn i2c_samples(
             continue;
         }
         let last = *samples.last().expect("the first sample is always there");
-        // The starting sample is kept as it was: a change at its own instant is still an edge.
         let mut next = if samples.len() > 1 && last.ns == entry.at_ns {
             samples.pop().expect("the sample just read")
         } else {

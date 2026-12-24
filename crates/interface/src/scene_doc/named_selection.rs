@@ -149,7 +149,6 @@ fn attach(s: &mut State, mut store: ModelStore) {
 
 /// A new store of the two panels in `dir`, in place of the one there.
 fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
-    // The store there is closed first: it holds the folder's lock.
     *s = State::default();
     let opened = (|| {
         if dir.exists() {
@@ -477,7 +476,6 @@ fn refresh(s: &mut State) {
             });
         }
     }
-    // What the view asked of the sources is not this command's recomputation.
     s.selections.take_log();
     s.shown = view::View {
         store: Some(view::Store {

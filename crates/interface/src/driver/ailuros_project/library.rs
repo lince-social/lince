@@ -277,7 +277,6 @@ fn parts_text(files: &BTreeMap<String, Vec<u8>>) -> String {
     parts
         .into_iter()
         .map(|(name, part)| match part {
-            // A leaded part has leads where a board part has pads, and no footprint at all.
             Ok(part) if part.footprint == LEADS_ONLY => format!(
                 "{name}: {}; no footprint, a breadboard takes the leads",
                 part.terminals
@@ -389,7 +388,6 @@ fn measured(path: &str, bytes: &[u8]) -> Result<[[i64; 2]; 3], String> {
             "{path} has no body yet: extrude its sketch in 04 first"
         ));
     }
-    // 04 works in millimetres; the footprint in whole nanometres.
     let nm = |mm: f64| (mm * 1e6).round() as i64;
     Ok(built.solid.extent_mm.map(|[lo, hi]| [nm(lo), nm(hi)]))
 }
@@ -456,7 +454,6 @@ pub(crate) fn kept_changes_text(session: &lince_ailuros_project::session::Sessio
         if !matches!(place.member, parts::Member::Closure | parts::Member::Fork) {
             continue;
         }
-        // A part kept since the save is new, not changed.
         let Some(before) = saved.get(path) else {
             continue;
         };
@@ -504,14 +501,10 @@ pub(crate) fn kept_changes_text(session: &lince_ailuros_project::session::Sessio
 
 /// **New component** and everything that draws it, previews it and accepts it.
 fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
-    // Open a component in the project library.
     let row = look::wrap_row(w, section);
     let name = field(w, row, "New component name", "J1_Test", 150.);
     let prefix = field(w, row, "Reference prefix", "J", 60.);
     let open_row = row;
-    // A new draft starts with the same form as the first one. In
-    // particular the previous package's last pin and drilled pad are
-    // never proposed as the new part's first terminal.
     let mut defaults = Vec::new();
     let mut field = |w: &mut World, row, name: &str, initial: &'static str, width| {
         let node = field(w, row, name, initial, width);
@@ -519,7 +512,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         node
     };
 
-    // Draw the symbol.
     let row = look::wrap_row(w, section);
     let width = field(w, row, "Body width", "5.08", 70.);
     let height = field(w, row, "Body height", "10.16", 70.);
@@ -541,7 +533,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Number the pins.
     let row = look::wrap_row(w, section);
     let pin_number = field(w, row, "Symbol pin number", "1", 60.);
     let pin_name = field(w, row, "Symbol pin name", "VIN", 90.);
@@ -576,7 +567,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Sketch pads.
     let row = look::wrap_row(w, section);
     let pad_number = field(w, row, "Pad number", "1", 50.);
     let pad_kind = field(w, row, "Pad kind", "thru_hole", 80.);
@@ -646,10 +636,8 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Measure the leads of a leaded part, which needs no footprint, and show every binding.
     behavior::bindings_controls(w, section, view);
 
-    // Start with a measured outline.
     let row = look::wrap_row(w, section);
     let outline_w = field(w, row, "Outline width", "2.54", 60.);
     let outline_h = field(w, row, "Outline height", "7.62", 60.);
@@ -671,7 +659,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Enter package limits.
     let row = look::wrap_row(w, section);
     let limits = LimitKind::ALL.map(|kind| {
         let name = match kind {
@@ -710,7 +697,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Map terminals visually.
     let row = look::wrap_row(w, section);
     let map_pin = field(w, row, "Map pin", "1", 60.);
     let map_pad = field(w, row, "Map pad", "1", 60.);
@@ -722,8 +708,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Beyond one pin on one pad: a split symbol, a further pad of one function, a configurable
-    // pin and a contact left open by design.
     let row = look::wrap_row(w, section);
     let unit_pin = field(w, row, "Unit pin", "1", 50.);
     let unit = field(w, row, "Pin unit", "2", 40.);
@@ -808,7 +792,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Offer a linked solid once 04 has made one.
     let row = look::wrap_row(w, section);
     let solid = field(w, row, "Solid file", "", 220.);
     {
@@ -908,7 +891,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Align the linked body on the land pattern, then reserve room to place and remove the part.
     let row = look::wrap_row(w, section);
     let body_x = field(w, row, "Body X", "0", 50.);
     let body_y = field(w, row, "Body Y", "0", 50.);
@@ -1054,7 +1036,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // Preview use in a new sheet, then accept the library edit.
     let row = look::wrap_row(w, section);
     {
         let v = view.clone();
@@ -1146,7 +1127,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    // What the model says, as text and as two drawings.
     {
         let v = view.clone();
         look::status(w, section, "Component draft", move |w| {
@@ -1305,8 +1285,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             };
             let _ = w.get(shared.turn);
             let mut listed = library_contents(&kicad_files(&shared));
-            // Stable display order per file, independent of the creation order
-            // of symbols inside a KiCad library.
             listed.sort();
             Arc::from(if listed.is_empty() {
                 "empty: no symbol or footprint yet".to_owned()
@@ -1462,7 +1440,6 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     v.say(w, said);
                 }
                 Err(why) => {
-                    // Refused by name; the previous model and the draft's link stay as they were.
                     let why = format!(
                         "Refused: {why}. The previous model revision and the component's link are \
                          kept; an unavailable model is never read as zero resistance, zero load \
@@ -1689,7 +1666,6 @@ mod tests {
         assert_eq!(offer("mechanical/../carrier.json", &plate.to_json()), None);
         assert_eq!(offer("electronics/carrier.json", &plate.to_json()), None);
 
-        // A linked part is named on the symbol and never written as KiCad's 3D model.
         let mut draft = ComponentDraft::new("J1_Test", "J").expect("a draft");
         assert_eq!(
             draft.link_solid("mechanical/carrier.json"),
@@ -1756,7 +1732,6 @@ mod tests {
             "{}",
             draft.dimensions()
         );
-        // The picture draws the body and the courtyard without failing on either.
         assert!(!draw::component(Some(&draft), None).is_empty());
     }
 }

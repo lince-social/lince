@@ -482,11 +482,7 @@ pub(super) fn handle(host: &mut Host, req: Request) {
             } => copies::edit(&scene, ws, &targets, permille, rgb, &host.assets)?,
             op => edit(&scene, ws, op)?,
         };
-        // Made from an older view: refused only when what it writes changed since that view (an
-        // opening: when the wall's shape or opening did).
         if let Some(seen) = req.version.filter(|v| *v != version) {
-            // The view it was made from: not always the newest, as a read the Castle asked for
-            // (a selection made, a Refresh) may have been answered while the click was on its way.
             let fresh = host
                 .topology_seen
                 .get(&req.editor)
@@ -652,9 +648,6 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
                     room: data,
                     settings: vec![],
                 });
-                // Beneath the elements already there: a room holds them, and on top its card took
-                // the pointer from whatever stood at its home (the Topology Castle placed at the
-                // centre of a new workspace, whose controls then answered no click).
                 ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
                     placement: p,
                     area: None,
@@ -928,7 +921,6 @@ mod tests {
         }
         let kept: Vec<u64> = views.iter().map(|(v, _)| *v).collect();
         assert_eq!(kept, [3, 4, 5, 6], "the newest four, oldest first");
-        // A click made from view 5 while view 6 was being answered: 5 is still there.
         assert!(views.iter().any(|(v, _)| *v == 5));
         remember(&mut views, 6, Scene::new());
         assert_eq!(views.len(), SEEN, "a view read again is not kept twice");
@@ -954,7 +946,6 @@ mod tests {
             pid: wall,
             value: P::Pos(WorldPos::from_units([1., 0., 0.])),
         }];
-        // A physics body saved where it came to rest: the wall's edit still applies.
         let mut now = then.clone();
         now.apply(&SceneOp::SetPlacement {
             pid: body,
@@ -962,7 +953,6 @@ mod tests {
         })
         .expect("the body moved");
         assert!(untouched(&then, &now, &edit));
-        // The wall itself changed meanwhile: stale.
         now.apply(&SceneOp::Setting {
             pid: wall,
             key: "note".into(),
@@ -1077,9 +1067,6 @@ mod tests {
         assert!(matches!(read(&s, id).unwrap().state, State::Applied(_)));
     }
 
-    // Case 029 in CI run 48165516228: the new wall's placement was saved again after the view the
-    // opening was shaped on, and the commit was refused as "The wall changed" although its shape
-    // and opening had not.
     #[test]
     fn an_opening_is_stale_only_when_the_wall_s_shape_or_opening_changed() {
         let mut then = Scene::new();
@@ -1117,7 +1104,6 @@ mod tests {
             right: 640.,
             lintel: 234.,
         };
-        // An Area moved the wall: the opening still applies, from where the wall stands now.
         let mut now = then.clone();
         now.apply(&SceneOp::SetPlacement {
             pid: wall,
@@ -1135,7 +1121,6 @@ mod tests {
         )
         .expect("an opening");
         assert!(!ops.is_empty());
-        // Another opening was committed meanwhile: stale.
         commit(
             &mut now,
             ws,
@@ -1145,7 +1130,6 @@ mod tests {
             },
         );
         assert!(!doorway::unchanged(&then, &now, wall));
-        // Gone: stale.
         let mut gone = then.clone();
         gone.apply(&SceneOp::RemovePlacement(wall))
             .expect("the wall removed");
@@ -1155,19 +1139,15 @@ mod tests {
     #[test]
     fn an_answer_on_its_way_never_clears_a_refusal_made_after_its_request_left() {
         let mut t = Told::default();
-        // A Save leaves; a press refused while it is on its way says so at once.
         let save = t.send();
         t.say();
         assert!(!t.clears(save), "the Save's answer keeps the refusal");
-        // A request made once the refusal was seen clears it when answered without one.
         let next = t.send();
         assert!(t.clears(next));
         assert!(t.clears(next), "an empty line stays empty");
-        // A refusal answered while the next request was already on its way stays too…
         let (_refused, queued) = (t.send(), t.send());
         t.say();
         assert!(!t.clears(queued));
-        // …until a request made after it is answered.
         let later = t.send();
         assert!(t.clears(later));
     }
@@ -1180,9 +1160,6 @@ mod tests {
         assert_eq!(made_from(&Op::View(0., 1000.), Some(7)), Some(7));
     }
 
-    // An edit pressed while another is on its way is queued behind it, not refused (the refusal's
-    // message was overwritten by the answer in flight, so the press vanished: case 136's flake).
-    // The worker judges it against the scene as the edit before it left it.
     #[test]
     fn an_apply_queued_behind_its_save_is_judged_on_the_saved_draft() {
         use derived_density::Change;
@@ -1202,13 +1179,11 @@ mod tests {
         let (ws, rod) = rod(&mut then);
         commit(&mut then, ws, Op::DerivedDensity(rod, occupancy("0.5")));
         commit(&mut then, ws, Op::DerivedDensity(rod, Change::Evaluate));
-        // The rod's material changed after the evaluation: the candidate shown must be recomputed.
         commit(&mut then, ws, Op::Bulk(rod, bulk_material::fixture(false)));
         assert_eq!(
             edit(&then, ws, Op::DerivedDensity(rod, Change::Adopt)).err(),
             Some("material changed after evaluation; recompute to review the new base".to_owned())
         );
-        // Recompute, and Apply pressed before its answer showed: made from the view before it.
         let mut now = then.clone();
         commit(&mut now, ws, Op::DerivedDensity(rod, Change::Evaluate));
         let adopt = edit(&now, ws, Op::DerivedDensity(rod, Change::Adopt)).expect("ready");
@@ -1216,14 +1191,9 @@ mod tests {
             !untouched(&then, &now, &adopt),
             "the candidate it was pressed on is not the one it would apply"
         );
-        // Pressed once the recomputed candidate showed: it applies.
         assert!(untouched(&now, &now, &adopt));
     }
 
-    // Case 124 in CI run 48358520724 (attempt 1), line 30: "Assign measured steel", pressed while
-    // the object's "Apply material" was still on its way, carried the view before the colour and
-    // was refused as "The scene changed": the colour, another setting of the same object, counted
-    // as a change to what the measured material writes.
     #[test]
     fn a_measured_material_queued_behind_the_object_s_colour_still_applies() {
         let mut then = Scene::new();
@@ -1242,7 +1212,6 @@ mod tests {
             untouched(&then, &now, &steel),
             "the colour is not the material"
         );
-        // A colour queued behind the measured material applies too.
         let mut later = now.clone();
         commit(&mut later, ws, Op::Bulk(rod, bulk_material::fixture(false)));
         let green = edit(&later, ws, colour([0.2, 0.6, 0.3, 1.])).expect("green");
@@ -1250,7 +1219,6 @@ mod tests {
             untouched(&now, &later, &green),
             "the material is not the colour"
         );
-        // What it writes changed since the view it was made from: still stale.
         let wood = edit(&later, ws, Op::Bulk(rod, bulk_material::fixture(true))).expect("wood");
         assert!(
             !untouched(&now, &later, &wood),

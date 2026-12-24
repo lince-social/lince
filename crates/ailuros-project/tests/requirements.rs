@@ -76,7 +76,6 @@ fn trace(session: &mut Session, id: &str, kind: TraceKind, object: &ObjectRef) {
 fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_accepted() {
     let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a project");
     let project = session.project().clone();
-    // An analysis recipe and a trial's record, members of the revision.
     session
         .stage_source(
             "experiments/divider.json",
@@ -91,7 +90,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
             Role::Reference,
         )
         .expect("the trial record stages");
-    // The divider part, placed once.
     let (design, slot) = (SceneRevisionId::generate(), SlotId::generate());
     let preview = session
         .preview(&Edit::Scene(vec![
@@ -128,8 +126,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
         source("evidence/trial-1.csv"),
     );
 
-    // Attached with its unit, its two operating conditions, its tolerance and its method; until
-    // it is traced and measured, three things are unknown and nothing conflicts.
     let r1 = requirement("R1", "2.5 ± 0.1", "supply 4.5..5.5 V; ambient 0..40 °C", Method::Test);
     apply(&mut session, Change::Add(r1.clone()));
     let review = session.requirement_review().expect("a review");
@@ -147,7 +143,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
         "R1 output voltage 2.5 ± 0.1 V · supply 4.5..5.5 V · ambient 0..40 °C · by test"
     );
 
-    // Traced to its part, analysis, drawing and trial, and measured inside its tolerance.
     for (kind, object) in [
         (TraceKind::Trial, &trial),
         (TraceKind::Drawing, &drawing),
@@ -168,8 +163,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
     assert_eq!(review.unknowns, Vec::<Finding>::new());
     assert_eq!(review.conflicts, Vec::<Finding>::new());
 
-    // Both directions: the requirement reaches its four objects in kind order, and the part and
-    // the trial each lead back to it.
     let set = session.requirements().expect("read");
     assert_eq!(
         set.forward("R1").expect("R1"),
@@ -189,8 +182,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
     assert_eq!(set.backward(&trial)[0].1, TraceKind::Trial);
     assert!(set.backward(&source("electronics/Head.kicad_pro")).is_empty());
 
-    // A second requirement on the same quantity, under overlapping supply, that cannot hold with
-    // the first; a third under a supply the first never sees, which conflicts with neither.
     apply(
         &mut session,
         Change::Add(requirement("R2", "≥ 2.7", "supply 5..6 V", Method::Analysis)),
@@ -199,7 +190,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
         &mut session,
         Change::Add(requirement("R3", ">= 2.7", "supply 6..7 V", Method::Analysis)),
     );
-    // R2 measured below its bound; R3 measured in another unit.
     for (id, measured, unit) in [("R2", "2.5..2.6", "V"), ("R3", "2800", "mV")] {
         apply(
             &mut session,
@@ -234,7 +224,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
             .contains(&finding("R2", "verified by analysis but traced to no analysis"))
     );
 
-    // The handoff of this build shows the same unknowns and conflicts, and is not accepted.
     let handoff = session
         .prepare_handoff(&Recipient {
             id: "workshop".to_owned(),
@@ -247,7 +236,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
     assert_eq!(handoff.requirements, review);
     assert!(!handoff.requirements.accepts());
 
-    // A straddling measurement is unknown, not a conflict; undo takes it back.
     apply(
         &mut session,
         Change::Attach {
@@ -272,7 +260,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
     session.undo().expect("undo");
     assert_eq!(session.requirement_review().expect("a review"), review);
 
-    // A trace to a part this revision does not hold is unknown.
     let gone = ObjectRef::new(
         project.clone(),
         Vec::new(),
@@ -292,7 +279,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
     );
     session.undo().expect("undo");
 
-    // Refused by name, nothing changed.
     let generation = session.generation();
     assert!(refused(&session, Change::Add(r1)).contains("exists already"));
     let twice = Change::Trace {
@@ -317,7 +303,6 @@ fn a_requirement_is_attached_traced_both_ways_and_reviewed_before_a_build_is_acc
     assert!(Condition::parse_list("supply five volts").is_err());
     assert_eq!(session.generation(), generation);
 
-    // Saved and reopened: the same requirements, traces and evidence.
     let saved = session.requirements().expect("read");
     let dir = tempdir().expect("a scratch directory");
     let path = dir.path().join("Head.ailuros");

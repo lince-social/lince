@@ -323,7 +323,6 @@ fn holes_and_mask(
             Some(process.max_drill),
         )?;
     }
-    // Two openings on one face: the web between them is the copper gap less both expansions.
     let opened: Vec<&Shaped> = lands.iter().filter(|s| s.mask.iter().any(|m| *m)).collect();
     let reach = process.min_mask_web + 2 * expansion;
     let tree = RTree::bulk_load(

@@ -36,8 +36,6 @@ pub fn declare(
     lab_form::open(w, item, title, settings, pid, &SoilForm);
     true
 }
-// A local engineering frame in metres. The vertical parabola has constant grade change.
-// Across each section the surveyed ground and road deck are horizontally level.
 fn numbers<const N: usize>(s: &str) -> Result<[f64; N], String> {
     let v: Vec<f64> = s
         .split_whitespace()
@@ -224,8 +222,6 @@ impl lab_form::FormSource for SoilForm {
         use lince_content::style::LayoutStyle;
         use lince_controls::look;
         type Settlement = lince_laboratory::soil_settlement::Method;
-        // A reopened corridor shows the soil its saved study ran on: the specimen's inputs
-        // after the section's station.
         let kept = super::linked_study::saved_inputs::<Settlement>(&saved, &doc.borrow())
             .and_then(|inputs| inputs.split_once(' ').map(|(_, soil)| soil.to_owned()));
         let soil = look::input(

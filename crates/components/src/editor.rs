@@ -1130,7 +1130,6 @@ pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
             let Some(key) = d.key.clone() else {
                 return;
             };
-            // Still opening: what it holds is not its owner's text, so nothing is written.
             if d.loading {
                 let status = d.status;
                 drop(d);
@@ -1448,8 +1447,6 @@ fn editor_with(
             w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
                 ShellEvent::FileGranted { item: i, grants } if *i == item => {
                     if let Some(g) = grants.first() {
-                        // A project file is offered its own opener first; reading it here is
-                        // the choice kept for later, and only while this editor still exists.
                         let (def, docs, grant) = (def.clone(), docs.clone(), g.clone());
                         let as_text: AsText = Rc::new(move |w: &mut World| {
                             if w.items.contains_key(&item) {

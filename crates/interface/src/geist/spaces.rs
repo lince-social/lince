@@ -228,9 +228,6 @@ fn mount(w: &mut World, id: ItemId, parent: NodeIdx, view: View) {
     });
 }
 
-// Called from a native form before it starts, cancels or replaces any work.
-// A second attempted private operation replaces neither a decision nor the
-// operator's selection. It is rejected until cancellation or expiry.
 fn select<R>(
     w: &mut World,
     id: ItemId,

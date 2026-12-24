@@ -880,7 +880,6 @@ async fn delegated_message_authorship_requires_the_agents_operator() {
         &["record:read", "record:create", "record:update"],
     )
     .await;
-    // Agents are created only by the local interface session.
     let agent = e
         .act(
             Action::CreateAgent {

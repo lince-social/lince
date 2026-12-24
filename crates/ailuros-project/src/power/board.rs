@@ -152,7 +152,6 @@ fn side(
             to.label()
         )));
     };
-    // Which nodes the net's elements join to the first pad.
     let mut joined = BTreeSet::from([start]);
     loop {
         let before = joined.len();
@@ -241,8 +240,6 @@ fn side(
             .and_then(|u| record.copper_of(input.path, u));
         let (source, now) = match stated {
             Some(stated) => {
-                // The geometry's estimate, replaced by the stated value for this piece: the path
-                // holds one element here, and the estimate left both sums.
                 let mut path = vec![segment.clone()];
                 let with = PathSegment {
                     ohms: e.ohms,
@@ -455,7 +452,6 @@ mod tests {
         assert!(close(before.loop_watts, 0.01 * loop_ohms));
         assert_eq!(first.graph.elements().unwrap().len(), 3 + 2, "one resistor per element");
 
-        // The RET track's estimate replaced by a measured 10 mΩ.
         let stated = (Stated::Measured, "four-wire meter across the track");
         assert_eq!(power.set_copper(BOARD, RET_TRACK, 0.01, stated).unwrap(), None);
         let again = compile(&project, &input, &power, "R1").unwrap();

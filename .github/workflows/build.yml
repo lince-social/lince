@@ -16,10 +16,6 @@ on:
 permissions:
   contents: read
 
-# Builds never cancel one another: each push's run builds to the end, side by side. Only the
-# jobs that publish wait their turn (one at a time per ref, never cancelled while running; a
-# newer run's waiting publish replaces an older one still waiting).
-
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   BUILD_TARGET: x86_64-unknown-linux-gnu
@@ -40,6 +36,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Test release ordering
+        run: bash .github/scripts/test-release-order.sh
 
       - uses: ./.github/actions/rust-version
         id: toolchain
@@ -163,7 +162,7 @@ jobs:
     needs: binary
     concurrency:
       group: lince-publish-rolling-${{ github.ref }}
-      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -229,43 +228,36 @@ jobs:
             | xxd -p | tr -d '\n' > release-artifacts/lince-update.json.sig
           rm -f signing-key.der
 
+      - name: Check published rolling revision
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/release-order.sh rolling
+
       - name: Publish rolling release
+        if: steps.release.outputs.action == 'create' || steps.release.outputs.action == 'publish'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          # Earlier jobs can finish after a newer main build. Keep their
-          # artifacts, but never release stale code over the current head.
-          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
-          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
-          if [[ "$head" != "$GITHUB_SHA" ]]; then
-            echo "::notice::Main advanced to $head. The binaries for $GITHUB_SHA remain in this run."
-            exit 0
-          fi
-          TAG="$ROLLING_TAG"
-
-          if ! gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "$GH_REPO" \
-              --target "$GITHUB_SHA" \
-              --title "Latest $TAG" \
-              --notes "Latest native Lince release from the main branch."
-          fi
           # Every release states the solid evaluator's licence and its source offer (Ailuros 04).
           notes=$(mktemp)
           { printf 'Latest native Lince release from the main branch.\n\n'
             cat crates/laboratory/cad-workers/brepkit/licenses/RELEASE-NOTE.md; } > "$notes"
-          gh release edit "$TAG" --notes-file "$notes" --repo "$GH_REPO"
-
-          gh release upload "$TAG" release-artifacts/* --clobber --repo "$GH_REPO"
+          gh release create "$ROLLING_TAG" release-artifacts/* \
+            --repo "$GH_REPO" \
+            --target "$GITHUB_SHA" \
+            --title "Latest $ROLLING_TAG" \
+            --notes-file "$notes"
 
   publish-main:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
     needs: binary
     concurrency:
       group: lince-publish-main-${{ github.ref }}
-      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -304,7 +296,15 @@ jobs:
           tar -czf "$artifacts/lince-flake.tar.gz" -C "$temporary" lince
           printf '%s  lince-flake.tar.gz\n' "$(sha256sum "$artifacts/lince-flake.tar.gz" | cut -d ' ' -f1)" > "$artifacts/lince-flake.tar.gz.sha256"
 
+      - name: Check published main-binary revision
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/release-order.sh main-binary
+
       - name: Publish main binaries for NixOS
+        if: steps.release.outputs.action == 'create' || steps.release.outputs.action == 'publish'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -329,26 +329,17 @@ jobs:
             echo "No native binary archives found" >&2
             exit 1
           fi
-          # Earlier jobs can finish after a newer main build. Keep their
-          # artifacts, but never release stale code over the current head.
-          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
-          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
-          if [[ "$head" != "$GITHUB_SHA" ]]; then
-            echo "::notice::Main advanced to $head. The binaries for $GITHUB_SHA remain in this run."
-            exit 0
-          fi
-          if ! gh release view main-binary --repo "$GH_REPO" >/dev/null 2>&1; then
-            gh release create main-binary \
-              --repo "$GH_REPO" \
-              --target "$GITHUB_SHA" \
-              --title "Lince main binaries" \
-              --prerelease \
-              --notes "Native binaries and a prebuilt Nix flake from the latest successful main build."
-          fi
           # Every release states the solid evaluator's licence and its source offer (Ailuros 04).
           notes=$(mktemp)
           { printf 'Native binaries and a prebuilt Nix flake from the latest successful main build.\n\n'
             cat crates/laboratory/cad-workers/brepkit/licenses/RELEASE-NOTE.md; } > "$notes"
+          if [[ "${{ steps.release.outputs.action }}" == create ]]; then
+            gh release create main-binary "${assets[@]}" \
+              release-artifacts/lince-flake.tar.gz release-artifacts/lince-flake.tar.gz.sha256 \
+              --repo "$GH_REPO" --target "$GITHUB_SHA" --title "Lince main binaries" \
+              --prerelease --notes-file "$notes"
+            exit 0
+          fi
           gh release edit main-binary --notes-file "$notes" --repo "$GH_REPO"
           gh release upload main-binary "${assets[@]}" --clobber --repo "$GH_REPO"
           gh release upload main-binary \

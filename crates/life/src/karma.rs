@@ -685,7 +685,7 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
         let exec = w.bound_label(
             col,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            look::text(13.0, INK),
+            look::text(look::SMALL, INK),
             move |w| {
                 let row = form::rows(w, k8.exec_sub).into_iter().next();
                 execution_line(row.as_ref().map(|r| &*r.data)).into()
@@ -836,7 +836,7 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
                 let st = w.label(
                     line,
                     LayoutStyle::default().w(Sizing::Fill(1.0)),
-                    look::text(12.0, INK),
+                    look::text(look::STATUS, INK),
                     &msg,
                 );
                 w.semantics(
@@ -868,7 +868,7 @@ pub(crate) fn button(
     title: &str,
     f: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
-    let b = w.label(parent, LayoutStyle::default(), look::text(16.0, INK), title);
+    let b = w.label(parent, LayoutStyle::default(), look::text(look::LEAD, INK), title);
     look::make_button(w, b, Some(title.into()), f);
     b
 }
@@ -1340,7 +1340,7 @@ fn creating_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
             w.label(
                 l.inner[i],
                 LayoutStyle::default(),
-                look::text(12.0, INK),
+                look::text(look::STATUS, INK),
                 &format!("{name} (optional)"),
             );
         }

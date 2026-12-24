@@ -5,7 +5,6 @@ use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, Role, Semantics},
     runs::RunState,
-    style::{LayoutStyle, Sizing},
     vocab::{FileMode, FileScope, ItemId},
     world::{ShellEvent, World},
 };
@@ -120,16 +119,7 @@ pub fn controls(w: &mut World, item: ItemId, parent: NodeIdx, insert: InsertTran
     let row = look::row(w, root, 4.);
     let expanded = w.signal(false);
     let settings = look::column(w, root, 4.);
-    let field = |w: &mut World, name: &str| {
-        look::input(
-            w,
-            settings,
-            LayoutStyle::default().w(Sizing::Fill(1.)),
-            name,
-            "",
-            8192,
-        )
-    };
+    let field = |w: &mut World, name: &str| look::field(w, settings, name, "", 8192);
     let url = field(w, "Transcription endpoint URL");
     let model = field(w, "Transcription model");
     let key = field(w, "Transcription endpoint key");
@@ -204,7 +194,7 @@ pub fn controls(w: &mut World, item: ItemId, parent: NodeIdx, insert: InsertTran
         }
     });
     let f = form.clone();
-    look::button(w, row, "Speech settings", move |w| {
+    let show_settings = look::button(w, row, "Speech settings", move |w| {
         let opened = !w.get(expanded);
         w.set(expanded, opened);
         if opened {
@@ -325,6 +315,7 @@ pub fn controls(w: &mut World, item: ItemId, parent: NodeIdx, insert: InsertTran
     );
     w.effect(move |w| {
         let show = w.get(expanded);
+        lince_controls::dropdown::set_expanded(w, show_settings, show);
         w.rows.detach(settings);
         if show {
             w.rows.append(root, settings);

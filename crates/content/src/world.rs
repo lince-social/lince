@@ -1742,7 +1742,7 @@ impl World {
 
     /// The arrows of a data-bound view between the items of linked rows (`05y` §7, C13).
     pub fn set_edges(&mut self, owner: ItemId, pairs: &[(ItemId, ItemId)], colour: u32) {
-        let colour = self.styles.colour(colour);
+        let colour = self.theme_of(owner).colour(colour);
         let edges = pairs
             .iter()
             .map(|&(a, b)| lince_wire::EdgeSpec {
@@ -1764,7 +1764,7 @@ impl World {
                 a,
                 b,
                 style: lince_wire::StyleId(0),
-                colour: self.styles.colour(colour),
+                colour: self.theme_of(owner).colour(colour),
                 flags: lince_wire::prim_flags::ARROW_B,
             })
             .collect();
@@ -1788,7 +1788,7 @@ impl World {
     ) {
         for shape in shapes.iter_mut() {
             let colour = shape.colour_mut();
-            *colour = self.styles.colour(*colour);
+            *colour = self.theme_of(owner).colour(*colour);
         }
         self.shell.push(ShellRequest::SetOverlay {
             owner,
@@ -2184,7 +2184,7 @@ impl World {
     /// in another item than the one the Stage's focus is on hands the keyboard focus over: the
     /// Stage's focus follows with the next transaction (a notification opening its thread).
     pub fn set_focus(&mut self, to: Option<NodeIdx>) {
-        if to.is_some_and(|n| !self.gate_allows(n)) {
+        if to.is_some_and(|n| !self.gate_allows(n) || self.input_clipped(n)) {
             return;
         }
         if to.is_some_and(|n| self.rows.is_live(n) && self.is_inert(self.rows.item[n as usize])) {
@@ -2307,6 +2307,16 @@ impl World {
         };
         self.track_signal(s);
         self.focus.map(|f| f.1)
+    }
+
+    pub(crate) fn ring_extent(&self, n: NodeIdx) -> f32 {
+        self.focus_ring.border
+            + self
+                .rows
+                .handlers
+                .get(&n)
+                .and_then(|h| h.ring_offset)
+                .unwrap_or(self.focus_ring_offset)
     }
 
     pub(crate) fn shows_ring_when_focused(&self, n: NodeIdx) -> bool {
@@ -2931,7 +2941,9 @@ impl World {
             then(self, mime, data);
             return Some(None);
         }
-        if mime.is_empty() {
+        // The field might have closed or become read-only while the
+        // clipboard request was outstanding.
+        if mime.is_empty() || !self.accepts_input(n) {
             return Some(None);
         }
         if is_text_mime(mime) {
@@ -3022,6 +3034,52 @@ impl World {
         self.focus_order_under(root)
     }
 
+    // Check the authored constraint, not the last measured size. A new
+    // editor can receive focus before its first layout. A zero-size anchor
+    // can still have visible children outside it unless it clips them.
+    pub(crate) fn collapses_input(&self, n: NodeIdx) -> bool {
+        use crate::style::{Overflow, Sizing};
+        if self.rows.parent[n as usize] == NIL
+            && self
+                .items
+                .get(&self.rows.item[n as usize])
+                .is_some_and(|it| it.root != NIL && it.root != n)
+        {
+            return true;
+        }
+        let l = self.styles.l(self.rows.lstyle[n as usize]);
+        (0..2).any(|axis| {
+            l.overflow[axis] != Overflow::Visible
+                && (l.max[axis] <= 0.
+                    || matches!(l.size[axis], Sizing::Fixed(v) if v <= 0. && l.min[axis] <= 0.))
+        })
+    }
+
+    // Restoring focus can precede the same turn's re-enable effect. A
+    // disabled target still cannot act, even if it has just regained focus.
+    fn input_clipped(&self, mut n: NodeIdx) -> bool {
+        while n != NIL && self.rows.is_live(n) {
+            if self.collapses_input(n) {
+                return true;
+            }
+            n = self.rows.parent[n as usize];
+        }
+        false
+    }
+
+    pub(crate) fn accepts_input(&self, mut n: NodeIdx) -> bool {
+        if !self.rows.is_live(n) {
+            return false;
+        }
+        while n != NIL {
+            if self.collapses_input(n) || self.rows.semantics.get(&n).is_some_and(|s| s.disabled) {
+                return false;
+            }
+            n = self.rows.parent[n as usize];
+        }
+        true
+    }
+
     /// Keyboard targets in a subtree, for example the first result of a search.
     pub fn focus_order_under(&self, root: NodeIdx) -> Vec<NodeIdx> {
         if !self.rows.is_live(root) {
@@ -3030,6 +3088,12 @@ impl World {
         let mut out = Vec::new();
         let mut stack = vec![root];
         while let Some(n) = stack.pop() {
+            if self.collapses_input(n)
+                || (self.rows.semantics.get(&n).is_some_and(|s| s.disabled)
+                    && !self.focus.is_some_and(|(_, focused)| focused == n))
+            {
+                continue;
+            }
             if self.rows.handlers.get(&n).is_some_and(|h| h.focusable) && self.gate_allows(n) {
                 out.push(n);
             }

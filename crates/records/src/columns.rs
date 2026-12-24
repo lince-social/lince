@@ -249,7 +249,7 @@ pub fn column(
         Visual::NONE,
     );
     let Some((schema, field)) = parts(binding) else {
-        kit::label(w, col, 13.0, kit::DANGER, FIELD_UNAVAILABLE);
+        kit::label(w, col, kit::SMALL, kit::DANGER, FIELD_UNAVAILABLE);
         return;
     };
     let (sub, st) = store.state(w, card, record, binding, field);
@@ -305,7 +305,7 @@ pub fn column(
                 let n = w.label(
                     body,
                     LayoutStyle::default().w(Sizing::Fill(1.0)),
-                    kit::text(13.0, kit::MUTED),
+                    kit::text(kit::SMALL, kit::MUTED),
                     UNAVAILABLE,
                 );
                 w.semantics(
@@ -318,7 +318,7 @@ pub fn column(
                 );
             }
             Shown::Loading => {
-                kit::label(w, body, 13.0, kit::MUTED, kit::tr(kit::Tr::Loading));
+                kit::label(w, body, kit::SMALL, kit::MUTED, kit::tr(kit::Tr::Loading));
             }
         });
     });
@@ -454,7 +454,7 @@ fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
             return;
         }
         w.untrack(|w| {
-            kit::label(w, current, 12.0, kit::MUTED, "Columns of this Area");
+            kit::label(w, current, kit::STATUS, kit::MUTED, "Columns of this Area");
             for b in now.iter() {
                 let label = known
                     .iter()
@@ -464,7 +464,7 @@ fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
                 w.label(
                     row,
                     LayoutStyle::default().w(Sizing::Fill(1.0)),
-                    kit::text(13.0, kit::INK),
+                    kit::text(kit::SMALL, kit::INK),
                     &label,
                 );
                 let b = b.clone();
@@ -524,7 +524,7 @@ fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
                 w,
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(14.0, kit::INK),
+                kit::text(kit::BODY, kit::INK),
                 label,
                 move |w| {
                     let Some(e) = w.untrack(|w| w.read(entry)) else {
@@ -568,7 +568,7 @@ fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
     let status = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(12.0, kit::MUTED),
+        kit::text(kit::STATUS, kit::MUTED),
         move |w| {
             let said = w.get(message);
             let none = w.read(matching).is_empty();

@@ -418,7 +418,7 @@ impl Castle {
                     ),
                 Visual::NONE,
             );
-            look::label(w, row, 18.0, look::INK, "Shader Castle");
+            look::label(w, row, look::SECTION, look::INK, "Shader Castle");
             let (from, edit_query) = (w.current_scope(), w.rt.event_name(EDIT_QUERY));
             crate::parts::castle_button(w, row, "Protein", move |w| {
                 w.emit(from, edit_query, Rc::new(item))
@@ -459,7 +459,7 @@ impl Castle {
             let n = w.bound_label(
                 page,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                look::text(12.0, look::INK),
+                look::text(look::STATUS, look::INK),
                 move |w| w.get(status),
             );
             w.semantics(
@@ -506,7 +506,7 @@ impl Castle {
             look::label(
                 w,
                 source,
-                12.0,
+                look::STATUS,
                 look::INK,
                 "Source Organ UID (blank for this Cell)",
             );
@@ -523,7 +523,7 @@ impl Castle {
             look::paragraph(
                 w,
                 page,
-                12.0,
+                look::STATUS,
                 look::INK,
                 "Edit the Record's WGSL extension below. Save / Apply publishes a validated effect. The Record description is unchanged; drafts are kept separately for up to eight selected Records.",
             );

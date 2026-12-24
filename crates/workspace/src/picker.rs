@@ -910,7 +910,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
     let h = w.label(
         card,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        look::text(18.0, INK),
+        look::text(look::SECTION, INK),
         &head,
     );
     w.semantics(

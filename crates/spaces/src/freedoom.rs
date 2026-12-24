@@ -205,7 +205,7 @@ impl Game {
             look::paragraph(
                 w,
                 frame,
-                12.,
+                look::STATUS,
                 look::INK,
                 "Arrows / WASD: move · Ctrl: fire · Space: use · Shift: run\nEnter: choose · Escape: menu · Tab: release focus · No sound",
             );
@@ -213,7 +213,7 @@ impl Game {
             let n = w.bound_label(
                 frame,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
-                look::text(12., look::INK),
+                look::text(look::STATUS, look::INK),
                 move |w| w.get(status),
             );
             w.semantics(

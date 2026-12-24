@@ -97,7 +97,6 @@ pub mod views;
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
-use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
@@ -589,14 +588,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         cx.button(w, holder, REDO, Command::Redo);
     }
     look::label(w, holder, BODY, INK, PARTS);
-    let name = look::input(
-        w,
-        holder,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        PART_NAME,
-        "",
-        MAX_FIELD,
-    );
+    let name = look::field(w, holder, PART_NAME, "", MAX_FIELD);
     let add = cx.clone();
     look::on_submit(w, name, {
         let add = add.clone();
@@ -629,26 +621,17 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     bridge::controls(w, holder, cx, &s.link);
     let mut fields = [0 as NodeIdx; 3];
     for (i, axis) in AXES.iter().enumerate() {
-        look::label(w, holder, SMALL, MUTED, axis);
-        fields[i] = look::input(
+        fields[i] = look::sized_field(
             w,
             holder,
-            LayoutStyle::default().w(Sizing::Fill(1.0)),
             axis,
             &s.metres[i],
             MAX_FIELD,
+            look::FieldWidth::Columns(16),
         );
     }
     cx.location.set(Some(fields));
-    look::label(w, holder, SMALL, MUTED, RECORD);
-    let record = look::input(
-        w,
-        holder,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        RECORD,
-        &s.record,
-        MAX_FIELD,
-    );
+    let record = look::field(w, holder, RECORD, &s.record, MAX_FIELD);
     let apply = cx.clone();
     look::button(w, holder, APPLY, move |w| {
         let metres = apply.coordinates(w);

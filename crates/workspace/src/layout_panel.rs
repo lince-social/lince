@@ -229,25 +229,20 @@ fn panel(w: &mut World, holder: NodeIdx, state: &Rc<LayoutPanel>, m: &Rc<Model>,
         look::paragraph(w, card, SMALL, MUTED, FIT_NOTE);
     }
     let [width, height] = w.item_size(item);
-    let row = look::row(w, card, 6.0);
-    look::label(w, row, SMALL, MUTED, "Width");
-    let wf = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(84.0)).pad(4.0),
-        "Layout width",
-        &format!("{}", width.round()),
-        16,
-    );
-    look::label(w, row, SMALL, MUTED, "Height");
-    let hf = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(84.0)).pad(4.0),
-        "Layout height",
-        &format!("{}", height.round()),
-        16,
-    );
+    let row = look::wrap_row(w, card);
+    let dimension = |w: &mut World, caption: &str, name: &str, value: f32| {
+        look::named_sized_field(
+            w,
+            row,
+            caption,
+            name,
+            &value.round().to_string(),
+            16,
+            look::FieldWidth::Columns(9),
+        )
+    };
+    let wf = dimension(w, "Width (px)", "Layout width", width);
+    let hf = dimension(w, "Height (px)", "Layout height", height);
     let s = state.clone();
     let apply = Rc::new(move |w: &mut World| {
         let said = match typed_size(&look::field_text(w, wf), &look::field_text(w, hf)) {
@@ -272,7 +267,7 @@ fn panel(w: &mut World, holder: NodeIdx, state: &Rc<LayoutPanel>, m: &Rc<Model>,
         look::on_submit(w, f, move |w| a(w));
     }
     let message = state.message;
-    look::status(w, card, "Layout status", move |w| w.get(message));
+    look::report(w, card, "Layout status", move |w| w.get(message));
     crate::layout_container::section(w, card, item);
 }
 

@@ -1352,7 +1352,12 @@ impl crate::world::World {
         if let Some(tint) = im.tint {
             if let Some(slot) = e.slot {
                 let item = self.rows.item[n as usize];
-                let colour = self.styles.theme(self.styles.scope_of(item)).colour(tint);
+                let theme = self.theme_of(item);
+                let colour = if crate::theme::is_reference(tint) {
+                    theme.readable_on(tint, crate::encode::backdrop(self, n))
+                } else {
+                    tint
+                };
                 out.push(lince_wire::Prim::surface(
                     lince_wire::Kind::Image,
                     rect,
@@ -1379,7 +1384,7 @@ impl crate::world::World {
             out.push(lince_wire::Prim::rect(
                 lince_wire::Kind::Rect,
                 rect,
-                self.styles.colour(PENDING),
+                self.theme_of(self.rows.item[n as usize]).colour(PENDING),
                 0,
                 lince_wire::StyleId(0),
                 node,

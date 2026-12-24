@@ -266,7 +266,7 @@ fn header(w: &mut World, parent: NodeIdx, st: &Rc<WindowState>, window: Option<W
             ..Default::default()
         },
     );
-    kit::label(w, box_, 14.0, kit::INK, HEADING);
+    kit::label(w, box_, kit::BODY, kit::INK, HEADING);
     let live = window.map(|id| Windows::of(w, id));
     if let Some(live) = live {
         let s = st.clone();
@@ -358,7 +358,7 @@ fn waiting(w: &mut World, root: NodeIdx, st: &Rc<WindowState>) {
     let status = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(13.0, kit::MUTED),
+        kit::text(kit::SMALL, kit::MUTED),
         move |w| match w.get(creation) {
             Creation::Pending => Arc::from(CREATING),
             Creation::Failed(why) => why,

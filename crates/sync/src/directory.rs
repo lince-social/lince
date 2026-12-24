@@ -193,7 +193,7 @@ fn personal(p: &Rc<Panel>, w: &mut W, body: Node, snap: Signal<Value>, generatio
             if enabled{
                 let controls=look::stack(w,view);
                 let known=names.clone();
-                let selected=w.bound_label(controls,LayoutStyle::default(),look::text(16.,look::INK),move|w|{
+                let selected=w.bound_label(controls,LayoutStyle::default(),look::text(look::LEAD,look::INK),move|w|{
                     let uid=w.get(protein);if uid.is_empty(){return "All local Records".into();}
                     known.iter().find(|(id,_)|*id==uid).map_or(uid.as_str(),|(_,name)|name.as_str()).into()
                 });
@@ -296,7 +296,7 @@ fn folders(p: &Rc<Panel>, w: &mut W, body: Node, snap: Signal<Value>) {
                 look::label(
                     w,
                     row,
-                    16.,
+                    look::LEAD,
                     look::INK,
                     &format!("{} · {state}", string(s, "name")),
                 );

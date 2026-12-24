@@ -463,15 +463,7 @@ fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Va
 
 /// The old 14 px captioned one-line editor of this panel (`access_control::ui::input`).
 fn caption_field(w: &mut W, parent: Node, caption: &str, initial: &str, max: usize) -> Node {
-    line(w, parent, caption);
-    look::input(
-        w,
-        parent,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        caption,
-        initial,
-        max,
-    )
+    look::field(w, parent, caption, initial, max)
 }
 
 /// A user's standing (the old `standing_editor`): "Active" and "Soft-delete user…", or
@@ -592,7 +584,7 @@ fn role(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Va
     look::paragraph(
         w,
         parent,
-        12.,
+        look::STATUS,
         look::INK,
         "Managing Record visibility and Concepts requires permission:assign. Workspace editing grants no Record authority. Manual and resumed Rules execute as the person invoking them.",
     );
@@ -800,7 +792,7 @@ fn grants(p: &Rc<Panel>, w: &mut W, parent: Node, policy: Node) {
                 let operation = string(grant, "operation");
                 let mut chars = operation.chars();
                 let operation = chars.next().map(|c| c.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default();
-                look::label(w, controls, 16., look::INK, &format!("Grant {} · {operation}", index + 1));
+                look::label(w, controls, look::LEAD, look::INK, &format!("Grant {} · {operation}", index + 1));
                 let open = selector.clone();
                 button(w, controls, "Edit selector with Protein", move |w| open(w, Some(index)));
                 let fields = look::wrap_row(w, controls);

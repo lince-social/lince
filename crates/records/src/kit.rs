@@ -17,8 +17,8 @@ use std::sync::Arc;
 pub use lince_content::lang::{Token as Tr, tr, tr_text};
 
 pub use look::{
-    ACCENT, BORDER, DANGER, DIVIDER as EDGE, INK, INK as SAND_INK, MUTED, PANEL, SELECTED, SURFACE,
-    WARNING as WARN,
+    ACCENT, BODY, BORDER, DANGER, DIVIDER as EDGE, INK, INK as SAND_INK, LEAD, MUTED, PANEL,
+    SECTION, SELECTED, SMALL, STATUS, SUBTITLE, SURFACE, TITLE, WARNING as WARN,
 };
 /// Emphasised text: between the text and the secondary text.
 pub const EMPHASIS: u32 = look::mixed(Token::Ink, Token::Surface, 3);
@@ -87,7 +87,9 @@ pub fn plain_button(
 ) -> NodeIdx {
     let b = w.label(
         parent,
-        LayoutStyle::default().pad(3.0),
+        LayoutStyle::default()
+            .pad(look::INPUT_PAD)
+            .min_h(look::BUTTON_MIN_H),
         text(size, SAND_INK),
         label,
     );
@@ -116,7 +118,7 @@ pub fn form_button(
         ),
         button_visual(0),
     );
-    w.label(b, LayoutStyle::default(), text(14.0, INK), s);
+    w.label(b, LayoutStyle::default(), text(look::BODY, INK), s);
     make_button(w, b, Some(s.into()), f);
     b
 }
@@ -140,7 +142,7 @@ pub fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
 
 /// A component's title, named by its text.
 pub fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    let t = w.label(parent, LayoutStyle::default(), text(15.0, INK), s);
+    let t = w.label(parent, LayoutStyle::default(), text(look::SUBTITLE, INK), s);
     w.semantics(
         t,
         Semantics {
@@ -197,13 +199,14 @@ pub fn line_when_said(
             ..Default::default()
         },
     );
+    look::copyable_output(w, n);
     w.effect(move |w| {
         let empty = w.read(said).is_empty();
         w.untrack(|w| {
             w.set_layout(
                 n,
                 if empty {
-                    shown.h(Sizing::Fixed(0.0))
+                    shown.h(Sizing::Fixed(0.0)).clip()
                 } else {
                     shown
                 },
@@ -220,22 +223,7 @@ pub fn status(
     parent: NodeIdx,
     f: impl FnMut(&mut World) -> Arc<str> + 'static,
 ) -> NodeIdx {
-    let n = w.bound_label(
-        parent,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        text(look::STATUS, MUTED),
-        f,
-    );
-    w.semantics(
-        n,
-        Semantics {
-            role: Role::Label,
-            name: Some("status".into()),
-            live: Some(Live::Polite),
-            ..Default::default()
-        },
-    );
-    n
+    look::live_output(w, parent, "status", text(look::STATUS, MUTED), f)
 }
 
 use look::make_button;

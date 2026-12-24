@@ -28,7 +28,10 @@ use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{PopupSide, layer};
 use lince_content::world::World;
-use lince_controls::popup::{self, PopupDef};
+use lince_controls::{
+    look,
+    popup::{self, PopupDef},
+};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -92,6 +95,7 @@ pub type Current = Rc<dyn Fn(&mut World) -> Option<i32>>;
 pub type Chosen = Rc<dyn Fn(&mut World, i32)>;
 
 /// What a picker edits: a Record's date fields, or a day its host keeps.
+#[derive(Clone)]
 enum Target {
     Record {
         record: RecordId,
@@ -113,9 +117,10 @@ struct Picker {
     /// "month", "year" or neither (C62's choosers).
     chooser: Signal<Option<bool>>,
     note: Signal<Arc<str>>,
+    saving: Signal<bool>,
     today: i32,
-    /// The popup's item, once it is built (a host's day closes it).
-    item: std::cell::Cell<Option<lince_content::vocab::ItemId>>,
+    /// A host's day choice closes this popup.
+    item: lince_content::vocab::ItemId,
 }
 
 impl Picker {
@@ -148,6 +153,7 @@ pub fn date_button(w: &mut World, parent: NodeIdx, record: RecordId, which: Date
             open(w, node, record, which)
         })),
     );
+    popup::picker_trigger(w, b);
     b
 }
 
@@ -183,6 +189,7 @@ pub fn date_choice(
             )
         })),
     );
+    popup::picker_trigger(w, b);
     b
 }
 
@@ -191,34 +198,28 @@ fn show(w: &mut World, anchor: NodeIdx, target: Target, which: DateEnd) {
     let today = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| (d.as_secs() / 86_400) as i32);
-    let root = w.rt.root();
-    let p = w.within(root, |w| {
-        Rc::new(Picker {
-            target,
+    // Own the signals in this popup's scope. Reopening a calendar should
+    // not leave a month, chooser and notice behind for the life of Lince.
+    let build: lince_content::world::Builder = Rc::new(move |w, item, root| {
+        let p = Rc::new(Picker {
+            target: target.clone(),
             which: w.signal(which),
             month: w.signal(0),
             chooser: w.signal(None),
             note: w.signal(Arc::from("")),
+            saving: w.signal(false),
             today,
-            item: std::cell::Cell::new(None),
-        })
+            item,
+        });
+        let shown = w.untrack(|w| match p.held(w, which) {
+            Held::Day(d) => d,
+            _ => today,
+        });
+        let (y, m, _) = civil_from_days(shown);
+        w.set(p.month, month_index(y, m));
+        content(w, item, root, &p);
     });
-    let shown = match p.held(w, which) {
-        Held::Day(d) => d,
-        _ => today,
-    };
-    let (y, m, _) = civil_from_days(shown);
-    w.set(p.month, month_index(y, m));
-    let p2 = p.clone();
-    let build: lince_content::world::Builder =
-        Rc::new(move |w: &mut World, item, root| content(w, item, root, &p2));
-    let back = anchor;
-    let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
-        if w.rows.is_live(back) {
-            w.set_focus(Some(back));
-        }
-    });
-    popup::open(
+    popup::picker(
         w,
         anchor,
         PopupDef {
@@ -228,20 +229,19 @@ fn show(w: &mut World, anchor: NodeIdx, target: Target, which: DateEnd) {
             layer: layer::MENU,
         },
         build,
-        Some(on_close),
+        None,
     );
 }
 
 fn content(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, p: &Rc<Picker>) {
-    p.item.set(Some(item));
     let col = w.node(
         root,
-        NodeKind::Box,
-        LayoutStyle::column()
-            .w(Sizing::Fill(1.0))
+        NodeKind::Scroll,
+        look::column_layout()
             .h(Sizing::Fill(1.0))
-            .pad(8.0)
-            .gap(4.0),
+            .pad(look::CASTLE_PAD)
+            .gap(look::CASTLE_GAP)
+            .scroll_y(),
         kit::card_visual(),
     );
     w.semantics(
@@ -252,6 +252,7 @@ fn content(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, p: 
             ..Default::default()
         },
     );
+    look::block_input(w, col);
     let head = calendar::button_row(w, col);
     let step = |by: i32, p: &Rc<Picker>| {
         let p = p.clone();
@@ -338,30 +339,8 @@ fn content(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, p: 
         });
     }
     let p2 = p.clone();
-    let note = w.bound_label(
-        col,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(14.0, kit::INK),
-        move |w| w.get(p2.note),
-    );
-    w.semantics(
-        note,
-        Semantics {
-            role: Role::Label,
-            name: Some("Calendar notice".into()),
-            live: Some(lince_content::rows::Live::Polite),
-            ..Default::default()
-        },
-    );
-    let body = w.node(
-        col,
-        NodeKind::Box,
-        LayoutStyle::column()
-            .w(Sizing::Fill(1.0))
-            .h(Sizing::Fill(1.0))
-            .gap(4.0),
-        Visual::NONE,
-    );
+    look::report(w, col, "Calendar notice", move |w| w.get(p2.note));
+    let body = look::column(w, col, look::CASTLE_GAP);
     let p2 = p.clone();
     w.effect(move |w| match w.get(p2.chooser) {
         Some(true) => months(w, body, &p2),
@@ -427,7 +406,7 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
         w.label(
             days,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            kit::text(12.0, kit::INK),
+            kit::text(kit::STATUS, kit::INK),
             d,
         );
     }
@@ -447,10 +426,10 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
         let line = w.node(
             body,
             NodeKind::Box,
-            LayoutStyle {
-                min: [0.0, 28.0],
-                ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0))
-            },
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .min_h(look::BUTTON_MIN_H)
+                .align(Align::Start, Align::Stretch),
             Visual::NONE,
         );
         for wd in 0..7 {
@@ -459,10 +438,7 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
             let cell = w.node(
                 line,
                 NodeKind::Box,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fill(1.0))
-                    .clip(),
+                LayoutStyle::column().w(Sizing::Fill(1.0)),
                 Visual {
                     fill: if inside { kit::SELECTED } else { 0 },
                     border: 1.0,
@@ -483,24 +459,33 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
             let b = w.node(
                 cell,
                 NodeKind::Box,
-                calendar::button_layout(
-                    LayoutStyle::row()
-                        .w(Sizing::Fill(1.0))
-                        .h(Sizing::Fill(1.0))
-                        .align(Align::Centre, Align::Centre),
-                ),
-                kit::button_visual(),
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .min_h(look::BUTTON_MIN_H)
+                    .align(Align::Centre, Align::Centre),
+                look::option_visual(inside),
             );
-            w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), &mark);
+            w.label(
+                b,
+                LayoutStyle::default(),
+                kit::text(look::BODY, kit::INK),
+                &mark,
+            );
             lince_controls::look::make_button(
                 w,
                 b,
                 Some(format!("Select {}", iso(d)).into()),
                 move |w| choose(w, &p2, d),
             );
-            if let Some(sem) = w.rows.semantics.get_mut(&b) {
-                sem.selected = Some(inside);
-            }
+            look::set_button_selected(w, b, inside);
+            let saving = p.saving;
+            w.effect(move |w| {
+                let pending = w.get(saving);
+                if let Some(sem) = w.rows.semantics.get_mut(&b) {
+                    sem.disabled = pending;
+                    w.sem_dirty.insert(b);
+                }
+            });
         }
     }
 }
@@ -512,12 +497,13 @@ fn choose(w: &mut World, p: &Rc<Picker>, d: i32) {
         Target::Record { record, start, due } => (*record, *start, *due),
         Target::Host { chosen, .. } => {
             let chosen = chosen.clone();
-            if let Some(item) = p.item.get() {
-                popup::close(w, item);
-            }
+            popup::close(w, p.item);
             return chosen(w, d);
         }
     };
+    if w.peek(p.saving) != Some(false) {
+        return;
+    }
     let which = w.peek(p.which).unwrap_or(DateEnd::Start);
     let (this, other) = match which {
         DateEnd::Start => (start, due),
@@ -535,12 +521,20 @@ fn choose(w: &mut World, p: &Rc<Picker>, d: i32) {
         }
         _ => {}
     }
-    w.set(p.note, Arc::from(""));
+    w.set(p.saving, true);
+    w.set(p.note, Arc::from(look::tr(look::Tr::Saving)));
     let id = w.mutate(record, f, Value::Date(d));
     let note = p.note;
+    let saving = p.saving;
     w.on_receipt(id, move |w, result| {
-        if let Err(e) = result {
-            w.set(note, e);
+        if w.peek(saving).is_none() {
+            return;
         }
+        w.set(saving, false);
+        let message = match result {
+            Ok(()) => format!("Saved {} {}", which.word(), iso(d)),
+            Err(e) => format!("Could not save {}. {e}", which.word()),
+        };
+        w.set(note, message.into());
     });
 }

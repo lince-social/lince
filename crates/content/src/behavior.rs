@@ -78,6 +78,9 @@ impl World {
         let mut n = node;
         let mut inside_modal = false;
         while n != NIL {
+            if self.collapses_input(n) {
+                return false;
+            }
             if let Some(s) = self.rows.semantics.get(&n) {
                 if s.disabled || s.secret {
                     return false;

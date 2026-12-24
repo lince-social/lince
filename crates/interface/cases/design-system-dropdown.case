@@ -1,0 +1,60 @@
+case design_system_dropdown
+tags design design-system
+output 1440x1024
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+click button "Design system" in "Laboratory"
+wait for button "Dropdown" in "Design system"
+click button "Dropdown" in "Design system"
+expect button "Dropdown" selected
+click combo "Task status"
+key Tab
+hover button "Done"
+expect button "Open" ringed
+expect button "Done" unselected
+expect button "In progress" selected
+expect button "In progress" painted
+snapshot "dark-selection"
+key Escape
+expect combo "Task status" value "In progress"
+click combo "Preview theme"
+click button "Lince Light"
+click combo "Task status"
+key Tab
+hover button "Done"
+expect button "Open" ringed
+expect button "Done" unselected
+expect button "In progress" selected
+expect button "In progress" painted
+snapshot "selection-1"
+key Escape
+click combo "Preview theme"
+click button "Moss"
+click combo "Task status"
+key Tab
+hover button "Done"
+expect button "Open" ringed
+expect button "Done" unselected
+expect button "In progress" selected
+expect button "In progress" painted
+snapshot "selection-2"
+key Escape
+click combo "Preview theme"
+click button "Comfy Pink"
+click combo "Task status"
+key Tab
+hover button "Done"
+expect button "Open" ringed
+expect button "Done" unselected
+expect button "In progress" selected
+expect button "In progress" painted
+snapshot "selection-3"
+key Escape
+click combo "Long list"
+key Tab
+key End
+key Enter
+expect combo "Long list" value "Sample 96"
+tree
+click button "Close design system"
+expect button "Design system" in "Laboratory" collapsed

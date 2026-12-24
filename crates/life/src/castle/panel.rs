@@ -49,7 +49,7 @@ pub(crate) fn panel(w: &mut World, host: NodeIdx, cx: &Rc<Ctx>) {
     let title = w.label(
         head,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        look::text(18.0, INK),
+        look::text(look::SECTION, INK),
         "Time Castle",
     );
     w.semantics(
@@ -196,15 +196,7 @@ fn toggle(
 
 /// A captioned field of the panel: a 13 px caption, then the editor the width of the panel.
 fn field(w: &mut World, parent: NodeIdx, caption: &str, value: &str, max_chars: usize) -> NodeIdx {
-    look::label(w, parent, 13.0, INK, caption);
-    look::input(
-        w,
-        parent,
-        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
-        caption,
-        value,
-        max_chars,
-    )
+    look::field(w, parent, caption, value, max_chars)
 }
 
 /// "Now {MM-DD HH:MM:SS ±HH:MM}" (TC73), and the same form for agenda times (TC62, TC64).
@@ -597,7 +589,7 @@ fn agenda_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
             look::label(
                 w,
                 pane,
-                12.0,
+                look::STATUS,
                 INK,
                 &format!("{count} occurrence(s) · page {} / {pages}", at + 1),
             );
@@ -609,7 +601,7 @@ fn agenda_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
             for (heading, e) in shown {
                 if *heading != last {
                     if let Some(h) = heading {
-                        look::label(w, pane, 15.0, INK, h);
+                        look::label(w, pane, look::SUBTITLE, INK, h);
                     }
                     last = *heading;
                 }
@@ -642,7 +634,13 @@ fn agenda_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
                 }
             }
             if *count == 0 {
-                look::label(w, pane, 12.0, INK, "No scheduled work in this window");
+                look::label(
+                    w,
+                    pane,
+                    look::STATUS,
+                    INK,
+                    "No scheduled work in this window",
+                );
             }
         });
     });
@@ -697,7 +695,7 @@ fn sound_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     w.bound_label(
         body,
         LayoutStyle::default(),
-        look::text(12.0, INK),
+        look::text(look::STATUS, INK),
         move |w| {
             let s = w.get(k3.sound);
             match &cues {

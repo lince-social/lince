@@ -207,7 +207,7 @@ fn rows(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<State>) {
                 w,
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(14.0, kit::INK),
+                kit::text(kit::BODY, kit::INK),
                 label,
                 move |w| {
                     if let Some(r) = w.untrack(|w| w.read(record)) {
@@ -247,7 +247,7 @@ fn rows(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<State>) {
     let status = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(12.0, kit::MUTED),
+        kit::text(kit::STATUS, kit::MUTED),
         move |w| {
             let n = w.sub_keys(sub).len();
             match w.store.subs.get(&sub) {

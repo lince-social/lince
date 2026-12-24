@@ -1,0 +1,27 @@
+case design_system_progress
+tags design design-system
+output 1440x1024
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+click button "Design system" in "Laboratory"
+wait for button "Progress" in "Design system"
+click button "Progress" in "Design system"
+expect button "Progress" selected
+click button "Start operation"
+expect button "Start operation" disabled
+click button "Refuse"
+expect label "Operation status" value "Refused*"
+expect label "Saved revisions" value "Saved revisions · 0"
+click button "Start operation"
+click button "Mark stale"
+expect label "Operation status" value "Outdated*"
+click button "Start operation"
+click button "Finish"
+expect label "Operation status" value "Saved · 2 / 2"
+expect label "Operation status" painted
+snapshot "saved"
+click button "Undo"
+expect label "Saved revisions" value "Saved revisions · 0"
+tree
+click button "Close design system"
+expect button "Design system" in "Laboratory" collapsed

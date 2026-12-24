@@ -535,7 +535,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
     let h = w.label(
         col,
         LayoutStyle::default(),
-        kit::text(20.0, kit::INK),
+        kit::text(kit::TITLE, kit::INK),
         heading,
     );
     w.semantics(
@@ -658,13 +658,19 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
                     form(w, item, body, r, cells, &s5);
                 }
                 (Some(_), None) if s5.expecting.get() == chosen => {
-                    kit::label(w, body, 13.0, kit::MUTED, "Loading schemas and fields…");
+                    kit::label(
+                        w,
+                        body,
+                        kit::SMALL,
+                        kit::MUTED,
+                        "Loading schemas and fields…",
+                    );
                 }
                 (Some(_), None) if w.store.subs.get(&sub).is_some_and(|s| s.rev > 0) => {
                     kit::label(
                         w,
                         body,
-                        13.0,
+                        kit::SMALL,
                         kit::DANGER,
                         "Schema unavailable; reload or choose another schema.",
                     );
@@ -712,7 +718,13 @@ fn set_record(
 /// The Record's row (RX7, RX20, RX21): "Record reference (optional)" with "Open Record", and
 /// "Browse Records".
 fn record_row(w: &mut World, item: ItemId, parent: NodeIdx, st: &Rc<ExtState>) -> NodeIdx {
-    kit::label(w, parent, 13.0, kit::INK, "Record reference (optional)");
+    kit::label(
+        w,
+        parent,
+        kit::SMALL,
+        kit::INK,
+        "Record reference (optional)",
+    );
     let reference = kit::input(w, parent, "Record reference (optional)", TEXT_MAX);
     let row = w.node(
         parent,
@@ -862,7 +874,7 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
     kit::label(
         w,
         top,
-        14.0,
+        kit::BODY,
         kit::INK,
         "Choose a reusable schema. A Record can use several schemas.",
     );
@@ -1116,7 +1128,7 @@ pub(crate) fn form(
         let h = w.bound_label(
             parent,
             LayoutStyle::default(),
-            kit::text(16.0, kit::INK),
+            kit::text(kit::LEAD, kit::INK),
             move |w| name.map(|f| w.cell(row, f).display()).unwrap_or_default(),
         );
         w.semantics(
@@ -1130,7 +1142,7 @@ pub(crate) fn form(
         let hint = w.bound_label(
             parent,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            kit::text(13.0, kit::MUTED),
+            kit::text(kit::SMALL, kit::MUTED),
             move |w| {
                 Arc::from(if w.read(values).is_some() && !w.read(attached) {
                     "Apply to attach this schema to the Record. Its other schemas are kept."
@@ -1172,7 +1184,7 @@ pub(crate) fn form(
                         && field.as_deref() == Some(f.id.as_str())
                 })
             {
-                kit::label(w, fields_box, 13.0, kit::DANGER, "Field unavailable");
+                kit::label(w, fields_box, kit::SMALL, kit::DANGER, "Field unavailable");
                 return;
             }
             for f in sch
@@ -1259,12 +1271,12 @@ pub(crate) fn form(
             kit::label(
                 w,
                 preview,
-                13.0,
+                kit::SMALL,
                 kit::MUTED,
                 "Preset assertion preview · Manual assertions are preserved.",
             );
             for l in lines {
-                kit::label(w, preview, 13.0, kit::INK, &l);
+                kit::label(w, preview, kit::SMALL, kit::INK, &l);
             }
         });
     });
@@ -1284,7 +1296,7 @@ pub(crate) fn form(
         w.untrack(|w| {
             let r = kit::row(w, commands, 8.0);
             if !can {
-                kit::label(w, r, 13.0, kit::MUTED, "Read only");
+                kit::label(w, r, kit::SMALL, kit::MUTED, "Read only");
             } else {
                 let s2 = s.clone();
                 kit::button(w, r, "Apply values and assertions", move |w| {
@@ -1394,7 +1406,7 @@ fn control(
             w.label(
                 col,
                 LayoutStyle::default(),
-                kit::text(13.0, kit::MUTED),
+                kit::text(kit::SMALL, kit::MUTED),
                 &f.name,
             );
             let input = kit::input(w, col, &f.name, TEXT_MAX);
@@ -1442,7 +1454,7 @@ fn control(
                 w,
                 col,
                 LayoutStyle::default(),
-                kit::text(14.0, kit::INK),
+                kit::text(kit::BODY, kit::INK),
                 move |w| {
                     let on = current_of(w, &s3, values, &i3)
                         .and_then(|v| v.as_bool())
@@ -1633,7 +1645,7 @@ fn menu(
     let none = w.bound_label(
         col,
         LayoutStyle::default(),
-        kit::text(12.0, kit::MUTED),
+        kit::text(kit::STATUS, kit::MUTED),
         move |w| {
             Arc::from(if w.read(shown).is_empty() {
                 "No matching choices"

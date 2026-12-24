@@ -128,29 +128,27 @@ fn table(w: &mut World, body: NodeIdx, registry: &Registry, page: Signal<Page>) 
         look::MUTED,
         "Ports share an across value at a node. Incoming flows sum to zero. Positive branch flow runs from A to B.",
     );
-    let header = look::row(w, body, 4.);
-    for (title, width) in [
-        ("Domain", 106.),
-        ("Ports and law", 128.),
-        ("Models and limits", 180.),
-    ] {
-        let col = column(w, header, width);
-        look::label(w, col, look::SMALL, look::MUTED, title);
-    }
-    for domain in Domain::ALL {
-        let ports = domain.ports();
+    let columns = |w: &mut World| {
         let row = w.node(
             body,
             NodeKind::Box,
             LayoutStyle::row()
                 .w(Sizing::Fill(1.))
-                .gap(4.)
+                .gap(look::ROW_GAP[0])
                 .align(Align::Start, Align::Start),
             Visual::NONE,
         );
-        let name = column(w, row, 106.);
-        let variables = column(w, row, 128.);
-        let catalogue = column(w, row, 180.);
+        look::table_cells(w, row, [3., 4., 5.])
+    };
+    for (col, title) in columns(w)
+        .into_iter()
+        .zip(["Domain", "Ports and law", "Models and limits"])
+    {
+        look::paragraph(w, col, look::SMALL, look::MUTED, title);
+    }
+    for domain in Domain::ALL {
+        let ports = domain.ports();
+        let [name, variables, catalogue] = columns(w);
         let mut exhibits = BTreeSet::new();
         let first = registry.exhibit(domain);
         if let Some(title) = first.map(|exhibit| exhibit.title) {
@@ -190,15 +188,6 @@ fn table(w: &mut World, body: NodeIdx, registry: &Registry, page: Signal<Page>) 
             });
         }
     }
-}
-
-fn column(w: &mut World, parent: NodeIdx, width: f32) -> NodeIdx {
-    w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fixed(width)).gap(3.),
-        Visual::NONE,
-    )
 }
 
 fn bench(w: &mut World, body: NodeIdx, exhibit: &Exhibit) {

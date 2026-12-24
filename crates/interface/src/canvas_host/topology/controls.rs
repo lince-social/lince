@@ -212,7 +212,7 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
             ..Visual::NONE
         },
     );
-    look::label(w, body, 20., look::INK, "Topology");
+    look::label(w, body, look::TITLE, look::INK, "Topology");
     let row = look::row(w, body, 4.);
     look::button(w, row, "Refresh", move |w| p.send(w, Op::Read));
     // Undone through the worker, which shows the scene once the undo is in (as the old
@@ -302,7 +302,7 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
 }
 
 fn rooms(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
-    look::label(w, body, 18., look::INK, "Rooms");
+    look::label(w, body, look::SECTION, look::INK, "Rooms");
     choose(
         w,
         body,
@@ -383,7 +383,7 @@ fn rooms(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
 
 fn material(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
     let Some(item) = w.get(p.object) else { return };
-    look::label(w, body, 18., look::INK, "Object material");
+    look::label(w, body, look::SECTION, look::INK, "Object material");
     let current = d
         .materials
         .iter()
@@ -433,7 +433,7 @@ fn material(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
 }
 
 fn lights(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
-    look::label(w, body, 18., look::INK, "Lights");
+    look::label(w, body, look::SECTION, look::INK, "Lights");
     choose(
         w,
         body,
@@ -518,7 +518,7 @@ fn lights(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
 }
 
 fn terrain(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
-    look::label(w, body, 18., look::INK, "Floor editor");
+    look::label(w, body, look::SECTION, look::INK, "Floor editor");
     choose(
         w,
         body,
@@ -823,7 +823,7 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
 
 fn bulk_controls(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
     let Some(item) = w.get(p.object) else { return };
-    look::label(w, body, 18., look::INK, "Physical material");
+    look::label(w, body, look::SECTION, look::INK, "Physical material");
     let current = d.bulk.get(&item).cloned();
     if let Some(c) = &current {
         look::paragraph(
@@ -894,7 +894,7 @@ fn derived_property(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
     use super::derived_density::{Change, State};
     let Some(item) = w.get(p.object) else { return };
     let v = d.derived.get(&item).cloned().unwrap_or_default();
-    look::label(w, body, 18., look::INK, "Derived rod material");
+    look::label(w, body, look::SECTION, look::INK, "Derived rod material");
     let title = d
         .objects
         .iter()

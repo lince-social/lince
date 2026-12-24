@@ -4,7 +4,7 @@
 //! and Space press them).
 
 use lince_content::reactive::{RtExt, ScopeId, Signal};
-use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics, dirty};
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, dirty};
 use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::world::World;
 use lince_controls::look;
@@ -18,8 +18,9 @@ use std::sync::Arc;
 pub use lince_content::lang::{Token as Tr, tr, tr_text};
 
 pub use look::{
-    ACCENT, BORDER, DANGER, DIVIDER as EDGE, EDGE as CONTROL_BORDER, INK, MUTED, PANEL,
-    RADIUS as CONTROL_RADIUS, SELECTED, SURFACE, SURFACE as BACKGROUND,
+    ACCENT, BODY, BORDER, DANGER, DIVIDER as EDGE, EDGE as CONTROL_BORDER, INK, LEAD, MUTED, PANEL,
+    RADIUS as CONTROL_RADIUS, SECTION, SELECTED, SMALL, STATUS, SUBTITLE, SURFACE,
+    SURFACE as BACKGROUND, TITLE,
 };
 
 /// Emphasised text: between the text and the secondary text.
@@ -62,7 +63,7 @@ pub fn header(w: &mut World, parent: NodeIdx) -> NodeIdx {
         parent,
         NodeKind::Box,
         LayoutStyle::row()
-            .gap(6.0)
+            .gap(look::CASTLE_GAP)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     )
@@ -91,7 +92,7 @@ fn button_box(w: &mut World, parent: NodeIdx) -> NodeIdx {
 
 /// A component's title.
 pub fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    let t = w.label(parent, LayoutStyle::default(), text(18.0, INK), s);
+    let t = w.label(parent, LayoutStyle::default(), text(look::SECTION, INK), s);
     w.semantics(
         t,
         Semantics {
@@ -157,22 +158,7 @@ pub fn status(
     parent: NodeIdx,
     f: impl FnMut(&mut World) -> Arc<str> + 'static,
 ) -> NodeIdx {
-    let n = w.bound_label(
-        parent,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        text(12.0, INK),
-        f,
-    );
-    w.semantics(
-        n,
-        Semantics {
-            role: Role::Label,
-            name: Some("status".into()),
-            live: Some(Live::Polite),
-            ..Default::default()
-        },
-    );
-    n
+    look::live_output(w, parent, "status", text(look::STATUS, INK), f)
 }
 
 use look::make_button;

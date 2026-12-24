@@ -754,7 +754,7 @@ pub(crate) fn source_section(
 ) -> bool {
     if let Some((board, organ)) = super::remote::source_of(w, area) {
         let col = look::column(w, parent, look::CASTLE_GAP);
-        look::label(w, col, 18., look::INK, "Protein");
+        look::label(w, col, look::SECTION, look::INK, "Protein");
         data_source(w, col, board, Some(organ));
         return true;
     }
@@ -765,7 +765,7 @@ pub(crate) fn source_section(
         return false;
     };
     let col = look::column(w, parent, look::CASTLE_GAP);
-    look::label(w, col, 18., look::INK, "Protein");
+    look::label(w, col, look::SECTION, look::INK, "Protein");
     let b = board.clone();
     look::button(w, col, lince_records::rules::CONFIGURE_PROTEIN, move |w| {
         let Some(Some((host, _))) = w.peek(b.feed) else {
@@ -782,7 +782,7 @@ pub(crate) fn source_section(
     let status = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.)),
-        look::text(14., look::INK),
+        look::text(look::BODY, look::INK),
         move |w| {
             let running = w.get(board.members).source;
             let Some((host, sub)) = w.get(board.feed) else {
@@ -831,7 +831,7 @@ fn data_source(
     organ: Option<String>,
 ) {
     const CONTACTS: &str = r#"{"source":"record","where":[{"kind_eq":"organ"}],"fields":["head"],"order":[{"asc":"head"}],"limit":32}"#;
-    look::label(w, col, 14., look::INK, "Data");
+    look::label(w, col, look::BODY, look::INK, "Data");
     let status = w.signal(Arc::<str>::from(""));
     let remote = organ.is_some();
     let choice = lince_controls::dropdown::dropdown(
@@ -1008,7 +1008,7 @@ fn spawn_controls(w: &mut World, parent: lince_content::rows::NodeIdx, board: &R
             look::label(
                 w,
                 holder,
-                14.,
+                look::BODY,
                 look::INK,
                 "Destination areas · empty selects all",
             );
@@ -1027,7 +1027,7 @@ fn spawn_controls(w: &mut World, parent: lince_content::rows::NodeIdx, board: &R
                 look::label(
                     w,
                     n,
-                    14.,
+                    look::BODY,
                     look::INK,
                     &format!("{} {name}", if chosen { "✓" } else { "○" }),
                 );

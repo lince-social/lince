@@ -86,6 +86,7 @@ pub struct Panel {
     pub page: Signal<Page>,
     pub status: Signal<Arc<str>>,
     pub pending: Cell<Option<MutationId>>,
+    busy: Signal<bool>,
     /// The Organ Castle's remembered social servers, from its newest "servers" answer (the old
     /// `ServerChoices`): the endpoints its search, mailbox and publication forms start with.
     pub servers: RefCell<Vec<Value>>,
@@ -102,6 +103,7 @@ impl Panel {
             page: w.signal(page),
             status: w.signal("".into()),
             pending: Default::default(),
+            busy: w.signal(false),
             servers: Default::default(),
             shared_host: Default::default(),
         })
@@ -136,10 +138,14 @@ impl Panel {
     fn finish(self:&Rc<Self>,w:&mut W,id:MutationId,end:Rc<dyn Fn(&mut W,&Value)>) {
         let alive = w.signal(());
         self.pending.set(Some(id));
+        w.set(self.busy, true);
         w.set(self.status, "Working…".into());
         let p = self.clone();
         w.on_run_end(id, move |w, state| {
             p.pending.set(None);
+            if w.peek(p.busy).is_some() {
+                w.set(p.busy, false);
+            }
             if w.rt.signal_alive(p.status.id) {
                 match state.reply().and_then(|r| r.get::<ResultData>()) {
                     Some(reply) => {
@@ -330,7 +336,7 @@ pub fn title(w: &mut W, p: Node, s: &str) {
 }
 /// A section's heading inside a Castle: the old 18 px.
 pub fn section(w: &mut W, p: Node, s: &str) {
-    look::label(w, p, 18., look::INK, s);
+    look::label(w, p, look::SECTION, look::INK, s);
 }
 /// A note: the old 13 px Ink line.
 pub fn note(w: &mut W, p: Node, s: &str) {
@@ -381,15 +387,24 @@ pub fn button(w: &mut W, p: Node, label: &str, f: impl Fn(&mut W) + 'static) {
 }
 pub fn toggle(w: &mut W, p: Node, label: &str, initial: bool) -> Signal<bool> {
     let selected = w.signal(initial);
-    let label = label.to_string();
+    let label = label.to_owned();
+    let b = look::toggle(
+        w,
+        p,
+        move |w| format!("{} {label}", if w.get(selected) { "✓" } else { "○" }).into(),
+        move |w| {
+            if let Some(value) = w.peek(selected) {
+                w.set(selected, !value);
+            }
+        },
+    );
     w.effect(move |w| {
-        let current = w.get(selected);
-        button(
-            w,
-            p,
-            &format!("{} {label}", if current { "✓" } else { "○" }),
-            move |w| w.set(selected, !current),
-        );
+        let checked = w.get(selected);
+        w.set_visual(b, look::option_visual(checked));
+        if let Some(sem) = w.rows.semantics.get_mut(&b) {
+            sem.checked = Some(checked);
+            w.sem_dirty.insert(b);
+        }
     });
     selected
 }

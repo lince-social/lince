@@ -296,7 +296,7 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     w.on_cleanup(move |w| form::close_rows(w, sub));
     let frame = frame(w, parent);
     let row = look::row(w, frame, 8.0);
-    look::label(w, row, 18.0, INK, "Scheduled changes");
+    look::label(w, row, look::SECTION, INK, "Scheduled changes");
     let rows = {
         let k = k.clone();
         w.memo(move |w| Rc::new(form::rows(w, k.schedules.sub)))

@@ -1,6 +1,6 @@
 //! Local, operator-only call controls. These are intentionally absent from
 //! the remotely controllable media commands and declarative Start payload.
-use super::{Arc, LayoutStyle, NodeIdx, Panel, Rc, RtExt, Signal, Sizing, World, look};
+use super::{Arc, LayoutStyle, NodeIdx, Panel, Rc, RtExt, Signal, World, look};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,15 +241,7 @@ fn toggle(w: &mut World, row: NodeIdx, label: &'static str, initial: bool) -> Si
 }
 
 fn field(w: &mut World, parent: NodeIdx, name: &str, initial: &str, max: usize) -> NodeIdx {
-    look::label(w, parent, look::SMALL, look::INK, name);
-    look::input(
-        w,
-        parent,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        name,
-        initial,
-        max,
-    )
+    look::field(w, parent, name, initial, max)
 }
 
 fn edit(w: &mut World, body: NodeIdx, p: Rc<Panel>, c: Choice) {

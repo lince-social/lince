@@ -223,17 +223,26 @@ pub fn colour_picker(
     let group = w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle {
-            min: [260.0, 0.0],
-            ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0)
-        },
+        look::column_layout().gap(look::CASTLE_GAP),
         Visual::NONE,
+    );
+    look::label(
+        w,
+        group,
+        SMALL,
+        MUTED,
+        if alpha {
+            "Hex · #RRGGBBAA"
+        } else {
+            "Hex · #RRGGBB"
+        },
     );
     let header = w.node(
         group,
         NodeKind::Box,
         LayoutStyle::row()
-            .gap(8.0)
+            .w(Sizing::Fill(1.0))
+            .gap(look::ROW_GAP[0])
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
@@ -309,6 +318,7 @@ pub fn colour_picker(
             }
         },
     );
+    popup::picker_trigger(w, swatch);
     let s = st.clone();
     look::on_key(w, swatch, move |w, _n, ks, _r| {
         if ks == keysym::ESCAPE && s.open.get().is_some() {
@@ -320,7 +330,10 @@ pub fn colour_picker(
     let hex = look::input(
         w,
         header,
-        LayoutStyle::default().w(Sizing::Fixed(160.0)).pad(4.0),
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .max_w(160.0)
+            .pad(look::INPUT_PAD),
         &format!("{title} color, hex value"),
         &format_hex(c),
         MAX_HEX,
@@ -338,6 +351,7 @@ pub fn colour_picker(
         Semantics {
             role: Role::Label,
             name: Some(format!("{title} color error").into()),
+            live: Some(lince_content::rows::Live::Polite),
             ..Default::default()
         },
     );
@@ -375,12 +389,7 @@ pub fn colour_picker(
             w.untrack(|w| s.set(w, c));
         }
     });
-    let s = st.clone();
-    w.on_cleanup(move |w| {
-        if let Some(p) = s.open.take() {
-            popup::close(w, p);
-        }
-    });
+    look::copyable_output(w, err);
     swatch
 }
 
@@ -399,7 +408,7 @@ fn open(w: &mut World, st: &Rc<State>) {
     let s = st.clone();
     let on_close: popup::OnClose = Rc::new(move |_w: &mut World| s.open.set(None));
     let title = format!("{} color picker", st.title);
-    let p = popup::open(
+    let p = popup::picker(
         w,
         swatch,
         PopupDef {
@@ -424,8 +433,9 @@ fn close(w: &mut World, st: &State) {
 fn picker(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     let frame = w.node(
         root,
-        NodeKind::Box,
+        NodeKind::Scroll,
         LayoutStyle::column()
+            .scroll_y()
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fill(1.0))
             .pad(8.0)
@@ -433,16 +443,6 @@ fn picker(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         look::floating_visual(),
     );
     look::block_input(w, frame);
-    let s = st.clone();
-    look::on_key(w, frame, move |w, _n, ks, _r| {
-        if ks == keysym::ESCAPE {
-            close(w, &s);
-            let sw = s.swatch.get();
-            w.set_focus(Some(sw));
-            return true;
-        }
-        false
-    });
     let square = w.node(
         frame,
         NodeKind::Box,
@@ -637,15 +637,7 @@ fn picker(w: &mut World, root: NodeIdx, st: &Rc<State>) {
             });
         });
     }
-    popup::escape_closes(
-        w,
-        frame,
-        Rc::new(move |w: &mut World| {
-            close(w, &s);
-            let sw = s.swatch.get();
-            w.set_focus(Some(sw));
-        }),
-    );
+    popup::escape_closes(w, frame, Rc::new(move |w: &mut World| close(w, &s)));
 }
 
 #[cfg(test)]

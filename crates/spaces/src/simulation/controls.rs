@@ -295,7 +295,7 @@ impl Castle {
             look::label(
                 w,
                 body,
-                14.,
+                look::BODY,
                 look::INK,
                 "Cells, seeds, events, checks and limits",
             );

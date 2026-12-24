@@ -354,7 +354,7 @@ fn editor_in(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>,
         LayoutStyle::column().w(Sizing::Fill(1.0)).gap(gap),
         Visual::NONE,
     );
-    kit::label(w, col, 13.0, kit::INK, "Assertions");
+    kit::label(w, col, kit::SMALL, kit::INK, "Assertions");
     if !def.editable {
         read_only(w, col, &st);
         return;
@@ -483,7 +483,7 @@ pub fn draft(w: &mut World, parent: NodeIdx) -> Rc<Draft> {
         LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
         Visual::NONE,
     );
-    kit::label(w, col, 13.0, kit::INK, "Assertions");
+    kit::label(w, col, kit::SMALL, kit::INK, "Assertions");
     body(w, col, &st);
     w.on_cleanup(move |w| {
         if w.store.subs.remove(&completion).is_some() {
@@ -604,7 +604,7 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
             ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0)
         },
         Visual::NONE,
-        kit::text(16.0, kit::INK),
+        kit::text(kit::LEAD, kit::INK),
         lince_content::world::FieldBinding::Local,
         true,
     );
@@ -681,7 +681,7 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
         let note = w.bound_label(
             col,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            kit::text(13.0, kit::INK),
+            kit::text(kit::SMALL, kit::INK),
             move |w| w.get(s.notice),
         );
         w.semantics(
@@ -722,7 +722,7 @@ fn chip_rows(w: &mut World, parent: NodeIdx, chip: Chip, st: &Rc<State>) -> Node
     let t = w.bound_label(
         row,
         LayoutStyle::default(),
-        kit::text(16.0, kit::INK),
+        kit::text(kit::LEAD, kit::INK),
         move |w| match (chip, &s.src) {
             (Chip::Row(k), Src::Saved(sv)) => {
                 let r = w
@@ -770,7 +770,7 @@ fn chip_rows(w: &mut World, parent: NodeIdx, chip: Chip, st: &Rc<State>) -> Node
         w.bound_label(
             x,
             LayoutStyle::default(),
-            kit::text(16.0, kit::INK),
+            kit::text(kit::LEAD, kit::INK),
             move |w| Arc::from(if w.read(active) { "×" } else { "" }),
         );
         let s = st.clone();
@@ -1314,7 +1314,7 @@ fn suggestions(w: &mut World, col: NodeIdx, st: &Rc<State>) {
                         ..kit::button_visual()
                     },
                 );
-                w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), &label);
+                w.label(b, LayoutStyle::default(), kit::text(kit::BODY, kit::INK), &label);
                 lince_controls::look::make_button(w, b, Some(label.clone()), move |w| {
                     take(w, &s2, i)
                 });

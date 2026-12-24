@@ -213,7 +213,7 @@ fn mount(w: &mut World, id: ItemId, parent: NodeIdx, view: View) {
     w.bound_label(
         row,
         Default::default(),
-        look::text(12., look::INK),
+        look::text(look::STATUS, look::INK),
         move |w| w.get(note),
     );
     w.on_cleanup(move |w| {

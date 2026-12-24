@@ -5,18 +5,17 @@ use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},
     style::{LayoutStyle, Sizing},
-    vocab::{ItemId, PopupSide, layer},
+    vocab::ItemId,
     world::World,
 };
 use lince_controls::{
-    dropdown,
     icon::{self, Icon},
-    look,
-    popup::{self, PopupDef},
-    select,
+    look, popup, select,
     theme::{self, ColorScheme, ThemeSettings, Token, TokenOverrides, TokenValue},
 };
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{rc::Rc, sync::Arc};
+
+mod examples;
 
 const TITLE: &str = "Design system";
 // Workspace theme classes are consecutive from 1. Only one Laboratory popup
@@ -24,45 +23,17 @@ const TITLE: &str = "Design system";
 const PREVIEW_CLASS: u64 = u64::MAX;
 
 pub(super) fn button(w: &mut World, header: NodeIdx) {
-    let trigger = w.label(
+    popup::panel_with_setup(
+        w,
         header,
-        look::button_layout(),
-        look::text(look::BODY, look::INK),
         TITLE,
+        [680., 760.],
+        |w, item| {
+            let table = theme::table(&ThemeSettings::default(), None, &TokenOverrides::default());
+            w.set_item_theme(item, Some((PREVIEW_CLASS, table)));
+        },
+        Rc::new(show),
     );
-    w.set_visual(trigger, look::button_visual());
-    let open = Rc::new(Cell::new(None));
-    let cleanup = open.clone();
-    w.on_cleanup(move |w| {
-        if let Some(item) = cleanup.take() {
-            popup::close(w, item);
-        }
-    });
-    look::make_button(w, trigger, Some(TITLE.into()), move |w| {
-        if let Some(item) = open.take() {
-            popup::close(w, item);
-            return;
-        }
-        let closed = open.clone();
-        let item = popup::open(
-            w,
-            trigger,
-            PopupDef {
-                title: TITLE.into(),
-                size: [640., 700.],
-                side: PopupSide::BelowCentred,
-                layer: layer::MENU,
-            },
-            Rc::new(move |w, item, root| show(w, item, root, trigger)),
-            Some(Rc::new(move |w| {
-                closed.set(None);
-                dropdown::set_expanded(w, trigger, false);
-            })),
-        );
-        open.set(item);
-        dropdown::set_expanded(w, trigger, item.is_some());
-    });
-    dropdown::set_expanded(w, trigger, false);
 }
 
 struct Entry {
@@ -73,6 +44,7 @@ struct Entry {
     roles: &'static str,
     uses: &'static str,
     check: &'static str,
+    replay: &'static str,
     mount: fn(&mut World, NodeIdx, Signal<bool>),
 }
 
@@ -85,6 +57,7 @@ const ENTRIES: &[Entry] = &[
         roles: "Ink, Surface, Selected, Choice padding",
         uses: "records/src/assign.rs · records/src/ext.rs · workspace/src/customization.rs",
         check: "controls/tests/controls.rs · dd_the_mandatory_cases_steps_on_a_dropdown",
+        replay: "design-system-dropdown.case",
         mount: choices,
     },
     Entry {
@@ -95,6 +68,7 @@ const ENTRIES: &[Entry] = &[
         roles: "Small, Ink, Input, Input padding, Border",
         uses: "interface/src/driver/science_study.rs · sync/src/organ/forms.rs",
         check: "interface/cases/design-labels.case",
+        replay: "design-system-fields.case",
         mount: fields,
     },
     Entry {
@@ -103,8 +77,9 @@ const ENTRIES: &[Entry] = &[
         keys: "Tab to a button. Use Enter or Space to activate it. Confirm or cancel the pending change.",
         builder: "controls/src/look.rs · guarded_button, toggle_button, wrap_row, status · controls/src/icon.rs · icon_button",
         roles: "Body, Button padding, Control border, Icon size, Icon padding",
-        uses: "interface/src/lab_form.rs · records/src/protein.rs",
+        uses: "interface/src/lab_form.rs · sync/src/organ/forms.rs",
         check: "interface/cases/design-heat.case",
+        replay: "design-system-actions.case",
         mount: actions,
     },
     Entry {
@@ -115,13 +90,78 @@ const ENTRIES: &[Entry] = &[
         roles: "Body, Ink, Small, Muted",
         uses: "boards/src/threads/message.rs · interface/src/place_form.rs",
         check: "boards/tests/threads.rs · dragging_over_rendered_paragraphs_copies_the_selected_unicode_text",
+        replay: "design-system-text.case",
         mount: readout,
+    },
+    Entry {
+        name: "Slider",
+        task: "Adjust a quantity in steps or enter an exact value. Check the unit against the readout.",
+        keys: "Use arrows for one step, Page Up or Down for a larger step, Home and End for limits. Enter applies the number.",
+        builder: "controls/src/slider.rs · slider, SliderDef",
+        roles: "Track, Ink, Surface, Control border",
+        uses: "workspace/src/customization.rs · interface/src/driver/geist/view.rs",
+        check: "controls/tests/controls.rs · sl_keys_presses_and_the_wheel_move_the_value_by_steps",
+        replay: "design-system-slider.case",
+        mount: examples::range,
+    },
+    Entry {
+        name: "Color",
+        task: "Choose a color with opacity. A partial hex value stays editable while the last valid swatch remains visible.",
+        keys: "Edit the hex field, or open the swatch and Tab between channels. Escape closes the picker.",
+        builder: "controls/src/colour.rs · colour_picker, format_hex",
+        roles: "Border, Ink, Surface, Danger",
+        uses: "workspace/src/areas/page.rs · records/src/rules.rs",
+        check: "controls/tests/controls.rs · cp_invalid_hex_keeps_the_last_colour_and_opaque_pickers_reject_alpha",
+        replay: "design-system-color.case",
+        mount: examples::color,
+    },
+    Entry {
+        name: "Dates",
+        task: "Choose a day in a calendar or edit a scheduled instant with its time zone. The draft stays local.",
+        keys: "Tab to a day and press Enter. In Date / time leave time empty for an all-day date. Escape leaves the field unchanged.",
+        builder: "boards/src/date_picker.rs · date_choice · controls/src/schedule.rs · schedule_button",
+        roles: "Body, Selected, Choice padding, Input",
+        uses: "records/src/create.rs · boards/src/calendar.rs",
+        check: "controls/tests/controls.rs · se_the_editor_sets_dates_instants_and_folded_times",
+        replay: "design-system-dates.case",
+        mount: examples::dates,
+    },
+    Entry {
+        name: "Rows",
+        task: "Compare readings with the same number but different units. Keep column headings aligned when a name wraps.",
+        keys: "Tab between rows. Enter and Space select one reading. Focus alone leaves the choice intact.",
+        builder: "controls/src/look/rows.rs · table_cells, table_header, data_row",
+        roles: "Body, Small, Selected, Muted, Choice padding",
+        uses: "workspace/src/component.rs · interface/src/driver/domains.rs",
+        check: "interface/cases/design-system-rows.case",
+        replay: "design-system-rows.case",
+        mount: examples::table,
+    },
+    Entry {
+        name: "Popups",
+        task: "Confirm or abandon a temporary choice inside a dialog with its own menu.",
+        keys: "Open the inner menu. Escape closes one layer at a time. Apply saves only the local example.",
+        builder: "controls/src/popup.rs · picker, panel_button, escape_closes",
+        roles: "Panel, Border, Ink, Panel padding",
+        uses: "boards/src/date_picker.rs · controls/src/colour.rs · controls/src/schedule.rs",
+        check: "controls/tests/controls.rs · popup_escape_closes_from_a_text_field_made_after_the_popup",
+        replay: "design-system-popups.case",
+        mount: examples::panels,
+    },
+    Entry {
+        name: "Progress",
+        task: "Keep the committed result visible through a pending, refused, stale or cancelled operation.",
+        keys: "Start, then choose an outcome. Retry after a refusal. Undo reverts only a completed change.",
+        builder: "controls/src/look/rows.rs · progress · controls/src/look.rs · guarded_button",
+        roles: "Ink, Divider, Small, Muted, Control border",
+        uses: "media-components/src/video.rs · interface/src/study_waiter/controls.rs · interface/src/lab_form.rs",
+        check: "interface/cases/design-system-progress.case",
+        replay: "design-system-progress.case",
+        mount: examples::progress,
     },
 ];
 
-fn show(w: &mut World, item: ItemId, root: NodeIdx, trigger: NodeIdx) {
-    // Set the class before constructing any controls. The item root is
-    // published only after its builder returns.
+fn show(w: &mut World, item: ItemId, body: NodeIdx) {
     let scheme = w.signal(0usize);
     let large = w.signal(false);
     let rounded = w.signal(false);
@@ -143,30 +183,6 @@ fn show(w: &mut World, item: ItemId, root: NodeIdx, trigger: NodeIdx) {
         w.untrack(|w| w.set_item_theme(item, Some((PREVIEW_CLASS, table))));
     });
 
-    let frame = w.node(
-        root,
-        NodeKind::Box,
-        look::column_layout()
-            .h(Sizing::Fill(1.))
-            .pad(look::PANEL_PAD)
-            .gap(look::PANEL_GAP)
-            .clip(),
-        look::floating_visual(),
-    );
-    look::block_input(w, frame);
-    let head = look::row(w, frame, look::ROW_GAP[0]);
-    w.label(
-        head,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        look::text(look::TITLE, look::INK),
-        TITLE,
-    );
-    let close = move |w: &mut World| {
-        popup::close(w, item);
-        w.set_focus(Some(trigger));
-    };
-    icon::icon_button(w, head, Icon::Close, "Close design system", close);
-    let body = look::form_body(w, frame);
     let page = w.signal(0usize);
     let search = catalogue(w, body, page);
 
@@ -238,22 +254,74 @@ fn show(w: &mut World, item: ItemId, root: NodeIdx, trigger: NodeIdx) {
             let row = look::wrap_row(w, example);
             look::label(w, row, look::BODY, look::INK, entry.name);
             let reset = w.signal(0u32);
+            let inspection = w.signal(Arc::<str>::from(""));
             icon::icon_button(w, row, Icon::Reset, "Reset example", move |w| {
                 let next = w.peek(reset).unwrap_or_default().wrapping_add(1);
+                w.set(inspection, "".into());
                 w.set(reset, next);
             });
             look::paragraph(w, example, look::SMALL, look::MUTED, entry.task);
             let sample = look::column(w, example, look::COLUMN_GAP);
+            let last_focus = w.signal(None);
+            w.effect(move |w| {
+                if let Some(focused) = w.focus_tracked()
+                    && w.focus_order_under(sample).contains(&focused)
+                {
+                    let version = w.rows.ver[focused as usize];
+                    w.set(last_focus, Some((focused, version)));
+                }
+            });
             w.effect(move |w| {
                 let _ = w.get(reset);
                 w.untrack(|w| (entry.mount)(w, sample, pt));
             });
             look::paragraph(w, example, look::SMALL, look::MUTED, entry.keys);
+            let inspect = inspection;
+            let tools = look::wrap_row(w, info);
+            look::button(w, tools, "Inspect controls", move |w| {
+                let size = w.rows.lbox[example as usize];
+                let scheme = ColorScheme::ALL[w.peek(scheme).unwrap_or_default()];
+                let locale = if w.peek(pt) == Some(true) {
+                    "pt-BR"
+                } else {
+                    "en"
+                };
+                let mut text = format!(
+                    "{} · {} · {locale} · {:.0} × {:.0} px · {} · {} · {}\n",
+                    entry.name,
+                    scheme.name(),
+                    size.w,
+                    size.h,
+                    if w.peek(large) == Some(true) {
+                        "22 px"
+                    } else {
+                        "Default type"
+                    },
+                    if w.peek(rounded) == Some(true) {
+                        "Rounded"
+                    } else {
+                        "Theme corners"
+                    },
+                    entry.replay
+                );
+                examples::describe(w, sample, w.peek(last_focus).flatten(), &mut text);
+                w.set(inspect, text.into());
+            });
+            look::button(w, tools, "Copy replay", move |w| {
+                if let Some((_, case)) = crate::driver::suite::BUNDLED
+                    .iter()
+                    .find(|(name, _)| *name == entry.replay)
+                {
+                    w.copy_text(case);
+                }
+            });
+            look::report(w, info, "Control names and bounds", move |w| w.get(inspect));
             for (label, value) in [
                 ("Shared code", entry.builder),
                 ("Style roles", entry.roles),
                 ("Used in", entry.uses),
                 ("Related check", entry.check),
+                ("Replay", entry.replay),
             ] {
                 let n = look::paragraph(
                     w,
@@ -266,7 +334,6 @@ fn show(w: &mut World, item: ItemId, root: NodeIdx, trigger: NodeIdx) {
             }
         });
     });
-    popup::escape_closes(w, frame, Rc::new(close));
     w.focus_field(search);
 }
 
@@ -289,6 +356,7 @@ fn catalogue(w: &mut World, body: NodeIdx, page: Signal<usize>) -> NodeIdx {
                     entry.roles,
                     entry.uses,
                     entry.check,
+                    entry.replay,
                 ]
                 .iter()
                 .any(|s| s.to_lowercase().contains(&query))

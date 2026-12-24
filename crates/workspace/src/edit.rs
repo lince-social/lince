@@ -1119,11 +1119,11 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
             ..Default::default()
         },
     );
-    look::label(w, page, 18.0, INK, INFLUENCE);
+    look::label(w, page, look::SECTION, INK, INFLUENCE);
     look::paragraph(
         w,
         page,
-        14.0,
+        look::BODY,
         MUTED,
         "Click a Sand in edit mode. This explanation stays available while you adjust its Areas. Pauses stop Area effects, sounds and boundary changes. Submitted Record changes may still finish.",
     );

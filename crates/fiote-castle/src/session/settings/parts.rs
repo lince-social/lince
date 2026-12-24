@@ -20,11 +20,7 @@ use lince_controls::{
     theme::Token,
 };
 use serde_json::{Value, json};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    sync::Arc,
-};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 /// Secondary ink: the frame's, Ink mixed into the Castle's ground.
 pub(in crate::session) const SECONDARY: u32 = crate::session::SECONDARY;
@@ -1503,14 +1499,8 @@ fn picker_as(
         look::text(MARKER, SECONDARY),
         MARKER_GLYPH,
     );
-    let open: Rc<Cell<Option<ItemId>>> = Rc::default();
     let title: Arc<str> = name.into();
-    let slot = open.clone();
     let opener: Rc<dyn Fn(&mut World)> = Rc::new(move |w: &mut World| {
-        if let Some(id) = slot.take() {
-            popup::close(w, id);
-            return;
-        }
         let all = choices(w);
         let width = w.rows.lbox[toggle as usize].w.max(280.);
         let height = if matches!(&follow, Source::Models(_)) {
@@ -1537,10 +1527,7 @@ fn picker_as(
                 source.clone(),
             )
         });
-        let closed = slot.clone();
         let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
-            closed.set(None);
-            dropdown::set_expanded(w, toggle, false);
             if let Some(panel) = &models {
                 panel.settings.model_menu.set(false);
                 if let Some(all) = w.peek(panel.settings.accounts) {
@@ -1548,7 +1535,7 @@ fn picker_as(
                 }
             }
         });
-        let id = popup::open(
+        let id = popup::picker(
             w,
             toggle,
             PopupDef {
@@ -1563,8 +1550,6 @@ fn picker_as(
         if let Source::Models(panel) = &follow {
             panel.settings.model_menu.set(id.is_some());
         }
-        slot.set(id);
-        dropdown::set_expanded(w, toggle, id.is_some());
     });
     OPENERS.with(|o| o.borrow_mut().insert(toggle, opener.clone()));
     w.on_cleanup(move |_| {
@@ -1572,6 +1557,7 @@ fn picker_as(
     });
     look::make_button(w, toggle, Some(name.into()), move |w| opener(w));
     dropdown::bind_combo_box(w, toggle, name, shown);
+    popup::picker_trigger(w, toggle);
     toggle
 }
 
@@ -1649,6 +1635,7 @@ fn menu(
             .w(Sizing::Fill(1.))
             .h(Sizing::Fill(1.))
             .gap(2.)
+            .pad(look::FOCUS_PAD)
             .align(Align::Stretch, Align::Start)
             .scroll_y(),
         Visual::NONE,
@@ -1671,6 +1658,20 @@ fn menu(
         })
     };
     let shown = rows.clone();
+    // Provider refreshes can reorder or remove the current result. Hold
+    // its key, never an index or a node that can be recycled.
+    let focused_key = Rc::new(RefCell::new(None::<String>));
+    let remembered = focused_key.clone();
+    let current_rows = rows.clone();
+    w.effect(move |w| {
+        let Some(n) = w.focus_tracked() else { return };
+        let key = current_rows
+            .borrow()
+            .iter()
+            .find(|(node, _)| *node == n)
+            .map(|(_, choice)| choice.key.clone());
+        remembered.replace(key);
+    });
     let choose = pick.clone();
     // Only the typed text: a press on a row moves the focus out of the search, and the rows
     // must stay the same nodes until its release chooses.
@@ -1758,6 +1759,8 @@ fn menu(
                 let rows = shown.clone();
                 look::on_key(w, *n, move |w, _, ks, _| {
                     let target = match ks {
+                        keysym::HOME => 0,
+                        keysym::END => count - 1,
                         keysym::DOWN if i + 1 < count => i + 1,
                         keysym::UP if i > 0 => i - 1,
                         keysym::UP => return focus_search(w, search),
@@ -1769,7 +1772,20 @@ fn menu(
                     true
                 });
             }
+            let resume = if w.focus.is_none() {
+                focused_key.borrow().as_ref().map(|key| {
+                    made.iter()
+                        .find(|(_, choice)| &choice.key == key)
+                        .map_or(search, |(n, _)| *n)
+                })
+            } else {
+                None
+            };
             shown.replace(made);
+            if let Some(n) = resume {
+                w.set_focus(Some(n));
+                w.reveal_after_layout(n);
+            }
         });
     });
     let first = rows.clone();

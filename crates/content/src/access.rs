@@ -461,7 +461,7 @@ impl Access {
             node.set_position_in_set(pos as usize);
             node.set_size_of_set(size as usize);
         }
-        if w.rows.handlers.get(&n).is_some_and(|h| h.click.is_some()) {
+        if !sem.disabled && w.rows.handlers.get(&n).is_some_and(|h| h.click.is_some()) {
             node.add_action(accesskit::Action::Click);
         }
         if w.rows.handlers.get(&n).is_some_and(|h| h.focusable) {

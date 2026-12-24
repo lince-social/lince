@@ -388,7 +388,7 @@ pub fn threads_at(
     w.label(
         top,
         LayoutStyle::default(),
-        kit::text(20.0, kit::INK),
+        kit::text(kit::TITLE, kit::INK),
         "Threads",
     );
     let s = st.clone();
@@ -695,7 +695,7 @@ pub(crate) fn control(
         },
         kit::button_visual(),
     );
-    w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), s);
+    w.label(b, LayoutStyle::default(), kit::text(kit::BODY, kit::INK), s);
     lince_controls::look::make_button(w, b, Some(s.into()), f);
     b
 }
@@ -748,7 +748,7 @@ fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             kit::label(
                 w,
                 row,
-                14.,
+                kit::BODY,
                 kit::INK,
                 "No conversations yet. Start a thread to message this Fiote.",
             );
@@ -778,7 +778,7 @@ fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                             ..LayoutStyle::default().h(Sizing::Fixed(32.0)).pad(4.0)
                         },
                         kit::field_visual(),
-                        kit::text(14.0, kit::INK),
+                        kit::text(kit::BODY, kit::INK),
                         lince_content::world::FieldBinding::Cell {
                             record: r,
                             field: h,
@@ -822,7 +822,7 @@ fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                         w,
                         tab,
                         tab_size,
-                        kit::text(14.0, kit::INK),
+                        kit::text(kit::BODY, kit::INK),
                         move |w| {
                             let t = s2.text(w, r, s2.f.head);
                             let name = metadata
@@ -913,7 +913,7 @@ fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                     ..Visual::NONE
                 },
             );
-            kit::label(w, tab, 14.0, kit::INK, &title);
+            kit::label(w, tab, kit::BODY, kit::INK, &title);
         }
     });
 }
@@ -1053,7 +1053,7 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         let save = w.bound_label(
             title_slot,
             LayoutStyle::default(),
-            kit::text(12.0, kit::INK),
+            kit::text(kit::STATUS, kit::INK),
             move |w| {
                 let status = w.save_status_tracked(t, h);
                 let l = status.label();
@@ -1429,7 +1429,7 @@ fn question(w: &mut World, b: NodeIdx, st: &Rc<St>, t: RecordId) {
         kit::label(
             w,
             b,
-            14.0,
+            kit::BODY,
             kit::INK,
             "This removes the thread and its conversation from this Record.",
         );

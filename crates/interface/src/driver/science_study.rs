@@ -4,6 +4,7 @@
 //! Every study of this kind shares a two-run worker allowance: a run is admitted on it when asked
 //! for, or refused with the reason; waiting on it holds no Content job thread
 //! ([`crate::study_waiter`]). Asking again on the same placement supersedes the run going.
+use crate::study_waiter::controls::{StudyControls, read};
 use lince_content::{
     image::ImageKey,
     reactive::{RtExt, Signal},
@@ -52,6 +53,7 @@ struct Receipt {
     method: String,
     inputs: Vec<String>,
     source: String,
+    path: String,
     hash: String,
     result: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -60,11 +62,19 @@ struct Receipt {
     peak: Option<u64>,
 }
 impl Receipt {
-    fn display(&self) -> String {
+    fn display(&self, setup: &Setup) -> String {
+        let inputs = setup
+            .fields
+            .iter()
+            .zip(&self.inputs)
+            .map(|((caption, _), value)| format!("{caption} {value}"))
+            .collect::<Vec<_>>()
+            .join(" · ");
         format!(
-            "{} · {}\n{}\n{} ms · peak worker bytes {} · source {}",
+            "{} · {}\nInputs · {}\n{}\n{} ms · peak worker bytes {} · source {}",
             self.method,
             self.source,
+            inputs,
             self.result,
             self.milliseconds,
             self.peak
@@ -82,7 +92,7 @@ struct Run {
 /// The panel's signals a landing run writes, when they are still alive.
 #[derive(Clone, Copy)]
 struct Shown {
-    status: Signal<Arc<str>>,
+    controls: StudyControls,
     receipt: Signal<Arc<str>>,
     section: Signal<Option<ImageKey>>,
 }
@@ -97,8 +107,8 @@ fn solve(
     let limits = limits();
     let mut loaded = Vec::new();
     let bytes = if s.file {
-        let file = std::fs::File::open(path.trim())
-            .map_err(|e| format!("Open optional local dataset: {e}"))?;
+        let file =
+            std::fs::File::open(path.trim()).map_err(|e| format!("Open local SPK kernel: {e}"))?;
         if !file.metadata().map_err(|e| e.to_string())?.is_file() {
             return Err("expected a regular dataset file".into());
         }
@@ -163,6 +173,7 @@ fn solve(
         method: s.method.into(),
         inputs,
         source,
+        path,
         hash: lince_laboratory::specimen::identity(bytes),
         result: format!("{result}\n{}", limits.summary()),
         section_png,
@@ -231,19 +242,26 @@ fn start(
     let lease = match hold() {
         Ok(lease) => lease,
         Err(e) => {
-            w.set(ui.status, e.into());
+            ui.controls.refused(w, e);
             return;
         }
     };
+    if s.file && path.is_empty() {
+        ui.controls.refused(
+            w,
+            "Choose a local SPK kernel before running this study.".into(),
+        );
+        return;
+    }
     let cancel = match Cancel::new() {
         Ok(c) => Arc::new(c),
         Err(e) => {
-            w.set(ui.status, e.to_string().into());
+            ui.controls.refused(w, e.to_string());
             return;
         }
     };
     model.borrow_mut().runs.started(cancel.clone());
-    w.set(ui.status, "Running in a confined worker".into());
+    w.set(ui.controls.status, "Running in a confined worker".into());
     let (token, fence) = (cancel.clone(), cancel.clone());
     let reply = Rc::downgrade(model);
     let waiting = crate::study_waiter::spawn(
@@ -259,20 +277,20 @@ fn start(
                             let key = (!r.section_png.is_empty())
                                 .then(|| w.image_from_bytes(Arc::from(r.section_png.as_slice())));
                             w.set(ui.section, key);
-                            w.set(ui.receipt, r.display().into());
-                            w.set(ui.status, "Study finished".into());
+                            w.set(ui.receipt, r.display(s).into());
+                            ui.controls.saved(w);
                         }
                         reply.borrow_mut().accepted = Some(r);
                     }
                     Err(e) => {
-                        if w.peek(ui.status).is_some() {
-                            w.set(ui.status, e.into());
+                        if w.peek(ui.controls.status).is_some() {
+                            ui.controls.refused(w, e);
                         }
                     }
                 }
             }
             if let Some((inputs, path)) = next
-                && w.peek(ui.status).is_some()
+                && w.peek(ui.controls.status).is_some()
             {
                 start(w, s, &reply, ui, inputs, path);
             }
@@ -280,21 +298,20 @@ fn start(
     );
     if let Err(e) = waiting {
         let _ = model.borrow_mut().runs.stopped(&fence);
-        w.set(ui.status, e.into());
+        ui.controls.refused(w, e);
     }
 }
 fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<RefCell<Run>>) {
     look::paragraph(w, p, look::BODY, look::INK, s.source_name);
     let accepted = state.borrow().accepted.clone();
     let shown = w.signal(Arc::<str>::from(
-        accepted.as_ref().map(Receipt::display).unwrap_or_default(),
+        accepted.as_ref().map(|r| r.display(s)).unwrap_or_default(),
     ));
     let initial = accepted
         .as_ref()
         .filter(|r| !r.section_png.is_empty())
         .map(|r| w.image_from_bytes(Arc::from(r.section_png.as_slice())));
     let section = w.signal(initial);
-    let status = w.signal(Arc::<str>::from(""));
     if !w.is_inert(item) {
         let fields = s
             .fields
@@ -316,33 +333,63 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
                 )
             })
             .collect::<Vec<_>>();
-        let file = s
-            .file
-            .then(|| look::field(w, p, "Optional SPK kernel path", "", 1024));
+        let file = s.file.then(|| {
+            let path = accepted.as_ref().map_or("", |r| r.path.as_str());
+            look::field(w, p, "SPK kernel path (required)", path, 1024)
+        });
+        let captured = accepted.as_ref().map(|r| {
+            let mut values = r.inputs.clone();
+            if s.file {
+                values.push(r.path.clone());
+            }
+            values
+        });
+        let controls = StudyControls::new(
+            w,
+            if accepted.is_some() {
+                "Saved study"
+            } else {
+                ""
+            },
+            captured,
+        );
         let model = state.clone();
-        let row = look::wrap_row(w, p);
+        let stopping = state.clone();
         let ui = Shown {
-            status,
+            controls,
             receipt: shown,
             section,
         };
-        look::button(w, row, "Run study", move |w| {
-            let inputs = fields.iter().map(|&f| look::field_text(w, f)).collect();
-            let path = file.map(|f| look::field_text(w, f)).unwrap_or_default();
-            let now = model.borrow_mut().runs.ask((inputs, path));
-            match now {
-                Some((inputs, path)) => start(w, s, &model, ui, inputs, path),
-                None => w.set(status, "Superseding the running study".into()),
-            }
-        });
-        let model = state.clone();
-        look::button(w, row, "Cancel study", move |w| {
-            if model.borrow_mut().runs.cancel() {
-                w.set(status, "Study canceled".into());
-            }
-        });
+        controls.actions(
+            w,
+            p,
+            ["Run study", "Cancel study"],
+            move |w| {
+                fields
+                    .iter()
+                    .copied()
+                    .chain(file)
+                    .map(|f| read(w, f))
+                    .collect()
+            },
+            move |w, mut inputs| {
+                let path = if s.file {
+                    inputs.pop().unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let now = model.borrow_mut().runs.ask((inputs, path));
+                match now {
+                    Some((inputs, path)) => start(w, s, &model, ui, inputs, path),
+                    None => w.set(controls.status, "Superseding the running study".into()),
+                }
+                Ok(())
+            },
+            move |_| {
+                stopping.borrow_mut().runs.cancel();
+            },
+        );
     }
-    look::status(w, p, "Study status", move |w| w.get(status));
     look::report(w, p, "Accepted study", move |w| w.get(shown));
     let holder = look::column(w, p, 0.);
     look::keyed(

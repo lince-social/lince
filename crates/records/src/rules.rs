@@ -553,7 +553,7 @@ fn apply(w: &mut World, st: &RuleState, owner: ItemId) {
 
 /// A 13 px label in the text colour (the old editor's labels).
 fn caption(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    kit::label(w, parent, 13.0, kit::SAND_INK, s)
+    kit::label(w, parent, kit::SMALL, kit::SAND_INK, s)
 }
 
 /// A rule's or a condition's group: a plain column, 8 px between its parts (`sand_panel::column`).
@@ -596,11 +596,11 @@ pub fn section(w: &mut World, parent: NodeIdx, store: &Rc<RelationStore>, owner:
             ..Default::default()
         },
     );
-    kit::label(w, col, 18.0, kit::INK, HEADING);
+    kit::label(w, col, kit::SECTION, kit::INK, HEADING);
     let note = w.label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(13.0, kit::SAND_INK),
+        kit::text(kit::SMALL, kit::SAND_INK),
         relation::ORDER_NOTE,
     );
     w.semantics(
@@ -654,7 +654,7 @@ fn closed(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>) {
         })
         .collect();
     for line in lines {
-        kit::label(w, parent, 13.0, kit::INK, &line);
+        kit::label(w, parent, kit::SMALL, kit::INK, &line);
     }
     let s = st.clone();
     kit::boxed_button(w, parent, CONFIGURE, move |w| {
@@ -790,7 +790,7 @@ fn typed(
             .pad(6.0)
             .min_h(30.0),
         kit::editor_visual(),
-        kit::text(16.0, kit::SAND_INK),
+        kit::text(kit::LEAD, kit::SAND_INK),
         lince_content::world::FieldBinding::Local,
         false,
     );
@@ -838,7 +838,7 @@ fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
     kit::label(
         w,
         parent,
-        16.0,
+        kit::LEAD,
         kit::SAND_INK,
         &format!(
             "{} · {}",
@@ -901,7 +901,7 @@ fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
         },
     );
     if rule.conditions.is_empty() {
-        kit::label(w, parent, 13.0, kit::SAND_INK, ALWAYS);
+        kit::label(w, parent, kit::SMALL, kit::SAND_INK, ALWAYS);
     }
     for (c, condition) in rule.conditions.iter().enumerate() {
         let group = boxed(w, parent);
@@ -1423,7 +1423,7 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
                 section(w, body, &store, owner);
             }
             None => {
-                kit::label(w, body, 13.0, kit::MUTED, NO_AREA);
+                kit::label(w, body, kit::SMALL, kit::MUTED, NO_AREA);
             }
         }
     })

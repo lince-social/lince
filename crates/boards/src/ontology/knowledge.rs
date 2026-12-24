@@ -802,7 +802,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     kit::label(
         w,
         body,
-        13.0,
+        kit::SMALL,
         kit::INK,
         "Choose changes to accept after reviewing the source",
     );
@@ -863,7 +863,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         },
     );
 
-    kit::label(w, body, 13.0, kit::INK, "Local Records");
+    kit::label(w, body, kit::SMALL, kit::INK, "Local Records");
     let local_list = w.node(
         body,
         NodeKind::Box,
@@ -881,7 +881,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     w.effect(move |w| {
         for r in rows(w, local).into_iter().take(30) {
             let l = format!("{} · {r}", t(w, r, "head"));
-            kit::label(w, local_list, 12.0, kit::INK, &l);
+            kit::label(w, local_list, kit::STATUS, kit::INK, &l);
         }
     });
     let src_list = crate::ontology::panel_row(w, body);
@@ -977,7 +977,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
                         "Temporary storage: {} of {STORAGE_LIMIT} bytes",
                         t(w, r, "amount")
                     );
-                    kit::label(w, storage, 12.0, kit::INK, &line);
+                    kit::label(w, storage, kit::STATUS, kit::INK, &line);
                 }
                 "cached" if shown < 30 => {
                     shown += 1;
@@ -1048,7 +1048,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
                         "more results available"
                     };
                     let l = format!("{} · {done}", t(w, r, "name"));
-                    kit::label(w, results, 12.0, kit::INK, &l);
+                    kit::label(w, results, kit::STATUS, kit::INK, &l);
                 }
                 "result" if shown < 30 => {
                     shown += 1;
@@ -1134,14 +1134,14 @@ fn item_rows(w: &mut World, view: NodeIdx, r: RecordId) {
             );
             let content: String = t(w, r, "body").chars().take(16_000).collect();
             let license = format!("License: {}", t(w, r, "message"));
-            kit::label(w, view, 14.0, kit::INK, &title);
-            kit::label(w, view, 12.0, kit::INK, &source);
-            kit::label(w, view, 12.0, kit::INK, &content);
-            kit::label(w, view, 12.0, kit::INK, &license);
+            kit::label(w, view, kit::BODY, kit::INK, &title);
+            kit::label(w, view, kit::STATUS, kit::INK, &source);
+            kit::label(w, view, kit::STATUS, kit::INK, &content);
+            kit::label(w, view, kit::STATUS, kit::INK, &license);
         }
         "claim" => {
             let claim = t(w, r, "head");
-            kit::label(w, view, 12.0, kit::INK, &claim);
+            kit::label(w, view, kit::STATUS, kit::INK, &claim);
         }
         _ => {}
     }
@@ -1166,7 +1166,7 @@ fn answers(w: &mut World, body: NodeIdx, answer: SubId, package: NodeIdx) {
     );
     w.effect(move |w| {
         if let Some(reason) = w.store.subs.get(&answer).and_then(|s| s.closed.clone()) {
-            kit::label(w, view, 12.0, kit::DANGER, &reason);
+            kit::label(w, view, kit::STATUS, kit::DANGER, &reason);
         }
         for r in rows(w, answer) {
             match &*t(w, r, "kind") {
@@ -1182,7 +1182,7 @@ fn answers(w: &mut World, body: NodeIdx, answer: SubId, package: NodeIdx) {
                         t(w, r, "amount"),
                         t(w, r, "concept_count")
                     );
-                    kit::label(w, view, 13.0, kit::INK, &line);
+                    kit::label(w, view, kit::SMALL, kit::INK, &line);
                 }
                 "package" => {
                     let text = t(w, r, "body");
@@ -1190,7 +1190,7 @@ fn answers(w: &mut World, body: NodeIdx, answer: SubId, package: NodeIdx) {
                     kit::label(
                         w,
                         view,
-                        13.0,
+                        kit::SMALL,
                         kit::INK,
                         "The portable package is in the package field",
                     );
@@ -1198,8 +1198,8 @@ fn answers(w: &mut World, body: NodeIdx, answer: SubId, package: NodeIdx) {
                 "review" => {
                     let update = format!("Source update {}", t(w, r, "head"));
                     let changes = t(w, r, "message");
-                    kit::label(w, view, 14.0, kit::INK, &update);
-                    kit::label(w, view, 12.0, kit::INK, &changes);
+                    kit::label(w, view, kit::BODY, kit::INK, &update);
+                    kit::label(w, view, kit::STATUS, kit::INK, &changes);
                 }
                 _ => {}
             }

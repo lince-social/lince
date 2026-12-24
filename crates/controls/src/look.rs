@@ -16,6 +16,9 @@ use lince_content::world::{FieldBinding, World};
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod rows;
+pub use rows::{data_row, progress, table_cells, table_header};
+
 pub use crate::theme::{faded, length, mixed, token};
 /// A label in the interface's language: `look::tr(look::Tr::Save)`, from the product's catalogue
 /// (`lince_content::lang`). A label the catalogue has no key for is plain English text; a name
@@ -91,6 +94,13 @@ pub const COLUMN_GAP: f32 = 8.0;
 /// `sand_panel::button`'s: the old File Explorer Castle's buttons measure 30 px.
 pub const BUTTON_PAD: [f32; 2] = [8.0, 5.0];
 pub const BUTTON_MIN_H: f32 = 30.0;
+/// Clearance for Content's outside focus ring on scrolling form edges.
+pub const FOCUS_PAD: f32 = 4.0;
+/// Headings embedded in compact boards and lists.
+pub const SECTION: f32 = 18.0;
+pub const SUBTITLE: f32 = 15.0;
+/// Emphasised text within a panel.
+pub const LEAD: f32 = 16.0;
 /// A one-line field's padding (the old `single_line_editor`'s 4) and line height (20 px of 16): with
 /// its 1 px border, 30 px, as the old File Explorer Castle's fields measure.
 pub const INPUT_PAD: f32 = 4.0;
@@ -287,6 +297,7 @@ pub fn form_body(w: &mut World, frame: NodeIdx) -> NodeIdx {
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fill(1.0))
             .gap(CASTLE_GAP)
+            .pad(FOCUS_PAD)
             .scroll_y(),
         Visual::NONE,
     )
@@ -346,10 +357,28 @@ pub fn sized_field(
     max_chars: usize,
     width: FieldWidth,
 ) -> NodeIdx {
-    let field = named_field(w, parent, caption, caption);
+    named_sized_field(w, parent, caption, caption, value, max_chars, width)
+}
+
+/// A compact field with a stable accessible name and an explicit visible
+/// unit. The unit never enters the editable text or the field's parser.
+#[track_caller]
+pub fn named_sized_field(
+    w: &mut World,
+    parent: NodeIdx,
+    caption: &str,
+    name: &str,
+    value: &str,
+    max_chars: usize,
+    width: FieldWidth,
+) -> NodeIdx {
+    let field = named_field(w, parent, caption, name);
     initialise_input(w, field, value, max_chars);
     if let FieldWidth::Columns(columns) = width {
-        let layout = LayoutStyle::default().w(Sizing::Fill(1.0)).pad(INPUT_PAD);
+        let layout = LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .pad(INPUT_PAD)
+            .min_h(BUTTON_MIN_H);
         let item = w.rows.item[field as usize];
         w.effect(move |w| {
             w.track_theme();
@@ -447,10 +476,20 @@ pub fn status(
     name: &str,
     f: impl FnMut(&mut World) -> Arc<str> + 'static,
 ) -> NodeIdx {
+    live_label(w, parent, name, text(SMALL, MUTED), f)
+}
+
+fn live_label(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    style: TextStyle,
+    f: impl FnMut(&mut World) -> Arc<str> + 'static,
+) -> NodeIdx {
     let n = w.bound_label(
         parent,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        text(SMALL, MUTED),
+        style,
         f,
     );
     w.semantics(
@@ -483,7 +522,19 @@ pub fn report(
     name: &str,
     f: impl FnMut(&mut World) -> Arc<str> + 'static,
 ) -> NodeIdx {
-    let n = status(w, parent, name, f);
+    live_output(w, parent, name, text(SMALL, MUTED), f)
+}
+
+/// Keep the type role of the surrounding board or list while sharing the
+/// same live announcement, selection and copy behaviour as a form report.
+pub fn live_output(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    style: TextStyle,
+    f: impl FnMut(&mut World) -> Arc<str> + 'static,
+) -> NodeIdx {
+    let n = live_label(w, parent, name, style, f);
     copyable_output(w, n);
     n
 }
@@ -520,6 +571,16 @@ pub fn hover_visual(w: &mut World, n: NodeIdx, rest: Visual, hovered: Visual) {
     });
 }
 
+/// The chosen value remains distinct even under the pointer.
+pub const fn choice_fill(chosen: bool, hovered: bool) -> u32 {
+    match (chosen, hovered) {
+        (true, true) => mixed(Token::Surface, Token::Ink, 4),
+        (true, false) => SELECTED,
+        (false, true) => mixed(Token::Surface, Token::Ink, 1),
+        (false, false) => 0,
+    }
+}
+
 /// Decorate a choice before adding its label. Keep the saved value visible
 /// even under the pointer or while the keyboard explores another option.
 /// A virtual list has one focus target and supplies its own cursor. Ordinary
@@ -546,12 +607,10 @@ pub fn choice(
         let chosen = selected(w);
         let over = w.get(hover);
         let active = cursor(w);
-        let fill = match (chosen, over) {
-            (true, true) => mixed(Token::Surface, Token::Ink, 4),
-            (true, false) => SELECTED,
-            (false, true) => mixed(Token::Surface, Token::Ink, 1),
-            (false, false) => 0,
-        };
+        let fill = choice_fill(chosen, over);
+        w.track_theme();
+        let theme = w.theme_of(w.rows.item[row as usize]);
+        let ink = theme.readable_on(INK, if fill == 0 { SURFACE } else { fill });
         w.set_visual(
             row,
             Visual {
@@ -559,14 +618,14 @@ pub fn choice(
                 radius: RADIUS,
                 // Reserve the same space in every state so the label stays put.
                 border: LINE,
-                border_colour: if active { INK } else { 0 },
+                border_colour: if active { ink } else { 0 },
                 shadow: None,
             },
         );
         w.set_visual(
             mark,
             Visual {
-                fill: if chosen { INK } else { 0 },
+                fill: if chosen { ink } else { 0 },
                 radius: 1.5,
                 ..Visual::NONE
             },
@@ -634,6 +693,11 @@ pub fn guarded_button(
     });
     w.effect(move |w| {
         let off = w.get(disabled);
+        let scope = w.styles.scope_of(w.rows.item[n as usize]);
+        let style = w
+            .styles
+            .intern_text_in(scope, text(BODY, if off { MUTED } else { INK }));
+        w.set_text_style(n, style);
         if let Some(sem) = w.rows.semantics.get_mut(&n) {
             sem.disabled = off;
             w.sem_dirty.insert(n);
@@ -734,7 +798,7 @@ pub fn text_button(
 ) -> NodeIdx {
     let n = w.label(
         parent,
-        LayoutStyle::default().pad(INPUT_PAD),
+        LayoutStyle::default().pad(INPUT_PAD).min_h(BUTTON_MIN_H),
         text(BODY, ACCENT),
         s,
     );
@@ -773,6 +837,11 @@ fn initialise_input(w: &mut World, f: NodeIdx, initial: &str, max_chars: usize) 
 pub fn local_input(w: &mut World, parent: NodeIdx, l: LayoutStyle, name: &str) -> NodeIdx {
     let l = if l.padding == [0.0; 4] {
         l.pad(INPUT_PAD)
+    } else {
+        l
+    };
+    let l = if matches!(l.size[1], Sizing::Fit) {
+        l.min_h(l.min[1].max(BUTTON_MIN_H))
     } else {
         l
     };
@@ -851,6 +920,14 @@ pub fn field_text(w: &World, f: NodeIdx) -> String {
     w.field_text(f)
         .map(|s| s.trim().to_string())
         .unwrap_or_default()
+}
+
+/// Same text means the current selection, composition and undo history
+/// already describe the right value. Avoid replacing it on a refresh.
+pub fn sync_field(w: &mut World, field: NodeIdx, text: &str) {
+    if w.field_text(field).is_some_and(|old| old != text) {
+        w.set_field_text(field, text);
+    }
 }
 
 /// Runs `action` when Enter is pressed in field `f` (not while composing, not on key repeat).

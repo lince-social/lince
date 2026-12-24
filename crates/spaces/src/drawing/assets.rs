@@ -158,7 +158,7 @@ impl Registry {
                 look::label(
                     w,
                     parent,
-                    14.,
+                    look::BODY,
                     look::INK,
                     "Open an editable Record description first.",
                 );

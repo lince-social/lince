@@ -68,7 +68,7 @@ fn declare(
             let close = w.label(
                 bar,
                 LayoutStyle::default(),
-                look::text(16.0, look::ACCENT),
+                look::text(look::LEAD, look::ACCENT),
                 "Close",
             );
             look::make_button(w, close, Some("Close Kamalie".into()), move |w| {

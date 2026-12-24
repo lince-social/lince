@@ -329,7 +329,7 @@ pub fn editor_height(w: &mut World, field: NodeIdx, l: LayoutStyle, inside: f32,
 
 /// A title inside a panel (the old castles' 16 px Ink label).
 pub fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    look::label(w, parent, 16.0, INK, s)
+    look::label(w, parent, look::LEAD, INK, s)
 }
 
 /// A wrapped line of plain text.

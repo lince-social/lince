@@ -239,7 +239,7 @@ fn action_button(
         LayoutStyle::default()
             .w(lince_content::style::Sizing::Fill(1.0))
             .pad_xy(10.0, 7.0),
-        look::text(15.0, INK),
+        look::text(look::SUBTITLE, INK),
         label,
     );
     w.set_visual(
@@ -299,7 +299,7 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
     let line = w.bound_label(
         page,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        look::text(15.0, INK),
+        look::text(look::SUBTITLE, INK),
         move |w| {
             let park = w.get(st1.park);
             w.read(info)

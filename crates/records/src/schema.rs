@@ -629,7 +629,7 @@ fn text_input(
     w.label(
         col,
         LayoutStyle::default(),
-        kit::text(13.0, kit::MUTED),
+        kit::text(kit::SMALL, kit::MUTED),
         name,
     );
     let input = kit::input(w, col, name, max);
@@ -666,7 +666,7 @@ pub fn form(
     let h = w.label(
         parent,
         LayoutStyle::default(),
-        kit::text(16.0, kit::INK),
+        kit::text(kit::LEAD, kit::INK),
         if is_new { NEW_SCHEMA } else { "Edit schema" },
     );
     w.semantics(
@@ -684,7 +684,7 @@ pub fn form(
     if st.entering.replace(false) {
         w.set_focus(Some(name_input));
     }
-    kit::label(w, parent, 13.0, kit::MUTED, HINT);
+    kit::label(w, parent, kit::SMALL, kit::MUTED, HINT);
     let bar = kit::row(w, parent, 8.0);
     let (s, d2) = (st.clone(), done.clone());
     kit::button(w, bar, "Save schema", move |w| save(w, &s, message, &d2));
@@ -800,7 +800,7 @@ fn field_button(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, id: Arc<str>
         w,
         parent,
         lince_controls::look::button_layout(),
-        kit::text(14.0, kit::INK),
+        kit::text(kit::BODY, kit::INK),
         label,
         move |w| {
             if w.peek(s.field).flatten().as_deref() != Some(&*i) {
@@ -873,7 +873,7 @@ fn field_part(
         },
     );
     if saved {
-        kit::label(w, group, 12.0, kit::MUTED, FIXED_TYPE);
+        kit::label(w, group, kit::STATUS, kit::MUTED, FIXED_TYPE);
     } else {
         let (s, f) = (st.clone(), field.clone());
         let (s2, f2) = (st.clone(), field.clone());
@@ -916,7 +916,7 @@ fn field_part(
         w,
         bar,
         LayoutStyle::default().pad(3.0),
-        kit::text(13.0, kit::ACCENT),
+        kit::text(kit::SMALL, kit::ACCENT),
         move |w| {
             let _ = w.get(s.fields);
             Arc::from(
@@ -971,7 +971,7 @@ fn choices_part(
     field: Arc<str>,
     message: Signal<Option<Arc<str>>>,
 ) {
-    kit::label(w, parent, 13.0, kit::MUTED, "Choices");
+    kit::label(w, parent, kit::SMALL, kit::MUTED, "Choices");
     let filter = kit::input(w, parent, "Find choice", NAME_MAX);
     let (s, f) = (st.clone(), field.clone());
     kit::button(w, parent, "Add choice", move |w| {
@@ -1046,7 +1046,7 @@ fn choices_part(
                 w,
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(14.0, kit::INK),
+                kit::text(kit::BODY, kit::INK),
                 label,
                 move |w| {
                     if let Some(id) = w.untrack(|w| w.read(at)) {
@@ -1106,7 +1106,7 @@ fn choices_part(
     let none = w.bound_label(
         parent,
         LayoutStyle::default(),
-        kit::text(12.0, kit::MUTED),
+        kit::text(kit::STATUS, kit::MUTED),
         move |w| {
             Arc::from(if w.read(shown).is_empty() {
                 "No matching choices"
@@ -1187,7 +1187,7 @@ fn choice_part(
         w,
         bar,
         LayoutStyle::default().pad(3.0),
-        kit::text(13.0, kit::ACCENT),
+        kit::text(kit::SMALL, kit::ACCENT),
         move |w| {
             let _ = w.get(s.choices);
             Arc::from(
@@ -1232,7 +1232,7 @@ fn choice_part(
             None => {}
         }
     });
-    kit::label(w, group, 12.0, kit::MUTED, CHOICE_HINT);
+    kit::label(w, group, kit::STATUS, kit::MUTED, CHOICE_HINT);
     let presets = w.node(
         group,
         NodeKind::Box,

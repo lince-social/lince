@@ -1,0 +1,18 @@
+case design_system_text
+tags design design-system
+output 1440x1024
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+click button "Design system" in "Laboratory"
+wait for button "Text" in "Design system"
+click button "Text" in "Design system"
+expect button "Text" selected
+click button "Example width"
+click button "Example language"
+expect label "Example result" value "São Paulo · medição concluída*"
+expect label "Example result" inside
+expect label "Example result" painted
+snapshot "readout-pt"
+tree
+click button "Close design system"
+expect button "Design system" in "Laboratory" collapsed

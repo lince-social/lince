@@ -341,7 +341,7 @@ pub(crate) fn declare(
                     lince_controls::look::paragraph(
                         w,
                         root,
-                        14.,
+                        lince_controls::look::BODY,
                         lince_controls::look::WARNING,
                         &reason,
                     );
@@ -383,7 +383,7 @@ pub(crate) fn declare(
                 lince_controls::look::paragraph(
                     w,
                     root,
-                    14.,
+                    lince_controls::look::BODY,
                     lince_controls::look::MUTED,
                     "Open Demeter in a local Cell workspace.",
                 );

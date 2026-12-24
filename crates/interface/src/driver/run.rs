@@ -3127,20 +3127,14 @@ mod tests {
         assert!(page_settled(d.w(), 2), "another item's page is");
     }
 
-    // Regression floors for the four measured pairs in Design §43. A floor
-    // below 3 documents a deficit for the live review, not a readability pass.
+    // Measure the chosen row as painted, with and without pointer hover.
     #[test]
     fn selected_option_contrast_does_not_regress_in_the_preset_themes() {
         use lince_controls::{
             look,
             theme::{self, ColorScheme, ThemeSettings},
         };
-        for (scheme, measured) in [
-            (ColorScheme::Dark, 4.27),
-            (ColorScheme::Light, 1.88),
-            (ColorScheme::ComfyPink, 1.70),
-            (ColorScheme::Moss, 1.55),
-        ] {
+        for scheme in ColorScheme::ALL {
             let table = theme::table(
                 &ThemeSettings {
                     scheme,
@@ -3154,11 +3148,14 @@ mod tests {
                 assert_eq!(alpha, 255);
                 [r, g, b]
             };
-            let ratio = contrast(rgb(look::INK), rgb(look::SELECTED));
-            assert!(
-                ratio >= measured - 0.01,
-                "{scheme:?} selected contrast {ratio}"
-            );
+            for hovered in [false, true] {
+                let fill = look::choice_fill(true, hovered);
+                let ratio = contrast(rgb(table.readable_on(look::INK, fill)), rgb(fill));
+                assert!(
+                    ratio >= 3.0,
+                    "{scheme:?} selected contrast {ratio}, hover {hovered}"
+                );
+            }
         }
     }
 

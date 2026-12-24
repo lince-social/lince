@@ -1,0 +1,28 @@
+case design_system_popups
+tags design design-system
+output 1440x1024
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+click button "Design system" in "Laboratory"
+wait for button "Popups" in "Design system"
+click button "Popups" in "Design system"
+expect button "Popups" selected
+click button "Edit density"
+click combo "Density"
+key Tab
+key Escape
+expect combo "Density" focused
+expect combo "Density" collapsed
+key Escape
+expect button "Edit density" focused
+expect label "Saved density" value "Default"
+click button "Edit density"
+click combo "Density"
+click button "Compact"
+click button "Apply density"
+expect label "Saved density" value "Compact"
+expect label "Saved density" painted
+snapshot "confirmed"
+tree
+click button "Close design system"
+expect button "Design system" in "Laboratory" collapsed

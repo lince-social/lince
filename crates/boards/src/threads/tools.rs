@@ -415,7 +415,7 @@ fn input(w: &mut World, parent: NodeIdx, name: &str, max: usize, multiline: bool
         parent,
         LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
         kit::field_visual(),
-        kit::text(13.0, kit::INK),
+        kit::text(kit::SMALL, kit::INK),
         FieldBinding::Local,
         multiline,
     );
@@ -535,7 +535,7 @@ fn question_form(
                 ..Default::default()
             },
         );
-        kit::label(w, types, 12.0, kit::INK, "Field type");
+        kit::label(w, types, kit::STATUS, kit::INK, "Field type");
         let k = w.untrack(|w| w.peek(kind).unwrap_or(0));
         for (i, t) in FIELD_TYPES.iter().enumerate() {
             let tb = kit::button(w, types, t, move |w| w.set(kind, i));
@@ -596,7 +596,7 @@ fn question_form(
                 kit::label(
                     w,
                     r,
-                    13.0,
+                    kit::SMALL,
                     kit::INK,
                     &format!("{} · {t}", if l.is_empty() { "Field" } else { l }),
                 );
@@ -620,7 +620,7 @@ fn question_form(
         kit::label(
             w,
             slot,
-            12.0,
+            kit::STATUS,
             kit::INK,
             "Answers will be shared in this thread.",
         );
@@ -677,7 +677,7 @@ fn attached(w: &mut World, p: NodeIdx, st: &Rc<St>) {
             let l = w.label(
                 r,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(13.0, kit::INK),
+                kit::text(kit::SMALL, kit::INK),
                 &part.item_label(),
             );
             w.semantics(
@@ -786,7 +786,7 @@ fn command_list(w: &mut World, p: NodeIdx, st: &Rc<St>, open: Signal<bool>) {
         kit::label(
             w,
             slot,
-            12.0,
+            kit::STATUS,
             kit::INK,
             "Selection only fills the draft. Sending an agent command can use tokens or tools.",
         );

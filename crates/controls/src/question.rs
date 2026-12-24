@@ -53,6 +53,28 @@ pub struct FieldDef {
     pub schema: Value,
 }
 
+/// A whole-form refusal has no individual field to focus.
+struct Problem {
+    field: Option<usize>,
+    message: String,
+}
+
+impl Problem {
+    fn at(index: usize, message: String) -> Self {
+        Self {
+            field: Some(index),
+            message,
+        }
+    }
+
+    fn form(message: &str) -> Self {
+        Self {
+            field: None,
+            message: message.into(),
+        }
+    }
+}
+
 /// A checked form.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schema {
@@ -271,25 +293,32 @@ impl Schema {
 
     /// Checks named answers against the form, in field order: the first problem as a message.
     pub fn check(&self, answers: &Map<String, Value>) -> Result<(), String> {
+        self.validate(answers).map_err(|e| e.message)
+    }
+
+    fn validate(&self, answers: &Map<String, Value>) -> Result<(), Problem> {
         if Value::Object(answers.clone()).to_string().len() > MAX_FORM_BYTES {
-            return Err("Answers exceed 64 KiB.".into());
+            return Err(Problem::form("Answers exceed 64 KiB."));
         }
         if answers
             .keys()
             .any(|k| !self.fields.iter().any(|f| &*f.name == k))
         {
-            return Err("The answer contains an unknown field.".into());
+            return Err(Problem::form("The answer contains an unknown field."));
         }
-        for f in self.fields.iter().filter(|f| f.required) {
-            if !answers.contains_key(&*f.name) {
-                return Err(format!("Answer the required field {}.", f.name));
+        for (index, f) in self.fields.iter().enumerate() {
+            if f.required && !answers.contains_key(&*f.name) {
+                return Err(Problem::at(
+                    index,
+                    format!("Answer the required field {}.", f.name),
+                ));
             }
         }
-        for f in &self.fields {
+        for (index, f) in self.fields.iter().enumerate() {
             let Some(a) = answers.get(&*f.name) else {
                 continue;
             };
-            let bad = || format!("Check the answer for {}.", f.name);
+            let bad = || Problem::at(index, format!("Check the answer for {}.", f.name));
             let s = &f.schema;
             match &f.kind {
                 FieldKind::Text | FieldKind::OneOf(_) => {
@@ -362,7 +391,7 @@ enum Input {
     /// A text input.
     Text(NodeIdx),
     /// The chosen value (several values for a field with several choices).
-    Choice(Signal<Option<Value>>),
+    Choice(Signal<Option<Value>>, NodeIdx),
 }
 
 /// A form being filled in. Its answers stay while the form's rows exist.
@@ -384,25 +413,43 @@ impl Form {
     /// The answers as a JSON object, checked against the form, or the first problem as a message.
     /// An empty text answer to an optional field is left out.
     pub fn answers(&self, w: &World) -> Result<String, String> {
-        self.collect(w).map(|v| v.to_string())
+        self.collect(w)
+            .map(|v| v.to_string())
+            .map_err(|e| e.message)
     }
 
     /// Return valid answers or show the first problem next to this form.
     /// After a failed submission, the warning follows edits to the answers.
     pub fn submit(&self, w: &mut World) -> Option<Value> {
-        let answers = self.collect(w).ok();
-        w.set(self.attempted, answers.is_none());
-        answers
+        let answers = self.collect(w);
+        w.set(self.attempted, answers.is_err());
+        match answers {
+            Ok(v) => Some(v),
+            Err(problem) => {
+                if let Some(index) = problem.field {
+                    match &self.inputs[index] {
+                        Input::Text(n) => w.focus_field(*n),
+                        Input::Choice(_, row) => {
+                            if let Some(first) = w.focus_order_under(*row).first().copied() {
+                                w.set_focus(Some(first));
+                                w.reveal_after_layout(first);
+                            }
+                        }
+                    }
+                }
+                None
+            }
+        }
     }
 
-    fn collect(&self, w: &World) -> Result<Value, String> {
+    fn collect(&self, w: &World) -> Result<Value, Problem> {
         let mut out = Map::new();
-        for (f, input) in self.schema.fields.iter().zip(&self.inputs) {
+        for (index, (f, input)) in self.schema.fields.iter().zip(&self.inputs).enumerate() {
             let v = match input {
                 Input::Text(n) => {
                     let text = w
                         .field_text(*n)
-                        .ok_or("The question field is closed.")?
+                        .ok_or_else(|| Problem::form("The question field is closed."))?
                         .to_string();
                     if text.is_empty() && !f.required {
                         None
@@ -411,19 +458,21 @@ impl Form {
                             serde_json::from_str::<Value>(text.trim())
                                 .ok()
                                 .filter(Value::is_number)
-                                .ok_or_else(|| format!("Enter a number for {}.", f.name))?,
+                                .ok_or_else(|| {
+                                    Problem::at(index, format!("Enter a number for {}.", f.name))
+                                })?,
                         )
                     } else {
                         Some(Value::String(text))
                     }
                 }
-                Input::Choice(s) => w.peek(*s).flatten(),
+                Input::Choice(s, _) => w.peek(*s).flatten(),
             };
             if let Some(v) = v {
                 out.insert(f.name.to_string(), v);
             }
         }
-        self.schema.check(&out)?;
+        self.schema.validate(&out)?;
         Ok(Value::Object(out))
     }
 }
@@ -461,7 +510,7 @@ pub fn question_form(
     let col = w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0),
+        look::column_layout().gap(look::CASTLE_GAP),
         Visual::NONE,
     );
     let mut inputs = Vec::with_capacity(schema.fields.len());
@@ -500,10 +549,13 @@ pub fn question_form(
                 col,
                 LayoutStyle {
                     max: [f32::INFINITY, 120.0],
-                    ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0)
+                    ..LayoutStyle::default()
+                        .w(Sizing::Fill(1.0))
+                        .pad(look::INPUT_PAD)
+                        .min_h(look::BUTTON_MIN_H)
                 },
                 look::field_visual(),
-                look::text(BODY, INK),
+                look::input_text(),
                 FieldBinding::Local,
                 true,
             );
@@ -543,6 +595,14 @@ pub fn question_form(
             },
         );
         let row = look::wrap_row(w, col);
+        w.semantics(
+            row,
+            Semantics {
+                role: Role::Group,
+                name: Some(f.title.clone()),
+                ..Default::default()
+            },
+        );
         for (label, v) in choices {
             let b = look::button(w, row, &label, {
                 let v = v.clone();
@@ -568,7 +628,7 @@ pub fn question_form(
                     Some(x) => x == v,
                     None => false,
                 };
-                w.set_visual(b, look::option_visual(on));
+                look::set_button_selected(w, b, on);
                 if let Some(s) = w.rows.semantics.get_mut(&b) {
                     s.checked = Some(on);
                 }
@@ -576,7 +636,7 @@ pub fn question_form(
             });
         }
         look::button(w, row, "Clear selection", move |w| w.set(value, None));
-        inputs.push(Input::Choice(value));
+        inputs.push(Input::Choice(value, row));
     }
     let attempted = w.signal(false);
     let form = Rc::new(Form {
@@ -585,13 +645,13 @@ pub fn question_form(
         attempted,
     });
     let validation = form.clone();
-    look::status(w, col, "Answer validation", move |w| {
+    look::report(w, col, "Answer validation", move |w| {
         if !w.get(attempted) {
             return "".into();
         }
         for input in &validation.inputs {
             match input {
-                Input::Choice(signal) => {
+                Input::Choice(signal, _) => {
                     w.get(*signal);
                 }
                 Input::Text(node) => {
@@ -599,7 +659,12 @@ pub fn question_form(
                 }
             }
         }
-        validation.collect(w).err().unwrap_or_default().into()
+        validation
+            .collect(w)
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default()
+            .into()
     });
     Ok(form)
 }

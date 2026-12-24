@@ -495,6 +495,46 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "design-heat.case",
         include_str!("../../cases/design-heat.case"),
     ),
+    (
+        "design-system-dropdown.case",
+        include_str!("../../cases/design-system-dropdown.case"),
+    ),
+    (
+        "design-system-fields.case",
+        include_str!("../../cases/design-system-fields.case"),
+    ),
+    (
+        "design-system-actions.case",
+        include_str!("../../cases/design-system-actions.case"),
+    ),
+    (
+        "design-system-text.case",
+        include_str!("../../cases/design-system-text.case"),
+    ),
+    (
+        "design-system-slider.case",
+        include_str!("../../cases/design-system-slider.case"),
+    ),
+    (
+        "design-system-color.case",
+        include_str!("../../cases/design-system-color.case"),
+    ),
+    (
+        "design-system-dates.case",
+        include_str!("../../cases/design-system-dates.case"),
+    ),
+    (
+        "design-system-rows.case",
+        include_str!("../../cases/design-system-rows.case"),
+    ),
+    (
+        "design-system-popups.case",
+        include_str!("../../cases/design-system-popups.case"),
+    ),
+    (
+        "design-system-progress.case",
+        include_str!("../../cases/design-system-progress.case"),
+    ),
     ("map.case", include_str!("../../cases/map.case")),
     ("map-idle.case", include_str!("../../cases/map-idle.case")),
     ("health.case", include_str!("../../cases/health.case")),

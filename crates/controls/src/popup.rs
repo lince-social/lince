@@ -26,6 +26,8 @@ struct Open {
     popup: ItemId,
     /// The item of the control that opened it.
     anchor_item: ItemId,
+    anchor: NodeIdx,
+    binding: u32,
     on_close: Option<OnClose>,
 }
 
@@ -99,7 +101,11 @@ pub fn open_at(
     build: Builder,
     on_close: Option<OnClose>,
 ) -> Option<ItemId> {
+    if !w.rows.is_live(anchor) {
+        return None;
+    }
     listen(w);
+    let binding = w.rows.ver[anchor as usize];
     let anchor_item = w.rows.item[anchor as usize];
     let keep = OPEN.with(|o| {
         o.borrow()
@@ -108,6 +114,9 @@ pub fn open_at(
             .map_or(0, |i| i + 1)
     });
     close_from(w, keep);
+    if !w.rows.is_live(anchor) || w.rows.ver[anchor as usize] != binding {
+        return None;
+    }
     w.region_of(anchor)?;
     let popup = take_id(w);
     w.declare(
@@ -133,10 +142,177 @@ pub fn open_at(
         o.borrow_mut().push(Open {
             popup,
             anchor_item,
+            anchor,
+            binding,
             on_close,
         })
     });
     Some(popup)
+}
+
+/// Bind the lifetime of a picker to its trigger, even in a recycled list.
+pub fn picker_trigger(w: &mut World, anchor: NodeIdx) {
+    crate::dropdown::set_expanded(w, anchor, false);
+    let binding = w.rows.ver[anchor as usize];
+    w.on_cleanup(move |w| {
+        if let Some(id) = anchored(anchor, binding) {
+            close(w, id);
+        }
+    });
+}
+
+fn anchored(anchor: NodeIdx, binding: u32) -> Option<ItemId> {
+    OPEN.with(|o| {
+        o.borrow()
+            .iter()
+            .find(|p| p.anchor == anchor && p.binding == binding)
+            .map(|p| p.popup)
+    })
+}
+
+/// Toggle a picker, contain Tab, and return focus if dismissal left no
+/// other target. The caller can focus a particular editor during its build.
+pub fn picker(
+    w: &mut World,
+    anchor: NodeIdx,
+    def: PopupDef,
+    build: Builder,
+    on_close: Option<OnClose>,
+) -> Option<ItemId> {
+    if !w.rows.is_live(anchor) {
+        return None;
+    }
+    let binding = w.rows.ver[anchor as usize];
+    if let Some(id) = anchored(anchor, binding) {
+        close(w, id);
+        return None;
+    }
+    let closed: OnClose = Rc::new(move |w| {
+        if let Some(f) = &on_close {
+            f(w);
+        }
+        if w.rows.is_live(anchor) && w.rows.ver[anchor as usize] == binding {
+            crate::dropdown::set_expanded(w, anchor, false);
+            if w.focus.is_none() {
+                w.set_focus(Some(anchor));
+            }
+        }
+    });
+    let body: Builder = Rc::new(move |w, item, root| {
+        build(w, item, root);
+        w.keep_tab(item, true);
+        w.on_cleanup(move |w| w.keep_tab(item, false));
+        if !w.focus.is_some_and(|(id, _)| id == item)
+            && let Some(n) = w.focus_order_under(root).first().copied()
+        {
+            w.set_focus(Some(n));
+        }
+    });
+    let opened = open(w, anchor, def, body, Some(closed));
+    if w.rows.is_live(anchor) && w.rows.ver[anchor as usize] == binding {
+        crate::dropdown::set_expanded(w, anchor, opened.is_some());
+        if opened.is_none() && w.focus.is_none() {
+            w.set_focus(Some(anchor));
+        }
+    }
+    opened
+}
+
+/// A disposable dialog, anchored to its own button. The builder fills a
+/// scrolling body and may give an editor initial focus. Escape closes only
+/// the top panel. Removing the button retires all of its open descendants.
+pub fn panel_button(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    size: [f32; 2],
+    build: Builder,
+) -> NodeIdx {
+    panel_with_setup(w, parent, title, size, |_, _| {}, build)
+}
+
+/// Set up an item-local theme or state before the frame itself is built.
+pub fn panel_with_setup(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    size: [f32; 2],
+    setup: impl Fn(&mut World, ItemId) + 'static,
+    build: Builder,
+) -> NodeIdx {
+    use crate::{icon, look};
+    use lince_content::rows::{NodeKind, Role, Semantics};
+    use lince_content::style::{LayoutStyle, Sizing};
+    let trigger = w.label(
+        parent,
+        look::button_layout(),
+        look::text(look::BODY, look::INK),
+        title,
+    );
+    w.set_visual(trigger, look::control_visual());
+    let title = title.to_owned();
+    let content: Builder = {
+        let title = title.clone();
+        Rc::new(move |w, item, root| {
+            setup(w, item);
+            let frame = w.node(
+                root,
+                NodeKind::Box,
+                look::column_layout()
+                    .h(Sizing::Fill(1.))
+                    .pad(look::PANEL_PAD)
+                    .gap(look::PANEL_GAP)
+                    .clip(),
+                look::floating_visual(),
+            );
+            w.semantics(
+                frame,
+                Semantics {
+                    role: Role::Dialog,
+                    name: Some(title.as_str().into()),
+                    ..Default::default()
+                },
+            );
+            look::block_input(w, frame);
+            let head = look::row(w, frame, look::ROW_GAP[0]);
+            w.label(
+                head,
+                LayoutStyle::default().w(Sizing::Fill(1.)),
+                look::text(look::TITLE, look::INK),
+                &title,
+            );
+            let dismiss = move |w: &mut World| close(w, item);
+            let x = icon::icon_button(
+                w,
+                head,
+                icon::Icon::Close,
+                &format!("Close {}", title.to_lowercase()),
+                dismiss,
+            );
+            let body = look::form_body(w, frame);
+            build(w, item, body);
+            escape_closes(w, frame, Rc::new(dismiss));
+            if !w.focus.is_some_and(|(id, _)| id == item) {
+                w.set_focus(Some(x));
+            }
+        })
+    };
+    look::make_button(w, trigger, Some(title.as_str().into()), move |w| {
+        picker(
+            w,
+            trigger,
+            PopupDef {
+                title: title.clone(),
+                size,
+                side: PopupSide::BelowCentred,
+                layer: lince_content::vocab::layer::MENU,
+            },
+            content.clone(),
+            None,
+        );
+    });
+    picker_trigger(w, trigger);
+    trigger
 }
 
 /// Whether `popup` is open.

@@ -729,7 +729,8 @@ fn token_row(
         let (value, from) = resolved(&t, scope, token);
         format!("{} · {from}", value.display()).into()
     });
-    let row = look::row(w, group, 8.0);
+    let row = look::wrap_row(w, group);
+    let mut numeric = None;
     match resolved(themes, scope, token).0 {
         TokenValue::Color(c) => {
             let value = w.signal(c);
@@ -756,11 +757,15 @@ fn token_row(
             let field = look::input(
                 w,
                 row,
-                LayoutStyle::default().w(Sizing::Fixed(160.0)).pad(4.0),
+                LayoutStyle::default()
+                    .w(Sizing::Fill(1.0))
+                    .max_w(160.0)
+                    .min_w(84.0),
                 def.name,
                 &TokenValue::Number(n).display(),
                 24,
             );
+            numeric = Some(field);
             let s = st.clone();
             look::on_submit(w, field, move |w| {
                 match token.parse(&look::field_text(w, field)) {
@@ -803,16 +808,21 @@ fn token_row(
                 None => false,
             };
             let (s, t) = (st.clone(), themes.clone());
+            let mut previous = n;
             w.effect(move |w| {
                 t.track(w);
                 if s.waits_for(scope, token) {
                     return;
                 }
                 if let TokenValue::Number(n) = resolved(&t, scope, token).0 {
-                    let text = TokenValue::Number(n).display();
-                    if look::field_text(w, field) != text {
-                        w.set_field_text(field, &text);
+                    // A change of another token must not replace a partial
+                    // number or clear this field's selection.
+                    if n == previous {
+                        return;
                     }
+                    previous = n;
+                    look::sync_field(w, field, &TokenValue::Number(n).display());
+                    w.set(note, "".into());
                     w.set(dragged, f64::from(n));
                 }
             });
@@ -835,9 +845,13 @@ fn token_row(
         }
     }
     let s = st.clone();
+    let t = themes.clone();
     look::button(w, row, look::tr(look::Tr::Reset), move |w| {
         w.set(note, Arc::from(""));
         now(w, &s, scope, token, None);
+        if let Some(field) = numeric {
+            look::sync_field(w, field, &resolved(&t, scope, token).0.display());
+        }
     });
 }
 
@@ -1037,21 +1051,14 @@ fn set_canvas(w: &mut World, st: &Rc<Customization>, workspace: u8, colours: Can
 pub fn gap(w: &mut World, parent: NodeIdx) {
     let st = &state(w);
     let page = look::column(w, parent, 6.0);
-    look::label(
-        w,
-        page,
-        SMALL,
-        MUTED,
-        "Tiling window gap (0–256 logical pixels)",
-    );
     let first = w.peek(st.gap).unwrap_or(0);
-    let field = look::input(
+    let field = look::sized_field(
         w,
         page,
-        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
         "Tiling window gap (0–256 logical pixels)",
         &first.to_string(),
         8,
+        look::FieldWidth::Columns(8),
     );
     let dragged = w.signal(f64::from(first));
     if slider(
@@ -1068,7 +1075,7 @@ pub fn gap(w: &mut World, parent: NodeIdx) {
             let v = w.get(dragged);
             if v != seen {
                 seen = v;
-                w.set_field_text(field, &format!("{v:.0}"));
+                look::sync_field(w, field, &format!("{v:.0}"));
             }
         });
     }
@@ -1078,7 +1085,7 @@ pub fn gap(w: &mut World, parent: NodeIdx) {
         let g = w.get(held);
         if g != seen {
             seen = g;
-            w.set_field_text(field, &g.to_string());
+            look::sync_field(w, field, &g.to_string());
             w.set(dragged, f64::from(g));
         }
     });

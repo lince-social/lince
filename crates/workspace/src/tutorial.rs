@@ -234,7 +234,7 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
             look::button(w, top, "Free", op(&m, TutorialOp::Mode(Mode::Free)));
             look::button(w, top, "Assisted", op(&m, TutorialOp::Mode(Mode::Assisted)));
             look::button(w, top, look::tr(look::Tr::Close), op(&m, TutorialOp::Close));
-            look::label(w, card, 16.0, INK, &l.title);
+            look::label(w, card, look::LEAD, INK, &l.title);
             let mode = if l.mode == Mode::Free {
                 "Free"
             } else {

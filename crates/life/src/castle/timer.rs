@@ -215,19 +215,8 @@ fn record_logs(w: &mut World, record: RecordId) -> Vec<Interval> {
 pub(crate) fn tab(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
     let k = cx.k.timer.clone();
     let col = look::column(w, parent, 8.0);
-    look::label(w, col, look::SMALL, MUTED, "Stopwatch Record · optional");
     let initial = k.ref_text.borrow().clone();
-    let field = look::input(
-        w,
-        col,
-        LayoutStyle::default()
-            .w(Sizing::Fill(0.85))
-            .h(Sizing::Fixed(32.0))
-            .pad(4.0),
-        "Stopwatch Record · optional",
-        &initial,
-        1024,
-    );
+    let field = look::field(w, col, "Stopwatch Record · optional", &initial, 1024);
     look::tip(
         w,
         field,
@@ -367,7 +356,7 @@ fn body(
     w.bound_label(
         button,
         LayoutStyle::default(),
-        look::text(16.0, INK),
+        look::text(look::LEAD, INK),
         move |w| {
             let shown = w.get(k1.pending).unwrap_or_else(|| w.read(is_running));
             if shown {
@@ -387,7 +376,7 @@ fn body(
     let status = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        look::text(12.0, MUTED),
+        look::text(look::STATUS, MUTED),
         move |w| {
             let msg = w.get(k3.status);
             if !msg.is_empty() {
@@ -477,12 +466,12 @@ fn intervals(
                 let i = w.get(index) as usize;
                 w.read(rows).get(i).cloned()
             });
-            let head = look::row(w, row, 8.0);
+            let head = look::wrap_row(w, row);
             let c = c1.clone();
             let d = w.bound_label(
                 head,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                look::text(13.0, INK),
+                look::text(look::SMALL, INK),
                 move |w| {
                     let Some(i) = w.read(iv) else {
                         return Arc::from("");
@@ -511,24 +500,28 @@ fn intervals(
                 }
             });
             for (name, is_end) in [("Start", false), ("End (blank while running)", true)] {
-                let f = look::input(
-                    w,
-                    row,
-                    LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0),
-                    name,
-                    "",
-                    MAX_TIMESTAMP_BYTES,
-                );
+                let f = look::field(w, row, name, "", MAX_TIMESTAMP_BYTES);
                 look::tip(w, f, TIP, false);
+                let mut prior: Option<(Arc<str>, Arc<str>)> = None;
                 w.effect(move |w| {
-                    let v = w.read(iv).map(|i| {
-                        if is_end {
-                            i.end.unwrap_or_default()
-                        } else {
-                            i.start
-                        }
-                    });
-                    w.untrack(|w| w.set_field_text(f, v.as_deref().unwrap_or("")));
+                    let Some(interval) = w.read(iv) else {
+                        prior = None;
+                        look::sync_field(w, f, "");
+                        return;
+                    };
+                    let next = if is_end {
+                        interval.end.unwrap_or_default()
+                    } else {
+                        interval.start
+                    };
+                    // A remounted row belongs to a different entry. For the
+                    // same entry, don't overwrite a draft when its peer changes.
+                    if !prior.as_ref().is_some_and(|(id, old)| {
+                        *id == interval.id && w.field_text(f) != Some(old.as_ref())
+                    }) {
+                        look::sync_field(w, f, &next);
+                    }
+                    prior = Some((interval.id, next));
                 });
                 let k3 = k1.clone();
                 let save = move |w: &mut World| {
@@ -575,7 +568,10 @@ fn intervals(
         Visual::NONE,
         lince_content::list::ListDef {
             count: 0,
-            row_h: 104.0,
+            // Two captioned timestamps and a wrapping action line.
+            row_h: 2.0 * (look::SMALL * look::LINE_HEIGHT + look::BUTTON_MIN_H)
+                + look::BUTTON_MIN_H
+                + 6.0 * look::CASTLE_GAP,
             estimate: None,
         },
         build,
@@ -607,25 +603,15 @@ fn intervals(
             ..Visual::NONE
         },
     );
-    look::label(w, boxed, 13.0, INK, "New entry");
-    let fs = Rc::new(Cell::new((0u32, 0u32)));
-    let start_f = look::input(
+    look::label(w, boxed, look::SMALL, INK, "New entry");
+    let start_f = look::field(w, boxed, "Start", "", MAX_TIMESTAMP_BYTES);
+    let end_f = look::field(
         w,
         boxed,
-        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0),
-        "Start",
-        "",
-        MAX_TIMESTAMP_BYTES,
-    );
-    let end_f = look::input(
-        w,
-        boxed,
-        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0),
         "End (blank while running)",
         "",
         MAX_TIMESTAMP_BYTES,
     );
-    fs.set((start_f, end_f));
     for f in [start_f, end_f] {
         look::tip(w, f, TIP, false);
         let (k6, c6) = (k.clone(), clock.clone());
@@ -815,7 +801,7 @@ pub fn field(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId
             .gap(4.0),
         Visual::NONE,
     );
-    look::label(w, col, 13.0, INK, "Work timer");
+    look::label(w, col, look::SMALL, INK, "Work timer");
     hosted(
         clock,
         w,
@@ -870,15 +856,7 @@ pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId)
             "Timestamp with timezone; blank keeps this log running",
         ),
     ] {
-        look::label(w, col, look::BODY, INK, caption);
-        let f = look::input(
-            w,
-            col,
-            LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(28.0),
-            caption,
-            "",
-            MAX_TIMESTAMP_BYTES,
-        );
+        let f = look::field(w, col, caption, "", MAX_TIMESTAMP_BYTES);
         look::tip(w, f, tip, false);
         fields.push(f);
     }
@@ -888,8 +866,9 @@ pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId)
         let i = w.get(at).min(l.len());
         let shown = l.get(i).cloned();
         w.untrack(|w| {
-            w.set_field_text(start_f, shown.as_ref().map_or("", |s| &*s.start));
-            w.set_field_text(
+            look::sync_field(w, start_f, shown.as_ref().map_or("", |s| &*s.start));
+            look::sync_field(
+                w,
                 end_f,
                 shown.as_ref().and_then(|s| s.end.as_deref()).unwrap_or(""),
             );
@@ -958,7 +937,7 @@ pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId)
             let status = w.label(
                 col,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                look::text(12.0, MUTED),
+                look::text(look::STATUS, MUTED),
                 &said,
             );
             w.semantics(

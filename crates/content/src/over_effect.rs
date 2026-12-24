@@ -81,10 +81,12 @@ pub(crate) fn scrim(
     if !(xywh[2] > 0.0 && xywh[3] > 0.0) {
         return None;
     }
-    let colour = w.styles.colour(crate::theme::faded(
-        crate::theme::colour(crate::theme::slot::SURFACE),
-        SCRIM_ALPHA,
-    ));
+    let colour = w
+        .theme_of(w.rows.item[n as usize])
+        .colour(crate::theme::faded(
+            crate::theme::colour(crate::theme::slot::SURFACE),
+            SCRIM_ALPHA,
+        ));
     let style = w.styles.gpu_style(lince_wire::Style {
         radii: [SCRIM_RADIUS; 4],
         ..Default::default()

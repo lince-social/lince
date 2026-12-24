@@ -354,15 +354,7 @@ fn builder(st: Rc<State>) -> Builder {
         );
         look::block_input(w, card);
         look::heading(w, card, TITLE);
-        look::label(w, card, SMALL, MUTED, NAME);
-        let name = look::input(
-            w,
-            card,
-            LayoutStyle::default().w(Sizing::Fill(1.0)),
-            NAME,
-            DEFAULT_NAME,
-            128,
-        );
+        let name = look::field(w, card, NAME, DEFAULT_NAME, 128);
         let row = look::wrap_row(w, card);
         let s = st.clone();
         look::button(w, row, REFRESH, move |w| {
@@ -404,7 +396,7 @@ fn builder(st: Rc<State>) -> Builder {
         });
         look::button(w, row, CLOSE, close);
         let status = st.status;
-        look::status(w, card, "Native component status", move |w| w.get(status));
+        look::report(w, card, "Native component status", move |w| w.get(status));
         let holder = look::column(w, card, 4.0);
         let s = st.clone();
         w.effect(move |w| {
@@ -412,21 +404,14 @@ fn builder(st: Rc<State>) -> Builder {
                 return;
             };
             w.with(s.rev, |_| ());
-            let (selected, offset) = (w.get(s.selected), w.get(s.offset));
+            let offset = w.get(s.offset);
             let s = s.clone();
-            w.untrack(|w| draw(w, holder, &s, target, selected, offset));
+            w.untrack(|w| draw(w, holder, &s, target, offset));
         });
     })
 }
 
-fn draw(
-    w: &mut World,
-    holder: NodeIdx,
-    st: &Rc<State>,
-    target: ItemId,
-    selected: Option<NodeIdx>,
-    offset: usize,
-) {
+fn draw(w: &mut World, holder: NodeIdx, st: &Rc<State>, target: ItemId, offset: usize) {
     st.editor.set(None);
     let all = parts(w, target);
     if all.is_empty() {
@@ -443,15 +428,21 @@ fn draw(
             ..Default::default()
         },
     );
+    look::table_header(w, list, "Part", "Size (px)");
     for p in all.iter().skip(offset).take(PAGE) {
         let (choice, node) = (st.selected, p.node);
-        let line = if selected == Some(node) {
-            format!("▸ {}", part_line(p))
-        } else {
-            part_line(p)
-        };
-        let b = look::button(w, list, &line, move |w| w.set(choice, Some(node)));
-        look::set_button_selected(w, b, selected == Some(node));
+        let size: Arc<str> = p.size.map_or_else(
+            || "Waiting for layout".into(),
+            |[w, h]| format!("{w:.0} × {h:.0}").into(),
+        );
+        look::data_row(
+            w,
+            list,
+            &part_line(p),
+            move |_| size.clone(),
+            move |w| w.get(choice) == Some(node),
+            move |w| w.set(choice, Some(node)),
+        );
     }
     if all.len() > PAGE {
         let pages = look::wrap_row(w, holder);
@@ -461,22 +452,31 @@ fn draw(
             look::button(w, pages, NEXT, move |w| w.set(first, offset + PAGE));
         }
     }
-    let Some(p) = selected.and_then(|n| all.iter().find(|p| p.node == n)) else {
-        return;
-    };
-    let details = look::paragraph(w, holder, SMALL, MUTED, &part_details(p));
-    look::copyable_output(w, details);
-    look::label(w, holder, SMALL, MUTED, PART_TEXT);
-    let editor = look::input(
-        w,
-        holder,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        PART_TEXT,
-        p.text.as_deref().unwrap_or(""),
-        MAX_TEXT,
-    );
-    st.editor.set(Some(editor));
-    properties(w, holder, st, p.name.clone());
+    // Changing the selection must keep the row that owns keyboard focus.
+    // Only the editor and details depend on which part is selected.
+    let st = st.clone();
+    w.effect(move |w| {
+        st.editor.set(None);
+        let Some(p) = w
+            .get(st.selected)
+            .and_then(|n| all.iter().find(|p| p.node == n))
+        else {
+            return;
+        };
+        w.untrack(|w| {
+            let details = look::paragraph(w, holder, SMALL, MUTED, &part_details(p));
+            look::copyable_output(w, details);
+            let editor = look::field(
+                w,
+                holder,
+                PART_TEXT,
+                p.text.as_deref().unwrap_or(""),
+                MAX_TEXT,
+            );
+            st.editor.set(Some(editor));
+            properties(w, holder, &st, p.name.clone());
+        });
+    });
 }
 
 /// "Part properties": the layout, a token, the dimensions and a new flow group of the chosen
@@ -535,8 +535,22 @@ fn properties(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>) {
         );
     });
     let row = look::wrap_row(w, holder);
-    let width = look::field(w, row, "Width (px or auto)", "auto", 16);
-    let height = look::field(w, row, "Height (px or auto)", "auto", 16);
+    let width = look::sized_field(
+        w,
+        row,
+        "Width (px or auto)",
+        "auto",
+        16,
+        look::FieldWidth::Columns(12),
+    );
+    let height = look::sized_field(
+        w,
+        row,
+        "Height (px or auto)",
+        "auto",
+        16,
+        look::FieldWidth::Columns(12),
+    );
     let (s, p) = (st.clone(), part.clone());
     look::button(w, holder, "Set dimensions", move |w| {
         let (width, height) = (look::field_text(w, width), look::field_text(w, height));

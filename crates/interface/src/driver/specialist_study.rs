@@ -2,10 +2,9 @@
 //! Every study of this kind shares a two-job worker allowance: a run is admitted on it when asked
 //! for, or refused with the reason; waiting on it holds no Content job thread
 //! ([`crate::study_waiter`]). Asking again on the same placement supersedes the run going.
+use crate::study_waiter::controls::{StudyControls, read};
 use lince_content::{
     reactive::{RtExt, Signal},
-    rows::{Live, NodeIdx, Role, Semantics},
-    style::LayoutStyle,
     vocab::ItemId,
     world::World,
 };
@@ -141,8 +140,9 @@ pub(super) fn open_with_projection<S: Study + 'static>(
         item,
         &title.clone(),
         Rc::new(move |w, _, parent| {
-            let p = look::castle_frame(w, parent, &title);
-            let c = w.get(cfg);
+            let frame = look::castle_frame(w, parent, &title);
+            let p = look::form_body(w, frame);
+            let c = w.untrack(|w| w.get(cfg));
             let status = w.signal(Arc::<str>::from(c.answer.as_str()));
             if !w.is_inert(item) {
                 if let Some(project) = projected {
@@ -210,47 +210,67 @@ pub(super) fn open_with_projection<S: Study + 'static>(
                             },
                         );
                     });
-                    look::status(w, p, "Shared force ranges", move |w| w.get(observed));
+                    look::report(w, p, "Shared force ranges", move |w| w.get(observed));
                 }
-                let source = field(w, p, "Source and revision", &c.source, 96);
-                let params = field(w, p, S::LABELS, &c.params, 800);
-                let n = field(w, p, "Subdivisions (4–128)", &c.n.to_string(), 4);
+                let source = look::field(w, p, "Source and revision", &c.source, 96);
+                let params = look::field(w, p, S::LABELS, &c.params, 800);
+                let n = look::sized_field(
+                    w,
+                    p,
+                    "Subdivisions (4–128)",
+                    &c.n.to_string(),
+                    4,
+                    look::FieldWidth::Columns(6),
+                );
                 let asking = runs.clone();
-                look::button(w, p, "Run study", move |w| {
-                    let source = look::field_text(w, source);
-                    let params = look::field_text(w, params);
-                    let Ok(n) = look::field_text(w, n).parse::<usize>() else {
-                        w.set(status, "Invalid subdivisions".into());
-                        return;
-                    };
-                    let now = asking.borrow_mut().ask((source, params, n));
-                    match now {
-                        Some(asked) => start::<S>(w, &asking, cfg, status, asked),
-                        None => w.set(status, "Superseding the running study…".into()),
-                    }
-                });
                 let cancelling = runs.clone();
-                look::button(w, p, "Cancel", move |_| {
-                    cancelling.borrow_mut().cancel();
-                });
+                let accepted = (c.answer != "Ready")
+                    .then(|| vec![c.source.clone(), c.params.clone(), c.n.to_string()]);
+                let controls = StudyControls::new(w, "", accepted);
+                controls.actions(
+                    w,
+                    p,
+                    ["Run study", "Cancel"],
+                    move |w| [source, params, n].map(|field| read(w, field)).to_vec(),
+                    move |w, values| {
+                        let Ok(count) = values[2].parse::<usize>() else {
+                            w.set(status, "Invalid subdivisions".into());
+                            w.focus_field(n);
+                            return Err("Enter a whole number of subdivisions.");
+                        };
+                        let now =
+                            asking
+                                .borrow_mut()
+                                .ask((values[0].clone(), values[1].clone(), count));
+                        match now {
+                            Some(asked) => start::<S>(w, &asking, cfg, status, controls, asked),
+                            None => w.set(controls.status, "Superseding the running study…".into()),
+                        }
+                        Ok(())
+                    },
+                    move |_| {
+                        cancelling.borrow_mut().cancel();
+                    },
+                );
             }
-            let shown = w.bound_label(
-                p,
-                LayoutStyle::default(),
-                look::text(look::BODY, look::INK),
-                move |w| w.get(status),
-            );
-            // The result, the refusals and the share grant are read by assistive technology and
-            // the driver under one name, as every other study's status line is.
-            w.semantics(
-                shown,
-                Semantics {
-                    role: Role::Label,
-                    name: Some("Study result".into()),
-                    live: Some(Live::Polite),
-                    ..Default::default()
-                },
-            );
+            // Grants can appear here. Keep this live notice out of the
+            // copyable report, which only contains a completed worker answer.
+            let has_grant = w.memo(move |w| w.get(status).starts_with("Observe on "));
+            w.effect(move |w| {
+                if w.read(has_grant) {
+                    look::status(w, p, "Study result", move |w| w.get(status));
+                } else {
+                    look::report(w, p, "Study result", move |w| w.get(status));
+                }
+            });
+            look::report(w, p, "Last accepted study", move |w| {
+                let kept = w.get(cfg);
+                if kept.answer == "Ready" || kept.answer == w.get(status).as_ref() {
+                    "".into()
+                } else {
+                    format!("Last accepted result\n{}", kept.answer).into()
+                }
+            });
         }),
     );
 }
@@ -262,11 +282,13 @@ fn start<S: Study + 'static>(
     runs: &Rc<RefCell<crate::study_waiter::Runs<Asked>>>,
     cfg: Signal<Saved>,
     status: Signal<Arc<str>>,
+    controls: StudyControls,
     (source, params, n): Asked,
 ) {
     let lease = match hold() {
         Ok(lease) => lease,
         Err(e) => {
+            controls.refused(w, e.clone());
             w.set(status, e.into());
             return;
         }
@@ -274,12 +296,13 @@ fn start<S: Study + 'static>(
     let stop = match Cancel::new() {
         Ok(c) => Arc::new(c),
         Err(e) => {
+            controls.refused(w, e.to_string());
             w.set(status, e.to_string().into());
             return;
         }
     };
     runs.borrow_mut().started(stop.clone());
-    w.set(status, "Running in a bounded worker…".into());
+    w.set(controls.status, "Running in a bounded worker…".into());
     let spec = Specimen {
         source: source.clone(),
         parameters: params.clone(),
@@ -297,6 +320,7 @@ fn start<S: Study + 'static>(
                 match result {
                     Ok(answer) => {
                         if shown {
+                            controls.saved(w);
                             w.set(status, answer.clone().into());
                         }
                         if w.peek(cfg).is_some() {
@@ -313,6 +337,7 @@ fn start<S: Study + 'static>(
                     }
                     Err(reason) => {
                         if shown {
+                            controls.refused(w, reason.clone());
                             w.set(status, reason.into());
                         }
                     }
@@ -323,12 +348,13 @@ fn start<S: Study + 'static>(
             if let Some(asked) = next
                 && shown
             {
-                start::<S>(w, &landing, cfg, status, asked);
+                start::<S>(w, &landing, cfg, status, controls, asked);
             }
         },
     );
     if let Err(e) = waiting {
         let _ = runs.borrow_mut().stopped(&fence);
+        controls.refused(w, e.clone());
         w.set(status, e.into());
     }
 }
@@ -372,9 +398,4 @@ fn observe(address: SocketAddr, token: &str) -> std::io::Result<String> {
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line)?;
     Ok(line.trim().to_owned())
-}
-
-fn field(w: &mut World, p: NodeIdx, label: &str, s: &str, n: usize) -> NodeIdx {
-    look::label(w, p, look::BODY, look::INK, label);
-    look::input(w, p, LayoutStyle::default(), label, s, n)
 }

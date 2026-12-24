@@ -181,12 +181,12 @@ fn editor(w: &mut World, parent: NodeIdx, name: &str, initial: &str, max_chars: 
 /// The helper under `parent` (I44–I47).
 pub(crate) fn panel(w: &mut World, parent: NodeIdx, item: ItemId, scope: ScopeId, k: Rc<Kept>) {
     let col = look::column(w, parent, 8.0);
-    look::label(w, col, 18.0, look::INK, TITLE);
+    look::label(w, col, look::SECTION, look::INK, TITLE);
     look::paragraph(w, col, look::BODY, look::INK, ABOUT);
-    look::label(w, col, 13.0, look::INK, "Local time (HH:MM)");
+    look::label(w, col, look::SMALL, look::INK, "Local time (HH:MM)");
     let time0 = k.time.borrow().clone();
     let time = editor(w, col, "Local time (HH:MM)", &time0, 5);
-    look::label(w, col, 13.0, look::INK, "Timezone (UTC or an IANA name)");
+    look::label(w, col, look::SMALL, look::INK, "Timezone (UTC or an IANA name)");
     let zone0 = k.zone.borrow().clone();
     let zone = editor(w, col, "Timezone (UTC or an IANA name)", &zone0, 255);
     let k0 = k.clone();

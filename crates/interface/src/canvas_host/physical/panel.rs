@@ -97,7 +97,7 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
             ..Visual::NONE
         },
     );
-    look::label(w, body, 20., look::INK, "Physical Workspace");
+    look::label(w, body, look::TITLE, look::INK, "Physical Workspace");
     let config = input(w, body, "Calibration JSON", "");
     if let Some(field) = w.fields.get_mut(&config) {
         field.field.multiline = true;

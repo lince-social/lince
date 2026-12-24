@@ -34,6 +34,7 @@ use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, World};
 use lince_controls::dropdown::{DropdownDef, dropdown};
+use lince_controls::look;
 use rustc_hash::FxHashMap;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -998,7 +999,7 @@ fn input(
             .pad(4.0)
             .min_w(80.0),
         kit::editor_visual(),
-        kit::text(16.0, kit::SAND_INK),
+        kit::text(kit::LEAD, kit::SAND_INK),
         FieldBinding::Local,
         false,
     );
@@ -1817,7 +1818,7 @@ fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemI
             w,
             row,
             LayoutStyle::default().pad_xy(8.0, 5.0),
-            kit::text(14.0, kit::SAND_INK),
+            kit::text(kit::BODY, kit::SAND_INK),
             title,
             move |w| {
                 let Some(r) = w.untrack(|w| w.read(record)) else {
@@ -1885,7 +1886,7 @@ fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemI
     let empty = w.bound_label(
         parent,
         LayoutStyle::default(),
-        kit::text(14.0, kit::SAND_INK),
+        kit::text(kit::BODY, kit::SAND_INK),
         move |w| {
             let n = w.sub_keys(saved).len();
             let loaded = w.store.subs.get(&saved).is_some_and(|s| s.rev > 0);
@@ -2046,20 +2047,12 @@ fn row_height(reply: Option<&Reply>, i: u32) -> f32 {
 /// list of the rows, of which only those in view exist.
 fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) {
     let status = st.status;
-    let line = w.bound_label(
+    let line = look::live_output(
+        w,
         parent,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(14.0, kit::SAND_INK),
+        "status",
+        kit::text(look::BODY, kit::SAND_INK),
         move |w| w.get(status),
-    );
-    w.semantics(
-        line,
-        Semantics {
-            role: Role::Label,
-            name: Some("status".into()),
-            live: Some(lince_content::rows::Live::Polite),
-            ..Default::default()
-        },
     );
     w.effect(move |w| {
         let text = w.get(status);
@@ -2069,7 +2062,7 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
     let count = w.bound_label(
         parent,
         LayoutStyle::default(),
-        kit::text(18.0, kit::SAND_INK),
+        kit::text(kit::SECTION, kit::SAND_INK),
         move |w| {
             let n = w
                 .get(result)
@@ -2087,7 +2080,8 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
             ..Default::default()
         },
     );
-    let buttons = kit::column(w, parent, 8.0);
+    look::copyable_output(w, count);
+    let buttons = kit::column(w, parent, look::COLUMN_GAP);
     let s = st.clone();
     let b = kit::boxed_button(w, buttons, "Change presentation…", move |w| {
         present(w, &s, item)
@@ -2139,7 +2133,7 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
                 let p = w.label(
                     row,
                     LayoutStyle::default(),
-                    kit::text(16.0, kit::SAND_INK),
+                    kit::text(kit::LEAD, kit::SAND_INK),
                     &position,
                 );
                 w.semantics(
@@ -2154,13 +2148,13 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
                     w.label(
                         row,
                         LayoutStyle::default().w(Sizing::Fill(1.0)),
-                        kit::text(14.0, kit::SAND_INK),
+                        kit::text(kit::BODY, kit::SAND_INK),
                         title,
                     );
                     let v = w.label(
                         row,
                         LayoutStyle::default().w(Sizing::Fill(1.0)),
-                        kit::text(14.0, kit::SAND_INK),
+                        kit::text(kit::BODY, kit::SAND_INK),
                         text,
                     );
                     w.semantics(

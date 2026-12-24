@@ -589,7 +589,12 @@ pub(crate) fn named_button(
         button_layout(LayoutStyle::row()),
         kit::button_visual(),
     );
-    w.bound_label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), label);
+    w.bound_label(
+        b,
+        LayoutStyle::default(),
+        kit::text(kit::BODY, kit::INK),
+        label,
+    );
     lince_controls::look::make_button(w, b, Some(name.into()), f);
     b
 }
@@ -836,7 +841,7 @@ fn grid(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>) {
         let n = w.label(
             week,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            kit::text(12.0, kit::INK),
+            kit::text(kit::STATUS, kit::INK),
             d,
         );
         w.semantics(
@@ -926,7 +931,12 @@ fn cell(w: &mut World, line: NodeIdx, cal: &Rc<Cal>, i: u32) {
             button_layout(LayoutStyle::row().w(Sizing::Fill(1.0))),
             kit::button_visual(),
         );
-        w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), &label);
+        w.label(
+            b,
+            LayoutStyle::default(),
+            kit::text(kit::BODY, kit::INK),
+            &label,
+        );
         lince_controls::look::make_button(
             w,
             b,
@@ -963,7 +973,7 @@ fn cell(w: &mut World, line: NodeIdx, cal: &Rc<Cal>, i: u32) {
             w.bound_label(
                 entry,
                 LayoutStyle::default(),
-                kit::text(14.0, kit::INK),
+                kit::text(kit::BODY, kit::INK),
                 move |w| g(w).map_or_else(|| Arc::from(""), |e| e.label),
             );
             lince_controls::look::make_button(w, entry, None, move |w| {
@@ -1107,7 +1117,7 @@ fn chooser(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>, which: Chooser) {
             kit::label(
                 w,
                 outer,
-                13.0,
+                kit::SMALL,
                 kit::INK,
                 "Timezone, for example America/Sao_Paulo or UTC",
             );

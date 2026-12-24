@@ -1,0 +1,21 @@
+case design_system_rows
+tags design design-system
+output 1440x1024
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+click button "Design system" in "Laboratory"
+wait for button "Rows" in "Design system"
+click button "Rows" in "Design system"
+expect button "Rows" selected
+click button "Example width"
+click button "Experiment duration"
+expect button "Experiment duration" selected
+expect button "Sample voltage" unselected
+expect label "Selected reading" value "Experiment duration"
+expect button "Experiment duration" painted
+snapshot "row"
+click button "Reset example"
+expect button "Sample voltage" selected
+tree
+click button "Close design system"
+expect button "Design system" in "Laboratory" collapsed

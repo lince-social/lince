@@ -40,7 +40,7 @@ const FACE: f32 = 28.0;
 /// How message bodies look.
 fn markdown_look(w: &World) -> MdLook {
     MdLook {
-        body: kit::text(16.0, kit::INK),
+        body: kit::text(kit::LEAD, kit::INK),
         mono: TextStyle {
             face: w.mono_face,
             size: 14.0,
@@ -142,7 +142,7 @@ fn sending(w: &mut World, row: NodeIdx, id: u64, st: &Rc<St>) {
     let body = w.label(
         row,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(16.0, kit::INK),
+        kit::text(kit::LEAD, kit::INK),
         &x.draft.text,
     );
     w.semantics(
@@ -153,9 +153,9 @@ fn sending(w: &mut World, row: NodeIdx, id: u64, st: &Rc<St>) {
         },
     );
     for p in &x.draft.parts {
-        kit::label(w, row, 13.0, kit::INK, &p.item_label());
+        kit::label(w, row, kit::SMALL, kit::INK, &p.item_label());
     }
-    kit::label(w, row, 12.0, kit::INK, "Sending…");
+    kit::label(w, row, kit::STATUS, kit::INK, "Sending…");
 }
 
 fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St) {
@@ -203,14 +203,14 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
         } else {
             Arc::from("Unknown author")
         };
-        kit::label(w, who, 14.0, kit::INK, &shown);
+        kit::label(w, who, kit::BODY, kit::INK, &shown);
         if st.single
             && let Some(agent) = w.peek(st.agent).flatten()
         {
             let at = st.text(w, r, f.created);
             let said = agent.when(&at);
             if !said.is_empty() {
-                kit::label(w, who, 13.0, kit::MUTED, &said);
+                kit::label(w, who, kit::SMALL, kit::MUTED, &said);
             }
         }
     }
@@ -244,7 +244,7 @@ fn steps(
         Visual::NONE,
     );
     if retries == 0 || outcome != "Saved a Custom Castle" {
-        kit::label(w, line, 13.0, kit::MUTED, outcome);
+        kit::label(w, line, kit::SMALL, kit::MUTED, outcome);
     }
     if retries != 0 {
         let verb = match outcome {
@@ -256,7 +256,7 @@ fn steps(
             2 => format!("{verb} after two retries"),
             n => format!("{verb} after {n} retries"),
         };
-        kit::label(w, line, 13.0, kit::MUTED, &note);
+        kit::label(w, line, kit::SMALL, kit::MUTED, &note);
     }
     let open = w.signal(false);
     let button = w.node(
@@ -271,7 +271,7 @@ fn steps(
     w.bound_label(
         button,
         LayoutStyle::default(),
-        kit::text(13.0, kit::INK),
+        kit::text(kit::SMALL, kit::INK),
         move |w| {
             let verb = if w.get(open) { "Hide" } else { "Show" };
             format!("{verb} {count} steps").into()
@@ -346,7 +346,7 @@ fn message(
         w.effect(move |w| {
             let said = agent.waits(w, r);
             if !said.is_empty() {
-                w.untrack(|w| kit::label(w, slot, 12.0, kit::MUTED, &said));
+                w.untrack(|w| kit::label(w, slot, kit::STATUS, kit::MUTED, &said));
             }
         });
     }
@@ -387,7 +387,7 @@ fn message(
         }
         let question = if private { "Delete this retained Message on your devices? This cannot erase the other person's copy." } else { "Delete this message Record?" };
         let c = w.node(ask, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).align(Align::Start, Align::Centre), Visual::NONE);
-        kit::label(w, c, 14.0, kit::INK, question);
+        kit::label(w, c, kit::BODY, kit::INK, question);
         let s2 = s.clone();
         super::control(w, c, LayoutStyle::row(), "Delete Record", move |w| {
             let mut d = w.peek(s2.deleted).unwrap_or_default();
@@ -419,7 +419,7 @@ fn message(
                     || end.starts_with("Fiote stopped: ")
             };
             if !explained {
-                kit::label(w, state_line, 12.0, kit::INK, "Interrupted");
+                kit::label(w, state_line, kit::STATUS, kit::INK, "Interrupted");
             }
         }
         let delivery = s.text(w, r, s.f.delivery);
@@ -448,16 +448,16 @@ fn message(
                     },
                 );
                 if o {
-                    kit::label(w, details, 12.0, kit::INK, &delivery);
+                    kit::label(w, details, kit::STATUS, kit::INK, &delivery);
                     if !error.is_empty() {
-                        kit::label(w, details, 12.0, kit::DANGER, &error);
+                        kit::label(w, details, kit::STATUS, kit::DANGER, &error);
                     }
                 }
             });
         }
         let n = w.get(note);
         if !n.is_empty() {
-            let l = kit::label(w, state_line, 12.0, kit::INK, &n);
+            let l = kit::label(w, state_line, kit::STATUS, kit::INK, &n);
             w.semantics(
                 l,
                 Semantics {
@@ -662,7 +662,7 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
                 slot,
                 LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
                 Visual::NONE,
-                kit::text(16.0, kit::INK),
+                kit::text(kit::LEAD, kit::INK),
                 FieldBinding::Cell {
                     record: r,
                     field: b,
@@ -684,7 +684,7 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
             let save = w.bound_label(
                 slot,
                 LayoutStyle::default(),
-                kit::text(12.0, kit::INK),
+                kit::text(kit::STATUS, kit::INK),
                 move |w| {
                     let status = w.save_status_tracked(r, b);
                     let l = status.label();
@@ -877,7 +877,7 @@ fn plan(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
         kit::label(
             w,
             slot,
-            14.0,
+            kit::BODY,
             kit::INK,
             &format!(
                 "Agent plan · {} · read-only",
@@ -897,7 +897,7 @@ fn plan(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
                 })
                 .collect();
             if !lines.is_empty() {
-                kit::label(w, slot, 13.0, kit::INK, &lines.join("\n"));
+                kit::label(w, slot, kit::SMALL, kit::INK, &lines.join("\n"));
             }
         }
     });
@@ -933,7 +933,7 @@ fn content(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, note: Signal<A
             return;
         }
         let Some(list) = parts::parse_stored(&field) else {
-            kit::label(w, slot, 13.0, kit::INK, UNREADABLE);
+            kit::label(w, slot, kit::SMALL, kit::INK, UNREADABLE);
             return;
         };
         let ids = s.ids(w, r, s.f.mentions);
@@ -945,7 +945,7 @@ fn content(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, note: Signal<A
                     let l = w.label(
                         slot,
                         LayoutStyle::default().w(Sizing::Fill(1.0)),
-                        kit::text(14.0, kit::INK),
+                        kit::text(kit::BODY, kit::INK),
                         &t,
                     );
                     w.semantics(
@@ -960,7 +960,7 @@ fn content(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, note: Signal<A
                     kit::label(
                         w,
                         slot,
-                        13.0,
+                        kit::SMALL,
                         kit::INK,
                         &format!("{name}\nReference: {uri}"),
                     );
@@ -989,7 +989,7 @@ fn content(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, note: Signal<A
                     kit::label(
                         w,
                         slot,
-                        13.0,
+                        kit::SMALL,
                         kit::INK,
                         "Step list · author can change status",
                     );
@@ -998,7 +998,7 @@ fn content(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, note: Signal<A
                         kit::label(
                             w,
                             line,
-                            13.0,
+                            kit::SMALL,
                             kit::INK,
                             &format!(
                                 "{} · {} · {}",
@@ -1070,7 +1070,7 @@ fn question(
 ) {
     let prompt = q["prompt"].as_str().unwrap_or("");
     let state = q["state"].as_str().unwrap_or("pending");
-    kit::label(w, slot, 14.0, kit::INK, prompt);
+    kit::label(w, slot, kit::BODY, kit::INK, prompt);
     let responder = q["responder"].as_str().unwrap_or("");
     if st.single {
         // Only the caption follows identity changes. Rebuilding the form
@@ -1093,7 +1093,7 @@ fn question(
         kit::label(
             w,
             slot,
-            12.,
+            kit::STATUS,
             kit::INK,
             &format!("For {responder} · {state}"),
         );
@@ -1108,7 +1108,7 @@ fn question(
         kit::label(
             w,
             slot,
-            12.0,
+            kit::STATUS,
             kit::INK,
             "This request expired. Ask for a new question.",
         );
@@ -1118,14 +1118,14 @@ fn question(
         match lince_controls::question::question_form(w, slot, &q["schema"].to_string(), None) {
             Ok(f) => f,
             Err(e) => {
-                kit::label(w, slot, 12.0, kit::DANGER, &e);
+                kit::label(w, slot, kit::STATUS, kit::DANGER, &e);
                 return;
             }
         };
     kit::label(
         w,
         slot,
-        12.0,
+        kit::STATUS,
         kit::INK,
         "Review your answers before submitting. They are shared with this thread.",
     );
@@ -1195,7 +1195,7 @@ fn attachment(
     kit::label(
         w,
         card,
-        13.0,
+        kit::SMALL,
         kit::INK,
         &format!("{name} · {media_type} · {size} bytes"),
     );
@@ -1217,7 +1217,7 @@ fn attachment(
     let state = w.bound_label(
         card,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(12.0, kit::INK),
+        kit::text(kit::STATUS, kit::INK),
         move |w| w.get(saving),
     );
     w.semantics(
@@ -1252,7 +1252,7 @@ fn attachment(
             kit::label(
                 w,
                 view,
-                12.0,
+                kit::STATUS,
                 kit::INK,
                 "Save this attachment to open it in a supporting application.",
             );
@@ -1264,10 +1264,10 @@ fn attachment(
         let name = name.clone();
         w.effect(move |w| match w.fetched(id) {
             None => {
-                kit::label(w, view, 12.0, kit::INK, "Loading attachment…");
+                kit::label(w, view, kit::STATUS, kit::INK, "Loading attachment…");
             }
             Some(Err(e)) => {
-                kit::label(w, view, 12.0, kit::DANGER, &e);
+                kit::label(w, view, kit::STATUS, kit::DANGER, &e);
             }
             Some(Ok(bytes)) if media_type.starts_with("image/") => {
                 let key = w.image_from_bytes(bytes);
@@ -1296,7 +1296,7 @@ fn attachment(
                 let l = w.label(
                     view,
                     LayoutStyle::default().w(Sizing::Fill(1.0)),
-                    kit::text(13.0, kit::INK),
+                    kit::text(kit::SMALL, kit::INK),
                     &shown,
                 );
                 w.semantics(
@@ -1416,24 +1416,24 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
                 } else {
                     v["on_canvas"].as_str().unwrap_or(&title)
                 };
-                kit::label(w, line, 13.0, kit::MUTED, shown);
+                kit::label(w, line, kit::SMALL, kit::MUTED, shown);
             }
             let colour = if status == "Failed" {
                 kit::DANGER
             } else {
                 kit::MUTED
             };
-            kit::label(w, line, 13.0, colour, status);
+            kit::label(w, line, kit::SMALL, colour, status);
             // A desktop step has no transcript until output or a diff arrives.
             if preview.is_empty() && v["has_diff"] != true {
                 return;
             }
             if !preview.is_empty() {
-                let label = kit::label(w, slot, 13.0, kit::INK, preview);
+                let label = kit::label(w, slot, kit::SMALL, kit::INK, preview);
                 copyable_output(w, label);
             }
         } else {
-            kit::label(w, slot, 13.0, kit::INK, &format!("{status}\n{preview}"));
+            kit::label(w, slot, kit::SMALL, kit::INK, &format!("{status}\n{preview}"));
         }
         let caption = if v["has_diff"] == J::Bool(true) {
             "Show / hide tool output and diff"
@@ -1513,7 +1513,7 @@ fn transcript(w: &mut World, body: NodeIdx, thread: RecordId, sub: SubId, st: &R
             kit::label(
                 w,
                 status,
-                12.0,
+                kit::STATUS,
                 kit::INK,
                 "Transcript deleted or unavailable.",
             );
@@ -1531,7 +1531,7 @@ fn transcript(w: &mut World, body: NodeIdx, thread: RecordId, sub: SubId, st: &R
             ""
         };
         if !m.is_empty() {
-            let l = kit::label(w, status, 12.0, kit::INK, m);
+            let l = kit::label(w, status, kit::STATUS, kit::INK, m);
             w.semantics(
                 l,
                 Semantics {
@@ -1571,7 +1571,7 @@ fn transcript(w: &mut World, body: NodeIdx, thread: RecordId, sub: SubId, st: &R
             let n = w.bound_label(
                 parent,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(12.0, kit::INK),
+                kit::text(kit::STATUS, kit::INK),
                 move |w| s3.text(w, rec, s3.f.body),
             );
             copyable_output(w, n);

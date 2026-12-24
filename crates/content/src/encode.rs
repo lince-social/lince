@@ -343,6 +343,23 @@ pub(crate) fn grant_block(w: &mut World, index: u16, grant: BlockGrant) {
     }
 }
 
+/// Text may be several boxes below a selected row. Stop at the first
+/// painted background, without guessing a contrast over an image or wash.
+pub(crate) fn backdrop(w: &World, mut n: NodeIdx) -> u32 {
+    while n != NIL {
+        let i = n as usize;
+        let fill = w.styles.v(w.rows.vstyle[i]).fill;
+        if w.paints.contains_key(&n) || crate::over_effect::drops_fill(w, n) {
+            return 0;
+        }
+        if fill != 0 {
+            return fill;
+        }
+        n = w.rows.parent[i];
+    }
+    0
+}
+
 /// Selection highlight and caret colours of fields: the theme's accent (references, resolved
 /// where a prim takes them).
 const SELECTION: u32 = crate::theme::faded(crate::theme::colour(crate::theme::slot::ACCENT), 90);
@@ -606,7 +623,15 @@ fn emit_node(
                 (a[1] - b[1]).abs() + 2.0 * g,
             );
             out.push(
-                Prim::line(a, b, w.styles.colour(s.colour), 0, style, slot, clip),
+                Prim::line(
+                    a,
+                    b,
+                    w.theme_of(w.rows.item[i]).colour(s.colour),
+                    0,
+                    style,
+                    slot,
+                    clip,
+                ),
                 r,
             );
         }
@@ -630,19 +655,20 @@ fn emit_node(
         && let Some((item, _)) = w.focus.filter(|f| f.1 == n)
         && w.shows_ring_when_focused(n)
     {
-        let offset = w
-            .rows
-            .handlers
-            .get(&n)
-            .and_then(|h| h.ring_offset)
-            .unwrap_or(w.focus_ring_offset);
-        let g = w.focus_ring.border + offset;
-        let radius = w.styles.theme(w.styles.scope_of(item)).length(v.radius);
+        let g = w.ring_extent(n);
+        let scope = w.styles.scope_of(item);
+        let theme = w.styles.theme(scope);
+        let radius = theme.length(v.radius);
+        let behind = backdrop(w, w.rows.parent[i]);
         let ring = Visual {
             radius: if radius > 0.0 { radius + g } else { 0.0 },
+            border_colour: theme.readable_on(
+                w.focus_ring.border_colour,
+                if behind == 0 { v.fill } else { behind },
+            ),
             ..w.focus_ring
         };
-        let id = w.styles.intern_visual(ring);
+        let id = w.styles.intern_visual_in(scope, ring);
         let (ring_style, _) = w.styles.visual_gpu[id.0 as usize];
         let rr = Rect::from_xywh(pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g);
         out.push(
@@ -664,7 +690,11 @@ fn emit_node(
             let Some(ts) = w.rows.text_style(n) else {
                 return;
             };
-            let st = *w.styles.t(ts);
+            let mut st = *w.styles.t(ts);
+            let scope = w.styles.scope_of(w.rows.item[i]);
+            if crate::theme::is_reference(w.styles.t_src(ts).colour) {
+                st.colour = w.styles.theme(scope).readable_on(st.colour, backdrop(w, n));
+            }
             if let Some((p, r)) =
                 crate::over_effect::scrim(w, n, [pos[0], pos[1], b.w, b.h], slot, clip)
             {
@@ -683,7 +713,7 @@ fn emit_node(
                         Prim::rect(
                             Kind::Rect,
                             r,
-                            w.styles.colour(SELECTION),
+                            w.styles.theme(scope).colour(SELECTION),
                             0,
                             StyleId(0),
                             slot,
@@ -722,7 +752,7 @@ fn emit_node(
                         Prim::rect(
                             Kind::Rect,
                             r,
-                            w.styles.colour(SELECTION),
+                            w.styles.theme(scope).colour(SELECTION),
                             0,
                             StyleId(0),
                             slot,
@@ -735,8 +765,9 @@ fn emit_node(
             out.largest_font = out.largest_font.max(st.size);
             let mut inst = FontInsts::new(st.size);
             let mut runs = ColourRuns::new(&tl.colours, st.colour);
+            let local = w.styles.theme(scope);
             for (k, g) in tl.glyphs.iter().enumerate() {
-                let colour = w.styles.colour(runs.at(k as u32));
+                let colour = local.colour(runs.at(k as u32));
                 if colour == 0 {
                     continue;
                 }
@@ -769,7 +800,7 @@ fn emit_node(
                     Prim::rect(
                         Kind::Rect,
                         r,
-                        w.styles.colour(CARET),
+                        w.styles.theme(scope).readable_on(CARET, backdrop(w, n)),
                         0,
                         StyleId(0),
                         slot,
@@ -810,7 +841,10 @@ fn emit_node(
             } else {
                 clip
             };
-            let (selection, caret) = (w.styles.colour(SELECTION), w.styles.colour(CARET));
+            let scope = w.styles.scope_of(w.rows.item[i]);
+            let bg = backdrop(w, n);
+            let theme = w.styles.theme(scope);
+            let (selection, caret) = (theme.colour(SELECTION), theme.readable_on(CARET, bg));
             let World {
                 fields,
                 text,
@@ -848,7 +882,7 @@ fn emit_node(
                             Prim::rect(
                                 Kind::Rect,
                                 r,
-                                styles.colour(colour),
+                                styles.theme(scope).colour(colour),
                                 0,
                                 StyleId(0),
                                 slot,
@@ -861,7 +895,8 @@ fn emit_node(
                 return;
             }
             let Some((tl, _)) = line else { return };
-            let st = fs.field.style;
+            let mut st = fs.field.style;
+            st.colour = styles.theme(scope).readable_on(st.colour, bg);
             if fs.field.focused {
                 for s in fs.field.selection(text) {
                     out.push(
@@ -888,7 +923,7 @@ fn emit_node(
                         Prim::rect(
                             Kind::Rect,
                             r,
-                            styles.colour(colour),
+                            styles.theme(scope).colour(colour),
                             0,
                             StyleId(0),
                             slot,
@@ -951,14 +986,22 @@ fn emit_node(
         }
         NodeKind::Para => {
             let field = w.rows.parent[i];
-            let World { fields, text, .. } = &mut *w;
+            let bg = backdrop(w, field);
+            let scope = w.styles.scope_of(w.rows.item[i]);
+            let World {
+                fields,
+                text,
+                styles,
+                ..
+            } = &mut *w;
             let Some(fs) = fields.get_mut(&field) else {
                 return;
             };
             let Some(k) = fs.rows.as_ref().and_then(|v| v.para_of(n)) else {
                 return;
             };
-            let st = fs.field.style;
+            let mut st = fs.field.style;
+            st.colour = styles.theme(scope).readable_on(st.colour, bg);
             let a = fs.field.area();
             if !a.laid(k) {
                 return;

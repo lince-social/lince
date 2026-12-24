@@ -424,7 +424,7 @@ pub fn frequency(store: Rc<Store>, clock: Rc<Clock>, def: FrequencyDef) -> Build
                 let st = w.label(
                     line,
                     LayoutStyle::default().w(Sizing::Fill(1.0)),
-                    look::text(12.0, INK),
+                    look::text(look::STATUS, INK),
                     &msg,
                 );
                 w.semantics(
@@ -502,7 +502,7 @@ fn field(w: &mut World, parent: NodeIdx, texts: &Rc<Texts>, i: usize, caption: &
     w.label(
         parent,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        look::text(13.0, INK),
+        look::text(look::SMALL, INK),
         caption,
     );
     let f = editor(
@@ -678,11 +678,11 @@ fn draft_form(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
     field(w, col, &k.texts, NAME, "Name");
     field(w, col, &k.texts, SLUG, "Slug");
     if !editable {
-        look::paragraph(w, col, 12.0, INK, KEPT);
+        look::paragraph(w, col, look::STATUS, INK, KEPT);
         return;
     }
     field(w, col, &k.texts, INTERVAL, EVERY);
-    look::label(w, col, 13.0, INK, MOVE);
+    look::label(w, col, look::SMALL, INK, MOVE);
     let row = look::row(w, col, 6.0);
     let days = k.days;
     for (i, (label, _)) in DAYS.into_iter().enumerate() {
@@ -849,7 +849,7 @@ fn list(w: &mut World, scroll: NodeIdx, cx: &Rc<Ctx>, paged: Memo<Paged>) {
                     let k = k.clone();
                     button(w, row, "Previous", move |w| w.set(k.page, page - 1));
                 }
-                look::label(w, row, 13.0, INK, &format!("Page {} / {pages}", page + 1));
+                look::label(w, row, look::SMALL, INK, &format!("Page {} / {pages}", page + 1));
                 if page + 1 < pages {
                     button(w, row, "Next", move |w| w.set(k.page, page + 1));
                 }
@@ -1030,7 +1030,7 @@ fn frequency_row(
 /// receipt, which closes it, or brings the reason and leaves it open.
 fn question(w: &mut World, b: NodeIdx, cx: &Rc<Ctx>, id: RecordId) {
     let k = &cx.k;
-    look::paragraph(w, b, 13.0, INK, QUESTION);
+    look::paragraph(w, b, look::SMALL, INK, QUESTION);
     let row = look::row(w, b, 6.0);
     let k1 = k.clone();
     button(w, row, "Confirm delete", move |w| {

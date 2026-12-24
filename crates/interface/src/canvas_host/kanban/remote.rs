@@ -407,7 +407,7 @@ pub(super) fn login_form(w: &mut World, parent: NodeIdx, board: Pid, host: &str,
     w.bound_label(
         frame,
         LayoutStyle::default().w(Sizing::Fill(1.)),
-        look::text(20., look::INK),
+        look::text(look::TITLE, look::INK),
         move |w| {
             Arc::from(match (w.get(locked), w.get(rows).is_some()) {
                 (_, true) => "Connected to Organ",
@@ -417,12 +417,12 @@ pub(super) fn login_form(w: &mut World, parent: NodeIdx, board: Pid, host: &str,
             })
         },
     );
-    look::label(w, frame, 14., look::INK, &format!("Organ: {name}"));
+    look::label(w, frame, look::BODY, look::INK, &format!("Organ: {name}"));
     let status = panel.status;
     w.bound_label(
         frame,
         LayoutStyle::default().w(Sizing::Fill(1.)),
-        look::text(14., look::INK),
+        look::text(look::BODY, look::INK),
         move |w| w.get(status),
     );
     let refresh = state.refresh;
@@ -492,7 +492,7 @@ pub(super) fn login_form(w: &mut World, parent: NodeIdx, board: Pid, host: &str,
             look::paragraph(
                 w,
                 holder,
-                14.,
+                look::BODY,
                 look::INK,
                 "One login unlocks all Areas using this Organ. Passwords are not saved.",
             );
@@ -516,7 +516,7 @@ fn login_button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut Wor
             ..lince_content::style::Visual::NONE
         },
     );
-    look::label(w, b, 16., look::INK, label);
+    look::label(w, b, look::LEAD, look::INK, label);
     look::make_button(w, b, Some(label.into()), f);
 }
 

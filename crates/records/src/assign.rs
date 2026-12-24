@@ -424,7 +424,7 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
     let status = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(12.0, kit::MUTED),
+        kit::text(kit::STATUS, kit::MUTED),
         move |w| {
             let n = w.sub_keys(sub).len();
             match w.store.subs.get(&sub) {
@@ -447,7 +447,7 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
     let m = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(12.0, kit::DANGER),
+        kit::text(kit::STATUS, kit::DANGER),
         move |w| w.get(message).unwrap_or_else(|| Arc::from("")),
     );
     w.semantics(

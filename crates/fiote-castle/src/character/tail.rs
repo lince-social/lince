@@ -188,7 +188,7 @@ mod tests {
                 w.label(
                     inside,
                     lince_content::style::LayoutStyle::default(),
-                    lince_controls::look::text(14., lince_controls::look::INK),
+                    lince_controls::look::text(lince_controls::look::BODY, lince_controls::look::INK),
                     "Hello",
                 );
                 p.set(inside);

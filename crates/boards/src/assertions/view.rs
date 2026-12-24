@@ -354,7 +354,7 @@ pub fn view(
         },
     );
     renumber_button(w, bar, &v);
-    kit::label(w, controls, 12.0, kit::INK, HINT);
+    kit::label(w, controls, kit::STATUS, kit::INK, HINT);
     chooser(w, body, &v);
     list(w, body, &v);
     receipts(w, &v);
@@ -402,7 +402,7 @@ fn chooser(w: &mut World, col: NodeIdx, v: &Rc<View>) {
         }
         let c = choices(&w.read(v.listed));
         if c.is_empty() {
-            kit::label(w, slot, 14.0, kit::INK, NO_CHOICES);
+            kit::label(w, slot, kit::BODY, kit::INK, NO_CHOICES);
             return;
         }
         for (id, name) in c {
@@ -523,7 +523,7 @@ fn list(w: &mut World, col: NodeIdx, v: &Rc<View>) {
     };
     w.effect(move |w| {
         if w.read(empty) {
-            kit::label(w, slot, 14.0, kit::INK, EMPTY);
+            kit::label(w, slot, kit::BODY, kit::INK, EMPTY);
             return;
         }
         let n = w.untrack(|w| w.read(v.order).map_or(0, |l| l.len() as u32));
@@ -623,12 +623,12 @@ fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeId
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    kit::label(w, line, 14.0, kit::INK, "↕");
+    kit::label(w, line, kit::BODY, kit::INK, "↕");
     let v2 = v.clone();
     w.bound_label(
         line,
         LayoutStyle::default(),
-        kit::text(14.0, kit::INK),
+        kit::text(kit::BODY, kit::INK),
         move |w| {
             line_at(w, &v2, index)
                 .map_or_else(|| Arc::from(""), |(i, _)| Arc::from(format!("{}.", i + 1)))
@@ -641,7 +641,7 @@ fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeId
         w,
         line,
         LayoutStyle::default(),
-        kit::text(14.0, kit::INK),
+        kit::text(kit::BODY, kit::INK),
         move |w| line_at(w, &v2, index).map_or_else(|| Arc::from(""), |(_, l)| l.title),
         move |w| {
             if v3.drag.swallowed() {
@@ -672,7 +672,7 @@ fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeId
     let val = w.bound_label(
         line,
         LayoutStyle::default(),
-        kit::text(14.0, kit::INK),
+        kit::text(kit::BODY, kit::INK),
         move |w| {
             let Some((name, (_, l))) = w.get(v2.st.chosen).map(|c| c.1).zip(line_at(w, &v2, index))
             else {
@@ -701,7 +701,7 @@ fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeId
     let why = w.bound_label(
         line,
         LayoutStyle::default(),
-        kit::text(12.0, kit::DANGER),
+        kit::text(kit::STATUS, kit::DANGER),
         move |w| {
             let Some((_, l)) = line_at(w, &v2, index) else {
                 return Arc::from("");

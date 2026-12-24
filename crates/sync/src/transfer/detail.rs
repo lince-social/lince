@@ -1375,7 +1375,7 @@ fn negotiation(c: &Ctx, w: &mut W, parent: Node, t: &Value) {
     let uid = model::text(t, "uid");
     let acting = c.person(w);
     for thread in rows(t, "threads") {
-        look::label(w, block, 16., look::INK, &model::title(thread));
+        look::label(w, block, look::LEAD, look::INK, &model::title(thread));
         for message in rows(thread, "messages") {
             let body = model::text(message, "body");
             if body.len() < 131072

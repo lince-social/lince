@@ -61,7 +61,13 @@ enum Input {
 /// A button of a form; one the old greyed out (`disable_edit_form`: the form's buttons took
 /// `InteractionDisabled`, so they looked the same and did nothing) does nothing and is announced
 /// as unavailable.
-fn gated(w: &mut W, parent: Node, caption: &str, enabled: bool, f: impl Fn(&mut W) + 'static) {
+fn gated(
+    w: &mut W,
+    parent: Node,
+    caption: &str,
+    enabled: bool,
+    f: impl Fn(&mut W) + 'static,
+) -> Node {
     let n = look::button(w, parent, caption, move |w| {
         if enabled {
             f(w);
@@ -78,6 +84,7 @@ fn gated(w: &mut W, parent: Node, caption: &str, enabled: bool, f: impl Fn(&mut 
             },
         );
     }
+    n
 }
 
 /// A form sending `payload` with its fields' values in place, under the button `caption`;
@@ -150,8 +157,13 @@ pub(super) fn form_then(
                 );
                 let row = look::wrap_row(w, field);
                 for (name, option) in options {
-                    gated(w, row, name, enabled, move |w| {
+                    let value = option.clone();
+                    let b = gated(w, row, name, enabled, move |w| {
                         w.set(chosen, option.clone())
+                    });
+                    w.effect(move |w| {
+                        let selected = w.get(chosen) == value;
+                        look::set_button_selected(w, b, selected);
                     });
                 }
                 inputs.push((path, Input::Choice(chosen)));
@@ -194,7 +206,11 @@ pub(super) fn form_then(
                     ("Named fields", "some"),
                     ("Minimum only", "none"),
                 ] {
-                    gated(w, row, name, enabled, move |w| w.set(mode, m));
+                    let b = gated(w, row, name, enabled, move |w| w.set(mode, m));
+                    w.effect(move |w| {
+                        let selected = w.get(mode) == m;
+                        look::set_button_selected(w, b, selected);
+                    });
                 }
                 let text = crate::field(
                     w,
@@ -254,7 +270,7 @@ pub(super) fn form_then(
     let out = look::stack(w, container);
     let answer = w.signal(Value::Null);
     let asking = w.signal(None::<Value>);
-    let build = {
+    let build = Rc::new({
         let inputs = inputs.clone();
         move |w: &W| -> Result<Value, String> {
             let mut v = payload.clone();
@@ -291,9 +307,11 @@ pub(super) fn form_then(
             }
             Ok(v)
         }
-    };
+    });
     let panel = p.clone();
-    gated(w, container, caption, enabled, move |w| match build(w) {
+    let disabled = if enabled { p.busy } else { w.signal(true) };
+    let prepare = build.clone();
+    let send = look::guarded_button(w, container, caption, disabled, move |w| match prepare(w) {
         Ok(v) if confirm.is_some() => w.set(asking, Some(v)),
         Ok(v) => super::submit(&panel, w, v, answer),
         Err(e) => w.set(panel.status, e.into()),
@@ -316,12 +334,23 @@ pub(super) fn form_then(
                     line(w, out, &format!("Chosen hosts: {}", request["destinations"]));
                     line(w, out, "Exact addresses or personal contact details entered above become public. Previous public copies can remain.");
                 }
-                let (p, sent) = (panel.clone(), v.clone());
-                gated(w, out, "Confirm", enabled, move |w| {
+                let p = panel.clone();
+                let current = build.clone();
+                let confirm = look::guarded_button(w, out, "Confirm", disabled, move |w| {
+                    if w.peek(asking).flatten().as_ref() != Some(&v) { return; }
                     w.set(asking, None);
-                    super::submit(&p, w, sent.clone(), answer);
+                    w.set_focus(Some(send));
+                    match current(w) {
+                        Ok(now) if now == v => super::submit(&p, w, now, answer),
+                        Ok(_) => w.set(p.status, "The form changed. Review it and ask to confirm again.".into()),
+                        Err(e) => w.set(p.status, e.into()),
+                    }
                 });
-                button(w, out, "Cancel", move |w| w.set(asking, None));
+                button(w, out, "Cancel", move |w| {
+                    w.set(asking, None);
+                    w.set_focus(Some(send));
+                });
+                w.reveal_after_layout(confirm);
             } else if let Some(then) = then.as_ref() {
                 if !result.is_null() {
                     then(w, out, &result);

@@ -95,13 +95,14 @@ fn file_controls(
     files: FileExchange,
     source: Rc<RefCell<String>>,
     inputs: Rc<Vec<NodeIdx>>,
-    report: Signal<Arc<str>>,
+    feedback: (Signal<Arc<str>>, Signal<Arc<str>>),
 ) {
+    let (report, refusal) = feedback;
     let path_field = look::field(w, body, "Exchange file path", "", 4096);
     let row = look::wrap_row(w, body);
     let pending = w.signal(false);
     let notice = w.signal(Arc::<str>::from(""));
-    look::status(w, body, "File exchange", move |w| w.get(notice));
+    look::progress(w, body, "File exchange", move |w| (w.get(notice), None));
     for (action, opening) in [("Open file", true), ("Publish new file", false)] {
         let source = source.clone();
         let inputs = inputs.clone();
@@ -170,6 +171,7 @@ fn file_controls(
                                 }
                             }
                             *accepted.borrow_mut() = next;
+                            w.set(refusal, "".into());
                             w.set(report, info.into());
                             format!("Opened {path}")
                         }
@@ -274,8 +276,17 @@ pub(crate) fn open(
                     ));
                 }
                 let inputs = Rc::new(inputs);
+                let refusal = w.signal(Arc::<str>::from(""));
                 if let Some(files) = files {
-                    file_controls(w, body, form, files, source.clone(), inputs.clone(), report);
+                    file_controls(
+                        w,
+                        body,
+                        form,
+                        files,
+                        source.clone(),
+                        inputs.clone(),
+                        (report, refusal),
+                    );
                 }
                 let row = look::wrap_row(w, body);
                 for &action in form.actions {
@@ -287,16 +298,30 @@ pub(crate) fn open(
                             .map(|&f| look::field_text(w, f))
                             .collect::<Vec<_>>();
                         let candidate = (form.edit)(&source.borrow(), action, &values);
-                        let message = match candidate {
+                        match candidate {
                             Ok((next, output)) => {
                                 *source.borrow_mut() = next;
-                                output
+                                w.set(refusal, "".into());
+                                w.set(report, output.into());
                             }
-                            Err(e) => format!("Edit refused · {e}"),
-                        };
-                        w.set(report, Arc::from(message));
+                            Err(e) => w.set(refusal, format!("Edit refused · {e}").into()),
+                        }
                     });
                 }
+                // Leave the independently accepted document and its report
+                // in view when the latest edit is refused.
+                w.effect(move |w| {
+                    let message = w.get(refusal);
+                    if !message.is_empty() {
+                        let warning = look::paragraph(w, body, look::BODY, look::DANGER, &message);
+                        look::copyable_output(w, warning);
+                        if let Some(s) = w.rows.semantics.get_mut(&warning) {
+                            s.live = Some(lince_content::rows::Live::Polite);
+                            w.sem_dirty.insert(warning);
+                        }
+                        w.reveal_after_layout(warning);
+                    }
+                });
             }
             let result = look::column(w, body, look::CASTLE_GAP);
             if !w.is_inert(item) {

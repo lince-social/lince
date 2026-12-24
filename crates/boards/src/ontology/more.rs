@@ -195,12 +195,12 @@ pub(super) fn result(w: &mut World, parent: NodeIdx, sub: SubId, name: &str) {
     w.effect(move |w| {
         let rs = rows(w, sub);
         if let Some(reason) = w.store.subs.get(&sub).and_then(|s| s.closed.clone()) {
-            kit::label(w, slot, 12.0, kit::DANGER, &reason);
+            kit::label(w, slot, kit::STATUS, kit::DANGER, &reason);
             return;
         }
         for r in rs {
             if let Some(l) = line(w, r) {
-                kit::label(w, slot, 12.0, kit::INK, &l);
+                kit::label(w, slot, kit::STATUS, kit::INK, &l);
             }
         }
     });
@@ -627,7 +627,7 @@ pub(super) fn features(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let chosen: Signal<Option<&'static str>> = w.signal(None);
     let reviewed: Signal<Option<(bool, bool)>> = w.signal(None);
-    kit::label(w, body, 13.0, kit::INK, kit::tr(kit::Tr::FeatureMeanings));
+    kit::label(w, body, kit::SMALL, kit::INK, kit::tr(kit::Tr::FeatureMeanings));
     let row = crate::ontology::panel_row(w, body);
     for f in FEATURES {
         let b = kit::button(w, row, f, move |w| {

@@ -358,7 +358,7 @@ pub fn ontology(
     let t = w.label(
         col,
         LayoutStyle::default(),
-        kit::text(20.0, kit::INK),
+        kit::text(kit::TITLE, kit::INK),
         title,
     );
     w.semantics(
@@ -474,7 +474,7 @@ pub(crate) fn field(w: &mut World, parent: NodeIdx, caption: &str, max_chars: us
         LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0),
         Visual::NONE,
     );
-    kit::label(w, col, 13.0, kit::INK, caption);
+    kit::label(w, col, kit::SMALL, kit::INK, caption);
     kit::input(w, col, caption, max_chars)
 }
 
@@ -501,7 +501,7 @@ fn panel_text_button(
         },
         kit::button_visual(),
     );
-    w.bound_label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), label);
+    w.bound_label(b, LayoutStyle::default(), kit::text(kit::BODY, kit::INK), label);
     lince_controls::look::make_button(w, b, None, f);
     b
 }
@@ -530,7 +530,7 @@ pub(crate) fn panel_button(
         },
         kit::button_visual(),
     );
-    w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), s);
+    w.label(b, LayoutStyle::default(), kit::text(kit::BODY, kit::INK), s);
     lince_controls::look::make_button(w, b, Some(s.into()), f);
     b
 }
@@ -555,7 +555,7 @@ fn chooser_list(
     let count = w.bound_label(
         parent,
         LayoutStyle::default(),
-        kit::text(12.0, kit::INK),
+        kit::text(kit::STATUS, kit::INK),
         move |w| {
             let (n, p) = (w.read(shown).len(), w.read(page));
             format!("{n} entries · page {}", p + 1).into()
@@ -608,7 +608,7 @@ fn chooser_list(
             let desc = w.bound_label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(12.0, kit::INK),
+                kit::text(kit::STATUS, kit::INK),
                 move |w| d(w, &o5, r),
             );
             w.semantics(
@@ -717,7 +717,7 @@ fn chooser(
     source: Source,
     target: Signal<Option<RecordId>>,
 ) {
-    kit::label(w, body, 13.0, kit::INK, caption);
+    kit::label(w, body, kit::SMALL, kit::INK, caption);
     let holder = w.node(
         body,
         NodeKind::Box,
@@ -832,7 +832,7 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     kit::label(
         w,
         body,
-        12.0,
+        kit::STATUS,
         kit::INK,
         "New Vocabularies are private. Publish a saved collection to share it.",
     );
@@ -1131,7 +1131,7 @@ fn assertions(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     kit::label(
         w,
         body,
-        12.0,
+        kit::STATUS,
         kit::INK,
         "Set identity uses only the subject and concept.",
     );
@@ -1180,7 +1180,7 @@ fn assertions(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             let label = w.bound_label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(13.0, kit::INK),
+                kit::text(kit::SMALL, kit::INK),
                 move |w| {
                     let Some(r) = at(w) else { return Arc::from("") };
                     let t = |w: &mut World, f: Option<FieldId>| {
@@ -1281,7 +1281,7 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     kit::label(
         w,
         body,
-        13.0,
+        kit::SMALL,
         kit::INK,
         kit::tr(kit::Tr::VocabularyLanguageHelp),
     );
@@ -1545,7 +1545,7 @@ fn pending(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let o2 = o.clone();
     w.effect(move |w| {
         for (_, n) in w.get(o2.st.creating) {
-            kit::label(w, slot, 13.0, kit::INK, &format!("{n} · saving"));
+            kit::label(w, slot, kit::SMALL, kit::INK, &format!("{n} · saving"));
         }
     });
 }

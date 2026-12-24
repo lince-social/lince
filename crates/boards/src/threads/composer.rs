@@ -241,7 +241,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                 ..layout
             },
             Visual::NONE,
-            kit::text(16.0, kit::INK),
+            kit::text(kit::LEAD, kit::INK),
             FieldBinding::Local,
             true,
         )
@@ -351,7 +351,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let note = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(12.0, kit::INK),
+        kit::text(kit::STATUS, kit::INK),
         move |w| w.get(s.composer.note),
     );
     if st.single {
@@ -666,7 +666,7 @@ fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
         );
         let state = search_state(w, &s).unwrap_or("Searching Records…");
         if !state.is_empty() {
-            let n = kit::label(w, list, 12.0, kit::INK, state);
+            let n = kit::label(w, list, kit::STATUS, kit::INK, state);
             w.semantics(
                 n,
                 Semantics {
@@ -1083,7 +1083,7 @@ pub(super) mod single {
     pub fn field_text() -> TextStyle {
         TextStyle {
             line_height: look::LINE_HEIGHT,
-            ..crate::kit::text(16.0, crate::kit::INK)
+            ..crate::kit::text(kit::LEAD, crate::kit::INK)
         }
     }
 

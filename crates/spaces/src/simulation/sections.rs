@@ -342,7 +342,7 @@ impl Castle {
     /// (Enabled / Disabled, its name and evaluation — pressed, the form takes it — and Remove);
     /// the form's three rows of captioned 150 wide editors; its choices and actions; the note.
     fn checks(self: &Rc<Self>, w: &mut World, parent: NodeIdx, s: &Value) {
-        look::label(w, parent, 16., look::INK, "Checks · optional and private");
+        look::label(w, parent, look::LEAD, look::INK, "Checks · optional and private");
         let ctl = Castle::row(w, parent);
         let c = self.clone();
         let basis = self.form.borrow().quantity;
@@ -596,7 +596,7 @@ impl Castle {
         look::label(
             w,
             parent,
-            12.,
+            look::STATUS,
             look::INK,
             "Every change checks committed states. Event and time intervals are sampled. Times use UTC dates, timestamps or milliseconds.",
         );

@@ -110,12 +110,12 @@ fn panel(v: J) -> Builder {
                 ..Default::default()
             },
         );
-        look::label(w, card, 18.0, INK, "Projection preview · read only");
+        look::label(w, card, look::SECTION, INK, "Projection preview · read only");
         let [title, quantity, time, origin] = lines(&v);
-        look::label(w, card, 13.0, INK, &title);
+        look::label(w, card, look::SMALL, INK, &title);
         for line in [quantity, time, origin] {
             if !line.is_empty() {
-                look::label(w, card, 13.0, MUTED, &line);
+                look::label(w, card, look::SMALL, MUTED, &line);
             }
         }
         let row = look::row(w, card, 8.0);

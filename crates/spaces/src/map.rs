@@ -246,7 +246,7 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
     let item = w.rows.item[parent as usize];
     let parent = look::column(w, parent, 8.);
     w.part_key(parent, "geist-authority");
-    look::label(w, parent, 18., look::INK, "Map sources");
+    look::label(w, parent, look::SECTION, look::INK, "Map sources");
     let fields = [
         "Supporting HTTPS tile server with {z}/{x}/{y}",
         "External dataset version",

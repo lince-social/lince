@@ -205,7 +205,7 @@ pub fn call_line(w: &mut World, parent: NodeIdx, thread: RecordId) {
         }
         w.untrack(|w| {
             let said = format!("In a call · {}", live.join(", "));
-            kit::label(w, line, 13.0, kit::ACCENT, &said);
+            kit::label(w, line, kit::SMALL, kit::ACCENT, &said);
             let join = button(w, line, "Join call", move |w| {
                 w.emit(
                     scope,
@@ -306,7 +306,7 @@ pub fn call_bar(w: &mut World, parent: NodeIdx, thread: RecordId) {
                 t(w, r, "created_at"),
                 duration(secs)
             );
-            kit::label(w, history, 12.0, kit::INK, &line);
+            kit::label(w, history, kit::STATUS, kit::INK, &line);
         }
     });
 }
@@ -422,7 +422,7 @@ fn window(
     let title = w.label(
         head,
         LayoutStyle::default(),
-        kit::text(16.0, kit::INK),
+        kit::text(kit::LEAD, kit::INK),
         "Thread call",
     );
     w.semantics(
@@ -442,7 +442,7 @@ fn window(
     let status = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(13.0, kit::INK),
+        kit::text(kit::SMALL, kit::INK),
         move |w| w.get(s.status),
     );
     w.semantics(
@@ -497,7 +497,7 @@ fn controls(
             kit::label(
                 w,
                 persons,
-                13.0,
+                kit::SMALL,
                 kit::INK,
                 "Create a Person in this Organ to join calls.",
             );
@@ -563,11 +563,11 @@ fn controls(
     kit::label(
         w,
         body,
-        13.0,
+        kit::SMALL,
         kit::INK,
         "Choose Organs for a new group. Current Organs are selected. The current thread stays private; everyone accepts separately.",
     );
-    kit::label(w, body, 13.0, kit::INK, "New group name");
+    kit::label(w, body, kit::SMALL, kit::INK, "New group name");
     let group_field = kit::input(w, body, "New group name", 4096);
     let named = w
         .peek(st.group_name)
@@ -594,7 +594,7 @@ fn controls(
                 "member" => {
                     let (n, v) = (t(w, r, "name"), t(w, r, "visibility"));
                     let line = panel_row(w, members);
-                    kit::label(w, line, 13.0, kit::INK, &format!("{n} · {v}"));
+                    kit::label(w, line, kit::SMALL, kit::INK, &format!("{n} · {v}"));
                     if &*v != "removed" {
                         let s2 = s.clone();
                         let b = button(w, line, "Remove from group", move |w| {

@@ -617,7 +617,7 @@ fn line_rows(w: &mut World, row: NodeIdx, k: &Rc<Kept>, line: Line) {
             let n = w.label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                look::text(15.0, INK),
+                look::text(look::SUBTITLE, INK),
                 &text,
             );
             w.semantics(

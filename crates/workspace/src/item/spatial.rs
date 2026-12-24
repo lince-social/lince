@@ -160,30 +160,33 @@ pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, item: ItemId)
     (host.read)(w, item);
     let field_box = look::column(w, col, GAP);
     let h = host.clone();
-    let depth = w.memo(move |w| depth_of(w).map(f64::to_bits));
+    let field = look::sized_field(
+        w,
+        field_box,
+        "Depth",
+        "",
+        FIELD_CHARS,
+        look::FieldWidth::Columns(16),
+    );
+    let mut previous = String::new();
     w.effect(move |w| {
-        let depth = w.read(depth).map(f64::from_bits);
-        let h = h.clone();
-        w.untrack(|w| {
-            let field = look::input(
-                w,
-                field_box,
-                LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(FIELD_H),
-                "Depth",
-                &depth.map_or_else(String::new, |d| d.to_string()),
-                FIELD_CHARS,
-            );
-            small(
-                w,
-                field_box,
-                "Set depth",
-                move |w| match look::field_text(w, field).parse::<f64>() {
-                    Ok(d) => (h.edit)(w, item, PlacementEdit::Depth(d)),
-                    Err(_) => w.set(h.status, "Depth must be between 1 and 100000.".into()),
-                },
-            );
-        });
+        let depth = depth_of(w).map_or_else(String::new, |d| d.to_string());
+        if depth != previous {
+            if w.field_text(field) == Some(previous.as_str()) {
+                look::sync_field(w, field, &depth);
+            }
+            previous = depth;
+        }
     });
+    small(
+        w,
+        field_box,
+        "Set depth",
+        move |w| match look::field_text(w, field).parse::<f64>() {
+            Ok(d) => (h.edit)(w, item, PlacementEdit::Depth(d)),
+            Err(_) => w.set(h.status, "Depth must be between 1 and 100000.".into()),
+        },
+    );
     steps(w, col, Some(&host), item);
     appearance(w, col, &host, item, t.panel.item.get());
     rooms(w, col, &host, item);
@@ -535,14 +538,13 @@ fn fields_of(
     ];
     let mut inputs = Vec::with_capacity(values.len());
     for (caption, value) in &values {
-        look::label(w, col, SMALL, INK, caption);
-        inputs.push(look::input(
+        inputs.push(look::sized_field(
             w,
             col,
-            LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(FIELD_H),
             caption,
             value,
             FIELD_CHARS,
+            look::FieldWidth::for_sample(value),
         ));
     }
     let h = host.clone();
@@ -671,15 +673,7 @@ fn room_rows(
         look::button(w, col, name, move |w| f(w, item, e.clone()));
     };
     let field = |w: &mut World, caption: &str, value: &str| {
-        look::label(w, col, SMALL, INK, caption);
-        look::input(
-            w,
-            col,
-            LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(FIELD_H),
-            caption,
-            value,
-            FIELD_CHARS,
-        )
+        look::field(w, col, caption, value, FIELD_CHARS)
     };
     match room {
         Some(RoomFacts::Room { name, ambient }) => {

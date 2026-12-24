@@ -1572,7 +1572,7 @@ fn upcoming_list(
             let title = w.bound_label(
                 row,
                 LayoutStyle::default(),
-                look::text(13.0, INK),
+                look::text(look::SMALL, INK),
                 move |w| {
                     w.read(entry)
                         .map_or_else(|| Arc::from(""), |e| e.title.clone())
@@ -1708,9 +1708,9 @@ fn controls_button(
     let present = face::PRESENT;
     let tint = move |w: &mut World| if w.read(ready) { INK } else { present };
     let dots = move |w: &mut World, b: NodeIdx| {
-        let l = w.label(b, LayoutStyle::default(), look::text(14.0, present), "···");
+        let l = w.label(b, LayoutStyle::default(), look::text(look::BODY, present), "···");
         w.effect(move |w| {
-            let style = look::text(14.0, tint(w));
+            let style = look::text(look::BODY, tint(w));
             let id = w.styles.intern_text(style);
             w.set_text_style(l, id);
         });

@@ -48,7 +48,7 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Soun
         });
     });
     (refresh)(w);
-    look::label(w, parent, 18., look::INK, "Sound on crossing");
+    look::label(w, parent, look::SECTION, look::INK, "Sound on crossing");
     castle_button(
         w,
         parent,
@@ -98,7 +98,7 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Soun
             let line = w.bound_label(
                 on,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
-                look::text(12., look::INK),
+                look::text(look::STATUS, look::INK),
                 move |w| w.get(note),
             );
             w.semantics(
@@ -149,7 +149,7 @@ fn sounds(
     look::label(
         w,
         parent,
-        12.,
+        look::STATUS,
         look::INK,
         "Choose a recording path. Empty means silent.",
     );
@@ -252,7 +252,7 @@ fn sounds(
                     return look::paragraph(
                         w,
                         list,
-                        12.,
+                        look::STATUS,
                         look::INK,
                         "Record a take in Recorder Castle, or refresh the recordings list.",
                     );

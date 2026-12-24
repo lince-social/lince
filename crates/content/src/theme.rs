@@ -192,7 +192,48 @@ impl Default for Theme {
     }
 }
 
+/// Relative luminance of an opaque sRGB colour. Resolve the transfer
+/// function once for each possible channel, never per glyph.
+fn luminance(c: u32) -> f32 {
+    static LINEAR: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
+    let table = LINEAR.get_or_init(|| {
+        std::array::from_fn(|i| {
+            let x = i as f32 / 255.;
+            if x <= 0.04045 {
+                x / 12.92
+            } else {
+                ((x + 0.055) / 1.055).powf(2.4)
+            }
+        })
+    });
+    let [r, g, b, _] = c.to_le_bytes();
+    table[r as usize] * 0.2126 + table[g as usize] * 0.7152 + table[b as usize] * 0.0722
+}
+
 impl Theme {
+    /// Preserve readable authored colours, including accents. For a known
+    /// solid control surface first fall back to the item's text, then to the
+    /// higher contrast neutral. Translucent artwork needs its own compositing.
+    pub fn readable_on(&self, foreground: u32, background: u32) -> u32 {
+        let fg = self.colour(foreground);
+        let bg = self.colour(background);
+        if fg >> 24 != 255 || bg >> 24 != 255 {
+            return fg;
+        }
+        let surface = luminance(bg) + 0.05;
+        for c in [fg, self.colours[slot::INK as usize]] {
+            let l = luminance(c) + 0.05;
+            if c >> 24 == 255 && l.max(surface) >= 3. * l.min(surface) {
+                return c;
+            }
+        }
+        if surface * surface > 1.05 * 0.05 {
+            rgba(0, 0, 0, 255)
+        } else {
+            rgba(255, 255, 255, 255)
+        }
+    }
+
     /// The colour `c` stands for: itself when it is a literal.
     #[inline]
     pub fn colour(&self, c: u32) -> u32 {

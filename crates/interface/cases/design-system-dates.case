@@ -1,0 +1,23 @@
+case design_system_dates
+tags design design-system
+output 1440x1024
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+click button "Design system" in "Laboratory"
+wait for button "Dates" in "Design system"
+click button "Dates" in "Design system"
+expect button "Dates" selected
+click button "Choose sample day"
+wait for button "Select 2026-06-16"
+expect button "Select 2026-06-15" selected
+snapshot "calendar"
+click button "Select 2026-06-16"
+expect field "Scheduled date or instant" value "2026-06-16"
+click button "Date / time"
+expect field "Date (YYYY-MM-DD)" value "2026-06-16"
+key Escape
+expect label "Date interpretation" value "All day"
+expect label "Date interpretation" painted
+tree
+click button "Close design system"
+expect button "Design system" in "Laboratory" collapsed

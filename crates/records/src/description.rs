@@ -90,7 +90,7 @@ pub struct DescDef {
 /// "Accent and focus", inline code on a faint grey, a quote's bar in the accent; code 14 px.
 pub fn look(w: &World) -> MdLook {
     MdLook {
-        body: kit::text(16.0, kit::SAND_INK),
+        body: kit::text(kit::LEAD, kit::SAND_INK),
         mono: TextStyle {
             face: w.mono_face,
             size: 14.0,
@@ -259,7 +259,7 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
         w.label(
             b,
             LayoutStyle::default(),
-            kit::text(14.0, kit::SAND_INK),
+            kit::text(kit::BODY, kit::SAND_INK),
             m.label(),
         );
         w.on_click(
@@ -333,7 +333,7 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
                     scroll,
                     LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
                     Visual::NONE,
-                    kit::text(14.0, kit::SAND_INK),
+                    kit::text(kit::BODY, kit::SAND_INK),
                     FieldBinding::Cell {
                         record,
                         field: body,
@@ -355,7 +355,7 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
                 let t = w.bound_label(
                     content,
                     LayoutStyle::default().w(Sizing::Fill(1.0)),
-                    kit::text(14.0, kit::SAND_INK),
+                    kit::text(kit::BODY, kit::SAND_INK),
                     move |w| w.cell(record, body).display(),
                 );
                 lince_controls::look::copyable_output(w, t);

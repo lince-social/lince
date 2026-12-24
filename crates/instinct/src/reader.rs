@@ -159,8 +159,8 @@ pub(crate) fn reader(shared: Rc<Shared>, def: ReaderDef) -> Builder {
             },
         );
         look::block_input(w, frame);
-        look::label(w, frame, 18.0, look::INK, TITLE);
-        look::paragraph(w, frame, 13.0, look::INK, INTRODUCTION);
+        look::label(w, frame, look::SECTION, look::INK, TITLE);
+        look::paragraph(w, frame, look::SMALL, look::INK, INTRODUCTION);
         let body = w.node(
             frame,
             NodeKind::Box,
@@ -193,7 +193,7 @@ fn build(
         return;
     }
     if let Some(error) = &book.error {
-        look::label(w, body, 16.0, look::INK, NOT_LOADED);
+        look::label(w, body, look::LEAD, look::INK, NOT_LOADED);
         look::paragraph(w, body, look::BODY, look::DANGER, error);
         return;
     }
@@ -202,7 +202,7 @@ fn build(
     }
     search_row(w, body, &k);
     if book.pages.is_empty() {
-        look::label(w, body, 16.0, look::INK, NO_RECORDS);
+        look::label(w, body, look::LEAD, look::INK, NO_RECORDS);
         return;
     }
     let (b, page) = (book.clone(), k.page);
@@ -498,7 +498,7 @@ fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
                     look::label(
                         w,
                         slot,
-                        13.0,
+                        look::SMALL,
                         look::INK,
                         &format!("Learning progress: {state}"),
                     )

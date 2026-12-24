@@ -3,6 +3,7 @@
 //! Every study of this kind shares one bounded worker: a run is admitted on it when asked for, or
 //! refused with the reason; waiting on it holds no Content job thread ([`crate::study_waiter`]).
 //! Asking again on the same placement supersedes the run going.
+use crate::study_waiter::controls::{StudyControls, read};
 use lince_content::{
     reactive::{RtExt, Signal},
     vocab::ItemId,
@@ -48,6 +49,16 @@ struct State {
     input: String,
     file: String,
     result: String,
+    /// Only the input actually used by the last successful worker.
+    accepted: Option<[String; 2]>,
+}
+
+fn source_values(input: &str, file: &str) -> [String; 2] {
+    if file.trim().is_empty() {
+        [input.trim().to_owned(), String::new()]
+    } else {
+        [String::new(), file.trim().to_owned()]
+    }
 }
 #[derive(Default)]
 struct Studies(RefCell<HashMap<ItemId, Rc<RefCell<State>>>>);
@@ -110,8 +121,13 @@ fn run(
                 .worker_memory_peak
                 .map(|bytes| format!("{bytes} bytes"))
                 .unwrap_or_else(|| "unavailable".into());
+            let source = if file.trim().is_empty() {
+                "Inline study conditions".to_owned()
+            } else {
+                format!("File · {file}")
+            };
             Ok(format!(
-                "{answer}\nLimits {} core · {} MiB · {} tasks · {} s wall · {} KiB input · 192 KiB report\nWorker {:.3} s · {} input bytes · peak memory {peak}",
+                "{answer}\n{source}\nLimits {} core · {} MiB · {} tasks · {} s wall · {} KiB input · 192 KiB report\nWorker {:.3} s · {} input bytes · peak memory {peak}",
                 limits.cores,
                 limits.memory / MIB,
                 limits.processes,
@@ -145,6 +161,9 @@ pub(crate) fn open(
         input: get("study.conditions").unwrap_or_else(|| p.fixture.to_owned()),
         file: get("study.file").unwrap_or_default(),
         result: get("study.result").unwrap_or_default(),
+        accepted: get("study.accepted.conditions")
+            .zip(get("study.accepted.file"))
+            .map(|(input, file)| [input, file]),
     }));
     let all = w.ext::<Studies>().unwrap_or_else(|| {
         let all = Rc::new(Studies::default());
@@ -160,14 +179,19 @@ pub(crate) fn open(
         settings,
         Rc::new(move |_, _| {
             let s = s.borrow();
-            [
+            let mut values = vec![
                 ("study.conditions", &s.input),
                 ("study.file", &s.file),
                 ("study.result", &s.result),
-            ]
-            .iter()
-            .map(|(k, v)| (Text::from(*k), Value::Text(Text::from(v.as_str()))))
-            .collect()
+            ];
+            if let Some([input, file]) = &s.accepted {
+                values.push(("study.accepted.conditions", input));
+                values.push(("study.accepted.file", file));
+            }
+            values
+                .iter()
+                .map(|(k, v)| (Text::from(*k), Value::Text(Text::from(v.as_str()))))
+                .collect()
         }),
     );
     let title2 = title.to_owned();
@@ -175,43 +199,67 @@ pub(crate) fn open(
         id,
         title,
         Rc::new(move |w, _, root| {
-            let body = look::castle_frame(w, root, &title2);
+            let frame = look::castle_frame(w, root, &title2);
+            let body = look::form_body(w, frame);
             look::paragraph(w, body, look::SMALL, look::MUTED, p.scope);
             let s = state.borrow();
             let input = look::field(w, body, "Study conditions (JSON)", &s.input, 65536);
             let file = look::field(w, body, "Optional local JSON file", &s.file, 4096);
-            let status = w.signal(Arc::<str>::from(if s.result.is_empty() {
+            let ready = if s.result.is_empty() {
                 "Ready to run the selected specimen."
             } else {
                 "Saved result available."
-            }));
+            };
             let display = w.signal(Arc::<str>::from(s.result.as_str()));
+            let accepted = s.accepted.as_ref().map(|values| values.to_vec());
             drop(s);
             if !w.is_inert(id) {
-                let row = look::wrap_row(w, body);
-                let s = state.clone();
-                look::button(w, row, "Run bounded study", move |w| {
-                    let txt = look::field_text(w, input);
-                    let path = look::field_text(w, file);
-                    {
-                        let mut v = s.borrow_mut();
-                        v.input = txt.clone();
-                        v.file = path.clone();
-                    }
-                    let now = s.borrow_mut().runs.ask((txt, path));
-                    match now {
-                        Some((txt, path)) => start(w, p, &s, status, display, txt, path),
-                        None => w.set(status, Arc::from("Superseding the running study")),
+                look::report(w, body, "Study source", move |w| {
+                    let path = read(w, file);
+                    if path.is_empty() {
+                        "Run uses the JSON in Study conditions.".into()
+                    } else {
+                        format!("Run reads {path}. Clear the file path to use the inline JSON.")
+                            .into()
                     }
                 });
+                let ui = StudyControls::new(w, ready, accepted);
                 let s = state.clone();
-                look::button(w, row, "Stop study", move |w| {
-                    s.borrow_mut().runs.cancel();
-                    w.set(status, Arc::from("Stopped; previous result retained."));
-                });
+                let stopping = state.clone();
+                ui.actions(
+                    w,
+                    body,
+                    ["Run bounded study", "Stop study"],
+                    move |w| {
+                        let path = read(w, file);
+                        let json = if path.is_empty() {
+                            read(w, input)
+                        } else {
+                            String::new()
+                        };
+                        vec![json, path]
+                    },
+                    move |w, values| {
+                        let path = values[1].clone();
+                        let txt = look::field_text(w, input);
+                        {
+                            let mut v = s.borrow_mut();
+                            v.input = txt.clone();
+                            v.file = path.clone();
+                        }
+                        let now = s.borrow_mut().runs.ask((txt, path));
+                        match now {
+                            Some((txt, path)) => start(w, p, &s, ui, display, txt, path),
+                            None => w.set(ui.status, Arc::from("Superseding the running study")),
+                        }
+                        Ok(())
+                    },
+                    move |_| {
+                        stopping.borrow_mut().runs.cancel();
+                    },
+                );
             }
-            look::status(w, body, "Study status", move |w| w.get(status));
-            look::status(
+            look::report(
                 w,
                 body,
                 "Independent comparison and retained report",
@@ -227,7 +275,7 @@ fn start(
     w: &mut World,
     p: &'static Profile,
     state: &Rc<RefCell<State>>,
-    status: Signal<Arc<str>>,
+    ui: StudyControls,
     display: Signal<Arc<str>>,
     txt: String,
     path: String,
@@ -235,21 +283,22 @@ fn start(
     let lease = match hold() {
         Ok(lease) => lease,
         Err(e) => {
-            w.set(status, Arc::from(e));
+            ui.refused(w, e);
             return;
         }
     };
     let cancel = match Cancel::new() {
         Ok(c) => Arc::new(c),
         Err(e) => {
-            w.set(status, Arc::from(e.to_string()));
+            ui.refused(w, e.to_string());
             return;
         }
     };
     state.borrow_mut().runs.started(cancel.clone());
-    w.set(status, Arc::from("Waiting for the bounded CPU worker"));
+    w.set(ui.status, Arc::from("Waiting for the bounded CPU worker"));
     let (token, fence) = (cancel.clone(), cancel.clone());
     let s = state.clone();
+    let submitted = source_values(&txt, &path);
     let waiting = crate::study_waiter::spawn(
         w,
         move || run(p, txt, path, lease, &cancel),
@@ -258,29 +307,33 @@ fn start(
             if show {
                 match r {
                     Ok(result) => {
-                        s.borrow_mut().result = result.clone();
+                        {
+                            let mut state = s.borrow_mut();
+                            state.result = result.clone();
+                            state.accepted = Some(submitted);
+                        }
                         if w.rt.signal_alive(display.id) {
                             w.set(display, Arc::from(result));
-                            w.set(status, Arc::from("Retained study result"));
+                            ui.saved(w);
                         }
                     }
                     Err(e) => {
-                        if w.rt.signal_alive(status.id) {
-                            w.set(status, Arc::from(e));
+                        if w.rt.signal_alive(ui.status.id) {
+                            ui.refused(w, e);
                         }
                     }
                 }
             }
             if let Some((txt, path)) = next
-                && w.rt.signal_alive(status.id)
+                && w.rt.signal_alive(ui.status.id)
             {
-                start(w, p, &s, status, display, txt, path);
+                start(w, p, &s, ui, display, txt, path);
             }
         },
     );
     if let Err(e) = waiting {
         let _ = state.borrow_mut().runs.stopped(&fence);
-        w.set(status, Arc::from(e));
+        ui.refused(w, e);
     }
 }
 macro_rules! declare_study {

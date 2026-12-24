@@ -269,7 +269,7 @@ impl Panel {
                 address: s.field(Field::Address).value(w),
             })
         });
-        look::label(w, body, 16.0, look::INK, look::tr(Tr::InterfaceLanguage));
+        look::label(w, body, look::LEAD, look::INK, look::tr(Tr::InterfaceLanguage));
         let active = w.language();
         let current = format!("{} · {}", look::tr(Tr::ActiveLanguage), active.name());
         look::paragraph(w, body, crate::parts::CAPTION, look::INK, &current);
@@ -519,7 +519,7 @@ impl Panel {
             let n = w.bound_label(
                 frame,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                look::text(12.0, look::INK),
+                look::text(look::STATUS, look::INK),
                 move |w| w.get(status),
             );
             let body = w.node(

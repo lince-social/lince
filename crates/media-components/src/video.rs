@@ -261,28 +261,19 @@ impl Panel {
     }
 
     /// How playback stands, in `size` px Ink.
-    fn status_line(&self, w: &mut World, parent: NodeIdx, size: f32) {
+    fn status_line(&self, w: &mut World, parent: NodeIdx) {
         let (run, status) = (self.run, self.status);
-        let n = w.bound_label(
-            parent,
-            LayoutStyle::default().w(Sizing::Fill(1.)),
-            look::text(size, look::INK),
-            move |w| {
-                w.get(run)
-                    .and_then(|id| w.run_state(id))
-                    .and_then(|s| s.progress()?.note.clone())
-                    .unwrap_or_else(|| w.get(status))
-            },
-        );
-        w.semantics(
-            n,
-            lince_content::rows::Semantics {
-                role: lince_content::rows::Role::Label,
-                name: Some("Playback status".into()),
-                live: Some(lince_content::rows::Live::Polite),
-                ..Default::default()
-            },
-        );
+        look::progress(w, parent, "Playback status", move |w| {
+            let state = w.get(run).and_then(|id| w.run_state(id));
+            let progress = state.as_ref().and_then(|s| s.progress());
+            let note = progress
+                .and_then(|p| p.note.clone())
+                .unwrap_or_else(|| w.get(status));
+            (
+                note,
+                progress.filter(|p| p.total > 0).map(|p| (p.done, p.total)),
+            )
+        });
     }
 
     /// The picture, while there is one: `l` gives its box.
@@ -316,17 +307,17 @@ impl Panel {
             move |w| if w.get(s).muted { "Unmute" } else { "Mute" }.into(),
             move |w| panel.toggle_mute(w),
         );
-        let seek = look::input(
+        let seek = look::sized_field(
             w,
             row,
-            LayoutStyle::default().w(Sizing::Fixed(90.)),
             "Position in seconds",
             "0",
             12,
+            look::FieldWidth::Columns(12),
         );
         let panel = self.clone();
         look::button(w, row, "Seek", move |w| panel.seek(w, seek));
-        self.status_line(w, root, look::SMALL);
+        self.status_line(w, root);
         let host = look::column(w, root, 0.);
         self.screen(
             w,
@@ -377,7 +368,7 @@ impl Panel {
             let setup = look::stack(w, body);
             let url = look::field(w, setup, "Upstream WebSocket URL (optional)", "", 2048);
             let row = look::wrap_row(w, setup);
-            panel.status_line(w, body, look::SMALL);
+            panel.status_line(w, body);
             let viewport = w.node(
                 body,
                 lince_content::rows::NodeKind::Box,

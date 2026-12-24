@@ -328,7 +328,7 @@ fn line_rows(w: &mut World, row: NodeIdx, item: ItemId, k: &Rc<Kept>, line: Line
             let n = w.label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                look::text(15.0, INK),
+                look::text(look::SUBTITLE, INK),
                 &text,
             );
             w.semantics(
@@ -401,9 +401,9 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
                 .clip(),
             look::castle_visual(),
         );
-        look::label(w, col, 20.0, INK, "Source");
+        look::label(w, col, look::TITLE, INK, "Source");
         let at = look::column(w, col, 0.0);
-        look::label(w, at, 13.0, INK, CAPTION);
+        look::label(w, at, look::SMALL, INK, CAPTION);
         let typed = k.typed.borrow().clone();
         let field = look::input(
             w,
@@ -433,7 +433,7 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
         let status = w.bound_label(
             col,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            look::text(13.0, INK),
+            look::text(look::SMALL, INK),
             move |w| w.get(k1.status),
         );
         w.semantics(

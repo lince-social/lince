@@ -736,7 +736,7 @@ pub fn panels(
                     ..Default::default()
                 },
             );
-            kit::label(w, col, 13.0, kit::MUTED, TRANSCLUDE_HINT);
+            kit::label(w, col, kit::SMALL, kit::MUTED, TRANSCLUDE_HINT);
             let field = kit::input(w, col, "Record UID or slug", 256);
             let said: Signal<Arc<str>> = w.signal(Arc::from(""));
             kit::status(w, col, move |w| w.get(said));

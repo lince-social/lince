@@ -1,0 +1,30 @@
+case design_system_fields
+tags design design-system
+output 1440x1024
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+click button "Design system" in "Laboratory"
+wait for button "Fields" in "Design system"
+click button "Fields" in "Design system"
+expect button "Fields" selected
+click field "Experiment duration (s)"
+key Ctrl+A
+type "oops"
+key Enter
+expect label "Example validation" value "Enter a number*"
+expect label "Accepted measurements" value "Accepted values · 5 V · 5 s"
+click button "Example width"
+click button "Text size"
+click button "Example language"
+expect field "Duração do experimento (s)" value "oops"
+expect field "Tensão (V)" value "5"
+expect label "Duração do experimento (s)" painted
+snapshot "large-pt"
+click field "Duração do experimento (s)"
+key Ctrl+A
+type "3,25"
+key Enter
+expect label "Accepted measurements" value "Valores aceitos · 5 V · 3,25 s"
+tree
+click button "Close design system"
+expect button "Design system" in "Laboratory" collapsed

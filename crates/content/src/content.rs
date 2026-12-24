@@ -394,6 +394,7 @@ impl Content {
                     self.key(seq, item, keysym, mods, text.as_deref(), repeat);
                 } else if let Some((owner, node)) = self.w.focus
                     && owner == item
+                    && self.w.accepts_input(node)
                     && let Some(release) = self
                         .w
                         .rows
@@ -445,7 +446,9 @@ impl Content {
                     None => {}
                 }
                 let text = String::from_utf8_lossy(&data).into_owned();
-                if let Some((_, n)) = self.w.focus {
+                if let Some((_, n)) = self.w.focus
+                    && self.w.accepts_input(n)
+                {
                     if self.w.fields.contains_key(&n) {
                         self.edit_field(n, |f, sys| f.insert_text(sys, &text, Source::Paste), seq);
                     } else if let Some(h) =
@@ -576,6 +579,7 @@ impl Content {
                     && self.w.rows.ver[n as usize] == bind_gen
                     && self.w.rows.item[n as usize] == item;
                 if live
+                    && self.w.accepts_input(n)
                     && let Some((_, h)) = self.w.rows.handlers.get(&n).and_then(|h| h.value.clone())
                 {
                     self.w.native_event(n, crate::NativeEvent::Value(fraction, phase));
@@ -854,6 +858,9 @@ impl Content {
     }
 
     fn run_action(&mut self, a: &Action, n: NodeIdx) {
+        if !self.w.accepts_input(n) {
+            return;
+        }
         if self.w.rows.handlers.get(&n).is_some_and(|h| h.click.is_some()) {
             self.w.native_event(n, crate::NativeEvent::Activated);
         }
@@ -885,6 +892,21 @@ impl Content {
         text: Option<&str>,
         repeat: bool,
     ) {
+        if let Some((_, n)) = self.w.focus
+            && !self.w.accepts_input(n)
+        {
+            if matches!(ks, keysym::TAB | keysym::ISO_LEFT_TAB) && self.w.rows.is_live(n) {
+                return self.focus_next(
+                    n,
+                    ks == keysym::ISO_LEFT_TAB || mods.has(Mods::SHIFT),
+                    seq,
+                );
+            }
+            self.w.set_focus(None);
+            if ks != keysym::ESCAPE {
+                return;
+            }
+        }
         let focus = self.w.focus.map(|f| f.1);
         // Menu or Shift+F10 opens the same actions as a secondary click.
         let chord = mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER);
@@ -1014,6 +1036,8 @@ impl Content {
         let item = self.w.rows.item[n as usize];
         let order = self.w.focus_order(item);
         let Some(i) = order.iter().position(|x| *x == n) else {
+            self.w
+                .set_focus(if back { order.last() } else { order.first() }.copied());
             return;
         };
         let k = order.len();
@@ -1036,6 +1060,9 @@ impl Content {
         f: impl FnOnce(&mut crate::text::field::Field, &mut TextSys) -> Edit,
         seq: InputSeq,
     ) {
+        if !self.w.accepts_input(n) {
+            return;
+        }
         let (edit, item) = {
             let World {
                 fields, text, rows, ..
@@ -1085,6 +1112,9 @@ impl Content {
         let Some((_, n)) = self.w.focus else {
             return;
         };
+        if !self.w.accepts_input(n) {
+            return;
+        }
         if !self.w.fields.contains_key(&n) {
             if let ImeEvent::Commit { text } = ev
                 && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.text.clone())
@@ -1100,7 +1130,7 @@ impl Content {
         let mut n = target;
         while n != NIL && self.w.rows.is_live(n) {
             if let Some(open) = self.w.rows.handlers.get(&n).and_then(|h| h.context.clone()) {
-                if !self.w.gate_lists(n) {
+                if !self.w.gate_lists(n) || !self.w.accepts_input(target) {
                     return false;
                 }
                 open(&mut self.w, target, point);
@@ -1144,7 +1174,7 @@ impl Content {
                 let valid = self.w.rows.is_live(n)
                     && self.w.rows.ver[n as usize] == bind_gen
                     && self.w.rows.item[n as usize] == item;
-                if !valid {
+                if !valid || !self.w.accepts_input(n) {
                     self.w.stats.presses_dropped += 1;
                     self.dropped_press.push((item, button));
                     return;
@@ -1202,10 +1232,17 @@ impl Content {
                 self.w.repaint_press();
                 let pressed = self.w.pressed.take();
                 if let Some((_, old)) = pressed {
-                    self.w.native_event(old, if pressed == Some((item,n)) && self.w.rows.is_live(n)
-                        && self.w.rows.ver[n as usize] == bind_gen {
-                        crate::NativeEvent::Released
-                    } else { crate::NativeEvent::Cancelled });
+                    let released = pressed == Some((item, n))
+                        && self.w.accepts_input(n)
+                        && self.w.rows.ver[n as usize] == bind_gen;
+                    self.w.native_event(
+                        old,
+                        if released {
+                            crate::NativeEvent::Released
+                        } else {
+                            crate::NativeEvent::Cancelled
+                        },
+                    );
                 }
                 if pressed == Some((item, n))
                     && self.w.rows.is_live(n)
@@ -1228,11 +1265,12 @@ impl Content {
                 let valid = self.w.rows.is_live(n)
                     && self.w.rows.ver[n as usize] == bind_gen
                     && self.w.rows.item[n as usize] == item;
-                if valid && let Some(g) = self.w.scroll_groups.group_of(n) {
+                if !valid || !self.w.accepts_input(n) {
+                    return;
+                }
+                if let Some(g) = self.w.scroll_groups.group_of(n) {
                     self.w.scroll_group_by(g, delta);
-                } else if valid
-                    && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.wheel.clone())
-                {
+                } else if let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.wheel.clone()) {
                     h(&mut self.w, n, steps);
                 }
             }
@@ -1245,7 +1283,7 @@ impl Content {
             return;
         }
         if !matches!(action, AccessAction::Blur | AccessAction::ScrollIntoView)
-            && !self.w.gate_allows(n)
+            && (!self.w.gate_allows(n) || !self.w.accepts_input(n))
         {
             return;
         }
@@ -1300,6 +1338,9 @@ impl Content {
         let Some((item, n)) = self.w.focus else {
             return Some(None);
         };
+        if !self.w.accepts_input(n) {
+            return Some(None);
+        }
         let l = self.w.layout_of(n);
         let World {
             fields, text, rows, ..
@@ -1471,7 +1512,14 @@ impl Content {
         }
         self.layout();
         if let Some(n) = self.w.pending_reveal.take() {
-            self.w.scroll_into_view(n, 0.0);
+            let margin = if self.w.focus.is_some_and(|(_, node)| node == n)
+                && self.w.shows_ring_when_focused(n)
+            {
+                self.w.ring_extent(n).max(0.)
+            } else {
+                0.
+            };
+            self.w.scroll_into_view(n, margin);
         }
         if self.w.images.down_at.is_some_and(|t| now >= t) {
             self.w.images.ask = true;

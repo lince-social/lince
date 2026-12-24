@@ -744,7 +744,7 @@ fn sections(
             kit::label(
                 w,
                 card,
-                13.0,
+                kit::SMALL,
                 kit::SAND_INK,
                 "Calls are not available here yet",
             );
@@ -752,7 +752,7 @@ fn sections(
         Arrangement::Fiote => match w.ext::<lince_component_hosts::FioteCastle>() {
             Some(fiote) => (fiote.0)(w, card, record),
             None => {
-                kit::label(w, card, 13.0, kit::SAND_INK, FIOTE_UNAVAILABLE);
+                kit::label(w, card, kit::SMALL, kit::SAND_INK, FIOTE_UNAVAILABLE);
             }
         },
         Arrangement::Full => {}
@@ -795,7 +795,7 @@ fn presentation(
                 w.label(
                     col,
                     LayoutStyle::default().pad(4.0),
-                    kit::text(13.0, kit::SAND_INK),
+                    kit::text(kit::SMALL, kit::SAND_INK),
                     present::title(f),
                 );
             }
@@ -803,7 +803,7 @@ fn presentation(
             let n = w.bound_label(
                 col,
                 LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
-                kit::text(16.0, kit::SAND_INK),
+                kit::text(kit::LEAD, kit::SAND_INK),
                 move |w| {
                     let v = present::value(w, record, key);
                     if v.is_empty() { fill.clone() } else { v.into() }
@@ -837,7 +837,7 @@ fn presentation(
                     w.label(
                         col,
                         LayoutStyle::default().pad(4.0),
-                        kit::text(13.0, kit::SAND_INK),
+                        kit::text(kit::SMALL, kit::SAND_INK),
                         present::title(f),
                     );
                 }
@@ -1058,7 +1058,7 @@ fn full(
                 let h = w.label(
                     gc,
                     LayoutStyle::default().w(Sizing::Fill(1.0)),
-                    kit::text(16.0, kit::SAND_INK),
+                    kit::text(kit::LEAD, kit::SAND_INK),
                     name,
                 );
                 w.semantics(
@@ -1333,7 +1333,7 @@ fn caption(w: &mut World, parent: NodeIdx, p: Prop) {
     w.label(
         parent,
         LayoutStyle::default(),
-        kit::text(13.0, kit::SAND_INK),
+        kit::text(kit::SMALL, kit::SAND_INK),
         p.label(),
     );
 }
@@ -1449,7 +1449,7 @@ fn scalar(w: &mut World, parent: NodeIdx, under: NodeIdx, record: RecordId, p: P
             .h(Sizing::Fixed(32.0))
             .pad(4.0),
         kit::editor_visual(),
-        kit::text(16.0, kit::SAND_INK),
+        kit::text(kit::LEAD, kit::SAND_INK),
         FieldBinding::Local,
         false,
     );
@@ -1480,7 +1480,7 @@ fn scalar(w: &mut World, parent: NodeIdx, under: NodeIdx, record: RecordId, p: P
     let reason = w.bound_label(
         under,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(12.0, kit::DANGER),
+        kit::text(kit::STATUS, kit::DANGER),
         move |w| w.get(error).unwrap_or_else(|| Arc::from("")),
     );
     w.semantics(
@@ -1645,7 +1645,7 @@ fn actions(
             let h = w.label(
                 holder,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(16.0, kit::SAND_INK),
+                kit::text(kit::LEAD, kit::SAND_INK),
                 "Record actions",
             );
             w.semantics(

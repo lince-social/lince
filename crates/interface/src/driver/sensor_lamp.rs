@@ -87,7 +87,7 @@ fn declare(
             let h = w.label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
-                look::text(20., look::INK),
+                look::text(look::TITLE, look::INK),
                 "Sensor and lamp",
             );
             w.rows.handlers.entry(h).or_default().drag = true;

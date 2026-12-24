@@ -330,7 +330,7 @@ pub(super) fn declare(
                     lince_controls::look::label(
                         w,
                         root,
-                        14.,
+                        lince_controls::look::BODY,
                         lince_controls::look::MUTED,
                         "The selected placement is unavailable",
                     );

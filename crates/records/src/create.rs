@@ -409,7 +409,7 @@ fn caption(w: &mut World, parent: NodeIdx, s: &str) {
     w.label(
         parent,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(14.0, kit::INK),
+        kit::text(kit::BODY, kit::INK),
         s,
     );
 }
@@ -525,7 +525,7 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     let h = w.label(
         top,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(20.0, kit::INK),
+        kit::text(kit::TITLE, kit::INK),
         heading,
     );
     w.semantics(
@@ -647,7 +647,7 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     let status = w.bound_label(
         frame,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(13.0, kit::INK),
+        kit::text(kit::SMALL, kit::INK),
         move |w| {
             w.get(message)
                 .unwrap_or_else(|| Arc::from(if command { COMMAND_READY } else { READY }))
@@ -1114,7 +1114,7 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
                 w,
                 r,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(14.0, kit::INK),
+                kit::text(kit::BODY, kit::INK),
                 label,
                 move |w| {
                     if let Some(rec) = w.untrack(|w| w.read(record)) {
@@ -1184,7 +1184,7 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
     let state = w.bound_label(
         col,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(13.0, kit::INK),
+        kit::text(kit::SMALL, kit::INK),
         move |w| {
             let n = w.sub_keys(find).len();
             match w.store.subs.get(&find) {

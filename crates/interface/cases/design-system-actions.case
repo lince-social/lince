@@ -1,0 +1,23 @@
+case design_system_actions
+tags design design-system
+output 1440x1024
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+click button "Design system" in "Laboratory"
+wait for button "Actions" in "Design system"
+click button "Actions" in "Design system"
+expect button "Actions" selected
+click button "Add sample"
+expect button "Add sample" disabled
+expect label "Example action status" value "Awaiting confirmation*"
+expect button "Confirm" painted
+snapshot "pending"
+click button "Cancel"
+expect label "Example action status" value "Cancelled · Samples 0"
+click button "Add sample"
+click button "Confirm"
+expect button "Add sample" enabled
+expect label "Example action status" value "Sample added · Samples 1"
+tree
+click button "Close design system"
+expect button "Design system" in "Laboratory" collapsed

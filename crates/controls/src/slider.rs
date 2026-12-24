@@ -134,9 +134,9 @@ pub fn slider(
     let row = w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle::row()
+        LayoutStyle::wrap()
             .w(Sizing::Fill(1.0))
-            .gap(12.0 - 2.0 * look::LINE)
+            .gaps(look::ROW_GAP[0], look::ROW_GAP[1])
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
@@ -271,7 +271,6 @@ pub fn slider(
     let h: &mut Handlers = w.rows.handlers.entry(track).or_default();
     h.focusable = true;
     h.key = Some(key);
-    h.wheel = Some(wheel);
     h.value = Some((
         ValueSpec {
             axes: [true, false],
@@ -280,11 +279,35 @@ pub fn slider(
         },
         dragged,
     ));
-    w.hit_dirty.insert(w.rows.item[track as usize]);
+    let item = w.rows.item[track as usize];
+    // A wheel target consumes scroll even if its handler returns immediately.
+    // Only publish one in a scrolling form while the slider owns focus.
+    let mut owner = parent;
+    while owner != lince_content::rows::NIL
+        && !matches!(
+            w.rows.kind[owner as usize],
+            NodeKind::Scroll | NodeKind::List
+        )
+    {
+        owner = w.rows.parent[owner as usize];
+    }
+    if owner == lince_content::rows::NIL {
+        w.rows.handlers.entry(track).or_default().wheel = Some(wheel);
+    } else {
+        w.effect(move |w| {
+            let focused = w.focus_tracked() == Some(track);
+            let h = w.rows.handlers.entry(track).or_default();
+            if focused != h.wheel.is_some() {
+                h.wheel = focused.then(|| wheel.clone());
+                w.hit_dirty.insert(item);
+            }
+        });
+    }
+    w.hit_dirty.insert(item);
     let outline = w.node(
         row,
         NodeKind::Box,
-        LayoutStyle::row().h(Sizing::Fixed(HEIGHT + 2.0 * look::LINE)),
+        LayoutStyle::row().min_h(HEIGHT + 2.0 * look::LINE),
         OUTLINE,
     );
     let rb = w.node(
@@ -294,7 +317,7 @@ pub fn slider(
             padding: [8.0, 0.0, 8.0, 0.0],
             min: [68.0, 0.0],
             ..LayoutStyle::row()
-                .h(Sizing::Fixed(HEIGHT))
+                .min_h(HEIGHT)
                 .align(Align::Centre, Align::Centre)
         },
         Visual {
@@ -305,15 +328,16 @@ pub fn slider(
         },
     );
     let d = def.clone();
-    look::value_label(
+    let reading = look::value_label(
         w,
         rb,
         LayoutStyle::default(),
-        16.0,
+        look::INPUT,
         INK,
         &format!("{title} value"),
         move |w| d.format(w.get(value)).into(),
     );
+    look::copyable_output(w, reading);
     Some(track)
 }
 

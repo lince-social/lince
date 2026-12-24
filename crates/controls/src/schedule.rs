@@ -6,7 +6,7 @@
 //! Content has no time-zone database (`05x`), so what needs one comes from the Program through a
 //! [`Zones`] it installs ([`set_zones`]); without one, only UTC is known.
 
-use crate::look::{self, INK, MUTED, SMALL};
+use crate::look::{self, INK};
 use crate::popup::{self, PopupDef};
 use lince_content::bus::{FieldId, RecordId, Value};
 use lince_content::reactive::{RtExt, Signal};
@@ -264,6 +264,7 @@ struct State {
     fields: Cell<Option<[NodeIdx; 3]>>,
     initial: RefCell<[String; 3]>,
     status: Signal<Arc<str>>,
+    saving: Signal<bool>,
     /// The instants of a time that occurs twice, offered as choices.
     folds: Signal<Vec<Arc<str>>>,
 }
@@ -288,23 +289,20 @@ pub fn schedule_button(w: &mut World, parent: NodeIdx, target: Target) -> NodeId
         fields: Cell::new(None),
         initial: RefCell::new(Default::default()),
         status: w.signal(Arc::from("")),
+        saving: w.signal(false),
         folds: w.signal(Vec::new()),
     });
     let s = st.clone();
     let b = look::button(w, parent, "Date / time", move |w| open(w, &s));
     st.button.set(b);
-    let s = st.clone();
-    w.on_cleanup(move |w| {
-        if let Some(p) = s.open.take() {
-            popup::close(w, p);
-        }
-    });
+    popup::picker_trigger(w, b);
     b
 }
 
 fn open(w: &mut World, st: &Rc<State>) {
-    if let Some(p) = st.open.take() {
-        popup::close(w, p);
+    if st.open.get().is_some() {
+        close(w, st);
+        return;
     }
     let z = zones();
     let local = z.local_zone();
@@ -320,7 +318,9 @@ fn open(w: &mut World, st: &Rc<State>) {
     *st.initial.borrow_mut() = [date, time, zone];
     w.set(
         st.status,
-        Arc::from(if local.is_some() {
+        Arc::from(if w.peek(st.saving) == Some(true) {
+            look::tr(look::Tr::Saving)
+        } else if local.is_some() {
             ""
         } else {
             "Device timezone unavailable; using UTC."
@@ -334,7 +334,7 @@ fn open(w: &mut World, st: &Rc<State>) {
         s.open.set(None);
         s.fields.set(None);
     });
-    let p = popup::open(
+    let p = popup::picker(
         w,
         st.button.get(),
         PopupDef {
@@ -363,6 +363,15 @@ fn say(w: &mut World, st: &State, msg: &str) {
 fn save(w: &mut World, st: &Rc<State>, v: String) {
     match st.target {
         Target::Cell { record, field } => {
+            if w.peek(st.saving) != Some(false) {
+                return;
+            }
+            let draft = fields(w, st);
+            let editor = st
+                .fields
+                .get()
+                .map(|nodes| (nodes[0], w.rows.ver[nodes[0] as usize]));
+            w.set(st.saving, true);
             let id = w.mutate(
                 record,
                 field,
@@ -374,9 +383,26 @@ fn save(w: &mut World, st: &Rc<State>, v: String) {
             );
             say(w, st, look::tr(look::Tr::Saving));
             let s = st.clone();
-            w.on_receipt(id, move |w, r| match r {
-                Ok(()) => close(w, &s),
-                Err(reason) => w.set(s.status, reason),
+            w.on_receipt(id, move |w, result| {
+                if w.peek(s.saving).is_none() {
+                    return;
+                }
+                w.set(s.saving, false);
+                if s.open.get().is_none() {
+                    return;
+                }
+                let unchanged = editor.is_some_and(|(node, binding)| {
+                    w.rows.is_live(node) && w.rows.ver[node as usize] == binding
+                }) && fields(w, &s) == draft;
+                match result {
+                    Ok(()) if unchanged => close(w, &s),
+                    Ok(()) => say(
+                        w,
+                        &s,
+                        "Previous time saved. Review the current fields before applying.",
+                    ),
+                    Err(reason) => w.set(s.status, format!("Time was not saved. {reason}").into()),
+                }
             });
         }
         Target::Field(n) => {
@@ -444,13 +470,13 @@ fn editor(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         LayoutStyle::column()
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fill(1.0))
-            .pad(10.0)
-            .gap(5.0)
+            .pad(look::PANEL_PAD)
+            .gap(look::CASTLE_GAP)
             .scroll_y(),
         look::floating_visual(),
     );
     look::block_input(w, frame);
-    look::label(w, frame, 16.0, INK, "Scheduled time");
+    look::label(w, frame, look::INPUT, INK, "Scheduled time");
     let init = st.initial.borrow().clone();
     let mut nodes = [lince_content::rows::NIL; 3];
     for (k, name) in [
@@ -461,15 +487,7 @@ fn editor(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     .iter()
     .enumerate()
     {
-        look::label(w, frame, SMALL, MUTED, name);
-        nodes[k] = look::input(
-            w,
-            frame,
-            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
-            name,
-            &init[k],
-            MAX_TIME_BYTES,
-        );
+        nodes[k] = look::field(w, frame, name, &init[k], MAX_TIME_BYTES);
     }
     st.fields.set(Some(nodes));
     let s = st.clone();
@@ -477,7 +495,7 @@ fn editor(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         show_zone(w, &s)
     });
     let status = st.status;
-    look::status(w, frame, "Scheduled time status", move |w| w.get(status));
+    look::report(w, frame, "Scheduled time status", move |w| w.get(status));
     let folds = look::column(w, frame, 4.0);
     let s = st.clone();
     w.effect(move |w| {
@@ -485,35 +503,30 @@ fn editor(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         for inst in v {
             let s2 = s.clone();
             let t = inst.to_string();
-            look::button(w, folds, &inst, move |w| save(w, &s2, t.clone()));
+            look::guarded_button(w, folds, &inst, s.saving, move |w| save(w, &s2, t.clone()));
         }
     });
-    let row = look::row(w, frame, 6.0);
+    let row = look::wrap_row(w, frame);
     let s = st.clone();
-    look::button(w, row, look::tr(look::Tr::Apply), move |w| apply(w, &s));
+    look::guarded_button(w, row, look::tr(look::Tr::Apply), st.saving, move |w| {
+        apply(w, &s)
+    });
     let s = st.clone();
-    look::button(w, row, "All day", move |w| {
+    look::guarded_button(w, row, "All day", st.saving, move |w| {
         if let Some([_, ft, _]) = s.fields.get() {
             w.set_field_text(ft, "");
         }
         apply(w, &s);
     });
     let s = st.clone();
-    look::button(w, row, look::tr(look::Tr::Clear), move |w| {
+    look::guarded_button(w, row, look::tr(look::Tr::Clear), st.saving, move |w| {
         save(w, &s, String::new())
     });
     let s = st.clone();
     look::button(w, row, look::tr(look::Tr::Close), move |w| close(w, &s));
     let s = st.clone();
-    popup::escape_closes(
-        w,
-        frame,
-        Rc::new(move |w: &mut World| {
-            close(w, &s);
-            let b = s.button.get();
-            w.set_focus(Some(b));
-        }),
-    );
+    popup::escape_closes(w, frame, Rc::new(move |w| close(w, &s)));
+    w.focus_field(nodes[0]);
 }
 
 #[cfg(test)]

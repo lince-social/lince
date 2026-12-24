@@ -1,0 +1,25 @@
+case design_system_color
+tags design design-system
+output 1440x1024
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+click button "Design system" in "Laboratory"
+wait for button "Color" in "Design system"
+click button "Color" in "Design system"
+expect button "Color" selected
+click field "Sample color, hex value"
+key Ctrl+A
+type "#12"
+expect label "Sample color error" value "Use *"
+expect label "Accepted color" value "#2A70BAA0*"
+expect label "Sample color error" painted
+snapshot "partial"
+key Ctrl+A
+type "#22446680"
+expect label "Accepted color" value "#22446680*"
+click button "Choose Sample color"
+key Escape
+expect button "Choose Sample color" collapsed
+tree
+click button "Close design system"
+expect button "Design system" in "Laboratory" collapsed

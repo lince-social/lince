@@ -171,14 +171,14 @@ pub fn credits_area(w: &mut World, parent: NodeIdx, open: Signal<bool>, entries:
                 w.label(
                     card,
                     LayoutStyle::default().w(Sizing::Fill(1.)),
-                    look::text(16., look::INK),
+                    look::text(look::LEAD, look::INK),
                     name,
                 );
                 let expanded = w.signal(false);
                 w.bound_label(
                     card,
                     LayoutStyle::default(),
-                    look::text(16., look::INK),
+                    look::text(look::LEAD, look::INK),
                     move |w| {
                         if w.get(expanded) {
                             "−".into()
@@ -203,7 +203,7 @@ pub fn credits_area(w: &mut World, parent: NodeIdx, open: Signal<bool>, entries:
                             look::paragraph(
                                 w,
                                 body,
-                                14.,
+                                look::BODY,
                                 look::INK,
                                 &format!("{author}\n\n{licence}"),
                             )

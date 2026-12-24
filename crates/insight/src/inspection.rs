@@ -302,7 +302,7 @@ pub fn toggles(w: &mut World, st: &Rc<State>, row: NodeIdx, workspace: u8) {
         let b = w.bound_label(
             line,
             LayoutStyle::default().pad(5.0),
-            look::text(12.0, look::INK),
+            look::text(look::STATUS, look::INK),
             move |w| {
                 format!(
                     "{label}: {}",

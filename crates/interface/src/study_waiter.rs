@@ -9,6 +9,8 @@
 //! such runs exist at once is decided before the thread starts, when the run is admitted on the
 //! method's own worker allowance (a refusal says why), where the method has one.
 
+pub(crate) mod controls;
+
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;

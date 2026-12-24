@@ -94,7 +94,7 @@ pub fn editor(
                 .gap(5.),
             Visual::NONE,
         );
-        look::label(w, page, 20., look::INK, &title);
+        look::label(w, page, look::TITLE, look::INK, &title);
         let status = w.signal(Arc::<str>::from(""));
         let d = draft.borrow();
         let values = fields.borrow();

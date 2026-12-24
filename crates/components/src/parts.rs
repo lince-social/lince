@@ -28,7 +28,12 @@ pub fn frame(w: &mut World, root: NodeIdx, title: &str) -> NodeIdx {
             .clip(),
         look::card_visual(),
     );
-    let t = w.label(f, LayoutStyle::default(), text(TITLE), title);
+    let t = w.label(
+        f,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        text(TITLE),
+        title,
+    );
     w.semantics(
         t,
         Semantics {
@@ -54,7 +59,7 @@ pub use lince_controls::look::{
 
 /// A label at `size`.
 pub fn label(w: &mut World, parent: NodeIdx, size: f32, s: &str) -> NodeIdx {
-    w.label(parent, LayoutStyle::default(), text(size), s)
+    lince_controls::look::label(w, parent, size, INK, s)
 }
 
 /// Node `n` as a button named `name` (empty: named by its text): a click, the keyboard (Tab
@@ -67,8 +72,8 @@ pub fn make_button(w: &mut World, n: NodeIdx, name: &str, f: impl Fn(&mut World)
 pub type Credit = (&'static str, &'static str, &'static str);
 
 /// The old credits' sizes: names 16 px, licences 14 px, the list 240 high while shown.
-const CREDIT_NAME: f32 = 16.0;
-const CREDIT_TEXT: f32 = 14.0;
+const CREDIT_NAME: f32 = INPUT;
+const CREDIT_TEXT: f32 = BODY;
 const CREDITS_HEIGHT: f32 = 240.0;
 
 /// "Licenses and credits" (`sand_panel::credits`): a button in `controls` that shows or hides,
@@ -76,7 +81,7 @@ const CREDITS_HEIGHT: f32 = 240.0;
 /// pressed, "−" and its authors and licence under it). Built only while shown.
 pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: &'static [Credit]) {
     let open = w.signal(false);
-    button(w, controls, "Licenses and credits", move |w| {
+    let toggle = button(w, controls, "Licenses and credits", move |w| {
         let next = !w.peek(open).unwrap_or(false);
         w.set(open, next);
     });
@@ -91,6 +96,7 @@ pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: &'sta
     w.effect(move |w| {
         let on = w.get(open);
         w.untrack(|w| {
+            lince_controls::dropdown::set_expanded(w, toggle, on);
             w.set_layout(area, shown(on));
             if !on {
                 return;
@@ -142,14 +148,17 @@ pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: &'sta
                     Visual::NONE,
                 );
                 w.effect(move |w| {
-                    if w.get(expanded) {
+                    let opened = w.get(expanded);
+                    lince_controls::dropdown::set_expanded(w, card, opened);
+                    if opened {
                         w.untrack(|w| {
-                            w.label(
+                            let text = w.label(
                                 body,
                                 LayoutStyle::default().w(Sizing::Fill(1.0)),
                                 text(CREDIT_TEXT),
                                 &format!("{author}\n\n{licence}"),
                             );
+                            lince_controls::look::copyable_output(w, text);
                         });
                     }
                 });

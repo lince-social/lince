@@ -423,7 +423,7 @@ fn information_button(
             ..kit::button_visual()
         },
     );
-    w.label(b, LayoutStyle::default(), kit::text(15.0, kit::INK), s);
+    w.label(b, LayoutStyle::default(), kit::text(kit::SUBTITLE, kit::INK), s);
     lince_controls::look::make_button(w, b, Some(s.into()), f);
     b
 }
@@ -661,7 +661,7 @@ fn panel_content(w: &mut World, col: NodeIdx, log: &Rc<Log>) {
             kit::label(
                 w,
                 slot,
-                15.0,
+                kit::SUBTITLE,
                 kit::INK,
                 kit::tr(kit::Tr::NoNotificationsShort),
             );
@@ -742,7 +742,7 @@ fn card(w: &mut World, list: NodeIdx, index: Signal<u32>, log: &Rc<Log>) -> Node
     let msg = w.bound_label(
         c,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(15.0, kit::INK),
+        kit::text(kit::SUBTITLE, kit::INK),
         move |w| match newest_first(w, &l, index) {
             Some((_, r)) => l.text_of(w, r, l.fields.message),
             None => Arc::from(""),
@@ -776,7 +776,7 @@ fn card(w: &mut World, list: NodeIdx, index: Signal<u32>, log: &Rc<Log>) -> Node
             let a = w.label(
                 slot,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                kit::text(14.0, kit::INK),
+                kit::text(kit::BODY, kit::INK),
                 advice(&source, &message),
             );
             w.semantics(
@@ -872,7 +872,7 @@ fn toast(w: &mut World, parent: NodeIdx, key: RowKey, log: &Rc<Log>) -> NodeIdx 
     let msg = w.bound_label(
         b,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(15.0, kit::INK),
+        kit::text(kit::SUBTITLE, kit::INK),
         move |w| l.text_of(w, r, l.fields.message),
     );
     w.semantics(

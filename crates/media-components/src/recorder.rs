@@ -211,7 +211,7 @@ impl Panel {
         look::label(
             w,
             parent,
-            12.,
+            look::STATUS,
             look::INK,
             "MIC INPUT  ·  TRACK FX  ·  WAV LIBRARY",
         );
@@ -346,7 +346,7 @@ impl Panel {
             move |w| vec![w.get(settings).selected],
             move |w, parent, path: &String| {
                 let root = look::column(w, parent, 6.);
-                look::label(w, root, 18., look::INK, "TRACK FX · selected recording");
+                look::label(w, root, look::SECTION, look::INK, "TRACK FX · selected recording");
                 if path.is_empty() {
                     look::paragraph(
                         w,
@@ -363,7 +363,7 @@ impl Panel {
             },
         );
         let list = look::column(w, scroll, 6.);
-        look::label(w, list, 18., look::INK, "Recordings");
+        look::label(w, list, look::SECTION, look::INK, "Recordings");
         let panel = self.clone();
         look::button(w, list, "Refresh recordings", move |w| {
             panel.send(w, Request::Library)
@@ -564,7 +564,7 @@ impl Panel {
         look::paragraph(
             w,
             root,
-            12.,
+            look::STATUS,
             look::INK,
             "Preview hears these controls. Save FX updates the WAV; the original take is kept.",
         );

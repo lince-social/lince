@@ -855,7 +855,7 @@ fn send_icon(
                 LayoutStyle::default(),
                 lince_content::style::TextStyle {
                     line_height: 1.,
-                    ..look::text(18., if on { look::SURFACE } else { SECONDARY })
+                    ..look::text(look::SECTION, if on { look::SURFACE } else { SECONDARY })
                 },
                 "↑",
             );

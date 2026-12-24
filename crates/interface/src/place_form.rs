@@ -104,9 +104,22 @@ pub(crate) fn open(
             );
             let status = w.signal(Arc::<str>::from(data.1.as_str()));
             drop(data);
+            let kept = accepted.clone();
+            let readback = move |w: &mut World, body| {
+                look::report(w, body, "Place result", move |w| w.get(status));
+                look::report(w, body, "Last accepted place result", move |w| {
+                    let current = w.get(status);
+                    let data = kept.borrow();
+                    if data.1.is_empty() || data.1 == current.as_ref() {
+                        "".into()
+                    } else {
+                        format!("Last accepted result\n{}", data.1).into()
+                    }
+                });
+            };
             if let Some(setup) = bind {
                 setup(w, body, fields, accepted.clone(), status);
-                look::report(w, body, "Place result", move |w| w.get(status));
+                readback(w, body);
                 return;
             }
             let row = look::wrap_row(w, body);
@@ -142,7 +155,7 @@ pub(crate) fn open(
                     }
                 });
             }
-            look::report(w, body, "Place result", move |w| w.get(status));
+            readback(w, body);
         }),
     );
 }

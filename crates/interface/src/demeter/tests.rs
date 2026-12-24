@@ -124,6 +124,15 @@ const TABS: [Tab; 11] = [
 const PAGES: [Tab; 4] = [Tab::Requirements, Tab::Foods, Tab::Results, Tab::Production];
 
 #[test]
+fn opening_a_new_store_placement_preserves_its_receipt() {
+    let item = crate::store::native_item(&ENTRY);
+    let mut state = persistence::restore(&item.settings).unwrap();
+    assert_eq!(persistence::save(&state).unwrap(), item.settings);
+    state.search = "typed by the user".into();
+    assert_ne!(persistence::save(&state).unwrap(), item.settings);
+}
+
+#[test]
 fn empty_zero_fixed_and_excluded_food_bounds_survive_the_controls() {
     let mut state = fixture();
     let food = state.selected_food.clone().unwrap();

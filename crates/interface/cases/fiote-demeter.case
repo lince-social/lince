@@ -1,0 +1,54 @@
+# A local provider recovers from a malformed inspection, places once,
+# retries the same request after mounting, then undoes just that placement.
+case fiote_demeter
+tags fiote
+provider scripted
+data "fiote-demeter"
+output 1600x900
+timeout 30
+patience 10
+limit 240
+
+place "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+# Fiote places its Area and the Castle itself under the same title.
+expect group "Fiote Castle" count 2
+type "Put on the right of this Fiote sand the Demeter sand. Use the built-in Demeter Castle exactly once."
+key Enter
+wait for field "Search providers" in "Fiote Castle"
+click field "Search providers" in "Fiote Castle"
+type "ollama"
+wait for button "Ollama" in "Fiote Castle"
+click button "Ollama" in "Fiote Castle"
+wait for field "Ollama server" in "Fiote Castle"
+click field "Ollama server" in "Fiote Castle"
+key Ctrl+A
+type "{ollama}"
+click button "Connect" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect field "Message" in "Fiote Castle" value "Put on the right*"
+key Enter
+wait for button "Allow here" in "Fiote Castle"
+expect group "Demeter Castle" absent
+click button "Allow here" in "Fiote Castle"
+wait for button "Place Demeter Castle" in "Fiote Castle"
+expect group "Demeter Castle" absent
+click button "Place Demeter Castle" in "Fiote Castle"
+wait for group "Demeter Castle" count 1
+wait for label "Placed Demeter once.*" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+expect group "Demeter Castle" count 1
+wait rest
+snapshot "placed"
+
+click field "Message" in "Fiote Castle"
+type "Undo just the placement you made. Keep my Fiote here."
+key Enter
+wait for label "Removed Demeter.*" in "Fiote Castle"
+wait gone group "Demeter Castle"
+wait gone button "Stop" in "Fiote Castle"
+expect group "Fiote Castle" count 2
+expect field "Message" in "Fiote Castle" count 1
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+snapshot "undone"

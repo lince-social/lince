@@ -9,6 +9,8 @@ limit 1500
 
 place "Fiote Castle"
 wait for field "Message" in "Fiote Castle" focused
+# Fiote places its Area and the Castle itself under the same title.
+expect group "Fiote Castle" count 2
 type "Put on the right of this Fiote sand the Demeter sand. Use the built-in Demeter Castle exactly once."
 key Enter
 wait for field "Search providers" in "Fiote Castle"
@@ -32,7 +34,7 @@ expect group "Demeter Castle" absent
 click button "Place Demeter Castle" in "Fiote Castle"
 wait for group "Demeter Castle" count 1
 wait gone button "Stop" in "Fiote Castle"
-expect button "Ask again" in "Fiote Castle" absent
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
 expect group "Demeter Castle" count 1
 wait rest
 snapshot "placed"
@@ -43,6 +45,7 @@ key Enter
 wait for button "Stop" in "Fiote Castle"
 wait gone group "Demeter Castle"
 wait gone button "Stop" in "Fiote Castle"
-expect group "Fiote Castle" count 1
-expect button "Ask again" in "Fiote Castle" absent
+expect group "Fiote Castle" count 2
+expect field "Message" in "Fiote Castle" count 1
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
 snapshot "undone"

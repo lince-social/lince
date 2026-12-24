@@ -663,6 +663,73 @@ fn project_card(body: &Value, copy: bool) -> Answer {
     }
 }
 
+/// Drive the real workspace tool, including the malformed first call and
+/// the identical retry a local model can send after a successful placement.
+fn demeter_placement(body: &Value, undo: bool) -> Answer {
+    let Some(messages) = body["messages"].as_array() else {
+        return Answer::Fail;
+    };
+    let Some(last) = messages.last() else {
+        return Answer::Fail;
+    };
+    let inspect = || Answer::Workspace("inspect", json!({"op":"inspect"}));
+    if last["role"] == "user" {
+        if undo {
+            return inspect();
+        }
+        return Answer::Workspace(
+            "invalid",
+            json!({"op":"inspect","name":"private-name","pieces":[{"id":"private-id"}]}),
+        );
+    }
+    let response: Value =
+        serde_json::from_str(last["content"].as_str().unwrap_or_default()).unwrap_or_default();
+    if response["ok"] != true {
+        let error = response["error"].as_str().unwrap_or_default();
+        if !undo
+            && error.contains("name, pieces")
+            && error.contains(r#"{"op":"inspect"}"#)
+            && !response.to_string().contains("private-")
+        {
+            return inspect();
+        }
+        return Answer::Fail;
+    }
+    let result = &response["result"];
+    let revision = &result["revision"];
+    if undo {
+        if result["verified"] == true && result["status"] == "Edit undone" {
+            return Answer::Reply(vec!["Removed Demeter.".into()], Duration::ZERO);
+        }
+        let receipt = &result["receipts"][0]["id"];
+        if receipt.is_string() && revision.is_string() {
+            return Answer::Workspace(
+                "undo",
+                json!({"op":"undo","receipt":receipt,"revision":revision}),
+            );
+        }
+    } else if result["placed"]["name"] == "Demeter Castle"
+        && result["placed"]["side"] == "right"
+        && result["verified"] == true
+    {
+        if result["replayed"] == true && result["placement_current"] == true {
+            return Answer::Reply(vec!["Placed Demeter once.".into()], Duration::ZERO);
+        }
+        if let Some(previous) = messages.iter().rev().nth(1) {
+            let call = &previous["tool_calls"][0]["function"]["arguments"];
+            if call["op"] == "place" {
+                return Answer::Workspace("retry", call.clone());
+            }
+        }
+    } else if result["receipts"] == json!([]) && revision.is_string() {
+        return Answer::Workspace(
+            "place",
+            json!({"op":"place","name":"Demeter","revision":revision}),
+        );
+    }
+    Answer::Fail
+}
+
 /// Exercise the local model protocol separately from the compatible one.
 /// A native tool call carries structured arguments and may have no ID.
 fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
@@ -672,15 +739,24 @@ fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
         return respond(stream, "400 Bad Request", &error("Unexpected local model"));
     }
     let request = last_user_text(&body);
+    let workspace = if request.starts_with("Build a project card")
+        || request.starts_with("Make a travel card")
+    {
+        Some(project_card(&body, false))
+    } else if request.starts_with("Put on the right of this Fiote") {
+        Some(demeter_placement(&body, false))
+    } else if request.starts_with("Undo just the placement") {
+        Some(demeter_placement(&body, true))
+    } else {
+        None
+    };
     let message = if request == "Our project is Orion. What is our project called?" {
         if !body["tools"].is_null() && !body["tools"].as_array().is_some_and(Vec::is_empty) {
             return respond(stream, "400 Bad Request", &error("Chat only offered tools"));
         }
         json!({"role":"assistant","content":"The project is Orion."})
-    } else if request.starts_with("Build a project card")
-        || request.starts_with("Make a travel card")
-    {
-        match project_card(&body, false) {
+    } else if let Some(answer) = workspace {
+        match answer {
             Answer::Workspace(_, request) => {
                 json!({"role":"assistant","content":"","tool_calls":[{"function":{
                     "name":"lince_workspace","arguments":request

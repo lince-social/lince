@@ -246,6 +246,31 @@ fn native_placement_is_exact_and_undo_preserves_manual_changes() {
     let undo = json!({"op":"undo","receipt":"place1","request_id":"remove1"});
     assert!(change(&mut d, &mut s, &lib, undo).is_err());
     assert_eq!(d.scene.placements[&id].natural[0], entry.size[0] + 100.);
+
+    // Even at its original size, the editor can contain a person's work.
+    d.scene.placements.get_mut(&id).unwrap().natural = entry.size;
+    let (_, Setting::Text(raw)) = d
+        .scene
+        .settings_of(id)
+        .find(|(key, _)| key.as_ref() == crate::demeter::STATE_KEY)
+        .unwrap()
+    else {
+        panic!("missing initial editor");
+    };
+    let mut editor: Value = serde_json::from_str(raw).unwrap();
+    editor["search"] = json!("oats");
+    let edit = Setting::Text(editor.to_string().into());
+    d.scene
+        .apply(&SceneOp::Setting {
+            pid: id,
+            key: crate::demeter::STATE_KEY.into(),
+            value: Some(edit.clone()),
+        })
+        .unwrap();
+    let undo = json!({"op":"undo","receipt":"place1","request_id":"remove2"});
+    let error = change(&mut d, &mut s, &lib, undo).unwrap_err();
+    assert!(error.contains("Keep their edits"));
+    assert!(d.scene.settings_of(id).any(|(_, v)| v == &edit));
 }
 
 #[test]

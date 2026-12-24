@@ -78,7 +78,7 @@ case "${1:-}" in
         run cargo test --locked -p lince-media --features native --lib native::sources::
         run cargo test --locked -p lince-media --features native --test loopback opus_and_av1_cross_native_peers_without_internet_or_capture
         run cargo test --locked -p lince-interface --lib -- \
-            geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote driver::case::tests:: driver::provider::tests:: adapter::media::calls::agents:: \
+            geist::coverage_tests::voice_tests canvas_host::desk::tests:: demeter::tests:: fiote driver::case::tests:: driver::provider::tests:: adapter::media::calls::agents:: \
             bold_and_italic_are_the_ui_familys_own_faces
         ;;
     cases|desktop)

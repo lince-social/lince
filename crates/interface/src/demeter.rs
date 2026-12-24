@@ -30,6 +30,12 @@ pub(crate) const ENTRY: crate::store::Entry = crate::store::Entry {
     group: lince_workspace::model::StoreGroup::Castles,
 };
 
+/// Persist the initial editor with the placement. Otherwise opening it
+/// adds a setting that looks like a manual edit to the workspace receipt.
+pub(crate) fn starting_settings() -> crate::saving::Settings {
+    persistence::save(&DemeterCastle::default()).expect("a fresh Demeter editor is valid")
+}
+
 /// The page the Castle shows. The Castle has four (Requirements, Foods / prices, Results,
 /// Acquire / grow); the other names are parts of them, kept so a saved editor still opens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

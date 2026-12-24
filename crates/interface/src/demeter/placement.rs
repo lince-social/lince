@@ -55,9 +55,11 @@ impl Castle {
         self.live.get() && self.same_cell(w) && crate::workspace::active(w) == Some(self.workspace)
     }
 
-    fn redraw(&self, w: &mut World) {
+    fn redraw(&self, w: &mut World, persist: bool) {
         self.page.replace(pages::page(&self.state.borrow()));
-        self.dirty.set(true);
+        if persist {
+            self.dirty.set(true);
+        }
         w.notify(self.changed.id);
     }
 
@@ -92,14 +94,16 @@ impl Castle {
         if !self.active(w) {
             return;
         }
-        if let Err(reason) = self.capture(w, true) {
+        // Mounting and polling refresh the catalogue automatically. Capturing
+        // unchanged fields here would turn every placeholder into a saved draft.
+        if let Err(reason) = self.capture(w, !matches!(op, Operation::Refresh)) {
             w.set(self.note, reason.into());
             if !controller::can_navigate_with_invalid_draft(&op) {
                 return;
             }
         }
         let effects = controller::act(&mut self.state.borrow_mut(), op);
-        self.redraw(w);
+        self.redraw(w, true);
         self.dispatch(w, effects);
     }
 
@@ -278,16 +282,24 @@ impl Castle {
                 if !status_only {
                     let _ = c.capture(w, false);
                 }
-                let running = c.state.borrow().running;
+                // Suggested references from the first catalogue are defaults
+                // until the user starts editing. Preserve any pending save.
+                let state = c.state.borrow();
+                let initial_catalog = matches!(ticket.kind, Reply::Catalog)
+                    && !state.ready
+                    && state.plan.is_none()
+                    && state.edit_version == 0;
+                let running = state.running;
+                drop(state);
                 let effects =
                     controller::reply(&mut c.state.borrow_mut(), ticket.kind, (**data).clone());
                 if !status_only || running != c.state.borrow().running {
-                    c.redraw(w);
+                    c.redraw(w, !initial_catalog);
                 }
                 effects
             } else {
                 controller::failed(&mut c.state.borrow_mut(), &ticket.kind);
-                c.redraw(w);
+                c.redraw(w, true);
                 Err(match result {
                     RunState::Failed(error) => error.to_string(),
                     _ => "The Cell returned no meal plan data.".into(),

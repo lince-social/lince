@@ -613,6 +613,7 @@ pub fn starter_composition() -> Arc<str> {
 /// The settings a new item of `kind` starts with.
 pub(crate) fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
     match kind {
+        crate::demeter::KIND => crate::demeter::starting_settings(),
         "composition" => vec![(
             Text::from(COMPOSITION_BODY),
             Value::Text(Text::from(&*starter_composition())),

@@ -1528,6 +1528,15 @@ impl Run<'_> {
                 r.send(StageCtl::Redraw { output: 0 });
                 return Err(format!("{t}'s new layout has not reached the output"));
             }
+            // A label can change without changing its bounds or hit map.
+            // The host reads back its last completed frame, so the first
+            // picture after an edit may still contain the previous text.
+            // Present the settled layout and let any new glyphs finish
+            // rasterizing before testing the actual pixels.
+            r.frame_ms(1)?;
+            if !r.r.status.text_quiet.load(Ordering::Relaxed) {
+                return Err(format!("{t}'s text is still being drawn"));
+            }
             let image = r.picture()?;
             let after = r.one(t)?;
             if !after.fully_visible()

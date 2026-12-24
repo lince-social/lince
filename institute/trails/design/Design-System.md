@@ -2,7 +2,7 @@
 
 [Final plan](Final.md#plan) · [Selection and focus](#selection) · [Shared controls](#controls) · [Laboratory](#laboratory) · [Adoption](#adoption) · [Ailuros regressions](Final.md#ailuros-every-round) · [Component index](31-Index.md)
 
-**Verify the controls already in Laboratory.** Start with selection and keyboard focus on the dropdown, then repeat the same checks in its callers. [Final](Final.md#design-round) records the current round and handoff.
+**Use Laboratory to reproduce shared behavior.** Repeat the smallest example in the affected screens before changing a control. [Final](Final.md#design-round) records the current round and handoff.
 
 The shared foundations landed in [19289a3c0](https://github.com/lince-social/lince/commit/19289a3c0eea3ec9019f636a6ecd7f8b83aad742). The [input follow-up](https://github.com/lince-social/lince/commit/1a8392db74706708af0288172ba58bd99d81f599) and [catalogue pass](https://github.com/lince-social/lince/commit/52842d441ae78a65ec9b518d7a34176eb62d2393) added shared behavior and examples. The checkboxes below track verification on a current build. Use disposable fixtures and leave questions about grouping and emphasis for the owner.
 
@@ -21,9 +21,9 @@ The [Store gallery](../../../crates/interface/src/gallery.rs) supplies miniature
 
 ## 1 · Selection and keyboard focus
 
-- [ ] **Confirm the selected text is readable.** The [contrast test](../../../crates/interface/src/driver/run.rs) now requires at least 3 to 1 across four presets, both on and off hover. The earlier ratios of 1.88, 1.55 and 1.70 describe the old implementation. Compare the foreground and fill on the painted [dropdown](../../../crates/controls/src/dropdown.rs) with the resolved pair. Keep the [4.5 to 1 proposal](Final.md#g43) separate.
-- [ ] **Check selection, focus and hover independently.** Run the [dropdown case](../../../crates/interface/cases/design-system-dropdown.case). Check the chosen row, the keyboard ring on another row and the hover cue on a third. Verify Escape preserves the value, Enter chooses once and a local override resets without changing its neighbor.
-- [ ] **Verify reuse.** Repeat in the [Protein filter](../../../crates/records/src/protein.rs) and the [Theme menu](../../../crates/workspace/src/customization.rs). The [Fiote model picker](../../../crates/fiote-castle/src/session/settings/parts.rs) uses a custom popup. Verify its selected row independently.
+- [x] **Confirm the selected text is readable.** The [contrast test](../../../crates/interface/src/driver/run.rs) now requires at least 3 to 1 across four presets, both on and off hover. The earlier ratios of 1.88, 1.55 and 1.70 describe the old implementation. Compare the foreground and fill on the painted [dropdown](../../../crates/controls/src/dropdown.rs) with the resolved pair. Keep the [4.5 to 1 proposal](Final.md#g43) separate.
+- [x] **Check selection, focus and hover independently.** Run the [dropdown case](../../../crates/interface/cases/design-system-dropdown.case). Check the chosen row, the keyboard ring on another row and the hover cue on a third. Verify Escape preserves the value, Enter chooses once and a local override resets without changing its neighbor.
+- [x] **Verify reuse.** Repeat in the [Protein filter](../../../crates/records/src/protein.rs) and the [Theme menu](../../../crates/workspace/src/customization.rs). The [Fiote model picker](../../../crates/fiote-castle/src/session/settings/parts.rs) uses a custom popup. Verify its selected row independently.
 
 <a id="controls"></a>
 
@@ -51,14 +51,19 @@ The [native panel](../../../crates/interface/src/driver/panel/design_system.rs) 
 
 | Examples to verify | What to observe |
 |---|---|
+| [Catalogue](../../../crates/interface/cases/design-system-catalogue.case) | Change the workspace theme, vary the preview, find a control by task, inspect it and paste its replay. Both reset actions must leave the workspace theme alone. |
 | [Dropdown](../../../crates/interface/cases/design-system-dropdown.case) and [fields](../../../crates/interface/cases/design-system-fields.case) | Separate selection, hover and focus. Check equal values with different units, labels, validation and drafts. |
 | [Actions](../../../crates/interface/cases/design-system-actions.case) and [text](../../../crates/interface/cases/design-system-text.case) | Check primary and secondary actions, keyboard use, selection and exact Unicode copy. |
 | [Slider](../../../crates/interface/cases/design-system-slider.case), [color](../../../crates/interface/cases/design-system-color.case) and [dates](../../../crates/interface/cases/design-system-dates.case) | Compare pointer and keyboard values, invalid entry, last valid value and reset. |
 | [Rows](../../../crates/interface/cases/design-system-rows.case), [popups](../../../crates/interface/cases/design-system-popups.case) and [progress](../../../crates/interface/cases/design-system-progress.case) | Verify narrow layout, clipping, focus return, pending work and final state. |
 
-- [ ] **Compare states.** Switch presets, local overrides, width, text size and English or Brazilian Portuguese. Check whether edits survive and reset affects only the example. Record any missing coverage.
-- [ ] **Compare the report with the display.** Pair semantic values and bounds with actual text, focus marks and clipped edges. Record dimensions, preset, state, failing step and capture. A null-host run can establish logical behavior alone.
-- [ ] **Check reuse instructions.** Follow each example to its production builder, two callers and the matching test. Keep account, device and network access out of these examples. Add a new example only when a shared behavior needs one.
+- [x] **Compare states.** Switch presets, local overrides, width, text size and English or Brazilian Portuguese. Check whether edits survive and reset affects only the example. Record any missing coverage.
+- [x] **Compare the report with the display.** Pair semantic values and bounds with actual text, focus marks and clipped edges. Record dimensions, preset, state, failing step and capture. A null-host run can establish logical behavior alone.
+- [x] **Check reuse instructions.** Follow each example to its production builder, two callers and the matching test. Keep account, device and network access out of these examples. Add a new example only when a shared behavior needs one.
+
+### Local evidence · 24 December 2026
+
+Release `389411820` and the local driver reproduced the same [color](../../../crates/interface/cases/design-system-color.case) failure at 1440 × 1024. The error label was present in the tree after typing `#12` but the first captured frame was empty there. The next frame contained the message. The driver now presents the settled layout before reading pixels and checks glyph readiness. The existing contrast and per-line thresholds still apply. Both invalid edits and the intervening valid value passed on the repaired driver. The other nine examples passed on the release. The 1600 × 1000 catalogue replay passed all 71 steps, including the two reset scopes. Checked the ten entries against their builders, callers, test names and replay paths. The larger run and its revision are tracked in [Final](Final.md#design-round).
 
 <a id="adoption"></a>
 
@@ -72,6 +77,8 @@ For each batch leave a short record with the rule, affected callers, exception a
 
 | Rule | First consumers | Current evidence | Next check |
 |---|---|---|---|
-| Selection remains readable independently of focus | Protein filter and Theme menu | The [current test](../../../crates/interface/src/driver/run.rs) enforces 3 to 1 with and without hover. | Compare the actual selected text, focus ring and semantic states in both callers. |
+| Selection remains readable independently of focus | [Protein](../../../crates/interface/cases/protein-filter.case) and [Theme](../../../crates/interface/cases/design-system-catalogue.case) | Rendered selection and focus on different rows passed. Four preset pairs passed the [contrast test](../../../crates/interface/src/driver/run.rs) and painted dropdown checks on and off hover. | Preserve Escape and saved state. The [Fiote popup](../../../crates/interface/cases/fiote-accounts.case) marks just one endpoint for the same model ID. |
+| A date edit is reversible | Record creation and Record view through [the host](../../../crates/interface/src/boards.rs) | Corrected the catalogue links. The [controls tests](../../../crates/controls/tests/controls.rs) exercise the separate schedule editor, closing by repeat click and preserving a rejected draft through retry. | Check civil times and offsets when changing either editor. |
+| A readout is copyable independently of editing | Message paragraphs and placement reports | The [text replay](../../../crates/interface/cases/design-system-text.case) pastes accented text, a check mark and units into search. Board selection preserves the original line breaks. | Keep the readout out of the slider's draggable regions. |
 | An answer has one unambiguous caption and unit | Contact form and Electrothermal feedback | [Examples already covered](Final.md#small-fixes) | Use these as controls when checking other form builders for missing or duplicate labels. |
 | The active destination remains identifiable | Organ Castle | [One-pixel jump reproduced](Final.md#pilot) | Keep the boundary case. Reserve the navigation arrangement for the owner. |

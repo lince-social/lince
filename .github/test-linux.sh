@@ -71,6 +71,9 @@ if selected design; then
         canvas_host::desk::tests:: driver::compare_behaviors::tests:: \
         driver::steady_heat::tests:: region_review::tests:: \
         selected_option_contrast_does_not_regress_in_the_preset_themes
+    cargo test --locked -p lince-controls --test controls
+    cargo test --locked -p lince-boards --test threads -- \
+        dragging_over_rendered_paragraphs_copies_the_selected_unicode_text
     cargo test --locked -p lince-records --test create
     cargo test --locked -p lince-stage --lib --test select_null -- \
         size_steps_in_edit_check_the_selection toolbar_width_steps

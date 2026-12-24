@@ -1,0 +1,79 @@
+case design_system_catalogue
+tags design design-system
+output 1600x1000
+patience 12
+timeout 100
+place "Laboratory"
+wait for button "Design system" in "Laboratory"
+# Check the workspace theme independently from the Laboratory preview.
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for button "Workspace, canvas and interface"
+click button "Workspace, canvas and interface"
+wait for combo "Theme"
+click combo "Theme"
+wait for button "Moss"
+click button "Moss"
+expect combo "Theme" value "Moss"
+click combo "Theme"
+wait for button "Moss"
+key Tab
+hover button "Comfy Pink"
+expect button "Lince Dark" ringed
+expect button "Moss" selected
+expect button "Moss" painted
+expect button "Comfy Pink" unselected
+snapshot "theme"
+key Escape
+expect combo "Theme" value "Moss"
+expect combo "Theme" focused
+click button "Done editing"
+wait gone group "Edit panel"
+click button "Design system" in "Laboratory"
+wait for combo "Preview theme"
+expect combo "Preview theme" value "Lince Dark"
+click combo "Preview theme"
+click button "Lince Light"
+click button "Button corners"
+click button "Text size"
+click button "Example width"
+click button "Example language"
+click button "Inspect controls"
+wait for label "Control names and bounds" value "Dropdown · Lince Light · pt-BR · 280*"
+snapshot "inspect"
+click button "Reset preview"
+expect combo "Preview theme" value "Lince Dark"
+expect combo "Task status" value "In progress"
+
+# Search by task, recover from no results and copy the selected case.
+click field "Find a control or task"
+type "NOORBITALCONTROL"
+wait for label "No matching controls"
+expect button "Fields" in "Design system" absent
+key Ctrl+A
+type "opacity"
+wait for button "Color" in "Design system"
+expect button "Fields" in "Design system" absent
+click button "Color" in "Design system"
+wait for button "Color" selected
+click button "Inspect controls"
+wait for label "Control names and bounds" value "Color · Lince Dark · en*"
+snapshot "inspected"
+click button "Copy replay"
+click field "Find a control or task"
+key Ctrl+A
+key Ctrl+V
+wait for field "Find a control or task" value "case design_system_color*"
+wait rest
+tree
+snapshot "replay"
+click button "Reset example"
+expect label "Control names and bounds" value ""
+click button "Close design system"
+wait gone group "Design system"
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for combo "Theme"
+expect combo "Theme" value "Moss"

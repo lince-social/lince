@@ -38,6 +38,11 @@ key Tab
 expect button "Text contains" focused
 key Tab
 expect button "Kind" focused
+expect button "Kind" ringed
+expect button "Text contains" selected
+expect button "Text contains" painted
+expect button "Kind" unselected
+snapshot "selection-and-focus"
 # 9. Escape closes it: nothing was chosen.
 key Escape
 expect combo "Condition" in "Protein Castle" focused

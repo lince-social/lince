@@ -6,12 +6,12 @@
 
 ## Work order · 24 December 2026
 
-**Next, verify the Laboratory design system.** Collect the Ailuros and Geist results as they finish. A release build supplies the program for testing. Each feature still needs its own evidence.
+**Next, reconcile Geist and then Ailuros.** Collect the Fiote and Design results as they finish. A release build supplies the program for testing. Each feature still needs its own evidence.
 
 | Feature | Latest evidence | Next batch |
 |---|---|---|
-| [Fiote](#fiote-round) | Reproduced the missing theme inputs in the rendering container. The four preset replays and the narrow recipient, retry and keyboard checks passed locally. | Check the six dedicated jobs and separate desktop report against this batch. Keep real accounts and devices deferred. |
-| [Design](#design-round) | The [Laboratory catalogue](../../../crates/interface/src/driver/panel/design_system.rs) and ten example cases are in source. The older 27-case result predates them. | Exercise all ten examples and the shared controls in real callers. Check all 37 Design cases on the current desktop, including the 14 shared with Fiote. |
+| [Fiote](#fiote-round) | At `8ef7476ed` the [six checks](https://github.com/lince-social/lince/actions/runs/51617303745) and [desktop trial](https://github.com/lince-social/lince/actions/runs/51617308769) include the theme mount and narrow recipient. All 31 local logic cases passed. | Verify both reports. Keep real accounts and devices deferred. |
+| [Design](#design-round) | The ten [examples](Design-System.md#laboratory) and the new catalogue replay passed across local and release checks. Fixed stale label captures and three outdated controls tests. | Verify all 38 Design cases in suite order on debug and release, including 14 shared with Fiote. |
 | [Geist](#geist-cleanup) | [Focused](https://github.com/lince-social/lince/actions/runs/51609072564) and [integration](https://github.com/lince-social/lince/actions/runs/51609066839) at `01c748e89`. One local desktop test failed to communicate with the worker. | Compare the local failure with the interface job. Repair reproducible failures together. Verify the four reports from one successful integration attempt. |
 | [Ailuros](#ailuros) | [Full tests](https://github.com/lince-social/lince/actions/runs/51599900876) and [release](https://github.com/lince-social/lince/actions/runs/51599885160) at `389411820`. Last reconciled count was 360 of 365. | Collect every group and compare the five open items with the [handoff](../ailuros/Delivery.md). Include the subsequent breadboard change in the next complete round. |
 
@@ -38,8 +38,10 @@
 
 ### Design · Verify the shared controls
 
-- [ ] **Exercise the [ten Laboratory examples](Design-System.md#laboratory).** Start with dropdown selection, focus, hover and Escape across all presets. Check the rendered output, keyboard behavior and local reset. Then cover fields, actions, text, sliders, color, dates, rows, popups and progress.
-- [ ] **Check adoption.** Follow each [shared rule](Design-System.md#controls) into two different callers, starting with the Protein filter and Theme menu. Check custom popups separately. Record any exception, replay, affected callers and remaining visual decision in the [adoption table](Design-System.md#adoption). A shared change that reaches Ailuros also needs the [full Ailuros round](#ailuros-every-round).
+- [x] **Exercise the [ten Laboratory examples](Design-System.md#laboratory).** Start with dropdown selection, focus, hover and Escape across all presets. Check the rendered output, keyboard behavior and local reset. Then cover fields, actions, text, sliders, color, dates, rows, popups and progress.
+- [x] **Check adoption.** Follow each [shared rule](Design-System.md#controls) into two different callers, starting with the Protein filter and Theme menu. Check custom popups separately. Record any exception, replay, affected callers and remaining visual decision in the [adoption table](Design-System.md#adoption). A shared change that reaches Ailuros also needs the [full Ailuros round](#ailuros-every-round).
+
+The color case now checks the same error row twice. The catalogue checks the workspace theme after resets. The [controls and board tests](../../../.github/test-linux.sh) are part of the Design job. Local results include all 16 control checks, the board Unicode selection check and the original 50 Design checks. See the [adoption table](Design-System.md#adoption) for the production routes. For a complete replay use `drive --host headless --suite design`. Sorting paths can run a reopen case before its fixture is saved.
 
 Use the [184-component index](31-Index.md), [90 design terms](#start) and [existing safeguards](#small-fixes) to find examples. The [original review](Design.lingua), [17 December snapshot](Design.html) and [ideas](30-Direction.lingua) describe earlier builds. Reproduce a finding on the current implementation before scheduling a repair. Fix unreadable selection, duplicate labels or a lost draft independently. Reserve choices about what to show, group or emphasize for [composition](#in-lince).
 

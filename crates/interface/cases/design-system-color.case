@@ -17,6 +17,16 @@ snapshot "partial"
 key Ctrl+A
 type "#22446680"
 expect label "Accepted color" value "#22446680*"
+expect label "Sample color error" value ""
+# The error row keeps its geometry across edits. Its next frame needs new text.
+key Ctrl+A
+type "#zz"
+expect label "Sample color error" value "Use *"
+expect label "Sample color error" painted
+expect label "Accepted color" value "#22446680*"
+key Ctrl+A
+type "#22446680"
+expect label "Sample color error" value ""
 click button "Choose Sample color"
 key Escape
 expect button "Choose Sample color" collapsed

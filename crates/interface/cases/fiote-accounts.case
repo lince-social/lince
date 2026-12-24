@@ -78,6 +78,10 @@ type "careful-2"
 wait gone row "Scripted Brisk*" in "Model for Design choices"
 expect row "Scripted Careful*/v1/blue" in "Model for Design choices" shown
 expect row "Scripted Careful*/v1/green" in "Model for Design choices" shown
+expect row "Scripted Careful*/v1/green" in "Model for Design choices" unselected
+expect row "Scripted Careful*/v1/blue" in "Model for Design choices" selected
+expect row "Scripted Careful*/v1/blue" in "Model for Design choices" painted
+snapshot "model-selection"
 key Escape
 wait gone field "Search Model for Design" in "Model for Design choices"
 expect combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"

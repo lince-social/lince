@@ -716,7 +716,21 @@ fn sl_keys_presses_and_the_wheel_move_the_value_by_steps() {
     assert!(flags & lince_wire::hit_flags::VALUE != 0);
     assert_eq!((vt.axes, vt.steps), ([true, false], [20, 0]));
     assert!(vt.thumb != 0 && vt.at1[0] > vt.at0[0], "{vt:?}");
-    assert!(regions <= 2, "the panel's body and the track: {regions}");
+    let reading = rig.find(Role::Label, "Volume value");
+    let map = &rig.d.items[&HOST].hit.last().unwrap().0;
+    assert_eq!(regions, 3, "panel, slider track and copyable readout");
+    assert!(map.regions().iter().any(|region| {
+        region.target == lince_wire::NodeRef(reading)
+            && region.flags & lince_wire::hit_flags::VALUE == 0
+    }));
+    assert_eq!(
+        map.regions()
+            .iter()
+            .filter(|region| region.flags & lince_wire::hit_flags::VALUE != 0)
+            .count(),
+        1,
+        "only the track should change the value"
+    );
     rig.drag_value(track, &[[1.0, 0.0]]);
     assert_eq!(rig.w().peek(v), Some(100.0));
     assert!(rig.focused() == Some(track));
@@ -1047,6 +1061,9 @@ fn se_the_editor_sets_dates_instants_and_folded_times() {
     let pb = rig.item_box(rig.popups()[0]).unwrap();
     assert!(pb[3] > 300.0, "{pb:?}");
     rig.click(Role::Button, "Date / time");
+    assert!(rig.popups().is_empty());
+    assert_eq!(rig.d.c.w.field_text(field), Some("2026-10-08"));
+    rig.click(Role::Button, "Date / time");
     assert_eq!(rig.popups().len(), 1);
     rig.set_value(Role::TextInput, "Date (YYYY-MM-DD)", "2026-10-9");
     rig.click(Role::Button, "Apply");
@@ -1197,9 +1214,19 @@ fn se_a_records_date_is_an_edit_confirmed_or_refused_by_the_backend() {
     rig.pump();
     assert_eq!(
         rig.value(Role::Label, "Scheduled time status"),
-        "Wait for this Record's dates to finish saving"
+        "Time was not saved. Wait for this Record's dates to finish saving"
     );
     assert_eq!(rig.popups().len(), 1);
+    assert_eq!(
+        rig.value(Role::TextInput, "Date (YYYY-MM-DD)"),
+        "2026-10-12",
+        "a refusal keeps the draft for retry"
+    );
+    assert_eq!(
+        rig.d.c.w.store.peek(42, due),
+        Value::Text("2026-10-08".into()),
+        "the refused edit rolls back the Record"
+    );
     rig.click(Role::Button, "Apply");
     let id = common::last_mutation(&rig);
     receipt(&mut rig.d, 3, id, None);

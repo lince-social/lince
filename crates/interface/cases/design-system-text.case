@@ -13,6 +13,11 @@ expect label "Example result" value "São Paulo · medição concluída*"
 expect label "Example result" inside
 expect label "Example result" painted
 snapshot "readout-pt"
+click label "Example result"
+key Ctrl+C
+click field "Find a control or task"
+key Ctrl+V
+wait for field "Find a control or task" value "São Paulo · medição concluída ✅5 V durante 5 sTemperatura média de 23,5 °C"
 tree
 click button "Close design system"
 expect button "Design system" in "Laboratory" collapsed

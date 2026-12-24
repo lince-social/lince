@@ -15,6 +15,9 @@ expect button "Done" unselected
 expect button "In progress" selected
 expect button "In progress" painted
 snapshot "dark-selection"
+hover button "In progress"
+expect button "In progress" selected
+expect button "In progress" painted
 key Escape
 expect combo "Task status" value "In progress"
 click combo "Preview theme"
@@ -27,6 +30,9 @@ expect button "Done" unselected
 expect button "In progress" selected
 expect button "In progress" painted
 snapshot "selection-1"
+hover button "In progress"
+expect button "In progress" selected
+expect button "In progress" painted
 key Escape
 click combo "Preview theme"
 click button "Moss"
@@ -38,6 +44,9 @@ expect button "Done" unselected
 expect button "In progress" selected
 expect button "In progress" painted
 snapshot "selection-2"
+hover button "In progress"
+expect button "In progress" selected
+expect button "In progress" painted
 key Escape
 click combo "Preview theme"
 click button "Comfy Pink"
@@ -49,6 +58,9 @@ expect button "Done" unselected
 expect button "In progress" selected
 expect button "In progress" painted
 snapshot "selection-3"
+hover button "In progress"
+expect button "In progress" selected
+expect button "In progress" painted
 key Escape
 click combo "Long list"
 key Tab

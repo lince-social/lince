@@ -23,6 +23,29 @@ struct Page {
     busy: Cell<bool>,
 }
 
+fn pairing_error(request: &Value, clients: &Value) -> Option<Arc<str>> {
+    let client = clients
+        .as_array()?
+        .iter()
+        .find(|client| match request["op"].as_str() {
+            Some("add") => request["name"]
+                .as_str()
+                .is_some_and(|name| client["name"] == name.trim()),
+            Some("enable" | "update") => client["id"] == request["id"],
+            _ => false,
+        })?;
+    if client["enabled"] != true || client["listening"] == true {
+        return None;
+    }
+    let reason = client["error"]
+        .as_str()
+        .unwrap_or("The MCP listener stopped.");
+    Some(
+        format!("Pairing saved, but unavailable. {reason} Open the agent and choose Reconnect.")
+            .into(),
+    )
+}
+
 impl Page {
     fn request(self: &Rc<Self>, w: &mut World, request: Value, success: &'static str) {
         if self.busy.replace(true) {
@@ -45,7 +68,7 @@ impl Page {
                         } else {
                             w.set(page.clients, Arc::new(data.clients.clone()));
                         }
-                        Arc::from(success)
+                        pairing_error(&request, &data.clients).unwrap_or_else(|| Arc::from(success))
                     }
                     None => Arc::from("The Cell sent no MCP settings."),
                 },
@@ -183,7 +206,7 @@ fn details(w: &mut World, parent: NodeIdx, page: &Rc<Page>, client: &Value) {
         "Disconnect ends access until you reconnect. Revoke removes the key. Saved rules and running Commands continue.",
     );
     let row = buttons(w, parent);
-    let enabled = client["enabled"] == true;
+    let enabled = client["enabled"] == true && client["listening"] == true;
     let mut enable = change(client, "enable");
     enable["enabled"] = (!enabled).into();
     let control = page.clone();
@@ -344,6 +367,26 @@ mod tests {
             ])
         );
         assert_eq!(record_scope(true, "@ignored"), None);
+    }
+
+    #[test]
+    fn failed_listener_shows_why_and_offers_reconnection_only_for_the_affected_agent() {
+        let mut clients = json!([{"id":"pair","name":"Editor","enabled":true,"listening":false,"error":"Socket busy"}]);
+        let add = json!({"op":"add","name":" Editor "});
+        let retry = json!({"op":"enable","id":"pair","enabled":true});
+        assert!(
+            pairing_error(&add, &clients)
+                .unwrap()
+                .contains("Socket busy")
+        );
+        assert!(
+            pairing_error(&retry, &clients)
+                .unwrap()
+                .contains("Reconnect")
+        );
+        assert!(pairing_error(&json!({"op":"add","name":"Other"}), &clients).is_none());
+        clients[0]["listening"] = true.into();
+        assert!(pairing_error(&retry, &clients).is_none());
     }
 
     #[test]

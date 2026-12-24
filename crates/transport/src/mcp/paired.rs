@@ -33,13 +33,36 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_SESSIONS: usize = 8;
 const TOKEN_BYTES: usize = 43;
 
-fn socket(id: &str) -> Result<PathBuf, String> {
+struct SocketPath {
+    path: PathBuf,
+    _directory: Option<std::fs::File>,
+}
+
+fn socket_path(directory: PathBuf, id: &str) -> io::Result<SocketPath> {
+    let file = format!("{id}.sock");
+    let path = directory.join(&file);
+    #[cfg(target_os = "linux")]
+    if path.as_os_str().len() >= 108 {
+        use std::os::fd::AsRawFd;
+        let directory = std::fs::File::open(directory)?;
+        let short = PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd()));
+        return Ok(SocketPath {
+            path: short.join(file),
+            _directory: Some(directory),
+        });
+    }
+    Ok(SocketPath {
+        path,
+        _directory: None,
+    })
+}
+
+fn socket(id: &str) -> Result<SocketPath, String> {
     if !nucleus::valid_uid(id, "mcp") {
         return Err("Invalid Lince pairing ID.".into());
     }
-    Ok(utils::instance::control_directory()
-        .map_err(|e| e.to_string())?
-        .join(format!("{id}.sock")))
+    let directory = utils::instance::control_directory().map_err(|e| e.to_string())?;
+    socket_path(directory, id).map_err(|e| format!("Cannot open the local MCP directory. {e}"))
 }
 
 #[derive(Default)]
@@ -151,7 +174,7 @@ impl Endpoint {
 }
 
 pub struct Listener {
-    path: PathBuf,
+    address: SocketPath,
     closed: CancellationToken,
     task: Option<JoinHandle<()>>,
 }
@@ -167,18 +190,19 @@ impl Listener {
         if !valid_token(&token.0) {
             return Err("Invalid saved MCP credential. Revoke and pair again.".into());
         }
-        let path = socket(&client.id)?;
-        if let Ok(meta) = std::fs::symlink_metadata(&path) {
+        let address = socket(&client.id)?;
+        let path = &address.path;
+        if let Ok(meta) = std::fs::symlink_metadata(path) {
             use std::os::unix::fs::FileTypeExt;
             if !meta.file_type().is_socket()
-                || !matches!(std::os::unix::net::UnixStream::connect(&path), Err(e) if e.kind() == io::ErrorKind::ConnectionRefused)
+                || !matches!(std::os::unix::net::UnixStream::connect(path), Err(e) if e.kind() == io::ErrorKind::ConnectionRefused)
             {
                 return Err("This pairing is already served by another Cell.".into());
             }
-            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+            std::fs::remove_file(path).map_err(|e| e.to_string())?;
         }
         let socket =
-            UnixListener::bind(&path).map_err(|e| format!("Cannot open local MCP socket. {e}"))?;
+            UnixListener::bind(path).map_err(|e| format!("Cannot open local MCP socket. {e}"))?;
         let closed = CancellationToken::new();
         let endpoint = Arc::new(Endpoint {
             engine,
@@ -207,7 +231,7 @@ impl Listener {
             while sessions.join_next().await.is_some() {}
         });
         Ok(Self {
-            path,
+            address,
             closed,
             task: Some(task),
         })
@@ -228,7 +252,7 @@ impl Listener {
 impl Drop for Listener {
     fn drop(&mut self) {
         self.closed.cancel();
-        let _ = std::fs::remove_file(&self.path);
+        let _ = std::fs::remove_file(&self.address.path);
     }
 }
 
@@ -243,7 +267,8 @@ pub(super) async fn connect(id: &str, token: &Secret) -> Result<UnixStream, Stri
     if !valid_token(&token.0) {
         return Err("Invalid MCP pairing credential.".into());
     }
-    let mut stream = UnixStream::connect(socket(id)?).await.map_err(
+    let address = socket(id)?;
+    let mut stream = UnixStream::connect(&address.path).await.map_err(
         |_| "Open the paired Lince Cell and enable this agent under Fiote → Settings → MCP.",
     )?;
     stream
@@ -262,6 +287,33 @@ pub(super) async fn connect(id: &str, token: &Secret) -> Result<UnixStream, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn long_pairing_paths_keep_the_socket_in_the_private_runtime_directory() {
+        let root = tempfile::Builder::new()
+            .prefix("mcp-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let id = nucleus::new_uid("mcp");
+        let filename = format!("{id}.sock");
+        for bytes in [107, 108, 211] {
+            let padding = bytes - root.path().as_os_str().len() - filename.len() - 2;
+            let directory = root.path().join("a".repeat(padding));
+            std::fs::create_dir(&directory).unwrap();
+            let target = directory.join(&filename);
+            assert_eq!(target.as_os_str().len(), bytes);
+            let server = socket_path(directory.clone(), &id).unwrap();
+            let listener = UnixListener::bind(&server.path).unwrap();
+            assert!(target.exists());
+            let client = socket_path(directory, &id).unwrap();
+            let (a, b) =
+                tokio::try_join!(UnixStream::connect(&client.path), listener.accept()).unwrap();
+            drop((a, b, listener));
+            std::fs::remove_file(&server.path).unwrap();
+            assert!(!target.exists());
+        }
+    }
 
     #[tokio::test]
     async fn pairing_rejects_wrong_credentials_before_the_mcp_handshake_and_stops_on_revoke() {

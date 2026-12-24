@@ -216,6 +216,27 @@ fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation()
         true
     );
     assert_eq!(d.scene.placements.len(), before.len() + 1);
+    let (_, Setting::Text(raw)) = d
+        .scene
+        .settings_of(id)
+        .find(|(key, _)| key.as_ref() == crate::demeter::STATE_KEY)
+        .unwrap()
+    else {
+        panic!("missing Demeter editor");
+    };
+    let mut editor: Value = serde_json::from_str(raw).unwrap();
+    editor["tab"] = json!("Foods");
+    d.scene
+        .apply(&SceneOp::Setting {
+            pid: id,
+            key: crate::demeter::STATE_KEY.into(),
+            value: Some(Setting::Text(editor.to_string().into())),
+        })
+        .unwrap();
+    assert_eq!(
+        change(&mut d, &mut s, &lib, request.clone()).unwrap()["placement_current"],
+        true
+    );
     let undo = json!({"op":"undo","receipt":"place1","request_id":"remove1"});
     assert_eq!(
         change(&mut d, &mut s, &lib, undo).unwrap()["verified"],

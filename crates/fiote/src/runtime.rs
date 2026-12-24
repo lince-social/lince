@@ -265,6 +265,26 @@ impl TextOutput for Prefix<'_> {
     }
 }
 
+fn workspace_call_as_text(text: &str) -> bool {
+    let text = text.trim();
+    let body = text
+        .strip_prefix("```json")
+        .or_else(|| text.strip_prefix("```"))
+        .and_then(|body| body.strip_suffix("```"))
+        .unwrap_or(text);
+    let Ok(value) = serde_json::from_str::<Value>(body) else {
+        return false;
+    };
+    let call = value.get("function").unwrap_or(&value);
+    if call.get("arguments").is_some() {
+        return call["name"] == "lince_workspace" || call["tool"] == "lince_workspace";
+    }
+    matches!(
+        call["op"].as_str(),
+        Some("inspect" | "place" | "edit" | "add" | "save" | "undo" | "navigate" | "view")
+    )
+}
+
 async fn turn(
     provider: &dyn Provider,
     system: &str,
@@ -379,6 +399,14 @@ async fn turn(
             reply.text.push_str("\n\n");
             reply.text.push_str(&note);
         }
+        if reply.calls.is_empty()
+            && definitions
+                .iter()
+                .any(|tool| tool.name == "lince_workspace")
+            && workspace_call_as_text(&reply.text)
+        {
+            reply.text.push_str("\n\nThe model returned workspace instructions as text. Lince did not run them. Try a model that supports tool calls.");
+        }
         progress.update(&reply.text).await?;
         if reply.calls.is_empty() && (wording.is_some() || unverified_edit) {
             reply.text = wording.as_ref().map_or_else(
@@ -440,6 +468,7 @@ async fn turn(
         output.context(&messages).await?;
         let single = reply.calls.len() == 1;
         let mut confirmation = None;
+        let mut declined = None;
         for mut call in reply.calls {
             if *stop.borrow() {
                 return Err(
@@ -461,7 +490,9 @@ async fn turn(
                 .then(|| call.arguments["op"].as_str().unwrap_or_default().to_owned());
             let inspect_current =
                 op.as_deref() == Some("inspect") && call.arguments.get("subject").is_none();
-            let blocked = if errors.exhausted() || wording.as_ref().is_some_and(|w| w.exhausted()) {
+            let blocked = if declined.is_some() {
+                Some("Skipped because the person declined workspace access.")
+            } else if errors.exhausted() || wording.as_ref().is_some_and(|w| w.exhausted()) {
                 Some("Skipped because this turn reached its retry limit.")
             } else if op.as_deref() == Some("edit")
                 && !requested.permits_replacement(&call.arguments["pieces"])
@@ -509,7 +540,13 @@ async fn turn(
                 confirmation = focus.observe(op.as_deref().unwrap_or_default(), &result);
             }
             if call.name == "lince_workspace" {
-                if matches!(op.as_deref(), Some("edit" | "place")) {
+                if result["declined"] == true {
+                    declined = Some(if op.as_deref() == Some("place") {
+                        "You declined the placement. I didn't add that component."
+                    } else {
+                        "You declined workspace access. I skipped that operation."
+                    });
+                } else if declined.is_none() && matches!(op.as_deref(), Some("edit" | "place")) {
                     unverified_edit = result["ok"] != true
                         || result["result"]["verified"] != true
                         || (result["result"]["replayed"] == true
@@ -559,7 +596,10 @@ async fn turn(
                     .await;
             }
         }
-        if single && let Some(summary) = confirmation {
+        if let Some(summary) = declined
+            .map(str::to_owned)
+            .or(confirmation.filter(|_| single))
+        {
             messages.push(Message::Assistant {
                 text: summary.clone(),
                 calls: Vec::new(),
@@ -1094,6 +1134,10 @@ mod workspace_tests {
     struct Surface;
     #[async_trait::async_trait]
     impl crate::tools::Tool for Surface {
+        fn declined(&self, error: &str) -> bool {
+            error == "Test placement declined"
+        }
+
         fn definition(&self) -> ToolDefinition {
             ToolDefinition {
                 name: "lince_workspace".into(),
@@ -1102,7 +1146,9 @@ mod workspace_tests {
             }
         }
         async fn run(&self, args: Value) -> Result<Value, String> {
-            if args["op"] == "inspect" && args["pieces"].is_array() {
+            if args["op"] == "place" {
+                Err("Test placement declined".into())
+            } else if args["op"] == "inspect" && args["pieces"].is_array() {
                 Err("Inspect needs only the operation.".into())
             } else if args["op"] == "add" && args["name"] != "Plan" {
                 Err("Use the exact saved name".into())
@@ -1195,6 +1241,8 @@ mod workspace_tests {
                     name: "lince_workspace".into(),
                     arguments: if *name == "inspect" {
                         json!({"op":"inspect"})
+                    } else if matches!(*name, "place" | "edit") {
+                        json!({"op":name})
                     } else if *name == "bad inspection" {
                         json!({"op":"inspect","pieces":[{"id":"extra"}]})
                     } else {
@@ -1207,6 +1255,105 @@ mod workspace_tests {
                 ..Default::default()
             })
         }
+    }
+
+    #[tokio::test]
+    async fn declining_skips_the_rest_of_the_batch_and_printed_calls_do_nothing() {
+        struct Batch(bool);
+        #[async_trait::async_trait]
+        impl Provider for Batch {
+            async fn complete(
+                &self,
+                _: &str,
+                messages: &[Message],
+                _: &[ToolDefinition],
+            ) -> Result<Reply, String> {
+                assert!(!messages.iter().any(|m| matches!(m, Message::Tool { .. })));
+                if !self.0 {
+                    return Ok(Reply {
+                        text: r#"{"op":"place","name":"Demeter Castle"}"#.into(),
+                        ..Default::default()
+                    });
+                }
+                Ok(Reply {
+                    calls: ["place", "inspect"]
+                        .map(|op| ToolCall {
+                            id: op.into(),
+                            name: "lince_workspace".into(),
+                            arguments: json!({"op":op}),
+                            signatures: None,
+                        })
+                        .into(),
+                    ..Default::default()
+                })
+            }
+        }
+        let mut tools = Registry::default();
+        tools.register(Surface);
+        let (_send, rx) = watch::channel(false);
+        for batch in [true, false] {
+            let mut receipts = Vec::new();
+            let result = turn(
+                &Batch(batch),
+                "",
+                vec![Message::User("Place Demeter".into())],
+                &tools,
+                rx.clone(),
+                &mut receipts,
+                &DiscardText,
+            )
+            .await
+            .unwrap();
+            if batch {
+                assert!(result.starts_with("You declined the placement"));
+                assert_eq!(receipts.len(), 2);
+                assert!(receipts[1].ends_with("failed"));
+            } else {
+                assert!(result.contains("Lince did not run them"));
+                assert!(receipts.is_empty());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn declining_a_placement_ends_the_turn_but_unverified_edits_stay_uncertain() {
+        let mut tools = Registry::default();
+        tools.register(Surface);
+        let (_send, rx) = watch::channel(false);
+        for (provider, expected) in [
+            (Copies(&["place"]), "You declined the placement"),
+            (Copies(&["edit"]), "I couldn't verify"),
+        ] {
+            let message = run(
+                &provider,
+                "",
+                vec![Message::User("Change the canvas".into())],
+                &tools,
+                rx.clone(),
+            )
+            .await
+            .unwrap();
+            assert!(message.starts_with(expected), "{message}");
+        }
+    }
+
+    #[test]
+    fn only_identify_whole_workspace_requests_returned_as_text() {
+        assert!(workspace_call_as_text(r#"{"op":"inspect"}"#));
+        assert!(workspace_call_as_text(
+            r#"{"op":"place","name":"Demeter Castle","revision":"1"}"#
+        ));
+        assert!(workspace_call_as_text(
+            r#"{"tool":"lince_workspace","arguments":{"op":"inspect"}}"#
+        ));
+        assert!(workspace_call_as_text(
+            "```json\n{\"name\":\"lince_workspace\",\"arguments\":{}}\n```"
+        ));
+        assert!(!workspace_call_as_text(
+            r#"{"name":"other","arguments":{"op":"inspect"}}"#
+        ));
+        assert!(!workspace_call_as_text(r#"Example {"op":"inspect"}"#));
+        assert!(!workspace_call_as_text(r#"{"op":"unrelated"}"#));
     }
 
     #[tokio::test]

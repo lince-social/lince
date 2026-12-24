@@ -83,7 +83,11 @@ def report(temp, measured=True):
         rows = []
         for i in range(5):
             entry = interval(temp, measured)
+            latencies = [p["ms"] for p in entry["frames"]["presses"]] if measured else []
             rows.append(dict(version=name, trial=i, position=(i+side) % 2, passed=True,
+                             latency_source="Stage press to presented feedback",
+                             latency_ms=latencies, latency_rank=190 if measured else None,
+                             latency_p95_ms=33 if measured else None,
                              measurement=copy.deepcopy(inputs), temperature=temp, workloads=[entry],
                              cache_state="populated", directory=f"{temp}-{i}-{name}",
                              elapsed_ms=entry["ms"], cpu_ms=entry["cpu_ms"], peak_resident_kib=200,
@@ -138,6 +142,26 @@ class PaintedWorkspace(unittest.TestCase):
         self.assertEqual(compare(self.warm, self.mixed, True)["state"], "compared")
         self.entry["unknown"] = 1
         self.reject("callbacks")
+
+    def test_trial_summary_must_match_raw_baseline_presses(self):
+        for key, value in (("latency_rank", 191), ("latency_p95_ms", 30), ("latency_ms", []),
+                           ("latency_source", "phase")):
+            with self.subTest(key=key):
+                old, self.row[key] = self.row[key], value
+                self.reject("latency summary")
+                self.row[key] = old
+        self.row["failure"] = "timeout"
+        self.reject("failed")
+
+    def test_counter_free_reports_cannot_invent_timing_or_omit_feature_identity(self):
+        warm, mixed = report("warm", False), report("mixed", False)
+        row = mixed["cases"][0]["paired"]["attempts"][0]["candidate"]["runs"][0]
+        row["latency_ms"] = [0.5]
+        with self.assertRaisesRegex(ValueError, "latency summary"):
+            compare(warm, mixed, False, True)
+        for entry in (self.warm, self.mixed):
+            entry["cost"]["installation"]["jemalloc"] = None
+        self.reject("machine")
 
     def test_baseline_presses_need_distinct_matching_presentations(self):
         frames = self.entry["frames"]

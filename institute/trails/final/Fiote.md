@@ -2,11 +2,11 @@
 
 [Final](README.md) · [Field guide](design/30-Direction.md) · [Workflow](../../../.github/workflows/fiote.yml) · [Replay cases](design/evidence/fiote/)
 
-## Desktop fixes to review
+## Desktop checks on the next build
 
-- [ ] **Placement refusal.** Declining the final Demeter placement leaves the canvas untouched, but Fiote replies that it could not verify an edit. In `crates/fiote/src/runtime.rs` distinguish refusal from an unverified write. Check both messages and the resulting canvas.
-- [ ] **Undo after navigation.** Place Demeter, visit Foods / prices and undo the placement. The active tab currently changes the fingerprint in `crates/interface/src/canvas_host/desk/edits.rs`. Allow Undo after navigation while protecting actual user edits. Test both cases.
-- [ ] **MCP socket length.** A 107-byte Linux socket path worked. At 108 bytes the listener failed and pairing still showed success. Resolve a short private endpoint consistently in Lince and both client exports. Show the listener error and a recovery action. Keep both boundary tests.
+- [ ] **Placement refusal.** Decline Demeter at the final prompt. Verify that the canvas stays unchanged, Fiote acknowledges the refusal and no later tool runs in the same batch. A failed write without confirmation should still be reported as unverified.
+- [ ] **Undo after navigation.** Place Demeter, visit Foods / prices, then undo the placement. Repeat after changing a saved field and after resizing. Undo should succeed only in the navigation case.
+- [ ] **MCP socket length.** Test both exported clients with 107, 108 and 211 byte Linux socket paths. Force a listener failure, check the reported reason, then use **Reconnect** and revoke access.
 
 <a id="remaining"></a>
 
@@ -15,14 +15,14 @@
 The [Organ pilot](Design.md#acceptance) covers signed-in co-editing for both Fiote and Design.
 
 - [ ] **Account replacement.** Verify the saved default, existing thread override and new thread after changing accounts. If a provider retires a model, repair the selection and check that **Ask again** reuses the original message exactly once. Repeat with a second provider when available.
-- [ ] **Local tool calls.** The small Ollama model returned JSON in chat without requesting a tool. Run the [placement](design/evidence/fiote/live-placement.case.in), [list](design/evidence/fiote/live-list.case.in) and [restart](design/evidence/fiote/live-list-reopen.case) checks with a more capable local model. Report when no action ran. Never execute chat text as a tool call.
+- [ ] **Local tool calls.** The small Ollama model returned JSON in chat without requesting a tool. Run the [placement](design/evidence/fiote/live-placement.case.in), [list](design/evidence/fiote/live-list.case.in) and [restart](design/evidence/fiote/live-list-reopen.case) checks with a more capable local model. Check the no-action notice when a model prints a workspace request as text. Confirm that no operation ran.
 - [ ] **Installed coding agent.** Verify an unmodified, supported ACP bridge with a signed-in agent. Check file and Record edits, session resume and the two project tests without the temporary adapter. The registered Codex launcher requires Node.js, which Lince rejects.
 
 <a id="pairing-check"></a>
 
 ## External clients and automation
 
-- [ ] **Cancelled and stale readings.** Pausing the Rule while its Command is queued prevents launch. Both clients report a failure, and the Protein Record retains the last good quantity. Distinguish a skipped launch from a process error and show when the retained value is stale. Check that resuming restores a current reading in both clients.
+- [ ] **Cancelled and stale readings.** In both clients pause a Rule while its Command is queued. Check that `InspectKarmaCommands` shows a cancelled launch and `sample_stale` for the retained Protein value. Compare a real process failure. Resume and confirm that a successful retry restores a current reading.
 
 <a id="personal-workflow"></a>
 

@@ -175,6 +175,14 @@ wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.0
 expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "1 change(s) from accepted input to presented reading · *"
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "oops"
+key Enter
+wait for label "Control result" in "Ailuros Project" value "Control setting · RV1 position takes a fraction*"
+expect label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Bench latency" in "Ailuros Project" value "1 change(s) from accepted input to presented reading · *"
 # Change 2.
 click field "Control setting" in "Ailuros Project"
 key Ctrl+A
@@ -194,6 +202,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "3 change(s) from accepted input to presented reading · *"
 # Change 4.
@@ -204,6 +213,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "4 change(s) from accepted input to presented reading · *"
 # Change 5.
@@ -214,6 +224,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "5 change(s) from accepted input to presented reading · *"
 # Change 6.
@@ -224,6 +235,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "6 change(s) from accepted input to presented reading · *"
 # Change 7.
@@ -234,6 +246,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "7 change(s) from accepted input to presented reading · *"
 # Change 8.
@@ -244,6 +257,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "8 change(s) from accepted input to presented reading · *"
 # Change 9.
@@ -254,6 +268,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "9 change(s) from accepted input to presented reading · *"
 # Change 10.
@@ -264,6 +279,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "10 change(s) from accepted input to presented reading · *"
 # Change 11.
@@ -274,6 +290,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "11 change(s) from accepted input to presented reading · *"
 # Change 12.
@@ -284,6 +301,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "12 change(s) from accepted input to presented reading · *"
 # Change 13.
@@ -294,6 +312,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "13 change(s) from accepted input to presented reading · *"
 # Change 14.
@@ -304,6 +323,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "14 change(s) from accepted input to presented reading · *"
 # Change 15.
@@ -314,6 +334,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "15 change(s) from accepted input to presented reading · *"
 # Change 16.
@@ -324,6 +345,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "16 change(s) from accepted input to presented reading · *"
 # Change 17.
@@ -334,6 +356,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "17 change(s) from accepted input to presented reading · *"
 # Change 18.
@@ -344,6 +367,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "18 change(s) from accepted input to presented reading · *"
 # Change 19.
@@ -354,6 +378,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "19 change(s) from accepted input to presented reading · *"
 # Change 20.
@@ -364,6 +389,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "20 change(s) from accepted input to presented reading · *"
 # Change 21.
@@ -374,6 +400,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "21 change(s) from accepted input to presented reading · *"
 # Change 22.
@@ -384,6 +411,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "22 change(s) from accepted input to presented reading · *"
 # Change 23.
@@ -394,6 +422,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "23 change(s) from accepted input to presented reading · *"
 # Change 24.
@@ -404,6 +433,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "24 change(s) from accepted input to presented reading · *"
 # Change 25.
@@ -414,6 +444,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "25 change(s) from accepted input to presented reading · *"
 # Change 26.
@@ -424,6 +455,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "26 change(s) from accepted input to presented reading · *"
 # Change 27.
@@ -434,6 +466,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "27 change(s) from accepted input to presented reading · *"
 # Change 28.
@@ -444,6 +477,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "28 change(s) from accepted input to presented reading · *"
 # Change 29.
@@ -454,6 +488,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "29 change(s) from accepted input to presented reading · *"
 # Change 30.
@@ -464,6 +499,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "30 change(s) from accepted input to presented reading · *"
 # Change 31.
@@ -474,6 +510,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "31 change(s) from accepted input to presented reading · *"
 # Change 32.
@@ -484,6 +521,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "32 change(s) from accepted input to presented reading · *"
 # Change 33.
@@ -494,6 +532,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "33 change(s) from accepted input to presented reading · *"
 # Change 34.
@@ -504,6 +543,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "34 change(s) from accepted input to presented reading · *"
 # Change 35.
@@ -514,6 +554,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "35 change(s) from accepted input to presented reading · *"
 # Change 36.
@@ -524,6 +565,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "36 change(s) from accepted input to presented reading · *"
 # Change 37.
@@ -534,6 +576,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "37 change(s) from accepted input to presented reading · *"
 # Change 38.
@@ -544,6 +587,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "38 change(s) from accepted input to presented reading · *"
 # Change 39.
@@ -554,6 +598,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "39 change(s) from accepted input to presented reading · *"
 # Change 40.
@@ -564,6 +609,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "40 change(s) from accepted input to presented reading · *"
 # Change 41.
@@ -574,6 +620,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "41 change(s) from accepted input to presented reading · *"
 # Change 42.
@@ -584,6 +631,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "42 change(s) from accepted input to presented reading · *"
 # Change 43.
@@ -594,6 +642,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "43 change(s) from accepted input to presented reading · *"
 # Change 44.
@@ -604,6 +653,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "44 change(s) from accepted input to presented reading · *"
 # Change 45.
@@ -614,6 +664,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "45 change(s) from accepted input to presented reading · *"
 # Change 46.
@@ -624,6 +675,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "46 change(s) from accepted input to presented reading · *"
 # Change 47.
@@ -634,6 +686,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "47 change(s) from accepted input to presented reading · *"
 # Change 48.
@@ -644,6 +697,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "48 change(s) from accepted input to presented reading · *"
 # Change 49.
@@ -654,6 +708,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "49 change(s) from accepted input to presented reading · *"
 # Change 50.
@@ -664,8 +719,19 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "50 change(s) from accepted input to presented reading · *"
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "125%"
+key Enter
+wait for label "Control result" in "Ailuros Project" value "Control setting · RV1 position: 125% is * · shown, not applied*"
+key Enter
+wait for label "Control result" in "Ailuros Project" value "RV1 position takes * is outside it"
+expect label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Bench latency" in "Ailuros Project" value "50 change(s) from accepted input to presented reading · *"
 # Change 51.
 click field "Control setting" in "Ailuros Project"
 key Ctrl+A
@@ -674,6 +740,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "51 change(s) from accepted input to presented reading · *"
 # Change 52.
@@ -684,6 +751,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "52 change(s) from accepted input to presented reading · *"
 # Change 53.
@@ -694,6 +762,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "53 change(s) from accepted input to presented reading · *"
 # Change 54.
@@ -704,6 +773,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "54 change(s) from accepted input to presented reading · *"
 # Change 55.
@@ -714,6 +784,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "55 change(s) from accepted input to presented reading · *"
 # Change 56.
@@ -724,6 +795,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "56 change(s) from accepted input to presented reading · *"
 # Change 57.
@@ -734,6 +806,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "57 change(s) from accepted input to presented reading · *"
 # Change 58.
@@ -744,6 +817,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "58 change(s) from accepted input to presented reading · *"
 # Change 59.
@@ -754,6 +828,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "59 change(s) from accepted input to presented reading · *"
 # Change 60.
@@ -764,6 +839,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "60 change(s) from accepted input to presented reading · *"
 # Change 61.
@@ -774,6 +850,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "61 change(s) from accepted input to presented reading · *"
 # Change 62.
@@ -784,6 +861,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "62 change(s) from accepted input to presented reading · *"
 # Change 63.
@@ -794,6 +872,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "63 change(s) from accepted input to presented reading · *"
 # Change 64.
@@ -804,6 +883,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "64 change(s) from accepted input to presented reading · *"
 # Change 65.
@@ -814,6 +894,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "65 change(s) from accepted input to presented reading · *"
 # Change 66.
@@ -824,6 +905,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "66 change(s) from accepted input to presented reading · *"
 # Change 67.
@@ -834,6 +916,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "67 change(s) from accepted input to presented reading · *"
 # Change 68.
@@ -844,6 +927,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "68 change(s) from accepted input to presented reading · *"
 # Change 69.
@@ -854,6 +938,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "69 change(s) from accepted input to presented reading · *"
 # Change 70.
@@ -864,6 +949,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "70 change(s) from accepted input to presented reading · *"
 # Change 71.
@@ -874,6 +960,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "71 change(s) from accepted input to presented reading · *"
 # Change 72.
@@ -884,6 +971,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "72 change(s) from accepted input to presented reading · *"
 # Change 73.
@@ -894,6 +982,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "73 change(s) from accepted input to presented reading · *"
 # Change 74.
@@ -904,6 +993,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "74 change(s) from accepted input to presented reading · *"
 # Change 75.
@@ -914,6 +1004,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "75 change(s) from accepted input to presented reading · *"
 # Change 76.
@@ -924,6 +1015,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "76 change(s) from accepted input to presented reading · *"
 # Change 77.
@@ -934,6 +1026,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "77 change(s) from accepted input to presented reading · *"
 # Change 78.
@@ -944,6 +1037,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "78 change(s) from accepted input to presented reading · *"
 # Change 79.
@@ -954,6 +1048,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "79 change(s) from accepted input to presented reading · *"
 # Change 80.
@@ -964,6 +1059,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "80 change(s) from accepted input to presented reading · *"
 # Change 81.
@@ -974,6 +1070,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "81 change(s) from accepted input to presented reading · *"
 # Change 82.
@@ -984,6 +1081,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "82 change(s) from accepted input to presented reading · *"
 # Change 83.
@@ -994,6 +1092,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "83 change(s) from accepted input to presented reading · *"
 # Change 84.
@@ -1004,6 +1103,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "84 change(s) from accepted input to presented reading · *"
 # Change 85.
@@ -1014,6 +1114,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "85 change(s) from accepted input to presented reading · *"
 # Change 86.
@@ -1024,6 +1125,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "86 change(s) from accepted input to presented reading · *"
 # Change 87.
@@ -1034,6 +1136,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "87 change(s) from accepted input to presented reading · *"
 # Change 88.
@@ -1044,6 +1147,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "88 change(s) from accepted input to presented reading · *"
 # Change 89.
@@ -1054,6 +1158,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "89 change(s) from accepted input to presented reading · *"
 # Change 90.
@@ -1064,6 +1169,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "90 change(s) from accepted input to presented reading · *"
 # Change 91.
@@ -1074,6 +1180,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "91 change(s) from accepted input to presented reading · *"
 # Change 92.
@@ -1084,6 +1191,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "92 change(s) from accepted input to presented reading · *"
 # Change 93.
@@ -1094,6 +1202,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "93 change(s) from accepted input to presented reading · *"
 # Change 94.
@@ -1104,6 +1213,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "94 change(s) from accepted input to presented reading · *"
 # Change 95.
@@ -1114,6 +1224,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "95 change(s) from accepted input to presented reading · *"
 # Change 96.
@@ -1124,6 +1235,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "96 change(s) from accepted input to presented reading · *"
 # Change 97.
@@ -1134,6 +1246,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "97 change(s) from accepted input to presented reading · *"
 # Change 98.
@@ -1144,6 +1257,7 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 3.157895 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 3.157895 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "98 change(s) from accepted input to presented reading · *"
 # Change 99.
@@ -1154,8 +1268,17 @@ key Enter
 key Enter
 expect label "Control reading" in "Ailuros Project" showing 1
 wait for label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Control reading" in "Ailuros Project" painted
 wait for label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
 wait for label "Bench latency" in "Ailuros Project" value "99 change(s) from accepted input to presented reading · *"
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "NaN"
+key Enter
+wait for label "Control result" in "Ailuros Project" value "Control setting · RV1 position takes a fraction*"
+expect label "Control reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Meter reading" in "Ailuros Project" number 1.052632 within 0.001
+expect label "Bench latency" in "Ailuros Project" value "99 change(s) from accepted input to presented reading · *"
 # Change 100.
 click field "Control setting" in "Ailuros Project"
 key Ctrl+A

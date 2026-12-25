@@ -20,13 +20,13 @@ The figures below come from the [full run](https://github.com/lince-social/lince
 
 - [ ] Alternate the loaded 10 kΩ knob between 25% and 75% for 100 accepted changes. Verify 20/19 V and 60/19 V in order, one control solve per change and the first frame showing each answer. Interleave invalid entries and require unchanged readings and counts.
 
-All 100 readings matched. The 95th percentile was 35.07 ms with counters and 34.68 ms without. Extend the [explicit paint checks](../../../crates/interface/cases/ailuros-bench-timing.case) from changes 1, 2 and 100 to every change. Keep the [overload test](../../../crates/interface/src/driver/experiment/view/clock/burst.rs) at 102 solves with no lost inputs or electrical events. Report actual speed, backlog and reading age. Reject a missing reading or p95 ≥100 ms.
+All 100 readings matched. The 95th percentile was 35.07 ms with counters and 34.68 ms without. Repeat the [meter case](../../../crates/interface/cases/ailuros-bench-timing.case) with and without counters on the same release. Check all 100 painted readings and the rejected inputs after changes 1, 50 and 99. Keep the [overload test](../../../crates/interface/src/driver/experiment/view/clock/burst.rs) at 102 solves with no lost inputs or electrical events. Report actual speed, backlog and reading age. Reject a missing reading or p95 ≥100 ms.
 
 ### 3. [Performance 6](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L6) · Make comparisons reproducible
 
 - [ ] Audit the [installation record](../../../crates/interface/src/driver/cost.rs) on both builds. Freeze binary and feature identities, inputs, assets, seed, providers, machine, power, display, worker limits, memory and cache state. Reject incomplete or mismatched records, reused profiles and competing jobs.
 
-All six mapped Rust checks passed. Verify rejection when the same required field is absent on both sides. Retain process, worker, live heap and simultaneous memory peaks separately.
+Verify the [matching omissions test](../../../crates/interface/src/driver/cost.rs) and confirm that the recorded executable digests match both programs in each paired run. Retain process, worker, live heap and simultaneous memory peaks separately.
 
 ### 4. [Performance 7](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L7) · Stay responsive under background load
 

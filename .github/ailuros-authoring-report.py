@@ -256,6 +256,7 @@ def verify(report, root, temperature, instrumented):
     case, = report["cases"]
     reproduction, = report["reproduce"]
     require(reproduction["build"]["revision"] == revision
+            and report["cost"]["installation"].get("binaries") == report["cost"]["binaries"]
             and report["cost"]["binaries"] == dict(candidate_sha256=candidate,
                                                      baseline_sha256=baseline),
             "wrong binary or report revision")

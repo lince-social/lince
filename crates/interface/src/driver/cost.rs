@@ -342,15 +342,143 @@ pub(super) fn verdict(
     })
 }
 
+fn named(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| {
+        !matches!(
+            s.trim().to_ascii_lowercase().as_str(),
+            "" | "unknown" | "unavailable" | "not recorded" | "n/a"
+        )
+    })
+}
+
+fn digest(value: &Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn complete_input(input: &Value) -> bool {
+    let positive = |v: &str| v.parse::<u32>().is_ok_and(|n| n > 0);
+    named(&input["case"])
+        && digest(&input["sha256"])
+        && input["scale"]
+            .as_f64()
+            .is_some_and(|s| s > 0.0 && s.is_finite())
+        && input["display"]
+            .as_str()
+            .and_then(|v| v.split_once('x'))
+            .is_some_and(|(w, h)| positive(w) && positive(h))
+        && input["providers"]
+            .as_array()
+            .is_some_and(|p| p.iter().all(named))
+}
+
 fn differences(here: &Value, recorded: &Value) -> Vec<String> {
-    let Some(fields) = here.as_object() else {
+    let (Some(fields), Some(reference)) = (here.as_object(), recorded.as_object()) else {
         return vec!["record".to_owned()];
     };
-    fields
-        .iter()
-        .filter(|(key, value)| value.is_null() || recorded.get(key.as_str()) != Some(*value))
-        .map(|(key, _)| key.clone())
-        .collect()
+    let mut gaps = std::collections::BTreeSet::new();
+    for key in fields.keys().chain(reference.keys()) {
+        if here[key].is_null() || fields.get(key) != reference.get(key) {
+            gaps.insert(key.as_str());
+        }
+    }
+    for key in [
+        "version",
+        "random_seed",
+        "machine",
+        "os",
+        "kernel",
+        "cpu",
+        "power_mode",
+        "background",
+    ] {
+        if !named(&here[key]) {
+            gaps.insert(key);
+        }
+    }
+    for key in [
+        "measure",
+        "heap_audit",
+        "test_clock",
+        "jemalloc",
+        "placement_test",
+        "scratch_profile",
+        "instrumented",
+    ] {
+        if !here[key].is_boolean() {
+            gaps.insert(key);
+        }
+    }
+    for key in ["logical_cpus", "memory_kib", "backend_threads"] {
+        if !here[key].as_u64().is_some_and(|n| n > 0) {
+            gaps.insert(key);
+        }
+    }
+    let binaries = &here["binaries"];
+    let candidate = &binaries["candidate_sha256"];
+    let baseline = binaries.get("baseline_sha256");
+    for (key, valid) in [
+        (
+            "build",
+            matches!(here["build"].as_str(), Some("release" | "debug")),
+        ),
+        (
+            "host",
+            matches!(here["host"].as_str(), Some("headless" | "null")),
+        ),
+        (
+            "temperature",
+            matches!(
+                here["temperature"].as_str(),
+                Some("cold" | "warm" | "mixed")
+            ),
+        ),
+        (
+            "cache_state",
+            matches!(here["cache_state"].as_str(), Some("empty" | "populated")),
+        ),
+        (
+            "binaries",
+            digest(candidate)
+                && baseline.is_some_and(|b| b.is_null() || digest(b) && b != candidate),
+        ),
+        (
+            "inputs",
+            here["inputs"]
+                .as_array()
+                .is_some_and(|cases| !cases.is_empty() && cases.iter().all(complete_input)),
+        ),
+        (
+            "assets",
+            here["assets"].as_object().is_some_and(|assets| {
+                assets.contains_key("Divider.ailuros") && assets.values().all(digest)
+            }),
+        ),
+        (
+            "gpu",
+            here["gpu"]
+                .as_array()
+                .is_some_and(|gpus| !gpus.is_empty() && gpus.iter().all(named)),
+        ),
+        (
+            "memory_allowance",
+            here["memory_allowance"]
+                .as_str()
+                .is_some_and(|v| v == "max" || v.parse::<u64>().is_ok_and(|n| n > 0)),
+        ),
+        (
+            "refresh",
+            here["refresh"]["offscreen"] == true
+                && here["refresh"]["period_ns"] == crate::window::DRIVE_PERIOD_NS,
+        ),
+        ("worker_limits", here["worker_limits"] == worker_limits()),
+    ] {
+        if !valid {
+            gaps.insert(key);
+        }
+    }
+    gaps.into_iter().map(str::to_owned).collect()
 }
 
 #[cfg(test)]
@@ -498,19 +626,97 @@ mod tests {
         }
     }
 
+    fn complete_record() -> Value {
+        json!({
+            "version": "1",
+            "build": "release",
+            "measure": true,
+            "heap_audit": false,
+            "test_clock": true,
+            "instrumented": true,
+            "jemalloc": false,
+            "placement_test": false,
+            "host": "headless",
+            "binaries": {"candidate_sha256": "aa".repeat(32), "baseline_sha256": "bb".repeat(32)},
+            "inputs": [{
+                "case": "blink_room", "sha256": "cd".repeat(32), "display": "1600x900",
+                "scale": 1.0, "providers": []
+            }],
+            "assets": {"Divider.ailuros": "ab".repeat(32)},
+            "random_seed": "none used",
+            "machine": "bench",
+            "os": "Linux",
+            "cpu": "C",
+            "kernel": "6",
+            "gpu": ["1234:5678"],
+            "logical_cpus": 8,
+            "backend_threads": 2,
+            "memory_kib": 4096,
+            "memory_allowance": "max",
+            "power_mode": "balanced",
+            "refresh": {"offscreen": true, "period_ns": crate::window::DRIVE_PERIOD_NS},
+            "worker_limits": worker_limits(),
+            "scratch_profile": true,
+            "cache_state": "empty",
+            "temperature": "cold",
+            "background": "none",
+        })
+    }
+
+    #[test]
+    fn matching_omissions_never_qualify_an_installation() {
+        let full = complete_record();
+        assert!(differences(&full, &full).is_empty());
+        for key in full.as_object().unwrap().keys() {
+            let mut missing = full.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            for (a, b) in [(&missing, &missing), (&missing, &full), (&full, &missing)] {
+                assert_eq!(differences(a, b), [key.as_str()], "{key}");
+            }
+        }
+        for (key, path) in [
+            ("inputs", "/inputs/0/providers"),
+            ("inputs", "/inputs/0/display"),
+            ("inputs", "/inputs/0/scale"),
+            ("inputs", "/inputs/0/sha256"),
+            ("assets", "/assets/Divider.ailuros"),
+            ("binaries", "/binaries/candidate_sha256"),
+            ("binaries", "/binaries/baseline_sha256"),
+            ("refresh", "/refresh/period_ns"),
+        ] {
+            let mut bad = full.clone();
+            let (base, field) = path.rsplit_once('/').unwrap();
+            bad.pointer_mut(base)
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove(field);
+            assert_eq!(differences(&bad, &bad), [key], "{path}");
+        }
+        for (key, value) in [
+            ("gpu", json!([])),
+            ("logical_cpus", json!(0)),
+            ("cpu", json!("unknown")),
+            ("memory_allowance", json!("0")),
+            ("inputs", json!([])),
+            ("worker_limits", json!({})),
+        ] {
+            let mut bad = full.clone();
+            bad[key] = value;
+            assert_eq!(differences(&bad, &bad), [key]);
+        }
+        let mut other = full.clone();
+        other["binaries"]["candidate_sha256"] = json!("ee".repeat(32));
+        assert_eq!(differences(&full, &other), ["binaries"]);
+        other["binaries"]["baseline_sha256"] = Value::Null;
+        assert!(differences(&other, &other).is_empty());
+    }
+
     #[test]
     fn only_the_recorded_reference_installation_measures_and_every_gap_is_open() {
         let dir = std::env::temp_dir().join(format!("lince-cost-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a directory");
-        let here = json!({
-            "build": "release",
-            "cpu": "C",
-            "kernel": "6",
-            "logical_cpus": 8,
-            "scratch_profile": true,
-            "cache_state": "empty",
-            "temperature": "cold",
-        });
+        let here = complete_record();
         let results = [json!({ "case": "blink_room", "steps": [
             step(1, marked("start", 10.0, 1, 1, true)),
             step(2, marked("transition", 20.0, 2, 3, true)),

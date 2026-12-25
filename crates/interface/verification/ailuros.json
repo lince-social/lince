@@ -26782,6 +26782,24 @@
      "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
     },
     {
+     "claim": "Matching incomplete installation records cannot qualify a comparison",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/cost.rs",
+       "name": "matching_omissions_never_qualify_an_installation"
+      }
+     },
+     "positive": "Compare two complete copies of the installation",
+     "failure": "Remove the same field from both records, omit a nested input or change the candidate executable",
+     "expected": "The comparison names the affected field for each omission or mismatch",
+     "independent": "Delete each key in turn from one copy and from both copies",
+     "units": "field names",
+     "tolerance": "exact",
+     "evidence": "The failing key and the list of differences",
+     "limits": "r_YW67KP0YXHC2ZNYK9AZCYCMVZX"
+    },
+    {
      "claim": "Competing jobs are named",
      "kind": "process",
      "test": {
@@ -29352,12 +29370,12 @@
      "test": {
       "case": "ailuros_bench_timing"
      },
-     "positive": "R2 alternates 1500 Ω and 500 Ω: 5 × 1500 / 2500 = 3 V and 5 × 500 / 1500 = 1.667 V, each reading awaited",
-     "failure": "Bench latency refuses a 95th percentile at or above 100 ms; the case carries tag ailuros-timing so the Ailuros selection never runs it",
-     "expected": "the divider rule by hand, and a 95th percentile below 100 ms",
+     "positive": "Alternate RV1 between 25% and 75% with a 10 kΩ meter across the lower track and check every painted reading",
+     "failure": "Invalid text, 125% and NaN must leave both readings and the accepted count unchanged. A missing frame or a p95 of 100 ms or more fails the benchmark.",
+     "expected": "100 readings alternating between 20/19 V and 60/19 V with the 95th below 100 ms in latency order",
      "independent": "hand arithmetic in the case's header and the rank rule of Performance.lingua",
      "units": "V, ms",
-     "tolerance": "the case's displayed digits",
+     "tolerance": "0.001 V and strictly below 100 ms at rank 95",
      "evidence": "the driver's case log with its cost marks",
      "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
     },

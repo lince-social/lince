@@ -318,6 +318,8 @@ def read_version(report, temp, qualify, cross_check=False, *, directories=None):
         require(digest(cost["binaries"]["baseline_sha256"])
                 and cost["binaries"]["candidate_sha256"] != cost["binaries"]["baseline_sha256"],
                 "invalid or repeated baseline executable identity")
+        require(machine.get("binaries") == cost["binaries"],
+                "installation and report disagree on executable identity")
         check_machine(machine)
         require(machine.get("measure") is qualify and machine.get("heap_audit") is qualify
                 and machine.get("test_clock") is True,

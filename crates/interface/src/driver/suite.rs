@@ -83,7 +83,7 @@ fn frozen(
         ..Default::default()
     };
     let mut seen: Vec<(String, String)> = Vec::new();
-    for (file, case) in cases {
+    for (_, case) in cases {
         if !measured(case) {
             continue;
         }
@@ -94,10 +94,9 @@ fn frozen(
             .unwrap_or("not observed: the case did not start")
             .to_owned();
         seen.push((case.name.clone(), state));
-        let source = std::fs::read(file).unwrap_or_default();
         frozen.cases.push((
             case.name.clone(),
-            hex(&source),
+            case.source_sha256.clone(),
             case.size,
             case.scale,
             case.providers.clone(),
@@ -2369,6 +2368,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let mut here = super::cost::installation(&frozen);
         here["host"] = json!(o.host.word());
         here["instrumented"] = json!(o.instrumented);
+        here["binaries"] = binaries.clone();
         let mut record = super::cost::verdict(&here, o.reference.as_deref(), &phases, &competing);
         record["binaries"] = binaries;
         if stopped || failed != 0 || results.len() != cases.len() {
@@ -2968,6 +2968,28 @@ mod tests {
     }
 
     #[test]
+    fn each_accepted_knob_change_checks_the_painted_voltage_in_order() {
+        use case::{State, Step};
+
+        let cases = bundled().expect("every case parses");
+        let bench = cases.iter().find(|c| c.name == "ailuros_bench_timing").unwrap();
+        let mut readings = 0;
+        for pair in bench.steps.windows(2) {
+            let Step::Expect(target, State::Number(volts, tolerance)) = &pair[0].step else {
+                continue;
+            };
+            if target.name != "Control reading" || !pair[0].text.starts_with("wait for ") {
+                continue;
+            }
+            let expected = if readings % 2 == 0 { 20.0 / 19.0 } else { 60.0 / 19.0 };
+            assert!(*tolerance <= 0.001 && (*volts - expected).abs() <= *tolerance);
+            assert_eq!(pair[1].step, Step::Expect(target.clone(), State::Painted));
+            readings += 1;
+        }
+        assert_eq!(readings, 100);
+    }
+
+    #[test]
     fn the_report_says_how_to_run_the_scale_case_and_what_it_leaves_open() {
         let all = bundled().expect("every bundled case reads");
         let with = |selection: &str| -> Vec<&'static str> {
@@ -3170,6 +3192,7 @@ mod tests {
         let cases = vec![(PathBuf::from(&blink.path), blink.clone())];
         let seen = |state: &str| vec![json!({ "case": "blink_room", "cache_state": state })];
         let warm = frozen(&cases, &seen("populated"), &o.root, Temperature::Warm);
+        assert_eq!(warm.cases[0].1, blink.source_sha256);
         assert_eq!((warm.cache_state.as_str(), warm.temperature), ("populated", "warm"));
         let cold = frozen(&cases, &seen("empty"), &o.root, Temperature::Cold);
         assert_eq!((cold.cache_state.as_str(), cold.temperature), ("empty", "cold"));

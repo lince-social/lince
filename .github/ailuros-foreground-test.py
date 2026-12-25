@@ -67,6 +67,7 @@ def report(temp, measured=True):
                         cores=2, memory_bytes=1 << 30, wall_ms=10000, max_inputs=32)}, instrumented=measured,
                     host="headless")
     machine = dict(features, temperature=temp, background=checker["BACKGROUND"] if mixed else "none",
+                   binaries=dict(candidate_sha256="a"*64, baseline_sha256="b"*64),
                    version="0.1.0", machine="fixture", os="Linux", kernel="6.12", cpu="x86_64",
                    gpu=["0x1234:0x5678"], logical_cpus=8, memory_kib=1 << 24,
                    memory_allowance="max", power_mode="balanced", random_seed="none used",
@@ -107,7 +108,7 @@ def report(temp, measured=True):
     return dict(failed=0, stopped=False, cases=[case], host="headless",
                 instrumentation="on" if measured else "off", cost=dict(
                     state="measured", open=[], installation=machine,
-                    binaries=dict(candidate_sha256="a"*64, baseline_sha256="b"*64)))
+                    binaries=machine["binaries"].copy()))
 
 
 class PaintedWorkspace(unittest.TestCase):
@@ -343,7 +344,15 @@ class PaintedWorkspace(unittest.TestCase):
                 miss[key] = old
 
     def test_consistently_malformed_identities_and_open_issues_cannot_qualify(self):
+        for item in (self.warm, self.mixed):
+            item["cost"]["installation"].pop("binaries")
+        self.reject("executable identity")
+        for item in (self.warm, self.mixed):
+            item["cost"]["installation"]["binaries"] = item["cost"]["binaries"].copy()
         for key in ("candidate_sha256", "baseline_sha256"):
+            for report in (self.warm, self.mixed):
+                report["cost"]["binaries"][key] = "c" * 64
+            self.reject("executable identity")
             for report in (self.warm, self.mixed):
                 report["cost"]["binaries"][key] = "z" * 64
             self.reject("executable identity")

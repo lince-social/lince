@@ -3,6 +3,11 @@ set -euo pipefail
 
 mode=$1
 requested=${2:-}
+locate=false
+if [[ $requested == --locate ]]; then
+  locate=true
+  requested=
+fi
 case "$mode" in
   debug) workflow=development.yml; name=lince-desktop-debug; destination=target/debug ;;
   release) workflow=build.yml; name=lince-binary-artifacts-$BUILD_TARGET; destination=target/$BUILD_TARGET/release ;;
@@ -23,6 +28,10 @@ for run in $runs; do
   [[ -n "$record" ]] || continue
   read -r artifact digest <<< "$record"
   [[ $artifact =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+  if [[ $locate == true ]]; then
+    echo "run=$run" >> "$GITHUB_OUTPUT"
+    exit 0
+  fi
   scratch=$(mktemp -d)
   trap 'rm -rf -- "$scratch"' EXIT
   archive=$scratch/desktop.zip

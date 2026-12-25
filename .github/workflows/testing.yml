@@ -30,12 +30,35 @@ env:
   LINCE_BUILD_ENVIRONMENT: "1"
 
 jobs:
+  desktop-source:
+    name: Select a shared desktop build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.lookup.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - id: lookup
+        if: inputs.rust_version == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/reuse-desktop.sh debug --locate
+      - name: Require the matching dev build for a smoke test
+        if: inputs.smoke_only && !steps.lookup.outputs.run
+        run: |
+          echo "::error::Smoke tests require the Development Build artifact for this commit and no Rust override."
+          exit 1
+
   checks:
     name: Linux checks (${{ matrix.mode }})
+    needs: desktop-source
     strategy:
       fail-fast: false
       matrix:
-        mode: ${{ fromJSON(inputs.smoke_only && '["desktop"]' || '["desktop","headless"]') }}
+        mode: ${{ fromJSON(inputs.smoke_only && '["smoke"]' || needs.desktop-source.outputs.run && '["general","specialized","headless"]' || '["both","headless"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -43,17 +66,13 @@ jobs:
       LINCE_REVISION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
-      - name: Look for a verified development desktop
+      - name: Verify and unpack the shared development desktop
         id: desktop
-        if: matrix.mode == 'desktop' && inputs.rust_version == ''
+        if: matrix.mode != 'headless' && needs.desktop-source.outputs.run
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/reuse-desktop.sh debug
-      - name: Require the matching dev build for a smoke test
-        if: inputs.smoke_only && steps.desktop.outputs.found != 'true'
-        run: |
-          echo "::error::Smoke tests require the Development Build artifact for this commit and no Rust override."
-          exit 1
+          DESKTOP_RUN: ${{ needs.desktop-source.outputs.run }}
+        run: bash .github/scripts/reuse-desktop.sh debug "$DESKTOP_RUN"
       - name: Install runtime libraries for the reused binary
         if: steps.desktop.outputs.found == 'true'
         run: |
@@ -78,17 +97,17 @@ jobs:
           CHECK_MODE: ${{ matrix.mode }}
         run: |
           case "$CHECK_MODE" in
-            desktop) cargo fast ;;
+            both) cargo fast ;;
             headless) cargo check --locked -p xtask -p lince --no-default-features --features lince/instinct,lince/facade --timings ;;
             *) exit 1 ;;
           esac
       - name: Verify the tested desktop
-        if: matrix.mode == 'desktop'
+        if: matrix.mode != 'headless'
         run: |
           target/debug/lince --build-info > target/debug/debug-build-info.json
           bash .github/scripts/build-identity.sh debug target/debug/debug-build-info.json
       - name: Keep the desktop executable for manual verification
-        if: matrix.mode == 'desktop' && steps.desktop.outputs.found != 'true'
+        if: matrix.mode == 'both'
         uses: actions/upload-artifact@v4
         with:
           name: lince-desktop-debug
@@ -106,10 +125,20 @@ jobs:
           path: target/desktop-smoke/*.json
           retention-days: 7
       - name: Run the desktop suite with the application
-        if: matrix.mode == 'desktop' && !inputs.smoke_only
-        run: bash .github/test-desktop.sh target/debug/lince
+        if: matrix.mode != 'headless' && !inputs.smoke_only
+        env:
+          GROUP: ${{ matrix.mode }}
+        run: bash .github/test-desktop.sh target/debug/lince "$GROUP"
+      - name: Keep desktop evidence
+        if: ${{ !cancelled() && matrix.mode != 'headless' && !inputs.smoke_only }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.mode }}
+          path: ${{ runner.temp }}/desktop-reports/*.json
+          retention-days: 5
+          if-no-files-found: error
       - name: Upload compilation timings
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.desktop.outputs.found != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: linux-check-timings-${{ matrix.mode }}
@@ -123,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [components, design, engine, store, maps]
+        suite: [components, interface, design, engine, fiote, store, maps]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -145,8 +174,12 @@ jobs:
         run: bash .github/test-linux.sh
 
   release-desktop:
-    name: Linux release desktop tests
+    name: Linux release desktop tests (${{ matrix.group }})
     if: inputs.rust_version == '' && inputs.release_run_id != '' && !inputs.smoke_only
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [general, specialized]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     permissions:
@@ -166,16 +199,18 @@ jobs:
           RELEASE_RUN: ${{ inputs.release_run_id }}
         run: bash .github/scripts/reuse-desktop.sh release "$RELEASE_RUN"
       - name: Test the release executable
-        run: bash .github/test-desktop.sh "target/$BUILD_TARGET/release/lince"
+        env:
+          GROUP: ${{ matrix.group }}
+        run: bash .github/test-desktop.sh "target/$BUILD_TARGET/release/lince" "$GROUP"
 
       - name: Keep release desktop evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: release-desktop
+          name: release-desktop-${{ matrix.group }}
           path: ${{ runner.temp }}/desktop-reports/*.json
           retention-days: 5
-          if-no-files-found: warn
+          if-no-files-found: error
 
   tooling:
     if: ${{ !inputs.smoke_only }}

@@ -13,6 +13,7 @@ DOCKERFILE
 
 # Fiote runs its own drawing cases against the same Mesa image.
 if [[ ${1:-} == --image-only ]]; then exit 0; fi
+group=${2:-both}
 
 # A plain docker run has a read-only cgroup tree and blocks the worker's
 # namespaces. Use the installed-suite sandbox on hosted runners so the
@@ -48,11 +49,11 @@ if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     mkdir -p "$root/crates/radio"
     cp -R crates/radio/tests "$root/crates/radio/"
     bash .github/ailuros-workers.sh bash .github/ailuros-installed.sh \
-        --isolated "$root" "$bin" "$reports" desktop "" "$GITHUB_SHA" <<'INSIDE'
+        --isolated "$root" "$bin" "$reports" "$group" "" "$GITHUB_SHA" <<'INSIDE'
 set -euo pipefail
 cd /
 export LINCE_DESKTOP_REPORTS=/reports
-exec bash /test.sh /opt/lince/bin/lince
+exec bash /test.sh /opt/lince/bin/lince "$MODE"
 INSIDE
     exit
 fi
@@ -61,4 +62,4 @@ docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
     --mount "type=bind,source=$(realpath "$1"),target=/usr/local/bin/lince,readonly" \
     --mount "type=bind,source=$PWD/.github/test-linux.sh,target=/test.sh,readonly" \
     --mount "type=bind,source=$PWD/crates/radio/tests,target=/crates/radio/tests,readonly" \
-    lince-desktop-test bash /test.sh /usr/local/bin/lince
+    lince-desktop-test bash /test.sh /usr/local/bin/lince "$group"

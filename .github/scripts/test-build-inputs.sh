@@ -11,6 +11,7 @@ export GITHUB_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 mkdir -p "$scratch/.github/scripts" "$scratch/institute" "$scratch/runtime"
 cp .github/scripts/{reuse-desktop,build-identity}.sh "$scratch/.github/scripts/"
 python3 -IB .github/scripts/test-stage-plan.py
+bash .github/scripts/test-linux-groups.sh
 (
   cat > "$scratch/cargo" <<'MOCK'
 #!/usr/bin/env bash
@@ -216,6 +217,13 @@ gh() {
 }
 export -f gh
 for mode in debug release; do
+  bash .github/scripts/reuse-desktop.sh "$mode" --locate
+  grep -qx run=42 "$GITHUB_OUTPUT"
+  [[ ! -e target/debug/lince || $mode == release ]]
+  : > "$GITHUB_OUTPUT"
+  revision=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb bash .github/scripts/reuse-desktop.sh "$mode" --locate
+  grep -qx found=false "$GITHUB_OUTPUT"
+  : > "$GITHUB_OUTPUT"
   bash .github/scripts/reuse-desktop.sh "$mode" 42
   grep -qx found=true "$GITHUB_OUTPUT"
   : > "$GITHUB_OUTPUT"

@@ -1003,7 +1003,7 @@ mod tests {
                 Test::Planned(_) => panic!("unimplemented claim"),
             }
         }
-        assert_eq!(counts, [1119, 290, 36]);
+        assert_eq!(counts, [1120, 290, 36]);
     }
 
     #[test]

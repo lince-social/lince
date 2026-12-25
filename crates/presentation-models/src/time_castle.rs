@@ -32,13 +32,6 @@ pub enum CursorMode {
     Fixed,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct RimTick {
-    pub at_ms: i64,
-    pub major: bool,
-    pub label: String,
-}
-
 pub fn countdown(milliseconds: i64) -> String {
     let seconds = milliseconds.max(0).saturating_add(999) / 1000;
     if seconds >= 3600 {
@@ -97,18 +90,6 @@ pub fn summaries(entries: &[Entry], now: i64, until: i64) -> Vec<(usize, i64)> {
         .into_iter()
         .chain(future)
         .map(|(index, _, remaining, _)| (index, remaining))
-        .collect()
-}
-
-pub fn clock_summaries(
-    settings: &Settings,
-    entries: &[Entry],
-    now: i64,
-    until: i64,
-) -> Vec<(usize, i64)> {
-    summaries(entries, now, until)
-        .into_iter()
-        .filter(|(index, _)| settings.past_tasks || entries[*index].origin["allocation"].is_null())
         .collect()
 }
 
@@ -185,50 +166,6 @@ impl Default for Settings {
 }
 
 impl Settings {
-    pub fn rim_ticks(&self, now: i64) -> Vec<RimTick> {
-        let mut civil = self.clone();
-        civil.cursor = CursorMode::Moving;
-        let phase = civil.phase(now) / std::f64::consts::TAU;
-        let base = now - (phase * self.aperture_ms as f64).round() as i64;
-        let interval = (self.aperture_ms / 12).max(1);
-        (0..60)
-            .map(|index| {
-                let mut at =
-                    base + (self.aperture_ms as f64 * f64::from(index) / 60.0).round() as i64;
-                if at < now {
-                    at += self.aperture_ms;
-                }
-                let major = index % 5 == 0;
-                let label = if !major {
-                    String::new()
-                } else if self.aperture_ms == 3_600_000 {
-                    let full = self.tick_label(at, interval);
-                    if full.len() == 5 {
-                        full[3..].to_owned()
-                    } else {
-                        full
-                    }
-                } else if self.aperture_ms <= 60_000 {
-                    chrono::DateTime::from_timestamp_millis(at)
-                        .zip(self.timezone.parse::<Tz>().ok())
-                        .map(|(time, zone)| {
-                            time.with_timezone(&zone)
-                                .format(if interval < 1000 { "%S%.3f" } else { "%S" })
-                                .to_string()
-                        })
-                        .unwrap_or_default()
-                } else {
-                    self.tick_label(at, interval)
-                };
-                RimTick {
-                    at_ms: at,
-                    major,
-                    label,
-                }
-            })
-            .collect()
-    }
-
     pub fn valid(&self) -> bool {
         if !self.sound.valid() || self.source.as_ref().is_some_and(|source| !source.valid()) {
             return false;
@@ -250,17 +187,6 @@ impl Settings {
     pub fn set_horizon(&mut self, value: i64) {
         self.horizon_ms = value;
         self.aperture_ms = self.aperture_ms.min(value);
-    }
-
-    pub fn aperture_label(&self) -> String {
-        let (value, unit) = if self.aperture_ms % 3_600_000 == 0 {
-            (self.aperture_ms as f64 / 3_600_000.0, "hour")
-        } else if self.aperture_ms % 60_000 == 0 {
-            (self.aperture_ms as f64 / 60_000.0, "minute")
-        } else {
-            (self.aperture_ms as f64 / 1000.0, "second")
-        };
-        format!("Next {value} {unit}{}", if value == 1.0 { "" } else { "s" })
     }
 
     pub fn window(&self, now_ms: i64) -> Option<nucleus::projection::Window> {
@@ -404,38 +330,6 @@ impl Entry {
 
     pub fn allocation_cmp(&self, other: &Self) -> std::cmp::Ordering {
         allocation_order_cmp(self.allocation_order(), other.allocation_order())
-    }
-
-    pub fn same_schedule(&self, other: &Self) -> bool {
-        if self == other {
-            return true;
-        }
-        if self.follows_cursor() && other.follows_cursor() {
-            let Self {
-                id,
-                record_uid,
-                head,
-                quantity,
-                category,
-                time: _,
-                origin,
-                preview,
-                start_date,
-                due_date,
-                estimate_min,
-            } = self;
-            return id == &other.id
-                && record_uid == &other.record_uid
-                && head == &other.head
-                && quantity == &other.quantity
-                && category == &other.category
-                && origin == &other.origin
-                && preview == &other.preview
-                && start_date == &other.start_date
-                && due_date == &other.due_date
-                && estimate_min == &other.estimate_min;
-        }
-        false
     }
 
     pub fn follows_cursor(&self) -> bool {
@@ -677,36 +571,4 @@ pub fn stacks(
             .collect();
     }
     output
-}
-
-pub fn tick_interval(duration_ms: i64, pixels: f32, minimum_pixels: f32) -> i64 {
-    let target =
-        duration_ms as f64 * f64::from(minimum_pixels.max(1.0)) / f64::from(pixels.max(1.0));
-    [
-        1000,
-        2000,
-        5000,
-        10_000,
-        15_000,
-        30_000,
-        60_000,
-        120_000,
-        300_000,
-        600_000,
-        900_000,
-        1_800_000,
-        3_600_000,
-        7_200_000,
-        10_800_000,
-        21_600_000,
-        43_200_000,
-        86_400_000,
-        172_800_000,
-        604_800_000,
-        2_592_000_000,
-        MAX_DURATION_MS,
-    ]
-    .into_iter()
-    .find(|step| *step as f64 >= target)
-    .unwrap_or(MAX_DURATION_MS)
 }

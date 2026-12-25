@@ -12,7 +12,7 @@ Open work across Lince. Start with the next feature that has results or a check 
 
 [Longer-term ideas](Later.md) collect the remaining hardware, interaction, simulation and handbook proposals outside the rotation.
 
-**[Park](Park.md) comes last.** Keep both phases on hold until the owner explicitly asks. Start with the Geist software audit, then measure the same revision on Park.
+**[Park](Park.md) stays outside the rotation.** Audit and rehearse offscreen first, then stop. Resume autonomous Geist and desktop checks only on request from Park. Report and stop again before any assisted checks.
 
 ## One feature at a time
 

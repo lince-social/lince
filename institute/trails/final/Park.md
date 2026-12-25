@@ -4,9 +4,17 @@
 
 <a id="park"></a>
 
-**On hold until the owner explicitly requests Park.** Keep both the Geist audit and the display tests out of the regular rotation. Do not schedule, build or run either phase while Park is on hold.
+Park stays outside the regular rotation. Work in three sessions, using one pinned commit for the audit, verified display build and measurements. Report the tested commit even if `main` moves. Never install the instrumented build as the desktop.
 
-## 1. Verify Geist on the Park revision
+1. **Autonomous, outside Park.** Complete the software audit, prepare the display build and run the offscreen checks below. Leave the active desktop, monitor settings and input alone. Report results and remaining work, then **stop**. Wait for the owner to resume from Park.
+2. **Autonomous, in Park.** Run both the Geist suite and the independent desktop checks. Automate every recoverable action, including resolution changes and input. Finish independent checks even if one is blocked. Restore settings, report and **stop again** for review.
+3. **Assisted, only on a further request.** Ask for the minimum physical action or session recovery still necessary. The agent performs all setup, measurements, retries and reporting.
+
+At each stop, list the run IDs, artifact and evidence paths, results, unresolved failures and the exact next action. Keep simulated, offscreen, Park presentation and external physical measurements distinct. Never count a rehearsal, missing sample or unsupported feature as a pass.
+
+## 1. Autonomous work outside Park
+
+### Geist software audit
 
 Start with the commit intended for the display tests. Check for a completed [Geist integration](../../../.github/workflows/geist.yml) run on that commit with acceptance enabled. If none qualifies, run the workflow on `main` with `acceptance=true`.
 
@@ -21,17 +29,27 @@ python3 -IB .github/scripts/geist_download.py "${run:?Set run to the Geist integ
 - [ ] Confirm that the interface worker ran with enforced process limits. Check staging, cancellation, rail splitting, refusal and reopening the resulting bench through the engineering worker.
 - [ ] Confirm 27 passing contracts with none skipped, evidence for all 16 groups, complete software and native coverage, and no unresolved source or case gaps. All 64 trials must match the regular results in both the optimized and desktop comparisons.
 
-If a check fails, retain the evidence and finish independent checks. Reproduce failures with the [focused checks](../../../.github/scripts/geist_focus.sh) in the Nix shell using a scratch HOME and XDG directories. Set `LINCE_GEIST_TEST_WORKER` to the actual `lince-interface` executable and leave `LINCE_MCP_TEST_BIN` unset. Agree on fixes with the owner, add regression tests, push the fixes together and repeat the audit on the new commit. Begin display testing only after that commit passes.
+If a check fails, retain the evidence and finish independent checks. Reproduce failures with the [focused checks](../../../.github/scripts/geist_focus.sh) in the Nix shell using a scratch HOME and XDG directories. Set `LINCE_GEIST_TEST_WORKER` to the actual `lince-interface` executable and leave `LINCE_MCP_TEST_BIN` unset. Agree on fixes with the owner, add regression tests, push the fixes together and repeat the audit on the new commit. Only measure in Park after that commit passes. Repeat the build and affected checks on any replacement commit.
 
 [Run 51628823680](https://github.com/lince-social/lince/actions/runs/51628823680), attempt 1, passed the software audit on `eabb9ef1b3ea85c385101b7ff2ee728320c5e705`. Its receipts apply only to that revision. Physical timing remains unmeasured.
 
-## 2. Measure the same revision on Park
+### Prepare the display tests
+
+The [display workflow](../../../.github/workflows/geist-display.yml) can build and rehearse in parallel with the audit on the same commit. Review all ten software-rendered suites. Preserve the job summary digest and verify the archive before using it locally. Follow the [offscreen Intel procedure](../../../.github/park-fixtures/geist/README.md#check-the-iris-xe-while-remaining-in-niri) on the reference GPU with `--host intel --isolated --short --suite all`. Check all 64 cases with `reference=false` and `measured=false`. Keep the verified bundle for the next session. Skip the optional visible Niri window while the desktop is in use.
+
+### Desktop checks without a physical session
+
+Run the relevant compositor, output configuration, input mapping and DRM policy tests in isolation. Use virtual outputs and scripted input where possible. Inventory connected outputs and supported modes read-only. Record which paths still require Park or real devices. Do not switch sessions, take over the seat or change the active outputs. **Report and stop here.**
+
+## 2. Autonomous work in Park
+
+Resume only when the owner is in Park and has requested this session. Verify the running session and the pinned revision. Save the original display layout, modes, transforms, scaling and policy settings. Arrange automatic rollback before any change that could interrupt control. Use a test workspace and private data. Restore the baseline between experiments and at the end.
+
+### Geist display measurements
 
 Verify that the [Actions display build](../../../.github/workflows/geist-display.yml) matches the revision in `audit.json`. Check its SHA-256 using the [artifact procedure](../../../.github/park-fixtures/geist/README.md#prepare-the-artifact) before reserving the laptop. Use Park’s presentation timestamps for the changed scene. Keep these results separate from offscreen Niri rehearsals.
 
-### Scripted display suite
-
-Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **7–9 uninterrupted hours**. Select a 1920 × 1080 output at 60 Hz and scale 1. Stop other work and downloads. Follow the [full display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.
+Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **7–9 uninterrupted hours**. Select a 1920 × 1080 output at 60 Hz and scale 1. Confirm the laptop is otherwise idle before timing. Follow the [full display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.
 
 | What the user should see | How to verify it | When it passes |
 |---|---|---|
@@ -41,11 +59,24 @@ Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **
 
 Keep the verified build manifest, machine description, `summary.json` and per-case traces under `target/`. Check that all 375 cases ran with `reference=true`. Report the worst repetition at each scale. A skipped target still counts. Leave any failed, missed or unmeasured check open and retain the original evidence alongside the rerun.
 
-### Physical checks with the owner
+### Desktop and hardware checks independent of Geist
 
-Use the same revision and record these results separately from the 375 scripted cases.
+Use the same revision. Keep these results separate from the 375 cases. Drive Park through its controls, scripted pointer movement, clicks, keyboard and virtual input devices. Verify the result after each action. Use available telemetry and record any capability or equipment gaps.
 
-- [ ] Connect displays with different resolutions or scales. Use **Identify**, disable and re-enable a display, then test magnification, quarter turns and half turns. Try **Keep** and let a second preview revert automatically after 15 seconds.
-- [ ] Check that the cursor, touch and tablet input line up with the picture after rotation, hot-plugging a display and switching away to a virtual terminal and back.
-- [ ] Compare ordinary composition, windowed overlay and full-screen direct scan-out with video and a Vulkan client. Record overlay and direct frame counts, GPU time and missed flips. Test adaptive sync and tearing requests where supported.
-- [ ] Compare GPU priority settings on the same workload. Measure physical pointer-to-display latency and sustained idle wakeups separately from scripted input timings.
+- [ ] On connected outputs, change **resolution**, refresh rate and scale, including mixed configurations. Use **Identify**, disable and re-enable a secondary display, test magnification, quarter turns and half turns. Verify **Keep** and a second preview's automatic reversion after 15 seconds.
+- [ ] Check cursor, touch and tablet coordinates against known targets after rotation and output changes. Simulate disconnect and reconnect where possible. Exercise a virtual terminal round trip if a reliable independent return path exists. Repeat mapping checks after each transition.
+- [ ] Compare ordinary composition, windowed overlay and full-screen direct scan-out with generated video and a Vulkan client. Record overlay and direct frame counts, GPU time and missed flips. Test adaptive sync and tearing requests where supported.
+- [ ] Compare GPU priority settings on the same workload and measure sustained idle wakeups. Record scripted input timings separately. Automate physical pointer-to-display measurement if suitable instrumentation is already connected.
+- [ ] Restore and verify the initial settings. Report the autonomous results and identify any outstanding physical steps and why simulation cannot cover them. **Stop for the owner's review before requesting assistance.**
+
+## 3. Deferred assistance
+
+<a id="physical-checks-with-the-owner"></a>
+
+Only after the owner resumes again, request help for outstanding actions that cannot be simulated or recovered autonomously. Remove any step already covered by automation.
+
+- Connect or physically unplug and reconnect equipment when a real hot-plug event is still needed. Operate an actual touch or pen device only for hardware alignment that synthetic events cannot establish.
+- Supply or position external timing equipment if needed to measure physical input through light emission.
+- Return to the session or log back in only if the required transition cannot be reversed independently.
+
+The agent runs the checks around each action, records physical evidence separately and reports any remaining gaps.

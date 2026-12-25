@@ -1,39 +1,13 @@
+pub mod network;
+
+use network::{loopback, secret, shared_cell as cell};
 use std::sync::Arc;
 
 use engine::Engine;
 use engine::sync::OpBatch;
-use engine::trust::Signer;
 use engine::wire::{ALPN_SYNC, ALPN_THREAD, Reach, Wire, WireRequest, WireResponse};
-use iroh::{EndpointAddr, SecretKey};
 use nucleus::RecordKind;
 use store::records::NewRecord;
-
-async fn cell(base_url: &str) -> (Arc<Engine>, String) {
-    let e = Engine::open_memory().await.expect("engine opens");
-    let organ = store::organs::ensure_local(&e.store.pool, base_url)
-        .await
-        .expect("local organ")
-        .uid;
-    e.set_signer(Signer::generate(&organ, "k1"))
-        .await
-        .expect("signer");
-    (Arc::new(e), organ)
-}
-
-fn secret(seed: u8) -> SecretKey {
-    SecretKey::from_bytes(&[seed; 32])
-}
-
-fn loopback(wire: &Wire) -> EndpointAddr {
-    let port = wire
-        .endpoint()
-        .bound_sockets()
-        .into_iter()
-        .map(|addr| addr.port())
-        .next()
-        .expect("bound");
-    EndpointAddr::new(wire.node_id()).with_ip_addr((std::net::Ipv4Addr::LOCALHOST, port).into())
-}
 
 async fn full_contact(us: &Engine, organ_uid: &str, node_id: &str) {
     store::organs::add_contact(&us.store.pool, organ_uid, None, "peer", "", 0)

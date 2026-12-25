@@ -1,20 +1,8 @@
-use std::sync::Arc;
+pub mod network;
 
 use engine::Engine;
 use engine::actions::Action;
-use engine::trust::Signer;
-
-async fn cell(base_url: &str) -> (Arc<Engine>, String) {
-    let e = Engine::open_memory().await.expect("engine opens");
-    let organ = store::organs::ensure_local(&e.store.pool, base_url)
-        .await
-        .expect("local organ")
-        .uid;
-    e.set_signer(Signer::generate(&organ, "k1"))
-        .await
-        .expect("signer");
-    (Arc::new(e), organ)
-}
+use network::shared_cell as cell;
 
 async fn know(us: &Engine, organ_uid: &str) {
     store::organs::add_contact(&us.store.pool, organ_uid, None, "peer", "", 0)

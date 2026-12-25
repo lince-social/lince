@@ -1,36 +1,12 @@
+pub mod network;
+
 use engine::Engine;
 use engine::sync::OpBatch;
-use engine::trust::Signer;
-use nucleus::RecordKind;
-use store::records::NewRecord;
+use network::cell;
 use store::sync_ops;
 
-async fn cell(base_url: &str) -> (Engine, String) {
-    let e = Engine::open_memory().await.expect("engine opens");
-    let organ = store::organs::ensure_local(&e.store.pool, base_url)
-        .await
-        .expect("local organ")
-        .uid;
-    e.set_signer(Signer::generate(&organ, "k1"))
-        .await
-        .expect("signer");
-    (e, organ)
-}
-
 async fn plain(e: &Engine, slug: &str) -> String {
-    store::records::create(
-        &e.store.pool,
-        NewRecord {
-            slug: Some(slug),
-            kind: RecordKind::Plain,
-            head: slug,
-            body: "",
-            quantity: store::exact::zero(),
-        },
-    )
-    .await
-    .map(|r| r.uid)
-    .expect("record")
+    network::plain(e, slug, slug, "").await
 }
 
 async fn ops_of_kind(e: &Engine, uid: &str, kind: &str) -> Vec<sync_ops::OpRow> {

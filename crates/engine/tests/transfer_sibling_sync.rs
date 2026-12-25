@@ -1,14 +1,9 @@
 #![cfg(test)]
 
+pub mod network;
 mod support;
 
-use engine::{
-    Engine,
-    pairing::EnrolmentInvite,
-    roster::{CellEntry, ROOT_KEY_ID, full_capabilities},
-    sync::OpBatch,
-    trust::Signer,
-};
+use engine::{Engine, sync::OpBatch, trust::Signer};
 use support::*;
 
 async fn members() -> (Engine, Engine, String, Signer, Signer) {
@@ -18,54 +13,7 @@ async fn members() -> (Engine, Engine, String, Signer, Signer) {
 async fn members_with_writers(both_write: bool) -> (Engine, Engine, String, Signer, Signer) {
     let source = engine().await;
     let target = engine().await;
-    let organ = store::organs::local(&source.store.pool)
-        .await
-        .unwrap()
-        .unwrap()
-        .uid;
-    let root = Signer::generate(&organ, ROOT_KEY_ID);
-    let mut members = Vec::new();
-    let signer = source.operational_key_for(&organ).await.unwrap();
-    let recipient_key = target.operational_key_for(&organ).await.unwrap();
-    for (node, key, label) in [
-        (&source, &signer, "source"),
-        (&target, &recipient_key, "target"),
-    ] {
-        let cell = store::cells::local(&node.store.pool)
-            .await
-            .unwrap()
-            .unwrap();
-        let mut capabilities = full_capabilities();
-        if !both_write && label == "target" {
-            capabilities.retain(|capability| capability != engine::roster::CAP_WRITE);
-        }
-        members.push(CellEntry {
-            cell_uid: cell.uid,
-            node_id: label.into(),
-            label: label.into(),
-            operational_key: key.public_key_b64(),
-            sealing_key: None,
-            front_door: false,
-            capabilities,
-        });
-    }
-    source.set_organ_signer(signer.clone()).await.unwrap();
-    source.publish_root_key(&root).await.unwrap();
-    let roster = source.publish_roster(&root, members).await.unwrap();
-    target
-        .join_organ(
-            &EnrolmentInvite {
-                node_id: "source".into(),
-                organ_uid: organ.clone(),
-                root_key: root.public_key_b64(),
-                token: "joined-for-test".into(),
-                addrs: Vec::new(),
-            },
-            &roster,
-            recipient_key,
-        )
-        .await
-        .unwrap();
+    let (organ, signer, root) = network::enrol(&source, &[&target], both_write).await;
     (source, target, organ, signer, root)
 }
 

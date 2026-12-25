@@ -1,7 +1,10 @@
 #![cfg(test)]
 
+mod runtime;
+
 use engine::actions::Action;
 use nucleus::simulation::{Predicate, ReplayStatus, Verdict};
+use runtime::run;
 use simulation::scenario::{Check, Scenario};
 
 fn scenario() -> Scenario {
@@ -56,21 +59,6 @@ fn refused_actions_require_an_explicit_expected_refusal() {
             accepted.findings
         );
     });
-}
-
-fn run(work: impl Future<Output = ()> + Send + 'static) {
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(work)
-        })
-        .unwrap()
-        .join()
-        .unwrap();
 }
 
 #[test]

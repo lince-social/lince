@@ -1,26 +1,14 @@
 #![cfg(test)]
 
+mod runtime;
+
 use engine::actions::Action;
 use nucleus::simulation::{
     CheckDefinition, CheckOptions, CheckStatus, Comparison, CoverageKind, Evaluation, FailureMode,
     Predicate, Quantity, ReplayStatus, Stop, Verdict,
 };
+use runtime::run;
 use simulation::scenario::{Event, Input, Invocation, Scenario};
-
-fn run(work: impl Future<Output = ()> + Send + 'static) {
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(work)
-        })
-        .unwrap()
-        .join()
-        .unwrap();
-}
 
 fn limit(evaluation: Evaluation, comparison: Comparison, amount: &str) -> CheckDefinition {
     CheckDefinition {

@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use std::future::Future;
+mod runtime;
 
 use engine::{
     Engine,
@@ -8,22 +8,8 @@ use engine::{
     karma_habits::{Input as HabitInput, Preview},
 };
 use nucleus::simulation::{CheckDefinition, Predicate, Quantity, ReplayStatus, Verdict};
+use runtime::run;
 use simulation::scenario::{Database, Event, Input, Invocation};
-
-fn run(test: impl Future<Output = ()> + Send + 'static) {
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(test);
-        })
-        .unwrap()
-        .join()
-        .unwrap();
-}
 
 #[test]
 fn the_instinct_import_uses_the_shared_runtime_and_replays_daily_completion_and_restart() {

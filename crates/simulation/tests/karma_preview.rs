@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use std::future::Future;
+mod runtime;
 
 use chrono::{DateTime, Utc};
 use engine::{
@@ -12,6 +12,7 @@ use nucleus::karma::rule_field::RuleFieldInput;
 use nucleus::simulation::{
     CheckDefinition, CheckOptions, Comparison, Evaluation, Predicate, Quantity, Stop,
 };
+use runtime::run;
 
 #[allow(
     dead_code,
@@ -22,21 +23,6 @@ mod karma {
         env!("CARGO_MANIFEST_DIR"),
         "/../engine/tests/support/karma.rs"
     ));
-}
-
-fn run(test: impl Future<Output = ()> + Send + 'static) {
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(test);
-        })
-        .unwrap()
-        .join()
-        .unwrap();
 }
 
 fn now() -> DateTime<Utc> {
@@ -147,7 +133,8 @@ fn geist_preview_requires_a_recorded_reply_and_never_changes_live_state() {
         let engine = engine().await;
         let before = engine.store.state_hash().await.unwrap();
         let binding = nucleus::karma::GeistBinding {
-            inputs: Default::default(), epoch: None,
+            inputs: Default::default(),
+            epoch: None,
             uid: "inventory.predict".into(),
             revision: 7,
             operation: nucleus::karma::GeistOperation::Decide,

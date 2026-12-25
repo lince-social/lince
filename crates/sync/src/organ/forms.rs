@@ -23,7 +23,8 @@ pub(super) fn boolean() -> Kind {
 }
 
 pub(super) fn line(w: &mut W, p: Node, s: &str) {
-    look::paragraph(w, p, look::BODY, look::INK, s);
+    let label = look::paragraph(w, p, look::BODY, look::INK, s);
+    look::copyable_output(w, label);
 }
 
 #[derive(Clone, Copy)]
@@ -98,6 +99,24 @@ pub(super) fn form_then(
     then: Option<Then>,
     enabled: bool,
 ) -> Vec<Node> {
+    let style = match payload["action"].as_str() {
+        Some(
+            "delete-record"
+            | "forget-organ-contact"
+            | "revoke-organ-login"
+            | "roster-revoke-cell"
+            | "mailbox-stop-carrying"
+            | "mailbox-remove-pickup",
+        ) => look::ActionStyle::Destructive,
+        Some(
+            "register-organ"
+            | "edit-record-text"
+            | "add-known-organ"
+            | "roster-create-organ"
+            | "roster-join-organ",
+        ) => look::ActionStyle::Primary,
+        _ => look::ActionStyle::Normal,
+    };
     let container = look::stack(w, parent);
     let mut inputs = Vec::new();
     let mut editors = Vec::new();
@@ -141,10 +160,7 @@ pub(super) fn form_then(
                     let b = gated(w, row, name, enabled, move |w| {
                         w.set(chosen, option.clone())
                     });
-                    w.effect(move |w| {
-                        let selected = w.get(chosen) == value;
-                        look::set_button_selected(w, b, selected);
-                    });
+                    look::bind_button_selection(w, b, move |w| w.get(chosen) == value);
                 }
                 inputs.push((path, Input::Choice(chosen)));
             }
@@ -187,10 +203,7 @@ pub(super) fn form_then(
                     ("Minimum only", "none"),
                 ] {
                     let b = gated(w, row, name, enabled, move |w| w.set(mode, m));
-                    w.effect(move |w| {
-                        let selected = w.get(mode) == m;
-                        look::set_button_selected(w, b, selected);
-                    });
+                    look::bind_button_selection(w, b, move |w| w.get(mode) == m);
                 }
                 let text = crate::field(
                     w,
@@ -259,7 +272,7 @@ pub(super) fn form_then(
                     Input::Text(n, parse) => {
                         let text = crate::value(w, *n);
                         match parse {
-                            Parse::Number => serde_json::from_str(text.trim()).map_err(|_| format!("Enter a number for {}", path.trim_start_matches('/')))?,
+                            Parse::Number => serde_json::from_str::<Value>(text.trim()).ok().filter(Value::is_number).ok_or_else(|| format!("Enter a number for {}", w.rows.semantics.get(n).and_then(|s|s.name.as_deref()).unwrap_or("this field")))?,
                             Parse::Optional if text.trim().is_empty() => Value::Null,
                             Parse::Optional => json!(text.trim()),
                             Parse::List => json!(text.split([',', '\n']).map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>()),
@@ -291,18 +304,26 @@ pub(super) fn form_then(
     let panel = p.clone();
     let disabled = if enabled { p.busy } else { w.signal(true) };
     let prepare = build.clone();
-    let send = look::guarded_button(w, container, caption, disabled, move |w| match prepare(w) {
-        Ok(v) if confirm.is_some() => w.set(asking, Some(v)),
-        Ok(v) => super::submit(&panel, w, v, answer),
-        Err(e) => w.set(panel.status, e.into()),
-    });
+    let send = look::action_button(
+        w,
+        container,
+        caption,
+        disabled,
+        style,
+        move |w| match prepare(w) {
+            Ok(v) if confirm.is_some() => w.set(asking, Some(v)),
+            Ok(v) => super::submit(&panel, w, v, answer),
+            Err(e) => w.set(panel.feedback(), e.into()),
+        },
+    );
     let panel = p.clone();
     w.effect(move |w| {
         let question = w.get(asking);
         let result = w.get(answer);
         w.untrack(|w| {
             if let (Some(v), Some(q)) = (question, confirm) {
-                line(w, out, q);
+                let warning = look::paragraph(w,out,look::BODY,look::WARNING,q);
+                look::copyable_output(w,warning);
                 if v["action"] == "social" && v["request"]["command"] == "save-profile" {
                     let request = &v["request"];
                     for claim in rows(&request["fields"], "claims") {
@@ -316,14 +337,14 @@ pub(super) fn form_then(
                 }
                 let p = panel.clone();
                 let current = build.clone();
-                let confirm = look::guarded_button(w, out, "Confirm", disabled, move |w| {
+                let confirm = look::action_button(w, out, "Confirm", disabled, style, move |w| {
                     if w.peek(asking).flatten().as_ref() != Some(&v) { return; }
                     w.set(asking, None);
                     w.set_focus(Some(send));
                     match current(w) {
                         Ok(now) if now == v => super::submit(&p, w, now, answer),
-                        Ok(_) => w.set(p.status, "The form changed. Review it and ask to confirm again.".into()),
-                        Err(e) => w.set(p.status, e.into()),
+                        Ok(_) => w.set(p.feedback(), "The form changed. Review it and ask to confirm again.".into()),
+                        Err(e) => w.set(p.feedback(), e.into()),
                     }
                 });
                 button(w, out, "Cancel", move |w| {
@@ -336,7 +357,12 @@ pub(super) fn form_then(
                     then(w, out, &result);
                 }
             } else {
-                info(w, out, &result);
+                if result.get("created").is_some() && result["warnings"].is_array() {
+                    for warning in rows(&result,"warnings").iter().filter_map(Value::as_str) {
+                        line(w,out,warning);
+                    }
+                    if let Some(id)=result["created"].as_str(){line(w,out,&format!("Created · {id}"));}
+                } else { info(w, out, &result); }
             }
         });
     });

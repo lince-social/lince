@@ -106,6 +106,41 @@ pub fn set_button_selected(w: &mut World, n: NodeIdx, selected: bool) {
     }
 }
 
+pub fn bind_button_selection(
+    w: &mut World,
+    n: NodeIdx,
+    selected: impl Fn(&mut World) -> bool + 'static,
+) {
+    let hover = w.signal(false);
+    w.on_hover(n, move |w, _, over| w.set(hover, over));
+    w.effect(move |w| {
+        let chosen = selected(w);
+        let hovered = w.get(hover);
+        let fill = choice_fill(chosen, hovered);
+        let item = w.rows.item[n as usize];
+        w.track_theme();
+        let theme = w.theme_of(item);
+        let ink = theme.readable_on(INK, if fill == 0 { SAND_FILL } else { fill });
+        let scope = w.styles.scope_of(item);
+        let style = w.styles.intern_text_in(scope, text(BODY, ink));
+        w.set_text_style(n, style);
+        w.set_visual(
+            n,
+            Visual {
+                fill,
+                border_colour: if chosen { ACCENT } else { BORDER },
+                ..button_visual()
+            },
+        );
+        if let Some(sem) = w.rows.semantics.get_mut(&n)
+            && sem.selected != Some(chosen)
+        {
+            sem.selected = Some(chosen);
+            w.sem_dirty.insert(n);
+        }
+    });
+}
+
 pub const fn field_visual() -> Visual {
     Visual {
         radius: 0.0,
@@ -570,6 +605,24 @@ pub fn guarded_button(
     disabled: lince_content::reactive::Signal<bool>,
     f: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
+    action_button(w, parent, caption, disabled, ActionStyle::Normal, f)
+}
+
+#[derive(Clone, Copy)]
+pub enum ActionStyle {
+    Normal,
+    Primary,
+    Destructive,
+}
+
+pub fn action_button(
+    w: &mut World,
+    parent: NodeIdx,
+    caption: &str,
+    disabled: lince_content::reactive::Signal<bool>,
+    style: ActionStyle,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     let n = button(w, parent, caption, move |w| {
         if w.peek(disabled) == Some(false) {
             f(w);
@@ -577,10 +630,18 @@ pub fn guarded_button(
     });
     w.effect(move |w| {
         let off = w.get(disabled);
-        let scope = w.styles.scope_of(w.rows.item[n as usize]);
-        let style = w
-            .styles
-            .intern_text_in(scope, text(BODY, if off { MUTED } else { INK }));
+        let item = w.rows.item[n as usize];
+        let (fill, border_colour, colour) = match (off, style) {
+            (true, _) => (0, DIVIDER, MUTED),
+            (false, ActionStyle::Normal) => (0, BORDER, INK),
+            (false, ActionStyle::Primary) => {
+                w.track_theme();
+                (ACCENT, ACCENT, w.theme_of(item).readable_on(INK, ACCENT))
+            }
+            (false, ActionStyle::Destructive) => (0, DANGER, DANGER),
+        };
+        let scope = w.styles.scope_of(item);
+        let style = w.styles.intern_text_in(scope, text(BODY, colour));
         w.set_text_style(n, style);
         if let Some(sem) = w.rows.semantics.get_mut(&n) {
             sem.disabled = off;
@@ -589,7 +650,8 @@ pub fn guarded_button(
         w.set_visual(
             n,
             Visual {
-                border_colour: if off { DIVIDER } else { BORDER },
+                fill,
+                border_colour,
                 ..button_visual()
             },
         );

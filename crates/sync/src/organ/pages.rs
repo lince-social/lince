@@ -3,7 +3,7 @@ use super::*;
 
 const OPEN_RECORD_UID: &str = "open-record-uid";
 
-fn fingerprint(key: &str) -> String {
+pub(super) fn fingerprint(key: &str) -> String {
     key.chars().take(8).collect::<String>().to_uppercase()
 }
 
@@ -19,119 +19,6 @@ pub(super) fn open_record(p: &Rc<Panel>, w: &mut W, uid: &str) {
 
 fn choices(values: &[&'static str]) -> Kind {
     Kind::Choice(values.iter().map(|s| (*s, json!(s))).collect())
-}
-
-pub(super) fn organs(
-    p: &Rc<Panel>,
-    w: &mut W,
-    root: Node,
-    snap: Signal<Value>,
-    selected: Signal<Option<String>>,
-) {
-    let list = look::stack(w, root);
-    w.effect(move |w| {
-        let v = w.get(snap);
-        w.untrack(|w| {
-            let organs = rows(&v, "organs");
-            for row in organs {
-                let c = &row["contact"];
-                let caption = if row["slug"] == "local-organ" {
-                    format!("{} — this Cell", string(row, "head"))
-                } else {
-                    let note = if c["pending_introduction"] == true {
-                        " · awaiting introduction"
-                    } else if c["organ_access"]["granted"] == true {
-                        " · login available"
-                    } else {
-                        ""
-                    };
-                    format!(
-                        "{} · {} · {}{note}",
-                        string(row, "head"),
-                        string(c, "trust"),
-                        fingerprint(string(c, "node_id"))
-                    )
-                };
-                let uid = string(row, "uid").to_owned();
-                button(w, list, &caption, move |w| {
-                    w.set(selected, Some(uid.clone()))
-                });
-            }
-            if organs.is_empty() {
-                line(w, list, "No Organs loaded.");
-            }
-            let current = w.peek(selected).flatten();
-            if current
-                .as_ref()
-                .is_none_or(|uid| !organs.iter().any(|r| r["uid"] == uid.as_str()))
-            {
-                w.set(
-                    selected,
-                    organs.first().map(|r| string(r, "uid").to_owned()),
-                );
-            }
-        });
-    });
-    let reload = w.signal(0u32);
-    button(w, root, "Reload selected Organ", move |w| {
-        let n = w.peek(reload).unwrap_or(0);
-        w.set(reload, n.wrapping_add(1));
-    });
-    let detail = look::stack(w, root);
-    let chosen = w.signal(Value::Null);
-    let code = w.signal((String::new(), String::new()));
-    w.effect(move |w| {
-        let v = w.get(snap);
-        let uid = w.get(selected).unwrap_or_default();
-        let find = |topic: &str| rows(&v, topic).iter().find(|r| r["uid"] == uid.as_str());
-        w.set(chosen, find("organs").cloned().unwrap_or_default());
-        let invite = find("pairing")
-            .map(|r| string(&r["extension"], "invite").to_owned())
-            .unwrap_or_default();
-        let key = find("roster")
-            .map(|r| string(&r["extension"], "root_key").to_owned())
-            .unwrap_or_default();
-        w.set(code, (invite, key));
-    });
-    let p = p.clone();
-    w.effect(move |w| {
-        w.get(reload);
-        let row = w.get(chosen);
-        w.untrack(|w| {
-            if row.is_null() {
-                line(w, detail, "Select an Organ.");
-                return;
-            }
-            let uid = string(&row, "uid").to_owned();
-            line(w, detail, &format!("{} · {uid}", string(&row, "head")));
-            let root = lince_trust::Opening::OrganRoot(uid.as_str().into());
-            button(w, detail, "Compare or recover Organ owner identity", move |w| crate::transfer::open_trust_for(w, &root));
-            let pairing = look::stack(w, detail);
-            w.effect(move |w| {
-                let (invite, key) = w.get(code);
-                w.untrack(|w| {
-                    line(w, pairing, "This Organ's pairing code");
-                    if invite.is_empty() {
-                        line(w, pairing, "Pairing code not available yet.");
-                    } else {
-                        qr_code(w, pairing, &invite);
-                    }
-                    if !key.is_empty() {
-                        line(w, pairing, &format!("Identity key for comparison: {key}"));
-                    }
-                });
-            });
-            if row["contact"].is_object() {
-                contact(&p, w, detail, &row);
-            } else if row["slug"] == "local-organ" {
-                line(w, detail, "This Cell's identity, discovery, temporary LAN presence, relay addresses and disk settings are under Local settings. Device membership is under My devices.");
-            } else {
-                form(&p, w, detail, "Save Organ", json!({"action":"edit-record-text","target":uid,"head":"","body":""}), vec![text("/head", "Name", string(&row, "head")), text("/body", "Address", string(&row, "body"))], None);
-                form(&p, w, detail, "Delete Organ", json!({"action":"delete-record","target":uid}), vec![], Some("Delete this Organ Record?"));
-            }
-            file_sync(&p, w, detail, &row);
-        });
-    });
 }
 
 pub(super) fn qr_code(w: &mut W, parent: Node, code: &str) {
@@ -162,7 +49,10 @@ pub(super) fn qr_code(w: &mut W, parent: Node, code: &str) {
             let side = side.min(400) as f32;
             w.image(
                 parent,
-                LayoutStyle::default().fixed(side, side),
+                LayoutStyle::default()
+                    .w(Sizing::Fill(1.))
+                    .max_w(side)
+                    .h(Sizing::Fixed(side)),
                 Visual::NONE,
                 key,
                 lince_content::image::ImageFit::Contain,
@@ -187,49 +77,10 @@ fn qr_png(code: &str) -> Result<(u32, Vec<u8>), String> {
     Ok((side, out.into_inner()))
 }
 
-fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
+pub(super) fn contact_settings(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     let uid = string(row, "uid").to_owned();
     let c = &row["contact"];
-    line(
-        w,
-        parent,
-        match c["organ_access"]["granted"].as_bool() {
-            Some(true) => "This Organ has granted you login access. Open live Organ to connect.",
-            Some(false) => {
-                "This Organ has no current login grant for you. A password login may still be available."
-            }
-            None => "Login access has not been checked. Reconnect to refresh it.",
-        },
-    );
-    let (panel, host) = (p.clone(), uid.clone());
-    button(w, parent, "Shared workspaces", move |w| match w
-        .ext::<crate::workspace::OpenSharedWorkspaces>()
-    {
-        Some(open) => (open.0)(w, &host),
-        None => panel.send(
-            w,
-            Request::Workspace(crate::workspace::Command::Connect {
-                host: host.clone(),
-                catalogue: true,
-            }),
-        ),
-    });
-    let (panel, host) = (p.clone(), uid.clone());
-    button(w, parent, "Sign out of live Organ", move |w| {
-        panel.send(
-            w,
-            Request::Workspace(crate::workspace::Command::Logout { host: host.clone() }),
-        )
-    });
-    line(
-        w,
-        parent,
-        &format!(
-            "Verify by fingerprint: {}\nNodeId: {}",
-            fingerprint(string(c, "node_id")),
-            string(c, "node_id")
-        ),
-    );
+    section(w, parent, "Contact settings");
     form(
         p,
         w,
@@ -267,6 +118,108 @@ fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
         )],
         None,
     );
+    section(w, parent, "Conversations");
+    let conversations = rows(row, "conversations");
+    for conversation in conversations {
+        let (panel, record) = (p.clone(), string(conversation, "uid").to_owned());
+        button(w, parent, "Open conversation", move |w| {
+            open_record(&panel, w, &record)
+        });
+    }
+    if conversations.is_empty() {
+        form(
+            p,
+            w,
+            parent,
+            "Start conversation",
+            json!({"action":"start-conversation","contact":uid,"title":""}),
+            vec![text("/title", "Conversation title", "Hello")],
+            None,
+        );
+    }
+    form(
+        p,
+        w,
+        parent,
+        "Forget contact",
+        json!({"action":"forget-organ-contact","target":uid}),
+        vec![],
+        Some(
+            "Forget this contact locally? Their original Record will not be deleted on their Organ.",
+        ),
+    );
+}
+
+pub(super) fn access(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
+    let uid = string(row, "uid").to_owned();
+    let c = &row["contact"];
+    section(w, parent, "Your access to this Organ");
+    line(
+        w,
+        parent,
+        match c["organ_access"]["granted"].as_bool() {
+            Some(true) => "This Organ has granted you login access. Open live Organ to connect.",
+            Some(false) => {
+                "This Organ has no current login grant for you. A password login may still be available."
+            }
+            None => "Login access has not been checked. Reconnect to refresh it.",
+        },
+    );
+    let (panel, host) = (p.clone(), uid.clone());
+    button(w, parent, "Shared workspaces", move |w| match w
+        .ext::<crate::workspace::OpenSharedWorkspaces>()
+    {
+        Some(open) => (open.0)(w, &host),
+        None => panel.send(
+            w,
+            Request::Workspace(crate::workspace::Command::Connect {
+                host: host.clone(),
+                catalogue: true,
+            }),
+        ),
+    });
+    let (panel, host) = (p.clone(), uid.clone());
+    button(w, parent, "Sign out of live Organ", move |w| {
+        panel.send(
+            w,
+            Request::Workspace(crate::workspace::Command::Logout { host: host.clone() }),
+        )
+    });
+    let (panel, host) = (p.clone(), uid.clone());
+    button(w, parent, "Open live Organ", move |w| {
+        panel.send(
+            w,
+            Request::Workspace(crate::workspace::Command::Connect {
+                host: host.clone(),
+                catalogue: false,
+            }),
+        )
+    });
+    section(w, parent, "Their access to your Organ");
+    form(
+        p,
+        w,
+        parent,
+        "Grant login",
+        json!({"action":"grant-organ-login","organ":uid,"person_name":""}),
+        vec![text("/person_name", "Person name", "")],
+        None,
+    );
+    form(
+        p,
+        w,
+        parent,
+        "Revoke login",
+        json!({"action":"revoke-organ-login","organ":uid}),
+        vec![],
+        Some("Remove this Organ's login access?"),
+    );
+}
+
+pub(super) fn delivery(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
+    let uid = string(row, "uid").to_owned();
+    let c = &row["contact"];
+    section(w, parent, "Change feed");
     form(
         p,
         w,
@@ -295,15 +248,16 @@ fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
         ],
         None,
     );
-    line(
+    section(w, parent, "Delivery route");
+    note(
         w,
         parent,
-        "Direct sends Record changes and conversations while a device is reachable. File copies, calls, moves and interactive invitations need a direct connection.",
+        "Files, calls and invitations require a direct connection.",
     );
     line(
         w,
         parent,
-        "Mailbox carries sealed Record changes and conversation messages. It needs a current device list and pickup points; envelopes are limited to 1 MiB; carrier quota and expiry limits also apply. Files and calls cannot use it. Auto tries direct first, then mailbox after 10 minutes offline (conversations fall back immediately).",
+        "Mailbox needs current devices and pickup points. Automatic uses mail after 10 minutes offline, immediately for conversations.",
     );
     form(
         p,
@@ -324,22 +278,34 @@ fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
         None,
     );
     let d = &c["delivery_status"];
-    line(
-        w,
-        parent,
-        &format!(
-            "Saved locally: {} queued operations / {} mail envelopes · Mailbox storage confirmed: {} envelopes (last {}) · Recipient receipt: last acknowledged operation {}",
-            d["queued_operations"].as_i64().unwrap_or(0),
-            d["saved_mail"].as_i64().unwrap_or(0),
-            d["mailbox_stored"].as_i64().unwrap_or(0),
-            d["last_mailbox_storage"].as_str().unwrap_or("none"),
-            c["peer_acked_seq"].as_i64().unwrap_or(0)
+    section(w, parent, "Delivery status");
+    for (name, value) in [
+        ("Queued operations", &d["queued_operations"]),
+        ("Local envelopes", &d["saved_mail"]),
+        ("Stored by mailbox", &d["mailbox_stored"]),
+        ("Last mailbox storage", &d["last_mailbox_storage"]),
+        (
+            "Last operation acknowledged by recipient",
+            &c["peer_acked_seq"],
         ),
-    );
-    line(
+    ] {
+        let row = look::row(w, parent, look::COLUMN_GAP);
+        look::paragraph(w, row, look::SMALL, look::MUTED, name);
+        let text = if value.is_null() {
+            "—".into()
+        } else {
+            value
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| value.to_string())
+        };
+        let n = look::paragraph(w, row, look::BODY, look::INK, &text);
+        look::copyable_output(w, n);
+    }
+    note(
         w,
         parent,
-        "Mailbox acceptance confirms carrier storage. Recipient receipt is shown separately; mailbox copies can expire or be collected. Reconnect to refresh a missing or expired device list; queued work checks current sharing and device permissions again.",
+        "Mailbox storage does not confirm receipt. Queued changes are checked against current permissions.",
     );
     form(
         p,
@@ -354,9 +320,22 @@ fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
         p,
         w,
         parent,
-        "Synchronize now",
+        "Synchronize all contacts",
         json!({"action":"sync-now"}),
     );
+    request(
+        p,
+        w,
+        parent,
+        "Audit contact's roster",
+        json!({"action":"audit-contact","contact":uid}),
+    );
+}
+
+pub(super) fn sharing(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
+    let uid = string(row, "uid").to_owned();
+    let c = &row["contact"];
+    section(w, parent, "Field limits");
     for (key, broken, action, caption, explanation) in [
         (
             "scope_fields",
@@ -446,59 +425,7 @@ fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
             }
         }
     }
-    let conversations = rows(row, "conversations");
-    for conversation in conversations {
-        let (panel, record) = (p.clone(), string(conversation, "uid").to_owned());
-        button(w, parent, "Open conversation", move |w| {
-            open_record(&panel, w, &record)
-        });
-    }
-    if conversations.is_empty() {
-        form(
-            p,
-            w,
-            parent,
-            "Start conversation",
-            json!({"action":"start-conversation","contact":uid,"title":""}),
-            vec![text("/title", "Conversation title", "Hello")],
-            None,
-        );
-    }
-    request(
-        p,
-        w,
-        parent,
-        "Audit contact's roster",
-        json!({"action":"audit-contact","contact":uid}),
-    );
-    form(
-        p,
-        w,
-        parent,
-        "Grant login",
-        json!({"action":"grant-organ-login","organ":uid,"person_name":""}),
-        vec![text("/person_name", "Person name", "")],
-        None,
-    );
-    form(
-        p,
-        w,
-        parent,
-        "Revoke login",
-        json!({"action":"revoke-organ-login","organ":uid}),
-        vec![],
-        Some("Remove this Organ's login access?"),
-    );
-    let (panel, host) = (p.clone(), uid.clone());
-    button(w, parent, "Open live Organ", move |w| {
-        panel.send(
-            w,
-            Request::Workspace(crate::workspace::Command::Connect {
-                host: host.clone(),
-                catalogue: false,
-            }),
-        )
-    });
+    section(w, parent, "Recipient check");
     let record = crate::field(w, parent, "Record to inspect at recipient", "", 256);
     let (panel, host) = (p.clone(), uid.clone());
     let answer = w.signal(Value::Null);
@@ -527,20 +454,9 @@ fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
         let v = w.get(answer);
         w.untrack(|w| info(w, shown, &v));
     });
-    form(
-        p,
-        w,
-        parent,
-        "Forget contact",
-        json!({"action":"forget-organ-contact","target":uid}),
-        vec![],
-        Some(
-            "Forget this contact locally? Their original Record will not be deleted on their Organ.",
-        ),
-    );
 }
 
-fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
+pub(super) fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     let uid = string(row, "uid").to_owned();
     let ext = &row["extension"];
     let formats = if ext["formats"].is_null() && ext["format"].is_string() {
@@ -580,6 +496,7 @@ fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     config.remove("format");
     config.insert("path".into(), json!(""));
     let folder = w.signal(String::new());
+    let chosen = w.signal(String::new());
     line(
         w,
         parent,
@@ -598,8 +515,18 @@ fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
         p.item,
         FileMode::ReadWrite,
         FileScope::Folder,
-        move |w, grant, _| w.set(folder, grant.to_owned()),
+        move |w, grant, name| {
+            w.set(folder, grant.to_owned());
+            w.set(chosen, name.to_owned());
+        },
     );
+    let draft = look::column(w, parent, 0.);
+    w.effect(move |w| {
+        let path = w.get(chosen);
+        if !path.is_empty() {
+            w.untrack(|w| line(w, draft, &format!("Selected directory · {path}")));
+        }
+    });
     form(
         p,
         w,
@@ -648,42 +575,78 @@ fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     );
 }
 
-pub(super) fn nearby(
-    p: &Rc<Panel>,
-    w: &mut W,
-    root: Node,
-    snap: Signal<Value>,
-    selected: Signal<Option<String>>,
-    page: Signal<usize>,
-) {
+pub(super) fn nearby(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
     let p = p.clone();
     w.effect(move |w| {
         let v = w.get(snap);
         w.untrack(|w| {
             let cells = rows(&v, "nearby");
-            line(w, root, &format!("{} nearby Cells. Enable LAN discovery under Local settings to find others. Accept unknown conversations allows strangers to request a chat; adding a known contact is separate.", cells.len()));
+            if cells.is_empty() {
+                note(w, root, "No nearby Cells found.");
+                button(w, root, "Local settings", move |w| {
+                    nav.open(w, Route::Settings)
+                });
+            } else {
+                note(w, root, "Compare fingerprints before adding a contact.");
+            }
             for row in cells {
                 let part = look::stack(w, root);
-                let name = row["name"].as_str().or(row["claimed_name"].as_str()).unwrap_or("Unnamed claim");
-                line(w, part, &format!("{name} · {} · {}", string(row, "fingerprint"), if row["known"] == true { "known" } else { "unverified name" }));
-                let contact = rows(&v, "organs").iter().find(|o| o["contact"]["node_id"] == row["node_id"]);
+                let name = row["name"]
+                    .as_str()
+                    .or(row["claimed_name"].as_str())
+                    .unwrap_or("Unnamed claim");
+                line(
+                    w,
+                    part,
+                    &format!(
+                        "{name} · {} · {}",
+                        string(row, "fingerprint"),
+                        if row["known"] == true {
+                            "known"
+                        } else {
+                            "unverified name"
+                        }
+                    ),
+                );
+                let contact = rows(&v, "organs")
+                    .iter()
+                    .find(|o| o["contact"]["node_id"] == row["node_id"]);
                 if let Some(contact) = contact {
                     let uid = string(contact, "uid").to_owned();
                     button(w, part, "Open saved contact", move |w| {
-                        w.set(selected, Some(uid.clone()));
-                        w.set(page, ORGANS);
+                        nav.open(w, Route::Organ(uid.clone(), Detail::Summary));
                     });
                 }
                 let node = string(row, "node_id").to_owned();
                 match contact.and_then(|c| rows(c, "conversations").first()) {
                     Some(conversation) => {
                         let (panel, record) = (p.clone(), string(conversation, "uid").to_owned());
-                        button(w, part, "Open conversation", move |w| open_record(&panel, w, &record));
+                        button(w, part, "Open conversation", move |w| {
+                            open_record(&panel, w, &record)
+                        });
                     }
-                    None => nearby_form(&p, w, part, "Chat", &node, "Conversation title", "Hello", false),
+                    None => nearby_form(
+                        &p,
+                        w,
+                        part,
+                        "Chat",
+                        &node,
+                        "Conversation title",
+                        "Hello",
+                        false,
+                    ),
                 }
                 if row["known"] != true {
-                    nearby_form(&p, w, part, "Add known", &node, "Local contact name", name, true);
+                    nearby_form(
+                        &p,
+                        w,
+                        part,
+                        "Add known",
+                        &node,
+                        "Local contact name",
+                        name,
+                        true,
+                    );
                 }
             }
         });
@@ -754,70 +717,13 @@ fn nearby_form(
     });
 }
 
-pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node) {
-    line(
-        w,
-        root,
-        "Add an Organ using its whole lince1| pairing code. Only add codes received from someone you trust. Scanning fills the field; it does not add a contact.",
-    );
-    let editors = form(
-        p,
-        w,
-        root,
-        "Add known contact",
-        json!({"action":"add-known-organ","invite":"","name":""}),
-        vec![
-            text("/invite", "Pairing code", ""),
-            text("/name", "Local contact name", ""),
-        ],
-        None,
-    );
-    if let Some(&invite) = editors.first() {
-        w.part_key(invite, "organ-pairing-code");
-        scanner(p, w, root, invite);
-    }
-}
-
-fn scanner(p: &Rc<Panel>, w: &mut W, root: Node, target: Node) {
-    let panel = p.clone();
-    picker(
-        w,
-        root,
-        "Read QR image",
-        p.item,
-        FileMode::Read,
-        FileScope::File,
-        move |w, grant, _| {
-            panel.call(
-                w,
-                Request::Organ(Command::ScanFile(grant.into())),
-                move |w, v| w.set_field_text(target, string(v, "scanned")),
-            );
-        },
-    );
-    let camera = look::sized_field(
-        w,
-        root,
-        "Camera number",
-        "0",
-        4,
-        look::FieldWidth::Columns(4),
-    );
-    let panel = p.clone();
-    button(w, root, "Scan with camera", move |w| {
-        let Ok(index) = value(w, camera).trim().parse::<u32>() else {
-            w.set(panel.status, "Enter a camera number".into());
-            return;
-        };
-        panel.call(
-            w,
-            Request::Organ(Command::ScanCamera(index)),
-            move |w, v| w.set_field_text(target, string(v, "scanned")),
-        );
-    });
-}
-
-pub(super) fn devices(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>) {
+pub(super) fn devices(
+    p: &Rc<Panel>,
+    w: &mut W,
+    root: Node,
+    snap: Signal<Value>,
+    camera: Signal<Option<Node>>,
+) {
     let roster = w.signal(Value::Null);
     w.effect(move |w| {
         let v = w.get(snap);
@@ -835,6 +741,7 @@ pub(super) fn devices(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>)
         w.untrack(|w| roster_part(&panel, w, part, &roster));
     });
     let p = p.clone();
+    section(w, root, "Automation on this Cell");
     line(
         w,
         root,
@@ -871,6 +778,7 @@ pub(super) fn devices(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>)
         "Issue device enrolment code",
         json!({"action":"roster-enrol-token"}),
     );
+    section(w, root, "Join another Organ");
     let editors = form(
         &p,
         w,
@@ -883,8 +791,9 @@ pub(super) fn devices(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>)
         ),
     );
     if let Some(&code) = editors.first() {
-        scanner(&p, w, root, code);
+        pairing::scanner(&p, w, root, code, camera);
     }
+    section(w, root, "Root key backup");
     for (caption, action, key, mode, question) in [
         (
             "Export root key",
@@ -946,7 +855,7 @@ pub(super) fn devices(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>)
         let send = Rc::new(move |w: &mut W| {
             let g = w.peek(grant).unwrap_or_default();
             if g.is_empty() {
-                w.set(panel.status, "Choose a file".into());
+                w.set(panel.feedback(), "Choose a file".into());
                 return;
             }
             let mut v = json!({ "action": action });
@@ -1125,6 +1034,7 @@ fn roster_part(p: &Rc<Panel>, w: &mut W, parent: Node, roster: &Value) {
 }
 
 pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
+    section(w, root, "Outgoing copies");
     line(
         w,
         root,
@@ -1149,6 +1059,7 @@ pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
         root,
         "Mail · carry sealed mail for others, choose pickup points, and deliver changes while a contact is offline.",
     );
+    section(w, root, "Mail activity");
     for (caption, action) in [
         ("Refresh carried mail", "mailbox-status"),
         ("Check saved message recovery", "mailbox-saved-status"),
@@ -1160,6 +1071,7 @@ pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
     ] {
         request(p, w, root, caption, json!({ "action": action }));
     }
+    section(w, root, "Carriers and pickup points");
     for (caption, action) in [
         ("Offer to carry mail", "mailbox-carry-for"),
         ("Ask them to carry mail", "mailbox-ask-carry"),
@@ -1210,10 +1122,14 @@ mod tests {
 
     #[test]
     fn contact_fields_have_one_caption_and_a_matching_name() {
-        let d = double(|w, item, root| {
+        let mut d = double(|w, item, root| {
             let p = Panel::new(w, item, Page::Organs);
-            add_contact(&p, w, root);
+            let camera = w.signal(None);
+            pairing::add_contact(&p, w, root, camera);
         });
+        assert!(d.find(Role::TextInput, "Camera number").is_none());
+        d.click(Role::Button, "Scan with camera").unwrap();
+        d.pump();
         for caption in ["Pairing code", "Local contact name", "Camera number"] {
             for role in [Role::Label, Role::TextInput] {
                 let count =
@@ -1238,7 +1154,7 @@ mod tests {
                 move |_, host| o.borrow_mut().push(host.to_owned()),
             ))));
             let p = Panel::new(w, item, Page::Organs);
-            contact(
+            access(
                 &p,
                 w,
                 root,

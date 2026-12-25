@@ -1,10 +1,10 @@
 # Design
 
-[Final](README.md) · [Primitives and Laboratory](design/design-primitives.md) · [Fiote](#fiote) · [Display checks on hold](Park.md#park)
+[Final](README.md) · [Interface record in Lince.lingua](../Lince.lingua#r_99NWECF19VKV94HQQ3G3ASMC4M) · [Fiote](#fiote) · [Display checks on hold](Park.md#park)
 
 ## Work that can start independently
 
-Keep established actions, shortcuts, permissions and saved state. Resolve a reproducible defect before asking anyone to compare compositions. The [review criteria](design/design-primitives.md#adoption) apply to each batch.
+Keep established actions, shortcuts, permissions and saved state. Resolve a reproducible defect before asking anyone to compare compositions. The **Interface** record in [Lince.lingua](../Lince.lingua#r_99NWECF19VKV94HQQ3G3ASMC4M) defines the design primitives. Use its **Laboratory** examples and **Adoption** checks for each batch.
 
 <a id="sync"></a>
 
@@ -27,7 +27,7 @@ Start in the [sync list](../../../crates/sync/src/castle.rs). Find a project, id
 
 - [ ] With two signed-in accounts, check the default and a thread override. After a model retires, [switch accounts](../../../crates/interface/cases/fiote-cross-account.case) and verify that **Ask again** sends the original question once.
 - [ ] Use an Ollama model that issues workspace tool calls for [placement and Undo](../../../crates/interface/verification/fiote/live-placement.case.in), [list edits](../../../crates/interface/verification/fiote/live-list.case.in), [restart](../../../crates/interface/verification/fiote/live-list-reopen.case) and [independent copies](../../../crates/interface/verification/fiote/live-copy.case). Qwen2.5 Coder 0.5B returned text for both requests.
-- [ ] With a signed-in ACP agent and a live model, edit a disposable file and Record, resume the session and run the [two project checks](../../../crates/cell/src/fiote/tests/live_voice/coding.rs). Include a first turn that starts with a tool call.
+- [ ] With a signed-in ACP agent and a live model, edit a disposable file and Record, resume the session and run the [two project checks](../../../crates/cell-services/src/fiote/tests/live_voice/coding.rs). Include a first turn that starts with a tool call.
 - [ ] Complete the [signed-in Organ co-editing trial](#acceptance).
 
 <a id="call-checks"></a>
@@ -47,10 +47,14 @@ Start with one real task and no hints. Keep the original intact. Put two editabl
 
 ### First session · Organ Castle
 
+The [overview](../../../crates/sync/src/organ/overview.rs) lists this Cell, contacts and saved addresses. **Register Organ** saves an address. **Add contact** pairs a known contact. **My devices** creates or joins an identity. Open a row for that Organ’s settings. Use **Pages** for the other destinations.
+
+Run the [overview and pairing case](../../../crates/interface/verification/design/organ-overview.case) with disposable data. Check whether people can predict which Organ will change, what each action commits and how to return to their draft.
+
 - [ ] Ask “Someone gave you a pairing code. Where would you enter it? Which press actually adds them?” Stop before submission. Use disposable fixtures for writes.
 - [ ] **Finding the task.** Try [contact and pair](../../../crates/interface/cases/design-search.case) and the [Contacts route](../../../crates/interface/verification/design/25-contact-setting.case). Check search order and discoverability. Preserve the library and expert command.
-- [ ] **Finding a destination.** Compare a stable page name and labeled switcher with the wrapping header. Preserve Local settings, Organs, Nearby, Add contact, My devices, Mail, Discovery and Public profile. Keep Reconnect near connection state and credits reachable.
-- [ ] **Filling or submitting.** Compare paste, QR image and camera. Try revealing camera choice only when scanning. Check whether Scan visibly fills the code and Add known contact clearly commits. Verify Enter, cancellation, focus return and the local name *Luna*.
+- [ ] **Finding a destination.** Check the page title, the three shortcuts and the Pages menu. Preserve Local settings, Organs, Nearby, Add contact, My devices, Mail, Discovery and Public profile. Keep Reconnect near connection state and credits reachable.
+- [ ] **Filling or submitting.** Compare paste, QR image and camera. Open camera options and cancel without scanning. Check whether Scan visibly fills the code and Add known contact clearly commits. Verify Enter, cancellation, focus return and the local name *Luna*.
 - [ ] **Resizing.** Repeat the [364 px](../../../crates/interface/verification/design/26-limit-364.case) and [363 px](../../../crates/interface/verification/design/26-limit-363.case) boundary both ways. Check the anchor, Scan, complete labels, keyboard order and draft retention.
 
 <a id="acceptance"></a>

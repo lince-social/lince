@@ -1,0 +1,281 @@
+use super::*;
+use lince_content::{
+    bus::{Body, Envelope, Progress, Receipt, Reply},
+    harness::StageDouble,
+    text::keys::keysym,
+};
+
+type Calls = Rc<RefCell<Vec<(MutationId, Request)>>>;
+
+fn snapshot(d: &mut StageDouble, calls: &Calls, v: Value) {
+    let id = calls
+        .borrow()
+        .iter()
+        .rev()
+        .find(|(_, r)| matches!(r, Request::Watch(Page::Organs)))
+        .unwrap()
+        .0;
+    d.w().apply_envelope(&Envelope {
+        stamp: 0,
+        body: Body::Progress {
+            id,
+            progress: Progress {
+                partial: Some(Reply::new(Data(Arc::new(v)))),
+                ..Default::default()
+            },
+        },
+    });
+    d.pump();
+}
+
+fn loaded() -> (StageDouble, Calls) {
+    let calls = Calls::default();
+    let record = calls.clone();
+    let mut d = testing::double(move |w, item, root| {
+        w.set_layout(root, look::column_layout().h(Sizing::Fill(1.)));
+        let record = record.clone();
+        w.set_ext(Rc::new(Host(Rc::new(move |w, item, req| {
+            let id = w.run(Some(item), None, "Organ fixture");
+            record.borrow_mut().push((id, req));
+            Ok(id)
+        }))));
+        let p = Panel::new(w, item, Page::Organs);
+        (p.builder(false))(w, item, root);
+    });
+    snapshot(
+        &mut d,
+        &calls,
+        json!({"organs":[{"uid":"a","head":"North","body":"https://north.example"},{"uid":"b","head":"South","contact":{"trust":"known","node_id":"12345678","proximity":1}},{"uid":"c","head":"Mine","slug":"local-organ"}]}),
+    );
+    (d, calls)
+}
+
+fn click(d: &mut StageDouble, label: &str) {
+    d.click(Role::Button, label)
+        .unwrap_or_else(|e| panic!("{label}: {e}"));
+    d.pump();
+}
+
+fn finish(d: &mut StageDouble, calls: &Calls, value: Value) {
+    let id = calls.borrow().last().unwrap().0;
+    let result = Reply::new(ResultData {
+        value,
+        message: "Request completed".into(),
+    });
+    d.w().apply_envelope(&Envelope {
+        stamp: 0,
+        body: Body::Receipt(Receipt::Done {
+            id,
+            result: Ok(Some(result)),
+        }),
+    });
+    d.pump();
+}
+
+#[test]
+fn overview_opens_only_the_requested_record_and_never_retargets_a_draft() {
+    let (mut d, calls) = loaded();
+    assert!(d.find(Role::Label, "Organ overview").is_some());
+    assert!(d.find(Role::TextInput, "Address").is_none());
+    assert!(d.find(Role::Button, "Delete Organ").is_none());
+    click(&mut d, "North");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    d.w().set_field_text(name, "Draft");
+    click(&mut d, "Nearby");
+    assert!(d.find(Role::TextInput, "Name").is_none());
+    click(&mut d, "Back");
+    assert_eq!(d.c.w.field_text(name), Some("Draft"));
+    snapshot(
+        &mut d,
+        &calls,
+        json!({"organs":[{"uid":"b","head":"South"},{"uid":"a","head":"External","body":"https://north.example"}]}),
+    );
+    assert_eq!(d.c.w.field_text(name), Some("Draft"));
+    click(&mut d, "Save Organ");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v)) if v["target"]=="a" && v["head"]=="Draft")
+    );
+    finish(&mut d, &calls, json!({}));
+    click(&mut d, "Delete Organ");
+    click(&mut d, "Cancel");
+    assert_eq!(calls.borrow().len(), 2);
+    snapshot(
+        &mut d,
+        &calls,
+        json!({"organs":[{"uid":"b","head":"South"}]}),
+    );
+    assert!(d.find(Role::Button, "Delete Organ").is_none());
+    assert!(d.find(Role::Button, "Save Organ").is_none());
+}
+
+#[test]
+fn access_and_device_settings_stay_with_their_organ() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "Mine");
+    assert!(d.find(Role::Button, "My devices").is_some());
+    assert!(d.find(Role::Button, "Delete Organ").is_none());
+    click(&mut d, "Organs");
+    click(&mut d, "South");
+    assert!(d.find(Role::Button, "Grant login").is_none());
+    click(&mut d, "Login access");
+    assert!(d.find(Role::Button, "Grant login").is_some());
+    assert!(d.find(Role::Button, "Save delivery choice").is_none());
+    click(&mut d, "Open live Organ");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1,Request::Workspace(workspace::Command::Connect{host,catalogue:false}) if host=="b")
+    );
+}
+
+#[test]
+fn pairing_preserves_the_draft_and_only_submits_on_explicit_commit() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "Add contact");
+    let name = d.find(Role::TextInput, "Local contact name").unwrap();
+    d.w().set_field_text(name, "Luna");
+    for width in [364., 363., 364., 520.] {
+        d.resize(1, [width, 540.]);
+        d.pump();
+        for label in [
+            "Scan with camera",
+            "Read QR image",
+            "Add known contact",
+            "Organ pages",
+        ] {
+            let n = d.find(Role::Button, label).unwrap();
+            let [x, y, a, b] = d.node_rect(n).unwrap();
+            assert!(
+                x >= 0. && y >= 0. && x + a <= width && y + b <= 540.,
+                "{label}: {x}, {y}, {a}, {b}"
+            );
+        }
+    }
+    click(&mut d, "Nearby");
+    click(&mut d, "Add contact");
+    assert_eq!(d.c.w.field_text(name), Some("Luna"));
+    click(&mut d, "Scan with camera");
+    click(&mut d, "Cancel");
+    assert!(d.find(Role::TextInput, "Camera number").is_none());
+    assert_eq!(calls.borrow().len(), 1);
+    click(&mut d, "Scan with camera");
+    click(&mut d, "Scan");
+    assert!(matches!(
+        &calls.borrow().last().unwrap().1,
+        Request::Organ(Command::ScanCamera(0))
+    ));
+    finish(&mut d, &calls, json!({"scanned":"lince1|fixture"}));
+    let code = d.find(Role::TextInput, "Pairing code").unwrap();
+    assert_eq!(d.c.w.field_text(code), Some("lince1|fixture"));
+    d.w().set_focus(Some(code));
+    d.press(keysym::RETURN);
+    d.pump();
+    assert_eq!(d.c.w.focus, Some((1, name)));
+    d.press(keysym::RETURN);
+    d.pump();
+    assert_eq!(calls.borrow().len(), 2);
+    click(&mut d, "Add known contact");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v)) if v["name"]=="Luna" && v["invite"]=="lince1|fixture")
+    );
+}
+
+#[test]
+fn late_camera_result_cannot_replace_a_typed_code() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "Add contact");
+    click(&mut d, "Scan with camera");
+    click(&mut d, "Scan");
+    let code = d.find(Role::TextInput, "Pairing code").unwrap();
+    d.w().set_field_text(code, "edited");
+    finish(&mut d, &calls, json!({"scanned":"stale"}));
+    assert_eq!(d.c.w.field_text(code), Some("edited"));
+}
+
+#[test]
+fn escape_and_navigation_close_camera_options_without_losing_the_draft() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "Add contact");
+    click(&mut d, "Scan with camera");
+    d.press(keysym::ESCAPE);
+    d.pump();
+    let trigger = d.find(Role::Button, "Scan with camera").unwrap();
+    assert_eq!(d.c.w.focus, Some((1, trigger)));
+    assert!(d.find(Role::TextInput, "Camera number").is_none());
+    click(&mut d, "Scan with camera");
+    click(&mut d, "Scan");
+    let scan = calls.borrow().last().unwrap().0;
+    click(&mut d, "Nearby");
+    assert!(matches!(d.w().run_state(scan), Some(RunState::Stopping(_))));
+    finish(&mut d, &calls, json!({"scanned":"cancelled"}));
+    click(&mut d, "Add contact");
+    let code = d.find(Role::TextInput, "Pairing code").unwrap();
+    assert_eq!(d.c.w.field_text(code), Some(""));
+}
+
+#[test]
+fn page_menu_opens_secondary_tools_and_restores_the_previous_page() {
+    let (mut d, _calls) = loaded();
+    for title in [
+        "Mail",
+        "My devices",
+        "Connect by UID",
+        "Public profile",
+        "Discovery",
+        "About Organ Castle",
+        "Local settings",
+    ] {
+        click(&mut d, "Organ pages");
+        let id = *lince_controls::popup::open_popups().last().unwrap();
+        d.place(
+            id,
+            [550., 0.],
+            [230., 350.],
+            lince_content::vocab::Lod::Live,
+        );
+        d.pump();
+        click(&mut d, title);
+        assert!(d.find(Role::Label, title).is_some(), "{title}");
+        click(&mut d, "Back");
+        assert!(d.find(Role::Label, "Organ overview").is_some());
+    }
+}
+
+#[test]
+fn selected_page_and_commit_stay_readable_across_presets() {
+    use lince_controls::theme::{self, ColorScheme, ThemeSettings, Token, TokenValue};
+    let (mut d, _) = loaded();
+    let themes = theme::themes(d.w());
+    click(&mut d, "Add contact");
+    d.resize(1, [363., 540.]);
+    for scheme in ColorScheme::ALL {
+        themes.set(
+            d.w(),
+            ThemeSettings {
+                scheme,
+                ..Default::default()
+            },
+        );
+        d.pump();
+        for label in [
+            "Add contact",
+            "Scan with camera",
+            "Read QR image",
+            "Add known contact",
+        ] {
+            let node = d.find(Role::Button, label).unwrap();
+            let reading = d.readable(node);
+            assert_eq!(
+                reading.verdict,
+                Ok(()),
+                "{scheme:?} {label}, contrast {}",
+                reading.min_contrast
+            );
+        }
+    }
+    themes.update(d.w(), |s| {
+        s.global
+            .set(Token::Accent, TokenValue::Color([249, 249, 249, 255]));
+    });
+    d.pump();
+    let node = d.find(Role::Button, "Add known contact").unwrap();
+    assert_eq!(d.readable(node).verdict, Ok(()));
+}

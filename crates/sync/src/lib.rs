@@ -8,6 +8,7 @@ pub mod offers;
 pub mod organ;
 pub mod plugins;
 mod policy;
+mod views;
 pub mod remote;
 pub mod transfer;
 pub mod transfer_policy;
@@ -117,6 +118,11 @@ impl Panel {
         stream: bool,
         complete: Rc<dyn Fn(&mut W, &Value)>,
     ) {
+        let status = if stream && matches!(request, Request::Watch(Page::Organs)) {
+            self.status
+        } else {
+            self.feedback()
+        };
         let delivery = Delivery {
             request,
             scope: w.current_scope(),
@@ -127,7 +133,6 @@ impl Panel {
             Some(bridge) => (bridge.capture)(w, self, delivery),
             None => Some(delivery),
         };
-        let status = self.feedback();
         if let Some(delivery) = pending
             && let Err(reason) = self.dispatch_to(w, delivery, status)
         {
@@ -168,7 +173,7 @@ impl Panel {
         let alive = w.signal(());
         self.pending.set(Some(id));
         w.set(self.busy, true);
-        if status.id != self.status.id {
+        if status.id != self.status.id && !matches!(w.peek(self.page), Some(Page::Organs)) {
             w.set(self.status, "".into());
         }
         w.set(status, "Working…".into());

@@ -256,8 +256,8 @@ impl Panel {
         });
     }
 
-    fn cell(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Snapshot) {
-        look::label(w, body, look::BODY, look::INK, look::tr(Tr::LocalIdentity));
+    fn cell(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Snapshot, local: bool) {
+        look::label(w, body, look::LEAD, look::INK, look::tr(Tr::LocalIdentity));
         self.field(Field::Name).show(w, body, Tr::Name, 160);
         self.field(Field::Address)
             .show(w, body, Tr::DescriptiveAddress, 2048);
@@ -267,7 +267,16 @@ impl Panel {
                 address: s.field(Field::Address).value(w),
             })
         });
-        look::label(w, body, look::LEAD, look::INK, look::tr(Tr::InterfaceLanguage));
+        if local {
+            return;
+        }
+        look::label(
+            w,
+            body,
+            look::LEAD,
+            look::INK,
+            look::tr(Tr::InterfaceLanguage),
+        );
         let active = w.language();
         let current = format!("{} · {}", look::tr(Tr::ActiveLanguage), active.name());
         look::paragraph(w, body, crate::parts::CAPTION, look::INK, &current);
@@ -484,9 +493,21 @@ impl Panel {
     }
 
     pub fn builder(self: &Rc<Self>) -> Builder {
+        self.settings(false)
+    }
+
+    pub fn organ_settings(self: &Rc<Self>) -> Builder {
+        self.settings(true)
+    }
+
+    fn settings(self: &Rc<Self>, local: bool) -> Builder {
         let panel = self.clone();
         Rc::new(move |w, _, root| {
-            let frame = crate::parts::sand_frame(w, root, look::tr(Tr::Configuration));
+            let frame = if local {
+                root
+            } else {
+                crate::parts::sand_frame(w, root, look::tr(Tr::Configuration))
+            };
             crate::behavior::mount(w, panel.item, frame, &panel);
             let row = crate::parts::row(w, frame);
             for (page, tr) in [
@@ -495,19 +516,23 @@ impl Panel {
                 (Page::Storage, Tr::Storage),
                 (Page::Contacts, Tr::Contacts),
             ] {
+                if local && page == Page::Contacts {
+                    continue;
+                }
                 let sig = panel.page;
-                crate::parts::button(w, row, look::tr(tr), false, move |w| {
+                let tab = crate::parts::button(w, row, look::tr(tr), false, move |w| {
                     w.set(sig, page);
                 });
+                look::bind_button_selection(w, tab, move |w| w.get(sig) == page);
             }
             panel.button(w, row, look::tr(Tr::Refresh), |_, _| Ok(Request::Refresh));
-            if w.ext::<lince_component_hosts::MapSettings>().is_some() {
+            if !local && w.ext::<lince_component_hosts::MapSettings>().is_some() {
                 let sig = panel.page;
                 crate::parts::button(w, row, "Map Settings", false, move |w| {
                     w.set(sig, Page::Map)
                 });
             }
-            if w.ext::<lince_component_hosts::FioteAppearance>().is_some() {
+            if !local && w.ext::<lince_component_hosts::FioteAppearance>().is_some() {
                 let sig = panel.page;
                 crate::parts::button(w, row, "Fiote appearance", false, move |w| {
                     w.set(sig, Page::Fiote)
@@ -551,7 +576,7 @@ impl Panel {
                     let body = look::column(w, body, 8.);
                     w.part_key(body, "geist-authority");
                     match page {
-                        Page::Cell => this.cell(w, body, &data),
+                        Page::Cell => this.cell(w, body, &data, local),
                         Page::Discovery => this.discovery(w, body, &data),
                         Page::Storage => this.storage(w, body, &data.storage),
                         Page::Contacts => this.contacts(w, body, &data),

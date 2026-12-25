@@ -84,7 +84,27 @@ async fn allowed(cell: &CellRuntime, payload: &Value) -> Result<(), String> {
     };
     match payload["action"].as_str().unwrap_or("") {
         "edit-record-text" | "delete-record" => {
-            organ(payload["target"].as_str().unwrap_or("")).await
+            let target = payload["target"].as_str().unwrap_or("");
+            organ(target).await?;
+            if store::organs::local(&cell.store.pool)
+                .await
+                .map_err(strerr)?
+                .is_some_and(|row| row.uid == target)
+                || store::organs::contact(&cell.store.pool, target)
+                    .await
+                    .map_err(strerr)?
+                    .is_some()
+            {
+                return Err("Use local settings or contact settings for this Organ".into());
+            }
+            if payload["action"] == "edit-record-text"
+                && ["head", "body"]
+                    .iter()
+                    .any(|key| payload[*key].as_str().is_none_or(|s| s.trim().is_empty()))
+            {
+                return Err("Enter a name and address for this Organ".into());
+            }
+            Ok(())
         }
         "set-extension" if payload["namespace"] == "lince.file_sync" => {
             organ(payload["target"].as_str().unwrap_or("")).await
@@ -327,6 +347,24 @@ pub(super) async fn execute(
             let action = payload["action"]
                 .as_str()
                 .ok_or("Missing Organ operation")?;
+            if action == "register-organ" {
+                let head = payload["head"].as_str().unwrap_or_default().trim();
+                let body = payload["body"].as_str().unwrap_or_default().trim();
+                if head.is_empty() || body.is_empty() {
+                    return Err("Enter a name and address for this Organ".into());
+                }
+                return act(
+                    cell,
+                    Action::CreateRecord {
+                        kind: nucleus::RecordKind::Organ,
+                        slug: None,
+                        head: head.to_owned(),
+                        body: body.to_owned(),
+                        quantity: 1.0,
+                    },
+                )
+                .await;
+            }
             if action != "social" && !GROUPS.iter().any(|(_, names)| names.contains(&action)) {
                 return Err("Unknown Organ operation".into());
             }

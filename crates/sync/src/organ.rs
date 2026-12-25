@@ -4,7 +4,12 @@ mod answers;
 mod discovery;
 mod forms;
 mod identity;
+mod navigation;
+mod overview;
 mod pages;
+mod pairing;
+pub(super) use navigation::mount;
+use navigation::{Detail, Nav, Route};
 pub enum Command {
     Identity {
         host: String,
@@ -30,17 +35,6 @@ pub enum Command {
 }
 pub struct LocalSettings(pub Rc<dyn Fn(&mut W, ItemId, Node)>);
 
-const TABS: [&str; 8] = [
-    "Local settings",
-    "Organs",
-    "Nearby",
-    "Add contact",
-    "My devices",
-    "Mail",
-    "Discovery",
-    "Public profile",
-];
-const ORGANS: usize = 1;
 const CREDITS: &[lince_components::parts::Credit] = &[
     (
         "nokhwa",
@@ -79,154 +73,6 @@ const CREDITS: &[lince_components::parts::Credit] = &[
     ),
 ];
 
-type Drafts = Rc<RefCell<std::collections::HashMap<(usize, usize), (Option<Arc<str>>, String)>>>;
-
-fn editors(w: &W, root: Node) -> Vec<Node> {
-    let mut found = Vec::new();
-    let mut stack = vec![root];
-    while let Some(n) = stack.pop() {
-        if w.fields
-            .get(&n)
-            .is_some_and(|f| matches!(f.binding, lince_content::world::FieldBinding::Local))
-        {
-            found.push(n);
-        }
-        let kids: Vec<Node> = w.rows.children(n).collect();
-        stack.extend(kids.into_iter().rev());
-    }
-    found
-}
-fn name(w: &W, n: Node) -> Option<Arc<str>> {
-    w.rows.semantics.get(&n).and_then(|s| s.name.clone())
-}
-
-pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
-    title(w, root, "Organ");
-    let page = w.signal(ORGANS);
-    let generation = w.signal(0u32);
-    let drafts: Drafts = Rc::default();
-    let shown_body = Rc::new(Cell::new(None::<Node>));
-    let tabs = look::wrap_row(w, root);
-    for (i, name) in TABS.into_iter().enumerate() {
-        let (drafts, shown_body) = (drafts.clone(), shown_body.clone());
-        let tab = look::button(w, tabs, name, move |w| {
-            if let (Some(body), Some(was)) = (shown_body.get(), w.peek(page)) {
-                for (k, n) in editors(w, body).into_iter().enumerate() {
-                    drafts
-                        .borrow_mut()
-                        .insert((was, k), (self::name(w, n), value(w, n)));
-                }
-            }
-            w.set(page, i);
-        });
-        w.part_key(tab, format!("organ-page-{i}"));
-        if matches!(i, 1..=3) {
-            w.set_navigates(tab, true);
-        }
-        w.effect(move |w| {
-            let selected = w.get(page) == i;
-            if let Some(sem) = w.rows.semantics.get_mut(&tab) {
-                sem.selected = Some(selected);
-            }
-        });
-    }
-    button(w, tabs, "Reconnect", move |w| {
-        let n = w.peek(generation).unwrap_or(0);
-        w.set(generation, n.wrapping_add(1));
-    });
-    w.set(panel.status, "Connecting to the local Organ…".into());
-    let status = panel.status;
-    let n = w.bound_label(
-        root,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        look::text(look::BODY, look::INK),
-        move |w| w.get(status),
-    );
-    w.semantics(
-        n,
-        Semantics {
-            role: Role::Label,
-            name: Some("Status".into()),
-            live: Some(lince_content::rows::Live::Polite),
-            ..Default::default()
-        },
-    );
-    let snap = w.signal(Value::Null);
-    let p = panel.clone();
-    w.effect(move |w| {
-        w.get(generation);
-        w.untrack(|w| {
-            p.watch(w, Page::Organs, move |w, v| {
-                if v.is_null() {
-                    return;
-                }
-                w.set(snap, v.clone());
-                w.set(
-                    status,
-                    "Connected · drafts change only when you select or reload an Organ".into(),
-                );
-            })
-        });
-    });
-    let selected = w.signal(None::<String>);
-    let place = w.node(
-        root,
-        NodeKind::Box,
-        look::column_layout().h(Sizing::Fill(1.)),
-        Visual::NONE,
-    );
-    lince_components::parts::credits(w, tabs, root, CREDITS);
-    let p = panel.clone();
-    w.effect(move |w| {
-        let shown = w.get(page);
-        w.untrack(|w| {
-            let body = if shown == 0 {
-                w.node(
-                    place,
-                    NodeKind::Box,
-                    look::column_layout().h(Sizing::Fill(1.)),
-                    Visual::NONE,
-                )
-            } else {
-                w.node(
-                    place,
-                    NodeKind::Scroll,
-                    look::column_layout()
-                        .h(Sizing::Fill(1.))
-                        .scroll_y()
-                        .gap(look::PANEL_GAP),
-                    Visual::NONE,
-                )
-            };
-            match shown {
-                0 => {
-                    if let Some(host) = w.ext::<LocalSettings>() {
-                        (host.0)(w, p.item, body);
-                    }
-                }
-                1 => {
-                    pages::organs(&p, w, body, snap, selected);
-                    identity::mount(&p, w, body);
-                }
-                2 => pages::nearby(&p, w, body, snap, selected, page),
-                3 => pages::add_contact(&p, w, body),
-                4 => pages::devices(&p, w, body, snap),
-                5 => pages::mail(&p, w, body),
-                6 => discovery::page(&p, w, body),
-                _ => discovery::profile(&p, w, body, &json!({})),
-            }
-            for (k, n) in editors(w, body).into_iter().enumerate() {
-                if let Some((was, text)) = drafts.borrow().get(&(shown, k))
-                    && *was == name(w, n)
-                    && *text != value(w, n)
-                {
-                    w.set_field_text(n, text);
-                }
-            }
-            shown_body.set(Some(body));
-        });
-    });
-}
 fn operation(payload: &Value) -> Option<(&'static str, &'static str)> {
     match (
         payload["action"].as_str()?,
@@ -324,3 +170,6 @@ pub(crate) mod testing {
         heard
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -653,14 +653,12 @@ async fn blobs(cell: &CellRuntime, cmd: ui::blobs::Command) -> Result<Value, Str
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[tokio::test]
-    async fn folder_commands_round_trip_through_the_castle_snapshot() {
-        use ui::directory::Command::*;
+    async fn test_cell() -> CellRuntime {
         let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
         store::organs::ensure_local(&engine.store.pool, "http://local")
             .await
             .unwrap();
-        let cell = CellRuntime {
+        CellRuntime {
             store: engine.store.clone(),
             engine,
             speech: None,
@@ -669,7 +667,72 @@ mod tests {
             commands: Default::default(),
             information: None,
             fiote: None,
-        };
+        }
+    }
+
+    #[tokio::test]
+    async fn organ_registration_is_address_only_and_round_trips_through_the_overview() {
+        let cell = test_cell().await;
+        let sessions = Sessions::default();
+        let run = |v| organ::execute(&cell, &sessions, ui::organ::Command::Act(v), false);
+        assert!(
+            run(json!({"action":"register-organ","head":"  ","body":"url"}))
+                .await
+                .is_err()
+        );
+        assert!(
+            run(json!({"action":"create-record","kind":"person","head":"test"}))
+                .await
+                .is_err()
+        );
+        let registered = run(json!({"action":"register-organ","head":"North","body":"https://north.example","kind":"person","slug":"local-organ"})).await.unwrap();
+        let id = registered["created"].as_str().unwrap();
+        let data = organ::snapshot(&cell).await.unwrap();
+        let row = data["organs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["uid"] == id)
+            .unwrap();
+        let local = store::organs::local(&cell.store.pool)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            run(json!({"action":"delete-record","target":local.uid}))
+                .await
+                .is_err()
+        );
+        assert!(row["contact"].is_null());
+        assert_ne!(row["slug"], "local-organ");
+        run(json!({"action":"edit-record-text","target":id,"head":"East","body":"https://east.example"})).await.unwrap();
+        let data = organ::snapshot(&cell).await.unwrap();
+        assert!(
+            data["organs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["uid"] == id
+                    && r["head"] == "East"
+                    && r["body"] == "https://east.example")
+        );
+        run(json!({"action":"delete-record","target":id}))
+            .await
+            .unwrap();
+        let data = organ::snapshot(&cell).await.unwrap();
+        assert!(
+            data["organs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r["uid"] != id)
+        );
+    }
+
+    #[tokio::test]
+    async fn folder_commands_round_trip_through_the_castle_snapshot() {
+        use ui::directory::Command::*;
+        let cell = test_cell().await;
         let grant = |dir: &tempfile::TempDir| {
             cell.engine
                 .file_grants

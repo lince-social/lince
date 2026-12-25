@@ -1,5 +1,5 @@
 use super::*;
-use lince_content::{rows::dirty, vocab::PopupSide};
+use lince_content::vocab::PopupSide;
 use lince_controls::{
     icon::{self, Icon},
     popup,
@@ -104,22 +104,6 @@ struct Hub {
     full: bool,
 }
 
-struct View {
-    route: Route,
-    root: Node,
-    scope: ScopeId,
-    status: Signal<Arc<str>>,
-    focus: Rc<Cell<Option<(Node, u32)>>>,
-}
-
-fn refresh_access(w: &mut W, root: Node) {
-    let mut nodes = vec![root];
-    while let Some(n) = nodes.pop() {
-        w.sem_dirty.insert(n);
-        nodes.extend(w.rows.children(n));
-    }
-}
-
 pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, body: Node, framed: bool, full: bool) {
     let mut path = vec![Route::Home];
     if full && panel.shared_host.borrow().is_some() {
@@ -156,68 +140,15 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, body: Node, framed: bool, full
             }
         });
     });
-    let host = w.current_scope();
     let container = w.node(body, NodeKind::Box, layout(framed), Visual::NONE);
-    let reset = panel.clone();
-    w.on_cleanup(move |_| reset.page_status.set(None));
-    let mut views = Vec::<View>::new();
-    w.effect(move |w| {
-        let path = w.get(nav.0);
-        let Some(route) = path.last() else { return };
-        w.untrack(|w| {
-            let same = views
-                .iter()
-                .any(|v| &v.route == route && w.rows.parent[v.root as usize] == container);
-            let mut restore = false;
-            views.retain_mut(|v| {
-                if !same && w.rows.parent[v.root as usize] == container {
-                    if w.focus
-                        .is_some_and(|(_, n)| w.focus_order_under(v.root).contains(&n))
-                    {
-                        restore = true;
-                        w.set_focus(None);
-                    }
-                    w.rows.detach(v.root);
-                    refresh_access(w, v.root);
-                }
-                if !v.route.permanent() && !path.contains(&v.route) {
-                    w.dispose(v.scope);
-                    return false;
-                }
-                true
-            });
-            if same {
-                return;
-            }
-            let target = if let Some(v) = views.iter().find(|v| &v.route == route) {
-                w.rows.append(container, v.root);
-                hub.panel.page_status.set(Some(v.status));
-                v
-            } else {
-                let scope = w.new_scope_in(host);
-                let view = w.within(scope, |w| {
-                    hub.view(w, container, route.clone(), scope, framed)
-                });
-                views.push(view);
-                views.last().unwrap()
-            };
-            w.rows.mark(target.root, dirty::PLACE);
-            refresh_access(w, target.root);
-            w.rows.mark(container, dirty::STRUCT | dirty::MEASURE);
-            w.sem_dirty.insert(container);
-            w.paint_dirty.insert(w.rows.content_boundary(container));
-            w.layout_dirty.insert(hub.panel.item);
-            w.hit_dirty.insert(hub.panel.item);
-            if restore {
-                let order = w.focus_order_under(target.root);
-                let focus = target
-                    .focus
-                    .get()
-                    .filter(|&(n, ver)| order.contains(&n) && w.rows.ver[n as usize] == ver);
-                w.set_focus(focus.map(|f| f.0).or_else(|| order.first().copied()));
-            }
-        });
-    });
+    crate::views::mount(
+        w,
+        panel,
+        container,
+        nav.0,
+        Route::permanent,
+        move |w, parent, route, status| hub.view(w, parent, route, status, framed),
+    );
     if framed {
         popup::escape_closes(w, container, Rc::new(move |w| nav.back(w)));
     }
@@ -232,23 +163,28 @@ fn layout(framed: bool) -> LayoutStyle {
 }
 
 impl Hub {
-    fn view(&self, w: &mut W, parent: Node, route: Route, scope: ScopeId, framed: bool) -> View {
+    fn view(
+        &self,
+        w: &mut W,
+        parent: Node,
+        route: &Route,
+        status: Signal<Arc<str>>,
+        framed: bool,
+    ) -> (Node, Node) {
         let root = w.node(
             parent,
             NodeKind::Box,
             layout(framed).gap(look::PANEL_GAP),
             Visual::NONE,
         );
-        let status = w.signal(Arc::<str>::from(""));
-        self.panel.page_status.set(Some(status));
         let nav = self.nav;
         let header = look::row(w, root, look::COLUMN_GAP);
-        if route != Route::Home {
+        if *route != Route::Home {
             icon::icon_button(w, header, Icon::Back, "Back", move |w| nav.back(w));
         }
         let heading = look::heading(w, header, route.title());
         w.set_layout(heading, LayoutStyle::default().w(Sizing::Fill(1.)));
-        if route == Route::Home {
+        if *route == Route::Home {
             icon::icon_button(w, header, Icon::Plus, "Add sync", move |w| {
                 nav.open(w, Route::Add)
             });
@@ -267,7 +203,7 @@ impl Hub {
                 Route::Plugins,
                 Route::Workspaces,
             ]);
-            pages.retain(|p| *p != route);
+            pages.retain(|p| p != route);
             menu(
                 w,
                 header,
@@ -301,15 +237,15 @@ impl Hub {
         } else {
             look::stack(w, root)
         };
-        match &route {
+        match route {
             Route::Home => self.home(w, body),
             Route::Add => self.add(w, body),
             Route::Details(key) => self.details(w, body, key),
-            Route::Edit(key) | Route::New(key) => self.editor(w, body, key, &route, status),
+            Route::Edit(key) | Route::New(key) => self.editor(w, body, key, route, status),
             Route::Remove(key) => self.remove(w, body, key),
             Route::General | Route::Activity => {
                 if let Some(h) = w.ext::<lince_component_hosts::SyncActivity>() {
-                    if route == Route::General {
+                    if *route == Route::General {
                         (h.settings)(w, body);
                     } else {
                         (h.activity)(w, body);
@@ -326,30 +262,11 @@ impl Hub {
             Route::Plugins => plugins::packages(&self.panel, w, body, self.plugins),
             Route::Workspaces => workspace::mount(&self.panel, w, body),
         }
-        let focus = Rc::new(Cell::new(None));
-        let previous = focus.clone();
-        w.effect(move |w| {
-            let Some(n) = w.focus_tracked() else { return };
-            let mut ancestor = n;
-            while w.rows.is_live(ancestor) {
-                if ancestor == body {
-                    previous.set(Some((n, w.rows.ver[n as usize])));
-                    break;
-                }
-                ancestor = w.rows.parent[ancestor as usize];
-            }
-        });
-        View {
-            route,
-            root,
-            scope,
-            status,
-            focus,
-        }
+        (root, body)
     }
 }
 
-fn menu(
+pub(super) fn menu(
     w: &mut W,
     parent: Node,
     symbol: &str,

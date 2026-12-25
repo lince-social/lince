@@ -324,7 +324,7 @@ pub fn install(
     w.set_ext(Rc::new(ui::organ::LocalSettings(Rc::new(
         |w, item, parent| {
             let panel = lince_spaces::configuration::Panel::new(w, item);
-            (panel.builder())(w, item, parent);
+            (panel.organ_settings())(w, item, parent);
         },
     ))));
     w.set_ext(Rc::new(lince_component_hosts::RemoteProtein(Rc::new(

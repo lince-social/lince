@@ -31,46 +31,7 @@ pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node) {
         vec![],
         None,
     );
-    compose(p, w, root, None, &json!({}));
-    form(
-        p,
-        w,
-        root,
-        "Inspect a social server",
-        action(json!({"command":"inspect-service","endpoint":""})),
-        vec![field(
-            "/request/endpoint",
-            "Pinned server endpoint ID",
-            Kind::Text,
-            json!(""),
-        )],
-        None,
-    );
-    form(
-        p,
-        w,
-        root,
-        "Reset this device's live private messaging keys",
-        action(json!({"command":"reset-private-sessions"})),
-        vec![],
-        Some(
-            "Reset live private keys on this Cell? History and owner authority remain, but old encrypted queues are held and fresh messaging keys need owner authorization.",
-        ),
-    );
-    form(
-        p,
-        w,
-        root,
-        "Prepare from a Need, Contribution or Transport",
-        action(json!({"command":"prepare-from-record","source":""})),
-        vec![field(
-            "/request/source",
-            "Existing Record reference",
-            Kind::Text,
-            json!(""),
-        )],
-        None,
-    );
+    section(w, root, "Find announcements");
     form(
         p,
         w,
@@ -106,6 +67,49 @@ pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node) {
             ),
         ],
         None,
+    );
+    section(w, root, "New announcement");
+    form(
+        p,
+        w,
+        root,
+        "Prepare from a Need, Contribution or Transport",
+        action(json!({"command":"prepare-from-record","source":""})),
+        vec![field(
+            "/request/source",
+            "Existing Record reference",
+            Kind::Text,
+            json!(""),
+        )],
+        None,
+    );
+
+    compose(p, w, root, None, &json!({}));
+    section(w, root, "Server and privacy");
+    form(
+        p,
+        w,
+        root,
+        "Inspect a social server",
+        action(json!({"command":"inspect-service","endpoint":""})),
+        vec![field(
+            "/request/endpoint",
+            "Pinned server endpoint ID",
+            Kind::Text,
+            json!(""),
+        )],
+        None,
+    );
+    form(
+        p,
+        w,
+        root,
+        "Reset this device's live private messaging keys",
+        action(json!({"command":"reset-private-sessions"})),
+        vec![],
+        Some(
+            "Reset live private keys on this Cell? History and owner authority remain, but old encrypted queues are held and fresh messaging keys need owner authorization.",
+        ),
     );
 }
 

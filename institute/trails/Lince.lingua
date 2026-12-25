@@ -643,7 +643,7 @@ These and many more behaviors add logic and customization to your experience on 
 
 # Design primitives
 
-[Open design work](../Design.md) · [Final](../README.md) · [Laboratory](#laboratory)
+[Open design work](final/Design.md) · [Final](final/README.md) · [Laboratory](#laboratory)
 
 At rest, give the work the most space. During an action, keep the target, proposed change and consequence together. Afterwards, show what took effect and how to recover. Someone joining midway should be able to tell which object will change if they press Enter.
 
@@ -651,10 +651,10 @@ At rest, give the work the most space. During an action, keep the target, propos
 
 | Layer | Reuse | What the caller decides |
 |---|---|---|
-| Theme | [Tokens and presets](../../../../crates/presentation-models/src/tokens.rs), [resolution](../../../../crates/controls/src/theme.rs), [Content](../../../../crates/content/src/theme.rs) | Which role expresses the state and where an override ends |
-| Control | [Shared look and layout](../../../../crates/controls/src/look.rs), [icons](../../../../crates/controls/src/icon.rs), [dropdown](../../../../crates/controls/src/dropdown.rs), [popup](../../../../crates/controls/src/popup.rs), [text selection](../../../../crates/content/src/text/select.rs) | Name, value, range, permission and effect |
-| Component | [Panel parts](../../../../crates/components/src/parts.rs), [Record kit](../../../../crates/records/src/kit.rs), [Fiote forms](../../../../crates/fiote-castle/src/session/settings/parts.rs) | Subject, reading order, state ownership, commitment and recovery |
-| Workspace | [Inspector](../../../../crates/workspace/src/component.rs), [canvas operations](../../../../crates/interface/src/canvas_host/desk/edits.rs) | Selection, grouping, authority, persistence and undo scope |
+| Theme | [Tokens and presets](../../crates/presentation-models/src/tokens.rs), [resolution](../../crates/controls/src/theme.rs), [Content](../../crates/content/src/theme.rs) | Which role expresses the state and where an override ends |
+| Control | [Shared look and layout](../../crates/controls/src/look.rs), [icons](../../crates/controls/src/icon.rs), [dropdown](../../crates/controls/src/dropdown.rs), [popup](../../crates/controls/src/popup.rs), [text selection](../../crates/content/src/text/select.rs) | Name, value, range, permission and effect |
+| Component | [Panel parts](../../crates/components/src/parts.rs), [Record kit](../../crates/records/src/kit.rs), [Fiote forms](../../crates/fiote-castle/src/session/settings/parts.rs) | Subject, reading order, state ownership, commitment and recovery |
+| Workspace | [Inspector](../../crates/workspace/src/component.rs), [canvas operations](../../crates/interface/src/canvas_host/desk/edits.rs) | Selection, grouping, authority, persistence and undo scope |
 
 Use the smallest existing builder that owns the behavior. A recurring defect in two consumers is a reason to look for a shared fix. A domain rule such as when a transfer becomes binding belongs in the component.
 
@@ -665,11 +665,11 @@ Use the smallest existing builder that owns the behavior. A recurring defect in 
 - Give each input one visible caption or an unambiguous shared heading. Match its accessible name. A placeholder may illustrate a value. Keep the label and unit readable after typing. Two equal numbers must still be distinguishable.
 - Size a short value for its sign, precision and unit. Let paths and prose use remaining width. Preserve parsing, precision, limits and the full editable value when space runs out. Leave an invalid draft in place with a specific correction.
 - Use shared type roles, padding, gaps and hit areas. Apply scale once. Keep glyphs legible over the actual surface. Use named icons with a keyboard route.
-- Make readouts, errors and messages selectable and copyable. Check accents, emoji, line breaks and exact clipboard content. Preserve links, secret fields and deliberate drag handles. [Message text](../../../../crates/boards/src/threads/message.rs) and [the text case](../../../../crates/interface/cases/design-system-text.case) are examples.
+- Make readouts, errors and messages selectable and copyable. Check accents, emoji, line breaks and exact clipboard content. Preserve links, secret fields and deliberate drag handles. [Message text](../../crates/boards/src/threads/message.rs) and [the text case](../../crates/interface/cases/design-system-text.case) are examples.
 
 ### Selection, focus and input
 
-- Show the chosen value, keyboard focus and pointer hover independently. Test three different rows at once. Pair selected ink with the resolved fill in all four presets and after local overrides. The [current automated selection check](../../../../crates/interface/src/driver/run.rs) uses 3:1. A higher threshold remains a design decision.
+- Show the chosen value, keyboard focus and pointer hover independently. Test three different rows at once. Pair selected ink with the resolved fill in all four presets and after local overrides. The [current automated selection check](../../crates/interface/src/driver/run.rs) uses 3:1. A higher threshold remains a design decision.
 - Pressing a trigger twice closes its menu. Escape dismisses the top layer and returns focus to its trigger without changing the value. Enter applies the displayed choice once. Tab follows visible reading order and skips hidden or clipped destinations. Keep the last row reachable by keyboard and pointer.
 - Match the hit area to the painted control, including edges. A tooltip, title or overlay must never redirect a press to the item underneath. Keep the caret, draft and reading position stable while data arrives.
 
@@ -700,22 +700,22 @@ For groups, make the destination of every action inspectable. An independent cop
 
 ## Laboratory
 
-Open **Laboratory → Design system** for [isolated controls](../../../../crates/interface/src/driver/panel/design_system.rs). Use the [Store gallery](../../../../crates/interface/src/gallery.rs) for miniatures and [Showoff](../../../../crates/interface/src/driver/showoff.rs) for whole objects.
+Open **Laboratory → Design system** for [isolated controls](../../crates/interface/src/driver/panel/design_system.rs). Use the [Store gallery](../../crates/interface/src/gallery.rs) for miniatures and [Showoff](../../crates/interface/src/driver/showoff.rs) for whole objects.
 
 | Question | Replay |
 |---|---|
-| Can I find the example, inspect the builder and reset only the example? | [Catalogue](../../../../crates/interface/cases/design-system-catalogue.case) |
-| Which item is chosen, focused or under the pointer? | [Dropdown](../../../../crates/interface/cases/design-system-dropdown.case), [rows](../../../../crates/interface/cases/design-system-rows.case), [popups](../../../../crates/interface/cases/design-system-popups.case) |
-| Do units, precision, invalid drafts, local overrides and reset survive? | [Fields](../../../../crates/interface/cases/design-system-fields.case), [slider](../../../../crates/interface/cases/design-system-slider.case), [color](../../../../crates/interface/cases/design-system-color.case), [dates](../../../../crates/interface/cases/design-system-dates.case) |
-| What will this do and what actually happened? | [Actions](../../../../crates/interface/cases/design-system-actions.case), [text](../../../../crates/interface/cases/design-system-text.case), [progress](../../../../crates/interface/cases/design-system-progress.case) |
+| Can I find the example, inspect the builder and reset only the example? | [Catalogue](../../crates/interface/cases/design-system-catalogue.case) |
+| Which item is chosen, focused or under the pointer? | [Dropdown](../../crates/interface/cases/design-system-dropdown.case), [rows](../../crates/interface/cases/design-system-rows.case), [popups](../../crates/interface/cases/design-system-popups.case) |
+| Do units, precision, invalid drafts, local overrides and reset survive? | [Fields](../../crates/interface/cases/design-system-fields.case), [slider](../../crates/interface/cases/design-system-slider.case), [color](../../crates/interface/cases/design-system-color.case), [dates](../../crates/interface/cases/design-system-dates.case) |
+| What will this do and what actually happened? | [Actions](../../crates/interface/cases/design-system-actions.case), [text](../../crates/interface/cases/design-system-text.case), [progress](../../crates/interface/cases/design-system-progress.case) |
 
 ## Adoption
 
 1. Reproduce the smallest current failure. Prioritize wrong targets, lost work and misleading success, then legibility, discovery and space for the subject. Historical captures suggest questions. Current behavior decides the fix.
-2. Keep shared examples independent of accounts, devices and network access. Verify a second caller, such as [Protein](../../../../crates/records/src/protein.rs) and [Theme](../../../../crates/workspace/src/customization.rs) for selection. Preserve the nearest working case. Include the [Ailuros checks](../Ailuros.md#ailuros-every-round) when affected.
+2. Keep shared examples independent of accounts, devices and network access. Verify a second caller, such as [Protein](../../crates/records/src/protein.rs) and [Theme](../../crates/workspace/src/customization.rs) for selection. Preserve the nearest working case. Include the [Ailuros checks](final/Ailuros.md) when affected.
 3. Check default placement, narrow and wide sizes, larger type, English and Brazilian Portuguese, Dark, Light, Moss and Comfy Pink. Exercise pointer and keyboard, empty and populated states, loading, refusal, retry and return.
 4. Pair a behavioral assertion with a settled rendered frame at the same size, camera and input. Check clipped edges and legibility against the actual background. Record revision, reproduction, outcome and any untested condition. A control tree alone cannot establish visual quality.
-5. Correct a broken invariant independently. If two arrangements both preserve the task, take the smallest remaining choice to the [live session](../Design.md#desk).
+5. Correct a broken invariant independently. If two arrangements both preserve the task, take the smallest remaining choice to the [live session](final/Design.md#desk).
 
 } r_99NWECF19VKV94HQQ3G3ASMC4M
 

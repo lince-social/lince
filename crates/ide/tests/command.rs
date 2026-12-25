@@ -57,18 +57,24 @@ fn show() -> (StageDouble, Rc<DocStore>) {
     (d, docs)
 }
 
+fn request_id(d: &StageDouble, part: &str) -> u64 {
+    d.c.w
+        .store
+        .out
+        .iter()
+        .rev()
+        .find_map(|request| match request {
+            Request::Run { id, spec, .. } if spec.contains(part) => Some(*id),
+            _ => None,
+        })
+        .expect("requested a language tool")
+}
+
 fn answer(d: &mut StageDouble, part: &str, result: Reply) {
-    let id =
-        d.c.w
-            .store
-            .out
-            .iter()
-            .rev()
-            .find_map(|request| match request {
-                Request::Run { id, spec, .. } if spec.contains(part) => Some(*id),
-                _ => None,
-            })
-            .expect("requested a language tool");
+    reply(d, request_id(d, part), result);
+}
+
+fn reply(d: &mut StageDouble, id: u64, result: Reply) {
     d.c.bus.push_back(Envelope {
         stamp: id,
         body: Body::Receipt(Receipt::Done {
@@ -304,8 +310,7 @@ fn ctrl_click_opens_the_resolved_record_but_plain_click_edits() {
     assert_eq!(doc.borrow().text(), "print(@fresh-fruit);");
 }
 
-#[test]
-fn ide_files_use_the_same_local_completion_and_check_the_outer_file() {
+fn active_file() -> (StageDouble, Rc<std::cell::RefCell<editor::Doc>>) {
     use lince_ide::{Ide, IdeDef, Tab};
     let bytes = include_bytes!("../../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf");
     let mut fonts = lince_content::text::FontDb::default();
@@ -340,6 +345,12 @@ fn ide_files_use_the_same_local_completion_and_check_the_outer_file() {
     d.attach();
     let view = doc.borrow().view_node(1).unwrap();
     d.w().set_focus(Some(view));
+    (d, doc)
+}
+
+#[test]
+fn ide_files_use_the_same_local_completion_and_check_the_outer_file() {
+    let (mut d, doc) = active_file();
     editor::replace(d.w(), &doc, 1, 0..0, "let apples = 4;\nprint(app");
     pause(&mut d);
     answer(
@@ -382,22 +393,61 @@ fn escape_dismisses_pending_database_completion_and_keeps_copy_working() {
     use lince_content::text::keys::keysym;
     use lince_content::vocab::Mods;
     use lince_ide::runs::LinguaMatch;
-    let (mut d, doc) = active();
-    editor::replace(d.w(), &doc, 1, 0..9, "@ap");
-    pause(&mut d);
-    d.press_key(keysym::ESCAPE, Mods(0));
-    answer(
-        &mut d,
-        "lingua-lookup",
-        Reply::new(vec![LinguaMatch {
-            label: "@apples".into(),
-            token: "@apples".into(),
-        }]),
-    );
-    assert!(d.find(Role::Button, "@apples").is_none());
-    d.press_key(keysym::LOWER_A, Mods(Mods::CTRL));
-    d.press_key(keysym::LOWER_C, Mods(Mods::CTRL));
-    d.pump();
-    assert!(d.c.w.selections.values().any(|s| &**s == "@ap"));
-    assert_eq!(doc.borrow().text(), "@ap");
+    for open in [active, active_file] {
+        let (mut d, doc) = open();
+        let len = doc.borrow().rope.len_chars();
+        editor::replace(d.w(), &doc, 1, 0..len, "@ap");
+        pause(&mut d);
+        let lookup = request_id(&d, "lingua-lookup");
+        d.press_key(keysym::ESCAPE, Mods(0));
+        assert!(!d.c.w.store.runs.knows(lookup));
+        reply(
+            &mut d,
+            lookup,
+            Reply::new(vec![LinguaMatch {
+                label: "@apples".into(),
+                token: "@apples".into(),
+            }]),
+        );
+        assert!(d.find(Role::Button, "@apples").is_none());
+        d.press_key(keysym::LOWER_A, Mods(Mods::CTRL));
+        d.press_key(keysym::LOWER_C, Mods(Mods::CTRL));
+        d.pump();
+        assert!(d.c.w.selections.values().any(|s| &**s == "@ap"));
+        assert_eq!(doc.borrow().text(), "@ap");
+    }
+}
+
+#[test]
+fn escape_before_the_timer_does_not_cancel_checks_or_reopen_old_suggestions() {
+    use lince_content::text::keys::keysym;
+    use lince_content::vocab::Mods;
+    use lince_ide::runs::LinguaMatch;
+    for open in [active, active_file] {
+        let (mut d, doc) = open();
+        let len = doc.borrow().rope.len_chars();
+        editor::replace(d.w(), &doc, 1, 0..len, "#fr");
+        d.pump();
+        d.press_key(keysym::ESCAPE, Mods(0));
+        pause(&mut d);
+        assert!(!d.c.w.store.out.iter().any(|request| matches!(request,
+            Request::Run {spec, ..} if spec.contains("lingua-lookup"))));
+        assert!(d.c.w.store.runs.knows(request_id(&d, "\"format\":false")));
+        d.press_key(keysym::SPACE, Mods(Mods::CTRL));
+        let old = request_id(&d, "lingua-lookup");
+        d.press_key(keysym::SPACE, Mods(Mods::CTRL));
+        let new = request_id(&d, "lingua-lookup");
+        assert_ne!(old, new);
+        let matches = |s: &str| {
+            Reply::new(vec![LinguaMatch {
+                label: s.into(),
+                token: s.into(),
+            }])
+        };
+        reply(&mut d, new, matches("#fruit"));
+        reply(&mut d, old, matches("#friday"));
+        assert!(d.find(Role::Button, "#friday").is_none());
+        d.click(Role::Button, "#fruit").unwrap();
+        assert_eq!(doc.borrow().text(), "#fruit");
+    }
 }

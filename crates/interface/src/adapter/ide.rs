@@ -526,64 +526,20 @@ async fn asked(
 
 fn inspect_lingua(text: &str, format: bool, file: bool) -> LinguaReport {
     let check = || -> Result<Option<Arc<str>>, (u32, Arc<str>)> {
-        let parse = |source: &str, first: u32| {
-            lingua::parse(source).map_err(|error| {
-                let line = error
-                    .message
-                    .split_once(" at line ")
-                    .and_then(|(_, position)| position.split(',').next()?.parse::<u32>().ok())
-                    .unwrap_or(1);
-                let row = first + line.saturating_sub(1);
-                let message = error.message.replacen(
-                    &format!(" at line {line},"),
-                    &format!(" at line {},", row + 1),
-                    1,
-                );
-                (row, Arc::from(message))
-            })
+        let issue = |offset: usize, message: String| {
+            let line = text.get(..offset).unwrap_or(text).matches('\n').count() as u32;
+            (line, Arc::from(message))
         };
-        let outer = parse(text, 0)?;
-        let script = if file {
-            lingua::command_in_file(&outer).map_err(|error| (0, Arc::from(error.message)))?
-        } else {
-            None
-        };
-        let inner;
-        let (source, first, doc) = if let Some(script) = script {
-            let first = text
-                .find(script)
-                .map_or(0, |at| text[..at].matches('\n').count() as u32);
-            inner = parse(script, first)?;
-            (script, first, &inner)
-        } else {
-            (text, 0, &outer)
-        };
-        nucleus::script::validate(doc).map_err(|error| {
-            let before = source.get(..error.offset).unwrap_or("");
-            let line = first + before.matches('\n').count() as u32;
-            (line, Arc::from(error.message))
-        })?;
+        let program = lingua::parse_program(text, file)
+            .map_err(|error| issue(error.offset(), error.message))?;
+        nucleus::script::validate(&program.document)
+            .map_err(|error| issue(program.offset + error.offset, error.message))?;
         if !format {
             return Ok(None);
         }
-        let formatted = lingua::format(doc);
-        let result = if script.is_some() {
-            let Some(at) = text.find(source).filter(|_| !source.is_empty()) else {
-                return Ok(None);
-            };
-            let mut output = text.to_owned();
-            output.replace_range(at..at + source.len(), &formatted);
-            let checked = parse(&output, 0)?;
-            if lingua::command_in_file(&checked).ok().flatten() != Some(&formatted) {
-                return Err((
-                    0,
-                    Arc::from("The formatted script would change its surrounding Record"),
-                ));
-            }
-            output
-        } else {
-            formatted
-        };
+        let result = program
+            .formatted()
+            .map_err(|error| issue(program.offset, error.message))?;
         Ok((result != text).then(|| Arc::from(result)))
     };
     match check() {
@@ -823,22 +779,27 @@ mod tests {
     use super::*;
     use engine::file_grants::{Mode, Origin};
 
-    #[test]
-    fn command_runs_the_current_code_view_and_restores_the_plain_field() {
-        use lince_components::editor::{self, DocStore, Syntax};
-        use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Receipt, Request, Value};
-        use lince_content::harness::{StageDouble, headless_content};
-        use lince_content::rows::Role;
-        use lince_content::vocab::Lod;
-        use lince_files::{
-            command,
-            runs::{CommandLanguage, CommandSettings, FilesRun},
-        };
-        use std::rc::Rc;
+    use lince_components::editor::{self, DocStore, Syntax};
+    use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Receipt, Request, Value};
+    use lince_content::harness::{StageDouble, headless_content};
+    use lince_content::rows::Role;
+    use lince_content::vocab::Lod;
+    use lince_files::{
+        command,
+        runs::{CommandLanguage, CommandSettings, FilesRun},
+    };
+    use std::rc::Rc;
 
+    fn command_workspace() -> (StageDouble, Rc<DocStore>) {
         let (c, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
         let mut d = StageDouble::new(c, block, [1280.0, 960.0]);
-        d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("slug", 3)]);
+        d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("slug", 3), ("kind", 4)]);
+        d.w().store_patch(&Patch {
+            record: 7,
+            field: 4,
+            rev: 1,
+            value: Value::Text("command".into()),
+        });
         d.w().store_patch(&Patch {
             record: 7,
             field: 2,
@@ -853,6 +814,47 @@ mod tests {
                     lince_ide::command::tools(w, parent, uid, &installed, height, raw)
                 },
             ))));
+        (d, docs)
+    }
+
+    fn answer(d: &mut StageDouble, tool: &str, result: Reply) {
+        let id =
+            d.c.w
+                .store
+                .out
+                .iter()
+                .rev()
+                .find_map(|request| match request {
+                    Request::Run { id, spec, .. } if spec.contains(tool) => Some(*id),
+                    _ => None,
+                })
+                .unwrap();
+        d.c.bus.push_back(Envelope {
+            stamp: id,
+            body: Body::Receipt(Receipt::Done {
+                id,
+                result: Ok(Some(result)),
+            }),
+        });
+        d.pump();
+    }
+
+    fn select_lingua(d: &mut StageDouble) {
+        answer(
+            d,
+            "command-language",
+            Reply::new(CommandSettings {
+                language: CommandLanguage::Lingua,
+                managed: true,
+            }),
+        );
+        d.click(Role::Button, "Code editor").unwrap();
+        d.pump();
+    }
+
+    #[test]
+    fn command_runs_the_current_code_view_and_restores_the_plain_field() {
+        let (mut d, docs) = command_workspace();
         d.w().add_item(
             1,
             "Command",
@@ -861,16 +863,6 @@ mod tests {
         d.place(1, [0.0, 0.0], command::SIZE, Lod::Live);
         d.pump();
         d.attach();
-        let id =
-            d.c.w
-                .store
-                .out
-                .iter()
-                .find_map(|request| match request {
-                    Request::Run { id, spec, .. } if spec.contains("command-language") => Some(*id),
-                    _ => None,
-                })
-                .unwrap();
         d.click(Role::Button, "Run").unwrap();
         assert!(
             !d.c.w
@@ -879,19 +871,7 @@ mod tests {
                 .iter()
                 .any(|r| matches!(r, Request::Run { spec, .. } if spec.contains("command-start")))
         );
-        d.c.bus.push_back(Envelope {
-            stamp: 1,
-            body: Body::Receipt(Receipt::Done {
-                id,
-                result: Ok(Some(Reply::new(CommandSettings {
-                    language: CommandLanguage::Lingua,
-                    managed: true,
-                }))),
-            }),
-        });
-        d.pump();
-        d.click(Role::Button, "Code editor").unwrap();
-        d.pump();
+        select_lingua(&mut d);
         let doc = docs.body(d.w(), 7, 2, Syntax::Lingua);
         assert!(doc.borrow().view_node(1).is_some());
         editor::replace(d.w(), &doc, 1, 6..7, "42");
@@ -913,6 +893,71 @@ mod tests {
         d.pump();
         let field = d.find(Role::TextInput, "Command script").unwrap();
         assert_eq!(d.w().field_text(field), Some("print(42);"));
+    }
+
+    #[test]
+    fn command_record_keeps_edits_and_cancels_lookups_when_reopening_the_description() {
+        use lince_content::reactive::RtExt;
+        use lince_content::text::keys::keysym;
+        use lince_content::vocab::Mods;
+        use lince_records::description::{DescDef, Mode, description};
+
+        let (mut d, docs) = command_workspace();
+        d.w().add_item(
+            1,
+            "Record",
+            Rc::new(|w, _, parent| {
+                let mode = w.signal(Mode::Raw);
+                description(
+                    w,
+                    parent,
+                    DescDef {
+                        record: 7,
+                        editable: true,
+                        editor_h: 240.0,
+                        save_state: false,
+                    },
+                    mode,
+                );
+            }),
+        );
+        d.place(1, [0.0, 0.0], [1024.0, 800.0], Lod::Live);
+        d.pump();
+        d.attach();
+        select_lingua(&mut d);
+        let doc = docs.body(d.w(), 7, 2, Syntax::Lingua);
+        let view = doc.borrow().view_node(1).unwrap();
+        d.w().set_focus(Some(view));
+        editor::replace(d.w(), &doc, 1, 0..9, "print(@ap");
+        d.pump();
+        d.press_key(keysym::SPACE, Mods(Mods::CTRL));
+        d.click(Role::Tab, "Pretty").unwrap();
+        d.pump();
+        answer(
+            &mut d,
+            "lingua-lookup",
+            Reply::new(vec![LinguaMatch {
+                label: "@apples".into(),
+                token: "@apples".into(),
+            }]),
+        );
+        assert!(d.find(Role::Button, "@apples").is_none());
+        d.click(Role::Tab, "Side by side").unwrap();
+        d.pump();
+        let field = d.find(Role::TextInput, "Description").unwrap();
+        assert_eq!(d.w().field_text(field), Some("print(@ap"));
+        d.click(Role::Button, "Code editor").unwrap();
+        d.pump();
+        editor::undo(d.w(), &doc, 1, false);
+        d.pump();
+        assert_eq!(doc.borrow().text(), "print(1);");
+        assert!(
+            !d.c.w
+                .store
+                .out
+                .iter()
+                .any(|r| matches!(r, Request::Run {spec, ..} if spec.contains("command-start")))
+        );
     }
 
     #[tokio::test]
@@ -983,6 +1028,14 @@ mod tests {
         let broken = inspect_lingua(&file.replace(script, "print(;\n"), true, true);
         assert!(broken.formatted.is_none());
         assert!(broken.issue.unwrap().0 >= 2);
+        let broken = file.replace(script, "print(1);\noops\n");
+        assert_eq!(inspect_lingua(&broken, false, true).issue.unwrap().0, 3);
+        let compact = file.replace("~~~lingua", "~~~lingua no-eol");
+        let wrapped = inspect_lingua(&compact, true, true);
+        assert_eq!(
+            wrapped.formatted.unwrap().as_ref(),
+            compact.replace(script, &formatted)
+        );
         let lesson = file
             .replace(", is #command", "")
             .replace(script, "print(;\n");

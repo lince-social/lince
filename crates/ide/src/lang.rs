@@ -37,11 +37,40 @@ pub(crate) struct Offer {
     pub items: Vec<Completion>,
 }
 
+pub(crate) struct Suggestions {
+    pub offer: Signal<Option<Rc<Offer>>>,
+    pub lookup: Cell<Option<MutationId>>,
+    pub automatic: Cell<bool>,
+}
+
+impl Suggestions {
+    pub fn new(w: &mut World) -> Rc<Self> {
+        Rc::new(Self {
+            offer: w.signal(None),
+            lookup: Cell::new(None),
+            automatic: Cell::new(false),
+        })
+    }
+
+    pub fn dismiss(&self, w: &mut World) -> bool {
+        let mut dismissed = self.automatic.take();
+        if let Some(id) = self.lookup.take() {
+            w.forget_run(id);
+            dismissed = true;
+        }
+        if w.peek(self.offer).flatten().is_some() {
+            w.set(self.offer, None);
+            dismissed = true;
+        }
+        dismissed
+    }
+}
+
 pub(crate) struct State {
     sessions: RefCell<FxHashMap<Arc<str>, Session>>,
     pub rev: Signal<u64>,
     diagnostics: RefCell<FxHashMap<Arc<str>, Rc<Vec<Diagnostic>>>>,
-    pub offer: Signal<Option<Rc<Offer>>>,
+    pub suggestions: Rc<Suggestions>,
     pub message: Signal<Arc<str>>,
     pub output: Signal<Arc<str>>,
     busy: Cell<Option<MutationId>>,
@@ -62,7 +91,7 @@ impl State {
             sessions: RefCell::default(),
             rev: w.signal(0),
             diagnostics: RefCell::default(),
-            offer: w.signal(None),
+            suggestions: Suggestions::new(w),
             message: w.signal(Arc::from("")),
             output: w.signal(Arc::from("")),
             busy: Cell::new(None),
@@ -261,11 +290,11 @@ pub(crate) fn closed(w: &mut World, k: &Kept, source: &str) {
     if k.lang.diagnostics.borrow_mut().remove(source).is_some() {
         bump(w, k);
     }
-    if w.peek(k.lang.offer)
+    if w.peek(k.lang.suggestions.offer)
         .flatten()
         .is_some_and(|o| &*o.file == source)
     {
-        w.set(k.lang.offer, None);
+        w.set(k.lang.suggestions.offer, None);
     }
 }
 
@@ -353,7 +382,7 @@ fn native(k: &Kept, t: &Target) -> crate::lingua::Assist {
         doc: t.doc.clone(),
         file: Some(t.file.clone()),
         item: k.item,
-        offer: k.lang.offer,
+        suggestions: k.lang.suggestions.clone(),
         message: k.lang.message,
     }
 }
@@ -402,11 +431,11 @@ pub(crate) fn complete(w: &mut World, k: &Rc<Kept>) {
                     .map(|c| c.0.clone())
                     .unwrap_or_default();
                 if items.is_empty() {
-                    w.set(k.lang.offer, None);
+                    w.set(k.lang.suggestions.offer, None);
                     return Err("No completions".into());
                 }
                 w.set(
-                    k.lang.offer,
+                    k.lang.suggestions.offer,
                     Some(Rc::new(Offer {
                         caret: None,
                         file,
@@ -423,10 +452,10 @@ pub(crate) fn complete(w: &mut World, k: &Rc<Kept>) {
 }
 
 pub(crate) fn choose(w: &mut World, k: &Rc<Kept>, i: usize) {
-    let Some(offer) = w.peek(k.lang.offer).flatten() else {
+    let Some(offer) = w.peek(k.lang.suggestions.offer).flatten() else {
         return;
     };
-    w.set(k.lang.offer, None);
+    w.set(k.lang.suggestions.offer, None);
     let Some(doc) = k.docs.doc(&offer.file) else {
         return;
     };
@@ -712,7 +741,7 @@ fn severity(n: u8) -> &'static str {
 pub(crate) fn offer_bar(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     let k1 = k.clone();
     w.effect(move |w| {
-        let Some(offer) = w.get(k1.lang.offer) else {
+        let Some(offer) = w.get(k1.lang.suggestions.offer) else {
             return;
         };
         if w.get(k1.active).as_ref() != Some(&offer.file) {
@@ -735,7 +764,7 @@ pub(crate) fn offer_bar(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
         }
         let k2 = k1.clone();
         look::button(w, row, "Cancel completion", move |w| {
-            w.set(k2.lang.offer, None)
+            k2.lang.suggestions.dismiss(w);
         });
     });
 }

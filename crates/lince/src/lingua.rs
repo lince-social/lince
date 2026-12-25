@@ -77,17 +77,16 @@ pub fn dispatch(arguments: &[String]) -> Result<(), String> {
         };
         for path in &paths {
             let source = read_source(path)?;
-            let document = lingua::parse(&source)
-                .map_err(|error| diagnostic(path, &source, 0, &error.message))?;
+            let program = executable(path, &source)?;
+            configuration(&program.document, path)?;
             if command == "check" {
-                let (document, offset) = executable(path, &source, document)?;
-                configuration(&document, path)?;
-                nucleus::script::validate(&document).map_err(|error| {
-                    diagnostic(path, &source, offset + error.offset, &error.message)
+                nucleus::script::validate(&program.document).map_err(|error| {
+                    diagnostic(path, &source, program.offset + error.offset, &error.message)
                 })?;
             } else {
-                configuration(&document, path)?;
-                let formatted = lingua::format(&document);
+                let formatted = program
+                    .formatted()
+                    .map_err(|error| diagnostic(path, &source, program.offset, &error.message))?;
                 if write {
                     if source != formatted {
                         write_formatted(path, &formatted)?;
@@ -115,31 +114,18 @@ fn read_source(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn executable(
-    path: &Path,
-    source: &str,
-    document: ast::Document,
-) -> Result<(ast::Document, usize), String> {
-    let Some(script) = lingua::command_in_file(&document)
-        .map_err(|error| diagnostic(path, source, 0, &error.message))?
-    else {
-        return Ok((document, 0));
-    };
-    let offset = source.find(script).unwrap_or_default();
-    let inner =
-        lingua::parse(script).map_err(|error| diagnostic(path, source, offset, &error.message))?;
-    Ok((inner, offset))
+fn executable<'a>(path: &Path, source: &'a str) -> Result<lingua::Program<'a>, String> {
+    lingua::parse_program(source, true)
+        .map_err(|error| diagnostic(path, source, error.offset(), &error.message))
 }
 
 fn run_source(path: &Path, source: &str, directory: Option<PathBuf>) -> Result<(), String> {
-    let document =
-        lingua::parse(source).map_err(|error| diagnostic(path, source, 0, &error.message))?;
-    let (document, offset) = executable(path, source, document)?;
-    let configured = configuration(&document, path)?;
+    let program = executable(path, source)?;
+    let configured = configuration(&program.document, path)?;
     let mut host = data::DataHost::new(directory.or(configured));
     Evaluator::new(&mut host)
-        .run(&document)
-        .map_err(|error| diagnostic(path, source, offset + error.offset, &error.message))
+        .run(&program.document)
+        .map_err(|error| diagnostic(path, source, program.offset + error.offset, &error.message))
 }
 
 fn configuration(document: &ast::Document, path: &Path) -> Result<Option<PathBuf>, String> {

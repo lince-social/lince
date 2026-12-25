@@ -1,8 +1,6 @@
 use std::{collections::BTreeSet, path::Path};
 
-use rust_sitter::tree_sitter::Node;
-
-use crate::{Diagnostic, ast, diagnostic, parse_with_tree};
+use crate::{Diagnostic, ast, diagnostic, nodes, parse_with_tree};
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct Requirement {
@@ -20,7 +18,7 @@ pub fn discover(path: &Path, source: &str) -> Result<Vec<Requirement>, Diagnosti
 }
 
 fn discover_in(source: &str) -> Result<Vec<Requirement>, Diagnostic> {
-    let (document, tree) = parse_with_tree(source)?;
+    let (document, tree) = parse_with_tree(source).map_err(|error| error.diagnostic(source))?;
     let mut locations = Vec::new();
     nodes(tree.root_node(), "Record", &mut locations);
     let records = document.declarations.iter().filter_map(|declaration| {
@@ -106,17 +104,6 @@ fn discover_in(source: &str) -> Result<Vec<Requirement>, Diagnostic> {
         }
     }
     Ok(requirements)
-}
-
-fn nodes<'tree>(node: Node<'tree>, kind: &str, output: &mut Vec<Node<'tree>>) {
-    if node.kind() == kind {
-        output.push(node);
-        return;
-    }
-    let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
-        nodes(child, kind, output);
-    }
 }
 
 fn fence_marker(line: &str) -> Option<(u8, usize, &str)> {

@@ -671,8 +671,7 @@ fn keys(w: &mut World, root: NodeIdx, k: &Rc<Kept>) {
                 state::find(w, &k1, FindFocus::Replace);
             } else if ctrl && letter(b'g') {
                 state::find(w, &k1, FindFocus::Line);
-            } else if ks == keysym::ESCAPE && w.peek(k1.lang.offer).flatten().is_some() {
-                w.set(k1.lang.offer, None);
+            } else if ks == keysym::ESCAPE && k1.lang.suggestions.dismiss(w) {
                 state::focus_editor(w, &k1);
             } else {
                 return false;

@@ -193,3 +193,155 @@ fn query_filter_transform_and_print_use_the_selected_readonly_database() {
         store.pool.close().await;
     });
 }
+
+#[tokio::test]
+async fn lingua_cli_exports_manual_commands_without_changing_their_source_or_identity() {
+    use engine::{Engine, actions::Action, commands::Language};
+    let instance = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let db = instance.path().join("lince.db");
+    let first = Engine::open(&format!("sqlite://{}", db.display()))
+        .await
+        .unwrap();
+    let mut expected = Vec::new();
+    for (slug, identity, source) in [
+        ("simple-script", None, "print(42);"),
+        ("report-script", Some("report"), "print(42);\n"),
+        ("named-script", Some("command"), "print(\"Olá\");\n\n"),
+    ] {
+        let uid = first
+            .act(
+                Action::CreateRecord {
+                    slug: Some(slug.into()),
+                    kind: nucleus::RecordKind::Command,
+                    head: slug.into(),
+                    body: source.into(),
+                    quantity: 0.0,
+                },
+                None,
+            )
+            .await
+            .unwrap()
+            .created
+            .unwrap();
+        if let Some(name) = identity {
+            store::concepts::create(&first.store.pool, name, &[])
+                .await
+                .unwrap();
+            first
+                .act(
+                    Action::SetIdentity {
+                        subject: uid.clone(),
+                        predicate: Some(name.into()),
+                    },
+                    None,
+                )
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            first.command_settings(&uid, None).await.unwrap(),
+            (Language::Bash, false)
+        );
+        first
+            .command_settings(&uid, Some(Language::Lingua))
+            .await
+            .unwrap();
+        let output = command(instance.path())
+            .args(["eval", &format!("record(@{slug})"), "--directory"])
+            .arg(instance.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let printed = String::from_utf8(output.stdout).unwrap();
+        let document = lingua::parse(&printed).unwrap();
+        assert_eq!(lingua::command_in_file(&document).unwrap(), Some(source));
+        let projection = lingua::project(&document).unwrap();
+        let row = &projection.records[0];
+        assert_eq!(row.uid, uid);
+        assert_eq!(
+            row.assertions
+                .iter()
+                .find(|a| a.identity)
+                .map(|a| a.predicate.as_str()),
+            identity
+        );
+        assert_eq!(
+            first.command_settings(&uid, None).await.unwrap(),
+            (Language::Lingua, false)
+        );
+        std::fs::write(files.path().join(format!("{slug}.lingua")), printed).unwrap();
+        expected.push((uid, row.clone(), source));
+    }
+    first.store.pool.close().await;
+    let second = Engine::open_memory().await.unwrap();
+    let report = second.import_lingua_directory(files.path()).await.unwrap();
+    assert!(report.conflicts.is_empty(), "{report:?}");
+    assert_eq!(report.created.len(), expected.len());
+    for (uid, original, source) in expected {
+        let row = store::records::get(&second.store.pool, &uid)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.body, source);
+        assert_eq!(row.kind, "command");
+        assert_eq!(
+            second.command_settings(&uid, None).await.unwrap(),
+            (Language::Lingua, true)
+        );
+        let printed = engine::commands::script::render_record(&second.store, &uid)
+            .await
+            .unwrap();
+        assert_eq!(
+            lingua::project(&lingua::parse(&printed).unwrap())
+                .unwrap()
+                .records,
+            [original]
+        );
+    }
+    let again = second.import_lingua_directory(files.path()).await.unwrap();
+    assert!(
+        again.conflicts.is_empty()
+            && again.created.is_empty()
+            && again.updated_from_disk.is_empty(),
+        "{again:?}"
+    );
+}
+
+#[test]
+fn lingua_cli_formats_only_the_program_and_reports_errors_on_its_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("example.lingua");
+    let text = "oops (@example: 0, is #report) {\n~~~lingua-command no-eol\noops\n~~~\n}\n";
+    std::fs::write(&file, text).unwrap();
+    let error = command(tmp.path()).arg(&file).output().unwrap();
+    assert!(!error.status.success());
+    let stderr = String::from_utf8_lossy(&error.stderr);
+    assert!(stderr.contains("example.lingua:3:"), "{stderr}");
+    let multiline = text.replace("\noops\n", "\nprint(1);\noops\n");
+    std::fs::write(&file, multiline).unwrap();
+    for action in ["check", "fmt"] {
+        let output = command(tmp.path()).arg(action).arg(&file).output().unwrap();
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("example.lingua:4:1:"), "{stderr}");
+        assert!(!stderr.contains("at line 2"), "{stderr}");
+    }
+    let file_text = text.replace("\noops\n", "\nprint(  42  );\n");
+    std::fs::write(&file, &file_text).unwrap();
+    let output = command(tmp.path()).arg("fmt").arg(&file).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        file_text.replace("print(  42  );", "print(42);")
+    );
+    assert_eq!(std::fs::read_to_string(file).unwrap(), file_text);
+}

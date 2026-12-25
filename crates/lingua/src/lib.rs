@@ -15,6 +15,7 @@ use std::{
 use ast::{Declaration, Document};
 use grammar::grammar as ast;
 pub use projection::{project, validate_projection};
+use rust_sitter::tree_sitter::{Node, Tree};
 use sha2::{Digest, Sha256};
 
 pub const EXTENSION: &str = "lingua";
@@ -90,9 +91,7 @@ fn command_source<'a>(
 fn fenced_source<'a>(body: &'a str, language: &str) -> Result<&'a str, Diagnostic> {
     let body = body.strip_suffix('\n').unwrap_or(body);
     for fence in COMMAND_FENCES {
-        if let Some((info, content)) = body
-            .strip_prefix(fence)
-            .and_then(|s| s.split_once('\n'))
+        if let Some((info, content)) = body.strip_prefix(fence).and_then(|s| s.split_once('\n'))
             && let Some(code) = content.strip_suffix(fence)
             && (code.is_empty() || code.ends_with('\n'))
             && !code.contains(fence)
@@ -124,7 +123,73 @@ pub fn command_in_file(document: &Document) -> Result<Option<&str>, Diagnostic> 
             ast::RecordField::Identity(id) => Some(id.predicate.0.as_str()),
             _ => None,
         });
-    command_source(record.description.as_ref().map_or("", |d| &d.0), identity)
+    let body = record.description.as_ref().map_or("", |d| d.0.as_str());
+    command_source(body, identity)
+}
+
+#[derive(Debug)]
+pub struct Program<'a> {
+    pub document: Document,
+    pub offset: usize,
+    pub source: &'a str,
+    file: &'a str,
+}
+
+pub fn parse_program(file: &str, unwrap_command: bool) -> Result<Program<'_>, ParseError> {
+    let (document, tree) = parse_with_tree(file)?;
+    if unwrap_command && let Some(script) = command_in_file(&document)? {
+        let mut records = Vec::new();
+        nodes(tree.root_node(), "Record", &mut records);
+        let description = records
+            .first()
+            .and_then(|record| record.child_by_field_name("description"))
+            .ok_or_else(|| diagnostic("Missing Command description source location"))?;
+        let body = description.start_byte() + 1;
+        let opening = file[body..description.end_byte()]
+            .find('\n')
+            .ok_or_else(|| diagnostic("Missing Command opening fence"))?;
+        let offset = body + opening + 1;
+        let source = file
+            .get(offset..offset + script.len())
+            .filter(|text| *text == script)
+            .ok_or_else(|| diagnostic("Command source location differs from its description"))?;
+        let (document, _) = parse_with_tree(source).map_err(|mut error| {
+            error.offset = Some(offset + error.offset());
+            error
+        })?;
+        return Ok(Program {
+            file,
+            document,
+            source,
+            offset,
+        });
+    }
+    Ok(Program {
+        file,
+        document,
+        source: file,
+        offset: 0,
+    })
+}
+
+impl Program<'_> {
+    pub fn formatted(&self) -> Result<String, Diagnostic> {
+        let mut code = format(&self.document);
+        if self.offset == 0 {
+            return Ok(code);
+        }
+        if !self.source.ends_with('\n') && code.ends_with('\n') {
+            code.pop();
+        }
+        let mut output = self.file.to_owned();
+        output.replace_range(self.offset..self.offset + self.source.len(), &code);
+        if command_in_file(&parse(&output)?)? != Some(&code) {
+            return Err(diagnostic(
+                "The formatted script would change its surrounding Record",
+            ));
+        }
+        Ok(output)
+    }
 }
 
 pub fn command_body(source: &str, assertions: &[ProjectedAssertion]) -> Result<String, Diagnostic> {
@@ -145,7 +210,9 @@ pub fn command_body(source: &str, assertions: &[ProjectedAssertion]) -> Result<S
     } else {
         (NO_EOL, "\n")
     };
-    Ok(format!("{fence}{language}{suffix}\n{source}{newline}{fence}\n"))
+    Ok(format!(
+        "{fence}{language}{suffix}\n{source}{newline}{fence}\n"
+    ))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -207,13 +274,57 @@ impl std::fmt::Display for Diagnostic {
 
 impl std::error::Error for Diagnostic {}
 
-pub fn parse(source: &str) -> Result<Document, Diagnostic> {
-    parse_with_tree(source).map(|(document, _)| document)
+#[derive(Debug)]
+pub struct ParseError {
+    offset: Option<usize>,
+    pub message: String,
 }
 
-fn parse_with_tree(source: &str) -> Result<(Document, rust_sitter::tree_sitter::Tree), Diagnostic> {
+impl ParseError {
+    pub fn offset(&self) -> usize {
+        self.offset.unwrap_or_default()
+    }
+
+    fn diagnostic(self, source: &str) -> Diagnostic {
+        let Some(offset) = self.offset else {
+            return diagnostic(self.message);
+        };
+        let before = &source[..offset];
+        let line = before.matches('\n').count() + 1;
+        let column = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+        diagnostic(format!("{} at line {line}, column {column}", self.message))
+    }
+}
+
+impl From<Diagnostic> for ParseError {
+    fn from(error: Diagnostic) -> Self {
+        Self {
+            offset: None,
+            message: error.message,
+        }
+    }
+}
+
+pub fn parse(source: &str) -> Result<Document, Diagnostic> {
+    parse_with_tree(source)
+        .map(|(document, _)| document)
+        .map_err(|error| error.diagnostic(source))
+}
+
+fn nodes<'tree>(node: Node<'tree>, kind: &str, output: &mut Vec<Node<'tree>>) {
+    if node.kind() == kind {
+        output.push(node);
+        return;
+    }
+    let mut cursor = node.walk();
+    for child in node.named_children(&mut cursor) {
+        nodes(child, kind, output);
+    }
+}
+
+fn parse_with_tree(source: &str) -> Result<(Document, Tree), ParseError> {
     if source.len() > 16 * 1024 * 1024 {
-        return Err(diagnostic("Lingua document exceeds 16 MiB"));
+        return Err(diagnostic("Lingua document exceeds 16 MiB").into());
     }
     let tree = syntax_tree(source)?;
     let document = extract_document(source, &tree);
@@ -223,10 +334,12 @@ fn parse_with_tree(source: &str) -> Result<(Document, rust_sitter::tree_sitter::
 }
 
 pub(crate) fn parse_syntax(source: &str) -> Result<Document, Diagnostic> {
-    syntax_tree(source).map(|tree| extract_document(source, &tree))
+    syntax_tree(source)
+        .map(|tree| extract_document(source, &tree))
+        .map_err(|error| error.diagnostic(source))
 }
 
-fn extract_document(source: &str, tree: &rust_sitter::tree_sitter::Tree) -> Document {
+fn extract_document(source: &str, tree: &Tree) -> Document {
     <Document as rust_sitter::Extract<Document>>::extract(
         Some(tree.root_node()),
         source.as_bytes(),
@@ -235,7 +348,7 @@ fn extract_document(source: &str, tree: &rust_sitter::tree_sitter::Tree) -> Docu
     )
 }
 
-fn syntax_tree(source: &str) -> Result<rust_sitter::tree_sitter::Tree, Diagnostic> {
+fn syntax_tree(source: &str) -> Result<Tree, ParseError> {
     let mut parser = rust_sitter::tree_sitter::Parser::new();
     parser
         .set_language(&ast::language())
@@ -250,23 +363,23 @@ fn syntax_tree(source: &str) -> Result<rust_sitter::tree_sitter::Tree, Diagnosti
     loop {
         nodes += 1;
         if depth > 512 || nodes > 1_000_000 {
-            return Err(diagnostic("Syntax nesting or node limit exceeded"));
+            return Err(diagnostic("Syntax nesting or node limit exceeded").into());
         }
         let node = cursor.node();
         if matches!(node.kind(), "Text" | "ConceptName" | "ExtensionText") {
             let text = &source[node.start_byte()..node.end_byte()];
             if text.starts_with('"') && serde_json::from_str::<String>(text).is_err() {
-                return Err(diagnostic("Invalid quoted text or escape sequence"));
+                return Err(ParseError {
+                    offset: Some(node.start_byte()),
+                    message: "Invalid quoted text or escape sequence".into(),
+                });
             }
         }
         if node.is_error() || node.is_missing() {
-            let position = node.start_position();
-            return Err(diagnostic(format!(
-                "Invalid or missing {} at line {}, column {}",
-                node.kind(),
-                position.row + 1,
-                position.column + 1
-            )));
+            return Err(ParseError {
+                offset: Some(node.start_byte()),
+                message: format!("Invalid or missing {}", node.kind()),
+            });
         }
         if cursor.goto_first_child() {
             depth += 1;
@@ -278,7 +391,7 @@ fn syntax_tree(source: &str) -> Result<rust_sitter::tree_sitter::Tree, Diagnosti
             }
             if !cursor.goto_parent() {
                 if root.has_error() {
-                    return Err(diagnostic("Invalid or missing syntax"));
+                    return Err(diagnostic("Invalid or missing syntax").into());
                 }
                 drop(cursor);
                 return Ok(tree);

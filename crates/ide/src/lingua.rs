@@ -1,4 +1,4 @@
-use crate::lang::Offer;
+use crate::lang::{Offer, Suggestions};
 use crate::runs::{
     Completion, IdeRun, LinguaMatch, LinguaReport, MAX_TOOL_BYTES, TextEdit, lingua_token,
 };
@@ -181,14 +181,14 @@ pub(crate) struct Assist {
     pub doc: Rc<RefCell<Doc>>,
     pub item: ItemId,
     pub file: Option<Arc<str>>,
-    pub offer: Signal<Option<Rc<Offer>>>,
+    pub suggestions: Rc<Suggestions>,
     pub message: Signal<Arc<str>>,
 }
 
 impl Assist {
     fn current(&self, w: &World, view: NodeIdx, revision: u64) -> bool {
         let d = self.doc.borrow();
-        w.rt_ref().signal_alive(self.offer.id)
+        w.rt_ref().signal_alive(self.suggestions.offer.id)
             && d.view_node(self.item) == Some(view)
             && d.revision == revision
     }
@@ -212,10 +212,11 @@ impl Assist {
                 items,
             })
         });
-        w.set(self.offer, offer);
+        w.set(self.suggestions.offer, offer);
     }
 
     pub fn complete(&self, w: &mut World, manual: bool) {
+        self.suggestions.dismiss(w);
         let d = self.doc.borrow();
         let Some(view) = d.view_node(self.item) else {
             return;
@@ -250,8 +251,14 @@ impl Assist {
             open: false,
         };
         let id = w.run(Some(self.item), None, &run.spec());
+        self.suggestions.lookup.set(Some(id));
         let this = self.clone();
         w.on_run_end(id, move |w, state| {
+            if this.suggestions.lookup.get() != Some(id) {
+                w.forget_run(id);
+                return;
+            }
+            this.suggestions.lookup.set(None);
             if this.current(w, view, revision) && this.doc.borrow().caret(this.item) == Some(caret)
             {
                 if let Some(rows) = state.reply().and_then(|r| r.get::<Vec<LinguaMatch>>()) {
@@ -333,14 +340,6 @@ impl Assist {
                 follow: Rc::new(move |w, line, col| this.follow(w, view, line, col)),
             },
         );
-        let offered = Rc::new(Cell::new(None));
-        let seen = offered.clone();
-        let options = self.offer;
-        w.effect(move |w| {
-            if let Some(offer) = w.get(options) {
-                seen.set(Some(offer.revision));
-            }
-        });
         let pulse = editor::pulse(w, &self.doc);
         let this = self.clone();
         let previous = Cell::new(None);
@@ -359,17 +358,16 @@ impl Assist {
                 .is_some_and(|old| old != revision);
             let caret = d.caret(this.item);
             drop(d);
-            w.set(this.offer, None);
+            this.suggestions.automatic.set(changed);
             let running = Rc::new(Cell::new(None));
             let request = running.clone();
-            let offered = offered.clone();
+            let suggestions = this.suggestions.clone();
             let this = this.clone();
             let timer = w.after(320_000_000, move |w| {
                 if !this.current(w, view, revision) {
                     return;
                 }
-                if changed
-                    && offered.get() != Some(revision)
+                if this.suggestions.automatic.take()
                     && w.focus == Some((this.item, view))
                     && this.doc.borrow().caret(this.item) == caret
                     && this.doc.borrow().selection(this.item).is_none()
@@ -401,6 +399,7 @@ impl Assist {
             });
             w.on_cleanup(move |w| {
                 w.cancel_timer(timer);
+                suggestions.dismiss(w);
                 if let Some(id) = running.take() {
                     w.forget_run(id);
                 }

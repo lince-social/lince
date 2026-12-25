@@ -141,12 +141,13 @@ pub(crate) fn apply(
 
 fn toolbar(w: &mut World, bar: NodeIdx, view: NodeIdx, item: ItemId, doc: &Rc<RefCell<Doc>>) {
     let message = w.signal(Arc::<str>::from(""));
-    let options = w.signal(None);
+    let suggestions = crate::lang::Suggestions::new(w);
+    let options = suggestions.offer;
     let assist = Assist {
         doc: doc.clone(),
         item,
         file: None,
-        offer: options,
+        suggestions: suggestions.clone(),
         message,
     };
     assist.attach(w, |_| true);
@@ -158,9 +159,7 @@ fn toolbar(w: &mut World, bar: NodeIdx, view: NodeIdx, item: ItemId, doc: &Rc<Re
             if !repeat {
                 keys.complete(w, true);
             }
-        } else if ks == keysym::ESCAPE && w.peek(options).flatten().is_some() {
-            w.set(options, None);
-        } else {
+        } else if ks != keysym::ESCAPE || !keys.suggestions.dismiss(w) {
             return previous
                 .as_ref()
                 .is_some_and(|f| f(w, node, ks, mods, repeat));
@@ -171,7 +170,6 @@ fn toolbar(w: &mut World, bar: NodeIdx, view: NodeIdx, item: ItemId, doc: &Rc<Re
     w.effect(move |w| {
         w.get(pulse);
         w.set(message, Arc::from(""));
-        w.set(options, None);
     });
     for (caption, format) in [("Check", false), ("Format", true)] {
         let doc = doc.clone();
@@ -221,7 +219,10 @@ fn toolbar(w: &mut World, bar: NodeIdx, view: NodeIdx, item: ItemId, doc: &Rc<Re
         let Some(offer) = w.get(options) else {
             return;
         };
-        look::button(w, bar, "Cancel completion", move |w| w.set(options, None));
+        let cancel = suggestions.clone();
+        look::button(w, bar, "Cancel completion", move |w| {
+            cancel.dismiss(w);
+        });
         for completion in offer.items.iter().take(10) {
             let edit = completion.edits[0].clone();
             let offer = offer.clone();

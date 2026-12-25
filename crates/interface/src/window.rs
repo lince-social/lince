@@ -596,13 +596,6 @@ pub fn run_on(
         Err(_) => None,
     };
     let mut first_ops: Vec<SceneOp> = Vec::new();
-    let mut import_notice: Option<Arc<str>> = None;
-    if lent_tray.is_some()
-        && let Some(imported) = crate::import_old::first_start(&config.data_dir, &mut scene)
-    {
-        first_ops.extend(imported.ops);
-        import_notice = Some(imported.notice);
-    }
     if scene.workspaces.is_empty() {
         let op = SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace {
             workspace: lince_scene::Workspace::new(Pid::generate(), "Workspace 1", 0),
@@ -1321,9 +1314,6 @@ pub fn run_on(
                     canvas,
                 );
                 crate::notice::install(&mut c.w, &workspace_elements);
-                if let Some(line) = import_notice.clone() {
-                    c.w.notices.push(line);
-                }
                 let model = workspace_elements.model();
                 let components = if start_visible {
                     if let (Some(item), Some(def)) = (area_item, &def) {

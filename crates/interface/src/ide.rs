@@ -54,6 +54,93 @@ impl std::fmt::Debug for Installed {
     }
 }
 
+pub(crate) fn pending_files(w: &World) -> bool {
+    w.ext::<crate::store::Placing>()
+        .is_some_and(|p| !p.components.docs.pending_files().is_empty())
+}
+
+pub(crate) fn request_exit(w: &mut World, end: std::sync::mpsc::Sender<()>) {
+    let Some(p) = w
+        .ext::<crate::store::Placing>()
+        .filter(|_| pending_files(w))
+    else {
+        let _ = end.send(());
+        return;
+    };
+    let docs = p.components.docs.clone();
+    p.workspace.ask_quit(
+        w,
+        Rc::new(move |w, save| {
+            let files = docs.pending_files();
+            if files.iter().any(|d| d.borrow().saving()) {
+                w.notices
+                    .push("Wait for the current save before quitting.".into());
+                return;
+            }
+            let paths = files
+                .iter()
+                .filter_map(|doc| doc.borrow().file.clone())
+                .collect();
+            let end = end.clone();
+            w.within(w.rt.root(), |w| {
+                if save {
+                    for doc in &files {
+                        lince_components::editor::save(w, doc);
+                    }
+                }
+                finish_exit(w, paths, end, save, 200);
+            });
+        }),
+    );
+}
+
+fn discard_drafts(w: &mut World, mut files: Vec<Arc<str>>, end: std::sync::mpsc::Sender<()>) {
+    let Some(file) = files.pop() else {
+        let _ = end.send(());
+        return;
+    };
+    let id = w.run(
+        None,
+        None,
+        &lince_ide::runs::IdeRun::DraftDrop { file }.spec(),
+    );
+    w.on_run_end(id, move |w, state| {
+        w.forget_run(id);
+        if matches!(state, lince_content::runs::RunState::Done(_)) {
+            discard_drafts(w, files, end);
+        } else {
+            w.notices
+                .push("Could not discard the draft. Lince is still open.".into());
+        }
+    });
+}
+
+fn finish_exit(
+    w: &mut World,
+    paths: Vec<Arc<str>>,
+    end: std::sync::mpsc::Sender<()>,
+    save: bool,
+    left: u32,
+) {
+    let idle = w
+        .ext::<Installed>()
+        .is_none_or(|i| i.ide.stop_pending_drafts(w));
+    let pending = w
+        .ext::<crate::store::Placing>()
+        .map(|p| p.components.docs.pending_files())
+        .unwrap_or_default();
+    if idle && (!save || pending.is_empty()) {
+        discard_drafts(w, paths, end);
+    } else if left > 0 && (!idle || pending.iter().any(|d| d.borrow().saving())) {
+        w.after(50_000_000, move |w| {
+            finish_exit(w, paths, end, save, left - 1)
+        });
+    } else {
+        w.notices
+            .push("Some files remain unsaved. Resolve any conflicts before quitting.".into());
+    }
+}
+
 pub(crate) fn open_tab(w: &mut World, source: &str, name: &str) {
     let Some(i) = installed(w) else {
         return w

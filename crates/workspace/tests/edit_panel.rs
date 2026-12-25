@@ -425,6 +425,20 @@ fn em_workspaces_create_rename_remove_trash_and_restore() {
 }
 
 #[test]
+fn the_general_tab_keeps_an_unsubmitted_radius_across_tab_changes() {
+    let (mut rig, _, _) = start([1280., 820.], 1.);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    let label = "Shadow radius (0–32 logical units)";
+    rig.set_value(Role::TextInput, label, "22");
+    let field = rig.find(Role::TextInput, label);
+    rig.click(Role::Button, "Sand store");
+    assert!(!rig.has(Role::TextInput, label));
+    rig.click(Role::Button, "General");
+    assert_eq!(rig.find(Role::TextInput, label), field);
+    assert_eq!(rig.value(Role::TextInput, label), "22");
+}
+
+#[test]
 fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
     let (mut rig, ws, _) = start([1280.0, 900.0], 1.0);
     let m = ws.model();

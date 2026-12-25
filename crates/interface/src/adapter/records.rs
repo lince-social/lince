@@ -48,6 +48,10 @@ impl Query for Computed {
         !matches!(self, Computed::Empty | Computed::RemoteExtensions { .. }) && event.data()
     }
 
+    fn periodic(&self) -> bool {
+        self.remote()
+    }
+
     fn remote(&self) -> bool {
         matches!(self, Computed::RemoteExtensions { .. })
     }

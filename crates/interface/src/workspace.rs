@@ -1314,7 +1314,7 @@ fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) 
             if let Some(sh) = w.ext::<Shared>()
                 && let Some(logout) = &sh.feed.borrow().logout
             {
-                let _ = logout.send(());
+                crate::ide::request_exit(w, logout.clone());
             }
         }
         "item.save-castle" => lince_components::castles::selection::from_keyboard(w),

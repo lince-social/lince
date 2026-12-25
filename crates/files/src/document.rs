@@ -396,7 +396,16 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
                                 let section =
                                     w.peek(k2.section).unwrap_or(0).min(info.sections - 1);
                                 w.set(k2.section, section);
-                                w.set(k2.status, Arc::from(""));
+                                w.set(
+                                    k2.status,
+                                    if w.peek(k2.source)
+                                        .is_some_and(|s| s.starts_with("lince-blob:"))
+                                    {
+                                        look::tr(look::Tr::AvailableOffline).into()
+                                    } else {
+                                        "".into()
+                                    },
+                                );
                                 w.set(k2.info, Some(info.clone()));
                             }
                             _ => w.set(k2.status, Arc::from("This document has no pages")),
@@ -519,11 +528,44 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         w.pick_file(k3.item, FileMode::Read, FileScope::File, true);
     });
     let k4 = k.clone();
-    look::button(w, row, "Keep offline", move |w| {
-        w.set(
-            k4.status,
-            Arc::from("Keeping a document offline is not available yet"),
-        )
+    look::button(w, row, look::tr(look::Tr::KeepOffline), move |w| {
+        let source = w.peek(k4.source).unwrap_or_default();
+        if source.starts_with("lince-blob:") {
+            return w.set(k4.status, look::tr(look::Tr::AvailableOffline).into());
+        }
+        if w.peek(k4.info).flatten().is_none() {
+            return w.set(k4.status, look::tr(look::Tr::OpenDocumentFirst).into());
+        }
+        let k = k4.clone();
+        let id = w.run(
+            Some(k.item),
+            None,
+            &FilesRun::KeepDocument {
+                source: source.clone(),
+            }
+            .spec(),
+        );
+        w.set(k.status, look::tr(look::Tr::KeepingDocument).into());
+        w.on_run_end(id, move |w, state| {
+            w.forget_run(id);
+            if w.peek(k.source).as_ref() != Some(&source) {
+                return;
+            }
+            match state {
+                RunState::Done(Some(reply)) if reply.get::<Arc<str>>().is_some() => {
+                    let saved = reply.get::<Arc<str>>().unwrap().clone();
+                    let place = Place {
+                        section: w.peek(k.section).unwrap_or(0),
+                        strip: Store::strip(w, &k),
+                        pages: w.peek(k.pages).unwrap_or(false),
+                    };
+                    remember(&mut k.places.borrow_mut(), &saved, place);
+                    open(w, &k, saved);
+                }
+                RunState::Failed(why) => w.set(k.status, why.clone()),
+                _ => w.set(k.status, look::tr(look::Tr::DocumentKeepFailed).into()),
+            }
+        });
     });
     let bar = controls_row(w, col);
     for (name, forward) in [("Previous", false), ("Next", true)] {

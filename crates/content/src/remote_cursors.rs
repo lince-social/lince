@@ -155,8 +155,17 @@ impl World {
         &mut self,
         record: RecordId,
         field: FieldId,
-        cursors: Vec<RemoteCursor>,
+        mut cursors: Vec<RemoteCursor>,
     ) {
+        if let Some(session) = self.store.sessions.get(&(record, field)) {
+            for op in session.outbox.iter().filter(|op| op.seq > session.sent) {
+                let adjust = |p| moved(p, op.at as usize, op.delete as usize, op.insert.len());
+                for cursor in &mut cursors {
+                    cursor.anchor = adjust(cursor.anchor);
+                    cursor.focus = adjust(cursor.focus);
+                }
+            }
+        }
         if self.remote_cursors.set(record, field, cursors) {
             self.repaint_text(record, field);
         }
@@ -242,6 +251,15 @@ mod tests {
         assert_eq!(all.of(1, 2), [cursor("a", 2, 7), cursor("b", 5, 5)]);
         assert!(!all.splice(1, 2, 7, 0, 4));
         assert!(!all.splice(9, 9, 0, 0, 1), "another text");
+    }
+
+    #[test]
+    fn marks_from_a_remote_snapshot_follow_unsent_multibyte_edits() {
+        let mut w = crate::world::tests::world();
+        w.session(4, 1).loaded("ab");
+        w.edit_text(4, 1, 1, 0, "猫");
+        w.set_remote_cursors(4, 1, vec![cursor("a", 1, 2)]);
+        assert_eq!(w.remote_cursors_of(4, 1), [cursor("a", 1, 5)]);
     }
 
     #[test]

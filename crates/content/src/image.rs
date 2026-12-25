@@ -292,6 +292,7 @@ pub struct Images {
     pub down_at: Option<u64>,
     pub budget: u64,
     sized: FxHashMap<NodeIdx, crate::reactive::Signal<Option<[u32; 2]>>>,
+    errors: FxHashMap<NodeIdx, crate::reactive::Signal<Option<Arc<str>>>>,
 }
 
 impl std::fmt::Debug for Images {
@@ -323,6 +324,7 @@ impl Default for Images {
             down_at: None,
             budget: 256 << 20,
             sized: FxHashMap::default(),
+            errors: FxHashMap::default(),
         }
     }
 }
@@ -554,6 +556,20 @@ impl crate::world::World {
         key
     }
 
+    pub fn retry_image(&mut self, source: &str) {
+        let Some(&key) = self.images.sources.get(source) else {
+            return;
+        };
+        let Some(entry) = self.images.entries.get_mut(&key) else {
+            return;
+        };
+        if entry.error.take().is_some() {
+            entry.bytes = None;
+            self.image_error_changed(key);
+            self.ensure_fetch(key);
+        }
+    }
+
     fn ensure_fetch(&mut self, key: ImageKey) {
         let Some(e) = self.images.entries.get(&key) else {
             return;
@@ -722,10 +738,39 @@ impl crate::world::World {
 
     pub(crate) fn image_node_released(&mut self, n: NodeIdx) {
         self.images.sized.remove(&n);
+        self.images.errors.remove(&n);
         if let Some(im) = self.images.nodes.remove(&n) {
             self.images.ask = true;
             if let Some(e) = self.images.entries.get_mut(&im.key) {
                 e.users = e.users.saturating_sub(1);
+            }
+        }
+    }
+
+    pub fn image_error(&mut self, n: NodeIdx) -> crate::reactive::Signal<Option<Arc<str>>> {
+        let error = self
+            .images
+            .nodes
+            .get(&n)
+            .and_then(|im| self.images.entries.get(&im.key))
+            .and_then(|e| e.error.clone());
+        let signal = crate::reactive::RtExt::signal(self, error);
+        self.images.errors.insert(n, signal);
+        signal
+    }
+
+    fn image_error_changed(&mut self, key: ImageKey) {
+        let error = self.images.entries.get(&key).and_then(|e| e.error.clone());
+        let signals: Vec<_> = self
+            .images
+            .errors
+            .iter()
+            .filter(|(n, _)| self.images.nodes.get(n).is_some_and(|im| im.key == key))
+            .map(|(_, s)| *s)
+            .collect();
+        for signal in signals {
+            if self.rt.signal_alive(signal.id) {
+                crate::reactive::RtExt::set(self, signal, error.clone());
             }
         }
     }
@@ -776,7 +821,10 @@ impl crate::world::World {
                         e.bytes = Some(bytes);
                         self.images.stats.landed += 1;
                     }
-                    Some(Err(why)) => e.error = Some(why),
+                    Some(Err(why)) => {
+                        e.error = Some(why);
+                        self.image_error_changed(key);
+                    }
                     None => {}
                 }
             }
@@ -821,6 +869,7 @@ impl crate::world::World {
                 }
             };
             let (slot, old) = (e.slot, e.sent);
+            self.image_error_changed(d.key);
             if let Some(dec) = send {
                 let slot = slot.unwrap_or_else(|| self.images.alloc_slot());
                 self.images.resident = self
@@ -880,6 +929,7 @@ impl crate::world::World {
             Ok(dec) => dec,
             Err(why) => {
                 e.error = Some(why);
+                self.image_error_changed(d.key);
                 return;
             }
         };

@@ -211,6 +211,21 @@ impl Run for Asked {
         use engine::actions::Action;
         Box::pin(async move {
             let done: Outcome = match self.0 {
+                InstinctRun::Resolve { reference } => {
+                    let missing = || Arc::<str>::from("Record not found or unavailable.");
+                    let row = store::records::resolve(&engine.store.pool, &reference)
+                        .await
+                        .map_err(|_| missing())?
+                        .ok_or_else(missing)?;
+                    if !engine
+                        .may_read_record(None, &row.uid)
+                        .await
+                        .map_err(|_| missing())?
+                    {
+                        return Err(missing());
+                    }
+                    Ok(Some(Reply::new(row.uid)))
+                }
                 InstinctRun::PreviewImport => {
                     let data = act(&engine, Action::PreviewInstinct).await?;
                     let preview = data

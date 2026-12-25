@@ -7,7 +7,7 @@ use serde_json::{Value as J, json};
 
 use super::runs::{Run, RunCtx, Work};
 use crate::bus::{MutationId, MutationOk, Reply, SubId};
-use lince_insight::runs::{InsightRun, RecordState, SourceAnswer, SourceCommand};
+use lince_insight::runs::{InsightRun, RecordState, RemotePreview, SourceAnswer, SourceCommand};
 
 pub struct Information {
     state: Option<tokio::sync::watch::Receiver<cell::information::Information>>,
@@ -395,8 +395,6 @@ const PREVIEW_VIDEO: (u32, u32) = (512, 288);
 const PREVIEW_WIDTH: u32 = 512;
 
 fn preview_picture(resource: &lince_resources::Resource) -> Result<Vec<u8>, String> {
-    use image::ImageEncoder;
-    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
     use std::io::Read;
     let library = engine::sources::library().map_err(|e| e.to_string())?;
     let tile = if resource.media_type.starts_with("image/") {
@@ -437,6 +435,12 @@ fn preview_picture(resource: &lince_resources::Resource) -> Result<Vec<u8>, Stri
         let mut reader = lince_document::Reader::open_resource(library, resource)?;
         reader.excerpt(&resource.locator, PREVIEW_WIDTH)?
     };
+    encode_tile(tile)
+}
+
+fn encode_tile(tile: lince_document::Tile) -> Result<Vec<u8>, String> {
+    use image::ImageEncoder;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
     let mut out = Vec::with_capacity(tile.rgba.len() / 4);
     PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter)
         .write_image(
@@ -598,7 +602,122 @@ async fn greeting(cell: cell::CellRuntime) -> super::runs::Outcome {
     Ok(Some(Reply::new(crate::driver::panel::Greeting(report))))
 }
 
+fn attached_preview(
+    resource: lince_resources::Resource,
+    bytes: Vec<u8>,
+) -> Result<Vec<u8>, String> {
+    if !resource
+        .hash
+        .as_ref()
+        .is_some_and(|h| h.eq_ignore_ascii_case(&lince_resources::fingerprint(&bytes)))
+    {
+        return Err("The Organ returned a different attachment".into());
+    }
+    if resource.media_type.starts_with("image/") {
+        let Some(region) = resource.locator.region else {
+            return Ok(bytes);
+        };
+        let image = image::load_from_memory(&bytes)
+            .map_err(|e| e.to_string())?
+            .into_rgba8();
+        return encode_tile(
+            lince_document::Tile {
+                width: image.width(),
+                height: image.height(),
+                rgba: image.into_raw(),
+            }
+            .crop(region)?,
+        );
+    }
+    let mut reader = lince_document::Reader::from_bytes(bytes, &resource.title)?;
+    encode_tile(reader.excerpt(&resource.locator, PREVIEW_WIDTH)?)
+}
+
+async fn remote_preview(
+    sessions: &super::sync::Sessions,
+    organ: &str,
+    uid: &str,
+    row: &J,
+) -> Result<RemotePreview, String> {
+    use base64::Engine as _;
+    let resource: lince_resources::Resource = serde_json::from_value(row["extension"].clone())
+        .map_err(|_| "Invalid remote media reference")?;
+    let label: Arc<str> = format!("{organ} · {} · {}", resource.title, resource.media_type).into();
+    if !resource.media_type.starts_with("image/")
+        && !matches!(
+            resource.media_type.as_str(),
+            "application/pdf" | "application/epub+zip"
+        )
+    {
+        return Ok(RemotePreview {
+            label,
+            picture: None,
+        });
+    }
+    let request = engine::sources::Command::ReadAttachment {
+        record: uid.into(),
+        hash: resource
+            .hash
+            .clone()
+            .ok_or("The Organ has no verified copy of this source")?,
+    };
+    let data = sessions
+        .act(organ, engine::actions::Action::Sources { request })
+        .await?;
+    let content = data["content"]
+        .as_str()
+        .filter(|s| s.len() <= 5_592_408)
+        .ok_or("Invalid remote attachment")?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(content)
+        .map_err(|e| e.to_string())?;
+    let picture = tokio::task::spawn_blocking(move || attached_preview(resource, bytes))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(RemotePreview {
+        label,
+        picture: Some(picture.into()),
+    })
+}
+
 impl super::Adapter {
+    pub(super) fn remote_source_run(
+        &mut self,
+        id: MutationId,
+        record: Option<u64>,
+        spec: &str,
+    ) -> bool {
+        let Some(record) = record else { return false };
+        let Some((organ, _)) = self.organ_of(record) else {
+            return false;
+        };
+        if !matches!(InsightRun::parse(spec), Some(InsightRun::RecordState)) {
+            return false;
+        }
+        let Some(uid) = super::lock(&self.interner).uid(record).cloned() else {
+            return false;
+        };
+        let sessions = self.sharing.clone();
+        self.runs.start(id, false, move |ctx| Box::pin(async move {
+            let query = json!({"source":"record","where":[{"uid_eq":&*uid}],"fields":["uid","extension"],
+                "include":{"extension":{"namespace":lince_resources::RESOURCE_NAMESPACE}},"limit":1});
+            let mut feed = sessions.subscribe(&organ, serde_json::from_value(query).map_err(|e| e.to_string())?).await?;
+            loop {
+                let rows = feed.next().await?;
+                let row = rows.first().filter(|r| r["uid"].as_str() == Some(&*uid)).ok_or("Record access ended")?;
+                if row["extension"].is_null() {
+                    return Ok(None);
+                }
+                let preview = remote_preview(&sessions, &organ, &uid, row).await?;
+                ctx.progress(crate::bus::Progress {
+                    partial: Some(Reply::new(preview)),
+                    ..Default::default()
+                });
+            }
+        }));
+        true
+    }
+
     pub(super) fn laboratory_run(&mut self, id: MutationId, spec: &str) -> bool {
         if spec != crate::driver::panel::GREETING {
             return false;

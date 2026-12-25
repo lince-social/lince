@@ -292,7 +292,7 @@ messages! {
     SaveUser => ("Save user details", "Salvar dados do usuário", None),
     DeleteRole => ("Delete Role", "Excluir Role", None),
     DeleteUser => ("Soft-delete user", "Excluir usuário sem apagar o histórico", None),
-    VocabularyLanguageHelp => ("Vocabulary wording can change independently. Choose the interface language in Configuration and restart Lince.", "Os termos do vocabulário podem mudar de forma independente. Escolha o idioma da interface em Configuração e reinicie o Lince.", None),
+    VocabularyLanguageHelp => ("Vocabulary wording can change independently. Choose the interface language in Configuration.", "Os termos do vocabulário podem mudar de forma independente. Escolha o idioma da interface em Configuração.", None),
     Save => ("Save", "Salvar", None),
     Cancel => ("Cancel", "Cancelar", None),
     Close => ("Close", "Fechar", None),
@@ -319,12 +319,9 @@ messages! {
     Configuration => ("Configuration", "Configuração", None),
     Language => ("Language", "Idioma", None),
     InterfaceLanguage => ("Interface language", "Idioma da interface", None),
-    RestartRequired => ("Changes to the interface language take effect the next time Lince starts.", "As alterações de idioma da interface entram em vigor na próxima inicialização do Lince.", None),
-    LanguageSaved => ("Language saved. Restart Lince to apply it.", "Idioma salvo. Reinicie o Lince para aplicá-lo.", None),
+    LanguageSaved => ("Language saved.", "Idioma salvo.", None),
     IthkuilFallback => ("New Ithkuil is experimental. Missing translations use English.", "O novo Ithkuil é experimental. Traduções ausentes usam inglês.", None),
     ActiveLanguage => ("Current interface language", "Idioma atual da interface", None),
-    NextStartupLanguage => ("Language for the next startup", "Idioma para a próxima inicialização", None),
-    ChooseLanguage => ("Choose a language for the next startup", "Escolha um idioma para a próxima inicialização", None),
     Loading => ("Loading…", "Carregando…", None),
     Saving => ("Saving…", "Salvando…", None),
     Saved => ("Saved.", "Salvo.", None),
@@ -517,6 +514,24 @@ messages! {
     Stop => ("Stop", "Parar", None),
     Pause => ("Pause", "Pausar", None),
     Resume => ("Resume", "Retomar", None),
+    StoreTab => ("Store", "Loja", None),
+    AreasTab => ("Areas", "Áreas", None),
+    SaveBeforeQuit => ("Save changes to open files before quitting?", "Salvar as alterações nos arquivos abertos antes de sair?", None),
+    DiscardChanges => ("Discard", "Descartar", None),
+    UnsavedFiles => ("Unsaved files", "Arquivos não salvos", None),
+    KeepOffline => ("Keep offline", "Manter offline", None),
+    AvailableOffline => ("Available offline", "Disponível offline", None),
+    OpenDocumentFirst => ("Open a document first.", "Abra um documento primeiro.", None),
+    KeepingDocument => ("Keeping document…", "Salvando documento…", None),
+    DocumentKeepFailed => ("Could not keep this document offline.", "Não foi possível manter este documento offline.", None),
+    ChooseImage => ("Choose an image", "Escolher uma imagem", None),
+    ImageOpenFailed => ("Could not open the picture.", "Não foi possível abrir a imagem.", None),
+    ImageStatus => ("Image Sand status", "Estado do Sand de imagem", None),
+    ScheduleSource => ("Schedule source", "Origem da agenda", None),
+    ScheduleOrgan => ("Cell Organ UID (empty for local)", "UID do Organ da Cell (em branco para usar a local)", None),
+    NextVoice => ("Next voice", "Próxima voz", None),
+    TestSound => ("Test sound", "Testar som", None),
+    SoundStatus => ("sound status", "Estado do som", None),
 }
 
 pub const ITHKUIL_LEXICON: &str = "https://ithkuil.net/New_Ithkuil_Lexicon.pdf";
@@ -536,7 +551,7 @@ fn select(selection: &OnceLock<&'static Catalog>, language: Language) -> Result<
     if active.language == language {
         Ok(())
     } else {
-        Err("The interface language is already selected; restart Lince to change it")
+        Err("The startup language has already been selected")
     }
 }
 
@@ -598,8 +613,8 @@ mod tests {
     #[test]
     fn ithkuil_falls_back_to_the_same_static_english_text() {
         assert!(std::ptr::eq(
-            ITHKUIL.get(Token::RestartRequired),
-            ENGLISH.get(Token::RestartRequired),
+            ITHKUIL.get(Token::LanguageSaved),
+            ENGLISH.get(Token::LanguageSaved),
         ));
         assert_ne!(ITHKUIL.get(Token::Name), ENGLISH.get(Token::Name));
     }

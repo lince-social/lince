@@ -184,6 +184,83 @@ impl Library {
         })
     }
 
+    pub fn retain_document(&self, bytes: &[u8], uri: &str, pdf: bool) -> Result<Entry> {
+        let mime = if pdf {
+            "application/pdf"
+        } else {
+            "application/epub+zip"
+        };
+        self.register_reader(bytes, uri, mime, None, None)
+    }
+
+    pub fn document_bytes(&self, id: &str, limit: u64) -> Result<Vec<u8>> {
+        let hash = id
+            .strip_prefix("lince-blob:")
+            .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+            .ok_or("Invalid offline document address")?;
+        let resource = crate::Resource {
+            uri: id.into(),
+            hash: Some(hash.into()),
+            ..Default::default()
+        };
+        let entry = self
+            .find(&resource)?
+            .filter(|e| {
+                matches!(
+                    e.media_type.as_str(),
+                    "application/pdf" | "application/epub+zip"
+                )
+            })
+            .ok_or("This document is no longer available offline")?;
+        if entry.bytes > limit {
+            return Err("The offline document exceeds the size limit".into());
+        }
+        let mut bytes = Vec::new();
+        File::open(entry.path)
+            .map_err(|e| e.to_string())?
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if bytes.len() as u64 > limit || blake3::hash(&bytes).to_hex().as_str() != hash {
+            return Err("The offline document has changed".into());
+        }
+        Ok(bytes)
+    }
+
+    pub fn attached_bytes(&self, resource: &Resource, limit: u64) -> Result<Vec<u8>> {
+        let hash = resource
+            .hash
+            .as_ref()
+            .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+            .ok_or("The Organ has no verified copy of this source")?
+            .to_ascii_lowercase();
+        let blob = format!("lince-blob:{hash}");
+        let path = self.root.join("files").join(&hash);
+        let catalog = self.entries()?;
+        let entry = catalog
+            .get(&resource.uri)
+            .filter(|e| {
+                e.path == path
+                    && e.hash == hash
+                    && e.media_type == resource.media_type
+                    && (resource.uri == blob || e.uri == resource.uri)
+            })
+            .ok_or("This source is not attached to the Organ's library")?;
+        if entry.bytes > limit {
+            return Err("This attachment exceeds the remote preview limit".into());
+        }
+        let mut bytes = Vec::new();
+        File::open(path)
+            .map_err(|e| e.to_string())?
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if bytes.len() as u64 != entry.bytes || crate::fingerprint(&bytes) != hash {
+            return Err("The attachment no longer matches the Record".into());
+        }
+        Ok(bytes)
+    }
+
     pub fn retain_bytes(&self, bytes: &[u8], uri: &str, base: &str) -> Result<Entry> {
         self.register_reader(bytes, uri, "text/x-lingua", None, Some(base.into()))
     }
@@ -464,5 +541,35 @@ impl Library {
 
     pub(crate) fn cache_key(&self, uri: &str) -> PathBuf {
         self.cache.join("ranges").join(fingerprint(uri.as_bytes()))
+    }
+}
+
+#[cfg(test)]
+mod retained_tests {
+    use super::*;
+
+    #[test]
+    fn documents_reopen_by_identity_and_remote_paths_stay_in_the_issuing_library() {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        let first = Library::new(a.path());
+        let second = Library::new(b.path());
+        let uri = "file:///shared/notes.pdf";
+        let copy = first.retain_document(b"first", uri, true).unwrap();
+        second.retain_document(b"second", uri, true).unwrap();
+        let id = format!("lince-blob:{}", copy.hash);
+        let resource = Resource {
+            uri: uri.into(),
+            hash: Some(copy.hash),
+            media_type: "application/pdf".into(),
+            ..Default::default()
+        };
+        assert_eq!(first.document_bytes(&id, 5).unwrap(), b"first");
+        assert!(first.document_bytes(&id, 4).is_err());
+        assert_eq!(first.attached_bytes(&resource, 10).unwrap(), b"first");
+        assert!(second.attached_bytes(&resource, 10).is_err());
+        fs::write(copy.path, b"other").unwrap();
+        assert!(first.attached_bytes(&resource, 10).is_err());
+        assert!(first.document_bytes(&id, 5).is_err());
     }
 }

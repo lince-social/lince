@@ -264,6 +264,7 @@ pub struct World {
     pub(crate) scroll_extents: FxHashSet<NodeIdx>,
     pub building: Option<ItemId>,
     pub ime_dirty: bool,
+    pub(crate) primary: Option<(u32, String)>,
     pub selections: FxHashMap<u32, Arc<str>>,
     pub(crate) binary_selections: FxHashMap<u32, (Arc<str>, Arc<[u8]>)>,
     pub pastes: FxHashMap<lince_wire::InputSeq, PendingPaste>,
@@ -607,6 +608,7 @@ impl World {
             scroll_extents: FxHashSet::default(),
             building: None,
             ime_dirty: false,
+            primary: None,
             selections: FxHashMap::default(),
             binary_selections: FxHashMap::default(),
             pastes: FxHashMap::default(),
@@ -2273,6 +2275,28 @@ impl World {
         s
     }
 
+    pub(crate) fn publish_primary(&mut self, n: NodeIdx) {
+        let Some((_, text)) = self.fields.get(&n).and_then(|fs| fs.field.selected()) else {
+            return;
+        };
+        let id = self.next_selection;
+        self.next_selection += 1;
+        self.primary = Some((id, text));
+        self.shell.push(ShellRequest::SetPrimary {
+            id,
+            mimes: vec![crate::content::TEXT_MIME.into()],
+        });
+    }
+
+    pub(crate) fn paste_primary(&mut self, n: NodeIdx) {
+        self.ask_paste(
+            n,
+            TEXT_MIMES.iter().map(|m| Arc::from(*m)).collect(),
+            None,
+            true,
+        );
+    }
+
     pub fn copy_text(&mut self, text: &str) {
         let id = self.next_selection;
         self.next_selection += 1;
@@ -2319,7 +2343,7 @@ impl World {
             return;
         }
         let mimes: Arc<[Arc<str>]> = mimes.iter().map(|m| Arc::from(*m)).collect();
-        self.ask_paste(n, mimes, Some(Box::new(then)));
+        self.ask_paste(n, mimes, Some(Box::new(then)), false);
     }
 
     pub fn on_paste(
@@ -2344,10 +2368,16 @@ impl World {
             .flat_map(|m| m.iter().cloned())
             .chain(TEXT_MIMES.iter().map(|m| Arc::from(*m)))
             .collect();
-        self.ask_paste(n, mimes, None);
+        self.ask_paste(n, mimes, None, false);
     }
 
-    fn ask_paste(&mut self, n: NodeIdx, mimes: Arc<[Arc<str>]>, then: Option<PasteFn>) {
+    fn ask_paste(
+        &mut self,
+        n: NodeIdx,
+        mimes: Arc<[Arc<str>]>,
+        then: Option<PasteFn>,
+        primary: bool,
+    ) {
         let (item, seq) = (self.rows.item[n as usize], self.input_seq);
         let wanted: Vec<Box<str>> = mimes.iter().map(|m| Box::from(&**m)).collect();
         self.pastes.insert(
@@ -2364,10 +2394,18 @@ impl World {
         {
             self.pastes.remove(&oldest);
         }
-        self.shell.push(ShellRequest::Paste {
-            item,
-            seq,
-            mimes: wanted,
+        self.shell.push(if primary {
+            ShellRequest::PastePrimary {
+                item,
+                seq,
+                mimes: wanted,
+            }
+        } else {
+            ShellRequest::Paste {
+                item,
+                seq,
+                mimes: wanted,
+            }
         });
     }
 

@@ -1514,6 +1514,45 @@ fn a_session_field_undoes_step_by_step_and_redoes() {
 }
 
 #[test]
+fn a_middle_click_uses_primary_and_preserves_the_regular_clipboard() {
+    use lince_content::text::keys::keysym;
+    use lince_content::world::FieldBinding;
+    let mut d = double();
+    let field = Rc::new(Cell::new(lince_content::rows::NIL));
+    let f = field.clone();
+    d.w().add_item(
+        1,
+        "Editor",
+        Rc::new(move |w: &mut World, _, root| {
+            f.set(w.field(
+                root,
+                LayoutStyle::default().w(Sizing::Fill(1.)).pad(4.),
+                panel(),
+                ink(14.),
+                FieldBinding::Local,
+                true,
+            ));
+        }),
+    );
+    d.place(1, [0., 0.], [300., 120.], Lod::Live);
+    d.pump();
+    d.attach();
+    let n = field.get();
+    d.focus = Some(1);
+    d.w().set_focus(Some(n));
+    d.w().set_field_text(n, "café");
+    d.pump();
+    d.clipboard = vec![("UTF8_STRING".into(), Arc::from(&b"other"[..]))];
+    d.press_key(keysym::LOWER_A, Mods(Mods::CTRL));
+    assert_eq!(&*d.primary[0].1, "café".as_bytes());
+    d.primary = vec![("UTF8_STRING".into(), Arc::from(&b"primary"[..]))];
+    assert!(d.click_button_at([115., 10.], button::MIDDLE));
+    assert_eq!(d.w().field_text(n), Some("caféprimary"));
+    d.press_key(keysym::LOWER_V, Mods(Mods::CTRL));
+    assert_eq!(d.w().field_text(n), Some("caféprimaryother"));
+}
+
+#[test]
 fn a_field_takes_a_pasted_picture_and_a_button_asks_for_one() {
     use lince_content::text::keys::keysym;
     use lince_content::world::FieldBinding;

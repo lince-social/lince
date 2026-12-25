@@ -6,7 +6,7 @@ use lince_content::{
     },
     jobs::Poster,
     place::{SpawnMode, SpawnRow},
-    reactive::RtExt,
+    reactive::{RtExt, ScopeId},
     runs::RunState,
     style::{LayoutStyle, Sizing},
     vocab::ItemId,
@@ -73,7 +73,8 @@ struct Mirror {
     askers: RefCell<HashMap<RecordId, ItemId>>,
     follows: RefCell<HashMap<(RecordId, ItemId), MutationId>>,
     views: RefCell<HashMap<SubId, (RecordId, Arc<[FieldId]>, Option<bool>)>>,
-    extensions: RefCell<HashMap<SubId, Option<MutationId>>>,
+    details: RefCell<HashMap<SubId, (ScopeId, Option<Json>)>>,
+    extensions: RefCell<HashMap<SubId, Option<ScopeId>>>,
     ids: RefCell<Option<Rc<crate::canvas_host::balloon::LocalIds>>>,
 }
 
@@ -377,6 +378,7 @@ pub(super) fn publish(
             apply(
                 w,
                 Body::TextOps {
+                    snapshot: Some((s.sent, shown.clone())),
                     record,
                     field,
                     ops: Arc::from([op]),
@@ -417,8 +419,7 @@ impl Mirror {
             None => return None,
         };
         let r = {
-            let records = self.records.borrow();
-            let ours = |id: &RecordId| records.contains_key(id);
+            let ours = |id: &RecordId| self.remote(*id);
             let r = match r {
                 Request::Summaries {
                     records: ids,
@@ -452,6 +453,14 @@ impl Mirror {
                 _ => None,
             };
             if !target.is_some_and(|id| ours(&id)) {
+                return Some(r);
+            }
+            if let Request::Run { spec, .. } = &r
+                && matches!(
+                    lince_insight::runs::InsightRun::parse(spec),
+                    Some(lince_insight::runs::InsightRun::RecordState)
+                )
+            {
                 return Some(r);
             }
             if let Request::Action { action, .. } = &r
@@ -493,7 +502,7 @@ impl Mirror {
                     Some(RecordQuery::Extensions {
                         record: Some(record),
                     }) if self.remote(record) => {
-                        self.extensions.borrow_mut().insert(*sub, None);
+                        self.extensions.borrow_mut().entry(*sub).or_default();
                         self.take(r.clone(), poster);
                         Some(r)
                     }
@@ -520,10 +529,23 @@ impl Mirror {
         let Some((record, fields, last)) = self.views.borrow().get(&sub).cloned() else {
             return;
         };
+        let detail = self
+            .details
+            .borrow()
+            .get(&sub)
+            .and_then(|(_, row)| row.clone());
         let row = match self.records.borrow().get(&record) {
-            Some(r) => r.shown.then(|| r.row.clone()),
-            None => return,
-        };
+            Some(r) if !r.shown => None,
+            Some(r) => detail.or_else(|| Some(r.row.clone())),
+            None => detail,
+        }
+        .filter(Json::is_object);
+        let mut scoped = organ_of(w, self, record).and_then(|(host, _)| {
+            Some(crate::adapter::rows::Interner::in_cell(
+                format!("organ/{host}").into(),
+                self.ids.borrow().as_ref()?.0.clone(),
+            ))
+        });
         let shown = row.is_some();
         if !always && last == Some(shown) {
             return;
@@ -542,10 +564,11 @@ impl Mirror {
                     .iter()
                     .filter_map(|&f| {
                         let name = w.schema.name(f)?;
-                        if LINKS.contains(&name) {
+                        if name == "uid" {
                             return None;
                         }
-                        row.get(name).map(|v| (f, value(v)))
+                        let v = row.get(name).unwrap_or(&Json::Null);
+                        Some((f, crate::adapter::rows::value(f, v, scoped.as_mut()?)))
                     })
                     .collect(),
             })
@@ -565,6 +588,81 @@ impl Mirror {
         );
     }
 
+    fn follow_record(self: &Rc<Self>, w: &mut World, sub: SubId) {
+        let Some((record, fields, _)) = self.views.borrow().get(&sub).cloned() else {
+            return;
+        };
+        let (Some(owner), Some((host, uid)), Some(transport)) = (
+            w.store.subs.get(&sub).and_then(|s| s.owner),
+            organ_of(w, self, record),
+            w.ext::<ui::Host>(),
+        ) else {
+            return;
+        };
+        if let Some((old, _)) = self.details.borrow_mut().remove(&sub) {
+            w.dispose(old);
+        }
+        let mut query = serde_json::json!({"source":"record","where":[{"uid_eq":uid}],"limit":1});
+        if !fields.is_empty() {
+            let mut names = vec!["uid", "kind"];
+            names.extend(
+                fields
+                    .iter()
+                    .filter_map(|f| w.schema.name(*f))
+                    .filter(|n| !matches!(*n, "uid" | "kind")),
+            );
+            query["fields"] = serde_json::json!(names);
+        }
+        let parent = w.kept_scope(owner);
+        let scope = w.new_scope_in(parent);
+        let Ok(id) = w.within(scope, |w| {
+            (transport.0)(
+                w,
+                owner,
+                ui::Request::Workspace(Command::FollowProtein { host, query }),
+            )
+        }) else {
+            w.dispose(scope);
+            return;
+        };
+        self.details.borrow_mut().insert(sub, (scope, None));
+        let mirror = Rc::downgrade(self);
+        w.within(scope, |w| {
+            w.on_cleanup(move |w| w.forget_run(id));
+            w.effect(move |w| {
+                let Some(m) = mirror.upgrade() else { return };
+                let Some(state) = w.run_state(id) else { return };
+                let row = match state {
+                    RunState::Running(p) => {
+                        let Some(data) = p.partial.as_ref().and_then(|r| r.get::<ui::Data>())
+                        else {
+                            return;
+                        };
+                        data.0
+                            .as_array()
+                            .and_then(|r| r.first())
+                            .filter(|r| r["uid"] == uid)
+                            .cloned()
+                            .unwrap_or_default()
+                    }
+                    _ => Json::Null,
+                };
+                {
+                    let mut details = m.details.borrow_mut();
+                    let Some((current, last)) = details.get_mut(&sub) else {
+                        return;
+                    };
+                    if *current != scope || last.as_ref() == Some(&row) {
+                        return;
+                    }
+                    *last = Some(row);
+                }
+                m.rev.set(m.rev.get() + 1);
+                w.untrack(|w| m.answer_view(w, sub, true));
+            });
+        });
+    }
+
     fn follow_values(self: &Rc<Self>, w: &mut World, sub: SubId, record: RecordId) {
         if !self.extensions.borrow().contains_key(&sub) {
             return;
@@ -577,7 +675,8 @@ impl Mirror {
             return;
         };
         let query = serde_json::json!({"source":"record","where":[{"uid_eq":uid}],"fields":["uid","extension"],"include":{"extension":{"namespace":nucleus::record_extension::VALUES_NAMESPACE}},"limit":1});
-        let scope = w.kept_scope(owner);
+        let parent = w.kept_scope(owner);
+        let scope = w.new_scope_in(parent);
         let Ok(id) = w.within(scope, |w| {
             (host_ext.0)(
                 w,
@@ -585,9 +684,12 @@ impl Mirror {
                 ui::Request::Workspace(Command::FollowProtein { host, query }),
             )
         }) else {
+            w.dispose(scope);
             return;
         };
-        self.extensions.borrow_mut().insert(sub, Some(id));
+        if let Some(Some(old)) = self.extensions.borrow_mut().insert(sub, Some(scope)) {
+            w.dispose(old);
+        }
         let last: RefCell<Option<Arc<Json>>> = RefCell::new(None);
         w.within(scope, |w| {
             w.on_cleanup(move |w| w.forget_run(id));
@@ -682,11 +784,18 @@ impl Mirror {
                 | Request::Delete { id, .. }
                 | Request::Action { id, .. }
                 | Request::Run { id, .. } => receipt(w, id, Err(NOT_HERE.into())),
-                Request::Resync { sub } => self.answer_view(w, sub, true),
+                Request::Resync { sub } => {
+                    self.follow_record(w, sub);
+                    self.answer_view(w, sub, true);
+                }
                 Request::SetDemand { sub, demand } => {
                     if let Some(v) = self.views.borrow_mut().get_mut(&sub) {
+                        if v.1 == demand.fields {
+                            continue;
+                        }
                         v.1 = demand.fields.clone();
                     }
+                    self.follow_record(w, sub);
                     self.answer_view(w, sub, true);
                 }
                 Request::Subscribe { sub, query, .. } => {
@@ -699,8 +808,11 @@ impl Mirror {
                 }
                 Request::Unsubscribe { sub } => {
                     self.views.borrow_mut().remove(&sub);
-                    if let Some(Some(id)) = self.extensions.borrow_mut().remove(&sub) {
-                        w.forget_run(id);
+                    if let Some((scope, _)) = self.details.borrow_mut().remove(&sub) {
+                        w.dispose(scope);
+                    }
+                    if let Some(Some(scope)) = self.extensions.borrow_mut().remove(&sub) {
+                        w.dispose(scope);
                     }
                 }
                 _ => {}
@@ -1158,6 +1270,7 @@ mod tests {
         let head = d.w().schema.id("head").expect("head");
 
         let view = 7;
+        let body = d.w().schema.id("body").unwrap();
         d.w()
             .add_item(view, "Record", Rc::new(|_: &mut World, _, _| {}));
         let sub = d.w().own_sub();
@@ -1168,7 +1281,7 @@ mod tests {
             SubDemand {
                 live: true,
                 window: 0..1,
-                fields: Arc::from([head]),
+                fields: Arc::from([head, body]),
                 keys_only: false,
             },
         );
@@ -1184,6 +1297,31 @@ mod tests {
             d.w().store.subs.get(&sub).is_some_and(|s| s.rev > 0),
             "answered"
         );
+        let (detail, host, query) = read.borrow().first().cloned().unwrap();
+        assert_eq!(host, "organ-b");
+        assert!(
+            query["fields"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f == "body")
+        );
+        let ids = d
+            .w()
+            .ext::<crate::canvas_host::balloon::LocalIds>()
+            .unwrap();
+        let local = ids.0.lock().unwrap().id(UID);
+        assert_ne!(local, record);
+        publish_on(
+            &mut d,
+            detail,
+            json!([{"uid":UID,"head":"Water the plants","body":"From the Organ"}]),
+        );
+        assert_eq!(
+            d.w().store.peek(record, body),
+            Value::Text("From the Organ".into())
+        );
+        assert_eq!(d.w().store.peek(local, body), Value::None);
         let rows = [json!({"uid":UID,"head":"Water the plants today","quantity":2,"kind":"task"})];
         publish(d.w(), column, "organ-b", "lease-1", &rows);
         d.pump();

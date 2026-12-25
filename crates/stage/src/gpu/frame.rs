@@ -104,6 +104,7 @@ pub struct LevelCopy {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadKind {
+    Black,
     Load,
     Discard,
 }
@@ -1576,8 +1577,15 @@ impl<'a> FrameEncoder<'a> {
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
             .load_op(if keep {
                 vk::AttachmentLoadOp::LOAD
+            } else if load == LoadKind::Black {
+                vk::AttachmentLoadOp::CLEAR
             } else {
                 vk::AttachmentLoadOp::DONT_CARE
+            })
+            .clear_value(vk::ClearValue {
+                color: vk::ClearColorValue {
+                    float32: [0.0, 0.0, 0.0, 1.0],
+                },
             })
             .store_op(vk::AttachmentStoreOp::STORE)];
         let area = vk::Rect2D {

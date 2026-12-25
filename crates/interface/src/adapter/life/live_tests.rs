@@ -356,6 +356,7 @@ fn a_time_castles_schedule_follows_a_records_dates() {
         from_ms: from,
         until_ms: until,
         zone: "UTC".into(),
+        organ: "".into(),
         order: "".into(),
         source: "".into(),
     };

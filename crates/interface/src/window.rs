@@ -1817,6 +1817,9 @@ pub fn run_on(
         })
         .transpose()
         .map_err(io::Error::other)?;
+    if let (Some(poster), Some(host)) = (&content_poster, backend.cell().speech.clone()) {
+        poster.post(move |w| w.set_ext(std::rc::Rc::new(host)));
+    }
     if let Some(host) = backend.cell().fiote.clone() {
         lamp_connection.attach(backend.handle(), host);
     }

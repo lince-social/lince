@@ -88,6 +88,10 @@ impl Host {
         Ok(engine)
     }
 
+    pub fn title_voices(&self) -> Result<Vec<String>, String> {
+        self.voice.voices()
+    }
+
     pub fn call_wake(&self) -> Option<speech::wake::Profile> {
         self.wake_profile.lock().ok()?.clone()
     }

@@ -775,11 +775,13 @@ impl World {
     pub fn flush_text_ops(&mut self) {
         let mut reqs = Vec::new();
         for (&(record, field), s) in self.store.sessions.iter_mut() {
+            let base = s.send_base();
             let ops = s.take_unsent();
             if let Some(first) = ops.first() {
                 reqs.push(Request::TextOps {
                     record,
                     field,
+                    base,
                     from: first.seq,
                     ops: ops.into(),
                 });
@@ -1260,9 +1262,18 @@ impl World {
                 self.session(*record, *field).loaded(text);
                 self.draft_loaded(*record, *field, text.clone());
             }
-            Body::TextOps { record, field, ops } => {
+            Body::TextOps {
+                record,
+                field,
+                ops,
+                snapshot,
+            } => {
                 let key = (*record, *field);
                 if let Some(s) = self.store.sessions.get_mut(&key) {
+                    let changes = snapshot
+                        .as_ref()
+                        .map(|(through, text)| s.reconcile(*through, text));
+                    let ops = changes.as_deref().unwrap_or(ops);
                     for op in ops.iter() {
                         s.apply_remote(op.at as usize, op.delete as usize, &op.insert);
                     }
@@ -1272,6 +1283,22 @@ impl World {
                         value: Value::Text(text),
                         by: OverlayBy::Session,
                     });
+                    for op in ops {
+                        self.remote_cursors_follow(
+                            *record,
+                            *field,
+                            op.at as usize,
+                            op.delete as usize,
+                            op.insert.len(),
+                        );
+                    }
+                } else if let Some((_, snapshot)) = snapshot {
+                    self.store
+                        .records
+                        .entry(*record)
+                        .or_default()
+                        .cell_mut(*field)
+                        .confirmed = Value::Text(snapshot.clone());
                 } else {
                     let mut text = self.store.peek(*record, *field).display().to_string();
                     for op in ops.iter() {

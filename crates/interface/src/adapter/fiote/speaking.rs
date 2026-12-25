@@ -140,7 +140,12 @@ pub(super) async fn read(
     ctx: &RunCtx,
     text: String,
     output: Option<String>,
+    voice: String,
+    volume: u8,
 ) -> Result<Feedback, String> {
+    if volume == 0 {
+        return Ok(Feedback::Note("Muted".into()));
+    }
     let chunks = chunks(&text)?;
     let total = chunks.len();
     let _exclusive = service
@@ -157,7 +162,7 @@ pub(super) async fn read(
             ctx,
             &format!("Preparing spoken reply · {} of {total}", index + 1),
         );
-        let clip = synthesize(&host, text).await?;
+        let clip = synthesize_with(&host, text, voice.clone()).await?;
         let duration = Duration::from_secs_f64(clip.samples.len() as f64 / clip.rate as f64);
         let (tx, rx) = tokio::sync::oneshot::channel();
         ensure_active(ctx)?;
@@ -166,7 +171,7 @@ pub(super) async fn read(
                 .mixer()
                 .play(
                     clip,
-                    1.,
+                    f32::from(volume.min(100)) / 100.,
                     Some(Box::new(move |whole| {
                         let _ = tx.send(whole);
                     })),
@@ -196,6 +201,14 @@ pub(in crate::adapter) async fn synthesize(
     host: &Arc<Host>,
     text: String,
 ) -> Result<lince_av::audio::Clip, String> {
+    synthesize_with(host, text, String::new()).await
+}
+
+async fn synthesize_with(
+    host: &Arc<Host>,
+    text: String,
+    voice: String,
+) -> Result<lince_av::audio::Clip, String> {
     let id = nucleus::new_uid("speech");
     let mut job = Job {
         host: host.clone(),
@@ -204,6 +217,7 @@ pub(in crate::adapter) async fn synthesize(
     let mut s = host
         .handle(Request::Voice {
             request: voice::Request::Speak {
+                voice,
                 job: id.clone(),
                 text,
             },

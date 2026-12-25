@@ -37,6 +37,10 @@ pub enum Command {
     Inspect {
         record: String,
     },
+    ReadAttachment {
+        record: String,
+        hash: String,
+    },
     Download {
         record: String,
         #[serde(default)]
@@ -483,6 +487,31 @@ impl Engine {
                 json!({"record":record,"resource":resource,"local":local,"related":related,"cached":{"bytes":cached.0,"total_bytes":cached.1},
                     "controls":store::records::get_extension(&self.store.pool,&record,"lince.controls").await?,
                     "binding":store::records::get_extension(&self.store.pool,&record,BINDING_NAMESPACE).await?})
+            }
+            Command::ReadAttachment { record, hash } => {
+                use base64::Engine as _;
+                let record = self.resolve(&record).await?;
+                self.refuse_unreadable(actor, std::slice::from_ref(&record))
+                    .await?;
+                let resource: Resource = serde_json::from_value(
+                    store::records::get_extension(&self.store.pool, &record, RESOURCE_NAMESPACE)
+                        .await?
+                        .ok_or_else(|| invalid("The attachment is no longer available"))?,
+                )?;
+                if resource.hash.as_deref() != Some(&hash) {
+                    return Err(invalid("The attachment changed"));
+                }
+                let library = library()?;
+                let encoded = tokio::task::spawn_blocking(move || {
+                    let bytes = library.attached_bytes(&resource, 4 << 20)?;
+                    Ok::<_, String>(base64::engine::general_purpose::STANDARD.encode(bytes))
+                })
+                .await
+                .map_err(invalid)?
+                .map_err(invalid)?;
+                self.refuse_unreadable(actor, std::slice::from_ref(&record))
+                    .await?;
+                json!({"content": encoded})
             }
             Command::Download {
                 record,

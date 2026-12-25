@@ -383,7 +383,12 @@ impl Adapter {
         #[cfg(feature = "measure")]
         let t0 = Instant::now();
         let mut dropped = Dropped::default();
-        let sn = translate::snapshot(sub, snapshot, &mut lock(&self.interner), &mut dropped);
+        let ids = self
+            .computed
+            .get(&sub)
+            .and_then(|s| s.namespace.as_ref())
+            .unwrap_or(&self.interner);
+        let sn = translate::snapshot(sub, snapshot, &mut lock(ids), &mut dropped);
         self.note_rows(sn.rows.iter());
         let body = Body::Snapshot(Box::new(sn));
         #[cfg(feature = "measure")]
@@ -409,7 +414,12 @@ impl Adapter {
         let t0 = Instant::now();
         let mut dropped = Dropped::default();
         let body = {
-            let mut interner = lock(&self.interner);
+            let ids = self
+                .computed
+                .get(&sub)
+                .and_then(|s| s.namespace.as_ref())
+                .unwrap_or(&self.interner);
+            let mut interner = lock(ids);
             match translate::delta(sub, delta, mirror, &mut interner, &mut dropped) {
                 Some(d) => Body::Delta(Box::new(d)),
                 None => {
@@ -665,7 +675,7 @@ impl Adapter {
                     return;
                 }
                 if let Some(q) = lince_life::queries::parse(&query) {
-                    self.computed_subscribe(sub, Arc::new(life::Computed(q)), &demand);
+                    self.life_subscribe(sub, q, &demand);
                     return;
                 }
                 if let Some(filter) = kanban::Filter::parse(&query) {
@@ -801,7 +811,11 @@ impl Adapter {
                 field,
                 from: _,
                 ops,
-            } => self.text_ops(session, record, field, &ops).await,
+                base,
+            } => {
+                self.text_ops(session, record, field, base.as_deref(), &ops)
+                    .await
+            }
             Request::Change {
                 id,
                 record,
@@ -934,7 +948,8 @@ impl Adapter {
                 }
             }
             Request::Run { id, record, spec } => {
-                if !self.sync_run(id, &spec)
+                if !self.remote_source_run(id, record, &spec)
+                    && !self.sync_run(id, &spec)
                     && !self.media_run(id, &spec)
                     && !self.remote_shader_run(id, &spec)
                     && !self.shader_reference(id, &spec)
@@ -1218,6 +1233,7 @@ impl Adapter {
         session: &mut transport::Session,
         record: RecordId,
         field: FieldId,
+        original: Option<&str>,
         ops: &[lince_content::text::session::TextOp],
     ) {
         let Some(last) = ops.last().map(|o| o.seq) else {
@@ -1249,7 +1265,9 @@ impl Adapter {
         doc.used = clock;
         let applied = doc.applied.get(&field).copied().unwrap_or(0);
         let fresh: Vec<_> = ops.iter().filter(|o| o.seq > applied).cloned().collect();
-        let base = doc.base(field, seen.as_deref());
+        let base = original
+            .map(str::to_owned)
+            .unwrap_or_else(|| doc.base(field, seen.as_deref()));
         let Some(replica) = doc.replica.as_mut() else {
             return;
         };
@@ -1513,7 +1531,14 @@ impl Adapter {
     ) {
         for (field, ops) in changes {
             count(&self.stats.remote_text_ops, ops.len());
+            let snapshot = self.docs.get(&record).and_then(|doc| {
+                Some((
+                    doc.applied.get(&field).copied().unwrap_or(0),
+                    Arc::from(doc.held.get(&field)?.as_str()),
+                ))
+            });
             self.emit(Body::TextOps {
+                snapshot,
                 record,
                 field,
                 ops: Arc::from(ops),
@@ -1750,6 +1775,7 @@ async fn run(mut adapter: Adapter, channels: Channels) {
         }
         let progress_at = adapter.runs.next_flush();
         let cursors_at = adapter.cursor_check;
+        let ephemeral = adapter.computed.values().any(|c| c.query.periodic());
         tokio::select! {
             biased;
             req = requests.recv() => match req {
@@ -1804,7 +1830,7 @@ async fn run(mut adapter: Adapter, channels: Channels) {
                 }
             }
             () = until(cursors_at), if cursors_at.is_some() => adapter.recheck_cursors(&mut session).await,
-            event = events.next(false) => match event {
+            event = events.next(ephemeral) => match event {
                 Some(event) => {
                     let due = adapter.computed_due(computed::Event::Sync(&event));
                     let data = computed::Event::Sync(&event).data();

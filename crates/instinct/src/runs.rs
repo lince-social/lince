@@ -90,6 +90,7 @@ impl HabitForm {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstinctRun {
+    Resolve { reference: Arc<str> },
     PreviewImport,
     Import { fingerprint: Arc<str> },
     PreviewHabit(HabitForm),
@@ -103,6 +104,9 @@ const KEY: &str = "{\"instinct\":";
 impl InstinctRun {
     pub fn spec(&self) -> String {
         match self {
+            InstinctRun::Resolve { reference } => {
+                json!({ "instinct": "resolve", "reference": &**reference })
+            }
             InstinctRun::PreviewImport => json!({ "instinct": "preview-import" }),
             InstinctRun::Import { fingerprint } => {
                 json!({ "instinct": "import", "fingerprint": &**fingerprint })
@@ -131,6 +135,9 @@ impl InstinctRun {
             let v: J = serde_json::from_str(spec).ok()?;
             let text = |k: &str| v.get(k).and_then(J::as_str).map(Arc::<str>::from);
             Some(match v.get("instinct")?.as_str()? {
+                "resolve" => InstinctRun::Resolve {
+                    reference: text("reference")?,
+                },
                 "preview-import" => InstinctRun::PreviewImport,
                 "import" => InstinctRun::Import {
                     fingerprint: text("fingerprint")?,
@@ -230,6 +237,9 @@ mod tests {
             fold: Fold::Second,
         };
         let all = [
+            InstinctRun::Resolve {
+                reference: Arc::from("test-slug"),
+            },
             InstinctRun::PreviewImport,
             InstinctRun::Import {
                 fingerprint: "f\"1".into(),

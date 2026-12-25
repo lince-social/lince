@@ -89,6 +89,7 @@ pub struct CastleDef {
     pub cursor: Cursor,
     pub aperture_ms: i64,
     pub zone: Arc<str>,
+    pub organ: Arc<str>,
     pub source: Arc<str>,
     pub source_name: Arc<str>,
     pub order: Arc<str>,
@@ -108,6 +109,7 @@ impl CastleDef {
             cursor: Cursor::Moving,
             aperture_ms: civil::HOUR,
             zone: Arc::from(if zone.is_empty() { "UTC" } else { zone }),
+            organ: Arc::from(""),
             source: Arc::from(""),
             source_name: Arc::from(""),
             order: Arc::from(""),
@@ -126,6 +128,7 @@ pub(crate) struct Kept {
     pub cursor: Signal<Cursor>,
     pub aperture: Signal<i64>,
     pub zone: Signal<Arc<str>>,
+    pub organ: Signal<Arc<str>>,
     pub source: Signal<Arc<str>>,
     pub source_name: Signal<Arc<str>>,
     pub order: Signal<Arc<str>>,
@@ -173,6 +176,7 @@ impl Store {
             cursor: w.signal(def.cursor),
             aperture: w.signal(def.aperture_ms.clamp(SECOND, MAX_APERTURE_MS)),
             zone: w.signal(def.zone.clone()),
+            organ: w.signal(def.organ.clone()),
             source: w.signal(def.source.clone()),
             source_name: w.signal(def.source_name.clone()),
             order: w.signal(def.order.clone()),
@@ -226,6 +230,7 @@ impl Store {
             cursor,
             aperture_ms,
             zone,
+            organ: w.peek(k.organ)?,
             source,
             source_name,
             order,
@@ -513,6 +518,9 @@ impl Ctx {
     }
 
     pub fn complete(&self, w: &mut World, e: &Entry) {
+        if w.peek(self.k.organ).is_some_and(|o| !o.is_empty()) {
+            return self.say(w, "Remote schedules are read only");
+        }
         if e.preview {
             return self.say(w, "Projection previews are read only");
         }
@@ -590,9 +598,21 @@ pub fn castle(
             let base = w.read(base);
             let history = if past { aperture.min(366 * DAY) } else { 0 };
             let from = (base - history).div_euclid(SLIDE_MS) * SLIDE_MS;
+            let organ = w.get(k1.organ);
+            if w.store.subs.get(&sub).is_some_and(|s| {
+                !matches!(crate::queries::parse(&s.query), Some(LifeQuery::Schedule { organ: prior, source: filters, .. }) if prior == organ && filters == source)
+            }) {
+                w.untrack(|w| {
+                    w.unsubscribe(sub);
+                    w.keep_rows_on_reissue(sub);
+                    w.set(k1.selected, None);
+                    w.set(k1.done, Rc::new(Vec::new()));
+                });
+            }
             let q = LifeQuery::Schedule {
                 from_ms: from,
                 until_ms: base + aperture + 2 * SLIDE_MS,
+                organ,
                 zone,
                 order,
                 source,

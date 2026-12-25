@@ -36,6 +36,8 @@ pub enum Operation {
     },
     Read {
         text: String,
+        voice: String,
+        volume: u8,
     },
 }
 #[derive(Clone)]
@@ -387,7 +389,14 @@ impl Panel {
         self.entry.reply.replace(reply.to_owned());
         self.stop_voice(w, &self.jobs.output);
         if play {
-            self.voice_job(w, Operation::Read { text: reply.into() });
+            self.voice_job(
+                w,
+                Operation::Read {
+                    text: reply.into(),
+                    voice: String::new(),
+                    volume: 100,
+                },
+            );
         }
     }
 }
@@ -570,6 +579,8 @@ fn devices(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             w,
             Operation::Read {
                 text: "This is Fiote. Your speaker is playing a test.".into(),
+                voice: String::new(),
+                volume: 100,
             },
         )
     });

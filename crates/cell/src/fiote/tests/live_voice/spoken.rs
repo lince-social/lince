@@ -246,6 +246,7 @@ async fn actual_recorded_speech_uses_native_conversation_followups_closing_and_s
     speech
         .handle(SpeechRequest::Voice {
             request: voice::Request::Speak {
+                voice: String::new(),
                 job: spoken.clone(),
                 text: reply.body,
             },

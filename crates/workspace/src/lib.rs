@@ -280,18 +280,30 @@ impl Workspace {
         items: Vec<ItemId>,
         windows: Vec<lince_content::vocab::WindowId>,
     ) {
+        if let Some(d) = self.confirm_item(w) {
+            self.request_delete_all(w, d, items, windows);
+        }
+    }
+
+    pub fn ask_quit(&self, w: &mut World, answer: Rc<dyn Fn(&mut World, bool)>) {
+        if let Some(d) = self.confirm_item(w) {
+            let st = self.shared.dialog(w, d);
+            confirm::quit(w, &st, answer);
+        } else {
+            w.notices
+                .push("Save your open files before quitting.".into());
+        }
+    }
+
+    fn confirm_item(&self, w: &mut World) -> Option<ItemId> {
         let shown = self.shared.model.notice_workspace(w);
-        let dialog = self
-            .shared
+        self.shared
             .declared
             .borrow()
             .iter()
             .filter(|(kind, item, _)| *kind == Kind::DeleteDialog && w.items.contains_key(item))
             .max_by_key(|(_, _, workspace)| *workspace == shown)
-            .map(|(_, item, _)| *item);
-        if let Some(d) = dialog {
-            self.request_delete_all(w, d, items, windows);
-        }
+            .map(|(_, item, _)| *item)
     }
 
     pub fn env(&self) -> &Env {

@@ -341,7 +341,21 @@ impl RecentFrames {
     }
 }
 
+struct LockFrame {
+    window: Option<u32>,
+    first: Option<u64>,
+    presented: bool,
+}
+
+impl LockFrame {
+    fn reset(&mut self) {
+        self.first = None;
+        self.presented = false;
+    }
+}
+
 pub struct OutputState {
+    lock: LockFrame,
     pub desc: OutputDesc,
     pub clock: FrameClock,
     timer: OwnedFd,
@@ -366,6 +380,11 @@ impl OutputState {
         clock.unpaced = unpaced;
         Self {
             desc: desc.clone(),
+            lock: LockFrame {
+                window: None,
+                first: None,
+                presented: false,
+            },
             clock,
             timer,
             damage: OutputDamage::new(desc.width, desc.height),
@@ -550,6 +569,7 @@ pub struct Stage<H: Host> {
     pub(crate) text: ExactAtlas,
     pub(crate) titles: titles::Titles,
     pub(crate) shell: Shell,
+    session_locked: bool,
     pub(crate) outputs: Vec<OutputState>,
     pub(crate) gpu_queue: GpuQueue,
     sweeps: Vec<Option<Sweep>>,
@@ -965,6 +985,7 @@ impl<H: Host> Stage<H> {
             covers_input: 0,
             covers_turn: 0,
             focus: None,
+            session_locked: false,
             serial: 0,
             last_completed: 0,
             last_done_at: 0,
@@ -1711,6 +1732,7 @@ impl<H: Host> Stage<H> {
     fn on_resize(&mut self, output: usize, width: u32, height: u32) {
         let out = &mut self.outputs[output];
         out.desc.width = width;
+        out.lock.reset();
         out.desc.height = height;
         out.damage.resize(width, height);
         out.dirty = true;
@@ -1800,6 +1822,9 @@ impl<H: Host> Stage<H> {
     fn on_presented(&mut self, o: usize, serial: u64, ts: Ns, seq: Option<u64>) {
         self.status.shown[o].fetch_add(1, Ordering::Relaxed);
         let out = &mut self.outputs[o];
+        if self.session_locked && out.lock.first.is_some_and(|first| serial >= first) {
+            out.lock.presented = true;
+        }
         let late = out
             .recent
             .find(32, serial)
@@ -1988,7 +2013,7 @@ impl<H: Host> Stage<H> {
     ) {
         #[cfg(feature = "measure")]
         let t_stage = now_ns();
-        if self.bound_key(keysym, pressed, mods) {
+        if !self.session_locked && self.bound_key(keysym, pressed, mods) {
             self.input_seq += 1;
             return;
         }

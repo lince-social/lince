@@ -1592,7 +1592,7 @@ impl Ext {
                     crate::media::capture::apply(stage, self.programs.as_mut(), job)
                 }
                 Job::Desktop(job) => job(stage),
-                Job::Window(message) => self.window.take(stage, message),
+                Job::Window(message) => self.window.take(stage, message, self.content.as_ref()),
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {
                         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
@@ -2339,6 +2339,10 @@ impl<H: Host> StageExtension<H> for Ext {
     }
 
     fn file_gestures(&mut self, stage: &mut Stage<H>) {
+        if let Some(p) = self.programs.as_mut().filter(|p| p.locked()) {
+            p.lock_confirm(stage);
+            return;
+        }
         self.floating.sync(
             stage,
             &self.spaces,
@@ -2346,7 +2350,8 @@ impl<H: Host> StageExtension<H> for Ext {
             self.content.as_ref(),
         );
         if stage.take_close_request() {
-            self.window.take(stage, crate::tray::Message::Close);
+            self.window
+                .take(stage, crate::tray::Message::Close, self.content.as_ref());
         }
         for m in stage.take_workspace_moves() {
             self.workspace_move(stage, m);

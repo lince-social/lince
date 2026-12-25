@@ -13,8 +13,13 @@ mod live_tests;
 pub struct Computed(pub LifeQuery);
 
 impl super::computed::Query for Computed {
+    fn periodic(&self) -> bool {
+        matches!(&self.0, LifeQuery::Rows { what, .. } if karma::periodic(what))
+    }
+
     fn concerns(&self, event: &super::computed::Event<'_>, _rows: Option<&[J]>) -> bool {
         match &self.0 {
+            LifeQuery::Schedule { organ, .. } if !organ.is_empty() => false,
             LifeQuery::Schedule { .. } => event.data() || event.projection(),
             LifeQuery::WorkLog { .. } | LifeQuery::KarmaRules => event.data(),
             LifeQuery::Rows { what, .. } => karma::concerns(what, event)
@@ -28,6 +33,63 @@ impl super::computed::Query for Computed {
     }
 }
 
+impl super::Adapter {
+    pub(super) fn life_subscribe(
+        &mut self,
+        sub: crate::bus::SubId,
+        q: LifeQuery,
+        demand: &crate::bus::SubDemand,
+    ) {
+        let LifeQuery::Schedule {
+            from_ms,
+            until_ms,
+            zone,
+            order,
+            source,
+            organ,
+        } = &q
+        else {
+            return self.computed_subscribe(sub, std::sync::Arc::new(Computed(q)), demand);
+        };
+        if organ.is_empty() {
+            return self.computed_subscribe(sub, std::sync::Arc::new(Computed(q)), demand);
+        }
+        let host = organ.clone();
+        let query = schedule_query(*from_ms, *until_ms, zone, order, source);
+        self.register_computed(sub, std::sync::Arc::new(Computed(q)), demand);
+        self.computed_epoch += 1;
+        let epoch = self.computed_epoch;
+        let Some(state) = self.computed.get_mut(&sub) else {
+            return;
+        };
+        state.epoch = epoch;
+        state.namespace = Some(std::sync::Arc::new(std::sync::Mutex::new(
+            super::rows::Interner::in_cell(format!("organ/{host}").into(), self.interner.clone()),
+        )));
+        let sessions = self.sharing.clone();
+        let answers = self.computed_tx.clone();
+        state.watch = Some(
+            tokio::spawn(async move {
+                let result: Result<(), String> = async {
+                    let mut feed = sessions.subscribe(&host, query?).await?;
+                    loop {
+                        let rows = feed.next().await?;
+                        let entries = rows.iter().filter_map(entry).collect();
+                        if answers.send((sub, epoch, Ok(entries))).is_err() {
+                            return Ok(());
+                        }
+                    }
+                }
+                .await;
+                if let Err(reason) = result {
+                    let _ = answers.send((sub, epoch, Err(reason)));
+                }
+            })
+            .abort_handle(),
+        );
+    }
+}
+
 pub async fn rows(engine: &engine::Engine, query: &LifeQuery) -> Result<Vec<J>, String> {
     match query {
         LifeQuery::Schedule {
@@ -36,7 +98,20 @@ pub async fn rows(engine: &engine::Engine, query: &LifeQuery) -> Result<Vec<J>, 
             zone,
             order,
             source,
-        } => schedule(engine, *from_ms, *until_ms, zone, order, source).await,
+            organ,
+        } => {
+            if !organ.is_empty() {
+                return Err("Remote schedules require an Organ connection".into());
+            }
+            let query = schedule_query(*from_ms, *until_ms, zone, order, source)?;
+            if let Ok(context) = protein::calendar::context(&query, None) {
+                engine.request_projection(context).await.map_err(failed)?;
+            }
+            let rows = protein::execute(&engine.store, &query)
+                .await
+                .map_err(|e| format!("Schedule unavailable: {e}"))?;
+            Ok(rows.iter().filter_map(entry).collect())
+        }
         LifeQuery::WorkLog { reference } => work_log(engine, reference).await,
         LifeQuery::KarmaRules => karma_rules(engine).await,
         LifeQuery::Rows { what, .. } => {
@@ -200,14 +275,13 @@ fn find<'a>(v: &'a J, key: &str) -> Option<&'a J> {
     }
 }
 
-async fn schedule(
-    engine: &engine::Engine,
+fn schedule_query(
     from_ms: i64,
     until_ms: i64,
     zone: &str,
     order_text: &str,
     source: &str,
-) -> Result<Vec<J>, String> {
+) -> Result<protein::Protein, String> {
     let filter: Vec<protein::Predicate> = if source.trim().is_empty() {
         Vec::new()
     } else {
@@ -220,13 +294,7 @@ async fn schedule(
     };
     let mut query = protein::schedule::query(window, filter);
     query.order = order(order_text);
-    if let Ok(context) = protein::calendar::context(&query, None) {
-        engine.request_projection(context).await.map_err(failed)?;
-    }
-    let rows = protein::execute(&engine.store, &query)
-        .await
-        .map_err(|e| format!("Schedule unavailable: {e}"))?;
-    Ok(rows.iter().filter_map(entry).collect())
+    Ok(query)
 }
 
 fn entry(r: &J) -> Option<J> {

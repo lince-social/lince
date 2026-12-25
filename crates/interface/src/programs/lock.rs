@@ -9,8 +9,6 @@ use lince_stage::stage::Stage;
 
 use super::{Programs, window_tree};
 
-const LOCK_LAYER: u8 = u8::MAX;
-
 #[derive(Clone, Copy, Debug)]
 struct Shown {
     output: OutputId,
@@ -25,15 +23,19 @@ pub(super) struct Lock {
 }
 
 impl Lock {
+    pub(super) fn remove(&mut self, surface: SurfaceId) {
+        self.surfaces.remove(&surface);
+    }
+
     pub(super) fn is_surface(&self, surface: SurfaceId) -> bool {
         self.surfaces.contains_key(&surface)
     }
 }
 
 impl Programs {
-    pub(super) fn lock_requested(&mut self) {
+    pub(super) fn lock_requested<H: Host>(&mut self, stage: &mut Stage<H>) {
         self.lock.pending = true;
-        self.lock_confirm();
+        stage.set_session_locked(true);
     }
 
     pub(super) fn lock_surface(&mut self, surface: SurfaceId, output: OutputId) {
@@ -49,14 +51,13 @@ impl Programs {
 
     pub(super) fn lock_mapped<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId) {
         self.lock_show(stage, surface);
-        self.lock_confirm();
     }
 
     fn lock_workspace<H: Host>(&self, stage: &Stage<H>, output: OutputId) -> Option<u8> {
         self.outputs
             .iter()
             .position(|o| *o == output)
-            .and_then(|o| stage.shown_workspace(o))
+            .and_then(|o| stage.lock_workspace(o))
     }
 
     fn lock_show<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId) {
@@ -81,7 +82,9 @@ impl Programs {
         if let Some(row) = stage.window_row(id) {
             stage.fill_row(row, Some(lince_wire::screen::CoverRect::Output));
         }
-        stage.set_window_layer(id, LOCK_LAYER);
+        if let Some(o) = self.outputs.iter().position(|o| *o == shown.output) {
+            stage.set_lock_window(o, Some(id));
+        }
         self.by_stage.insert(id, surface);
         if let Some(shown) = self.lock.surfaces.get_mut(&surface) {
             shown.window = Some((id, ws));
@@ -89,20 +92,11 @@ impl Programs {
         stage.set_focus(Target::Program(id), false);
     }
 
-    fn lock_confirm(&mut self) {
-        if !self.lock.pending {
-            return;
-        }
-        let covered = !self.outputs.is_empty()
-            && self.outputs.iter().all(|o| {
-                self.lock
-                    .surfaces
-                    .values()
-                    .any(|s| s.output == *o && s.window.is_some())
-            });
-        if covered {
+    pub(crate) fn lock_confirm<H: Host>(&mut self, stage: &Stage<H>) {
+        if self.lock.pending && stage.lock_presented() {
             self.lock.pending = false;
             self.comp.confirm_lock();
+            self.comp.flush();
         }
     }
 
@@ -110,6 +104,9 @@ impl Programs {
         if let Some(shown) = self.lock.surfaces.get_mut(&surface)
             && let Some((id, _)) = shown.window.take()
         {
+            if let Some(o) = self.outputs.iter().position(|o| *o == shown.output) {
+                stage.set_lock_window(o, None);
+            }
             self.by_stage.remove(&id);
             stage.unmap_window(id);
         }
@@ -119,6 +116,7 @@ impl Programs {
     }
 
     pub(super) fn lock_ended<H: Host>(&mut self, stage: &mut Stage<H>) {
+        stage.set_session_locked(false);
         self.lock.pending = false;
         self.lock.keyboard = None;
         for (_, shown) in self.lock.surfaces.drain() {

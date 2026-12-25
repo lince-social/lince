@@ -31,6 +31,28 @@ pub fn unavailable(reason: &str) -> String {
     format!("Preview unavailable: {reason}")
 }
 
+pub(crate) fn picture(w: &mut World, slot: NodeIdx, name: Arc<str>, bytes: Arc<[u8]>) {
+    let key = w.image_from_bytes(bytes);
+    let image = w.image(
+        slot,
+        LayoutStyle {
+            max: [f32::INFINITY, MAX_HEIGHT],
+            ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit)
+        },
+        Visual::NONE,
+        key,
+        ImageFit::Contain,
+    );
+    w.semantics(
+        image,
+        Semantics {
+            role: Role::Image,
+            name: Some(name),
+            ..Default::default()
+        },
+    );
+}
+
 pub fn resource_preview(w: &mut World, parent: NodeIdx, resource: &str) -> Option<NodeIdx> {
     let v = serde_json::from_str::<J>(resource).ok()?;
     let media = v.get("media_type").and_then(J::as_str).unwrap_or("");
@@ -89,25 +111,7 @@ pub fn resource_preview(w: &mut World, parent: NodeIdx, resource: &str) -> Optio
                 );
             }
             Shown::Picture(bytes) => {
-                let key = w.image_from_bytes(bytes);
-                let image = w.image(
-                    slot,
-                    LayoutStyle {
-                        max: [f32::INFINITY, MAX_HEIGHT],
-                        ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit)
-                    },
-                    Visual::NONE,
-                    key,
-                    ImageFit::Contain,
-                );
-                w.semantics(
-                    image,
-                    Semantics {
-                        role: Role::Image,
-                        name: Some(name),
-                        ..Default::default()
-                    },
-                );
+                picture(w, slot, name, bytes);
             }
             Shown::Failed(why) => {
                 look::label(w, slot, SMALL, DANGER, &unavailable(&why));

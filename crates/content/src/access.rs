@@ -143,6 +143,7 @@ impl Access {
             }
             let mut seen: FxHashSet<NodeIdx> = FxHashSet::default();
             let mut items: FxHashSet<ItemId> = FxHashSet::default();
+            let mut detached = FxHashSet::default();
             for n in dirty {
                 if !w.rows.is_live(n)
                     || w.items
@@ -156,6 +157,7 @@ impl Access {
                 }) {
                     self.unindex(n);
                     self.values.remove(&n);
+                    detached.insert(n);
                     continue;
                 }
                 let up = semantic_parent(w, n);
@@ -172,6 +174,9 @@ impl Access {
                         }
                     }
                 }
+            }
+            if !detached.is_empty() {
+                self.by_id.retain(|_, (n, _)| !detached.contains(n));
             }
             for i in items {
                 let it = &w.items[&i];

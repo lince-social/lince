@@ -82,7 +82,7 @@ fn name(op: &Operation) -> &'static str {
             target: _,
             routing: _,
         } => "Listen",
-        Operation::Read { text: _ } => "Read",
+        Operation::Read { .. } => "Read",
     }
 }
 
@@ -93,7 +93,7 @@ fn ready(p: &Panel, op: &Operation) -> Result<(), String> {
                 return Err("Start a voice conversation in this view first".into());
             }
         }
-        Operation::Read { text } => {
+        Operation::Read { text, .. } => {
             if p.jobs.output.get().is_some() || p.voice.borrow().muted {
                 return Err("Wait for playback to finish and unmute spoken replies".into());
             }
@@ -258,7 +258,14 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
             ("Allow discarding wake examples", Operation::Forget),
             ("Choose one wake reference for import", Operation::Import { path: String::new() }),
             ("Allow ending this conversation", Operation::EndConversation),
-            ("Allow reading the last reply aloud", Operation::Read { text: String::new() }),
+            (
+                "Allow reading the last reply aloud",
+                Operation::Read {
+                    text: String::new(),
+                    voice: String::new(),
+                    volume: 100,
+                },
+            ),
             ("Allow addressed listening", listen("Addressed")),
             ("Allow wake listening", listen("Wake")),
             ("Allow local speech admission", listen("Model")),
@@ -268,8 +275,10 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
                 let p = &endpoint.panel;
                 let mut op = op.clone();
                 match &mut op {
-                    Operation::Read { text } => *text = p.entry.reply.borrow().clone(),
-                    Operation::Listen { target, routing, .. } => {
+                    Operation::Read { text, .. } => *text = p.entry.reply.borrow().clone(),
+                    Operation::Listen {
+                        target, routing, ..
+                    } => {
                         *target = p.recipient.borrow().clone();
                         *routing = p.voice.borrow().routing;
                     }

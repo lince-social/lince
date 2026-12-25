@@ -212,6 +212,12 @@ pub struct ResourcePreview(pub Arc<[u8]>);
 pub struct RecordState(pub serde_json::Value);
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct RemotePreview {
+    pub label: Arc<str>,
+    pub picture: Option<Arc<[u8]>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct SourceAnswer(pub serde_json::Value);
 
 #[cfg(test)]

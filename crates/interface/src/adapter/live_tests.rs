@@ -107,6 +107,7 @@ impl Harness {
             .collect();
         let from = ops[0].seq;
         self.send(Request::TextOps {
+            base: None,
             record,
             field,
             from,

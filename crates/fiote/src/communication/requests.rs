@@ -130,7 +130,7 @@ pub fn arguments() -> &'static Value {
         let voice = variants!(Voice {
             "Inspect" => Inspect,
             "Install" => Install {job:String, source:Option<PathBuf>},
-            "Speak" => Speak {job:String, text:String},
+            "Speak" => Speak {job:String, text:String, voice:String},
             "Poll" => Poll {job:String},
             "Cancel" => Cancel {job:String},
         });

@@ -546,6 +546,70 @@ impl Plane {
         self.kind[a] == Kind::Dynamic || self.kind[b] == Kind::Dynamic
     }
 
+    fn limit_trapped_pushes(&mut self) {
+        for (index, target) in &mut self.kin {
+            let i = *index as usize;
+            for &(a, b) in &self.pairs {
+                let middle = if a == *index {
+                    b
+                } else if b == *index {
+                    a
+                } else {
+                    continue;
+                };
+                let j = middle as usize;
+                if self.kind[j] != Kind::Dynamic {
+                    continue;
+                }
+                for axis in 0..2 {
+                    let cross = 1 - axis;
+                    let travel = target[axis] - self.x[i][axis];
+                    let sign = travel.signum();
+                    if travel == 0.0
+                        || (self.x[j][axis] - self.x[i][axis]) * sign <= 0.0
+                        || (self.x[j][cross] - self.x[i][cross]).abs()
+                            >= self.half[i][cross] + self.half[j][cross]
+                    {
+                        continue;
+                    }
+                    let gap = (self.x[j][axis] - target[axis]) * sign
+                        - self.half[i][axis]
+                        - self.half[j][axis];
+                    if gap >= 0.0 {
+                        continue;
+                    }
+                    for &(c, d) in &self.pairs {
+                        let k = if c == middle {
+                            d
+                        } else if d == middle {
+                            c
+                        } else {
+                            continue;
+                        } as usize;
+                        if self.kind[k] != Kind::Fixed
+                            || (self.x[k][axis] - self.x[j][axis]) * sign <= 0.0
+                            || (self.x[k][cross] - self.x[j][cross]).abs()
+                                >= self.half[j][cross] + self.half[k][cross]
+                        {
+                            continue;
+                        }
+                        let room = (self.x[k][axis] - self.x[i][axis]) * sign
+                            - self.half[i][axis]
+                            - 2.0 * self.half[j][axis]
+                            - self.half[k][axis];
+                        if room < travel.abs() {
+                            let delta = sign * room.max(0.0);
+                            if delta.abs() < (target[axis] - self.x[i][axis]).abs() {
+                                target[axis] = self.x[i][axis] + delta;
+                                self.v[i][axis] = delta / self.dt;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub fn step(&mut self) {
         let n = self.x.len();
         let dt = self.dt;
@@ -581,6 +645,7 @@ impl Plane {
         if !self.pairs_hold() {
             self.build_pairs();
         }
+        self.limit_trapped_pushes();
         #[cfg(feature = "measure")]
         let t1 = std::time::Instant::now();
         self.contacts.clear();
@@ -964,6 +1029,23 @@ mod tests {
             "pushed out of the fixed box: {:?}",
             p.position(c)
         );
+    }
+
+    #[test]
+    fn dragging_into_a_pin_cannot_store_a_throw_in_the_trapped_card() {
+        let mut p = plane();
+        let hand = p.insert([-280., 0.], [140., 56.], Kind::Kinematic, 0, false);
+        let middle = p.insert([0., 0.], [140., 56.], Kind::Dynamic, 0, false);
+        let pin = p.insert([280., 0.], [140., 56.], Kind::Fixed, 0, false);
+        for _ in 0..120 {
+            p.set_target(hand, [-120., 0.]);
+            p.step();
+        }
+        p.remove(pin);
+        p.set_target(hand, [-280., 0.]);
+        p.step();
+        assert!(p.velocity(middle)[0].abs() < 1.);
+        assert!(p.position(middle)[0].abs() <= SLOP);
     }
 
     #[test]

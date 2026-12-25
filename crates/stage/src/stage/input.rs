@@ -645,7 +645,7 @@ impl<H: Host> Stage<H> {
         view_point_with(view, &view.camera, pos)
     }
 
-    fn view_of_row(&self, o: usize, row: Row) -> Option<u32> {
+    pub(super) fn view_of_row(&self, o: usize, row: Row) -> Option<u32> {
         let ws = *self.shell.placements.workspace.get(row as usize)?;
         self.outputs.get(o)?.views.iter().rev().copied().find(|&v| {
             self.shell.views[v as usize].workspace == ws
@@ -1293,8 +1293,115 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    pub fn set_session_locked(&mut self, locked: bool) {
+        if locked == self.session_locked {
+            return;
+        }
+        if locked {
+            let inactive = self.seat.session_inactive;
+            self.host_session(false);
+            self.seat.session_inactive = inactive;
+            self.cancel_projected();
+            self.seat.bindings.held_cancel();
+            self.seat.touched.clear();
+            self.seat.deliveries.clear();
+        }
+        self.set_focus(Target::None, false);
+        self.seat.router = Default::default();
+        self.session_locked = locked;
+        for out in &mut self.outputs {
+            out.lock.window = None;
+            out.lock.reset();
+            out.damage.add_full();
+            out.dirty = true;
+        }
+        self.arm_dirty(now_ns());
+    }
+
+    pub fn lock_workspace(&self, output: usize) -> Option<u8> {
+        self.outputs
+            .get(output)?
+            .views
+            .iter()
+            .map(|&v| &self.shell.views[v as usize])
+            .find(|v| v.is_overlay() && !v.preview)
+            .map(|v| v.workspace)
+            .or_else(|| self.shown_workspace(output))
+    }
+
+    pub fn set_lock_window(&mut self, output: usize, window: Option<WindowId>) {
+        let Some(out) = self.outputs.get_mut(output) else {
+            return;
+        };
+        if !self.session_locked || out.lock.window == window {
+            return;
+        }
+        out.lock.window = window;
+        out.lock.reset();
+        out.damage.add_full();
+        out.dirty = true;
+        if let Some(row) = window.and_then(|w| self.window_row(w)) {
+            self.place_at_layer(row, u8::MAX);
+        }
+        self.arm_dirty(now_ns());
+    }
+
+    pub fn lock_presented(&self) -> bool {
+        self.session_locked
+            && !self.outputs.is_empty()
+            && self
+                .outputs
+                .iter()
+                .all(|o| o.lock.window.is_some() && o.lock.presented)
+    }
+
+    fn lock_input(&mut self, window: WindowId, ev: ProgramEv, time: Ns) {
+        self.input_seq += 1;
+        self.seat.program.push(ProgramInput {
+            window,
+            ev,
+            time,
+            seq: self.input_seq,
+        });
+    }
+
     pub fn pointer(&mut self, o: usize, pos: [f64; 2], kind: PointerCtl, t_dev: Ns) {
         if o >= self.outputs.len() {
+            return;
+        }
+        if self.session_locked {
+            self.seat.output = o;
+            self.seat.pos = pos;
+            let Some(window) = self.outputs[o].lock.window else {
+                return;
+            };
+            let Some(local) = self.window_local_at(o, pos, window) else {
+                return;
+            };
+            let ev = match kind {
+                PointerCtl::Motion | PointerCtl::Relative { .. } => ProgramEv::Motion { local },
+                PointerCtl::Press { button } => {
+                    self.set_focus(Target::Program(window), false);
+                    ProgramEv::Button {
+                        button,
+                        pressed: true,
+                        local,
+                    }
+                }
+                PointerCtl::Release { button } => ProgramEv::Button {
+                    button,
+                    pressed: false,
+                    local,
+                },
+                PointerCtl::Leave => ProgramEv::Leave {},
+                PointerCtl::Wheel { steps } => ProgramEv::Axis {
+                    frame: AxisFrame::wheel(steps),
+                    local,
+                },
+                PointerCtl::Axis(frame) => ProgramEv::Axis { frame, local },
+                PointerCtl::Gesture(_) => return,
+            };
+            self.lock_input(window, ev, t_dev);
             return;
         }
         self.guest_host_input(now_ns());
@@ -2586,6 +2693,18 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn touch(&mut self, o: usize, id: u32, phase: TouchPhase, pos: [f64; 2], t_dev: Ns) {
+        if self.session_locked {
+            if let Some(window) = self.outputs.get(o).and_then(|out| out.lock.window)
+                && let Some(local) = self.window_local_at(o, pos, window)
+            {
+                if phase == TouchPhase::Down {
+                    self.set_focus(Target::Program(window), false);
+                }
+                self.lock_input(window, ProgramEv::Touch { id, phase, local }, t_dev);
+                self.lock_input(window, ProgramEv::TouchFrame {}, t_dev);
+            }
+            return;
+        }
         if o >= self.outputs.len() {
             return;
         }
@@ -4258,8 +4377,31 @@ impl<H: Host> Stage<H> {
         self.seat.mods = mods;
         self.input_seq += 1;
         let seq = self.input_seq;
-        if keysym == KEY_ESCAPE && pressed
-            && (self.seat.projected_grab.is_some() || self.seat.projected_release.strong_count() > 0)
+        if self.session_locked {
+            if !repeat
+                && let Target::Program(window) = self.seat.router.focus()
+                && self.outputs.iter().any(|o| o.lock.window == Some(window))
+            {
+                self.seat.program.push(ProgramInput {
+                    seq,
+                    window,
+                    time: t_dev,
+                    ev: ProgramEv::Key {
+                        keysym,
+                        code,
+                        pressed,
+                        mods,
+                        text,
+                        masks: self.seat.keyboard.masks(),
+                    },
+                });
+            }
+            return seq;
+        }
+        if keysym == KEY_ESCAPE
+            && pressed
+            && (self.seat.projected_grab.is_some()
+                || self.seat.projected_release.strong_count() > 0)
         {
             self.cancel_projected();
             return seq;
@@ -4498,6 +4640,15 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn set_focus(&mut self, to: Target, follow: bool) {
+        if self.session_locked
+            && to != Target::None
+            && !self
+                .outputs
+                .iter()
+                .any(|o| o.lock.window.map(Target::Program) == Some(to))
+        {
+            return;
+        }
         let old = self.seat.router.focus();
         if to != Target::None {
             self.camera_keys_released();
@@ -5405,6 +5556,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         let out = &mut self.outputs[o];
+        out.lock.reset();
         let resized = out.desc.width != desc.width || out.desc.height != desc.height;
         let rescaled = out.desc.scale != desc.scale;
         if out.desc.period_ns != desc.period_ns {
@@ -5775,7 +5927,7 @@ impl<H: Host> Stage<H> {
         pos: [f64; 2],
         pen: PenSample,
     ) {
-        if o >= self.outputs.len() || self.seat.session_inactive {
+        if self.session_locked || o >= self.outputs.len() || self.seat.session_inactive {
             return;
         }
         let source = PointerSource::Tablet((tool ^ (tool >> 32)) as u32);
@@ -5993,6 +6145,19 @@ impl<H: Host> Stage<H> {
     }
 
     fn cursor_wanted(&self, o: usize) -> CursorSent {
+        if self.session_locked {
+            if o != self.seat.output
+                || self.seat.session_inactive
+                || self.outputs.get(o).is_none_or(|o| o.lock.window.is_none())
+            {
+                return CursorSent::default();
+            }
+            return CursorSent {
+                pos: Some(self.seat.pos.map(|v| v as f32)),
+                shape: Some(CursorShape::Default),
+                image: None,
+            };
+        }
         if let Some((_, output, point)) = self.seat.hand_cursor
             && !self.seat.session_inactive && o < self.outputs.len() && output == o {
             let shape = if self.seat.hand_owner.is_some() { CursorShape::Grabbing }

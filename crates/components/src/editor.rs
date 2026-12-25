@@ -471,7 +471,7 @@ pub struct Doc {
     status: Option<lince_content::reactive::Signal<Option<Arc<str>>>>,
     findings: Vec<(u32, Arc<str>)>,
     key: Option<Arc<str>>,
-    saved: u64,
+    saved: Rope,
     conflict: bool,
     pulse: Option<lince_content::reactive::Signal<u64>>,
     beats: u64,
@@ -524,9 +524,10 @@ impl Doc {
     }
 
     pub fn new(text: &str, syntax: Syntax, tab: u8) -> Rc<RefCell<Doc>> {
+        let rope = Rope::from_str(text);
         Rc::new(RefCell::new(Doc {
             body: None,
-            rope: Rope::from_str(text),
+            rope: rope.clone(),
             tab: tab.max(1),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -545,7 +546,7 @@ impl Doc {
             status: None,
             findings: Vec::new(),
             key: None,
-            saved: 0,
+            saved: rope,
             conflict: false,
             pulse: None,
             beats: 0,
@@ -555,7 +556,7 @@ impl Doc {
     }
 
     pub fn dirty(&self) -> bool {
-        self.revision != self.saved
+        self.rope != self.saved
     }
 
     pub fn conflict(&self) -> bool {
@@ -831,6 +832,36 @@ impl DocStore {
             .collect()
     }
 
+    pub fn pending_files(&self) -> Vec<Rc<RefCell<Doc>>> {
+        self.docs
+            .borrow()
+            .values()
+            .filter(|doc| {
+                let doc = doc.borrow();
+                doc.file.is_some() && (doc.dirty() || doc.saving())
+            })
+            .cloned()
+            .collect()
+    }
+
+    pub fn relocate(&self, from: &str, to: &str) {
+        let paths: Vec<_> = self
+            .docs
+            .borrow()
+            .keys()
+            .filter_map(|path| {
+                let tail = path.strip_prefix(from)?;
+                (tail.is_empty() || tail.starts_with('/'))
+                    .then(|| (path.clone(), Arc::<str>::from(format!("{to}{tail}"))))
+            })
+            .collect();
+        for (old, new) in paths {
+            if self.doc(&new).is_none() {
+                moved(self, &old, new);
+            }
+        }
+    }
+
     pub fn close(&self, key: &str) {
         self.docs.borrow_mut().remove(key);
     }
@@ -873,7 +904,7 @@ fn load(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
     }
     {
         let mut d = doc.borrow_mut();
-        d.saved = d.revision;
+        d.saved = d.rope.clone();
         d.conflict = false;
     }
     beat(w, doc);
@@ -895,7 +926,7 @@ pub fn mark_saved(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
     {
         let mut d = doc.borrow_mut();
         if d.rope.to_string() == text {
-            d.saved = d.revision;
+            d.saved = d.rope.clone();
             d.saves += 1;
         }
     }
@@ -1000,11 +1031,11 @@ pub fn save_as(
     source: Arc<str>,
     then: impl FnOnce(&mut World, Result<(), Arc<str>>) + 'static,
 ) {
-    let (bytes, revision) = {
+    let (bytes, snapshot) = {
         let d = doc.borrow();
         (
             Arc::<[u8]>::from(d.rope.to_string().into_bytes()),
-            d.revision,
+            d.rope.clone(),
         )
     };
     if bytes.len() as u64 > MAX_FILE {
@@ -1023,7 +1054,7 @@ pub fn save_as(
                         let mut d = doc.borrow_mut();
                         d.file = Some(source.clone());
                         d.disk = Some(hash);
-                        d.saved = revision;
+                        d.saved = snapshot;
                         d.conflict = false;
                         d.saves += 1;
                         d.key.replace(source.clone())
@@ -1082,6 +1113,7 @@ pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     }
     let id = w.save_file(&file, bytes, expect);
     let revision = doc.borrow().revision;
+    let snapshot = doc.borrow().rope.clone();
     doc.borrow_mut().saving = Some((id, revision));
     if let Some(s) = status {
         w.set(s, Some(Arc::from(crate::look::tr(crate::look::Tr::Saving))));
@@ -1098,7 +1130,7 @@ pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
             let message: Arc<str> = match outcome {
                 SaveOutcome::Accepted { hash } => {
                     d.disk = Some(hash);
-                    d.saved = revision;
+                    d.saved = snapshot;
                     d.conflict = false;
                     d.saves += 1;
                     Arc::from("Saved")
@@ -2059,7 +2091,7 @@ fn edit(
         let caret_before = d.view(item).map_or(range.start, |v| v.caret.at);
         let caret_after = range.start + inserted_chars;
         if d.body.is_some() {
-            d.saved = d.revision;
+            d.saved = d.rope.clone();
             if d.syntax != Syntax::Lingua {
                 d.findings.clear();
             }
@@ -2645,6 +2677,34 @@ fn word_right(rope: &Rope, at: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn undo_to_saved_contents_preserves_a_disk_conflict() {
+        let doc = Doc::new("café", Syntax::Plain, 4);
+        let mut d = doc.borrow_mut();
+        d.conflict = true;
+        d.rope.insert(4, "!");
+        assert!(d.dirty());
+        d.rope.remove(4..5);
+        d.revision += 2;
+        assert!(!d.dirty());
+        assert!(d.conflict());
+    }
+
+    #[test]
+    fn moving_a_folder_retargets_shared_files_only_within_that_folder() {
+        let docs = DocStore::default();
+        for path in ["root/a/file", "root/ab/file"] {
+            let d = Doc::new("", Syntax::Plain, 4);
+            d.borrow_mut().file = Some(path.into());
+            docs.docs.borrow_mut().insert(path.into(), d);
+        }
+        let old = docs.doc("root/a/file").unwrap();
+        docs.relocate("root/a", "root/b");
+        assert!(Rc::ptr_eq(&old, &docs.doc("root/b/file").unwrap()));
+        assert_eq!(old.borrow().file.as_deref(), Some("root/b/file"));
+        assert!(docs.doc("root/ab/file").is_some());
+    }
 
     fn tokens(line: &str, state: LineState) -> (Vec<(Range<usize>, Token)>, LineState) {
         let mut out = Vec::new();

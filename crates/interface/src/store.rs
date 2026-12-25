@@ -727,7 +727,11 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                     size: EDITOR_SIZE,
                 };
                 let doc = p.components.docs.open_file(w, &def, Arc::from(source));
-                w.add_item(item, &title, editor::editor(doc, def.face, def.size));
+                w.add_item(
+                    item,
+                    &title,
+                    editor::editor(doc.clone(), def.face, def.size),
+                );
                 let (docs, kept) = (p.components.docs.clone(), Arc::<str>::from(source));
                 crate::saving::watch(
                     w,
@@ -739,7 +743,10 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                             &Kind::Editor(def),
                             EDITOR_SOURCE,
                         ),
-                        None => vec![(Text::from(EDITOR_SOURCE), Value::Text(Text::from(&*kept)))],
+                        None => vec![(
+                            Text::from(EDITOR_SOURCE),
+                            Value::Text(Text::from(doc.borrow().file.as_deref().unwrap_or(&kept))),
+                        )],
                     }),
                 );
             }

@@ -553,6 +553,7 @@ mod docs {
 
     pub enum Ask {
         Info,
+        Keep,
         Layout {
             section: u32,
             width: u32,
@@ -565,6 +566,7 @@ mod docs {
     }
 
     pub enum Answer {
+        Kept(Arc<str>),
         Info(DocInfo),
         Layout(DocLayout),
         Tile(Arc<[u8]>),
@@ -611,7 +613,7 @@ mod docs {
     }
 
     fn run(rx: &mpsc::Receiver<Job>) {
-        let mut open: Vec<(Arc<str>, lince_document::Reader)> = Vec::new();
+        let mut open: Vec<(Arc<str>, lince_document::Reader, Arc<[u8]>)> = Vec::new();
         loop {
             let job = match rx.recv_timeout(IDLE) {
                 Ok(job) => job,
@@ -633,20 +635,27 @@ mod docs {
     }
 
     fn answer(
-        open: &mut Vec<(Arc<str>, lince_document::Reader)>,
+        open: &mut Vec<(Arc<str>, lince_document::Reader, Arc<[u8]>)>,
         job: &Job,
     ) -> Result<Answer, String> {
-        let at = match open.iter().position(|(s, _)| *s == job.source) {
+        let at = match open.iter().position(|(s, _, _)| *s == job.source) {
             Some(i) => i,
             None => {
-                let bytes = job
-                    .runtime
-                    .block_on(job.engine.fetch_bytes(
-                        None,
-                        &job.source,
-                        lince_document::MAX_FILE_BYTES,
-                    ))
-                    .map_err(|e| e.to_string())?;
+                let bytes = if job.source.starts_with("lince-blob:") {
+                    Arc::from(
+                        engine::sources::library()
+                            .map_err(|e| e.to_string())?
+                            .document_bytes(&job.source, lince_document::MAX_FILE_BYTES)?,
+                    )
+                } else {
+                    job.runtime
+                        .block_on(job.engine.fetch_bytes(
+                            None,
+                            &job.source,
+                            lince_document::MAX_FILE_BYTES,
+                        ))
+                        .map_err(|e| e.to_string())?
+                };
                 let title = job
                     .source
                     .rsplit('/')
@@ -657,14 +666,19 @@ mod docs {
                 if open.len() >= OPEN {
                     open.remove(0);
                 }
-                open.push((job.source.clone(), reader));
+                open.push((job.source.clone(), reader, bytes));
                 open.len() - 1
             }
         };
         let entry = open.remove(at);
         open.push(entry);
-        let reader = &mut open.last_mut().ok_or("The document is not open")?.1;
+        let (_, reader, bytes) = open.last_mut().ok_or("The document is not open")?;
         Ok(match job.ask {
+            Ask::Keep => {
+                let library = engine::sources::library().map_err(|e| e.to_string())?;
+                let saved = library.retain_document(bytes, &job.source, reader.info.is_pdf())?;
+                Answer::Kept(format!("lince-blob:{}", saved.hash).into())
+            }
             Ask::Info => Answer::Info(DocInfo {
                 title: Arc::from(reader.info.title.as_str()),
                 sections: reader.info.sections.len() as u32,
@@ -790,6 +804,15 @@ impl super::Adapter {
             let interner = Arc::clone(&self.interner);
             self.runs.start(id, false, move |_ctx| {
                 Box::pin(command_new(engine, interner, head))
+            });
+        } else if let FilesRun::KeepDocument { source } = run {
+            self.runs.start(id, false, move |_ctx| {
+                Box::pin(async move {
+                    match ask_document(engine, source, docs::Ask::Keep).await? {
+                        docs::Answer::Kept(saved) => Ok(Some(Reply::new(saved))),
+                        _ => Err(Arc::from("The document could not be kept")),
+                    }
+                })
             });
         } else if let FilesRun::DocInfo { source } = run {
             self.runs.start(id, false, move |_ctx| {

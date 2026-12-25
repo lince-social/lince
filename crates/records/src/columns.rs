@@ -117,6 +117,7 @@ fn remove(w: &mut World, area: ItemId, binding: &str) {
 }
 
 struct Card {
+    users: Cell<usize>,
     scope: ScopeId,
     record: RecordId,
     sub: SubId,
@@ -155,6 +156,7 @@ impl ColumnStore {
                 let parent = w.kept_scope(card);
                 let scope = w.new_scope_in(parent);
                 let c = Rc::new(Card {
+                    users: Cell::new(0),
                     scope,
                     record,
                     sub: w.own_sub(),
@@ -175,6 +177,14 @@ impl ColumnStore {
                 c
             }
         };
+        c.users.set(c.users.get() + 1);
+        let view = c.clone();
+        w.on_cleanup(move |w| {
+            view.users.set(view.users.get() - 1);
+            if view.users.get() == 0 {
+                w.unsubscribe(view.sub);
+            }
+        });
         if let Some(st) = c.states.borrow().get(binding) {
             return (c.sub, st.clone());
         }
@@ -555,6 +565,40 @@ fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_last_column_releases_the_visible_cards_schema() {
+        let (mut content, _block) =
+            lince_content::harness::headless_content(Default::default()).unwrap();
+        let w = &mut content.w;
+        let store = Rc::new(ColumnStore::default());
+        let mount = |w: &mut World, name: &str| {
+            let scope = w.new_scope_in(w.rt.root());
+            let sub = w.within(scope, |w| {
+                let (sub, _) = store.state(w, 7, 9, &binding("r_S", name), name);
+                let cells = Cells::of(w);
+                w.open_query(
+                    7,
+                    sub,
+                    RecordQuery::Extensions { record: Some(9) }.to_query(),
+                    cells.demand(),
+                );
+                sub
+            });
+            (scope, sub)
+        };
+        let (a, sub) = mount(w, "f_a");
+        let (b, second) = mount(w, "f_b");
+        assert_eq!(sub, second);
+        w.dispose(a);
+        assert!(w.store.subs.contains_key(&sub));
+        w.dispose(b);
+        assert!(!w.store.subs.contains_key(&sub));
+        let (again, sub) = mount(w, "f_a");
+        assert!(w.store.subs.contains_key(&sub));
+        w.dispose(again);
+        assert!(!w.store.subs.contains_key(&sub));
+    }
 
     #[test]
     fn a_binding_names_a_schema_and_a_field() {

@@ -229,7 +229,7 @@ fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
         );
     });
     let c = cx.clone();
-    button(w, r1, "Schedule source", move |w| {
+    button(w, r1, look::tr(look::Tr::ScheduleSource), move |w| {
         w.set(c.k.controls, false);
         w.emit(c.scope, c.edit_source, Rc::new(c.item));
     });
@@ -335,6 +335,8 @@ fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     );
     let z_text = k.zone_text.borrow().clone();
     let zone = field(w, body, "Timezone", &z_text, 64);
+    let host = w.peek(k.organ).unwrap_or_default();
+    let organ = field(w, body, look::tr(look::Tr::ScheduleOrgan), &host, 128);
     let c = cx.clone();
     button(w, body, "Apply settings", move |w| {
         let (a, z) = (look::field_text(w, ap), look::field_text(w, zone));
@@ -350,6 +352,11 @@ fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
                 Arc::from("Enter a valid IANA timezone, such as America/Sao_Paulo"),
             );
         }
+        let host = look::field_text(w, organ);
+        if host.trim().contains(char::is_whitespace) {
+            return w.set(c.k.status, Arc::from("Enter a single Organ UID"));
+        }
+        w.set(c.k.organ, Arc::from(host.trim()));
         w.set(c.k.aperture, ms);
         w.set(c.k.zone, Arc::from(z.as_str()));
         w.set_field_text(ap, &super::minutes_text(ms));
@@ -380,6 +387,12 @@ fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
                 "Local schedule".into()
             } else {
                 "Custom schedule".into()
+            };
+            let host = w.get(c.k.organ);
+            let source = if host.is_empty() {
+                source
+            } else {
+                format!("Organ {host} · {name}")
             };
             match w.read(c.offset) {
                 Some(o) => format!("Now {} · {zone} · {source}", stamp(now, o)).into(),
@@ -679,10 +692,15 @@ fn sound_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     );
     let err = w.signal(Arc::<str>::from(""));
     let cues = cx.cues.clone();
-    look::status(w, body, "sound status", move |w| match &cues {
-        Some(cues) => cues.error(w),
-        None => w.get(err),
-    });
+    look::status(
+        w,
+        body,
+        look::tr(look::Tr::SoundStatus),
+        move |w| match &cues {
+            Some(cues) => cues.error(w),
+            None => w.get(err),
+        },
+    );
     let r2 = look::row(w, body, 8.0);
     for (name, step) in [("Volume −", -10i32), ("Volume +", 10)] {
         let k4 = k.clone();
@@ -693,22 +711,24 @@ fn sound_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
         });
     }
     let (k5, cues) = (k.clone(), cx.cues.clone());
-    button(w, r2, "Next voice", move |w| {
+    button(w, r2, look::tr(look::Tr::NextVoice), move |w| {
         let Some(cues) = &cues else {
             return w.set(
                 err,
                 Arc::from("Title speech is unavailable: no speech output is installed"),
             );
         };
-        let mut s = w.peek(k5.sound).unwrap_or_default();
-        let next = cues.next_voice(w, &s.voice);
-        if next != s.voice {
-            s.voice = next;
-            w.set(k5.sound, s);
-        }
+        let sound = k5.sound;
+        let current = w.peek(sound).unwrap_or_default().voice;
+        cues.next_voice(w, current, move |w, voice| {
+            if let Some(mut state) = w.peek(sound) {
+                state.voice = voice;
+                w.set(sound, state);
+            }
+        });
     });
     let (k6, cues) = (k.clone(), cx.cues.clone());
-    button(w, r2, "Test sound", move |w| {
+    button(w, r2, look::tr(look::Tr::TestSound), move |w| {
         let Some(cues) = &cues else {
             return w.set(
                 err,

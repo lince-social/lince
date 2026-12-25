@@ -126,6 +126,7 @@ fn the_query_covers_the_past_aperture_and_the_next_with_five_minute_slack() {
             from_ms: T0 - HOUR,
             until_ms: T0 + HOUR + 10 * MINUTE,
             zone: "UTC".into(),
+            organ: "".into(),
             order: "".into(),
             source: "".into()
         })
@@ -438,6 +439,76 @@ fn click_scrolled(d: &mut StageDouble, name: &str) {
         d.pump();
     }
     panic!("{name:?} never came into view");
+}
+
+#[test]
+fn spoken_titles_pass_the_selected_voice_and_volume_and_respect_mute() {
+    use lince_life::castle::cues::{Speech, Voice};
+    let (mut d, life, _) = castle();
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let log = heard.clone();
+    life.set_speech(Speech {
+        voices: Rc::new(|w, answer| {
+            answer(
+                w,
+                Ok(vec![
+                    Voice {
+                        id: "one".into(),
+                        name: "First".into(),
+                    },
+                    Voice {
+                        id: "two".into(),
+                        name: "Second".into(),
+                    },
+                ]),
+            )
+        }),
+        speak: Rc::new(move |_, _, voice, gain| {
+            log.borrow_mut().push((voice.to_string(), gain));
+            Err("Test output unavailable".into())
+        }),
+    });
+    the_day(&mut d);
+    d.click(Role::Button, "Memento mori. Clock controls")
+        .unwrap();
+    d.pump();
+    d.attach();
+    d.click(Role::Tab, "Sound").unwrap();
+    click_scrolled(&mut d, "Speak title");
+    click_scrolled(&mut d, "Next voice");
+    click_scrolled(&mut d, "Next voice");
+    click_scrolled(&mut d, "Volume −");
+    click_scrolled(&mut d, "Test sound");
+    assert_eq!(heard.borrow().as_slice(), [("two".to_string(), 50)]);
+    for _ in 0..5 {
+        click_scrolled(&mut d, "Volume −");
+    }
+    click_scrolled(&mut d, "Test sound");
+    assert_eq!(heard.borrow().len(), 1);
+    let sound = life.castle_settings(&d.c.w, 1).unwrap().sound;
+    assert_eq!((&*sound.voice, sound.volume), ("two", 0));
+}
+
+#[test]
+fn switching_to_an_organ_removes_the_local_schedule_before_the_answer() {
+    let (mut d, life, _) = castle();
+    the_day(&mut d);
+    assert!(!d.w().sub_keys(SUB).is_empty());
+    d.click(Role::Button, "Memento mori. Clock controls")
+        .unwrap();
+    d.pump();
+    d.attach();
+    let source = d
+        .find(Role::TextInput, "Cell Organ UID (empty for local)")
+        .unwrap();
+    d.w().set_field_text(source, "organ-b");
+    click_scrolled(&mut d, "Apply settings");
+    d.pump();
+    assert_eq!(&*life.castle_settings(&d.c.w, 1).unwrap().organ, "organ-b");
+    assert!(
+        matches!(last_query(&d), Some(LifeQuery::Schedule { organ, .. }) if &*organ == "organ-b")
+    );
+    assert!(d.w().sub_keys(SUB).is_empty());
 }
 
 #[test]

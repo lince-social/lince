@@ -6,6 +6,7 @@ pub enum LifeQuery {
         from_ms: i64,
         until_ms: i64,
         zone: Arc<str>,
+        organ: Arc<str>,
         order: Arc<str>,
         source: Arc<str>,
     },
@@ -28,9 +29,10 @@ impl LifeQuery {
                 from_ms,
                 until_ms,
                 zone,
+                organ,
                 order,
                 source,
-            } => format!("schedule from {from_ms} until {until_ms} in {zone} by {order}: {source}")
+            } => format!("schedule from {from_ms} until {until_ms} in {zone} from {organ} by {order}: {source}")
                 .into(),
             LifeQuery::WorkLog { reference } => format!("work log of {reference}").into(),
             LifeQuery::KarmaRules => "karma rules".into(),
@@ -58,12 +60,14 @@ pub fn parse(q: &str) -> Option<LifeQuery> {
     let rest = q.strip_prefix("schedule from ")?;
     let (from, rest) = rest.split_once(" until ")?;
     let (until, rest) = rest.split_once(" in ")?;
-    let (zone, rest) = rest.split_once(" by ")?;
+    let (zone, rest) = rest.split_once(" from ")?;
+    let (organ, rest) = rest.split_once(" by ")?;
     let (order, source) = rest.split_once(": ")?;
     Some(LifeQuery::Schedule {
         from_ms: from.parse().ok()?,
         until_ms: until.parse().ok()?,
         zone: zone.into(),
+        organ: organ.into(),
         order: order.into(),
         source: source.into(),
     })
@@ -84,6 +88,7 @@ mod tests {
                 from_ms: 1_795_773_300_000,
                 until_ms: 1_795_777_800_000,
                 zone: "America/Sao_Paulo".into(),
+                organ: "organ-a".into(),
                 order: "#task desc".into(),
                 source: r#"[{"kind_eq":"task"}]"#.into(),
             },
@@ -91,6 +96,7 @@ mod tests {
                 from_ms: -5,
                 until_ms: 7,
                 zone: "UTC".into(),
+                organ: "".into(),
                 order: "".into(),
                 source: "".into(),
             },

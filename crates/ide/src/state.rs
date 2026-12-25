@@ -51,6 +51,8 @@ pub(crate) struct Kept {
     pub timers: RefCell<FxHashMap<Arc<str>, (u64, TimerId)>>,
     pub draft_timers: RefCell<FxHashMap<Arc<str>, (u64, TimerId)>>,
     pub drafted: RefCell<FxHashMap<Arc<str>, u64>>,
+    pub draft_generation: Cell<u64>,
+    pub writing: Cell<usize>,
     pub found: Signal<Rc<Vec<Draft>>>,
     pub restoring: RefCell<FxHashMap<Arc<str>, Arc<str>>>,
     pub restore_rev: Signal<u64>,
@@ -124,6 +126,8 @@ impl Kept {
             timers: RefCell::default(),
             draft_timers: RefCell::default(),
             drafted: RefCell::default(),
+            draft_generation: Cell::new(0),
+            writing: Cell::new(0),
             found: w.signal(Rc::default()),
             restoring: RefCell::default(),
             restore_rev: w.signal(0),
@@ -416,6 +420,7 @@ fn write_draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, revision: u64) {
         })
         .unwrap_or_else(|| Arc::from(place::name_of(source)));
     let file = source.clone();
+    let generation = k.draft_generation.get();
     let (k2, s2) = (k.clone(), source.clone());
     w.job(
         move || {
@@ -427,9 +432,21 @@ fn write_draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, revision: u64) {
             .spec()
         },
         move |w: &mut World, spec: String| {
+            if generation != k2.draft_generation.get()
+                || !k2.docs.doc(&s2).is_some_and(|doc| {
+                    let d = doc.borrow();
+                    d.revision == revision && d.dirty()
+                })
+            {
+                return;
+            }
             let id = w.run(Some(k2.item), None, &spec);
             k2.drafted.borrow_mut().insert(s2, revision);
-            w.on_run_end(id, move |w, _| w.forget_run(id));
+            k2.writing.set(k2.writing.get() + 1);
+            w.on_run_end(id, move |w, _| {
+                k2.writing.set(k2.writing.get() - 1);
+                w.forget_run(id);
+            });
         },
     );
 }

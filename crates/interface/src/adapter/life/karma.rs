@@ -41,12 +41,14 @@ async fn read(engine: &engine::Engine, action: Action) -> Result<J, String> {
         .unwrap_or(J::Null))
 }
 
+pub fn periodic(what: &str) -> bool {
+    what == EXECUTION || what == commands::COMMANDS || what == ailuros::DEVICES
+}
+
 pub fn concerns(what: &str, event: &Event<'_>) -> Option<bool> {
     match what {
         w if w == schedules::SCHEDULES => Some(event.data()),
-        w if w == EXECUTION || w == commands::COMMANDS || w == ailuros::DEVICES => {
-            Some(matches!(event, Event::Sync(_)))
-        }
+        w if periodic(w) => Some(matches!(event, Event::Sync(_))),
         _ => None,
     }
 }

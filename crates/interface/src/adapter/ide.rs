@@ -786,7 +786,7 @@ fn work(run: IdeRun, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work {
                 .map(|()| None)
         }),
         IdeRun::DraftDrop { file } => Box::pin(async move {
-            blocking(move |_| draft_drop(drafts_dir()?, &file))
+            blocking(move |_| DRAFTS.get().map_or(Ok(()), |dir| draft_drop(dir, &file)))
                 .await
                 .map(|()| None)
         }),

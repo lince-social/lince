@@ -34,6 +34,8 @@ pub struct TextOp {
 pub struct TextSession {
     pub text: String,
     pub outbox: VecDeque<TextOp>,
+    base: Arc<str>,
+    through: u64,
     pub next_seq: u64,
     pub sent: u64,
     pub journaled: u64,
@@ -51,6 +53,8 @@ impl TextSession {
         TextSession {
             text: text.to_string(),
             outbox: VecDeque::new(),
+            base: text.into(),
+            through: 0,
             next_seq: 1,
             sent: 0,
             journaled: 0,
@@ -134,6 +138,67 @@ impl TextSession {
         self.history.redo()
     }
 
+    fn base_after(&self, through: u64) -> Arc<str> {
+        if through <= self.through {
+            return self.base.clone();
+        }
+        let mut base = self.base.to_string();
+        for op in self
+            .outbox
+            .iter()
+            .filter(|op| op.seq > self.through && op.seq <= through)
+        {
+            let at = op.at as usize;
+            base.replace_range(at..at + op.delete as usize, &op.insert);
+        }
+        base.into()
+    }
+
+    pub fn send_base(&self) -> Option<Arc<str>> {
+        (self.next_seq > self.sent + 1).then(|| self.base_after(self.sent))
+    }
+
+    pub fn reconcile(&mut self, through: u64, snapshot: &str) -> Vec<crate::bus::RemoteOp> {
+        use super::transform::{prims, transform_lists};
+        if through < self.through {
+            return Vec::new();
+        }
+        let old = self.base_after(through);
+        let (at, delete, insert) = diff(&old, snapshot);
+        let mut incoming = prims(at, delete, insert);
+        let mut outbox = VecDeque::new();
+        for op in &self.outbox {
+            if op.seq <= through || incoming.is_empty() {
+                outbox.push_back(op.clone());
+                continue;
+            }
+            let local = prims(op.at as usize, op.delete as usize, &op.insert);
+            let (changes, rest) = transform_lists(&local, &incoming, true);
+            incoming = rest;
+            if changes.is_empty() {
+                outbox.push_back(TextOp {
+                    seq: op.seq,
+                    at: 0,
+                    delete: 0,
+                    insert: "".into(),
+                });
+            }
+            for part in changes {
+                let part = part.remote();
+                outbox.push_back(TextOp {
+                    seq: op.seq,
+                    at: part.at,
+                    delete: part.delete,
+                    insert: part.insert,
+                });
+            }
+        }
+        self.base = snapshot.into();
+        self.through = through;
+        self.outbox = outbox;
+        incoming.iter().map(|p| p.remote()).collect()
+    }
+
     pub fn take_unsent(&mut self) -> Vec<TextOp> {
         let out: Vec<TextOp> = self
             .outbox
@@ -148,6 +213,10 @@ impl TextSession {
     }
 
     pub fn on_journaled(&mut self, through: u64) {
+        if through > self.through {
+            self.base = self.base_after(through);
+            self.through = through;
+        }
         self.journaled = self.journaled.max(through);
         while self.outbox.front().is_some_and(|o| o.seq <= through) {
             self.outbox.pop_front();
@@ -199,6 +268,7 @@ impl TextSession {
     }
 
     pub fn loaded(&mut self, text: &str) {
+        self.base = text.into();
         self.history.clear();
         self.text = text.to_string();
         self.loading = false;
@@ -237,6 +307,56 @@ mod tests {
         assert_eq!(diff("abc", "abc"), (3, 0, ""));
         assert_eq!(diff("café", "cafe"), (3, 2, "e"));
         assert_eq!(diff("aaa", "aa"), (2, 1, ""));
+    }
+
+    #[test]
+    fn remote_changes_rebase_pending_unicode_edits_once() {
+        let mut s = TextSession::new("a喵z");
+        s.apply_local(4, 0, "!", 10).unwrap();
+        for op in s.reconcile(0, "éa喵z") {
+            s.apply_remote(op.at as usize, op.delete as usize, &op.insert)
+                .unwrap();
+        }
+        assert_eq!(s.text, "éa喵!z");
+        assert_eq!(s.send_base().as_deref(), Some("éa喵z"));
+        assert_eq!(s.take_unsent()[0].at, 6);
+        assert!(s.reconcile(1, "éa喵!z").is_empty());
+        assert_eq!(s.undo_edit().unwrap().0, 6);
+    }
+
+    #[test]
+    fn overlapping_deletes_keep_a_concurrent_insertion() {
+        let mut s = TextSession::new("abcd");
+        s.apply_local(1, 2, "", 10).unwrap();
+        for op in s.reconcile(0, "ab猫cd") {
+            s.apply_remote(op.at as usize, op.delete as usize, &op.insert)
+                .unwrap();
+        }
+        let mut sent = s.send_base().unwrap().to_string();
+        for op in s.take_unsent() {
+            sent.replace_range(op.at as usize..(op.at + op.delete) as usize, &op.insert);
+        }
+        assert_eq!(sent, "a猫d");
+        assert_eq!(sent, s.text);
+    }
+
+    #[test]
+    fn a_crossed_acknowledgement_does_not_repeat_the_first_keystroke() {
+        let mut s = TextSession::new("ab");
+        s.apply_local(1, 0, "1", 1).unwrap();
+        assert_eq!(s.take_unsent().len(), 1);
+        s.apply_local(2, 0, "2", 2).unwrap();
+        for op in s.reconcile(0, "猫ab") {
+            s.apply_remote(op.at as usize, op.delete as usize, &op.insert)
+                .unwrap();
+        }
+        s.on_journaled(1);
+        assert!(s.reconcile(1, "猫a1b").is_empty());
+        assert_eq!(&s.text, "猫a12b");
+        assert_eq!(s.send_base().as_deref(), Some("猫a1b"));
+        let ops = s.take_unsent();
+        assert_eq!(ops.len(), 1);
+        assert_eq!((ops[0].at, &*ops[0].insert), (5, "2"));
     }
 
     #[test]

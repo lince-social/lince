@@ -110,6 +110,7 @@ pub struct StageDouble {
     pub areas_of: FxHashMap<ItemId, Vec<crate::place::AreaDef>>,
     pub hovered: Option<(ItemId, NodeRef, u32)>,
     pub clipboard: Vec<(Box<str>, Arc<[u8]>)>,
+    pub primary: Vec<(Box<str>, Arc<[u8]>)>,
 }
 
 impl StageDouble {
@@ -151,6 +152,7 @@ impl StageDouble {
             areas_of: FxHashMap::default(),
             hovered: None,
             clipboard: Vec::new(),
+            primary: Vec::new(),
         }
     }
 
@@ -783,16 +785,37 @@ impl StageDouble {
                 ShellRequest::Stream { slot, source } => {
                     self.streams.insert(slot, source);
                 }
-                ShellRequest::Paste { item, seq, .. } => {
-                    let wanted = self.c.w.paste_mimes(seq).unwrap_or_else(|| {
-                        crate::world::TEXT_MIMES
+                ShellRequest::SetPrimary { id, ref mimes } => {
+                    if let Some((_, text)) = self.c.w.primary.as_ref().filter(|(key, _)| *key == id)
+                    {
+                        self.primary = mimes
                             .iter()
-                            .map(|m| Arc::from(*m))
-                            .collect()
-                    });
-                    let found = wanted
-                        .iter()
-                        .find_map(|m| self.clipboard.iter().find(|(t, _)| **t == **m).cloned());
+                            .map(|m| (m.clone(), Arc::from(text.as_bytes())))
+                            .collect();
+                    }
+                    self.shell.push(r);
+                }
+                ShellRequest::Paste {
+                    item,
+                    seq,
+                    ref mimes,
+                }
+                | ShellRequest::PastePrimary {
+                    item,
+                    seq,
+                    ref mimes,
+                } => {
+                    let offers = if matches!(r, ShellRequest::PastePrimary { .. }) {
+                        &self.primary
+                    } else {
+                        &self.clipboard
+                    };
+                    let offered = |mime: &str| offers.iter().find(|(t, _)| &**t == mime).cloned();
+                    let found = if mimes.is_empty() {
+                        crate::world::TEXT_MIMES.iter().find_map(|m| offered(m))
+                    } else {
+                        mimes.iter().find_map(|m| offered(m))
+                    };
                     let (mime, data) = found.unwrap_or_else(|| (Box::from(""), Arc::from([])));
                     self.queue.push_back(UiEvent::Paste {
                         seq,
@@ -985,6 +1008,10 @@ impl StageDouble {
     }
 
     pub fn click_at(&mut self, p: [f32; 2]) -> bool {
+        self.click_button_at(p, button::LEFT)
+    }
+
+    pub fn click_button_at(&mut self, p: [f32; 2], button: u32) -> bool {
         let Some((item, node, bind_gen, local, _)) = self.hit(p) else {
             return false;
         };
@@ -997,10 +1024,7 @@ impl StageDouble {
             item,
             node,
             bind_gen,
-            kind: PointerKind::Press {
-                button: button::LEFT,
-                clicks: 1,
-            },
+            kind: PointerKind::Press { button, clicks: 1 },
             local,
             mods: Mods(0),
             pen: None,
@@ -1013,9 +1037,7 @@ impl StageDouble {
             item,
             node,
             bind_gen,
-            kind: PointerKind::Release {
-                button: button::LEFT,
-            },
+            kind: PointerKind::Release { button },
             local,
             mods: Mods(0),
             pen: None,

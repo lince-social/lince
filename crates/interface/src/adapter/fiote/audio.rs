@@ -121,9 +121,11 @@ impl Voice {
                     .remove(owner);
                 Feedback::Note("Wake reference saved".into())
             }
-            Operation::Read { text } => {
-                super::speaking::read(self, host, &ctx, text, cmd.speaker).await?
-            }
+            Operation::Read {
+                text,
+                voice,
+                volume,
+            } => super::speaking::read(self, host, &ctx, text, cmd.speaker, voice, volume).await?,
             Operation::EndConversation => {
                 let listener = self
                     .0

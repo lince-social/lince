@@ -31,6 +31,10 @@ pub trait Query: Send + Sync + 'static {
 
     fn rows<'a>(&'a self, engine: &'a engine::Engine) -> Rows<'a>;
 
+    fn periodic(&self) -> bool {
+        false
+    }
+
     fn reads_notices(&self) -> bool {
         false
     }
@@ -47,10 +51,30 @@ pub struct Sub {
     pub epoch: u64,
     pub running: bool,
     pub again: bool,
+    pub watch: Option<tokio::task::AbortHandle>,
+    pub namespace: Option<Arc<std::sync::Mutex<super::rows::Interner>>>,
+}
+
+impl Drop for Sub {
+    fn drop(&mut self) {
+        if let Some(task) = self.watch.take() {
+            task.abort();
+        }
+    }
 }
 
 impl super::Adapter {
     pub(super) fn computed_subscribe(
+        &mut self,
+        sub: SubId,
+        query: Arc<dyn Query>,
+        demand: &crate::bus::SubDemand,
+    ) {
+        self.register_computed(sub, query, demand);
+        self.computed_compute(sub);
+    }
+
+    pub(super) fn register_computed(
         &mut self,
         sub: SubId,
         query: Arc<dyn Query>,
@@ -75,9 +99,10 @@ impl super::Adapter {
                 epoch: 0,
                 running: false,
                 again: false,
+                watch: None,
+                namespace: None,
             },
         );
-        self.computed_compute(sub);
     }
 
     pub(super) fn computed_compute(&mut self, sub: SubId) {
@@ -124,6 +149,11 @@ impl super::Adapter {
                 }
             }
             Err(reason) => {
+                if c.namespace.is_some() || c.query.remote() {
+                    c.result = Some(b::ResultSet::new(Arc::new(Vec::new()), epoch));
+                    c.feed.resync();
+                    self.computed_offer(sub);
+                }
                 self.computed.remove(&sub);
                 self.subs.remove(&sub);
                 super::count(&self.stats.closed, 1);
@@ -164,6 +194,9 @@ impl super::Adapter {
         self.computed
             .iter()
             .filter(|(_, c)| {
+                if matches!(event, Event::Sync(transport::SyncEvent::Ephemeral)) {
+                    return c.query.periodic();
+                }
                 c.query
                     .concerns(&event, c.result.as_ref().map(|r| r.rows().as_slice()))
             })

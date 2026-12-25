@@ -123,6 +123,7 @@ pub fn refused(r: Request, reason: Arc<str>) -> Option<Body> {
             field,
             from,
             ops,
+            ..
         } => Body::Receipt(Receipt::TextFailed {
             record,
             field,

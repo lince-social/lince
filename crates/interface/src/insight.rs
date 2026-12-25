@@ -158,7 +158,7 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     installed
 }
 
-fn add_source(w: &mut World, address: &Arc<str>) {
+pub(crate) fn add_source(w: &mut World, address: &Arc<str>) {
     place_source(w, address, true);
 }
 
@@ -286,7 +286,8 @@ const RESTART_TRIES: u32 = 240;
 pub const RESTART_WAITS: &str = "The restart is still waiting for text to be saved. Look at the fields that report an error, then choose \"Save and restart\" again.";
 
 pub(crate) fn work_saved(w: &World) -> bool {
-    w.fields.values().all(|f| !f.field.is_composing())
+    !crate::ide::pending_files(w)
+        && w.fields.values().all(|f| !f.field.is_composing())
         && w.store.pending_mutations() == 0
         && w.store
             .sessions

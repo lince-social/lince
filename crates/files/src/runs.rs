@@ -121,9 +121,18 @@ pub enum FilesRun {
     CommandStop { run: Arc<str> },
     CommandInput { run: Arc<str>, text: Arc<str> },
     CommandHistory,
-    CommandOutput { run: Arc<str> },
-    CommandNew { head: Arc<str> },
-    DocInfo { source: Arc<str> },
+    CommandOutput {
+        run: Arc<str>,
+    },
+    CommandNew {
+        head: Arc<str>,
+    },
+    KeepDocument {
+        source: Arc<str>,
+    },
+    DocInfo {
+        source: Arc<str>,
+    },
     DocLayout {
         source: Arc<str>,
         section: u32,
@@ -277,6 +286,7 @@ impl FilesRun {
             FilesRun::CommandHistory => json!({ "files": "command-history" }),
             FilesRun::CommandOutput { run } => json!({ "files": "command-output", "run": &**run }),
             FilesRun::CommandNew { head } => json!({ "files": "command-new", "head": &**head }),
+            FilesRun::KeepDocument { source } => json!({ "files": "keep-document", "source": &**source }),
             FilesRun::DocInfo { source } => json!({ "files": "doc-info", "source": &**source }),
             FilesRun::DocLayout { source, section, width } => json!({ "files": "doc-layout", "source": &**source, "section": section, "width": width }),
         }
@@ -326,6 +336,9 @@ impl FilesRun {
                 },
                 "command-new" => FilesRun::CommandNew {
                     head: text(&v, "head")?,
+                },
+                "keep-document" => FilesRun::KeepDocument {
+                    source: text(&v, "source")?,
                 },
                 "doc-info" => FilesRun::DocInfo {
                     source: text(&v, "source")?,
@@ -583,6 +596,9 @@ mod tests {
             },
             FilesRun::CommandNew {
                 head: "Backup".into(),
+            },
+            FilesRun::KeepDocument {
+                source: "https://example.org/book.pdf".into(),
             },
             FilesRun::DocInfo {
                 source: "file:0123456789abcdef0123456789abcdef/book.pdf".into(),

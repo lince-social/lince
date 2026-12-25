@@ -42,6 +42,7 @@ pub enum Request {
     },
     Speak {
         job: String,
+        voice: String,
         text: String,
     },
     Poll {
@@ -121,6 +122,17 @@ impl Service {
         })
     }
 
+    pub fn voices(&self) -> Result<Vec<String>, String> {
+        let cache = self
+            .caches
+            .iter()
+            .find(|c| c.manifest.artifact.name == "voices.btv")
+            .ok_or("Missing voice manifest")?;
+        cache.verified_file()?;
+        let voices = best_tts::Voices::load(cache.path()).map_err(|e| e.to_string())?;
+        Ok(voices.names().map(str::to_owned).collect())
+    }
+
     pub async fn handle(&self, request: Request) -> Result<Status, String> {
         let mut state = self.state.lock().await;
         if let Some(running) = state.as_mut()
@@ -182,9 +194,9 @@ impl Service {
                         "A voice operation is still finishing. Wait or Stop speaking.".into(),
                     );
                 }
-                let (job, source, text) = match request {
-                    Request::Install { job, source } => (job, source, None),
-                    Request::Speak { job, text } => (job, None, Some(text)),
+                let (job, source, text, voice) = match request {
+                    Request::Install { job, source } => (job, source, None, String::new()),
+                    Request::Speak { job, text, voice } => (job, None, Some(text), voice),
                     _ => unreachable!(),
                 };
                 if !nucleus::valid_uid(&job, "speech") {
@@ -228,7 +240,7 @@ impl Service {
                     let _working = Working(active);
                     if let Some(text) = text {
                         tokio::task::spawn_blocking(move || {
-                            synthesize(&caches, &engine, &control, &text)
+                            synthesize(&caches, &engine, &control, &text, &voice)
                         })
                         .await
                         .map_err(|error| error.to_string())?
@@ -306,6 +318,7 @@ fn synthesize(
     engine: &Mutex<Option<best_tts::Engine>>,
     cancelled: &AtomicBool,
     text: &str,
+    voice: &str,
 ) -> Result<Secret, String> {
     models::check_cancel(cancelled)?;
     let mut engine = engine
@@ -329,7 +342,7 @@ fn synthesize(
     let audio = engine
         .as_ref()
         .expect("the voice engine was initialized under the same lock")
-        .say(text, "af_heart")
+        .say(text, if voice.is_empty() { "af_heart" } else { voice })
         .map_err(|error| error.to_string())?;
     models::check_cancel(cancelled)?;
     if audio.sample_rate != 24_000

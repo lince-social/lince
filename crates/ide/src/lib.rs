@@ -166,6 +166,24 @@ impl Ide {
         self.shared.kept.get(w, item).map(|k| k.revision.get())
     }
 
+    pub fn stop_pending_drafts(&self, w: &mut World) -> bool {
+        let mut idle = true;
+        for item in self.shared.kept.items() {
+            if let Some(k) = self.shared.kept.get(w, item) {
+                for (_, (_, timer)) in k.draft_timers.borrow_mut().drain() {
+                    w.cancel_timer(timer);
+                }
+                for (_, (_, timer)) in k.timers.borrow_mut().drain() {
+                    w.cancel_timer(timer);
+                }
+                k.draft_generation
+                    .set(k.draft_generation.get().wrapping_add(1));
+                idle &= k.writing.get() == 0;
+            }
+        }
+        idle
+    }
+
     pub fn moved(&self, w: &mut World, from: &str, to: &str) {
         for item in self.shared.kept.items() {
             if let Some(k) = self.shared.kept.get(w, item) {

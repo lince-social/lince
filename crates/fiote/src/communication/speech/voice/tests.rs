@@ -30,6 +30,7 @@ async fn voice_setup_is_explicit_bounded_and_cancelled_id_cannot_start_later() {
     assert!(
         service
             .handle(Request::Speak {
+                voice: String::new(),
                 job: nucleus::new_uid("speech"),
                 text: "Hello".into()
             })
@@ -122,6 +123,7 @@ async fn actual_english_voice_import_synthesis_and_cancel_use_the_registered_rus
         let started = std::time::Instant::now();
         service
             .handle(Request::Speak {
+                voice: String::new(),
                 job: job.clone(),
                 text: text.into(),
             })
@@ -161,6 +163,7 @@ async fn actual_english_voice_import_synthesis_and_cancel_use_the_registered_rus
     let job = nucleus::new_uid("speech");
     service
         .handle(Request::Speak {
+            voice: String::new(),
             job: job.clone(),
             text: "This cancelled synthesis must never be played.".into(),
         })

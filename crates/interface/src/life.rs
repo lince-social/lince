@@ -30,6 +30,7 @@ pub mod key {
     pub const CURSOR: &str = "castle.cursor";
     pub const APERTURE: &str = "castle.aperture-ms";
     pub const ZONE: &str = "castle.zone";
+    pub const ORGAN: &str = "castle.organ";
     pub const SOURCE: &str = "castle.source";
     pub const SOURCE_NAME: &str = "castle.source-name";
     pub const ORDER: &str = "castle.order";
@@ -272,6 +273,7 @@ pub fn castle_def(settings: &[(Text, Value)], sub: SubId, timer_sub: SubId) -> C
     {
         d.aperture_ms = a;
     }
+    d.organ = text(settings, key::ORGAN).unwrap_or_default().into();
     d.source = text(settings, key::SOURCE)
         .map(Arc::from)
         .unwrap_or_else(|| Arc::from(""));
@@ -339,6 +341,7 @@ pub fn castle_settings(d: &CastleDef) -> Settings {
         ),
         (Text::from(key::APERTURE), Value::Int(d.aperture_ms)),
         t(key::ZONE, &d.zone),
+        t(key::ORGAN, &d.organ),
         t(key::SOURCE, &d.source),
         t(key::SOURCE_NAME, &d.source_name),
         t(key::ORDER, &d.order),

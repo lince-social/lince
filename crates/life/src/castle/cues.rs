@@ -167,7 +167,8 @@ pub struct Voice {
 }
 
 pub type Speak = dyn Fn(&mut World, &str, &str, u8) -> Result<MutationId, Arc<str>>;
-pub type Voices = dyn Fn(&mut World) -> Result<Vec<Voice>, Arc<str>>;
+pub type VoiceList = Box<dyn FnOnce(&mut World, Result<Vec<Voice>, Arc<str>>)>;
+pub type Voices = dyn Fn(&mut World, VoiceList);
 
 #[derive(Clone)]
 pub struct Speech {
@@ -302,34 +303,37 @@ impl Cues {
         }
     }
 
-    pub fn next_voice(&self, w: &mut World, current: &str) -> Arc<str> {
-        let loaded = w.peek(self.voices).flatten();
-        let Some(voices) = loaded else {
-            let speech = self.speech.borrow().clone();
-            match speech.map(|s| (s.voices)(w)) {
-                Some(Ok(vs)) => {
-                    w.set(self.error, Arc::from(""));
-                    w.set(self.voices, Some(Rc::new(vs)));
+    pub fn next_voice(
+        &self,
+        w: &mut World,
+        current: Arc<str>,
+        select: impl FnOnce(&mut World, Arc<str>) + 'static,
+    ) {
+        let error = self.error;
+        let available = self.voices;
+        let choose: VoiceList = Box::new(move |w, result| {
+            let list = match result {
+                Ok(list) if !list.is_empty() => list,
+                Ok(_) => return w.set(error, "No voices are available.".into()),
+                Err(why) => {
+                    return w.set(error, format!("Title speech is unavailable. {why}").into());
                 }
-                Some(Err(why)) => w.set(
-                    self.error,
-                    Arc::from(format!("Title speech is unavailable: {why}")),
-                ),
-                None => w.set(
-                    self.error,
-                    Arc::from("Title speech is unavailable: no speech output is installed"),
-                ),
-            }
-            return Arc::from(current);
-        };
-        let at = voices.iter().position(|v| &*v.id == current);
-        match at {
-            None => voices
-                .first()
-                .map_or_else(|| Arc::from(""), |v| v.id.clone()),
-            Some(i) => voices
-                .get(i + 1)
-                .map_or_else(|| Arc::from(""), |v| v.id.clone()),
+            };
+            let index = list
+                .iter()
+                .position(|v| v.id == current)
+                .map_or(0, |i| (i + 1) % list.len());
+            let id = list[index].id.clone();
+            w.set(error, "".into());
+            w.set(available, Some(Rc::new(list)));
+            select(w, id);
+        });
+        if let Some(list) = w.peek(available).flatten() {
+            choose(w, Ok(list.as_ref().clone()));
+        } else if let Some(speech) = self.speech.borrow().clone() {
+            (speech.voices)(w, choose);
+        } else {
+            choose(w, Err("No speech output is installed.".into()));
         }
     }
 
@@ -407,6 +411,9 @@ impl Cues {
                 );
                 return;
             };
+            if next.volume == 0 {
+                continue;
+            }
             if !next.voice.is_empty()
                 && w.peek(self.voices)
                     .flatten()

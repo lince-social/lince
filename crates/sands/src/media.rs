@@ -138,6 +138,7 @@ impl Store {
                         }
                         w.set(heard.status, Arc::from(""));
                         w.set(heard.name, Arc::from(&*g.name));
+                        w.retry_image(&g.source);
                         w.set(heard.source, Arc::from(&*g.source));
                         heard.version.set(heard.version.get().wrapping_add(1));
                     }
@@ -207,17 +208,21 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
                         w,
                         col,
                         LayoutStyle::row().h(Sizing::Fixed(36.0)).pad(8.0),
-                        CHOOSE,
+                        look::tr(look::Tr::ChooseImage),
                         move |w| {
                             w.pick_file(item, FileMode::Read, FileScope::File, true);
                         },
                     );
                     let status = k.status;
-                    look::status(w, col, "Image Sand status", move |w| w.get(status));
+                    look::status(w, col, look::tr(look::Tr::ImageStatus), move |w| {
+                        w.get(status)
+                    });
                     return;
                 }
                 look::label(w, col, NAME, INK, &name);
                 let size: Signal<Option<Signal<Option<[u32; 2]>>>> = w.signal(None);
+                let failed = w.signal(None::<Arc<str>>);
+                let status = k.status;
                 let said = w.bound_label(
                     col,
                     LayoutStyle::default().w(Sizing::Fill(1.0)),
@@ -226,14 +231,24 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
                         Some([width, height]) => {
                             Arc::from(format!("{width} × {height} · Display only"))
                         }
-                        None => Arc::from(OPENING),
+                        None => w
+                            .get(failed)
+                            .map(|why| {
+                                let status = w.get(status);
+                                if status.is_empty() {
+                                    format!("{} {why}", look::tr(look::Tr::ImageOpenFailed)).into()
+                                } else {
+                                    status
+                                }
+                            })
+                            .unwrap_or_else(|| Arc::from(OPENING)),
                     },
                 );
                 w.semantics(
                     said,
                     Semantics {
                         role: Role::Label,
-                        name: Some("Image Sand status".into()),
+                        name: Some(look::tr(look::Tr::ImageStatus).into()),
                         live: Some(Live::Polite),
                         ..Default::default()
                     },
@@ -254,6 +269,22 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
                     ImageFit::Contain,
                 );
                 let natural = w.image_natural(picture);
+                let error = w.image_error(picture);
+                w.effect(move |w| {
+                    let reason = w.get(error);
+                    w.set(failed, reason.clone());
+                    if reason.is_some() {
+                        look::boxed_button(
+                            w,
+                            col,
+                            LayoutStyle::row().h(Sizing::Fixed(36.)).pad(8.),
+                            look::tr(look::Tr::ChooseImage),
+                            move |w| {
+                                w.pick_file(item, FileMode::Read, FileScope::File, true);
+                            },
+                        );
+                    }
+                });
                 w.set(size, Some(natural));
                 w.semantics(
                     picture,

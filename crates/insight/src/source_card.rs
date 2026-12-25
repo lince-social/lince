@@ -1,8 +1,8 @@
 use crate::actions::{Control, InsightAction};
 use crate::outline;
-use crate::runs::{InsightRun, RecordState};
+use crate::runs::{InsightRun, RecordState, RemotePreview};
 use crate::source::{OPEN_RECORD_UID, OPEN_RESOURCE, OPEN_SOURCE};
-use lince_content::bus::{MutationId, RecordId};
+use lince_content::bus::RecordId;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{Live, NodeIdx, Role, Semantics};
 use lince_content::runs::RunState;
@@ -22,6 +22,7 @@ pub const MAX_ACTIONS: usize = 32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
+    Remote(RemotePreview),
     Status {
         text: Arc<str>,
         refused: bool,
@@ -204,8 +205,9 @@ struct Kept {
     scope: ScopeId,
     record: RecordId,
     data: Signal<Option<Rc<J>>>,
+    remote: Signal<Option<RemotePreview>>,
     status: Signal<(Arc<str>, bool)>,
-    run: Cell<Option<MutationId>>,
+    run: Cell<Option<ScopeId>>,
 }
 
 fn plain(reason: &str) -> &str {
@@ -220,14 +222,37 @@ fn say(w: &mut World, k: &Kept, text: &str, refused: bool) {
 }
 
 fn ask(w: &mut World, k: &Rc<Kept>) {
+    if let Some(previous) = k.run.take() {
+        w.dispose(previous);
+    }
     let id = w.run(None, Some(k.record), &InsightRun::RecordState.spec());
-    k.run.set(Some(id));
+    let scope = w.new_scope_in(k.scope);
+    k.run.set(Some(scope));
+    let watching = k.clone();
+    w.within(scope, |w| {
+        w.on_cleanup(move |w| w.forget_run(id));
+        w.effect(move |w| {
+            let Some(RunState::Running(progress)) = w.run_state(id) else {
+                return;
+            };
+            if let Some(preview) = progress
+                .partial
+                .as_ref()
+                .and_then(|p| p.get::<RemotePreview>())
+            {
+                w.set(watching.remote, Some(preview.clone()));
+                say(w, &watching, "", false);
+            }
+        });
+    });
     let k = k.clone();
     w.on_run_end(id, move |w, state| {
-        if k.run.get() != Some(id) || !w.rt.scope_alive(k.scope) {
+        if k.run.get() != Some(scope) || !w.rt.scope_alive(k.scope) {
             return;
         }
         k.run.set(None);
+        w.dispose(scope);
+        w.set(k.remote, None);
         match state {
             RunState::Done(Some(reply)) => match reply.get::<RecordState>() {
                 Some(answer) => {
@@ -238,7 +263,10 @@ fn ask(w: &mut World, k: &Rc<Kept>) {
                 }
                 None => say(w, &k, UNREADABLE, true),
             },
-            RunState::Failed(why) => say(w, &k, plain(why), true),
+            RunState::Failed(why) => {
+                w.set(k.data, None);
+                say(w, &k, plain(why), true);
+            }
             _ => say(w, &k, "", false),
         }
     });
@@ -298,6 +326,14 @@ fn emit(w: &mut World, scope: ScopeId, event: &str, payload: Arc<str>) {
 fn build(w: &mut World, k: &Rc<Kept>, parent: NodeIdx, row: &Row) -> NodeIdx {
     let (k, scope) = (k.clone(), k.scope);
     match row.clone() {
+        Row::Remote(preview) => {
+            let col = look::column(w, parent, 4.0);
+            look::label(w, col, BODY, INK, &preview.label);
+            if let Some(bytes) = preview.picture {
+                crate::preview::picture(w, col, preview.label, bytes);
+            }
+            col
+        }
         Row::Status { text, refused } => {
             let n = look::paragraph(
                 w,
@@ -442,10 +478,12 @@ fn build(w: &mut World, k: &Rc<Kept>, parent: NodeIdx, row: &Row) -> NodeIdx {
 pub fn card(w: &mut World, parent: NodeIdx, record: RecordId) {
     let col = look::column(w, parent, 4.0);
     let (data, status) = (w.signal(None), w.signal((Arc::<str>::from(WORKING), false)));
+    let remote = w.signal(None);
     let k = Rc::new(Kept {
         scope: w.current_scope(),
         record,
         data,
+        remote,
         status,
         run: Cell::new(None),
     });
@@ -456,6 +494,9 @@ pub fn card(w: &mut World, parent: NodeIdx, record: RecordId) {
         move |w| {
             let (text, refused) = w.get(status);
             let mut out: Vec<Row> = w.get(data).map(|d| rows(&d)).unwrap_or_default();
+            if let Some(preview) = w.get(remote) {
+                out.push(Row::Remote(preview));
+            }
             if refused || (!text.is_empty() && !out.is_empty()) {
                 out.insert(0, Row::Status { text, refused });
             }
@@ -470,6 +511,60 @@ pub fn card(w: &mut World, parent: NodeIdx, record: RecordId) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn revoking_access_clears_a_preview_and_removing_the_card_stops_its_feed() {
+        use lince_content::bus::{Body, Envelope, Progress, Receipt, Reply, Request};
+        let (mut c, _block) = lince_content::harness::headless_content(Default::default()).unwrap();
+        let w = &mut c.w;
+        let scope = w.new_scope_in(w.rt.root());
+        let card = w.within(scope, |w| {
+            Rc::new(Kept {
+                scope,
+                record: 7,
+                data: w.signal(None),
+                remote: w.signal(None),
+                status: w.signal((Arc::from(""), false)),
+                run: Cell::new(None),
+            })
+        });
+        let start = |w: &mut World| {
+            ask(w, &card);
+            w.flush();
+            let Some(Request::Run { id, .. }) = w.store.out.pop() else {
+                panic!()
+            };
+            id
+        };
+        let id = start(w);
+        let preview = RemotePreview {
+            label: "Other Organ".into(),
+            picture: Some(Arc::from([1u8])),
+        };
+        let progress = Progress {
+            partial: Some(Reply::new(preview.clone())),
+            ..Default::default()
+        };
+        w.apply_envelope(&Envelope {
+            stamp: 1,
+            body: Body::Progress { id, progress },
+        });
+        w.flush();
+        assert_eq!(w.get(card.remote), Some(preview));
+        w.apply_envelope(&Envelope {
+            stamp: 2,
+            body: Body::Receipt(Receipt::Done {
+                id,
+                result: Err("forbidden: revoked".into()),
+            }),
+        });
+        w.flush();
+        assert_eq!(w.get(card.remote), None);
+        assert_eq!(w.get(card.status), ("revoked".into(), true));
+        let new_id = start(w);
+        w.dispose(scope);
+        assert!(matches!(w.store.out.pop(), Some(Request::Stop { id }) if id == new_id));
+    }
 
     #[test]
     fn a_record_with_nothing_shows_nothing() {

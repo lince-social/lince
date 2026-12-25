@@ -34,7 +34,10 @@ pub fn windows_line(titles: &[std::sync::Arc<str>]) -> String {
     )
 }
 
+type QuitAnswer = Rc<dyn Fn(&mut World, bool)>;
+
 pub struct ConfirmState {
+    quit: std::cell::RefCell<Option<QuitAnswer>>,
     pub item: Cell<ItemId>,
     pub pending: Signal<Option<(Vec<ItemId>, Vec<WindowId>)>>,
     cancel: Cell<NodeIdx>,
@@ -43,6 +46,7 @@ pub struct ConfirmState {
 impl ConfirmState {
     pub fn new(w: &mut World) -> ConfirmState {
         ConfirmState {
+            quit: Default::default(),
             item: Cell::new(0),
             pending: w.signal(None),
             cancel: Cell::new(lince_content::rows::NIL),
@@ -61,7 +65,10 @@ pub fn request_all(
     items: Vec<ItemId>,
     windows: Vec<WindowId>,
 ) {
-    if (items.is_empty() && windows.is_empty()) || w.peek(st.pending).flatten().is_some() {
+    if (items.is_empty() && windows.is_empty())
+        || st.quit.borrow().is_some()
+        || w.peek(st.pending).flatten().is_some()
+    {
         return;
     }
     if !m.settings_now(w).confirm_items {
@@ -86,11 +93,26 @@ fn delete(w: &mut World, m: &Model, items: Vec<ItemId>, windows: Vec<WindowId>) 
     w.close_windows(windows);
 }
 
+pub fn quit(w: &mut World, st: &ConfirmState, answer: QuitAnswer) {
+    if w.peek(st.pending).flatten().is_some() || st.quit.borrow().is_some() {
+        return;
+    }
+    let item = st.item.get();
+    w.release_item(item);
+    *st.quit.borrow_mut() = Some(answer);
+    w.set_visible(item, Visible::Shown(true));
+    w.modal(item, true);
+    w.build_item(item);
+}
+
 fn close(w: &mut World, st: &ConfirmState) {
     let item = st.item.get();
     w.set(st.pending, None);
     w.modal(item, false);
     w.dismiss(item);
+    if st.quit.borrow_mut().take().is_some() {
+        w.release_item(item);
+    }
 }
 
 pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
@@ -123,6 +145,49 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
                 ..Visual::NONE
             },
         );
+        if let Some(answer) = st.quit.borrow().clone() {
+            w.semantics(
+                card,
+                Semantics {
+                    role: Role::Window,
+                    name: Some(look::tr(look::Tr::UnsavedFiles).into()),
+                    ..Default::default()
+                },
+            );
+            look::block_input(w, card);
+            look::paragraph(w, card, BODY, INK, look::tr(look::Tr::SaveBeforeQuit));
+            for (label, choice) in [
+                (look::tr(look::Tr::Save), Some(true)),
+                (look::tr(look::Tr::DiscardChanges), Some(false)),
+                (look::tr(look::Tr::Cancel), None),
+            ] {
+                let (s, answer) = (st.clone(), answer.clone());
+                let b = look::boxed_button(
+                    w,
+                    card,
+                    LayoutStyle::row().w(Sizing::Fill(1.)).pad_xy(16., 8.),
+                    label,
+                    move |w| {
+                        close(w, &s);
+                        if let Some(save) = choice {
+                            answer(w, save);
+                        }
+                    },
+                );
+                let s = st.clone();
+                look::on_key(w, b, move |w, _, key, _| {
+                    if key != keysym::ESCAPE {
+                        return false;
+                    }
+                    close(w, &s);
+                    true
+                });
+                if choice.is_none() {
+                    w.set_focus(Some(b));
+                }
+            }
+            return;
+        }
         w.semantics(
             card,
             Semantics {

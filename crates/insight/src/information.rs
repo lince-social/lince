@@ -26,6 +26,7 @@ pub struct State {
     sub: SubId,
     sync_sub: SubId,
     holders: Rc<Cell<u32>>,
+    awaiting_install: Cell<bool>,
     sync_holders: Rc<Cell<u32>>,
     park: Signal<bool>,
     refused: Signal<Arc<str>>,
@@ -42,6 +43,7 @@ impl State {
             sub: w.own_sub(),
             sync_sub: w.own_sub(),
             holders: Rc::default(),
+            awaiting_install: Cell::new(false),
             sync_holders: Rc::default(),
             park: w.signal(false),
             refused: w.signal(Arc::from("")),
@@ -178,14 +180,55 @@ fn live(w: &mut World, n: NodeIdx, name: &str) {
     );
 }
 
+fn await_install(w: &mut World, st: Rc<State>) {
+    if st.awaiting_install.replace(true) {
+        return;
+    }
+    let root = w.rt.root();
+    let scope = w.new_scope_in(root);
+    w.within(scope, |w| {
+        let sub = st.sub;
+        rows::hold(w, sub, &st.holders, |_| {
+            InsightQuery::Information.to_query()
+        });
+        w.on_cleanup(move |_| st.awaiting_install.set(false));
+        let mut started = false;
+        w.effect(move |w| {
+            if rows::closed(w, sub).is_some() {
+                w.dispose(scope);
+                return;
+            }
+            let Some(i) = info(w, sub) else { return };
+            if i.connected && i.phase == Phase::Installed {
+                let event = w.rt.event_name(RESTART_FOR_UPDATE);
+                w.emit(root, event, Rc::new(()));
+            } else if i.connected && i.error.is_none() {
+                if i.phase == Phase::Downloading {
+                    started = true;
+                    return;
+                }
+                if !started {
+                    return;
+                }
+            }
+            w.dispose(scope);
+        });
+    });
+}
+
 fn update(w: &mut World, st: &Rc<State>, action: InsightAction) {
+    let download = matches!(action, InsightAction::DownloadUpdate);
     w.set(st.refused, Arc::from(""));
     let id = w.action(None, &action.to_json());
     let st = st.clone();
     w.on_receipt(id, move |w, result| {
         if let Err(why) = result {
-            w.set(st.automatic, None);
-            w.set(st.refused, why);
+            if w.rt.signal_alive(st.refused.id) {
+                w.set(st.automatic, None);
+                w.set(st.refused, why);
+            }
+        } else if download {
+            await_install(w, st);
         }
     });
 }
@@ -657,6 +700,58 @@ mod tests {
             checks_enabled: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_requested_install_outlives_its_page_and_restarts_once() {
+        use lince_content::bus::{Body, Envelope, FieldCatalogue, Row, Snapshot, Value};
+        let (mut c, _block) = lince_content::harness::headless_content(Default::default()).unwrap();
+        let w = &mut c.w;
+        w.schema = FieldCatalogue::new(&[("insight_kind", 1), ("insight_data", 2)]);
+        let st = Rc::new(State::new(w));
+        let restarts = Rc::new(Cell::new(0));
+        let count = restarts.clone();
+        let event = w.rt.event_name(RESTART_FOR_UPDATE);
+        w.listen(event, move |_, _| count.set(count.get() + 1));
+        let page = w.new_scope_in(w.rt.root());
+        w.within(page, |w| {
+            rows::hold(w, st.sub, &st.holders, |_| {
+                InsightQuery::Information.to_query()
+            });
+            await_install(w, st.clone());
+            await_install(w, st.clone());
+        });
+        w.dispose(page);
+        assert_eq!(st.holders.get(), 1);
+        for (rev, phase) in [(1, Phase::Downloading), (2, Phase::Installed)] {
+            let i = Info { phase, ..base() };
+            let row = Row {
+                key: 7,
+                record: 7,
+                rev,
+                values: [
+                    (1, Value::Text(queries::INFORMATION.into())),
+                    (2, Value::Text(i.to_json().to_string().into())),
+                ]
+                .into_iter()
+                .collect(),
+            };
+            w.apply_envelope(&Envelope {
+                stamp: 0,
+                body: Body::Snapshot(Box::new(Snapshot {
+                    sub: st.sub,
+                    rev,
+                    total: 1,
+                    keys: Arc::from([7]),
+                    window: 0..1,
+                    rows: Arc::from([row]),
+                })),
+            });
+            w.flush();
+            assert_eq!(restarts.get(), rev - 1);
+        }
+        assert_eq!(st.holders.get(), 0);
+        assert!(!w.store.subs.contains_key(&st.sub));
     }
 
     #[test]

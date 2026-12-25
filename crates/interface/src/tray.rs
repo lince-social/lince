@@ -60,25 +60,40 @@ impl Window {
         }
     }
 
-    pub fn take<H: Host>(&mut self, stage: &mut Stage<H>, message: Message) {
+    pub fn take<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        message: Message,
+        content: Option<&lince_content::jobs::Poster>,
+    ) {
         match self.decide(message) {
             Step::Nothing => {}
             Step::Hide => {
                 if stage.set_host_shown(false, None) == Shown::Unsupported {
                     self.hidden = false;
-                    self.end();
+                    self.end(content);
                 }
             }
             Step::Show(token) => {
                 let _ = stage.set_host_shown(true, token.as_deref());
             }
-            Step::End => self.end(),
+            Step::End => {
+                if self.hidden {
+                    self.hidden = false;
+                    let _ = stage.set_host_shown(true, None);
+                }
+                self.end(content);
+            }
         }
     }
 
-    fn end(&self) {
-        if let Some(end) = &self.end {
-            let _ = end.send(());
+    fn end(&self, content: Option<&lince_content::jobs::Poster>) {
+        if let Some(end) = self.end.clone() {
+            if let Some(content) = content {
+                content.post(move |w| crate::ide::request_exit(w, end));
+            } else {
+                let _ = end.send(());
+            }
         }
     }
 }
@@ -288,9 +303,9 @@ mod tests {
     #[test]
     fn the_end_reaches_the_main_threads_wait_and_nothing_does_before_the_start() {
         let window = Window::default();
-        window.end();
+        window.end(None);
         let (window, ended) = started(false);
-        window.end();
+        window.end(None);
         assert!(ended.try_recv().is_ok());
     }
 

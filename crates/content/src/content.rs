@@ -411,6 +411,14 @@ impl Content {
                         mime,
                         data: data.clone(),
                     });
+                } else if let Some((_, text)) =
+                    self.w.primary.as_ref().filter(|(key, _)| *key == id)
+                {
+                    self.w.shell.push(ShellRequest::SelectionData {
+                        id,
+                        mime,
+                        data: Arc::from(text.as_bytes()),
+                    });
                 } else if let Some(t) = self.w.selections.get(&id).cloned() {
                     let data: Arc<[u8]> = Arc::from(t.as_bytes());
                     self.w
@@ -1007,7 +1015,12 @@ impl Content {
         }
         match edit {
             Edit::None => {}
-            Edit::View => self.w.field_changed(n),
+            Edit::View => {
+                self.w.field_changed(n);
+                if self.w.pressed.is_none() {
+                    self.w.publish_primary(n);
+                }
+            }
             Edit::Text(sp) => {
                 self.w.field_edited(n, &sp);
                 self.w.field_changed(n);
@@ -1107,6 +1120,17 @@ impl Content {
                     return;
                 }
                 self.w.cancel_press();
+                if button == lince_wire::button::MIDDLE
+                    && let Some(fs) = self.w.fields.get(&n)
+                {
+                    let l = self.w.layout_of(n);
+                    let p = self.w.node_local(n, local);
+                    let (x, y) = (p[0] - l.padding[0] + fs.line_scroll, p[1] - l.padding[1]);
+                    self.w.set_focus(Some(n));
+                    self.edit_field(n, |f, sys| f.press(sys, x, y, 1, false), self.covers_input);
+                    self.w.paste_primary(n);
+                    return;
+                }
                 self.w.pressed = Some((item, n));
                 self.w.repaint_press();
                 self.w.native_event(n, crate::NativeEvent::Pressed);
@@ -1158,6 +1182,11 @@ impl Content {
                 }
                 self.w.repaint_press();
                 let pressed = self.w.pressed.take();
+                if button == lince_wire::button::LEFT
+                    && let Some((_, field)) = pressed
+                {
+                    self.w.publish_primary(field);
+                }
                 if let Some((_, old)) = pressed {
                     let released = pressed == Some((item, n))
                         && self.w.accepts_input(n)

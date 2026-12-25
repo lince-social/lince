@@ -94,9 +94,8 @@ impl Tab {
 
     pub fn caption(self) -> &'static str {
         match self {
-            Tab::Store => "Store",
-            Tab::Areas => "Areas",
-            Tab::Licenses => "Licenses",
+            Tab::Store => look::tr(look::Tr::StoreTab),
+            Tab::Areas => look::tr(look::Tr::AreasTab),
             t => t.name(),
         }
     }
@@ -104,7 +103,7 @@ impl Tab {
     pub fn heading(self) -> &'static str {
         match self {
             Tab::Workspaces => look::tr(look::Tr::Workspace),
-            Tab::Areas => "Areas",
+            Tab::Areas => look::tr(look::Tr::AreasTab),
             t => t.name(),
         }
     }
@@ -309,6 +308,9 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
             Visual::NONE,
         );
         let tall = w.memo(move |w| w.item_size(item)[1] >= SHORTCUTS_FIXED_H);
+        let owner = w.current_scope();
+        let mut pages = std::collections::HashMap::new();
+        let mut mounted = None;
         let (m, s) = (model.clone(), st.clone());
         w.effect(move |w| {
             let t = w.get(s.tab);
@@ -318,6 +320,28 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
             let fixed = t == Tab::Shortcuts && w.read(tall);
             let text_of = w.get(s.text_of);
             w.untrack(|w| {
+                if let Some(old) = mounted.take() {
+                    w.rows.detach(old);
+                    refresh_page_access(w, old);
+                }
+                let key = (t, fixed);
+                let keep = text_of.is_none()
+                    && !matches!(
+                        t,
+                        Tab::Customization | Tab::Information | Tab::Park | Tab::Licenses
+                    );
+                if keep && let Some(&node) = pages.get(&key) {
+                    w.rows.append(body, node);
+                    refresh_page_access(w, node);
+                    mounted = Some(node);
+                    use lince_content::rows::dirty;
+                    w.rows.mark(body, dirty::STRUCT | dirty::MEASURE);
+                    w.layout_dirty.insert(item);
+                    w.hit_dirty.insert(item);
+                    w.sem_dirty.insert(body);
+                    w.paint_dirty.insert(w.rows.boundary[body as usize]);
+                    return;
+                }
                 if let Some(sand) = text_of
                     && let Some(host) = w.ext::<lince_component_hosts::SandText>()
                 {
@@ -342,40 +366,56 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
                     (host.0)(w, page, sand);
                     return;
                 }
-                let page = if fixed {
-                    w.node(
-                        body,
-                        NodeKind::Box,
-                        LayoutStyle {
-                            padding: [0.0, 0.0, 0.0, 8.0],
-                            ..LayoutStyle::column()
+                let scope = if keep {
+                    w.new_scope_in(owner)
+                } else {
+                    w.current_scope()
+                };
+                w.within(scope, |w| {
+                    let page = if fixed {
+                        w.node(
+                            body,
+                            NodeKind::Box,
+                            LayoutStyle {
+                                padding: [0.0, 0.0, 0.0, 8.0],
+                                ..LayoutStyle::column()
+                                    .w(Sizing::Fill(1.0))
+                                    .h(Sizing::Fill(1.0))
+                                    .gap(8.0)
+                            },
+                            Visual::NONE,
+                        )
+                    } else {
+                        let scroll = w.node(
+                            body,
+                            NodeKind::Scroll,
+                            LayoutStyle::column()
                                 .w(Sizing::Fill(1.0))
                                 .h(Sizing::Fill(1.0))
-                                .gap(8.0)
-                        },
-                        Visual::NONE,
-                    )
-                } else {
-                    let scroll = w.node(
-                        body,
-                        NodeKind::Scroll,
-                        LayoutStyle::column()
-                            .w(Sizing::Fill(1.0))
-                            .h(Sizing::Fill(1.0))
-                            .scroll_y(),
-                        Visual::NONE,
-                    );
-                    w.node(
-                        scroll,
-                        NodeKind::Box,
-                        LayoutStyle {
-                            padding: [0.0, 0.0, 0.0, 16.0],
-                            ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(FRAME_GAP)
-                        },
-                        Visual::NONE,
-                    )
-                };
-                build_page(w, page, t, &m, &s, fixed, workspace);
+                                .scroll_y(),
+                            Visual::NONE,
+                        );
+                        w.node(
+                            scroll,
+                            NodeKind::Box,
+                            LayoutStyle {
+                                padding: [0.0, 0.0, 0.0, 16.0],
+                                ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(FRAME_GAP)
+                            },
+                            Visual::NONE,
+                        )
+                    };
+                    build_page(w, page, t, &m, &s, fixed, workspace);
+                    if keep {
+                        let node = if fixed {
+                            page
+                        } else {
+                            w.rows.parent[page as usize]
+                        };
+                        pages.insert(key, node);
+                        mounted = Some(node);
+                    }
+                });
             });
         });
         let s = st.clone();
@@ -420,6 +460,16 @@ fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, rep
 
 pub const SHORTCUTS_FIXED_H: f32 = 800.0;
 
+fn refresh_page_access(w: &mut World, root: NodeIdx) {
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        if w.rows.semantics.contains_key(&n) {
+            w.sem_dirty.insert(n);
+        }
+        stack.extend(w.rows.children(n));
+    }
+}
+
 fn build_page(
     w: &mut World,
     page: NodeIdx,
@@ -437,7 +487,7 @@ fn build_page(
         _ => {}
     }
     match t {
-        Tab::General => general(w, page, m, workspace),
+        Tab::General => general(w, page, m, workspace, st.tab),
         Tab::Workspaces => {
             workspaces(w, page, m, st);
             crate::scene::section(w, page, m, st.item.get());
@@ -851,7 +901,7 @@ fn window_layout(w: &mut World, parent: NodeIdx, st: &Rc<PanelState>) {
     });
 }
 
-fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
+fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Signal<Tab>) {
     always_controls(w, page, m);
     workspace_settings(w, page, m);
     tiling(w, page, m);
@@ -875,7 +925,7 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
         },
     );
     w.set_navigates(view, true);
-    inspection(w, page, m, workspace);
+    let toggles = look::column(w, page, 4.0);
     shader(w, page, m);
     look::label(w, page, BODY, INK, "Selection");
     let holder = look::column(w, page, 4.0);
@@ -1032,12 +1082,20 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
         "Click a Sand in edit mode. This explanation stays available while you adjust its Areas. Pauses stop Area effects, sounds and boundary changes. Submitted Record changes may still finish.",
     );
     let report = look::column(w, page, 4.0);
-    match w.ext::<lince_component_hosts::InfluenceReport>() {
-        Some(build) => (build.0)(w, report, workspace),
-        None => {
-            look::paragraph(w, report, SMALL, MUTED, NO_SUBJECT);
+    let model = m.clone();
+    w.effect(move |w| {
+        if w.get(tab) == Tab::General {
+            w.untrack(|w| inspection(w, toggles, &model, workspace));
+            w.untrack(
+                |w| match w.ext::<lince_component_hosts::InfluenceReport>() {
+                    Some(build) => (build.0)(w, report, workspace),
+                    None => {
+                        look::paragraph(w, report, SMALL, MUTED, NO_SUBJECT);
+                    }
+                },
+            );
         }
-    }
+    });
     look::label(w, page, BODY, INK, "Deletion confirmation");
     let row = look::row(w, page, 8.0);
     for records in [false, true] {

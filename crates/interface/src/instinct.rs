@@ -80,9 +80,11 @@ pub fn install(w: &mut World) -> Rc<Installed> {
         });
         w.listen(reference, |w, msg| {
             if let Some(r) = msg.payload.downcast_ref::<Arc<str>>() {
-                w.notices.push(Arc::from(format!(
-                    "The source view is not available yet: {r}"
-                )));
+                if r.trim().is_empty() || r.len() > lince_insight::source::MAX_SAVED_BYTES {
+                    w.notices.push("This source reference is invalid.".into());
+                } else {
+                    crate::insight::add_source(w, r);
+                }
             }
         });
         w.listen(karma, |w, msg| {
@@ -119,11 +121,22 @@ pub fn install(w: &mut World) -> Rc<Installed> {
 }
 
 fn open_record(w: &mut World, reference: &str) {
-    if !reference.starts_with("r_") {
-        return w.notices.push(Arc::from(format!(
-            "Opening the Record “{reference}” by its name is not available yet."
-        )));
+    let spec = lince_instinct::runs::InstinctRun::Resolve {
+        reference: reference.into(),
     }
+    .spec();
+    let id = w.run(None, None, &spec);
+    w.on_run_end(id, move |w, result| {
+        w.forget_run(id);
+        if let Some(uid) = result.reply().and_then(|r| r.get::<String>()) {
+            place_record(w, uid);
+        } else {
+            w.notices.push("Record not found or unavailable.".into());
+        }
+    });
+}
+
+fn place_record(w: &mut World, reference: &str) {
     let id = nucleus::rows::key_of(reference).0;
     let placement = crate::adding::new_placement(
         Content::Native {

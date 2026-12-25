@@ -19,6 +19,27 @@ fn start() -> (Rig, Workspace, common::Seeded) {
 }
 
 #[test]
+fn quitting_asks_once_and_cancel_preserves_the_files() {
+    use std::{cell::Cell, rc::Rc};
+    let (mut rig, ws, _) = start();
+    let decision = Rc::new(Cell::new(None));
+    for (label, value) in [
+        ("Cancel", None),
+        ("Discard", Some(false)),
+        ("Save", Some(true)),
+    ] {
+        let picked = decision.clone();
+        decision.set(None);
+        ws.ask_quit(rig.w(), Rc::new(move |_, save| picked.set(Some(save))));
+        rig.pump();
+        assert!(rig.has(Role::Window, "Unsaved files"));
+        rig.click(Role::Button, label);
+        assert_eq!(decision.get(), value);
+        assert!(!rig.has(Role::Window, "Unsaved files"));
+    }
+}
+
+#[test]
 fn nr_a_program_not_responding_is_said_on_its_window_and_can_be_ended() {
     use lince_workspace::responding;
     let (mut rig, ws, _items) = start();

@@ -4,6 +4,7 @@ pub mod keys;
 pub mod late;
 mod select;
 pub mod session;
+pub mod transform;
 pub mod undo;
 #[cfg(test)]
 pub(crate) mod whole;

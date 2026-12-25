@@ -889,7 +889,8 @@ impl<H: Host> Stage<H> {
                 && !s.surfaces.images.wants_frame(o)
                 && !s.surfaces.captures.wants_frame(o)
         };
-        if self.surfaces.planes.overlay_due(o)
+        if !self.session_locked
+            && self.surfaces.planes.overlay_due(o)
             && quiet(self)
             && self.overlay_step(o, target_vblank, t_latch, timing, &views, continuous)
         {
@@ -939,6 +940,9 @@ impl<H: Host> Stage<H> {
             return;
         }
 
+        if self.session_locked {
+            self.outputs[o].damage.add_full();
+        }
         if self.plane_step(o, target_vblank, t_latch, timing, &views, continuous) {
             return;
         }
@@ -970,6 +974,23 @@ impl<H: Host> Stage<H> {
         let t_built = now_ns();
 
         self.prepare_window_captures(o);
+        let lock_view = if self.session_locked {
+            let id = self.outputs[o]
+                .lock
+                .window
+                .and_then(|w| self.surfaces.windows.get(w as usize))
+                .filter(|w| w.mapped && !w.chunk.is_empty())
+                .and_then(|w| self.view_of_row(o, w.row));
+            for view in &mut views {
+                if !view.is_some_and(|v| Some(v.id) == id && v.gpu.flags & view_flags::SPATIAL == 0)
+                {
+                    *view = None;
+                }
+            }
+            views.iter().any(Option::is_some)
+        } else {
+            false
+        };
         let serial = self.serial + 1;
         self.bind_scale_runs(o);
         let recorded = match self.record(
@@ -1105,6 +1126,11 @@ impl<H: Host> Stage<H> {
             cursor,
         );
         self.media_submitted(o, serial);
+        if lock_view {
+            self.outputs[o].lock.first.get_or_insert(serial);
+        } else if self.session_locked {
+            self.outputs[o].lock.reset();
+        }
         self.overlays_presented(o, serial);
         self.surfaces_frame_done(o, target_vblank);
         let t_committed = now_ns();
@@ -1220,6 +1246,10 @@ impl<H: Host> Stage<H> {
         views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
         continuous: bool,
     ) -> bool {
+        if self.session_locked {
+            self.plan_overlays(o, views);
+            return false;
+        }
         self.scanout_hint(o, views);
         if let Some((buffer, src, tearing)) = self.direct_candidate(o, views)
             && self.direct_step(
@@ -1527,7 +1557,8 @@ impl<H: Host> Stage<H> {
         out: &mut Vec<(OnOverlay, [u32; 4])>,
     ) {
         out.clear();
-        if self.surfaces.windows.is_empty()
+        if self.session_locked
+            || self.surfaces.windows.is_empty()
             || self.surfaces.captures.wants_frame(o)
             || self.surfaces.captures.captures_output(o)
         {
@@ -2845,7 +2876,8 @@ impl<H: Host> Stage<H> {
             return r;
         }
         let filter_below = self.config().filter_below;
-        let blur_radius = if backdrop::enabled() {
+        let locked = self.session_locked;
+        let blur_radius = if !locked && backdrop::enabled() {
             self.appearance().blur_radius
         } else {
             0.0
@@ -2875,7 +2907,7 @@ impl<H: Host> Stage<H> {
             pipelines,
             gpu,
         } = &mut **vk;
-        let mut blur = if blur_radius > 0.0 || bindings.backdrops.holds(o) {
+        let mut blur = if !locked && (blur_radius > 0.0 || bindings.backdrops.holds(o)) {
             let last_submitted = frames.last_submitted();
             backdrop::plan(
                 gpu,
@@ -3092,6 +3124,19 @@ impl<H: Host> Stage<H> {
                 continue;
             };
             let view_off = enc.staging().push_pod(std::slice::from_ref(&vf.gpu), 256)?;
+            if locked {
+                if let Some(window) = out
+                    .lock
+                    .window
+                    .and_then(|w| surfaces.windows.get(w as usize))
+                {
+                    let range = window.chunk;
+                    let cmd = DrawCmd::quads(range.block, range.first, range.count);
+                    let offset = enc.staging().push_pod(std::slice::from_ref(&cmd), 16)?;
+                    staged[k] = (view_off, offset, 1);
+                }
+                continue;
+            }
             let list = &lists[vf.id as usize];
             let spatial_view = vf.gpu.flags & view_flags::SPATIAL != 0;
             let clip_pan = vf.gpu.flags & view_flags::MOVING != 0
@@ -3273,6 +3318,7 @@ impl<H: Host> Stage<H> {
             .enumerate()
             .filter_map(|(k, v)| v.as_ref().map(|v| (k, v)));
         if let (Some((k, vf)), None) = (views_drawn.next(), views_drawn.next())
+            && !locked
             && fast_path()
             && scissor_count == 1
             && vf.gpu.flags & view_flags::SPATIAL == 0
@@ -3371,7 +3417,9 @@ impl<H: Host> Stage<H> {
 
         enc.begin_pass(
             &target,
-            if region.is_full() {
+            if locked {
+                LoadKind::Black
+            } else if region.is_full() {
                 LoadKind::Discard
             } else {
                 LoadKind::Load
@@ -3398,6 +3446,10 @@ impl<H: Host> Stage<H> {
                 }
                 enc.set_scissor(clip);
                 enc.set_view(staged[k].0, vf.target);
+                if locked {
+                    enc.draw_prims(staged[k].1, staged[k].2);
+                    continue;
+                }
                 if vf.gpu.flags & view_flags::SPATIAL != 0 {
                     if let Some((tex, s)) = super::spatial::layer_blit(spatial, vf.id) {
                         enc.blit(tex, vf.target, [s, s]);
@@ -3559,6 +3611,55 @@ mod tests {
                 .unwrap();
         }
         (stage, ws, vi)
+    }
+
+    #[test]
+    fn lock_rejects_desktop_focus_and_only_sends_keys_to_the_locker() {
+        use crate::stage::input::{ProgramEv, Target};
+        let (mut stage, ws, _) = stream_stage(0);
+        let window = stage
+            .map_window(ws, Pose::flat(0., 0.), [120., 80.], &[])
+            .unwrap();
+        stage.set_session_locked(true);
+        stage.set_focus(Target::Native(3), false);
+        stage.set_focus(Target::Program(window), false);
+        assert_eq!(stage.seat.router.focus(), Target::None);
+        stage.key_event(97, 30, true, false, lince_wire::Mods(0), None, 1);
+        assert!(stage.seat.program.is_empty());
+        stage.set_lock_window(0, Some(window));
+        stage.set_focus(Target::Program(window), false);
+        stage.set_focus(Target::Native(3), false);
+        stage.key_event(97, 30, true, false, lince_wire::Mods(0), None, 2);
+        assert!(
+            stage
+                .seat
+                .program
+                .last()
+                .is_some_and(|i| i.window == window && matches!(i.ev, ProgramEv::Key { .. }))
+        );
+        stage.set_lock_window(0, None);
+        stage.seat.program.clear();
+        stage.key_event(98, 48, true, false, lince_wire::Mods(0), None, 3);
+        assert!(stage.seat.program.is_empty());
+    }
+
+    #[test]
+    fn lock_waits_for_a_protected_presentation_and_resets_on_surface_loss() {
+        let (mut stage, _, _) = stream_stage(0);
+        stage.set_session_locked(true);
+        assert!(!stage.lock_presented());
+        stage.outputs[0].lock.window = Some(42);
+        stage.outputs[0].lock.first = Some(12);
+        stage.on_presented(0, 11, 100, None);
+        assert!(!stage.lock_presented());
+        stage.on_presented(0, 12, 120, None);
+        assert!(stage.lock_presented());
+        stage.set_lock_window(0, None);
+        stage.on_presented(0, 13, 140, None);
+        assert!(!stage.lock_presented());
+        assert!(stage.session_locked);
+        stage.set_session_locked(false);
+        assert!(!stage.session_locked);
     }
 
     fn relation() -> crate::shell::EdgeRec {

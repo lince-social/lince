@@ -1822,7 +1822,7 @@ impl Programs {
                     stage.program_minimise(id);
                 }
             }
-            Event::LockRequested => self.lock_requested(),
+            Event::LockRequested => self.lock_requested(stage),
             Event::LockSurfaceCreated { surface, output } => self.lock_surface(surface, output),
             Event::Mapped {
                 surface,
@@ -1833,7 +1833,11 @@ impl Programs {
                 role: comp::Role::Lock,
             } => self.lock_unmapped(stage, surface),
             Event::Unlocked => self.lock_ended(stage),
-            Event::SurfaceDestroyed { surface } => stage.destroy_surface(surface.0),
+            Event::SurfaceDestroyed { surface } => {
+                self.lock_unmapped(stage, surface);
+                self.lock.remove(surface);
+                stage.destroy_surface(surface.0);
+            }
             Event::BufferDestroyed { buffer } => {
                 self.refused.remove(&buffer.0);
                 stage.destroy_buffer(buffer.0);

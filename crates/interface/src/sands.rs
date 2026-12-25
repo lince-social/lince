@@ -331,6 +331,10 @@ pub(crate) fn place_model(w: &mut World, place: &Arc<str>, name: &Arc<str>, at: 
 fn store_model(assets: &std::path::Path, bytes: &[u8], extension: &str) -> Result<String, String> {
     match extension {
         "glb" if !bytes.starts_with(b"glTF") => return Err("This file is not a GLB model.".into()),
+        "glb" => {
+            lince_world::model::import(bytes, None)
+                .map_err(|e| format!("Cannot read this GLB model. {e:?}"))?;
+        }
         "gltf" => {
             let json: serde_json::Value = serde_json::from_slice(bytes)
                 .map_err(|_| "This file is not a glTF model.".to_string())?;
@@ -353,11 +357,14 @@ fn store_model(assets: &std::path::Path, bytes: &[u8], extension: &str) -> Resul
     }
     let id = format!("{:032x}", Pid::generate().0);
     let dir = assets.join(&id);
-    let written = std::fs::create_dir_all(&dir).and_then(|()| {
+    std::fs::create_dir_all(assets)
+        .and_then(|()| std::fs::create_dir(&dir))
+        .map_err(|e| format!("The model could not be kept ({e})."))?;
+    let written = (|| -> std::io::Result<()> {
         let part = dir.join("source.part");
         std::fs::write(&part, bytes)?;
         std::fs::rename(&part, dir.join(format!("source.{extension}")))
-    });
+    })();
     match written {
         Ok(()) => Ok(id),
         Err(e) => {
@@ -427,10 +434,31 @@ fn add_model(
     say: bool,
     size: Option<[f32; 2]>,
 ) {
-    let Some(p) = w.ext::<crate::store::Placing>() else {
-        return;
+    let fresh = if say {
+        assets(w).map(|root| root.join(asset))
+    } else {
+        None
     };
-    let Some(adder) = p.adder.clone() else { return };
+    let refuse = move |w: &mut World| {
+        if let Some(dir) = fresh {
+            w.job(
+                move || std::fs::remove_dir_all(dir),
+                |w, result| {
+                    if let Err(e) = result {
+                        w.notices
+                            .push(format!("Could not remove the unused model. {e}").into());
+                    }
+                },
+            );
+        }
+        w.notices.push("The model could not be placed.".into());
+    };
+    let Some(p) = w.ext::<crate::store::Placing>() else {
+        return refuse(w);
+    };
+    let Some(adder) = p.adder.clone() else {
+        return refuse(w);
+    };
     let source = Text::from(asset);
     let content = if extension == "gcloud" {
         Content::Splat { source }
@@ -456,6 +484,7 @@ fn add_model(
             budget: None,
         }),
     );
+    let refused = refuse.clone();
     let sent = adder.send_at(
         at,
         Request {
@@ -474,6 +503,8 @@ fn add_model(
             done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
                 if let Some(item) = ids.first().copied().flatten() {
                     crate::store::declare(w, item, &kept);
+                } else {
+                    refused(w);
                 }
             }),
         },
@@ -481,7 +512,10 @@ fn add_model(
     let spatial = w
         .peek(p.workspace.model().spatial)
         .is_some_and(|shown| shown.get(&p.canvas.get()).copied().unwrap_or(false));
-    if sent && !spatial && say {
+    if !sent {
+        return refuse(w);
+    }
+    if !spatial && say {
         w.notices.push(Arc::from(
             "The 3D model is placed. It shows when this workspace is in 3D.",
         ));
@@ -776,8 +810,8 @@ mod tests {
             dir.join(&id).join("source.gltf").is_file()
                 && !dir.join(&id).join("source.part").exists()
         );
-        let glb = store_model(&dir, b"glTF\x02\0\0\0", "glb").expect("a GLB");
-        assert!(glb != id && dir.join(&glb).join("source.glb").is_file());
+        assert!(store_model(&dir, b"glTF\x02\0\0\0", "glb").is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

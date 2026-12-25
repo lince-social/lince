@@ -79,6 +79,15 @@ pub fn install(w: &mut World, grants: GrantsSlot) {
     let source_moved = w.rt.event_name(lince_component_hosts::SOURCE_MOVED);
     w.within(root, |w| {
         let c = carried.clone();
+        w.listen(source_moved, |w, msg| {
+            if let Some(m) = msg
+                .payload
+                .downcast_ref::<lince_component_hosts::SourceMoved>()
+                && let Some(placing) = w.ext::<crate::store::Placing>()
+            {
+                placing.components.docs.relocate(&m.from, &m.to);
+            }
+        });
         w.listen(open_file, move |w, msg| {
             let Some(path) = msg.payload.downcast_ref::<Arc<str>>() else {
                 return;

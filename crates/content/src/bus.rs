@@ -211,6 +211,7 @@ pub enum Body {
     TextOps {
         record: RecordId,
         field: FieldId,
+        snapshot: Option<(u64, Arc<str>)>,
         ops: Arc<[RemoteOp]>,
     },
     RemoteCursors {
@@ -304,6 +305,7 @@ pub enum Request {
         record: RecordId,
         field: FieldId,
         from: u64,
+        base: Option<Arc<str>>,
         ops: Arc<[crate::text::session::TextOp]>,
     },
     Summaries {

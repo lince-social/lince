@@ -473,8 +473,11 @@ wait gone button "Stop" in "Fiote"
 edit on
 click button "Customization"
 wait for button "Workspace, canvas and interface"
+expect button "Shader reduced motion: Off" absent
 click button "Workspace, canvas and interface"
 click button "Interface controls and effects"
+wait for button "Interface controls and effects" expanded
+expect button "Shader reduced motion: Off" count 1
 click button "Shader reduced motion: Off"
 wait for button "Shader reduced motion: On"
 click button "Done editing"

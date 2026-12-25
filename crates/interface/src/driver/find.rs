@@ -74,7 +74,7 @@ fn control(w: &World, n: NodeIdx, target: Option<&Target>) -> Option<Found> {
     }
     let (item, slot, rect) = w.region_of(n)?;
     let it = w.items.get(&item)?;
-    if it.presentational {
+    if it.presentational || w.rows.root_of(n) != it.root {
         return None;
     }
     let mut viewports = Vec::new();
@@ -284,6 +284,65 @@ pub fn tree(w: &World) -> String {
 #[cfg(test)]
 mod tests {
     use super::names;
+
+    #[test]
+    fn fiote_reduced_motion_lookup_ignores_the_detached_general_page() {
+        use super::{Target, World, look, tree};
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::rows::{NodeKind, Role, Semantics};
+        use lince_content::style::{LayoutStyle, Visual};
+        use std::rc::Rc;
+
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(c, block, [800., 480.]);
+        let name = "Shader reduced motion: Off";
+        stage.w().add_item(
+            1,
+            "Edit panel",
+            Rc::new(move |w: &mut World, _, root| {
+                for page in ["Customization", "General"] {
+                    let body = w.node(root, NodeKind::Box, LayoutStyle::column(), Visual::NONE);
+                    let button = w.node(
+                        body,
+                        NodeKind::Box,
+                        LayoutStyle::default().fixed(180., 30.),
+                        Visual::NONE,
+                    );
+                    w.semantics(
+                        button,
+                        Semantics {
+                            role: Role::Button,
+                            name: Some(name.into()),
+                            value: Some(page.into()),
+                            ..Default::default()
+                        },
+                    );
+                }
+            }),
+        );
+        stage.place(1, [0., 0.], [400., 300.], lince_wire::Lod::Live);
+        stage.pump();
+        let w = stage.w();
+        let root = w.items[&1].root;
+        let pages: Vec<_> = w.rows.children(root).collect();
+        let target = Target {
+            role: Some(Role::Button),
+            name: name.into(),
+            nth: None,
+            within: Some("Edit panel".into()),
+        };
+        w.rows.detach(pages[1]);
+        let shown = look(w, &target);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].value.as_deref(), Some("Customization"));
+        assert_eq!(tree(w).matches(name).count(), 1);
+        w.rows.detach(pages[0]);
+        assert!(look(w, &target).is_empty());
+        w.rows.append(root, pages[1]);
+        let restored = look(w, &target);
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].value.as_deref(), Some("General"));
+    }
 
     #[test]
     fn a_filtered_lookup_keeps_tree_order_and_a_siblings_change_is_progress() {

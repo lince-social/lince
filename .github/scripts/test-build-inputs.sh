@@ -63,10 +63,27 @@ output = io.StringIO()
 report = Path(os.environ["RUNNER_TEMP"]) / "cargo-timing.html"
 unit = dict(name="engine", target="", sections=[["frontend", {"start": 0.1, "end": 4.6}],
                                                 ["codegen", {"start": 4.6, "end": 12.6}]])
-units = [unit, dict(unit, target=" build-script", sections=None), dict(unit, name="serde")]
+units = [unit, dict(unit, name="lince", target=" build-script", duration=1, sections=None),
+         dict(unit, name="serde"), dict(unit, name="lince", target=' lince "bin"', duration=310)]
 report.write_text("const UNIT_DATA = " + json.dumps(units) + ";")
 frontend = bench["frontend_times"](report)
 assert frontend == {"engine": 4.5}
+assert bench["binary_seconds"](report) == 310
+sample = dict(baseline, variant="release", trials=[8, 9, 10], peak_kib=500, cold_bin=70, edited_bin=18,
+              initial_objects=0, retained_objects=0, frontend=frontend, suite_ms={"edit": 888})
+averages = io.StringIO()
+results = bench["aggregate"]([sample, dict(sample, cold=121, edited=12, cold_bin=83, peak_kib=900),
+                              dict(sample, cold=103, edited=16, cold_bin=72)], 3, averages)
+assert results["release"]["cold"] == 108 and results["release"]["edited"] == 16
+assert results["release"]["peak_kib"] == 900 and results["release"]["tests"] == 9
+assert "|3/3|100.0–121.0|12.0–20.0|75.0|18.0|" in averages.getvalue()
+for different in [dict(sample, revision="other"), dict(sample, cpus=8), dict(sample, cases={})]:
+    try:
+        bench["aggregate"]([sample, different], 3, averages)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Mixed unrelated builds")
 compare({"dev-0": dict(baseline, frontend=frontend, peak_kib=4096),
          "dev-serial": dict(baseline, cold=125, edited=40)}, output)
 assert "-20.0% cold and -50.0% after the edit" in output.getvalue() and "4 MiB" in output.getvalue()
@@ -107,6 +124,36 @@ for code, error in [("pass", ValueError), ("raise SystemExit(1)", subprocess.Cal
     assert source.read_bytes() == original
 bench["edited_build"](["cp", source, binary], binary, source)
 assert binary.read_bytes() != original and source.read_bytes() == original
+
+local = runpy.run_path(".github/scripts/build-local.py")
+edits = local["edits"]
+inputs = {Path(name): Path(name).read_bytes() for name, _ in edits.values()}
+for name, text in edits.values():
+    assert inputs[Path(name)].count(text) == 1
+root = Path.cwd()
+os.chdir(os.environ["RUNNER_TEMP"])
+for path, data in inputs.items():
+    path.parent.mkdir(exist_ok=True, parents=True)
+    path.write_bytes(data)
+
+def compile_edit(command, change, trial):
+    if change != "unchanged":
+        binary.write_bytes(b"".join(path.read_bytes() for path in inputs))
+    return dict(profile="dev", change=change, seconds=trial, binary_seconds=None)
+
+compile_edit([], "initial", 0)
+rows = list(local["trials"]([], binary, compile_edit, 3))
+assert len(rows) == 12 and all(path.read_bytes() == data for path, data in inputs.items())
+for group in local["summary"](rows)["dev"].values():
+    assert group["samples"] == 3 and group["mean"] == 2
+try:
+    list(local["trials"]([], binary, lambda *_: {}, 1))
+except ValueError as error:
+    assert "missing edit" in str(error)
+else:
+    raise AssertionError("Accepted a stale executable")
+assert all(path.read_bytes() == data for path, data in inputs.items())
+os.chdir(root)
 
 scratch = Path(os.environ["RUNNER_TEMP"])
 (scratch / "lince-native-inputs").write_text("test")

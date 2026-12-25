@@ -12,6 +12,10 @@ on:
         description: Publish the built release on main or a version tag
         type: boolean
         default: false
+      cached_lto:
+        description: Reuse ThinLTO objects for an unpublished desktop build
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -80,6 +84,7 @@ jobs:
     timeout-minutes: 180
     env:
       LINCE_REVISION: ${{ github.sha }}
+      CACHED_LTO: ${{ github.event_name == 'workflow_dispatch' && inputs.cached_lto && !inputs.publish_release }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/desktop-toolchain
@@ -87,10 +92,26 @@ jobs:
         with:
           scope: linux-release
           save: 'true'
+      - name: Restore optimized desktop objects
+        if: env.CACHED_LTO == 'true'
+        uses: actions/cache@v4
+        with:
+          path: target/${{ env.BUILD_TARGET }}/release/thinlto/llvmcache-*
+          key: lince-thinlto-${{ env.BUILD_TARGET }}-${{ hashFiles('rust-toolchain.toml', 'crates/xtask/src/park.rs') }}-${{ github.sha }}
+          restore-keys: lince-thinlto-${{ env.BUILD_TARGET }}-${{ hashFiles('rust-toolchain.toml', 'crates/xtask/src/park.rs') }}-
       - name: Build native Lince
         run: |
-          cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park,facade --timings
+          if [[ "$CACHED_LTO" == true ]]; then
+            cargo run --locked -p xtask -- release --desktop-only --cached --target "$BUILD_TARGET"
+          else
+            cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park,facade --timings
+          fi
           directory="target/$BUILD_TARGET/release"
+          if [[ "$CACHED_LTO" == true ]]; then
+            objects=$(find "$directory/thinlto" -name 'llvmcache-*' -type f | wc -l)
+            (( objects > 0 ))
+            echo "Cached release link produced or retained $objects ThinLTO objects." >> "$GITHUB_STEP_SUMMARY"
+          fi
           timeout 10 "$directory/lince" --build-info > "$directory/release-build-info.json"
           bash .github/scripts/build-identity.sh release "$directory/release-build-info.json"
           (cd "$directory" && sha256sum lince release-build-info.json > SHA256SUMS)

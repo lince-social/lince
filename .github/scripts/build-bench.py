@@ -16,19 +16,33 @@ def seconds(command, **options):
     return time.monotonic() - started
 
 
-def frontend_times(report):
-    names = {"engine", "lince-cell-services", "lince-cell", "lince-interface"}
+def timing_units(report):
     try:
         data = report.read_text().partition("const UNIT_DATA = ")[2]
         units, _ = json.JSONDecoder().raw_decode(data.lstrip())
-        return {
-            unit["name"]: times["end"] - times["start"]
-            for unit in units if unit["name"] in names and not unit["target"]
-            for stage, times in unit["sections"] or [] if stage == "frontend"
-        }
-    except (OSError, ValueError, TypeError, KeyError):
-        print("::warning::No per-crate frontend times found in the Cargo report")
-        return {}
+        return units
+    except (OSError, ValueError):
+        print("::warning::Could not read Cargo timings")
+        return []
+
+
+def frontend_times(report):
+    names = {"engine", "lince-cell-services", "lince-cell", "lince-interface"}
+    return {
+        unit["name"]: times["end"] - times["start"]
+        for unit in timing_units(report) if unit["name"] in names and not unit["target"]
+        for stage, times in unit["sections"] or [] if stage == "frontend"
+    }
+
+
+def binary_seconds(report):
+    return next((unit["duration"] for unit in timing_units(report)
+                 if unit["name"] == "lince" and unit["target"].strip() == 'lince "bin"'), None)
+
+
+def contains(binary, text):
+    with binary.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
+        return image.find(text) >= 0
 
 
 def edited_build(command, binary, source):
@@ -37,15 +51,13 @@ def edited_build(command, binary, source):
     original = source.read_bytes()
     if original.count(before) != 1 or after in original:
         raise ValueError("Expected one unmodified driver error message")
-    with binary.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
-        if image.find(before) < 0 or image.find(after) >= 0:
-            raise ValueError("Missing original driver error message in the binary")
+    if not contains(binary, before) or contains(binary, after):
+        raise ValueError("Missing original driver error message in the binary")
     try:
         source.write_bytes(original.replace(before, after))
         elapsed = seconds(command)
-        with binary.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
-            if image.find(after) < 0:
-                raise ValueError("The rebuilt binary did not include the edit")
+        if not contains(binary, after):
+            raise ValueError("The rebuilt binary did not include the edit")
         return elapsed
     finally:
         source.write_bytes(original)
@@ -104,7 +116,9 @@ def measure(variant):
         raise SystemExit("Expected an empty build directory")
     cold = seconds(build)
     peak_kib = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    frontend = frontend_times(Path("target/cargo-timings/cargo-timing.html"))
+    timing = Path("target/cargo-timings/cargo-timing.html")
+    frontend = frontend_times(timing)
+    cold_bin = binary_seconds(timing)
     first = binary.stat().st_mtime_ns
     size = binary.stat().st_size
     cached = {p.name: p.stat().st_mtime_ns for p in cache.glob("llvmcache-*")}
@@ -135,21 +149,53 @@ def measure(variant):
             durations.setdefault(suite, []).append(report["ms"])
     copies = code_copies(binary)
     edited = edited_build(build, binary, Path("crates/driver-case/src/lib.rs"))
+    edited_bin = binary_seconds(timing)
     reused = sum(cached.get(p.name) == p.stat().st_mtime_ns for p in cache.glob("llvmcache-*"))
     if variant == "cached-lto" and not reused:
         raise SystemExit("No cached ThinLTO objects survived the warm link")
     data = dict(variant=variant, revision=os.environ["GITHUB_SHA"], cases=cases, counts=counts,
                 suite_ms={name: statistics.median(times) for name, times in durations.items()},
                 cold=cold, unchanged=noop, edited=edited, bytes=size, copies=copies, peak_kib=peak_kib,
-                frontend=frontend,
+                frontend=frontend, cold_bin=cold_bin, edited_bin=edited_bin,
                 tests=statistics.median(samples), trials=samples, retained_objects=reused,
                 initial_objects=len(cached), cpus=len(os.sched_getaffinity(0)))
     (result / "sample.json").write_text(json.dumps(data, indent=2))
     print(json.dumps(data, indent=2))
 
 
+def aggregate(samples, expected, output):
+    rows = {}
+    print("Compile times in seconds. Each row averages independent runners. Ranges show the fastest and slowest runs.", file=output)
+    print("\n|Build|Completed|Cold range|After edit range|Cold binary step|Edited binary step|", file=output)
+    print("|---|---:|---:|---:|---:|---:|", file=output)
+    for name in sorted({s["variant"] for s in samples}):
+        group = [s for s in samples if s["variant"] == name]
+        row = dict(group[0])
+        if any(s[k] != row[k] for s in group for k in ("revision", "cases", "cpus")):
+            raise ValueError(f"Incomparable samples for {name}")
+        for key in ("cold", "unchanged", "edited", "bytes"):
+            row[key] = statistics.mean(s[key] for s in group)
+        row["tests"] = statistics.median(t for s in group for t in s["trials"])
+        row["peak_kib"] = max(s["peak_kib"] for s in group)
+        for key in ("initial_objects", "retained_objects"):
+            row[key] = sum(s[key] for s in group)
+        for key in ("frontend", "suite_ms"):
+            row[key] = {k: statistics.mean(s[key][k] for s in group)
+                        for k in row[key] if all(k in s[key] for s in group)}
+        rows[name] = row
+        ranges = []
+        for key in ("cold", "edited"):
+            values = [s[key] for s in group]
+            ranges.append(f"{min(values):.1f}–{max(values):.1f}")
+        for key in ("cold_bin", "edited_bin"):
+            values = [s[key] for s in group if s.get(key) is not None]
+            ranges.append(f"{statistics.mean(values):.1f}" if len(values) == len(group) else "—")
+        print(f"|{name}|{len(group)}/{expected}|" + "|".join(ranges) + "|", file=output)
+    return rows
+
+
 def compare(rows, output):
-    print("Times in seconds. Tests use the median of three runs of Protein, Edit and Input.", file=output)
+    print("\nTimes in seconds. Tests use the median of all Protein, Edit and Input trials.", file=output)
     print("\n|Build|Cold|No change|After edit|Tests|Cold + tests|Edit + tests|MiB|", file=output)
     print("|---|---:|---:|---:|---:|---:|---:|---:|", file=output)
     for name, row in sorted(rows.items()):
@@ -157,7 +203,7 @@ def compare(rows, output):
         print(f'|{name}|{row["cold"]:.1f}|{row["unchanged"]:.1f}|{row["edited"]:.1f}|{test:.1f}|'
               f'{row["cold"] + test:.1f}|{row["edited"] + test:.1f}|{row["bytes"] / 2**20:.1f}|', file=output)
     for key, title in [("frontend", "Cold build frontend time in seconds per crate."),
-                       ("suite_ms", "Median suite time in milliseconds on the null host.")]:
+                       ("suite_ms", "Mean of per-run suite medians in milliseconds on the null host.")]:
         columns = sorted({column for row in rows.values() for column in row.get(key, {})})
         if not columns:
             continue
@@ -210,6 +256,7 @@ if __name__ == "__main__":
         if not samples:
             raise SystemExit("No successful measurements")
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
-            compare({sample["variant"]: sample for sample in samples}, output)
+            rows = aggregate(samples, int(os.environ.get("EXPECTED_TRIALS", "1")), output)
+            compare(rows, output)
     else:
         measure(sys.argv[1])

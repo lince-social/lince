@@ -6,7 +6,7 @@ on:
       comparison:
         description: Select the builds to time on clean runners
         type: choice
-        options: [development, release, both, runtime, binaries, frontend]
+        options: [development, release, both, runtime, binaries, frontend, rebuilds]
         default: development
 
 permissions:
@@ -26,8 +26,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        trial: ${{ fromJSON(inputs.comparison == 'rebuilds' && '[1,2,3]' || '[1]') }}
         variant: >-
-          ${{ fromJSON(inputs.comparison == 'binaries' && '["dev-0","release"]' ||
+          ${{ fromJSON(inputs.comparison == 'rebuilds' && '["dev-0","release","cached-lto"]' ||
+                      inputs.comparison == 'binaries' && '["dev-0","release"]' ||
                       inputs.comparison == 'frontend' && '["dev-0","dev-serial","release","release-serial"]' ||
                       inputs.comparison == 'runtime' && '["release","release-cgu1"]' ||
                       inputs.comparison == 'both' && '["dev-0","dev-1","release","cached-lto","release-cgu1"]' ||
@@ -42,10 +44,16 @@ jobs:
       - uses: ./.github/actions/desktop-toolchain
       - name: Time compilation and functional tests
         run: python3 -B .github/scripts/build-bench.py ${{ matrix.variant }}
+      - name: Seed the cache for unpublished release builds
+        if: github.ref == 'refs/heads/main' && matrix.variant == 'cached-lto' && matrix.trial == 1
+        uses: actions/cache/save@v4
+        with:
+          path: target/${{ env.BUILD_TARGET }}/release/thinlto/llvmcache-*
+          key: lince-thinlto-${{ env.BUILD_TARGET }}-${{ hashFiles('rust-toolchain.toml', 'crates/xtask/src/park.rs') }}-${{ github.sha }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: measurements-${{ matrix.variant }}
+          name: measurements-${{ matrix.variant }}-${{ matrix.trial }}
           path: |
             target/measurements/
             target/cargo-timings/*.html
@@ -63,3 +71,5 @@ jobs:
           pattern: measurements-*
           path: target/results
       - run: python3 -B .github/scripts/build-bench.py report
+        env:
+          EXPECTED_TRIALS: ${{ inputs.comparison == 'rebuilds' && '3' || '1' }}

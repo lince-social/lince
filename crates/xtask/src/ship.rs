@@ -100,6 +100,12 @@ struct Receipt {
 }
 
 #[derive(Deserialize)]
+struct Dispatch {
+    workflow_run_id: u64,
+    html_url: String,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Run {
     database_id: u64,
@@ -194,7 +200,7 @@ pub fn dispatch(root: &Path, arguments: &[OsString]) -> Result<()> {
             "Commits all nonignored changes on main using a separate index. Tests run in the current checkout; no worktree is created. The default test is the placeholder 1 + 1 == 2. Supply a real custom test command. Source changes during testing are preserved and stop publication. Git index operations are locked until the tested snapshot is committed. Workflow polling defaults to 300 seconds."
         );
         println!(
-            "Waits only for this commit's successful build.yml push run. Installation performs the lin equivalent with a revision check before switching and requires existing sudo authorization. It does not restart Park or claim live activation. The JSON receipt distinguishes installed from active; errors exit nonzero. Default receipt: .git/lince-ship.json."
+            "Requests publication through Release Build and waits for that run on the tested commit. Installation verifies the revision before switching and requires existing sudo authorization. Park stays running. The JSON receipt in .git/lince-ship.json distinguishes installed from active."
         );
         return Ok(());
     }
@@ -250,10 +256,7 @@ fn execute(
     stage(receipt, report, "snapshot")?;
     let branch = git_text(root, &["symbolic-ref", "HEAD"])?;
     if branch != "refs/heads/main" {
-        return Err(
-            "ship requires main: the dev workflow only checks compilation and publishes no release"
-                .into(),
-        );
+        return Err("ship requires main".into());
     }
     let parent = git_text(root, &["rev-parse", "HEAD"])?;
     let remote = git_text(root, &["remote", "get-url", "--push", "origin"])?;
@@ -368,10 +371,34 @@ fn execute(
         &format!("{revision}:refs/heads/main"),
     ]))?;
     receipt.pushed = true;
+    stage(receipt, report, "requesting_release")?;
+    let response = output(Command::new(&tools.gh).current_dir(root).args([
+        "api",
+        "--method",
+        "POST",
+        &format!("repos/{repository}/actions/workflows/build.yml/dispatches"),
+        "-H",
+        "X-GitHub-Api-Version: 2026-03-10",
+        "-f",
+        "ref=main",
+        "-F",
+        "inputs[publish_release]=true",
+        "-f",
+        &format!("inputs[expected_revision]={revision}"),
+    ]))?;
+    let dispatch: Dispatch = serde_json::from_str(&response)
+        .map_err(|error| format!("Invalid release dispatch response: {error}"))?;
+    receipt.run_id = Some(dispatch.workflow_run_id);
+    receipt.workflow_url = Some(dispatch.html_url);
     stage(receipt, report, "waiting_for_workflow")?;
-    let run = wait(tools, root, repository, &revision, options)?;
-    receipt.run_id = Some(run.database_id);
-    receipt.workflow_url = Some(run.url);
+    wait(
+        tools,
+        root,
+        repository,
+        &revision,
+        dispatch.workflow_run_id,
+        options,
+    )?;
     if options.install {
         stage(receipt, report, "installing")?;
         install(tools, root, options, &revision)?;
@@ -381,17 +408,19 @@ fn execute(
     stage(receipt, report, "complete")
 }
 
-fn successful_run(runs: Vec<Run>, revision: &str) -> Result<Option<Run>> {
-    let mut matching: Vec<_> = runs
-        .into_iter()
-        .filter(|run| run.head_sha == revision && run.head_branch == "main" && run.event == "push")
-        .collect();
-    matching.sort_by_key(|run| std::cmp::Reverse(run.database_id));
-    let Some(run) = matching.into_iter().next() else {
-        return Ok(None);
-    };
+fn successful_run(run: &Run, revision: &str, id: u64) -> Result<bool> {
+    if run.database_id != id
+        || run.head_sha != revision
+        || run.head_branch != "main"
+        || run.event != "workflow_dispatch"
+    {
+        return Err(format!(
+            "Expected release run {id} on main at {revision}, received {}",
+            run.url
+        ));
+    }
     if run.status != "completed" {
-        return Ok(None);
+        return Ok(false);
     }
     if run.conclusion.as_deref() != Some("success") {
         return Err(format!(
@@ -401,7 +430,7 @@ fn successful_run(runs: Vec<Run>, revision: &str) -> Result<Option<Run>> {
             run.url
         ));
     }
-    Ok(Some(run))
+    Ok(true)
 }
 
 fn wait(
@@ -409,32 +438,24 @@ fn wait(
     root: &Path,
     repository: &str,
     revision: &str,
+    id: u64,
     options: &Options,
-) -> Result<Run> {
+) -> Result<()> {
     let started = Instant::now();
     loop {
         let json = output(Command::new(&tools.gh).current_dir(root).args([
             "run",
-            "ls",
+            "view",
+            &id.to_string(),
             "--repo",
             repository,
-            "--workflow",
-            "build.yml",
-            "--commit",
-            revision,
-            "--branch",
-            "main",
-            "--event",
-            "push",
-            "--limit",
-            "100",
             "--json",
             "databaseId,headSha,headBranch,event,status,conclusion,url",
         ]))?;
-        let runs = serde_json::from_str(&json)
+        let run = serde_json::from_str(&json)
             .map_err(|error| format!("Invalid workflow response: {error}"))?;
-        if let Some(run) = successful_run(runs, revision)? {
-            return Ok(run);
+        if successful_run(&run, revision, id)? {
+            return Ok(());
         }
         let remaining = options.timeout.saturating_sub(started.elapsed());
         if remaining.is_zero() {

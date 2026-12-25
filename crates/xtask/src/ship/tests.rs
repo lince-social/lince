@@ -55,13 +55,28 @@ impl Repository {
             remote,
             gh,
         };
-        repository.workflow("success");
+        repository.workflow("completed", "success");
         repository
     }
 
-    fn workflow(&self, conclusion: &str) {
+    fn workflow(&self, status: &str, conclusion: &str) {
         let script = format!(
-            "#!/bin/sh\nif [ \"$1\" = repo ]; then echo test/repository; exit 0; fi\nsha=\nwhile [ $# -gt 0 ]; do\nif [ \"$1\" = --commit ]; then shift; sha=$1; fi\nshift\ndone\nprintf '[{{\"databaseId\":42,\"headSha\":\"%s\",\"status\":\"completed\",\"conclusion\":\"{conclusion}\",\"url\":\"https://example.invalid/run/42\",\"headBranch\":\"main\",\"event\":\"push\"}}]' \"$sha\"\n"
+            r#"#!/bin/sh
+set -eu
+sha=$(git rev-parse HEAD)
+case "$1" in
+    repo) echo test/repository ;;
+    api)
+        test "$*" = "api --method POST repos/test/repository/actions/workflows/build.yml/dispatches -H X-GitHub-Api-Version: 2026-03-10 -f ref=main -F inputs[publish_release]=true -f inputs[expected_revision]=$sha"
+        echo '{{"workflow_run_id":42,"html_url":"https://example.invalid/run/42"}}'
+        ;;
+    run)
+        test "$2 $3 $4 $5" = "view 42 --repo test/repository"
+        printf '{{"databaseId":42,"headSha":"%s","status":"{status}","conclusion":"{conclusion}","url":"https://example.invalid/run/42","headBranch":"main","event":"workflow_dispatch"}}' "$sha"
+        ;;
+    *) exit 1 ;;
+esac
+"#
         );
         executable(&self.gh, &script);
     }
@@ -96,7 +111,7 @@ fn run(revision: &str, status: &str, conclusion: &str, id: u64) -> Run {
         database_id: id,
         head_sha: revision.into(),
         head_branch: "main".into(),
-        event: "push".into(),
+        event: "workflow_dispatch".into(),
         status: status.into(),
         conclusion: Some(conclusion.into()),
         url: "https://example.invalid/run".into(),
@@ -120,6 +135,10 @@ fn checkout_push_includes_edits_additions_and_deletions_without_creating_worktre
     assert_eq!(receipt.activation, "not_attempted");
     assert!(!receipt.swap_complete);
     assert_eq!(receipt.run_id, Some(42));
+    assert_eq!(
+        receipt.workflow_url.as_deref(),
+        Some("https://example.invalid/run/42")
+    );
     assert_eq!(
         git_text(&repository.remote, &["show", "main:tracked"]).unwrap(),
         "tested"
@@ -189,7 +208,7 @@ fn tests_that_modify_source_are_not_pushed() {
 #[test]
 fn workflow_failure_stops_before_installation() {
     let repository = Repository::new();
-    repository.workflow("failure");
+    repository.workflow("completed", "failure");
     let mut options = options();
     options.install = true;
     let (result, receipt) = repository.run(&options);
@@ -201,8 +220,9 @@ fn workflow_failure_stops_before_installation() {
 
 #[test]
 fn only_the_matching_completed_success_can_advance() {
-    let pending: Run = serde_json::from_str(r#"{"databaseId":1,"headSha":"wanted","headBranch":"main","event":"push","status":"queued","conclusion":null,"url":"https://example.invalid/run"}"#).unwrap();
-    assert!(successful_run(vec![pending], "wanted").unwrap().is_none());
+    let pending: Run = serde_json::from_str(r#"{"databaseId":1,"headSha":"wanted","headBranch":"main","event":"workflow_dispatch","status":"queued","conclusion":null,"url":"https://example.invalid/run"}"#).unwrap();
+    assert!(!successful_run(&pending, "wanted", 1).unwrap());
+    assert!(!successful_run(&run("wanted", "in_progress", "", 1), "wanted", 1).unwrap());
     for conclusion in [
         "failure",
         "cancelled",
@@ -212,44 +232,32 @@ fn only_the_matching_completed_success_can_advance() {
         "action_required",
         "",
     ] {
-        assert!(successful_run(vec![run("wanted", "completed", conclusion, 1)], "wanted").is_err());
+        assert!(successful_run(&run("wanted", "completed", conclusion, 1), "wanted", 1).is_err());
     }
-    assert!(
-        successful_run(vec![run("other", "completed", "success", 1)], "wanted")
-            .unwrap()
-            .is_none()
+    let mut completed = run("wanted", "completed", "success", 1);
+    assert!(successful_run(&completed, "wanted", 1).unwrap());
+    assert!(successful_run(&completed, "other", 1).is_err());
+    assert!(successful_run(&completed, "wanted", 2).is_err());
+    completed.event = "push".into();
+    assert!(successful_run(&completed, "wanted", 1).is_err());
+    completed.event = "workflow_dispatch".into();
+    completed.head_branch = "other".into();
+    assert!(successful_run(&completed, "wanted", 1).is_err());
+}
+
+#[test]
+fn dispatch_failure_stops_before_waiting_or_installing() {
+    let repository = Repository::new();
+    executable(
+        &repository.gh,
+        "#!/bin/sh\nif [ \"$1\" = repo ]; then echo test/repository; else exit 1; fi\n",
     );
-    assert!(
-        successful_run(vec![run("wanted", "in_progress", "", 1)], "wanted")
-            .unwrap()
-            .is_none()
-    );
-    assert!(successful_run(vec![], "wanted").unwrap().is_none());
-    assert!(
-        successful_run(
-            vec![
-                run("wanted", "completed", "success", 1),
-                run("wanted", "queued", "", 2)
-            ],
-            "wanted"
-        )
-        .unwrap()
-        .is_none()
-    );
-    assert_eq!(
-        successful_run(vec![run("wanted", "completed", "success", 1)], "wanted")
-            .unwrap()
-            .unwrap()
-            .database_id,
-        1
-    );
-    let mut wrong_event = run("wanted", "completed", "success", 1);
-    wrong_event.event = "workflow_dispatch".into();
-    assert!(
-        successful_run(vec![wrong_event], "wanted")
-            .unwrap()
-            .is_none()
-    );
+    let (result, receipt) = repository.run(&options());
+    assert!(result.is_err());
+    assert!(receipt.pushed);
+    assert_eq!(receipt.stage, "requesting_release");
+    assert_eq!(receipt.run_id, None);
+    assert!(!receipt.installed);
 }
 
 #[test]
@@ -285,17 +293,15 @@ fn remote_changes_are_never_force_pushed_away() {
 }
 
 #[test]
-fn missing_workflow_times_out_without_installing() {
+fn queued_release_times_out_without_installing() {
     let repository = Repository::new();
-    executable(
-        &repository.gh,
-        "#!/bin/sh\nif [ \"$1\" = repo ]; then echo test/repository; else echo '[]'; fi\n",
-    );
+    repository.workflow("queued", "");
     let mut options = options();
     options.timeout = Duration::from_millis(20);
     options.interval = Duration::from_millis(5);
     let (result, receipt) = repository.run(&options);
     assert!(result.unwrap_err().contains("Timed out"));
+    assert_eq!(receipt.run_id, Some(42));
     assert!(!receipt.installed);
 }
 

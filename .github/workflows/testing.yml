@@ -3,6 +3,10 @@ name: Testing
 on:
   workflow_dispatch:
     inputs:
+      smoke_only:
+        description: Run only the Protein smoke test on this commit's dev artifact
+        type: boolean
+        default: false
       rust_version:
         description: Optional Rust candidate for checks on main. Candidate runs skip the release build.
         type: string
@@ -27,11 +31,11 @@ env:
 
 jobs:
   checks:
-    name: Linux compile checks (${{ matrix.mode }})
+    name: Linux checks (${{ matrix.mode }})
     strategy:
       fail-fast: false
       matrix:
-        mode: [desktop, headless]
+        mode: ${{ fromJSON(inputs.smoke_only && '["desktop"]' || '["desktop","headless"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -45,6 +49,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/reuse-desktop.sh debug
+      - name: Require the matching dev build for a smoke test
+        if: inputs.smoke_only && steps.desktop.outputs.found != 'true'
+        run: |
+          echo "::error::Smoke tests require the Development Build artifact for this commit and no Rust override."
+          exit 1
       - name: Install runtime libraries for the reused binary
         if: steps.desktop.outputs.found == 'true'
         run: |
@@ -79,15 +88,25 @@ jobs:
           target/debug/lince --build-info > target/debug/debug-build-info.json
           bash .github/scripts/build-identity.sh debug target/debug/debug-build-info.json
       - name: Keep the desktop executable for manual verification
-        if: matrix.mode == 'desktop'
+        if: matrix.mode == 'desktop' && steps.desktop.outputs.found != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: lince-desktop-debug
           path: target/debug/lince
           retention-days: 3
           compression-level: 1
+      - name: Run the Protein smoke test
+        if: inputs.smoke_only
+        run: bash .github/scripts/desktop-smoke.sh target/debug/lince protein
+      - name: Keep the smoke test report
+        if: ${{ !cancelled() && inputs.smoke_only }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-smoke
+          path: target/desktop-smoke/*.json
+          retention-days: 7
       - name: Run the desktop suite with the application
-        if: matrix.mode == 'desktop'
+        if: matrix.mode == 'desktop' && !inputs.smoke_only
         run: bash .github/test-desktop.sh target/debug/lince
       - name: Upload compilation timings
         if: ${{ !cancelled() }}
@@ -99,6 +118,7 @@ jobs:
           retention-days: 7
 
   regressions:
+    if: ${{ !inputs.smoke_only }}
     name: Linux tests (${{ matrix.suite }})
     strategy:
       fail-fast: false
@@ -126,7 +146,7 @@ jobs:
 
   release-desktop:
     name: Linux release desktop tests
-    if: inputs.rust_version == '' && inputs.release_run_id != ''
+    if: inputs.rust_version == '' && inputs.release_run_id != '' && !inputs.smoke_only
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     permissions:
@@ -158,6 +178,7 @@ jobs:
           if-no-files-found: warn
 
   tooling:
+    if: ${{ !inputs.smoke_only }}
     name: CI tooling checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10

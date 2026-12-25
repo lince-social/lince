@@ -1,11 +1,5 @@
 name: Local network and radio
 on:
-  push:
-    paths:
-      - 'crates/lan/**'
-      - 'crates/radio/**'
-      - 'crates/lince/src/radio.rs'
-      - '.github/workflows/connectivity.yml'
   workflow_dispatch:
 permissions:
   contents: read

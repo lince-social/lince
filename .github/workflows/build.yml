@@ -1,11 +1,6 @@
 name: Release Build
 
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       publish_release:
@@ -16,6 +11,10 @@ on:
         description: Reuse ThinLTO objects for an unpublished desktop build
         type: boolean
         default: false
+      expected_revision:
+        description: Optional commit required by the ship command
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -84,8 +83,13 @@ jobs:
     timeout-minutes: 180
     env:
       LINCE_REVISION: ${{ github.sha }}
-      CACHED_LTO: ${{ github.event_name == 'workflow_dispatch' && inputs.cached_lto && !inputs.publish_release }}
+      CACHED_LTO: ${{ inputs.cached_lto && !inputs.publish_release }}
     steps:
+      - name: Verify the requested commit
+        if: inputs.expected_revision != '' && inputs.expected_revision != github.sha
+        run: |
+          echo "::error::The selected revision changed before the release started."
+          exit 1
       - uses: actions/checkout@v4
       - uses: ./.github/actions/desktop-toolchain
       - uses: ./.github/actions/rust-artifacts
@@ -231,7 +235,7 @@ jobs:
           retention-days: 1
 
   publish-rolling:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.publish_release }}
     needs: binary
     outputs:
       tag: ${{ steps.publish.outputs.tag || steps.release.outputs.tag }}
@@ -404,7 +408,7 @@ jobs:
             --clobber --repo "$GH_REPO"
 
   publish-tag:
-    if: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && inputs.publish_release }}
     needs: binary
     concurrency:
       group: lince-publish-tag-${{ github.ref }}

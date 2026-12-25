@@ -18,8 +18,7 @@ ENGINE_SECONDS = {
 def selection(requested):
     if requested.strip():
         return list(dict.fromkeys(requested.split()))
-    base = subprocess.check_output(["git", "merge-base", "origin/main", "HEAD"], text=True).strip()
-    changed = subprocess.check_output(["git", "diff", "--name-only", "-z", base, "HEAD", "--", "crates"])
+    changed = subprocess.check_output(["git", "diff", "--name-only", "-z", "HEAD^", "HEAD", "--", "crates"])
     paths = [Path(os.fsdecode(name)) for name in changed.split(b"\0") if name]
     workspace = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]
     return [tomllib.loads(Path(member, "Cargo.toml").read_text())["package"]["name"]

@@ -1,12 +1,15 @@
-Do not use worktrees. Dont think about space left. Dont add comments to code.
-Keep all Cargo target directories inside the repository's `target/` directory, use it only for builds outputs and test results, no source codechanges under there.
+Work on `main`. No worktrees. No code comments.
+Ignore disk space and backward compatibility.
 
-Never write to or create files in `~/.local/state/lince`, `~/.local/share/lince` or `~/.config/lince`: they hold the owner's data and Park session state. Tests and captures use a scratch HOME and XDG folders.
+Run Cargo in a Nix shell. Keep all Cargo targets under `target/`.
+Reserve `target/` for build outputs and test results.
 
-Run all cargo commands through nix shell.
+Never write to `~/.local/state/lince`, `~/.local/share/lince` or `~/.config/lince`.
+Use a scratch HOME and XDG directories for tests and captures.
 
-Nobody uses Lince, never care about backwards compatibility in any way.
+Push coherent changes. Reuse the dev binary.
+Test the requested behavior. Fix failures. Verify again.
+Finish when the latest revision works and relevant local and CI checks pass.
+If blocked, tell me what you need.
 
-Work in user-driven development and testing cycles. When called, collect completed GitHub Actions results and available local and GitHub-built binaries. Run useful local tests, analyze evidence, and report problems with recommended solutions for discussion. Incorporate my feedback and implement only agreed fixes. Push changes so the necessary builds and tests run in GitHub Actions, provide commands for any useful local builds, and stop until I call you again. Avoid polling or waiting for long-running builds. When automated testing reaches diminishing returns, conduct interactive acceptance tests with me.
-
-Use each build to find as many independent problems as practical within the requested scope. Keep regression checks and explore untested workflows, failure paths and real integrations. When a check fails, record it and continue every unaffected check. Reuse the same binary for new scenarios whenever possible. Group related failures by likely cause and bring me one report with evidence, recommended fixes and what remains untested or blocked. Address all agreed fixes together, add regression tests and verify the batch on the next build. Rebuild earlier only when a blocker prevents further useful testing.
+Use release builds for performance. Wait for them only when I ask.

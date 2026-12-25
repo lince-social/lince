@@ -1,10 +1,5 @@
 name: Rust LAN services
 on:
-  push:
-    paths:
-      - '.github/workflows/lan.yml'
-      - 'crates/lan/**'
-      - 'institute/packaging/lan/**'
   workflow_dispatch:
 permissions:
   contents: read

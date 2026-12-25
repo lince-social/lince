@@ -39,15 +39,17 @@ The local benchmark exports the committed `HEAD` to a temporary directory and us
 
 ## GitHub Actions
 
-- Push to `dev` or `dev-*` for a development build. **Testing** reuses a matching development binary when available. Give it a **Release Build** run ID to add optimized desktop tests for that commit.
-- Dispatch **Release Build** for performance work. Manual runs upload artifacts without publishing a release by default. Pushes to `main` also run the development build and publish the optimized rolling release. Version tags publish optimized releases.
+- Each push to `main` runs only **Development Build**. It compiles the dev desktop and uploads `lince-desktop-debug`, its build identity and Cargo timings.
+- Run **Testing** manually. Select `smoke_only` for the Protein smoke test on that commit's dev artifact. Full testing reuses the dev binary when available. Supply a **Release Build** run ID to include optimized desktop tests for that commit.
+- Start **Release Build** manually for performance work. Select `publish_release` to publish the rolling release from `main` or a versioned release from a `v*` tag. Pushing a tag alone does nothing.
+- `cargo xtask ship` explicitly requests publication of the commit it tests and pushes, then waits for that exact release run before installation.
 - Select `cached_lto` for an unpublished manual **Release Build** to reuse ThinLTO objects across revisions. Publishing always uses the standard linker. The first cached comparison on `main` also saves objects for later manual builds.
 - Choose `rebuilds` in **Build comparisons** for three independent clean runners per profile. It reports average dev, release and cached release times, ranges, sample counts and the time Cargo spent on the final binary before and after a driver edit. Comparisons start without restored ThinLTO objects.
 - Choose `binaries` in **Build comparisons** to time the normal debug and release builds on clean runners. It measures a cold build, a rebuild without changes and a rebuild after editing a driver error message. It checks the edit in the executable. The original binaries run the same cases and steps three times. Median suite times cover the null host and exclude GPU frame rates.
 - Choose `frontend` to compare both binary profiles with single-threaded compiler frontends on the same revision. The report includes peak memory for the largest build process.
 - The report counts distinct addresses for selected Protein queries and Engine sync functions. Their futures share polling code so callers can reuse large async implementations without allocating a box. Inlining can remove a symbol entirely.
 - Choose `release` to compare the standard and cached desktop links. The report includes how many ThinLTO objects survived the edit. The other comparison modes test development optimization levels 0 and 1 or one release code generation unit per crate (`runtime`). Comparison builds are never published.
-- **Stage checks** distributes Engine and Store integration tests across separate runners. Use the package names `engine store lince-interface` to run those suites together. The long inventory and release probes still run in isolation.
+- **Stage checks** defaults to crates changed in the selected commit. Use the package names `engine store lince-interface` to run those suites together. The long inventory and release probes still run in isolation.
 - If only publication failed, `gh run rerun RUN_ID --failed` reuses the packaged binaries while the artifacts are available.
 
 # Disclaimer

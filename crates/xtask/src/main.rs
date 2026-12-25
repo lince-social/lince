@@ -309,7 +309,7 @@ fn dispatch() -> Result<()> {
                 "test-interface [all|protein|edit|input|TAG] runs the selected Interface cases by the driver, the mandatory Protein case first, each on a temporary Cell (never Lince's data)."
             );
             println!(
-                "ship tests a snapshot, commits and pushes it, waits for its Linux workflow, and installs its verified Nix release; ship --help lists options."
+                "ship tests and pushes a snapshot, requests a published release and installs it. See ship --help."
             );
             println!(
                 "test-store-transactions runs the four Store transaction targets with the shared development profile."
@@ -468,17 +468,6 @@ fn version(root: &Path) -> Result<()> {
             .args(["set-version", "--help"])
             .stdout(Stdio::null()),
     )?;
-    if !Command::new("gh")
-        .args(["auth", "status"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-    {
-        checked(Command::new("gh").args(["auth", "login"]))?;
-        checked(Command::new("gh").args(["auth", "status"]))?;
-    }
-
     let suggested = Command::new("git")
         .args(["cliff", "--bumped-version"])
         .stderr(Stdio::null())
@@ -533,17 +522,8 @@ fn version(root: &Path) -> Result<()> {
     checked(Command::new("git").args(["commit", "-m", &format!("chore(release): {tag}")]))?;
     checked(Command::new("git").args(["tag", "-a", &tag, "-m", &tag]))?;
     checked(Command::new("git").args(["push", "origin", "main", &tag]))?;
-    checked(Command::new("gh").args([
-        "run",
-        "list",
-        "--workflow=build.yml",
-        "--limit",
-        "1",
-        "--json",
-        "url",
-        "-q",
-        ".[0].url",
-    ]))
+    println!("To publish {tag}, run gh workflow run build.yml --ref {tag} -f publish_release=true");
+    Ok(())
 }
 
 fn update_versions(source: &str, version: &str) -> Result<String> {

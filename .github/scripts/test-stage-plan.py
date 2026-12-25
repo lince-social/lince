@@ -1,9 +1,15 @@
 from collections import Counter
 import runpy
 from pathlib import Path
+from unittest.mock import patch
 
 
-plan = runpy.run_path(str(Path(__file__).with_name("stage-plan.py")))["plan"]
+planner = runpy.run_path(str(Path(__file__).with_name("stage-plan.py")))
+plan = planner["plan"]
+with patch("subprocess.check_output", return_value=b"crates/xtask/src/ship.rs\0crates/xtask/src/main.rs\0") as diff:
+    assert planner["selection"]("") == ["xtask"]
+    diff.assert_called_once_with(["git", "diff", "--name-only", "-z", "HEAD^", "HEAD", "--", "crates"])
+    assert planner["selection"]("store engine store") == ["store", "engine"]
 
 
 def crate(name, count):

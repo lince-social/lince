@@ -2,15 +2,11 @@ name: Development Build
 
 on:
   push:
-    branches: [main, dev, 'dev-*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: development-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -31,9 +27,9 @@ jobs:
       - uses: ./.github/actions/rust-artifacts
         with:
           save: 'true'
-      - name: Build the functional desktop
+      - name: Compile the dev desktop
         run: |
-          cargo fast
+          cargo fast --profile dev
           target/debug/lince --build-info > target/debug/debug-build-info.json
           bash .github/scripts/build-identity.sh debug target/debug/debug-build-info.json
       - uses: actions/upload-artifact@v4
@@ -46,14 +42,10 @@ jobs:
           retention-days: 3
           compression-level: 1
           overwrite: true
-      - name: Run the Protein smoke test
-        run: bash .github/scripts/desktop-smoke.sh target/debug/lince protein
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: development-timings
-          path: |
-            target/cargo-timings/*.html
-            target/desktop-smoke/*.json
+          path: target/cargo-timings/*.html
           if-no-files-found: ignore
           retention-days: 7

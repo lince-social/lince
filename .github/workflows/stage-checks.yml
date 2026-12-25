@@ -1,9 +1,5 @@
 name: Stage checks
 
-# The Workspace plan's code-only agents never build locally: a push to a `stage-*` branch compiles,
-# lints and tests the crates that branch changed against main, so a stage gets its compiler and
-# test feedback before it is merged. Main's release build stays in build.yml.
-#
 # Each crate is tested with the features the whole workspace's build gives it (what
 # `cargo test --workspace` gives it), not only its defaults: cargo unifies
 # features only across the packages one command selects, so lince-resources tested alone used to
@@ -15,13 +11,10 @@ name: Stage checks
 # Dispatch long_tests with store alone for the isolated million-posting run,
 # or a single probe package to build its release test binary for the reference host.
 on:
-  push:
-    branches:
-      - 'stage-*'
   workflow_dispatch:
     inputs:
       packages:
-        description: Space-separated package names to check (empty = the crates changed against main)
+        description: Space-separated package names to check (empty = crates changed in the selected commit)
         type: string
         default: ''
       long_tests:
@@ -31,8 +24,6 @@ on:
 
 permissions:
   contents: read
-
-# Every push gets its own complete run: nothing cancels or queues another.
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -52,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 2
       - uses: ./.github/actions/rust-version
         id: toolchain
       - uses: dtolnay/rust-toolchain@master

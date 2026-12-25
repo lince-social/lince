@@ -1,10 +1,5 @@
 name: Fiote
-# The Fiote redesign's checks, split so each part reports on its own machine. Runs on every
-# push to a fiote-* branch; the full Linux build and release stay in build.yml.
 on:
-  push:
-    branches:
-      - 'fiote-*'
   workflow_dispatch:
     inputs:
       desktop:
@@ -15,7 +10,6 @@ on:
 permissions:
   contents: read
 
-# A newer push supersedes the checks of an older one on the same branch.
 concurrency:
   group: fiote-${{ github.ref }}-${{ inputs.desktop && 'desktop' || 'checks' }}
   cancel-in-progress: true

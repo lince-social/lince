@@ -1719,7 +1719,7 @@
         system = "x86_64-linux";
         specialArgs = { inherit self; };
         modules = [
-          ./institute/server/configuration.nix
+          ./institute/packaging/nixos/configuration.nix
         ];
       };
     };

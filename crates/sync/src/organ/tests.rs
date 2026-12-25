@@ -279,3 +279,40 @@ fn selected_page_and_commit_stay_readable_across_presets() {
     let node = d.find(Role::Button, "Add known contact").unwrap();
     assert_eq!(d.readable(node).verdict, Ok(()));
 }
+
+#[test]
+fn registration_requires_an_address_and_deletion_requires_a_second_press() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "Register Organ");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    let address = d.find(Role::TextInput, "Address").unwrap();
+    d.w().set_field_text(name, "East");
+    click(&mut d, "Save Organ");
+    assert_eq!(calls.borrow().len(), 1);
+    assert_eq!(d.c.w.focus, Some((1, address)));
+    d.w().set_field_text(address, "https://east.example");
+    click(&mut d, "Save Organ");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v)) if v==&json!({"action":"register-organ","head":"East","body":"https://east.example"}))
+    );
+    d.w().set_field_text(name, "Next");
+    finish(&mut d, &calls, json!({"created":"e"}));
+    assert_eq!(d.c.w.field_text(name), Some("Next"));
+    assert!(d.find(Role::Button, "Open registered Organ").is_none());
+    snapshot(
+        &mut d,
+        &calls,
+        json!({"organs":[{"uid":"e","head":"East","body":"https://east.example"}]}),
+    );
+    click(&mut d, "Open registered Organ");
+    click(&mut d, "Delete Organ");
+    assert_eq!(calls.borrow().len(), 2);
+    click(&mut d, "Confirm");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v)) if v==&json!({"action":"delete-record","target":"e"}))
+    );
+    finish(&mut d, &calls, json!({}));
+    snapshot(&mut d, &calls, json!({"organs":[]}));
+    click(&mut d, "Back to overview");
+    assert!(d.find(Role::Button, "East").is_none());
+}

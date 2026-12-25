@@ -127,16 +127,19 @@ mod tests {
 
     #[test]
     fn the_slide_takes_about_200_ms_and_is_the_same_at_any_frame_rate() {
-        let s = Slide::new([0.0, 0.0], [300.0, 0.0], 0);
+        let target = [300.0, 0.0];
+        let s = Slide::new([0.0, 0.0], target, 0);
         assert!(!s.arrived(100_000_000, 1.0));
         assert!(s.arrived(500_000_000, 1.0), "within half a pixel by 0.5 s");
         let x200 = s.at(200_000_000)[0];
         assert!(x200 > 0.85 * 300.0, "most of the way at 200 ms: {x200}");
-        let t = 125_000_000;
-        assert_eq!(s.at(t), s.at(t));
+        let mut tracked = s;
         let mut last = 0.0;
         for k in 0..100 {
-            let x = s.at(k * 5_000_000)[0];
+            let t = k * 5_000_000;
+            tracked.track(t, target);
+            let x = tracked.at(t)[0];
+            assert!((x - s.at(t)[0]).abs() < 1e-9, "slide diverged at {t} ns");
             assert!(x >= last - 1e-9 && x <= 300.0 + 1e-9);
             last = x;
         }

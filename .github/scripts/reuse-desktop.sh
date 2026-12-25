@@ -19,7 +19,7 @@ api=repos/$GITHUB_REPOSITORY/actions
 runs=$(gh api "$api/workflows/$workflow/runs?head_sha=$GITHUB_SHA&per_page=50" |
   jq -r --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" --arg id "$requested" '
     .workflow_runs[] | select(.head_sha == $sha and .head_repository.full_name == $repo)
-    | select(.event == "workflow_dispatch")
+    | select(.event == "push" or .event == "workflow_dispatch")
     | select($id == "" or (.id | tostring) == $id) | .id')
 for run in $runs; do
   record=$(gh api "$api/runs/$run/artifacts?per_page=100" |

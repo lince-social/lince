@@ -75,7 +75,23 @@ async fn ask(host: &Host, record: &str, thread: &str, prompt: &str) -> String {
         host.stop_all().await;
         panic!("Live coding turn timed out");
     }
-    single_reply_to(host, &input).await
+    single_reply_to(host, &input).await;
+    let messages = rows(host, thread).await;
+    let end = messages
+        .iter()
+        .position(|row| row.uid == input)
+        .expect("Missing input");
+    let mut text = Vec::new();
+    for row in messages[..end].iter().rev() {
+        if store::records::get_extension(&host.engine.store.pool, &row.uid, "lince.tool-call")
+            .await
+            .unwrap()
+            .is_none()
+        {
+            text.push(row.body.as_str());
+        }
+    }
+    text.join("\n")
 }
 
 async fn compare(source: &Path, external: bool) {

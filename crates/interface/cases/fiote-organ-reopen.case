@@ -1,0 +1,27 @@
+case fiote_organ_reopen
+after "fiote_organ"
+tags fiote
+output 2500x1400
+timeout 30
+patience 10
+data "fiote-organ"
+
+relaunch
+wait for group "Organ Castle"
+wait for field "Thread title" in "Fiote Castle" value "Review the Organ Castle draft*"
+expect button "Workspace access" in "Fiote Castle" absent
+wait for field "Editable text in Sand" showing 3
+expect field "Editable text in Sand" #1 value "Unrelated draft"
+expect field "Editable text in Sand" #2 value "Keep my wording"
+expect field "Editable text in Sand" #3 value "Offer a manual code"
+wait for button "Scan example" showing 2
+wait for label "Text in Sand" showing 4
+click button "Scan example" #2
+wait for label "Text in Sand" showing 3
+click button "Scan example" #1
+wait for label "Text in Sand" showing 2
+click button "Scan example" #2
+click button "Scan example" #1
+wait for label "Text in Sand" showing 4
+wait rest
+snapshot "reopened"

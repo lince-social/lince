@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 
 use super::case::{Case, Step};
 
+mod organ;
+
 pub const MODELS: [(&str, &str); 2] = [
     ("brisk-1", "Scripted Brisk"),
     ("careful-2", "Scripted Careful"),
@@ -662,6 +664,10 @@ fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
         Some(demeter_placement(&body, false))
     } else if request.starts_with("Undo just the placement") {
         Some(demeter_placement(&body, true))
+    } else if request.starts_with("Review the Organ Castle draft") {
+        Some(organ::answer(&body, false))
+    } else if request.starts_with("Keep my Organ note") {
+        Some(organ::answer(&body, true))
     } else {
         None
     };

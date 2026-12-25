@@ -15,37 +15,19 @@ Start in the [sync list](../../../crates/sync/src/castle.rs). Find a project, id
 - [ ] In the desktop build, inspect a real conflict, copy its path and open Activity. Return to a selected source, then check the folder picker and keyboard navigation at the normal 520 × 540 size and a narrow width.
 - [ ] Observe whether the status, pause action, removal warning and history controls are clear without guidance. Record only concrete problems after comparing with the [headless checks](../../../crates/sync/src/castle/tests.rs).
 
-<a id="design-round"></a>
-
-### Shared desktop verification
-
-- [ ] Check [release desktop](https://github.com/lince-social/lince/actions/runs/51619628409/job/159551964116) for `5293c0627` against the [suite order](../../../.github/test-linux.sh). Require all five suites, including the Advanced button keyboard path in Fiote and the color error label in Laboratory. Reproduce failures with the [matching release](https://github.com/lince-social/lince/actions/runs/51619621800).
-
 <a id="fiote"></a>
 
 ## Fiote
 
 [Workflow](../../../.github/workflows/fiote.yml) · [Replay cases](../../../crates/interface/verification/fiote/)
 
-### Installed build
-
-- [ ] Decline Demeter placement. Check the reply, unchanged canvas and cancellation of later tool calls.
-- [ ] Undo after switching tabs. Verify that editing or resizing still blocks Undo.
-
-<a id="pairing-check"></a>
-
-### MCP clients
-
-- [ ] Check both MCP exports at 107, 108 and 211 bytes. Force a listener error, reconnect and revoke access.
-- [ ] In both clients, distinguish a cancelled Command from a failed one. Check that a stale Protein reading becomes current after retry.
-
 <a id="remaining"></a>
 
 ### Live checks
 
-- [ ] Switch provider accounts. Check defaults, thread overrides, retired models and a single retry with **Ask again**.
-- [ ] Test Ollama [placement](../../../crates/interface/verification/fiote/live-placement.case.in), [list](../../../crates/interface/verification/fiote/live-list.case.in) and [restart](../../../crates/interface/verification/fiote/live-list-reopen.case) with a tool-capable model. Verify that printed JSON triggers a warning and no action.
-- [ ] Use a signed-in ACP agent without a custom adapter. Edit files and Records, resume the session and run both project tests.
+- [ ] With two signed-in accounts, check the default and a thread override. After a model retires, [switch accounts](../../../crates/interface/cases/fiote-cross-account.case) and verify that **Ask again** sends the original question once.
+- [ ] Use an Ollama model that issues workspace tool calls for [placement and Undo](../../../crates/interface/verification/fiote/live-placement.case.in), [list edits](../../../crates/interface/verification/fiote/live-list.case.in), [restart](../../../crates/interface/verification/fiote/live-list-reopen.case) and [independent copies](../../../crates/interface/verification/fiote/live-copy.case). Qwen2.5 Coder 0.5B returned text for both requests.
+- [ ] With a signed-in ACP agent and a live model, edit a disposable file and Record, resume the session and run the [two project checks](../../../crates/cell/src/fiote/tests/live_voice/coding.rs). Include a first turn that starts with a tool call.
 - [ ] Complete the [signed-in Organ co-editing trial](#acceptance).
 
 <a id="call-checks"></a>
@@ -75,7 +57,7 @@ Start with one real task and no hints. Keep the original intact. Put two editabl
 
 ### Signed-in Fiote trial during the pilot
 
-Use a normal workspace, an unrelated item, Organ Castle and a connected conversation. Start without a prepared selection, sketch, notes, library or custom rule. Use disposable data for automation.
+Use a normal workspace, an unrelated item, Organ Castle and a connected conversation. Start without a prepared selection, sketch, notes, library or custom rule. Compare with the [scripted Organ trial](../../../crates/interface/cases/fiote-organ.case) and [restart](../../../crates/interface/cases/fiote-organ-reopen.case). Use disposable data for automation.
 
 1. Type *Luna*. Focus the composer. Have Fiote identify the intended Organ, inspect the route, make two notes and build a grouped alternative with optional camera detail. Visit Nearby and return. Verify the name, camera framing, original and unrelated item.
 2. Edit one note and move a candidate piece while Fiote works. Ask for a revision. Verify both edits survive, the group keeps its identity and the notes fit. Check the mapping from control to editable part, clipped bounds, tokens and override scope. Refresh the permitted region and verify the model gets the updated view.

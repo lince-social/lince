@@ -3570,14 +3570,18 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
         pending: directory.path().join("pending.json"),
         state: Mutex::new(timeline::State {
             message: reply.clone(),
-            text: String::new(),
-            offset: 0,
-            closed: false,
-            message_id: None,
-            calls: HashMap::new(),
-            rejected_changes: Vec::new(),
+            ..Default::default()
         }),
     };
+    for (id, title) in [("list", "List files"), ("check", "Check folder")] {
+        timeline
+            .activity(&json!({
+                "sessionUpdate":"tool_call", "toolCallId":id, "title":title, "status":"completed"
+            }))
+            .await
+            .unwrap();
+    }
+    assert!(!timeline.state.lock().await.closed);
     timeline.update("Inspecting files.").await.unwrap();
     host.engine
         .act(
@@ -3601,7 +3605,15 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
         .await
         .unwrap();
     let messages = rows(&host, &thread).await;
-    assert_eq!(messages.len(), 3);
+    assert_eq!(messages.len(), 5);
+    assert!(
+        messages
+            .iter()
+            .all(|message| !message.body.trim().is_empty())
+    );
+    for title in ["List files", "Check folder"] {
+        assert_eq!(messages.iter().filter(|row| row.body == title).count(), 1);
+    }
     assert_eq!(
         host.record(&reply).await.unwrap().body,
         "User note. Inspecting files."
@@ -3668,7 +3680,7 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
         .unwrap();
     timeline.activity(&serde_json::json!({"sessionUpdate":"tool_call_update","toolCallId":"read","rawOutput":"late output"})).await.unwrap();
     assert_eq!(rows(&host, transcript).await.len(), 2);
-    assert_eq!(rows(&host, &thread).await.len(), 3);
+    assert_eq!(rows(&host, &thread).await.len(), 5);
     let declined = engine::canvas::WorkspaceCall::DECLINED;
     let stopped = engine::canvas::WorkspaceCall::STOPPED;
     let changed = "The workspace changed.";

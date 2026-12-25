@@ -6,8 +6,8 @@ Open work across Lince. Start with the next feature that has results or a check 
 
 | Feature | Next evidence | Needs a person, equipment or a decision |
 |---|---|---|
-| [Fiote](Design.md#fiote) | Placement feedback, Undo and MCP pairing | [Live models and projects](Design.md#remaining), [external clients](Design.md#pairing-check) and [calls](Design.md#call-checks) |
-| [Design](Design.md) | [Sync Castle live review](Design.md#sync) and shared desktop suite | [Organ pilot](Design.md#pilot) with the [signed-in workspace trial](Design.md#acceptance), then [other components](Design.md#sequence) |
+| [Fiote](Design.md#fiote) | [Live providers and agent projects](Design.md#remaining) | [Organ co-editing](Design.md#acceptance) and [calls](Design.md#call-checks) |
+| [Design](Design.md) | [Sync Castle live review](Design.md#sync) | [Organ pilot](Design.md#pilot) with the [signed-in workspace trial](Design.md#acceptance), then [other components](Design.md#sequence) |
 | [Ailuros](Ailuros.md) | [Five software checks](Ailuros.md#ailuros-measurements), starting with assembly repairs and meter updates | [Reference measurements and physical trials](Ailuros.md#physical-trials) |
 
 [Longer-term ideas](Later.md) collect the remaining hardware, interaction, simulation and handbook proposals outside the rotation.

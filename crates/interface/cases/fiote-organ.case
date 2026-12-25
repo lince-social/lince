@@ -1,0 +1,99 @@
+case fiote_organ
+tags fiote
+output 2500x1400
+timeout 35
+patience 12
+limit 420
+provider scripted
+data "fiote-organ"
+
+camera 680 -500
+settle 0.35
+place "Editable text"
+wait for field "Editable text in Sand"
+click field "Editable text in Sand"
+key Ctrl+A
+type "Unrelated draft"
+camera 100 0
+settle 0.35
+place "Organ Castle"
+wait for button "Add contact" in "Organ Castle"
+click button "Add contact" in "Organ Castle"
+wait for field "Pairing code"
+click field "Pairing code"
+type "disposable-secret"
+wait for field "Local contact name"
+click field "Local contact name"
+key Ctrl+A
+type "Luna"
+camera -665 0
+settle 0.35
+place "Fiote Castle"
+wait for field "Message" in "Fiote Castle"
+camera 0 0
+wait rest
+click field "Message" in "Fiote Castle"
+type "Review the Organ Castle draft. Visit Nearby and come back. Add two notes and a separate Scan example with a pretend camera preview."
+key Enter
+wait for field "Search providers" in "Fiote Castle"
+click field "Search providers" in "Fiote Castle"
+type "ollama"
+wait for button "Ollama" in "Fiote Castle"
+click button "Ollama" in "Fiote Castle"
+wait for field "Ollama server" in "Fiote Castle"
+click field "Ollama server" in "Fiote Castle"
+key Ctrl+A
+type "{ollama}"
+click button "Connect" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+key Enter
+wait for button "Allow here*Organ Castle*" in "Fiote Castle"
+expect field "Editable text in Sand" count 1
+expect field "Local contact name" value "Luna"
+expect field "Pairing code" value "disposable-secret"
+snapshot "approval"
+click button "Allow here*Organ Castle*" in "Fiote Castle"
+wait for button "Scan example"
+wait gone button "Stop" in "Fiote Castle"
+expect field "Local contact name" value "Luna"
+expect field "Pairing code" value "disposable-secret"
+expect field "Editable text in Sand" #1 value "Unrelated draft"
+expect field "Editable text in Sand" #2 value "Explain the code"
+expect field "Editable text in Sand" #3 value "Keep camera optional"
+expect label "Text in Sand" showing 2
+snapshot "sketch"
+
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "Keep my wording"
+edit on
+wait for group "Edit panel"
+settle 0.35
+drag group "Plain text" from 42 26 to 42 110 over 0.45
+settle 0.45
+edit off
+wait gone group "Edit panel"
+wait rest
+snapshot "moved"
+click field "Message" in "Fiote Castle"
+type "Keep my Organ note. Reword the other note, save the Scan example alone as Scan sample and add one copy."
+key Enter
+wait for button "Scan example" count 2
+wait gone button "Stop" in "Fiote Castle"
+expect field "Editable text in Sand" count 3
+expect field "Editable text in Sand" #2 value "Keep my wording"
+expect field "Editable text in Sand" #3 value "Offer a manual code"
+expect label "Text in Sand" showing 4
+click button "Scan example" #1
+wait for label "Text in Sand" showing 3
+click button "Scan example" #2
+wait for label "Text in Sand" showing 2
+click button "Scan example" #1
+click button "Scan example" #2
+wait for label "Text in Sand" showing 4
+expect field "Local contact name" value "Luna"
+expect field "Pairing code" value "disposable-secret"
+expect field "Editable text in Sand" #1 value "Unrelated draft"
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+wait rest
+snapshot "independent"

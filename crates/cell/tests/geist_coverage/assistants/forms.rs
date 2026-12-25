@@ -113,7 +113,7 @@ pub(super) fn samples() -> Vec<(&'static str,Value)> {
     for value in [
         json!("Inspect"),
         json!({"Install":{"job":"voice","source":null}}),
-        json!({"Speak":{"job":"voice","text":"Example"}}),
+        json!({"Speak":{"job":"voice","text":"Example","voice":"af_heart"}}),
         json!({"Poll":{"job":"voice"}}),
         json!({"Cancel":{"job":"voice"}}),
     ] {

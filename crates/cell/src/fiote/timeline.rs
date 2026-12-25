@@ -11,11 +11,13 @@ pub(super) struct Timeline<'a> {
     pub state: Mutex<State>,
 }
 
+#[derive(Default)]
 pub(super) struct State {
     pub message: String,
     pub text: String,
     pub offset: usize,
     pub closed: bool,
+    pub has_content: bool,
     pub message_id: Option<String>,
     pub calls: HashMap<String, Call>,
     pub rejected_changes: Vec<Rejected>,
@@ -74,11 +76,15 @@ impl Timeline<'_> {
     }
 
     async fn close(&self, state: &mut State) -> Result<(), String> {
-        if !state.closed {
-            self.write(&state.message, "finish", &state.text[state.offset..])
-                .await?;
-            state.closed = true;
+        if state.closed {
+            return Ok(());
         }
+        let body = &state.text[state.offset..];
+        if body.trim().is_empty() && !state.has_content {
+            return Ok(());
+        }
+        self.write(&state.message, "finish", body).await?;
+        state.closed = true;
         Ok(())
     }
 
@@ -144,6 +150,7 @@ impl Timeline<'_> {
         if state.closed {
             self.reopen(&mut state).await?;
         }
+        state.has_content = true;
         Ok(state.message.clone())
     }
 
@@ -169,6 +176,7 @@ impl Timeline<'_> {
         state.message = uid;
         state.offset = state.text.len();
         state.closed = false;
+        state.has_content = false;
         Ok(())
     }
 

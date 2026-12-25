@@ -533,6 +533,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/fiote-repair-reopen.case"),
     ),
     (
+        "fiote-cross-account.case",
+        include_str!("../../cases/fiote-cross-account.case"),
+    ),
+    (
+        "fiote-cross-account-reopen.case",
+        include_str!("../../cases/fiote-cross-account-reopen.case"),
+    ),
+    (
         "fiote-catalog.case",
         include_str!("../../cases/fiote-catalog.case"),
     ),
@@ -551,6 +559,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "fiote-ollama-reopen.case",
         include_str!("../../cases/fiote-ollama-reopen.case"),
+    ),
+    (
+        "fiote-organ.case",
+        include_str!("../../cases/fiote-organ.case"),
+    ),
+    (
+        "fiote-organ-reopen.case",
+        include_str!("../../cases/fiote-organ-reopen.case"),
     ),
     (
         "fiote-demeter.case",

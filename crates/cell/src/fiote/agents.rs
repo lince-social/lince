@@ -738,12 +738,7 @@ impl Host {
                     pending: pending.clone(),
                     state: Mutex::new(timeline::State {
                         message: reply.clone(),
-                        text: String::new(),
-                        offset: 0,
-                        closed: false,
-                        message_id: None,
-                        calls: HashMap::new(),
-                        rejected_changes: Vec::new(),
+                        ..Default::default()
                     }),
                 },
                 record: record.uid.clone(),

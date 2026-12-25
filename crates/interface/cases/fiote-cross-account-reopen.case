@@ -1,0 +1,22 @@
+case fiote_cross_account_reopen
+after "fiote_cross_account"
+tags fiote
+output 1600x900
+timeout 30
+patience 10
+limit 300
+data "fiote-cross-account"
+
+relaunch
+wait for group "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Which endpoint was used?"
+wait for label "Received at /v1/blue/ with brisk-1." in "Fiote Castle"
+expect label "Which endpoint was used?" in "Fiote Castle" count 1
+expect button "To" in "Fiote Castle" value "Automatic"
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+click button "Thread menu" in "Fiote Castle"
+wait for button "Thread details" in "Thread menu"
+click button "Thread details" in "Thread menu"
+wait for combo "Model for Lince Fiote" in "Fiote Castle" value "Scripted Brisk*/v1/blue*"
+wait rest
+snapshot "reopened"

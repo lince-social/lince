@@ -504,7 +504,11 @@ fn mounted() -> StageDouble {
         ("Check microphone (3 seconds)", json!("Check")),
         (
             "Test speaker",
-            json!({"Read":{"text":"This is Fiote. Your speaker is playing a test."}}),
+            json!({"Read":{
+                "text":"This is Fiote. Your speaker is playing a test.",
+                "voice":"",
+                "volume":100
+            }}),
         ),
     ] {
         click(&mut d, label);
@@ -608,7 +612,7 @@ pub(super) fn exercise(cases: &mut Cases) {
         (
             "Read",
             "Allow reading the last reply aloud",
-            json!({"Read":{"text":PRIVATE}}),
+            json!({"Read":{"text":PRIVATE,"voice":"","volume":100}}),
         ),
         (
             "Listen",

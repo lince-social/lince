@@ -28,8 +28,13 @@ async fn fixture() -> Result<(Store, String, String), StoreError> {
     let organ = sqlx::query_scalar("SELECT uid FROM record WHERE slug = 'local-organ'")
         .fetch_one(&store.pool)
         .await?;
-    let transfer = create(
-        &store.pool,
+    let transfer = outgoing_transfer(&store.pool).await?;
+    Ok((store, organ, transfer))
+}
+
+async fn outgoing_transfer(pool: &SqlitePool) -> Result<String, StoreError> {
+    create(
+        pool,
         NewTransfer {
             slug: None,
             head: "Outgoing Transfer",
@@ -41,8 +46,7 @@ async fn fixture() -> Result<(Store, String, String), StoreError> {
             require_confirmation: false,
         },
     )
-    .await?;
-    Ok((store, organ, transfer))
+    .await
 }
 
 async fn evidence(
@@ -132,18 +136,20 @@ async fn policy_create_change_and_revoke_work_with_one_connection()
     Ok(())
 }
 
-#[tokio::test]
-async fn outgoing_envelopes_preserve_replay_retry_and_acknowledgement()
--> Result<(), Box<dyn std::error::Error>> {
-    let (store, origin, transfer) = fixture().await?;
-    let pool = &store.pool;
-    let now = DateTime::parse_from_rfc3339("2026-01-02T00:00:00Z")?.to_utc();
+async fn outgoing_envelope(
+    pool: &SqlitePool,
+    now: DateTime<Utc>,
+    origin: String,
+    transfer: String,
+    delivery: &str,
+) -> Result<TransferEnvelopeV1, Box<dyn std::error::Error>> {
     sqlx::query(
         "INSERT INTO transfer_delivery_policy
              (uid, transfer_uid, origin_organ_uid, recipient_person_uid,
               recipient_organ_uid, mode, created_at, updated_at)
-         VALUES ('delivery', ?, ?, 'recipient', 'recipient-organ', 'replicated', ?3, ?3)",
+         VALUES (?, ?, ?, 'recipient', 'recipient-organ', 'replicated', ?4, ?4)",
     )
+    .bind(delivery)
     .bind(&transfer)
     .bind(&origin)
     .bind(now.to_rfc3339())
@@ -151,11 +157,11 @@ async fn outgoing_envelopes_preserve_replay_retry_and_acknowledgement()
     .await?;
     let mut envelope = TransferEnvelopeV1 {
         version: TRANSFER_ENVELOPE_VERSION,
-        envelope_uid: "envelope".into(),
+        envelope_uid: format!("envelope-{delivery}"),
         origin_organ_uid: origin,
         transfer_uid: transfer,
         transfer_revision: 1,
-        delivery_policy_uid: "delivery".into(),
+        delivery_policy_uid: delivery.into(),
         delivery_policy_revision: 1,
         delivery_policy_state: "active".into(),
         cursor: 2,
@@ -174,6 +180,38 @@ async fn outgoing_envelopes_preserve_replay_retry_and_acknowledgement()
         origin_signature: "fixture-signature".into(),
     };
     envelope.payload_hash = envelope.computed_payload_hash()?;
+    Ok(envelope)
+}
+
+#[tokio::test]
+async fn a_siblings_pending_delivery_does_not_take_the_last_available_slot()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (store, organ, transfer) = fixture().await?;
+    let pool = &store.pool;
+    let local = store::cells::ensure_local(pool, &organ, "laptop").await?;
+    let now = DateTime::parse_from_rfc3339("2026-01-02T00:00:00Z")?.to_utc();
+    let first = outgoing_envelope(pool, now, organ.clone(), transfer, "first").await?;
+    let next = now + TimeDelta::seconds(1);
+    let second =
+        outgoing_envelope(pool, next, organ, outgoing_transfer(pool).await?, "second").await?;
+    enqueue(pool, "first", &first, now).await?;
+    enqueue(pool, "second", &second, next).await?;
+    assert_eq!(outbox_due(pool, next, 1).await?[0].delivery_uid, "first");
+    store::executor::designate(pool, &first.transfer_uid, Some("other-cell")).await?;
+    store::executor::designate(pool, &second.transfer_uid, Some(&local.uid)).await?;
+    assert_eq!(outbox_due(pool, next, 1).await?[0].delivery_uid, "second");
+    store::executor::designate(pool, &first.transfer_uid, None).await?;
+    assert_eq!(outbox_due(pool, next, 1).await?[0].delivery_uid, "first");
+    Ok(())
+}
+
+#[tokio::test]
+async fn outgoing_envelopes_preserve_replay_retry_and_acknowledgement()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (store, origin, transfer) = fixture().await?;
+    let pool = &store.pool;
+    let now = DateTime::parse_from_rfc3339("2026-01-02T00:00:00Z")?.to_utc();
+    let mut envelope = outgoing_envelope(pool, now, origin, transfer, "delivery").await?;
     let EnqueueCommit::Applied(queued) = enqueue(pool, "delivery", &envelope, now).await? else {
         panic!("a new envelope should be queued");
     };

@@ -505,12 +505,10 @@ async fn drain_envelopes(state: &CellRuntime) -> Result<(), String> {
             .await
             .map_err(|error| error.to_string())?
     {
-        if !executor_runs_here(state, &row).await? {
-            continue;
-        }
         let attempt = push_envelope(state, &row).await;
         match attempt {
-            Ok(cursor) => store::transfer_delivery::outbox_mark_sent(
+            Ok(None) => continue,
+            Ok(Some(cursor)) => store::transfer_delivery::outbox_mark_sent(
                 &state.store.pool,
                 &row.uid,
                 cursor,
@@ -535,26 +533,13 @@ async fn drain_envelopes(state: &CellRuntime) -> Result<(), String> {
     Ok(())
 }
 
-async fn executor_runs_here(
-    state: &CellRuntime,
-    row: &store::transfer_delivery::DeliveryOutboxRow,
-) -> Result<bool, String> {
-    let Some(policy) = store::transfer_delivery::policy(&state.store.pool, &row.delivery_uid)
-        .await
-        .map_err(|error| error.to_string())?
-    else {
-        return Ok(true);
-    };
-    store::executor::runs_here(&state.store.pool, &policy.transfer_uid)
-        .await
-        .map_err(|error| error.to_string())
-}
-
 async fn push_envelope(
     state: &CellRuntime,
     row: &store::transfer_delivery::DeliveryOutboxRow,
-) -> Result<u64, String> {
-    let (recipient, request) = prepare_envelope(state, row).await?;
+) -> Result<Option<u64>, String> {
+    let Some((recipient, request)) = prepare_envelope(state, row).await? else {
+        return Ok(None);
+    };
     let receipt = post_to_peer(
         state,
         &recipient,
@@ -562,20 +547,23 @@ async fn push_envelope(
         &request,
     )
     .await?;
-    acknowledge_envelope(state, row, receipt).await
+    acknowledge_envelope(state, row, receipt).await.map(Some)
 }
 
 pub async fn prepare_envelope(
     state: &CellRuntime,
     row: &store::transfer_delivery::DeliveryOutboxRow,
-) -> Result<(String, Authenticated<DeliveryPush>), String> {
-    if !executor_runs_here(state, row).await? {
-        return Err("this Cell is not the Transfer executor".into());
-    }
+) -> Result<Option<(String, Authenticated<DeliveryPush>)>, String> {
     let policy = store::transfer_delivery::policy(&state.store.pool, &row.delivery_uid)
         .await
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "delivery policy disappeared".to_string())?;
+    if !store::executor::runs_here(&state.store.pool, &policy.transfer_uid)
+        .await
+        .map_err(|error| error.to_string())?
+    {
+        return Ok(None);
+    }
     if policy.state != "active" {
         return Err("delivery policy is revoked".into());
     }
@@ -625,7 +613,7 @@ pub async fn prepare_envelope(
         )
         .await
         .map_err(|error| error.to_string())?;
-    Ok((contact.record_uid, Authenticated { auth, body }))
+    Ok(Some((contact.record_uid, Authenticated { auth, body })))
 }
 
 pub async fn acknowledge_envelope(

@@ -1263,7 +1263,8 @@ async fn run(transport: bool, finish: bool, prepared: Option<Action>) -> Evidenc
             assert!(
                 cell::transfer::prepare_envelope(sender.cell.runtime(), &queued[0])
                     .await
-                    .is_ok()
+                    .unwrap()
+                    .is_some()
             );
         })
         .await;

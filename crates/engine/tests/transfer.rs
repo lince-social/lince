@@ -16,6 +16,71 @@ fn at(s: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
 }
 
+#[tokio::test]
+async fn disabled_transfer_actions_report_the_conflict_without_revising_the_draft() {
+    use serde_json::json;
+
+    let engine = support::engine().await;
+    let owner = person(&engine, "draft.owner").await;
+    let item = plain(&engine, "draft.item", 1.0).await;
+    let terms = promise("draft-give", &item, &owner, -1.0);
+    let draft = create_transfer(
+        &engine,
+        &owner,
+        &[],
+        vec![terms.clone()],
+        DraftOptions {
+            slug: "draft",
+            agreement: AgreementType::Individual,
+            reserve_default: TransferReservePoint::None,
+            require_confirmation: false,
+        },
+    )
+    .await;
+    let transfer = &draft.transfer;
+    for (request, code) in [
+        (
+            json!({"action": "create-transfer", "head": "New"}),
+            "transfer_draft_action_required",
+        ),
+        (
+            json!({"action": "add-party", "transfer": transfer, "actor": owner.uid}),
+            "transfer_invitation_required",
+        ),
+        (
+            json!({"action": "add-promise-to-transfer", "transfer": transfer,
+                   "record": item, "party": owner.uid, "delta": 1.0}),
+            "transfer_phase_1_not_available",
+        ),
+        (
+            json!({"action": "revise-transfer-promise", "transfer": transfer,
+                   "promise": "draft-give", "terms": terms, "request_id": "edit",
+                   "expected_revision": draft.revision}),
+            "transfer_draft_action_required",
+        ),
+        (
+            json!({"action": "activate-transfer", "transfer": transfer}),
+            "transfer_phase_4_not_available",
+        ),
+        (
+            json!({"action": "confirm-transfer", "transfer": transfer, "confirmation": "delivery"}),
+            "transfer_phase_4_not_available",
+        ),
+        (
+            json!({"action": "settle-transfer", "transfer": transfer, "actor": owner.uid}),
+            "transfer_phase_5_not_available",
+        ),
+    ] {
+        let action = serde_json::from_value(request).unwrap();
+        let error = engine.act(action, None).await.unwrap_err();
+        assert_eq!(error.code(), Some(code), "{error}");
+    }
+    assert_eq!(
+        support::current_revision(&engine, transfer).await,
+        draft.revision
+    );
+}
+
 #[test]
 fn a_sale_applies_only_reviewed_occurrences_owned_by_the_signer() {
     support::run_async_test("transfer-sale", || async {

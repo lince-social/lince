@@ -1,7 +1,6 @@
 use super::super::{
     Action, ActionOutcome, ControlFlow, DateTime, DispatchOutcome, Engine, EngineError, Utc,
-    VerifiedActionAuthorship, invalid_dispatch, transfer_phase_locked,
-    transfer_request_id_conflict,
+    VerifiedActionAuthorship, invalid_dispatch, transfer_request_id_conflict,
 };
 
 impl Engine {
@@ -14,29 +13,12 @@ impl Engine {
     ) -> DispatchOutcome {
         let mut outcome = ActionOutcome::default();
         match action {
-            Action::ActivateTransfer { transfer } => {
-                if transfer_phase_locked() {
-                    return Err(EngineError::Conflict {
-                        code: "transfer_phase_4_not_available",
-                        message: "transfer activation is not available before occurrence modeling"
-                            .into(),
-                    });
-                }
-                let transfer = self.resolve(&transfer).await?;
-                self.require_transfer_editor(&transfer, actor.as_deref())
-                    .await?;
-                let activated = crate::transfer::activate_promises(&self.store, &transfer).await?;
-                outcome.facts = self
-                    .annotate(
-                        transfer,
-                        actor,
-                        serde_json::json!({
-                            "action": "activate-transfer",
-                            "activated_promises": activated,
-                        }),
-                        now,
-                    )
-                    .await?;
+            Action::ActivateTransfer { .. } => {
+                return Err(EngineError::Conflict {
+                    code: "transfer_phase_4_not_available",
+                    message: "transfer activation is not available before occurrence modeling"
+                        .into(),
+                });
             }
             Action::ActivateTransferFulfillment {
                 transfer,

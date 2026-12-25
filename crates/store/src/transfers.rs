@@ -116,9 +116,8 @@ pub(crate) use revisions::{
 };
 pub use revisions::{RevisionCommit, revision_fact, revision_for_request};
 pub use rows::{
-    NewTransfer, TransferListRow, TransferRow, add_party, conditional_pending, create,
-    creator_party_actor, exists, get, list_all, party_actor, party_for_actor, party_levels,
-    promises_of, siblings_of_source,
+    NewTransfer, TransferListRow, TransferRow, create, creator_party_actor, exists, get, list_all,
+    party_actor, party_for_actor, party_levels, promises_of, siblings_of_source,
 };
 pub use settlement::compensation::{
     OccurrenceSettlementCompensationCommit, OccurrenceSettlementCompensationInput,

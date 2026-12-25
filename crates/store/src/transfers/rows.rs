@@ -1,4 +1,4 @@
-use nucleus::{RecordKind, new_uid, performance::Span};
+use nucleus::{RecordKind, performance::Span};
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 
 use super::{TransferLocationSnapshot, item_terms::location_snapshot};
@@ -113,21 +113,6 @@ pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<TransferRow>, St
     .await
 }
 
-pub async fn add_party(
-    pool: &SqlitePool,
-    transfer_uid: &str,
-    actor_uid: &str,
-) -> Result<String, StoreError> {
-    let uid = new_uid("y");
-    sqlx::query("INSERT INTO transfer_party (uid, transfer_uid, actor_uid) VALUES (?, ?, ?)")
-        .bind(&uid)
-        .bind(transfer_uid)
-        .bind(actor_uid)
-        .execute(pool)
-        .await?;
-    Ok(uid)
-}
-
 pub async fn creator_party_actor(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -207,17 +192,6 @@ pub async fn siblings_of_source(
         .bind(except)
         .fetch_all(pool)
         .await
-}
-
-pub async fn conditional_pending(pool: &SqlitePool) -> Result<Vec<PromiseRow>, StoreError> {
-    Ok(sqlx::query(
-        "SELECT * FROM promise WHERE condition IS NOT NULL AND state IN ('proposed', 'agreed')",
-    )
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .filter_map(map_promise_pub)
-    .collect())
 }
 
 fn transfer_row(r: &SqliteRow) -> TransferRow {

@@ -1,7 +1,7 @@
 use super::super::{
     Action, ActionOutcome, ControlFlow, DateTime, DispatchOutcome, Engine, EngineError,
-    PromiseState, Utc, VerifiedActionAuthorship, invalid_dispatch, transfer_phase_locked,
-    transfer_request_id_conflict, transfer_settlement_conflict, transfer_settlement_values_match,
+    PromiseState, Utc, VerifiedActionAuthorship, invalid_dispatch, transfer_request_id_conflict,
+    transfer_settlement_conflict, transfer_settlement_values_match,
 };
 
 impl Engine {
@@ -14,23 +14,12 @@ impl Engine {
     ) -> DispatchOutcome {
         let mut outcome = ActionOutcome::default();
         match action {
-            Action::SettleTransfer {
-                transfer,
-                actor: person,
-            } => {
-                if transfer_phase_locked() {
-                    return Err(EngineError::Conflict {
-                        code: "transfer_phase_5_not_available",
-                        message:
-                            "transfer settlement is not available before occurrence confirmation"
-                                .into(),
-                    });
-                }
-                let transfer = self.resolve(&transfer).await?;
-                let person = self.resolve(&person).await?;
-                self.require_transfer_person(&transfer, &person, actor.as_deref())
-                    .await?;
-                outcome.facts = self.settle_all_local(&transfer, &person, now).await?;
+            Action::SettleTransfer { .. } => {
+                return Err(EngineError::Conflict {
+                    code: "transfer_phase_5_not_available",
+                    message: "transfer settlement is not available before occurrence confirmation"
+                        .into(),
+                });
             }
             Action::SettleTransferOccurrence {
                 expected_effects_hash,

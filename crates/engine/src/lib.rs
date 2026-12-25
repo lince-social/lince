@@ -105,7 +105,6 @@ pub mod sync;
 pub mod sync_service;
 mod tagged_record;
 pub mod threads;
-pub mod transfer;
 mod transfer_counterparty;
 pub mod transfer_delivery;
 mod transfer_evidence;

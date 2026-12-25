@@ -1,7 +1,7 @@
 use super::super::{
     Action, ActionOutcome, ControlFlow, DateTime, DispatchOutcome, Engine, EngineError, HashSet,
     RecordKind, TransferSatiation, TransferVisibility, Utc, VerifiedActionAuthorship,
-    invalid_dispatch, normalize_transfer_place, normalize_transfer_window, transfer_phase_locked,
+    invalid_dispatch, normalize_transfer_place, normalize_transfer_window,
 };
 
 impl Engine {
@@ -401,144 +401,12 @@ impl Engine {
                 }
                 outcome.created = Some(created.transfer_uid);
             }
-            Action::ReviseTransferPromise {
-                transfer,
-                promise,
-                expected_revision,
-                request_id,
-                terms,
-            } => {
-                if transfer_phase_locked() {
-                    return Err(EngineError::Conflict {
-                        code: "transfer_draft_action_required",
-                        message:
-                            "use revise-transfer-draft so every public term is reviewed together"
-                                .into(),
-                    });
-                }
-                if !terms.delta.is_finite() || terms.delta == 0.0 {
-                    return Err(EngineError::Consequence(
-                        "promise delta must be finite and non-zero".into(),
-                    ));
-                }
-                let transfer = self.resolve(&transfer).await?;
-                self.require_transfer_editor(&transfer, actor.as_deref())
-                    .await?;
-                let promise = promise.trim().to_string();
-                let source = store::misc::get_promise(&self.store.pool, &promise)
-                    .await?
-                    .ok_or_else(|| EngineError::UnknownRecord(promise.clone()))?;
-                if source.transfer_uid.as_deref() != Some(transfer.as_str()) {
-                    return Err(EngineError::Consequence(
-                        "promise does not belong to the selected Transfer".into(),
-                    ));
-                }
-                let record_uid = self.resolve(terms.record.trim()).await?;
-                if !self.may_read_record(actor.as_deref(), &record_uid).await? {
-                    return Err(EngineError::Forbidden(
-                        "Transfer source is unavailable".into(),
-                    ));
-                }
-                let person_token = terms.party.as_deref().ok_or_else(|| {
-                    EngineError::Consequence(
-                        "a single-promise edit cannot turn a promise OPEN; use revise-transfer-draft"
-                            .into(),
-                    )
-                })?;
-                let person_uid = self.resolve(person_token.trim()).await?;
-                let person = store::records::get(&self.store.pool, &person_uid)
-                    .await?
-                    .ok_or_else(|| EngineError::UnknownRecord(person_uid.clone()))?;
-                if person.kind != RecordKind::Person.as_str() {
-                    return Err(EngineError::Consequence(
-                        "promise Person must be a Person record".into(),
-                    ));
-                }
-                let is_known =
-                    store::transfers::party_for_actor(&self.store.pool, &transfer, &person_uid)
-                        .await?
-                        .is_some()
-                        || store::transfers::invitations_for_transfer(&self.store.pool, &transfer)
-                            .await?
-                            .iter()
-                            .any(|invitation| invitation.addressed_person_uid == person_uid);
-                if !is_known {
-                    return Err(EngineError::Consequence(
-                        "promise Person must be a participant or addressed invitee".into(),
-                    ));
-                }
-                let window_end = terms
-                    .window_end
-                    .map(|value| value.trim().to_string())
-                    .filter(|value| !value.is_empty());
-                if let Some(value) = window_end.as_deref() {
-                    let parsed = DateTime::parse_from_rfc3339(value).map_err(|_| {
-                        EngineError::Consequence(format!(
-                            "promise window `{value}` must be an RFC3339 date and time"
-                        ))
-                    })?;
-                    if parsed.with_timezone(&Utc) <= now {
-                        return Err(EngineError::Consequence(
-                            "promise window must end in the future".into(),
-                        ));
-                    }
-                }
-                let condition = terms
-                    .condition
-                    .map(|value| value.trim().to_string())
-                    .filter(|value| !value.is_empty());
-                if let Some(value) = condition.as_deref() {
-                    nucleus::expr::Expr::parse(value).map_err(|error| {
-                        EngineError::Consequence(format!("invalid promise condition: {error}"))
-                    })?;
-                }
-                let request_id = request_id.trim().to_string();
-                let signer = self.signer.lock().await.clone();
-                let fact_actor = actor
-                    .clone()
-                    .or_else(|| signer.as_ref().map(|value| value.actor_uid.clone()));
-                match store::transfers::revise_promise(
-                    &self.store.pool,
-                    store::transfers::PromiseRevisionInput {
-                        transfer_uid: transfer,
-                        item: self
-                            .resolve_transfer_item(
-                                terms.item,
-                                fact_actor.as_deref().unwrap_or_default(),
-                            )
-                            .await?,
-                        promise_uid: promise,
-                        expected_revision,
-                        idempotency_key: request_id,
-                        record_uid,
-                        person_uid,
-                        delta: terms.delta,
-                        window_end,
-                        condition,
-                        reserve_from: terms
-                            .reserve_from
-                            .map(|value| value.as_str().to_string())
-                            .unwrap_or(source.reserve_from),
-                    },
-                    now,
-                    fact_actor,
-                    |hash| signer.as_ref().map(|value| value.sign_hash(hash)),
-                )
-                .await?
-                {
-                    store::transfers::RevisionCommit::Committed { fact, .. } => {
-                        outcome.facts = self.observe_committed_fact(fact, now).await?;
-                    }
-                    store::transfers::RevisionCommit::Replayed { .. } => {}
-                    store::transfers::RevisionCommit::Stale { current_revision } => {
-                        return Err(EngineError::Conflict {
-                            code: "transfer_revision_stale",
-                            message: format!(
-                                "expected transfer revision {expected_revision}, current revision is {current_revision}"
-                            ),
-                        });
-                    }
-                }
+            Action::ReviseTransferPromise { .. } => {
+                return Err(EngineError::Conflict {
+                    code: "transfer_draft_action_required",
+                    message: "use revise-transfer-draft so every public term is reviewed together"
+                        .into(),
+                });
             }
             Action::ReviseTransferDraft {
                 transfer,

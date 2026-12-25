@@ -1708,10 +1708,6 @@ fn default_dependency_required_state() -> String {
     "kept".into()
 }
 
-fn transfer_phase_locked() -> bool {
-    true
-}
-
 fn validate_transfer_application_formula(formula: &str) -> Result<String, EngineError> {
     nucleus::transfer::application::validate(formula)
         .map_err(|error| EngineError::Consequence(format!("invalid application formula: {error}")))
@@ -4488,60 +4484,6 @@ impl Engine {
         ))
     }
 
-    async fn require_transfer_participant(
-        &self,
-        transfer_uid: &str,
-        actor: Option<&str>,
-    ) -> Result<(), EngineError> {
-        self.require_transfer_origin_authority(transfer_uid).await?;
-        let Some(actor) = actor else {
-            return Ok(());
-        };
-        self.require_permission(Some(actor), "transfer:update")
-            .await?;
-        let person = self
-            .actor_person(Some(actor))
-            .await?
-            .expect("authenticated actor");
-        if store::transfers::party_for_actor(&self.store.pool, transfer_uid, &person)
-            .await?
-            .is_some()
-        {
-            return Ok(());
-        }
-        Err(EngineError::Forbidden(
-            "transfer action requires a participant".into(),
-        ))
-    }
-
-    async fn require_transfer_person(
-        &self,
-        transfer_uid: &str,
-        person_uid: &str,
-        actor: Option<&str>,
-    ) -> Result<(), EngineError> {
-        self.require_transfer_origin_authority(transfer_uid).await?;
-        let Some(actor) = actor else {
-            return Ok(());
-        };
-        self.require_permission(Some(actor), "transfer:update")
-            .await?;
-        let expected = self
-            .actor_person(Some(actor))
-            .await?
-            .expect("authenticated actor");
-        if expected == person_uid
-            && store::transfers::party_for_actor(&self.store.pool, transfer_uid, person_uid)
-                .await?
-                .is_some()
-        {
-            return Ok(());
-        }
-        Err(EngineError::Forbidden(
-            "cannot settle as another transfer participant".into(),
-        ))
-    }
-
     async fn check_delete_permission(
         &self,
         record_uid: &str,
@@ -5406,27 +5348,6 @@ impl Engine {
             now,
         )
         .await
-    }
-
-    async fn annotate_many(
-        &self,
-        record_uids: Vec<String>,
-        actor: Option<String>,
-        payload: serde_json::Value,
-        now: chrono::DateTime<Utc>,
-    ) -> Result<Vec<Fact>, EngineError> {
-        let mut out = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for record_uid in record_uids {
-            if !seen.insert(record_uid.clone()) {
-                continue;
-            }
-            out.extend(
-                self.annotate(record_uid, actor.clone(), payload.clone(), now)
-                    .await?,
-            );
-        }
-        Ok(out)
     }
 }
 

@@ -1507,23 +1507,18 @@ impl Engine {
     ) -> Result<Vec<OpenPromiseExport>, EngineError> {
         let visible = store::visibility::visible_targets(&self.store.pool, subject).await?;
         let mut out = Vec::new();
-        for p in store::misc::list_promises(&self.store.pool).await? {
-            if p.state != nucleus::PromiseState::Open || p.party_uid.is_none() {
+        for p in store::misc::matchable_promises(&self.store.pool).await? {
+            if !p
+                .record_uid
+                .as_ref()
+                .is_some_and(|uid| visible.contains(uid))
+            {
                 continue;
             }
-            let Some(record_uid) = &p.record_uid else {
-                continue;
-            };
-            if !visible.contains(record_uid) {
-                continue;
-            }
-            let Some(record) = store::records::get(&self.store.pool, record_uid).await? else {
-                continue;
-            };
             out.push(OpenPromiseExport {
                 promise_uid: p.uid,
-                concept: p.concept_uid.or(record.identity_predicate_uid),
-                unit: p.unit_uid.or(record.unit_uid),
+                concept: p.concept_uid,
+                unit: p.unit_uid,
                 delta: p.delta,
                 window_start: p.window_start,
                 window_end: p.window_end,

@@ -88,11 +88,12 @@ impl Engine {
         if cache.is_empty() {
             return Ok(vec![]);
         }
+        let local = store::misc::matchable_promises(&self.store.pool).await?;
         let mut asked = store::misc::open_decision_subjects(&self.store.pool).await?;
         let mut created = Vec::new();
         for rule_row in rules {
             let rule = MatchRule::from(rule_row);
-            for draft in self.senses_match(&rule, &cache).await? {
+            for draft in self.match_promises(&rule, &local, &cache).await? {
                 let subject = format!("{}|{}", draft.local_promise, draft.remote_promise);
                 if !asked.insert((subject.clone(), "draft".to_string())) {
                     continue;
@@ -127,6 +128,16 @@ impl Engine {
         rule: &MatchRule,
         cache: &[RemoteOpen],
     ) -> Result<Vec<Draft>, EngineError> {
+        let local = store::misc::matchable_promises(&self.store.pool).await?;
+        self.match_promises(rule, &local, cache).await
+    }
+
+    async fn match_promises(
+        &self,
+        rule: &MatchRule,
+        promises: &[store::misc::PromiseRow],
+        cache: &[RemoteOpen],
+    ) -> Result<Vec<Draft>, EngineError> {
         let watch_family = match &rule.watch_concept {
             Some(name) => match store::concepts::resolve(&self.store.pool, name).await? {
                 Some(uid) => Some(
@@ -142,21 +153,9 @@ impl Engine {
 
         let mut conversions = HashMap::new();
         let mut drafts = Vec::new();
-        for local in store::misc::list_promises(&self.store.pool).await? {
-            if local.state != nucleus::PromiseState::Open || local.party_uid.is_none() {
-                continue;
-            }
-            let Some(local_record) = &local.record_uid else {
-                continue;
-            };
-            let Some(record) = store::records::get(&self.store.pool, local_record).await? else {
-                continue;
-            };
-            let local_concept = local
-                .concept_uid
-                .as_deref()
-                .or(record.identity_predicate_uid.as_deref());
-            let local_unit = local.unit_uid.as_deref().or(record.unit_uid.as_deref());
+        for local in promises {
+            let local_concept = local.concept_uid.as_deref();
+            let local_unit = local.unit_uid.as_deref();
             if let (Some(family), Some(c)) = (&watch_family, local_concept) {
                 if !family.contains(c) {
                     continue;

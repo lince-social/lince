@@ -251,4 +251,14 @@ async fn offers_are_ranked_in_the_promised_unit_and_must_overlap_in_time() {
         ["converted", "same", "unspecified", "partial"]
     );
     assert_eq!(drafts[0].score, drafts[1].score);
+
+    open_need(&e, "private.apples", "apple", -1.0).await;
+    let shared = e.open_promise_export("neighbor").await.unwrap();
+    assert_eq!(shared.len(), 1);
+    assert_eq!(shared[0].promise_uid, need);
+    assert!(store::records::mark_deleted(pool, &record).await.unwrap());
+    assert!(e.open_promise_export("neighbor").await.unwrap().is_empty());
+    let remaining = store::misc::matchable_promises(pool).await.unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_ne!(remaining[0].uid, need);
 }

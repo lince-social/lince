@@ -21,11 +21,6 @@ pub mod checkpoint;
 pub mod collab;
 pub mod collab_guard;
 pub mod commands;
-#[allow(
-    dead_code,
-    reason = "Retain communication types used by optional paths"
-)]
-pub mod communication;
 pub mod component_presentation;
 pub mod custom_component;
 pub mod demeter;

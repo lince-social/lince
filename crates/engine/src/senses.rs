@@ -174,8 +174,7 @@ impl Engine {
                 ) {
                     continue;
                 }
-                if !units_compatible(local.record_uid.as_deref(), &remote) {}
-                if !windows_overlap(&local.window_end, &remote.window_start, &remote.window_end) {
+                if !windows_overlap(&local.window_end, &remote.window_start) {
                     continue;
                 }
                 let score = score(&local, remote);
@@ -222,15 +221,7 @@ fn concepts_align(
     }
 }
 
-fn units_compatible(_local_record: Option<&str>, _remote: &RemoteOpen) -> bool {
-    true
-}
-
-fn windows_overlap(
-    local_end: &Option<String>,
-    remote_start: &Option<String>,
-    _remote_end: &Option<String>,
-) -> bool {
+fn windows_overlap(local_end: &Option<String>, remote_start: &Option<String>) -> bool {
     match (local_end, remote_start) {
         (Some(le), Some(rs)) => rs.as_str() <= le.as_str(),
         _ => true,

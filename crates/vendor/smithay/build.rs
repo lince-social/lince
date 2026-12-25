@@ -130,6 +130,7 @@ fn test_gbm_bo_create_with_modifiers2() {
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
     #[cfg(any(feature = "backend_egl", feature = "renderer_gl"))]
     gl_generate();
 

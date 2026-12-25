@@ -1,7 +1,7 @@
 # wayland-backend 0.3.17, patched for Lince (V-02)
 
 This is wayland-backend 0.3.17 exactly as published on crates.io (`.cargo-ok` and
-`.cargo_vcs_info.json` left out), with one patch, used through the root `Cargo.toml`'s
+`.cargo_vcs_info.json` left out), with the changes below, used through the root `Cargo.toml`'s
 `[patch.crates-io]`. It is recorded as V-02 in `crates/compositor/DECISIONS.md`; `main`
 approved it on 26 November.
 
@@ -36,7 +36,12 @@ touched.
 
 A candidate for upstream (smithay/wayland-rs); offering it is the owner's call.
 
-## The diff against upstream
+## Build inputs
+
+The build script watches itself and the C shims it compiles when logging is enabled.
+Cargo tracks Rust sources separately. Documentation edits can reuse the compositor build.
+
+## Server diff against upstream
 
 ```diff
 --- upstream/src/rs/server_impl/client.rs

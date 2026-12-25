@@ -5,6 +5,7 @@ use std::path::Path;
 use lince_ailuros_package::Limits;
 use lince_ailuros_package::manifest::Role;
 use lince_ailuros_package::write::{self, Expectation};
+use lince_journal::model::sources::SourceRoot;
 use lince_journal::model::store::ModelStore;
 use serde::{Deserialize, Serialize};
 
@@ -513,12 +514,26 @@ impl Session {
         &mut self,
         revision: &RevisionId,
         members: &BTreeMap<String, Staged>,
+        journaled: &SourceRoot,
     ) -> Result<(), Error> {
-        let blobs = self
-            .store
-            .put_blobs(members.values().map(|staged| staged.bytes.as_slice()))?;
+        let mut pending = members
+            .iter()
+            .filter(|(path, _)| !journaled.contains_key(path.as_str()))
+            .map(|(_, staged)| staged.bytes.as_slice())
+            .peekable();
+        let mut written = if pending.peek().is_some() {
+            self.store.put_blobs(pending)?
+        } else {
+            Vec::new()
+        }
+        .into_iter();
         let mut kept = Vec::with_capacity(members.len());
-        for ((path, staged), blob) in members.iter().zip(blobs) {
+        for (path, staged) in members {
+            let blob = journaled
+                .get(path.as_str())
+                .copied()
+                .or_else(|| written.next())
+                .ok_or_else(|| Error::Refused(format!("Missing saved bytes for {path}")))?;
             kept.push(SavedMember {
                 path: path.clone(),
                 role: staged.role,
@@ -577,7 +592,7 @@ impl Session {
         revision: &RevisionId,
         members: &BTreeMap<String, Staged>,
     ) -> Result<(), Error> {
-        self.record_saved(revision, members)?;
+        self.record_saved(revision, members, &SourceRoot::new())?;
         self.pending_save = None;
         self.write_state()
     }

@@ -536,22 +536,22 @@ jobs:
 
   # Keep durable saves away from the linker, build cache and their writeback.
   # Both executables and both counter settings use the same machine per cache state.
-  authoring:
+  authoring-cold:
     needs: [plan, scale-build]
     if: ${{ !cancelled() && inputs.authoring_baseline != '' && needs.plan.outputs.authoring != '' }}
-    permissions:
+    permissions: &pair_permissions
       actions: read
       contents: read
-    name: authoring-${{ matrix.temperature }}
-    strategy:
-      fail-fast: false
-      matrix:
-        temperature: [cold, warm]
     runs-on: ubuntu-24.04
     timeout-minutes: 55
+    outputs: &blocked_groups
+      release: ${{ steps.compare_release.outputs.retry }}
+      audit: ${{ steps.compare_audit.outputs.retry }}
     env:
-      TEMPERATURE: ${{ matrix.temperature }}
-    steps:
+      TEMPERATURE: cold
+      PAIR_GROUPS: ${{ needs.plan.outputs.authoring }}
+      ALLOW_STORAGE_RETRY: 'true'
+    steps: &authoring_steps
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -566,7 +566,7 @@ jobs:
         run: bash .github/actions/linux-build/ubuntu.sh ffmpeg strace
       - name: Collect the scale-release executables
         id: release
-        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && contains(needs.plan.outputs.authoring, 'scale-release') }}
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && contains(env.PAIR_GROUPS, 'scale-release') }}
         env:
           GROUP: scale-release
           GH_TOKEN: ${{ github.token }}
@@ -574,7 +574,7 @@ jobs:
         run: bash .github/ailuros-pairs.sh fetch
       - name: Collect the scale-audit executables
         id: audit
-        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && contains(needs.plan.outputs.authoring, 'scale-audit') }}
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && contains(env.PAIR_GROUPS, 'scale-audit') }}
         env:
           GROUP: scale-audit
           GH_TOKEN: ${{ github.token }}
@@ -603,21 +603,56 @@ jobs:
           GROUP: scale-audit
         run: bash .github/ailuros-pairs.sh diagnose
       - name: Keep scale-release measurements and any failures
-        if: ${{ !cancelled() && contains(needs.plan.outputs.authoring, 'scale-release') }}
+        if: ${{ !cancelled() && contains(env.PAIR_GROUPS, 'scale-release') }}
         uses: actions/upload-artifact@v4
         with:
-          name: ailuros-logs-pairs-${{ matrix.temperature }}-scale-release
+          name: ailuros-logs-${{ steps.compare_release.outputs.retry && 'blocked' || 'pairs' }}-${{ env.TEMPERATURE }}-scale-release
           path: ${{ runner.temp }}/scale-release/out/
           if-no-files-found: error
           retention-days: 14
       - name: Keep scale-audit measurements and any failures
-        if: ${{ !cancelled() && contains(needs.plan.outputs.authoring, 'scale-audit') }}
+        if: ${{ !cancelled() && contains(env.PAIR_GROUPS, 'scale-audit') }}
         uses: actions/upload-artifact@v4
         with:
-          name: ailuros-logs-pairs-${{ matrix.temperature }}-scale-audit
+          name: ailuros-logs-${{ steps.compare_audit.outputs.retry && 'blocked' || 'pairs' }}-${{ env.TEMPERATURE }}-scale-audit
           path: ${{ runner.temp }}/scale-audit/out/
           if-no-files-found: error
           retention-days: 14
+
+  authoring-warm:
+    needs: [plan, scale-build]
+    if: ${{ !cancelled() && inputs.authoring_baseline != '' && needs.plan.outputs.authoring != '' }}
+    permissions: *pair_permissions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    outputs: *blocked_groups
+    env:
+      TEMPERATURE: warm
+      PAIR_GROUPS: ${{ needs.plan.outputs.authoring }}
+      ALLOW_STORAGE_RETRY: 'true'
+    steps: *authoring_steps
+
+  authoring-cold-retry:
+    needs: authoring-cold
+    if: ${{ !cancelled() && (needs.authoring-cold.outputs.release == 'scale-release' || needs.authoring-cold.outputs.audit == 'scale-audit') }}
+    permissions: *pair_permissions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      TEMPERATURE: cold
+      PAIR_GROUPS: ${{ needs.authoring-cold.outputs.release }} ${{ needs.authoring-cold.outputs.audit }}
+    steps: *authoring_steps
+
+  authoring-warm-retry:
+    needs: authoring-warm
+    if: ${{ !cancelled() && (needs.authoring-warm.outputs.release == 'scale-release' || needs.authoring-warm.outputs.audit == 'scale-audit') }}
+    permissions: *pair_permissions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      TEMPERATURE: warm
+      PAIR_GROUPS: ${{ needs.authoring-warm.outputs.release }} ${{ needs.authoring-warm.outputs.audit }}
+    steps: *authoring_steps
 
   # Ailuros 04: "Evaluate the brepkit adapter against analytical shapes and the optional OCCT
   # reference. Qualify topology, precision, STEP readback and redistribution before selecting a

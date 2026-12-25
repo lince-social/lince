@@ -475,10 +475,11 @@ impl Session {
         session.journal_staged("open")?;
         session.base = Some(revision.clone());
         session.exported = Some(revision.clone());
-        session.exported_members = session.staged.clone();
         session.history = vec![revision.clone()];
         let members = session.staged.clone();
-        session.record_saved(&revision, &members)?;
+        let journaled = session.store.source_files()?;
+        session.record_saved(&revision, &members, &journaled)?;
+        session.exported_members = members;
         session.exported_at = Some(session.store.seen());
         session.write_state()?;
         session.review = session.rebuild_review();

@@ -97,10 +97,18 @@ scratch_profile
 label=drive-pairs-$TEMPERATURE
 report=$out/$label-report.json
 status=0
+rm -f "$out/storage-blocked"
 bash .github/ailuros-authoring.sh "$program" drive --host null \
     --suite ailuros-authoring-cost --limit 300 --baseline "$baseline" --trials 5 \
     --temperature "$TEMPERATURE" --instrumentation "$instrumentation" \
     --revision "$GITHUB_SHA" --report "$report" > "$out/$label.log" 2>&1 || status=$?
+if [[ $status == 75 && ${ALLOW_STORAGE_RETRY:-} == true && -f $out/storage-blocked && ! -e $report ]]; then
+    echo "$label blocked" > "$out/status.txt"
+    echo "retry=$GROUP" >> "$GITHUB_OUTPUT"
+    echo "Storage was busy before $label ($GROUP). Retry once on a fresh runner." >> "$GITHUB_STEP_SUMMARY"
+    tail -c 3000 "$out/$label.log"
+    exit 0
+fi
 if [[ -s $report ]]; then
     jq '.cases[].paired.comparison' "$report" | tee -a "$out/$label.log"
     python3 .github/ailuros-authoring-report.py "$report" "$TEMPERATURE" "$instrumentation" \

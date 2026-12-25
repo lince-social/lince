@@ -49,6 +49,32 @@ fn edit(session: &mut Session, value: &str) {
 }
 
 #[test]
+fn the_opening_revision_keeps_sources_references_and_derived_bytes_after_restart() {
+    for name in ["Divider.ailuros", "Divider-study.ailuros"] {
+        let archive_path = std::path::Path::new(STUDY_ARCHIVE).with_file_name(name);
+        let scratch = tempdir().unwrap();
+        let home = scratch.path().join("branch");
+        let mut archive = Archive::open_path(&archive_path).unwrap();
+        let (session, opened) = Session::open_in(&home, &mut archive, Limits::DEFAULT).unwrap();
+        let base = opened.base.unwrap();
+        let original = members(&session);
+        assert!(session.sources().values().any(|m| m.role == Role::Reference));
+        assert_eq!(
+            session.sources().values().any(|m| m.role == Role::Derived),
+            name == "Divider-study.ailuros"
+        );
+        drop(session);
+        let (recovered, _) = Session::recover_in(&home, Limits::DEFAULT).unwrap();
+        let exported = scratch.path().join("original.ailuros");
+        recovered.export_revision(&base, &exported, Expectation::absent()).unwrap();
+        let mut saved = Archive::open_path(&exported).unwrap();
+        let (reopened, info) = Session::open(&mut saved, Limits::DEFAULT).unwrap();
+        assert_eq!(info.base, Some(base));
+        assert_eq!(members(&reopened), original);
+    }
+}
+
+#[test]
 fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     let scratch = tempdir().expect("a scratch directory");
     let home = scratch.path().join("home");

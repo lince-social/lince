@@ -66,4 +66,4 @@ def ready(mode, wait=settled):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["paired", "diagnostic"])
-    raise SystemExit(0 if ready(parser.parse_args().mode) else 1)
+    raise SystemExit(0 if ready(parser.parse_args().mode) else 75)

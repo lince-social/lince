@@ -1,5 +1,9 @@
 """Exercise the independent paired authoring checker without a performance run."""
+import hashlib
+import os
 import runpy
+import shutil
+import subprocess
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -123,6 +127,45 @@ class ReplayChecks(unittest.TestCase):
 
 
 class StorageChecks(unittest.TestCase):
+    def test_only_a_blocked_first_launch_can_request_a_new_runner(self):
+        script = Path(__file__).resolve().with_name("ailuros-pairs.sh")
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            group = "scale-audit"
+            work = root / group
+            out = work / "out"
+            out.mkdir(parents=True)
+            (work / "authoring-baseline").mkdir()
+            binary = Path(shutil.which("bash")).resolve()
+            digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+            for name, path in [("program", "candidate"), ("baseline", "authoring-baseline/program")]:
+                (work / path).symlink_to(binary)
+                (out / f"{name}.log").write_text(f"{digest}  target/release/lince-interface\n")
+            launch = root / ".github/ailuros-authoring.sh"
+            launch.parent.mkdir()
+            launch.write_text('if [[ $BLOCKED == yes ]]; then touch "$RUNNER_TEMP/out/storage-blocked"; fi\nexit 75\n')
+            output = root / "output"
+            report = out / "drive-pairs-warm-report.json"
+            env = dict(os.environ, RUNNER_TEMP=directory, TEMPERATURE="warm", GROUP=group,
+                       GITHUB_REF="refs/heads/main", GITHUB_SHA="a" * 40, GITHUB_ACTIONS="true",
+                       GITHUB_RUN_ID="local", GITHUB_RUN_ATTEMPT="1", GH_TOKEN="", GITHUB_TOKEN="",
+                       GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(root / "summary"))
+            for allowed, blocked, started, retry in [("true", "yes", False, True),
+                                                      ("true", "no", False, False),
+                                                      ("false", "yes", False, False),
+                                                      ("true", "yes", True, False)]:
+                with self.subTest(allowed=allowed, blocked=blocked, started=started):
+                    output.write_text("")
+                    if started:
+                        report.touch()
+                    result = subprocess.run(["bash", str(script), "compare"], cwd=root,
+                                            env=dict(env, BLOCKED=blocked, ALLOW_STORAGE_RETRY=allowed),
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0 if retry else 1, result.stderr)
+                    self.assertEqual(output.read_text(), f"retry={group}\n" if retry else "")
+                    self.assertEqual((out / "status.txt").read_text(),
+                                     f"drive-pairs-warm {'blocked' if retry else '1'}\n")
+
     def test_reads_some_pressure_and_active_writeback(self):
         pressure = ("some avg10=51.41 avg60=25.64 avg300=8.31 total=41206274\n"
                     "full avg10=49.13 avg60=24.27 avg300=7.80 total=40000000\n")

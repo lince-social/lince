@@ -70,12 +70,19 @@ mode=diagnostic
 for arg in "$@"; do
     if [[ $arg == --baseline ]]; then mode=paired; fi
 done
-if ! python3 .github/ailuros-authoring-storage.py "$mode" >> "$out/authoring-storage.log"; then
+if python3 .github/ailuros-authoring-storage.py "$mode" >> "$out/authoring-storage.log"; then
+    record before
+else
+    status=$?
     record blocked
+    if [[ $status == 75 && $mode == paired && ${ALLOW_STORAGE_RETRY:-} == true ]]; then
+        echo "::warning::Storage preflight blocked $GROUP before either executable ran."
+        touch "$out/storage-blocked"
+        exit 75
+    fi
     echo "::error::Authoring storage preflight failed. See authoring-storage.log."
     exit 1
 fi
-record before
 status=0
 if [[ ${LINCE_AUTHORING_WAITS:-} == 1 ]]; then
     [[ $mode == diagnostic ]] || exit 2

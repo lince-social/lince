@@ -774,7 +774,7 @@ pub fn build() -> serde_json::Value {
     serde_json::json!({
         "program": env!("CARGO_PKG_NAME"),
         "version": env!("CARGO_PKG_VERSION"),
-        "revision": option_env!("LINCE_REVISION"),
+        "revision": utils::build_info::stamped_revision(),
         "optimized": !cfg!(debug_assertions),
     })
 }

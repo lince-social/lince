@@ -7,6 +7,9 @@ mod dispatch;
 
 #[cfg(target_os="linux")]
 fn main() -> std::process::ExitCode {
+    if let Some(revision) = option_env!("LINCE_REVISION").or(option_env!("GIT_REVISION")) {
+        utils::build_info::set_revision(revision);
+    }
     use std::process::ExitCode;
     if std::env::args().nth(1).as_deref()==Some(lince_worker::CHILD_COMMAND) {
         return lince_worker::child::main_with(lince_laboratory::METHODS);

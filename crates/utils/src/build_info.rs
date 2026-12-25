@@ -19,6 +19,10 @@ pub fn revision() -> &'static str {
     REVISION.get().copied().unwrap_or("unknown")
 }
 
+pub fn stamped_revision() -> Option<&'static str> {
+    revision_is_stamped().then(revision)
+}
+
 pub fn revision_is_stamped() -> bool {
     revision() != "unknown"
 }

@@ -43,10 +43,8 @@ jobs:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
-        id: cache
         with:
-          scope: geist-${{ matrix.lane }}
-          fallback-scope: ${{ (matrix.lane == 'studies' || matrix.lane == 'learning' || matrix.lane == 'host' || matrix.lane == 'placement') && 'geist-release' || 'geist-joined' }}
+          scope: ${{ (matrix.lane == 'studies' || matrix.lane == 'learning' || matrix.lane == 'host' || matrix.lane == 'placement') && 'linux-release' || 'linux-checks-desktop' }}
       - name: Exercise selected owners and preserve every failure
         shell: bash
         run: |
@@ -70,9 +68,3 @@ jobs:
           path: target/geist-focus
           retention-days: ${{ (matrix.lane == 'host' || matrix.lane == 'placement') && 5 || 30 }}
           if-no-files-found: warn
-      - uses: actions/cache/save@v4
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}

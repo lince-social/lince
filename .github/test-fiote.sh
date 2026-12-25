@@ -22,19 +22,19 @@ run() {
 
 case "${1:-}" in
     check)
-        run cargo check --locked --tests -p lince-cell -p transport -p engine -p lince-fiote \
+        run cargo check --locked --tests -p lince-cell -p lince-cell-services -p transport -p engine -p lince-fiote \
             -p protein -p lince-fiote-castle -p lince-boards -p lince-component-hosts \
             -p lince-interface -p lince-records
         run cargo check --locked -p lince --no-default-features --features instinct
         ;;
     cell)
-        run cargo test --locked -p lince-cell --lib fiote::
+        run cargo test --locked -p lince-cell-services --lib fiote::
         run cargo test --locked -p lince-cell --test geist_karma fiote_turn
         # These ignored tests only need the in-tree agent. Never select the live
         # provider or owner credential fixtures in this job.
         run cargo build --locked -p lince-fiote --features test-agent --bin lince-acp-test-agent
         export LINCE_TEST_AGENT_BIN="$PWD/target/debug/lince-acp-test-agent"
-        run cargo test --locked -p lince-cell --lib -- --ignored --test-threads=1 \
+        run cargo test --locked -p lince-cell-services --lib -- --ignored --test-threads=1 \
             agent_login_check_and_conversation_workflow \
             agent_question_answers_stay_on_the_question_and_cancel_when_the_turn_stops \
             working_directory_external_sessions_reopen_when_the_inherited_directory_changes
@@ -48,7 +48,7 @@ case "${1:-}" in
             runtime="$scratch/$(printf '%0*d' "$((bytes - ${#socket}))" 0)"
             mkdir -m 700 "$runtime"
             run env XDG_RUNTIME_DIR="$runtime" LINCE_MCP_TEST_BIN="$(realpath "$launcher")" \
-                LINCE_MCP_TEST_BYTES="$bytes" cargo test --locked -p lince-cell --lib -- \
+                LINCE_MCP_TEST_BYTES="$bytes" cargo test --locked -p lince-cell-services --lib -- \
                 --ignored exported_pairings_
         done
         ;;
@@ -96,11 +96,15 @@ case "${1:-}" in
         # Keep the matching ACP peer with the test executable, including on a failed walk.
         peer=(-p lince-fiote --features lince-fiote/test-agent --bin lince-acp-test-agent)
         if [[ $1 == desktop ]]; then
-            cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park "${peer[@]}"
+            if [[ ${REUSED_DESKTOP:-false} != true ]]; then
+                cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park,facade
+            fi
+            cargo build --locked --release --target "$BUILD_TARGET" "${peer[@]}"
             binary=fiote-out/lince
             cp "target/$BUILD_TARGET/release/lince" "$binary"
             cp "target/$BUILD_TARGET/release/lince-acp-test-agent" fiote-out/
             "$binary" --build-info > fiote-out/build-info.json
+            bash .github/scripts/build-identity.sh release fiote-out/build-info.json
         else
             cargo build --locked -p lince-interface --bin lince-interface "${peer[@]}"
             binary=fiote-out/lince-interface

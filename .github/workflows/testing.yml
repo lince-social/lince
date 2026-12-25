@@ -8,11 +8,12 @@ on:
         type: string
         default: ''
       release_run_id:
-        description: Optional Release Build run ID for this commit. Leave blank to build the executable here.
+        description: Optional Release Build run ID for this commit. Leave blank for development tests only.
         type: string
         default: ''
 
 permissions:
+  actions: read
   contents: read
 
 env:
@@ -46,19 +47,29 @@ jobs:
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - uses: ./.github/actions/linux-build
+      - name: Look for a verified development desktop
+        id: desktop
+        if: matrix.mode == 'desktop' && inputs.rust_version == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/reuse-desktop.sh debug
       - uses: ./.github/actions/rust-artifacts
-        id: cache
-        with:
-          scope: linux-checks-${{ matrix.mode }}
+        if: steps.desktop.outputs.found != 'true'
       - name: Check selected Linux build
+        if: steps.desktop.outputs.found != 'true'
         env:
           CHECK_MODE: ${{ matrix.mode }}
         run: |
           case "$CHECK_MODE" in
-            desktop) cargo build --locked -p lince -p xtask --features lince/instinct,lince/park,lince/facade --timings ;;
-            headless) cargo check --locked -p lince --no-default-features --features instinct,facade --timings ;;
+            desktop) cargo build --locked -p lince --bin lince --features instinct,park,facade --timings ;;
+            headless) cargo check --locked -p xtask -p lince --no-default-features --features lince/instinct,lince/facade --timings ;;
             *) exit 1 ;;
           esac
+      - name: Verify the tested desktop
+        if: matrix.mode == 'desktop'
+        run: |
+          target/debug/lince --build-info > target/debug/debug-build-info.json
+          bash .github/scripts/build-identity.sh debug target/debug/debug-build-info.json
       - name: Keep the desktop executable for manual verification
         if: matrix.mode == 'desktop'
         uses: actions/upload-artifact@v4
@@ -70,13 +81,6 @@ jobs:
       - name: Run the desktop suite with the application
         if: matrix.mode == 'desktop'
         run: bash .github/test-desktop.sh target/debug/lince
-      - name: Save compiled inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
       - name: Upload compilation timings
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -107,24 +111,14 @@ jobs:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
-        id: cache
-        with:
-          scope: linux-regressions-${{ matrix.suite }}
       - name: Run Rust tests with their own test harnesses
         env:
           TEST_SUITE: ${{ matrix.suite }}
         run: bash .github/test-linux.sh
-      - name: Save compiled test inputs
-        if: steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != ''
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ steps.cache.outputs.key }}
 
   release-desktop:
     name: Linux release desktop tests
-    if: inputs.rust_version == '' || inputs.release_run_id != ''
+    if: inputs.rust_version == '' && inputs.release_run_id != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     permissions:
@@ -138,44 +132,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download the selected Release Build
-        if: inputs.release_run_id != ''
-        uses: actions/download-artifact@v4
-        with:
-          name: lince-binary-artifacts-${{ env.BUILD_TARGET }}
-          path: ${{ runner.temp }}/binary-artifacts
-          run-id: ${{ inputs.release_run_id }}
-          github-token: ${{ github.token }}
-      - name: Verify the revision and unpack the desktop and CAD worker
-        if: inputs.release_run_id != ''
-        run: |
-          archive="$RUNNER_TEMP/binary-artifacts/lince-$BUILD_TARGET.tar.gz"
-          [[ $(tar -xOf "$archive" lince/revision) == "$GITHUB_SHA" ]] || {
-            echo "::error::The selected release does not match $GITHUB_SHA"
-            exit 1
-          }
-          mkdir -p "target/$BUILD_TARGET/release"
-          tar -xzf "$archive" -C "target/$BUILD_TARGET/release" --strip-components=2 lince/bin
-
-      - uses: ./.github/actions/rust-version
-        if: inputs.release_run_id == ''
-        id: toolchain
-      - uses: dtolnay/rust-toolchain@master
-        if: inputs.release_run_id == ''
-        with:
-          toolchain: ${{ steps.toolchain.outputs.version }}
-          targets: ${{ env.BUILD_TARGET }}
-      - uses: ./.github/actions/linux-build
-        if: inputs.release_run_id == ''
-      - uses: ./.github/actions/rust-artifacts
-        if: inputs.release_run_id == ''
-        with:
-          scope: linux-release
-          target: ${{ env.BUILD_TARGET }}
-      - name: Build the release executable for testing
-        if: inputs.release_run_id == ''
-        run: cargo xtask park release --target "$BUILD_TARGET"
-
+      - name: Verify the selected release desktop and CAD worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN: ${{ inputs.release_run_id }}
+        run: bash .github/scripts/reuse-desktop.sh release "$RELEASE_RUN"
       - name: Test the release executable
         run: bash .github/test-desktop.sh "target/$BUILD_TARGET/release/lince"
 
@@ -194,6 +155,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - run: bash .github/scripts/test-build-inputs.sh
       - name: Verify the release artifact identity
         shell: bash
         run: |
@@ -201,12 +163,12 @@ jobs:
           trap 'rm -rf -- "$directory"' EXIT
           application="$directory/application.json"
           changed="$directory/changed.json"
-          printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"features":{"ui":true,"instinct":true,"park":true,"facade":true}}' > "$application"
+          printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"instrumented":false,"profile":"release","opt_level":"3","features":{"ui":true,"instinct":true,"park":true,"facade":true}}' > "$application"
           validate_release() {
             jq -L institute/packaging/linux -es 'include "build-info"; institute_release' "$1" >/dev/null
           }
           validate_release "$application"
-          for mutation in '.optimized=false' '.features.ui=false' '.features.facade=false' 'del(.features.facade)' '.target="aarch64-apple-darwin"' '.version=null' '.features.extra=true'; do
+          for mutation in '.profile="debug"' 'del(.profile)' '.opt_level="1"' '.optimized=false' '.features.ui=false' '.features.facade=false' 'del(.features.facade)' '.target="aarch64-apple-darwin"' '.version=null' '.features.extra=true'; do
             jq "$mutation" "$application" > "$changed"
             if validate_release "$changed"; then
               echo "Invalid release was accepted: $mutation" >&2

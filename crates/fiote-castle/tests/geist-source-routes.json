@@ -83,8 +83,8 @@
       "reason": "The native picker pages the same assistant directory as the Fiote service. The adapter supplies the view and offset and limits the list to thirty entries.",
       "via": [
         "interface/src/adapter/fiote/entry.rs::run",
-        "cell/src/fiote.rs::discover",
-        "cell/src/fiote.rs::handle"
+        "cell-services/src/fiote.rs::discover",
+        "cell-services/src/fiote.rs::handle"
       ]
     },
     "assistant.Inspect.AssistantInspect": {
@@ -100,7 +100,7 @@
       "reason": "Resolve the view's saved request identity before looking up its private assistant receipt.",
       "via": [
         "interface/src/adapter/fiote/entry.rs::run",
-        "cell/src/fiote.rs::handle"
+        "cell-services/src/fiote.rs::handle"
       ]
     },
     "assistant.Send.AssistantSend": {
@@ -116,7 +116,7 @@
       "reason": "Resolve the recipient, text, authorized file bytes and optional reference into a typed request. The entry gate correlates later inspections with that request.",
       "via": [
         "interface/src/adapter/fiote/entry.rs::run",
-        "cell/src/fiote.rs::handle"
+        "cell-services/src/fiote.rs::handle"
       ]
     },
     "look.operator": {

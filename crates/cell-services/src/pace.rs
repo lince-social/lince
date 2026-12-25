@@ -1,8 +1,8 @@
 use std::time::Duration;
 
-pub(crate) const IDLE_CEILING: Duration = Duration::from_secs(300);
+pub const IDLE_CEILING: Duration = Duration::from_secs(300);
 
-pub(crate) async fn rest(
+pub async fn rest(
     changes: &mut engine::GeneralQueryChanges,
     period: Option<Duration>,
     settle: Duration,

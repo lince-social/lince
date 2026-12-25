@@ -1,0 +1,59 @@
+name: Build comparisons
+
+on:
+  workflow_dispatch:
+    inputs:
+      comparison:
+        description: Select the builds to time on clean runners
+        type: choice
+        options: [development, release, both]
+        default: development
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  BUILD_TARGET: x86_64-unknown-linux-gnu
+  LINCE_BUILD_ENVIRONMENT: "1"
+  LINCE_CI_LINKER: mold
+  LINCE_REVISION: ${{ github.sha }}
+  CARGO_INCREMENTAL: "0"
+  RUST_MIN_STACK: "33554432"
+
+jobs:
+  sample:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.comparison == 'both' && '["dev-0","dev-1","release","cached-lto"]' || inputs.comparison == 'release' && '["release","cached-lto"]' || '["dev-0","dev-1"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-toolchain
+      - name: Time compilation and functional tests
+        run: python3 -B .github/scripts/build-bench.py ${{ matrix.variant }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: measurements-${{ matrix.variant }}
+          path: |
+            target/measurements/
+            target/cargo-timings/*.html
+            target/desktop-smoke/*.json
+          if-no-files-found: warn
+          retention-days: 7
+  compare:
+    runs-on: ubuntu-24.04
+    if: ${{ !cancelled() }}
+    needs: sample
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: measurements-*
+          path: target/results
+      - run: python3 -B .github/scripts/build-bench.py report

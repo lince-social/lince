@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/runtime"
+export RUNNER_TEMP="$scratch" GITHUB_OUTPUT="$scratch/output" GITHUB_STEP_SUMMARY="$scratch/summary"
+export BUILD_TARGET=x86_64-unknown-linux-gnu GITHUB_REPOSITORY=example/lince
+export GITHUB_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+mkdir -p "$scratch/.github/scripts" "$scratch/institute" "$scratch/runtime"
+cp .github/scripts/{reuse-desktop,build-identity}.sh "$scratch/.github/scripts/"
+cp -R institute/packaging "$scratch/institute/"
+python3 -B - <<'PYTHON'
+import io
+import runpy
+
+compare = runpy.run_path(".github/scripts/build-bench.py")["compare"]
+baseline = dict(revision="test", cases={"edit": 3}, cpus=4, bytes=2**20,
+                cold=100, edited=20, unchanged=1, tests=12)
+trial = dict(baseline, cold=105, edited=22, tests=10)
+output = io.StringIO()
+compare({"dev-0": baseline, "dev-1": trial}, output)
+assert "after 3 test passes" in output.getvalue()
+output = io.StringIO()
+compare({"dev-0": baseline, "dev-1": dict(trial, revision="other")}, output)
+assert "Incomparable inputs" in output.getvalue() and "finished" not in output.getvalue()
+PYTHON
+cd "$scratch"
+mkdir -p lince/bin
+printf '\177ELFapplication' > lince/bin/lince
+printf '\177ELFworker' > lince/bin/lince-cad-brepkit
+echo "$GITHUB_SHA" > lince/revision
+jq -n --arg revision "$GITHUB_SHA" --arg target "$BUILD_TARGET" \
+  '{revision:$revision,target:$target,version:"0.8.0",instrumented:false,profile:"release",opt_level:"3",optimized:true,
+  features:{facade:true,ui:true,park:true,instinct:true}}' > lince/build-info.json
+jq '.profile="debug" | .opt_level="0" | .optimized=false' lince/build-info.json > debug-build-info.json
+bash .github/scripts/build-identity.sh debug debug-build-info.json
+bash .github/scripts/build-identity.sh release lince/build-info.json
+for mutation in '.instrumented=true' '.profile="debug"' '.opt_level="1"' 'del(.profile)' '.revision="other"' \
+  '.target="aarch64-unknown-linux-gnu"' '.optimized=false' '.features.park=false' '.features.measure=true'; do
+  jq "$mutation" lince/build-info.json > changed.json
+  if bash .github/scripts/build-identity.sh release changed.json; then exit 1; fi
+done
+if bash .github/scripts/build-identity.sh debug lince/build-info.json; then exit 1; fi
+package=lince-$BUILD_TARGET.tar.gz
+tar -czf "$package" lince
+sha256sum "$package" > "$package.sha256"
+python3 -B - "$package" <<'PY'
+import sys
+import zipfile
+
+with zipfile.ZipFile("release.zip", "w") as archive:
+    archive.write(sys.argv[1])
+    archive.write(sys.argv[1] + ".sha256")
+with zipfile.ZipFile("debug.zip", "w") as archive:
+    archive.write("lince/bin/lince", "lince")
+    archive.write("debug-build-info.json")
+PY
+gh() {
+  case "$2" in
+    */workflows/*/runs\?*)
+      jq -n --arg sha "${revision:-$GITHUB_SHA}" --arg repo "$GITHUB_REPOSITORY" \
+        '{workflow_runs:[{id:42,head_sha:$sha,head_repository:{full_name:$repo},event:"push"}]}'
+      ;;
+    */runs/42/artifacts\?*)
+      jq -n --arg name "${name:?expected artifact name}" --arg hash "${hash:-$(sha256sum "$mode.zip" | cut -d ' ' -f1)}" \
+        '{artifacts:[{id:7,expired:false,name:$name,digest:("sha256:"+$hash)}]}'
+      ;;
+    */artifacts/7/zip) cat "$mode.zip" ;;
+    *) return 1 ;;
+  esac
+}
+export -f gh
+for mode in debug release; do
+  bash .github/scripts/reuse-desktop.sh "$mode" 42
+  grep -qx found=true "$GITHUB_OUTPUT"
+  : > "$GITHUB_OUTPUT"
+  revision=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb bash .github/scripts/reuse-desktop.sh "$mode"
+  grep -qx found=false "$GITHUB_OUTPUT"
+  : > "$GITHUB_OUTPUT"
+  if bash .github/scripts/reuse-desktop.sh "$mode" 41 > "$scratch/refused"; then exit 1; fi
+  if hash=$(printf '%064d' 0) bash .github/scripts/reuse-desktop.sh "$mode" 42 > "$scratch/refused" 2>&1; then exit 1; fi
+done
+cmp lince/bin/lince target/debug/lince
+cmp lince/bin/lince "target/$BUILD_TARGET/release/lince"
+cmp lince/bin/lince-cad-brepkit "target/$BUILD_TARGET/release/lince-cad-brepkit"
+echo "Build identity and artifact reuse checks passed"

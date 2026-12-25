@@ -4,7 +4,7 @@ pub mod compiled;
 pub mod editable;
 pub mod equivalent;
 pub mod fmi;
-pub mod hierarchy;
+pub use lince_circuit_review::hierarchy;
 pub(crate) mod inputs;
 pub mod instruments;
 pub mod model;

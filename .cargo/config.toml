@@ -1,4 +1,5 @@
 [alias]
+fast = "build --locked -p lince --bin lince --features instinct,park,facade --timings"
 xtask = "run -p xtask --"
 
 [build]

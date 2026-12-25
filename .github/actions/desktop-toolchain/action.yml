@@ -1,0 +1,15 @@
+name: Prepare the Linux desktop toolchain
+description: Install pinned Rust and the native desktop libraries
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/rust-version
+      id: toolchain
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ steps.toolchain.outputs.version }}
+        targets: ${{ env.BUILD_TARGET }}
+
+    - uses: ./.github/actions/linux-build

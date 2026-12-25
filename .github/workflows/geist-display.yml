@@ -55,11 +55,8 @@ jobs:
           "$room/playback"
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
-        id: cache
         with:
-          scope: geist-display-measure-native
-          target: ${{ env.BUILD_TARGET }}
-          fallback-scope: linux-release
+          scope: linux-release
       - name: Build the isolated instrumented release
         id: package
         run: |
@@ -94,12 +91,6 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/cache/save@v4
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
 
   rehearse:
     needs: binary

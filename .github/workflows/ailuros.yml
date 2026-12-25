@@ -86,8 +86,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: never
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
-  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
   LINCE_CI_LINKER: mold
   LINCE_BUILD_ENVIRONMENT: "1"
   LINCE_REVISION: ${{ github.sha }}
@@ -121,9 +121,9 @@ jobs:
           # cargo test arguments whose log the drive counts in its verification tally)
           groups = {
               "ecad": ("lince-ecad", "", ""),
-              "project": ("lince-ailuros lince-ailuros-package lince-ailuros-project lince-firmware-build", "", ""),
+              "project": ("lince-ailuros lince-ailuros-package lince-ailuros-project lince-circuit-review lince-driver-case lince-firmware-build", "", ""),
               "circuits": ("lince-network-solver lince-network-instruments lince-mixed-signal lince-kernel lince-journal lince-scene lince-specimen lingua", "", ""),
-              "motion": ("lince-dynamics lince-world lince-worker lince-hand-input lince-av", "", "ffmpeg"),
+              "motion": ("lince-dynamics lince-world lince-stage-scene lince-worker lince-hand-input lince-av", "", "ffmpeg"),
               # --lib: every Ailuros change is in src/. The Geist tests in tests/ share one branch
               # lock and fail at random with "branch busy", which is unrelated to Ailuros.
               "laboratory": ("lince-laboratory lince-ide", "--lib", ""),
@@ -158,20 +158,13 @@ jobs:
               raise SystemExit(f"Unknown groups: {unknown}; known: {sorted([*groups, *separate])}")
           # Reuse compiled dependencies only. Cargo still resolves the complete
           # feature graph and each group builds its own binaries and runs its tests.
-          # Try a sibling when the runner has evicted this group's own inputs.
-          sibling = {
-              "cases": "interface", "interface": "cases", "scale": "cases",
-              "scale-audit": "scale-release", "scale-release": "installed",
-              "engine": "karma", "karma": "engine", "cell": "owners",
-          }
           include = []
           for g in wanted:
               if g in separate:
                   continue
               packages, args, apt, *drive = groups[g]
               drive, features, tests = (list(drive) + ["", "", ""])[:3]
-              include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features, "tests": tests,
-                              "fallback": "ailuros-" + sibling[g] if g in sibling else ""})
+              include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features, "tests": tests})
           # Only these two builds feed the paired comparisons. Let them
           # release their measurements even while large UI suites run.
           scales = [row for row in include if row["group"] in ("scale-release", "scale-audit")]
@@ -238,10 +231,8 @@ jobs:
           read -ra packages <<< "$PACKAGES"
           bash .github/actions/linux-build/ubuntu.sh "${packages[@]}"
       - uses: ./.github/actions/rust-artifacts
-        id: cache
         with:
-          scope: ailuros-${{ matrix.group }}
-          fallback-scope: ${{ matrix.fallback }}
+          scope: ${{ contains(matrix.args, '--release') && 'linux-release' || 'linux-checks-desktop' }}
 
       - name: Build and run the tests
         working-directory: ${{ env.BUILD_ROOT }}
@@ -504,14 +495,6 @@ jobs:
             ${{ runner.temp }}/out/status.txt
             ${{ runner.temp }}/out/summary.md
           retention-days: 14
-
-      - name: Save compiled test inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ steps.cache.outputs.key }}
 
       - name: Fail when a package failed
         run: |
@@ -1289,34 +1272,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: ./.github/actions/rust-version
-        id: toolchain
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.toolchain.outputs.version }}
-          targets: ${{ env.BUILD_TARGET }}
-      - uses: ./.github/actions/linux-build
-      - uses: ./.github/actions/rust-artifacts
-        id: cache
-        with:
-          scope: ailuros-installed
-          target: ${{ env.BUILD_TARGET }}
-          fallback-scope: linux-release
-      # Exactly as `build.yml`'s "Build native Lince" builds the release.
-      - name: Build the release
-        timeout-minutes: 105
-        shell: bash
+      - name: Look for the packaged release at this revision
+        id: desktop
         env:
-          LINCE_REVISION: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/reuse-desktop.sh release
+      - uses: ./.github/actions/desktop-toolchain
+        if: steps.desktop.outputs.found != 'true'
+      - uses: ./.github/actions/rust-artifacts
+        if: steps.desktop.outputs.found != 'true'
+        with:
+          scope: linux-release
+      - name: Build the release
+        if: steps.desktop.outputs.found != 'true'
+        timeout-minutes: 150
+        shell: bash
         run: |
-          set -euo pipefail
           mkdir -p target
           cargo xtask park release --target "$BUILD_TARGET" > target/release-build-info.json
-      # The archive keeps `build.yml`'s "Package Linux binary" layout: the retest reads
-      # `lince/bin/lince` from it, the compiled ELF itself, with the released solid evaluator
-      # (04, `kernels::RELEASED_DRIVER`) beside it, which `cargo xtask park release` built for the
-      # target and placed beside the application.
+          bash .github/scripts/build-identity.sh release target/release-build-info.json
       - name: Package the binary
+        if: steps.desktop.outputs.found != 'true'
         id: package
         shell: bash
         run: |
@@ -1419,10 +1395,3 @@ jobs:
           path: ${{ runner.temp }}/retest/provided/out/installed-provided*
           if-no-files-found: error
           retention-days: 14
-      - name: Save compiled inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ steps.cache.outputs.key }}

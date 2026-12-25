@@ -4,11 +4,10 @@ pub mod damage;
 pub mod drawlist;
 pub mod nodes;
 pub mod overlay;
-pub mod statics;
+pub use lince_stage_scene::{statics, types};
 pub mod streams;
 pub(crate) mod summary;
 pub mod table;
-pub mod types;
 
 use crate::gpu::bindings::TableId;
 use table::Table;

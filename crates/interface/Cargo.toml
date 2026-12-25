@@ -36,6 +36,8 @@ cc = "1.2"
 pkg-config = "0.3"
 
 [dependencies]
+lince-circuit-review = { path = "../circuit-review" }
+lince-driver-case = { path = "../driver-case" }
 async-trait.workspace = true
 lince-mixed-signal = {path="../mixed-signal"}
 getrandom.workspace = true

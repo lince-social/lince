@@ -68,10 +68,6 @@ jobs:
           components: clippy
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
-        id: cache
-        with:
-          scope: stage-checks
-          fallback-scope: linux-checks-desktop
       - name: Crates the stage changed
         id: crates
         env:
@@ -292,13 +288,6 @@ jobs:
           path: target/release/${{ inputs.packages }}-probes.tar.gz*
           if-no-files-found: error
           retention-days: 7
-      - name: Save compiled inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
 
   cad:
     if: ${{ inputs.long_tests && inputs.packages == 'lince-cad' }}

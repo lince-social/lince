@@ -10,15 +10,7 @@ pub(crate) mod frames;
 pub(crate) mod edits;
 pub(crate) mod meter;
 
-pub(crate) const WORKLOADS: [&str; 7] = [
-    "ailuros.workspace-interaction",
-    "ailuros.meter-response",
-    "ailuros.open-and-edit",
-    "ailuros.board-and-assembly",
-    "ailuros.study",
-    "ailuros.stop",
-    "ailuros.room",
-];
+pub(crate) use lince_driver_case::WORKLOADS;
 
 static EVENTS: AtomicU64 = AtomicU64::new(0);
 static JOBS: AtomicU64 = AtomicU64::new(0);

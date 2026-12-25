@@ -21,6 +21,20 @@ case "$membership" in
   *) echo "Unexpected main comparison: $membership" >&2; exit 1 ;;
 esac
 
+workflow_tree() {
+  gh api "repos/$GH_REPO/contents/.github/workflows?ref=$1" \
+    --jq 'map([.name,.sha]) | sort | @json'
+}
+
+if [[ "$channel" == rolling && "$membership" == ahead ]]; then
+  current=$(workflow_tree "$GITHUB_SHA")
+  latest=$(workflow_tree main)
+  [[ -n "$current" && -n "$latest" ]]
+  if [[ "$current" != "$latest" ]]; then
+    skip "Workflows on main have changed since this build."
+  fi
+fi
+
 tags=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')
 case "$channel" in
   rolling) tag=$(awk '/^rolling-/ {print; exit}' <<< "$tags") ;;

@@ -51,10 +51,6 @@ jobs:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
-        id: cache
-        with:
-          scope: geist-joined
-          fallback-scope: stage-checks
       - name: Compile product, headless and integration targets
         shell: bash
         env:
@@ -78,7 +74,7 @@ jobs:
           python3 -IB .github/scripts/geist_acceptance_cases.py
           python3 -IB .github/scripts/geist_inventory.py plan
           packages=(-p lince --features lince/facade,lince/park
-                    -p lince-cell -p engine -p lince-laboratory -p nucleus
+                    -p lince-cell -p lince-cell-services -p engine -p lince-laboratory -p nucleus
                     -p lince-interface -p lince-facade -p transport -p geist -p lince-dynamics
                     -p lince-kernel -p lince-journal -p lince-workspace -p lince-content
                     -p lince-karma -p store -p lince-simulation -p lince-ecad
@@ -177,13 +173,6 @@ jobs:
           path: target/geist-actions
           retention-days: 30
           if-no-files-found: error
-      - name: Preserve compatible inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ steps.cache.outputs.key }}
 
   measurements:
     if: inputs.acceptance || inputs.separate_measurements
@@ -205,9 +194,8 @@ jobs:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
-        id: cache
         with:
-          scope: geist-release
+          scope: linux-release
       - name: Compile the optimized worker, integration studies and separate meters
         id: publish
         shell: bash
@@ -254,13 +242,6 @@ jobs:
           path: target/geist-seeds
           retention-days: 30
           if-no-files-found: error
-      - name: Preserve optimized inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ steps.cache.outputs.key }}
 
   compare:
     name: Compare trials using the ${{ matrix.worker }} worker

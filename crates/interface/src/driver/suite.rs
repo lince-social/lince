@@ -2177,7 +2177,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     if o.one.is_some() {
         return one(config, o);
     }
-    if let (Some(expected), Some(actual)) = (o.revision.as_deref(), option_env!("LINCE_REVISION"))
+    if let (Some(expected), Some(actual)) = (o.revision.as_deref(), utils::build_info::stamped_revision())
         && expected != actual
     {
         return Err(format!("the driver was built at {actual}, the report requested {expected}"));

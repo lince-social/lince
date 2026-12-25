@@ -182,7 +182,7 @@ impl Delivery for DeliveryFixture {
 fn audio() -> ::fiote::config::Secret {
     ::fiote::config::Secret(
         base64::engine::general_purpose::STANDARD
-            .encode(include_bytes!("../../../tests/fixtures/fiote/audio.wav")),
+            .encode(include_bytes!("../../../../cell/tests/fixtures/fiote/audio.wav")),
     )
 }
 

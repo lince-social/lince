@@ -18,7 +18,7 @@ case "$LANE" in
     python3 -IB .github/scripts/geist_inventory_cases.py
     python3 -IB .github/scripts/geist_inventory.py plan
     cargo check --locked --keep-going --tests \
-      -p lince-interface -p lince-cell -p lince-laboratory -p lince-simulation || failed=1
+      -p lince-interface -p lince-cell -p lince-cell-services -p lince-laboratory -p lince-simulation || failed=1
     python3 -IB .github/scripts/geist_inventory.py changes
     ;;
   core)
@@ -120,6 +120,7 @@ PY
   cell)
     cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
     export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-laboratory-worker"
+    exercise -p lince-cell-services --lib -- --test-threads=1
     exercise -p lince-cell --lib --test geist --test geist_karma --test geist_dispatch -- --test-threads=1
     exercise -p lince-fiote --test runtime -- --test-threads=1
     exercise -p lince-fiote-castle --lib -- --test-threads=1

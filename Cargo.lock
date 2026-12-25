@@ -3616,6 +3616,7 @@ dependencies = [
  "lince-instrumentation",
  "lince-plugins",
  "lince-practice",
+ "lince-private-data",
  "lince-resources",
  "lince-utils",
  "lingua",
@@ -7116,6 +7117,7 @@ dependencies = [
  "crossterm",
  "engine",
  "futures",
+ "lince-cell-services",
  "lince-ecad",
  "lince-fiote",
  "lince-journal",
@@ -7137,6 +7139,38 @@ dependencies = [
  "tracing",
  "transport",
  "zeroize",
+]
+
+[[package]]
+name = "lince-cell-services"
+version = "0.8.0"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "chrono",
+ "engine",
+ "lince-fiote",
+ "lince-utils",
+ "nucleus",
+ "protein",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "store",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "transport",
+]
+
+[[package]]
+name = "lince-circuit-review"
+version = "0.8.0"
+dependencies = [
+ "lince-ailuros-project",
+ "lince-ecad",
+ "lince-mixed-signal",
+ "lince-network-solver",
 ]
 
 [[package]]
@@ -7249,6 +7283,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "lince-driver-case"
+version = "0.8.0"
+dependencies = [
+ "lince-ailuros-project",
+ "lince-content",
 ]
 
 [[package]]
@@ -7542,6 +7584,7 @@ dependencies = [
  "lince-av",
  "lince-boards",
  "lince-cell",
+ "lince-circuit-review",
  "lince-component-hosts",
  "lince-components",
  "lince-compositor",
@@ -7549,6 +7592,7 @@ dependencies = [
  "lince-controls",
  "lince-desktop-settings",
  "lince-document",
+ "lince-driver-case",
  "lince-dynamics",
  "lince-ecad",
  "lince-editor",
@@ -7853,6 +7897,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-private-data"
+version = "0.8.0"
+dependencies = [
+ "chrono",
+ "nucleus",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lince-radio"
 version = "0.8.0"
 dependencies = [
@@ -7980,6 +8034,7 @@ dependencies = [
  "image 0.25.10",
  "libloading",
  "lince-scene",
+ "lince-stage-scene",
  "lince-wire",
  "lince-world",
  "naga",
@@ -7997,6 +8052,15 @@ dependencies = [
  "wayland-server",
  "winit",
  "xkbcommon",
+]
+
+[[package]]
+name = "lince-stage-scene"
+version = "0.8.0"
+dependencies = [
+ "bytemuck",
+ "lince-wire",
+ "lince-world",
 ]
 
 [[package]]

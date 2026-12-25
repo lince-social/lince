@@ -94,7 +94,7 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
     }
 }
 
-fn release(arguments: &[OsString]) -> Result<()> {
+pub(super) fn release(arguments: &[OsString]) -> Result<()> {
     let mut target = None;
     let mut headless = false;
     let mut arguments = arguments.iter();
@@ -111,7 +111,24 @@ fn release(arguments: &[OsString]) -> Result<()> {
             _ => return Err("Use cargo xtask park release --target TARGET [--headless]".into()),
         }
     }
-    let target = target.ok_or("--target requires a target triple")?;
+    let host;
+    let target = match target {
+        Some(target) => target,
+        None => {
+            let output = std::process::Command::new("rustc")
+                .arg("-vV")
+                .output()
+                .map_err(|error| error.to_string())?;
+            host = OsString::from(
+                std::str::from_utf8(&output.stdout)
+                    .map_err(|error| error.to_string())?
+                    .lines()
+                    .find_map(|line| line.strip_prefix("host: "))
+                    .ok_or("rustc did not report its host target")?,
+            );
+            &host
+        }
+    };
     let park = !headless && target.to_string_lossy().ends_with("-linux-gnu");
     let revision = match std::env::var("LINCE_REVISION") {
         Ok(revision) if !revision.trim().is_empty() => revision,
@@ -129,7 +146,7 @@ fn release(arguments: &[OsString]) -> Result<()> {
                 .to_owned()
         }
     };
-    let mut command = cargo_command();
+    let mut command = release_command();
     command
         .args([
             "run",
@@ -138,7 +155,11 @@ fn release(arguments: &[OsString]) -> Result<()> {
             "--package",
             "lince",
             "--features",
-            if park { "instinct,park,facade" } else { "instinct" },
+            if park {
+                "instinct,park,facade"
+            } else {
+                "instinct"
+            },
             "--target",
         ])
         .arg(target)
@@ -155,14 +176,24 @@ fn release(arguments: &[OsString]) -> Result<()> {
     released_kernel(target)
 }
 
+fn release_command() -> std::process::Command {
+    let mut command = cargo_command();
+    if std::env::var_os("CARGO_PROFILE_RELEASE_LTO").is_none() {
+        command.env("CARGO_PROFILE_RELEASE_LTO", "thin");
+    }
+    command
+}
+
 const RELEASED_KERNEL: &str = "brepkit";
 
 fn released_kernel(target: &OsString) -> Result<()> {
     let program = format!("lince-cad-{RELEASED_KERNEL}");
-    let mut command = cargo_command();
+    let mut command = release_command();
     command
         .args(["build", "--locked", "--release", "--manifest-path"])
-        .arg(format!("crates/laboratory/cad-workers/{RELEASED_KERNEL}/Cargo.toml"))
+        .arg(format!(
+            "crates/laboratory/cad-workers/{RELEASED_KERNEL}/Cargo.toml"
+        ))
         .arg("--target")
         .arg(target)
         .args(["--target-dir", "target/cad"]);
@@ -171,7 +202,9 @@ fn released_kernel(target: &OsString) -> Result<()> {
         .join(target)
         .join("release")
         .join(&program);
-    let beside = std::path::Path::new("target")
+    let beside = std::env::var_os("CARGO_TARGET_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| "target".into())
         .join(target)
         .join("release")
         .join(&program);

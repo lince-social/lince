@@ -31,10 +31,6 @@ jobs:
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - uses: ./.github/actions/linux-build
-      - id: cache
-        uses: ./.github/actions/rust-artifacts
-        with:
-          scope: geist-language
       - name: Build the trial and its registered worker
         run: cargo build --locked --release -p lince-cell --example geist_language
       - id: seal
@@ -65,12 +61,6 @@ jobs:
           retention-days: 5
           if-no-files-found: error
           compression-level: 0
-      - uses: actions/cache/save@v4
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
 
   inference:
     runs-on: ubuntu-24.04

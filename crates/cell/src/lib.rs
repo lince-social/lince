@@ -5,7 +5,7 @@ pub mod blob_sync;
 mod claim_recipes;
 pub mod configuration;
 pub mod discovery;
-pub mod fiote;
+pub use lince_cell_services::{fiote, speech};
 pub mod geist;
 pub mod information;
 pub mod isolated;
@@ -14,9 +14,8 @@ pub mod organ;
 pub mod owner_backup;
 pub mod module_transfer;
 pub mod hardware;
-mod pace;
+use lince_cell_services::pace;
 pub mod social_host;
-pub mod speech;
 pub mod sync_runner;
 pub mod transfer;
 pub mod wire_supervisor;
@@ -247,12 +246,8 @@ impl Cell {
         let runtime = CellRuntime {
             speech: if services {
                 Some(Arc::new(
-                    speech::Host::open_with_credentials(
-                        key_dir.join("speech.json"),
-                        fiote.as_ref().map(|host| host.shared_credentials()),
-                    )
-                    .map_err(IoError::other)?
-                    .with_fiote(fiote.clone()),
+                    speech::Host::open_for_fiote(key_dir.join("speech.json"), fiote.clone())
+                        .map_err(IoError::other)?,
                 ))
             } else {
                 None

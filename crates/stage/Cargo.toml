@@ -20,6 +20,7 @@ required-features = ["measure"]
 measure = ["lince-wire/measure", "lince-world/measure"]
 
 [dependencies]
+lince-stage-scene = { path = "../stage-scene" }
 # the contract with Content and Dynamics
 lince-wire = { path = "../wire" }
 # the saved-scene model and its operations (pure data): the Stage saves the user's changes (J-21)

@@ -17,8 +17,8 @@
       ],
       "via": [
         "fiote/src/communication/provider.rs::validate_content",
-        "cell/src/fiote/history.rs::restore_frames",
-        "cell/src/fiote/agents.rs::start_agent_turn"
+        "cell-services/src/fiote/history.rs::restore_frames",
+        "cell-services/src/fiote/agents.rs::start_agent_turn"
       ],
       "reason": "A provider turn assembles authorized user, assistant, replay and tool frames with validated content. Only the owning conversation supplies prior turns and tool results.",
       "parents": [

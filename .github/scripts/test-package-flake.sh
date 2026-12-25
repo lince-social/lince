@@ -17,7 +17,7 @@ asset=release-artifacts/$name
 url="https://github.com/$GITHUB_REPOSITORY/releases/download/$ROLLING_TAG/$name"
 version=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)
 jq -n --arg version "$version" --arg revision "$GITHUB_SHA" --arg target "$target" \
-  '{version:$version,revision:$revision,target:$target,optimized:true,features:{ui:true,instinct:true,park:true,facade:true}}' > lince/build-info.json
+  '{version:$version,revision:$revision,target:$target,optimized:true,instrumented:false,profile:"release",opt_level:"3",features:{ui:true,instinct:true,park:true,facade:true}}' > lince/build-info.json
 tar -czf "$asset" lince
 digest=$(sha256sum "$asset" | cut -d ' ' -f1)
 jq -n --arg revision "$GITHUB_SHA" --arg url "$url" --arg sha256 "$digest" \

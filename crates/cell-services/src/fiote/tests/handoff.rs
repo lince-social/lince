@@ -133,7 +133,7 @@ async fn handoff_actual_native_tools_launch_child_preserve_attribution_attachmen
             name: "context.png".into(),
             mime_type: "image/png".into(),
             data: base64::engine::general_purpose::STANDARD
-                .encode(include_bytes!("../../../tests/fixtures/fiote/photo.png")),
+                .encode(include_bytes!("../../../../cell/tests/fixtures/fiote/photo.png")),
         },
     ];
     host.send_content(

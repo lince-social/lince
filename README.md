@@ -15,12 +15,24 @@ The documentation for the Lince tool is inside the app.
 
 > Hic sunt dracones.
 
-You can download the latest release binary from the builds, or if you want to compile yourself:
+Use the latest published binary for performance measurements. For local development, run any of these commands from the repository root.
 
-```bash
-# Using Nix for the non cargo dependencies
-nix develop .#interface -c cargo run
-```
+| Goal | Command |
+| --- | --- |
+| Check desktop types without linking | `nix develop .#interface -c cargo xtask check` |
+| Build `target/debug/lince` | `nix develop .#interface -c cargo fast` |
+| Run the development desktop | `nix develop .#interface -c cargo xtask dev` |
+| Exercise the development desktop | `nix develop .#interface -c cargo xtask test-interface protein` |
+| Build the optimized desktop and CAD worker | `nix develop .#interface -c cargo xtask release` |
+
+The development commands share the desktop features and incremental build directory. Debug assertions stay enabled. Set `CARGO_PROFILE_DEV_DEBUG=line-tables-only` for source locations in backtraces. The release command uses optimization level 3 and ThinLTO like the published Linux build. It writes to `target/<host-triple>/release/`.
+
+## GitHub Actions
+
+- Push to `dev` or `dev-*` for a development build. **Testing** reuses a matching development binary when available. Give it a **Release Build** run ID to add optimized desktop tests for that commit.
+- Dispatch **Release Build** for performance work. Manual runs upload artifacts without publishing a release by default. Pushes to `main` also run the development build and publish the optimized rolling release. Version tags publish optimized releases.
+- Run **Build comparisons** to measure compile and test time at development optimization levels 0 and 1, or to compare the release linker with cached ThinLTO. Its results are never published as releases.
+- If only publication failed, `gh run rerun RUN_ID --failed` reuses the packaged binaries while the artifacts are available.
 
 # Disclaimer
 

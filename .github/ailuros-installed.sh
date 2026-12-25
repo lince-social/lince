@@ -185,7 +185,7 @@ fi
 python3 - build-info.json "$REVISION" "$MODE" <<'PY'
 import hashlib, json, sys
 info = json.load(open(sys.argv[1]))
-if info.get("optimized") is not True or info.get("features") != {"ui": True, "instinct": True, "park": True, "facade": True}:
+if info.get("instrumented") is not False or info.get("profile") != "release" or info.get("opt_level") != "3" or info.get("optimized") is not True or info.get("features") != {"ui": True, "instinct": True, "park": True, "facade": True}:
     sys.exit(f"not the packaged release build: {info}")
 if info.get("revision") != sys.argv[2] or info.get("target") != "x86_64-unknown-linux-gnu":
     sys.exit(f"installed release does not match revision {sys.argv[2]} and target: {info}")

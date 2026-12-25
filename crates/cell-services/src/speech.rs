@@ -100,6 +100,14 @@ impl Host {
         Self::open_with_credentials(path, None)
     }
 
+    pub fn open_for_fiote(
+        path: PathBuf,
+        fiote: Option<Arc<crate::fiote::Host>>,
+    ) -> Result<Self, String> {
+        let credentials = fiote.as_ref().map(|host| host.shared_credentials());
+        Ok(Self::open_with_credentials(path, credentials)?.with_fiote(fiote))
+    }
+
     pub(crate) fn open_with_credentials(
         path: PathBuf,
         credentials: Option<Arc<crate::fiote::credentials::Store>>,

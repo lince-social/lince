@@ -5,7 +5,10 @@ pub fn print() -> io::Result<()> {
         "version": utils::build_info::VERSION,
         "revision": utils::build_info::revision(),
         "target": utils::build_info::target_triple(),
-        "optimized": !cfg!(debug_assertions),
+        "instrumented": cfg!(feature = "measure"),
+        "profile": env!("LINCE_PROFILE"),
+        "opt_level": env!("LINCE_OPT_LEVEL"),
+        "optimized": !cfg!(debug_assertions) && env!("LINCE_OPT_LEVEL") != "0",
         "content": {"embedded": false, "delivery": "external"},
         "features": {
             "facade": cfg!(feature = "facade"),

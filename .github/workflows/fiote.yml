@@ -37,17 +37,11 @@ jobs:
       matrix:
         include:
           - part: check
-            fallback: linux-checks-desktop
           - part: cell
-            fallback: linux-regressions-engine
           - part: coverage
-            fallback: linux-regressions-engine
           - part: castle
-            fallback: linux-regressions-design
           - part: interface
-            fallback: linux-regressions-design
           - part: cases
-            fallback: linux-checks-desktop
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -63,10 +57,6 @@ jobs:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
-        id: cache
-        with:
-          scope: fiote-${{ matrix.part }}
-          fallback-scope: ${{ matrix.fallback }}
       - name: Run the part
         run: bash .github/test-fiote.sh ${{ matrix.part }}
       - name: Keep a small copy of the case report for review
@@ -111,18 +101,14 @@ jobs:
           path: fiote-pictures/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Save compiled inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
 
   # An opt-in trial of the product binary. Only build.yml can publish a release.
   desktop:
     if: inputs.desktop
     name: Fiote desktop trial
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -140,10 +126,15 @@ jobs:
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
         with:
-          scope: fiote-desktop
-          target: ${{ env.BUILD_TARGET }}
-          fallback-scope: linux-release
+          scope: linux-release
+      - name: Look for a verified release
+        id: desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/reuse-desktop.sh release
       - name: Exercise chat, settings and workspace edits with the desktop app
+        env:
+          REUSED_DESKTOP: ${{ steps.desktop.outputs.found }}
         run: bash .github/test-fiote.sh desktop
       - name: Draw the card and check the controls using the same executable
         if: ${{ !cancelled() && hashFiles('fiote-out/fiote-cases.json') != '' }}

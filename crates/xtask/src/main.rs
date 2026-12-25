@@ -189,12 +189,11 @@ fn dispatch() -> Result<()> {
         }
         Some("ship") => ship::dispatch(&root, &extra),
         Some("dev") => dev(&extra),
-        Some("check") => {
-            checked(cargo_command().arg("check").args(&extra))?;
-            if extra.is_empty() {
-                test_interface("all")?;
-            }
-            Ok(())
+        Some("check") if !extra.is_empty() => checked(cargo_command().arg("check").args(&extra)),
+        Some("check" | "fast") => {
+            no_extra(&extra)?;
+            let operation = if task == "fast" { "build" } else { "check" };
+            checked(&mut desktop_command(operation))
         }
         Some("test") => {
             if extra.is_empty() {
@@ -219,11 +218,11 @@ fn dispatch() -> Result<()> {
         }
         Some("release") => {
             no_extra(&extra)?;
-            checked(cargo_command().args(["run", "--release", "-p", "lince"]))
+            park::release(&[])
         }
         Some("server") => {
             no_extra(&extra)?;
-            checked(Command::new("cargo").args([
+            checked(cargo_command().args([
                 "run",
                 "--release",
                 "-p",
@@ -235,7 +234,7 @@ fn dispatch() -> Result<()> {
         }
         Some("facade") => {
             no_extra(&extra)?;
-            checked(Command::new("cargo").args([
+            checked(cargo_command().args([
                 "run",
                 "--release",
                 "-p",
@@ -280,19 +279,19 @@ fn dispatch() -> Result<()> {
         Some("help") | None | Some("--help") | Some("-h") => {
             no_extra(&extra)?;
             println!(
-                "cargo xtask <ailuros|lingua|design|park|ship|dev|check|check-instinct|test|test-interface|test-store-transactions|test-all|release|server|facade|version|plugin-example|plugin-files|plugin-activitypub|plugin-irc|plugin-matrix|hand-models>"
+                "cargo xtask <ailuros|lingua|design|park|ship|dev|fast|check|check-instinct|test|test-interface|test-store-transactions|test-all|release|server|facade|version|plugin-example|plugin-files|plugin-activitypub|plugin-irc|plugin-matrix|hand-models>"
             );
             println!("dev passes additional arguments to Lince.");
             println!("hand-models downloads the ONNX models for Hand Camera Castle.");
             println!(
-                "LINCE_DATA_DIR and LINCE_PORT select dev data and port; LINCE_INSTINCT=1 enables the handbook."
+                "LINCE_DATA_DIR and LINCE_PORT select the development data directory and port."
             );
             println!(
                 "check-instinct checks both handbook feature paths and shared practice contracts."
             );
             println!("design help lists the commands of focused HTML studies and theme tokens.");
             println!(
-                "check runs the default compile and Interface checks. check with Cargo arguments and test forward those arguments to Cargo."
+                "check type-checks the desktop. fast builds it for testing. release builds the optimized desktop and CAD worker."
             );
             println!("One test: cargo xtask test -p <package> <test-name> -- --exact");
             println!(
@@ -329,17 +328,24 @@ fn checked(command: &mut Command) -> Result<()> {
     }
 }
 
-fn test_interface(selection: &str) -> Result<()> {
-    checked(cargo_command().args([
-        "run",
+fn desktop_command(operation: &str) -> Command {
+    let mut command = cargo_command();
+    command.args([
+        operation,
         "--locked",
         "-p",
-        "lince-interface",
-        "--",
-        "drive",
-        "--suite",
-        selection,
-    ]))
+        "lince",
+        "--bin",
+        "lince",
+        "--features",
+        "instinct,park,facade",
+        "--timings",
+    ]);
+    command
+}
+
+fn test_interface(selection: &str) -> Result<()> {
+    checked(desktop_command("run").args(["--", "drive", "--suite", selection]))
 }
 
 fn check_instinct() -> Result<()> {
@@ -395,26 +401,8 @@ fn dev(extra: &[std::ffi::OsString]) -> Result<()> {
     let port = env::var_os("LINCE_PORT")
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "6176".into());
-    let mut command = cargo_command();
-    let mut features = vec!["ui"];
-    if env::var("LINCE_INSTINCT").is_ok_and(|value| value == "1") {
-        features.push("instinct");
-    }
-    if extra.iter().any(|argument| argument == "--facade") {
-        features.push("facade");
-    }
-    let features = features.join(",");
-    command.args([
-        "run",
-        "--release",
-        "-p",
-        "lince",
-        "--no-default-features",
-        "--features",
-        &features,
-        "--",
-        "--no-tray",
-    ]);
+    let mut command = desktop_command("run");
+    command.args(["--", "--no-tray"]);
     command.args(extra);
     command
         .arg("--directory")
@@ -425,22 +413,34 @@ fn dev(extra: &[std::ffi::OsString]) -> Result<()> {
 }
 
 fn cargo_command() -> Command {
-    if std::env::var_os("LINCE_BUILD_ENVIRONMENT").is_some() {
-        return Command::new("cargo");
-    }
-    if Command::new("nix")
-        .arg("--version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+    let mut command = if env::var_os("LINCE_BUILD_ENVIRONMENT").is_none()
+        && Command::new("nix")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
     {
         let mut command = Command::new("nix");
         command.args(["develop", ".#interface", "-c", "cargo"]);
         command
     } else {
         Command::new("cargo")
+    };
+    for key in [
+        "CARGO_MANIFEST_DIR",
+        "CARGO_MANIFEST_PATH",
+        "CARGO_CRATE_NAME",
+        "CARGO_BIN_NAME",
+    ] {
+        command.env_remove(key);
     }
+    for (key, _) in env::vars_os() {
+        if key.as_encoded_bytes().starts_with(b"CARGO_PKG_") {
+            command.env_remove(key);
+        }
+    }
+    command
 }
 
 fn version(root: &Path) -> Result<()> {
@@ -574,6 +574,24 @@ fn update_versions(source: &str, version: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::update_versions;
+
+    #[test]
+    fn child_build_drops_parent_package_metadata() {
+        let command = super::cargo_command();
+        let removed: Vec<_> = command
+            .get_envs()
+            .filter_map(|(key, value)| value.is_none().then_some(key))
+            .collect();
+        for key in [
+            "CARGO_MANIFEST_DIR",
+            "CARGO_MANIFEST_PATH",
+            "CARGO_CRATE_NAME",
+            "CARGO_BIN_NAME",
+        ] {
+            assert!(removed.contains(&std::ffi::OsStr::new(key)));
+        }
+        assert!(!removed.contains(&std::ffi::OsStr::new("CARGO_TARGET_DIR")));
+    }
 
     #[test]
     fn updates_only_workspace_versions() {

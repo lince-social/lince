@@ -3,7 +3,7 @@ use super::*;
 use fiote::config::{ParticipantKind, ThreadQuery};
 
 fn photo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fiote/photo.png")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../cell/tests/fixtures/fiote/photo.png")
 }
 
 async fn picture(host: &Host, record: &str, picture: Option<PathBuf>) -> Result<Status, String> {

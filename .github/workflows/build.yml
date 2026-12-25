@@ -24,64 +24,120 @@ env:
   CARGO_TERM_COLOR: always
   LINCE_CI_LINKER: mold
   LINCE_BUILD_ENVIRONMENT: "1"
+  CARGO_PROFILE_RELEASE_LTO: thin
+  RUST_MIN_STACK: "33554432"
 
 jobs:
-  binary:
-    name: Release Build
+  check:
+    name: Release compiler checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    env:
-      CARGO_PROFILE_RELEASE_LTO: thin
-      LINCE_REVISION: ${{ github.sha }}
-
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-
+      - uses: ./.github/actions/desktop-toolchain
+      - uses: ./.github/actions/rust-artifacts
+        with:
+          scope: linux-release
+      - run: cargo check --locked --release --target "$BUILD_TARGET" -p lince --features instinct,park,facade --timings
       - name: Test release ordering and Nix packaging
         run: |
           bash .github/scripts/test-release-order.sh
           bash .github/scripts/test-package-flake.sh
+          bash .github/scripts/test-build-inputs.sh
 
-      - uses: ./.github/actions/rust-version
-        id: toolchain
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.toolchain.outputs.version }}
-          targets: ${{ env.BUILD_TARGET }}
-
-      - uses: ./.github/actions/linux-build
+  cad:
+    name: Release CAD worker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-toolchain
       - uses: ./.github/actions/rust-artifacts
-        id: cache
+        with:
+          scope: linux-cad
+          save: 'true'
+      - run: |
+          cargo build --locked --release --target "$BUILD_TARGET" --timings \
+            --manifest-path crates/laboratory/cad-workers/brepkit/Cargo.toml --target-dir target/cad
+          cd "target/cad/$BUILD_TARGET/release"
+          sha256sum lince-cad-brepkit > CAD.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-cad
+          path: |
+            target/cad/${{ env.BUILD_TARGET }}/release/lince-cad-brepkit
+            target/cad/${{ env.BUILD_TARGET }}/release/CAD.sha256
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 1
+
+  application:
+    name: Optimized desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      LINCE_REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-toolchain
+      - uses: ./.github/actions/rust-artifacts
         with:
           scope: linux-release
-          target: ${{ env.BUILD_TARGET }}
-          fallback-scope: ''
-
-      - name: Cargo check
-        run: cargo check --locked --release --target "$BUILD_TARGET" -p lince --features instinct,park,facade
-
+          save: 'true'
       - name: Build native Lince
-        timeout-minutes: 105
         run: |
-          mkdir -p target
-          cargo xtask park release --target "$BUILD_TARGET" > target/release-build-info.json
-          if [[ "$BUILD_TARGET" == *-linux-gnu ]]; then
-            jq -L institute/packaging/linux -es 'include "build-info"; institute_release' target/release-build-info.json >/dev/null
-          fi
-        shell: bash
-
+          cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park,facade --timings
+          directory="target/$BUILD_TARGET/release"
+          timeout 10 "$directory/lince" --build-info > "$directory/release-build-info.json"
+          bash .github/scripts/build-identity.sh release "$directory/release-build-info.json"
+          (cd "$directory" && sha256sum lince release-build-info.json > SHA256SUMS)
       - name: Verify the institute server behind an HTTPS proxy
         run: python3 .github/scripts/test-institute-server.py "target/$BUILD_TARGET/release/lince"
-
-      - name: Save compiled inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        continue-on-error: true
-        uses: actions/cache/save@v4
+      - uses: actions/upload-artifact@v4
         with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
+          name: linux-application
+          path: |
+            target/${{ env.BUILD_TARGET }}/release/lince
+            target/${{ env.BUILD_TARGET }}/release/release-build-info.json
+            target/${{ env.BUILD_TARGET }}/release/SHA256SUMS
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 1
+      - name: Upload build timings
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-timings-linux-${{ env.BUILD_TARGET }}-application
+          overwrite: true
+          path: |
+            target/cargo-timings/*.html
+            target/${{ env.BUILD_TARGET }}/cargo-timings/*.html
+          if-no-files-found: ignore
+          retention-days: 7
+
+  binary:
+    name: Release Build
+    needs: [application, cad, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-application
+          path: target/${{ env.BUILD_TARGET }}/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-cad
+          path: target/${{ env.BUILD_TARGET }}/release
+      - name: Verify the application and worker
+        run: |
+          directory="target/$BUILD_TARGET/release"
+          (cd "$directory" && sha256sum --check --strict SHA256SUMS CAD.sha256)
+          cp "$directory/release-build-info.json" target/
+          bash .github/scripts/build-identity.sh release target/release-build-info.json
 
       - name: Package Linux binary
         shell: bash
@@ -95,12 +151,9 @@ jobs:
           trap 'rm -rf -- "$temporary"' EXIT
           root=$temporary/lince
           mkdir -p "$root"
-          timeout 10 "$executable" --build-info > "$root/build-info.json"
+          cp target/release-build-info.json "$root/build-info.json"
           jq -L institute/packaging/linux -es 'include "build-info"; institute_release' "$root/build-info.json" >/dev/null
           install -Dm755 "$executable" "$root/bin/lince"
-          # The released solid evaluator (Ailuros 04, kernels::RELEASED_DRIVER), which
-          # `cargo xtask park release` built for this target and placed beside the application,
-          # where bin/lince looks for its lince-cad-<slug> workers.
           kernel=$(dirname "$executable")/lince-cad-brepkit
           [[ $(od -An -tx1 -N4 "$kernel" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected the lince-cad-brepkit ELF beside the application' >&2; exit 1; }
           install -Dm755 "$kernel" "$root/bin/lince-cad-brepkit"
@@ -139,6 +192,7 @@ jobs:
         with:
           name: lince-binary-artifacts-${{ env.BUILD_TARGET }}
           path: binary-artifacts/*
+          overwrite: true
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
@@ -148,19 +202,9 @@ jobs:
         with:
           name: lince-build-info-${{ env.BUILD_TARGET }}
           path: target/release-build-info.json
+          overwrite: true
           if-no-files-found: error
           retention-days: 1
-
-      - name: Upload build timings
-        if: always() && !cancelled()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-timings-linux-${{ env.BUILD_TARGET }}-application
-          path: |
-            target/cargo-timings/*.html
-            target/${{ env.BUILD_TARGET }}/cargo-timings/*.html
-          if-no-files-found: ignore
-          retention-days: 7
 
   publish-rolling:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}

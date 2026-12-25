@@ -92,7 +92,7 @@ runs:
           chmod +x "$rustc_wrapper"
           printf 'RUSTC_WORKSPACE_WRAPPER=%s\n' "$rustc_wrapper" >> "$GITHUB_ENV"
         fi
-        dpkg-query -W > "$RUNNER_TEMP/lince-native-inputs"
+        dpkg-query -W | awk '$1 ~ /-dev(:|$)|^(clang|gcc|g\+\+|mold|binutils|libc6|pkg-config|meson|ninja-build)(:|-|$)/' > "$RUNNER_TEMP/lince-native-inputs"
         if [ "${LINCE_CI_LINKER:-mold}" = wild ]; then
           "$HOME/.local/bin/wild" --version >> "$RUNNER_TEMP/lince-native-inputs"
         fi

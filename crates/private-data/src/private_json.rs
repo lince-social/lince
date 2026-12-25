@@ -74,7 +74,7 @@ pub fn canonical_bytes(value: &Value, limits: &Limits) -> Result<Vec<u8>, Error>
     canonical_output_bytes(value, limits.canonical_bytes)
 }
 
-pub(crate) fn canonical_normalized_envelope_output_bytes(
+pub fn canonical_normalized_envelope_output_bytes(
     value: &Value,
     maximum_bytes: usize,
 ) -> Result<Vec<u8>, Error> {

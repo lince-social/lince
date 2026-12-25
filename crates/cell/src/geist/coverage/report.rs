@@ -1,7 +1,7 @@
 use super::*;
 
 fn build_revision() -> Option<&'static str> {
-    option_env!("LINCE_REVISION").or(option_env!("GIT_REVISION")).filter(|v|
+    utils::build_info::stamped_revision().filter(|v|
         v.len() == 40 && v.bytes().all(|c| c.is_ascii_hexdigit()))
 }
 

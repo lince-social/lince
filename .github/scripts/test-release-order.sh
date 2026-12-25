@@ -16,6 +16,8 @@ gh() {
   if [[ "${fail_request:-}" == "$1" ]]; then return 1; fi
   case "$*" in
     "api repos/$GH_REPO/compare/$GITHUB_SHA...main?"*) echo "$membership" ;;
+    "api repos/$GH_REPO/contents/.github/workflows?ref=main "*) echo "${workflows:-same}" ;;
+    "api repos/$GH_REPO/contents/.github/workflows?ref=$GITHUB_SHA "*) echo same ;;
     "api --paginate repos/$GH_REPO/releases?"*) echo "$releases" ;;
     "api repos/$GH_REPO/compare/$previous...$GITHUB_SHA?"*) echo ahead ;;
     "api repos/$GH_REPO/compare/$next...$GITHUB_SHA?"*) echo behind ;;
@@ -66,5 +68,7 @@ for channel in rolling main-binary; do
   membership=unknown check "$channel" error
   echo "Release ordering checks passed for $channel"
 done
+workflows=new check rolling skip
+workflows=new check main-binary publish
 published="$GITHUB_SHA" check rolling skip rolling-601-1
 published="$GITHUB_SHA" check main-binary skip

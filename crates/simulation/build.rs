@@ -38,6 +38,8 @@ fn main() {
     for name in [
         "simulation",
         "cell",
+        "cell-services",
+        "private-data",
         "engine",
         "nucleus",
         "store",

@@ -475,6 +475,9 @@ async fn extension_receipts() -> management::Receipts {
 }
 
 fn main() -> std::process::ExitCode {
+    if let Some(revision) = option_env!("LINCE_REVISION").or(option_env!("GIT_REVISION")) {
+        utils::build_info::set_revision(revision);
+    }
     use std::process::ExitCode;
     if std::env::args().nth(1).as_deref() == Some("--private-service-forms") {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();

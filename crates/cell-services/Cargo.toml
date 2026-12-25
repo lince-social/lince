@@ -1,0 +1,28 @@
+[package]
+name = "lince-cell-services"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+fiote = { workspace = true }
+tempfile = "=3.27.0"
+async-trait = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+engine = { workspace = true }
+nucleus = { workspace = true }
+protein = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+store = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "io-util", "signal", "rt-multi-thread", "sync", "time"] }
+tracing = { workspace = true }
+transport = { workspace = true, features = ["mcp", "terminal"] }
+utils = { workspace = true, features = ["update-net"] }
+
+[lints]
+workspace = true

@@ -2,6 +2,11 @@
 resolver = "3"
 exclude = ["crates/vendor/parley", "crates/vendor/smithay", "crates/vendor/gemm-common", "crates/vendor/wayland-backend-patched", "crates/vendor/winit"]
 members = [
+    "crates/circuit-review",
+    "crates/driver-case",
+    "crates/stage-scene",
+    "crates/private-data",
+    "crates/cell-services",
     "crates/firmware-build",
     "crates/lince",
     "crates/lan",
@@ -223,16 +228,7 @@ panic = "unwind"      # Keep panic recovery (or "abort" for ~1-3% more speed)
 
 [profile.dev]
 opt-level = 0        # Fastest compile
-# Line tables, not full debug info. This is where `target/` size actually
-# goes: full DWARF for this dependency tree runs to well over 100 GiB and has
-# filled the disk mid-build more than once. Line tables keep backtraces with
-# file:line — the thing anyone actually reads — and drop the type and variable
-# descriptions only a step-debugger uses.
-#
-# Compile time gets BETTER, not worse: less debug info to emit and far less
-# for the linker to copy. Set this back to `true` if you need to step through
-# locals in a debugger.
-debug = "line-tables-only"
+debug = 0
 incremental = true   # Fast incremental builds
 codegen-units = 256  # Max parallelism
 
@@ -332,8 +328,5 @@ opt-level = 2
 [profile.dev.package.zeno]
 opt-level = 2
 
-# Iteration profile for the interface core: optimised, no link-time optimisation.
 [profile.fast]
-inherits = "release"
-lto = false
-codegen-units = 16
+inherits = "dev"

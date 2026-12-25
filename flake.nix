@@ -1401,7 +1401,7 @@
                   mkdir -p "$out/bin"
                   cat > "$out/bin/lince" <<'EXECUTABLE'
                   #!${pkgs.runtimeShell}
-                  printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"features":{"ui":true,"instinct":true,"park":true,"facade":true}}'
+                  printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"instrumented":false,"profile":"release","opt_level":"3","features":{"ui":true,"instinct":true,"park":true,"facade":true}}'
                   EXECUTABLE
                   chmod +x "$out/bin/lince"
                   ${self.packages.${system}.lince-ui-source.postInstallCheck}

@@ -51,10 +51,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$LINCE_REVISION"
           git apply "$FIXTURES/bridge.patch"
       - uses: ./.github/actions/rust-artifacts
-        id: cache
         with:
-          scope: park-laptop-${{ matrix.suite }}
-          fallback-scope: park-laptop-workflow
+          scope: ${{ matrix.suite == 'wf-check' && 'linux-checks-desktop' || 'linux-release' }}
       - name: Run Stage clock and Workspace regression tests without instrumentation patches
         if: matrix.suite == 'wf-check'
         run: bash "$FIXTURES/regress.sh"
@@ -84,13 +82,6 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
-      - name: Save compatible release and measurement inputs
-        if: ${{ (matrix.suite == 'wf-release' || matrix.suite == 'wf-measure') && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ steps.cache.outputs.key }}
       - name: Rehearse native controls and reconcile all recorder exports in one private profile
         if: matrix.suite == 'wf-quick'
         env:

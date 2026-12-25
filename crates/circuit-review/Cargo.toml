@@ -1,0 +1,16 @@
+[package]
+name = "lince-circuit-review"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+lince-mixed-signal = { path = "../mixed-signal" }
+lince-network-solver = { path = "../network-solver" }
+lince-ecad = { path = "../ecad" }
+lince-ailuros-project = { workspace = true }
+
+[lints]
+workspace = true

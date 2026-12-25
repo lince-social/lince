@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+from collections import defaultdict
 from pathlib import Path
 import subprocess
 import tomllib
@@ -44,6 +45,23 @@ def emit(name, lines):
     print(f"{name}<<{delimiter}", *lines, delimiter, sep="\n", file=output)
 
 
+def workspace_packages(packages):
+    dependents = defaultdict(set)
+    local = set()
+    for package in packages:
+        name = package["name"]
+        if "source" not in package:
+            local.add(name)
+        for dependency in package.get("dependencies", []):
+            dependents[dependency.split()[0]].add(name)
+    pending = list(local)
+    while pending:
+        added = dependents[pending.pop()] - local
+        local.update(added)
+        pending.extend(added)
+    return sorted(local)
+
+
 scope = os.environ["CACHE_SCOPE"]
 target = os.environ["CACHE_TARGET"]
 cad = scope == "linux-cad"
@@ -51,7 +69,7 @@ release = cad or scope == "linux-release"
 profile = "release" if release else "debug"
 directory = "target/cad" if cad else "target"
 lockfile = Path("crates/laboratory/cad-workers/brepkit/Cargo.lock" if cad else "Cargo.lock")
-packages = sorted({p["name"] for p in tomllib.loads(lockfile.read_text())["package"] if "source" not in p})
+packages = workspace_packages(tomllib.loads(lockfile.read_text())["package"])
 native = Path(os.environ["RUNNER_TEMP"]) / "lince-native-inputs"
 manifest = tomllib.loads(Path("Cargo.toml").read_text())
 if cad:

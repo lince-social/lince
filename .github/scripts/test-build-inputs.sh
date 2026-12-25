@@ -168,7 +168,15 @@ for scope, roots in [("linux-checks-desktop", ["debug"]), ("linux-release", ["re
         root = f"target/{profile}/build"
         assert root not in cache["dependencies"] and f"{root}/*" in cache["dependencies"]
         assert f"!{root}/lince" in cache["dependencies"] and f"{root}/lince" not in cache["workspace"]
-        assert f"!{root}/engine" in cache["dependencies"] and f"{root}/engine" in cache["workspace"]
+        for name in ("engine", "wayland-backend", "wayland-client", "wayland-cursor"):
+            assert f"!{root}/{name}" in cache["dependencies"] and f"{root}/{name}" in cache["workspace"]
+        assert f"!{root}/serde" not in cache["dependencies"] and f"{root}/serde" not in cache["workspace"]
+assert cache["workspace_packages"]([
+    dict(name="transitive", source="registry", dependencies=["direct 0.2.0"]),
+    dict(name="direct", source="registry", dependencies=["patched", "independent"]),
+    dict(name="patched", dependencies=["direct"]),
+    dict(name="independent", source="registry"),
+]) == ["direct", "patched", "transitive"]
 PYTHON
 cd "$scratch"
 mkdir -p lince/bin

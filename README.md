@@ -40,7 +40,7 @@ The local benchmark exports the committed `HEAD` to a temporary directory and us
 ## GitHub Actions
 
 - Each push to `main` runs only **Development Build**. It compiles the dev desktop and uploads `lince-desktop-debug`, its build identity and Cargo timings.
-- Run **Testing** manually. Select `smoke_only` for the Protein smoke test on that commit's dev artifact. Full testing reuses the dev binary when available. Supply a **Release Build** run ID to include optimized desktop tests for that commit.
+- Run **Testing** manually. Select `smoke_only` for the Protein smoke test on that commit's dev artifact. Full testing runs the general and specialized desktop suites in parallel against the same verified dev build. If no artifact is available or you select a Rust candidate, one runner builds the desktop once and runs both suites. Supply a **Release Build** run ID to include optimized desktop tests for that commit.
 - Start **Release Build** manually for performance work. Select `publish_release` to publish the rolling release from `main` or a versioned release from a `v*` tag. Pushing a tag alone does nothing.
 - `cargo xtask ship` explicitly requests publication of the commit it tests and pushes, then waits for that exact release run before installation.
 - Select `cached_lto` for an unpublished manual **Release Build** to reuse ThinLTO objects across revisions. Publishing always uses the standard linker. The first cached comparison on `main` also saves objects for later manual builds.

@@ -41,6 +41,16 @@ case "${1:-}" in
         ;;
     coverage)
         run cargo test --locked -p lince-cell --test geist_coverage
+        run cargo build --locked -p lince --no-default-features --bin lince
+        launcher="${CARGO_TARGET_DIR:-$PWD/target}/debug/lince"
+        socket="$scratch//lince-ui-$UID/mcp_00000000000000000000000000.sock"
+        for bytes in 107 108 211; do
+            runtime="$scratch/$(printf '%0*d' "$((bytes - ${#socket}))" 0)"
+            mkdir -m 700 "$runtime"
+            run env XDG_RUNTIME_DIR="$runtime" LINCE_MCP_TEST_BIN="$(realpath "$launcher")" \
+                LINCE_MCP_TEST_BYTES="$bytes" cargo test --locked -p lince-cell --lib -- \
+                --ignored exported_pairings_
+        done
         ;;
     castle)
         run python3 -B crates/interface/verification/fiote/test_verify.py

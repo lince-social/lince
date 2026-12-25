@@ -93,7 +93,8 @@ impl Castle {
         if !self.active(w) {
             return;
         }
-        if let Err(reason) = self.capture(w, !matches!(op, Operation::Refresh)) {
+        let force = !matches!(op, Operation::Refresh | Operation::Tab(_));
+        if let Err(reason) = self.capture(w, force) {
             w.set(self.note, reason.into());
             if !controller::can_navigate_with_invalid_draft(&op) {
                 return;

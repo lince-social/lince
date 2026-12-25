@@ -248,7 +248,7 @@ expect button "Allow here" in "Fiote Castle" inside
 expect button "Decline" in "Fiote Castle" inside
 click button "Decline" in "Fiote Castle"
 wait gone button "Allow here" in "Fiote Castle"
-wait for label "Workspace access or the change was refused*" in "Fiote Castle"
+wait for label "You declined workspace access. I skipped that operation." in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait gone label "Needs you" in "Fiote Castle"
 wait for label "Declined" in "Fiote Castle" count 1
@@ -259,6 +259,8 @@ wait rest
 snapshot "declined"
 expect button "Workspace access" in "Fiote Castle" absent
 expect field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "Call Nora on Monday"
+expect field "Editable text in Sand" #2 value "Separate plan"
 click button "Build a project card here*" in "Fiote Castle"
 wait for label "Saved Project plan and added a copy*" in "Fiote Castle"
 wait rest

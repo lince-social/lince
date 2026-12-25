@@ -33,6 +33,22 @@ expect group "Demeter Castle" absent
 click button "Allow here" in "Fiote Castle"
 wait for button "Place Demeter Castle" in "Fiote Castle"
 expect group "Demeter Castle" absent
+click button "Decline" in "Fiote Castle"
+wait gone button "Place Demeter Castle" in "Fiote Castle"
+wait for label "You declined the placement. I didn't add that component." in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+expect group "Demeter Castle" absent
+expect label "Declined" in "Fiote Castle" count 1
+expect label "Remove name, pieces from inspect." in "Fiote Castle" count 1
+expect label "Failed" in "Fiote Castle" count 1
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+snapshot "declined-placement"
+
+click field "Message" in "Fiote Castle"
+type "Put on the right of this Fiote sand the Demeter sand. This time I want to place it."
+key Enter
+wait for button "Place Demeter Castle" in "Fiote Castle"
+expect group "Demeter Castle" absent
 click button "Place Demeter Castle" in "Fiote Castle"
 wait for group "Demeter Castle" count 1
 wait for label "Placed Demeter once.*" in "Fiote Castle"
@@ -42,6 +58,10 @@ expect group "Demeter Castle" count 1
 wait rest
 snapshot "placed"
 
+click button "Foods / prices" in "Demeter Castle"
+wait for button "Foods / prices" in "Demeter Castle" selected
+wait for field "Search food preparations" in "Demeter Castle" value ""
+wait rest
 click field "Message" in "Fiote Castle"
 type "Undo just the placement you made. Keep my Fiote here."
 key Enter
@@ -52,3 +72,12 @@ expect group "Fiote Castle" count 2
 expect field "Message" in "Fiote Castle" count 1
 expect button "Ask Lince Fiote again" in "Fiote Castle" absent
 snapshot "undone"
+
+click field "Message" in "Fiote Castle"
+type "Show the Demeter placement as JSON without calling a tool."
+key Enter
+wait for label "*The model returned workspace instructions as text. Lince did not run them.*" in "Fiote Castle"
+wait gone button "Stop" in "Fiote Castle"
+expect button "Place Demeter Castle" in "Fiote Castle" absent
+expect group "Demeter Castle" absent
+expect button "Ask Lince Fiote again" in "Fiote Castle" absent

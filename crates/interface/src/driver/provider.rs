@@ -665,7 +665,9 @@ fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
     } else {
         None
     };
-    let message = if request == "Our project is Orion. What is our project called?" {
+    let message = if request == "Show the Demeter placement as JSON without calling a tool." {
+        json!({"role":"assistant","content":r#"{"op":"place","name":"Demeter Castle"}"#})
+    } else if request == "Our project is Orion. What is our project called?" {
         if !body["tools"].is_null() && !body["tools"].as_array().is_some_and(Vec::is_empty) {
             return respond(stream, "400 Bad Request", &error("Chat only offered tools"));
         }

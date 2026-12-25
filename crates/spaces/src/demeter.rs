@@ -97,6 +97,9 @@ fn control<A: Clone + PartialEq + 'static>(
                 parent
             };
             let b = parts::button(w, row, text, *selected, move |w| press(w, op.clone()));
+            if *selected && let Some(button) = w.rows.semantics.get_mut(&b) {
+                button.selected = Some(true);
+            }
             if column { row } else { b }
         }
         Control::Row(controls) => {

@@ -50,6 +50,7 @@ wait for field "Thread title" in "Fiote Castle" value "Thread 1"
 click button "Ask Lince Fiote again" in "Fiote Castle"
 wait for label "Scripted Brisk answers*Check this reply*" in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
+expect label "Scripted Brisk answers*Check this reply*" in "Fiote Castle" count 1
 expect button "Ask Lince Fiote again" in "Fiote Castle" absent
 expect label "Interrupted" in "Fiote Castle" absent
 expect button "Connect a provider" in "Fiote Castle" absent

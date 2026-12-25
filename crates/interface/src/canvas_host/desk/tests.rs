@@ -277,6 +277,8 @@ fn native_placement_is_exact_and_undo_preserves_manual_changes() {
         panic!("missing initial editor");
     };
     let mut editor: Value = serde_json::from_str(raw).unwrap();
+    editor["tab"] = json!("Foods");
+    let navigation = Setting::Text(editor.to_string().into());
     editor["search"] = json!("oats");
     let edit = Setting::Text(editor.to_string().into());
     d.scene
@@ -290,6 +292,18 @@ fn native_placement_is_exact_and_undo_preserves_manual_changes() {
     let error = change(&mut d, &mut s, &lib, undo).unwrap_err();
     assert!(error.contains("Keep their edits"));
     assert!(d.scene.settings_of(id).any(|(_, v)| v == &edit));
+
+    d.scene
+        .apply(&SceneOp::Setting {
+            pid: id,
+            key: crate::demeter::STATE_KEY.into(),
+            value: Some(navigation),
+        })
+        .unwrap();
+    let undo = json!({"op":"undo","receipt":"place1","request_id":"remove3"});
+    change(&mut d, &mut s, &lib, undo).unwrap();
+    assert!(!d.scene.placements.contains_key(&id));
+    assert!(d.scene.placements.contains_key(&anchor));
 }
 
 #[test]

@@ -15,7 +15,7 @@ The documentation for the Lince tool is inside the app.
 
 > Hic sunt dracones.
 
-Use the latest published binary for performance measurements. For local development, run any of these commands from the repository root.
+Build locally with `nix develop .#interface -c cargo fast` and reuse `target/debug/lince` while testing. Use the latest published binary for performance measurements. Run these commands from the repository root.
 
 | Goal | Command |
 | --- | --- |
@@ -39,8 +39,11 @@ The local benchmark exports the committed `HEAD` to a temporary directory and us
 
 ## GitHub Actions
 
-- Each push to `main` runs only **Development Build**. It compiles the dev desktop and uploads `lince-desktop-debug`, its build identity and Cargo timings.
-- Run **Testing** manually. Select `smoke_only` for the Protein smoke test on that commit's dev artifact. Full testing runs the general and specialized desktop suites in parallel against the same verified dev build. If no artifact is available or you select a Rust candidate, one runner builds the desktop once and runs both suites. Supply a **Release Build** run ID to include optimized desktop tests for that commit.
+All workflows are manual. Pushing to `main` starts no jobs.
+
+- Run **Development Build** when you need a CI-built desktop. It uploads `lince-desktop-debug`, its build identity and Cargo timings.
+- Run **Testing** directly for the full suite. Rust tests and the headless check start independently. The general and specialized desktop suites run in parallel on the same verified binary. Testing reuses a matching **Development Build** or builds the desktop once if none is available. A Rust candidate always gets its own build.
+- Select `smoke_only` for the Protein smoke test on an existing **Development Build** for that commit. Supply a **Release Build** run ID on a full run to include optimized desktop tests.
 - Start **Release Build** manually for performance work. Select `publish_release` to publish the rolling release from `main` or a versioned release from a `v*` tag. Pushing a tag alone does nothing.
 - `cargo xtask ship` explicitly requests publication of the commit it tests and pushes, then waits for that exact release run before installation.
 - Select `cached_lto` for an unpublished manual **Release Build** to reuse ThinLTO objects across revisions. Publishing always uses the standard linker. The first cached comparison on `main` also saves objects for later manual builds.

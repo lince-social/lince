@@ -1,8 +1,6 @@
 name: Development Build
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -23,29 +21,6 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/desktop-toolchain
-      - uses: ./.github/actions/rust-artifacts
         with:
-          save: 'true'
-      - name: Compile the dev desktop
-        run: |
-          cargo fast --profile dev
-          target/debug/lince --build-info > target/debug/debug-build-info.json
-          bash .github/scripts/build-identity.sh debug target/debug/debug-build-info.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lince-desktop-debug
-          path: |
-            target/debug/lince
-            target/debug/debug-build-info.json
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 1
-          overwrite: true
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: development-timings
-          path: target/cargo-timings/*.html
-          if-no-files-found: ignore
-          retention-days: 7
+          persist-credentials: false
+      - uses: ./.github/actions/dev-desktop

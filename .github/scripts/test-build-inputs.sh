@@ -213,7 +213,7 @@ gh() {
   case "$2" in
     */workflows/*/runs\?*)
       jq -n --arg sha "${revision:-$GITHUB_SHA}" --arg repo "$GITHUB_REPOSITORY" \
-        '{workflow_runs:[{id:42,head_sha:$sha,head_repository:{full_name:$repo},event:"push"}]}'
+        '{workflow_runs:[{id:42,head_sha:$sha,head_repository:{full_name:$repo},event:"workflow_dispatch"}]}'
       ;;
     */runs/42/artifacts\?*)
       jq -n --arg name "${name:?expected artifact name}" --arg hash "${hash:-$(sha256sum "$mode.zip" | cut -d ' ' -f1)}" \

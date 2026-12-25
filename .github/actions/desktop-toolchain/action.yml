@@ -4,11 +4,16 @@ inputs:
   desktop:
     description: Include the desktop native libraries
     default: 'true'
+  candidate:
+    description: Optional Rust version for testing
+    default: ''
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/rust-version
       id: toolchain
+      with:
+        candidate: ${{ inputs.candidate }}
 
     - name: Setup Rust
       uses: dtolnay/rust-toolchain@master

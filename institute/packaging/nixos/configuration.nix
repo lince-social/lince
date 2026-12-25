@@ -4,6 +4,10 @@
   ...
 }:
 
+let
+  domain = "institute.lince.social";
+  listenAddr = "127.0.0.1:6174";
+in
 {
   imports = [ self.nixosModules.default ];
 
@@ -54,17 +58,17 @@
 
   services.lince = {
     enable = true;
-    serverPackage = self.packages.${pkgs.stdenv.hostPlatform.system}.lince;
     mode = "server";
-    listenAddr = "127.0.0.1:6174";
+    inherit listenAddr;
+    facadeOrigin = "https://${domain}";
     initialAdminPasswordFile = "/var/lib/lince/initial-admin-password";
   };
 
   services.caddy = {
     enable = true;
-    virtualHosts."institute.lince.social".extraConfig = ''
+    virtualHosts.${domain}.extraConfig = ''
       encode gzip zstd
-      reverse_proxy 127.0.0.1:6174
+      reverse_proxy ${listenAddr}
     '';
   };
 }

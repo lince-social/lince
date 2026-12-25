@@ -4,7 +4,7 @@ application and test targets. Check the resolved graph with `cargo metadata`."
 
 Reads the output of
 
-    cargo metadata --locked --format-version 1 --features lince/instinct,lince/park
+    cargo metadata --locked --format-version 1 --features lince/instinct,lince/park,lince/facade
 
 (the features the packaged application is built with, `cargo xtask park release`) on stdin, or
 runs it, and checks the resolved graph against the plan's "Rust ownership and dependencies":
@@ -249,7 +249,7 @@ def main():
     if sys.stdin.isatty() or "--run" in sys.argv[1:]:
         text = subprocess.run(
             ["cargo", "metadata", "--locked", "--format-version", "1",
-             "--features", "lince/instinct,lince/park"],
+             "--features", "lince/instinct,lince/park,lince/facade"],
             cwd=ROOT, check=True, capture_output=True, text=True,
         ).stdout
     else:

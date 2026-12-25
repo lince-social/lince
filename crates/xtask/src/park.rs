@@ -138,7 +138,7 @@ fn release(arguments: &[OsString]) -> Result<()> {
             "--package",
             "lince",
             "--features",
-            if park { "instinct,park" } else { "instinct" },
+            if park { "instinct,park,facade" } else { "instinct" },
             "--target",
         ])
         .arg(target)

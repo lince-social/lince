@@ -9,7 +9,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     lince-binary = {
-      url = "https://github.com/lince-social/lince/releases/download/main-binary/lince-x86_64-unknown-linux-gnu.tar.gz";
+      url = "https://github.com/lince-social/lince/releases/download/rolling-618-1/lince-x86_64-unknown-linux-gnu.tar.gz";
       flake = false;
     };
     esp-dev.url = "github:mirrexagon/nixpkgs-esp-dev/5287d6e1ca9e15ebd5113c41b9590c468e1e001b";
@@ -296,6 +296,7 @@
                   (toString cfg.peerPort)
                 ]
                 ++ lib.optional (cfg.mode == "server" || cfg.mode == "front-door") "--server"
+                ++ lib.optionals (cfg.facadeOrigin != null) [ "--facade" "--facade-origin" cfg.facadeOrigin ]
                 ++ lib.optionals (cfg.initialAdminPasswordFile != null) [
                   "--initial-admin-password-file"
                   (toString cfg.initialAdminPasswordFile)
@@ -456,6 +457,12 @@
               '';
             };
 
+            facadeOrigin = lib.mkOption {
+              type = lib.types.nullOr (lib.types.strMatching "https://[a-zA-Z0-9.-]+(:[0-9]+)?");
+              default = null;
+              description = "Public HTTPS origin served by a reverse proxy. Enables Facade on the server's loopback address.";
+            };
+
             dataDir = lib.mkOption {
               type = lib.types.path;
               default = "/var/lib/lince";
@@ -599,6 +606,10 @@
                 message = "services.lince.social.mailbox needs at least 32 entries and 4 MiB of payload capacity.";
               }
               {
+                assertion = cfg.facadeOrigin == null || cfg.mode == "server";
+                message = "services.lince.facadeOrigin requires services.lince.mode = \"server\".";
+              }
+              {
                 assertion =
                   cfg.mode != "server" || cfg.initialAdminPasswordFile != null || cfg.initialAdminPassword != null;
                 message = ''
@@ -692,6 +703,8 @@
           services.lince.serverPackage = lib.mkDefault (
             if binaryPackage != null then
               binaryPackage
+            else if config.services.lince.facadeOrigin != null && binaryRelease == null then
+              self.packages.${pkgs.stdenv.hostPlatform.system}.lince-source
             else
               self.packages.${pkgs.stdenv.hostPlatform.system}.lince
           );
@@ -1024,6 +1037,7 @@
               export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="''${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS--C link-arg=-fuse-ld=${pkgs.wild-unwrapped}/bin/wild -C target-cpu=native}"
             fi
           '';
+          linguaExamples = "institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua";
           cleanSrc = lib.cleanSourceWith {
             src = ./.;
             filter =
@@ -1039,12 +1053,11 @@
                   "Cargo.lock"
                   "rust-toolchain.toml"
                   "LICENSE"
-                  "institute"
-                  "institute/trails"
                   "institute/trails/Lince.lingua"
                 ]
+                || lib.hasPrefix (rel + "/") linguaExamples
                 || builtins.any (root: rel == root || lib.hasPrefix (root + "/") rel)
-                  [ ".cargo" "crates" "institute/assets" "institute/packaging" ]
+                  [ ".cargo" "crates" "institute/assets" "institute/packaging" linguaExamples ]
               );
           };
           interfaceLinuxNativeBuildInputs =
@@ -1062,7 +1075,7 @@
             { pname, ui }:
             let
               withPark = ui && pkgs.stdenv.hostPlatform.isLinux;
-              features = [ "instinct" ] ++ lib.optional withPark "park";
+              features = [ "instinct" "facade" ] ++ lib.optional withPark "park";
               cargoFlags = [ "--package" "lince" "--features" (lib.concatStringsSep "," features) ]
                 ++ lib.optional (!ui) "--no-default-features";
             in rustPlatform.buildRustPackage {
@@ -1152,7 +1165,7 @@
 
               postInstallCheck = lib.optionalString withPark ''
                 timeout 10 "$out/bin/lince" --build-info > build-info.json
-                ${pkgs.jq}/bin/jq -L ${./institute/packaging/linux} -es 'include "build-info"; park_release' build-info.json >/dev/null
+                ${pkgs.jq}/bin/jq -L ${./institute/packaging/linux} -es 'include "build-info"; institute_release' build-info.json >/dev/null
                 install -Dm644 ${./LICENSE} "$out/share/licenses/lince/LICENSE"
                 install -Dm644 build-info.json "$out/share/lince/build-info.json"
                 ${pkgs.jq}/bin/jq -r .revision build-info.json > "$out/share/lince/revision"
@@ -1178,7 +1191,7 @@
           '';
 
           binaryPackage = assert binaryRelease == null || (
-            binaryRelease.features == { ui = true; instinct = true; park = true; }
+            binaryRelease.features == { ui = true; instinct = true; park = true; facade = true; }
             && binaryRelease.target == "x86_64-unknown-linux-gnu"
           ); mkBinaryPackage ({
             inherit pkgs;
@@ -1388,7 +1401,7 @@
                   mkdir -p "$out/bin"
                   cat > "$out/bin/lince" <<'EXECUTABLE'
                   #!${pkgs.runtimeShell}
-                  printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"features":{"ui":true,"instinct":true,"park":true}}'
+                  printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"features":{"ui":true,"instinct":true,"park":true,"facade":true}}'
                   EXECUTABLE
                   chmod +x "$out/bin/lince"
                   ${self.packages.${system}.lince-ui-source.postInstallCheck}
@@ -1479,7 +1492,21 @@
                 );
               }
             )
-            // lib.optionalAttrs (system == "x86_64-linux") { binary = lince; };
+            // lib.optionalAttrs (system == "x86_64-linux") {
+              binary = lince;
+              institute-host =
+                let
+                  config = self.nixosConfigurations.institute-organ.config;
+                  command = config.systemd.services.lince.serviceConfig.ExecStart;
+                  proxy = config.services.caddy.virtualHosts."institute.lince.social".extraConfig;
+                in
+                assert lib.hasInfix "--server --facade --facade-origin https://institute.lince.social" command;
+                assert lib.hasInfix "--initial-admin-password-file /var/lib/lince/initial-admin-password" command;
+                assert lib.hasInfix "--listen-addr 127.0.0.1:6174" command;
+                assert config.services.caddy.enable && lib.hasInfix "reverse_proxy 127.0.0.1:6174" proxy;
+                assert !(lib.elem 6174 config.networking.firewall.allowedTCPPorts);
+                pkgs.runCommand "institute-host" { } "touch $out";
+            };
 
           devShells.ailuros = pkgs.mkShell {
             packages = [ esp-dev.packages.${system}.esp-idf-xtensa ];

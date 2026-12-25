@@ -4,4 +4,7 @@ def park_release:
     all(.version, .revision, .target; type == "string" and length > 0) and
     (.target | endswith("-linux-gnu")) and
     .optimized == true and
-    .features == {ui: true, instinct: true, park: true});
+    (.features | del(.facade)) == {ui: true, instinct: true, park: true});
+
+def institute_release:
+  park_release and .[0].features.facade == true;

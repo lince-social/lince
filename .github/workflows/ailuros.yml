@@ -1256,7 +1256,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
           # The features the packaged application is built with (`cargo xtask park release`).
-          cargo metadata --locked --format-version 1 --features lince/instinct,lince/park \
+          cargo metadata --locked --format-version 1 --features lince/instinct,lince/park,lince/facade \
             > "$RUNNER_TEMP/out/metadata.json"
           python3 .github/ailuros-graph.py < "$RUNNER_TEMP/out/metadata.json" 2>&1 \
             | tee "$RUNNER_TEMP/out/graph.log"

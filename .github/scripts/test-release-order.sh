@@ -36,6 +36,8 @@ export -f gh
 
 check() {
   local channel=$1 expected=$2 actual
+  expected="action=$expected"
+  if [[ -n "${3:-}" ]]; then expected="tag=$3"$'\n'"$expected"; fi
   : > "$GITHUB_OUTPUT"
   if bash .github/scripts/release-order.sh "$channel" > "$scratch/log" 2>&1; then
     actual=$(< "$GITHUB_OUTPUT")
@@ -43,7 +45,7 @@ check() {
     [[ ! -s "$GITHUB_OUTPUT" ]]
     actual=action=error
   fi
-  if [[ "$actual" != "action=$expected" ]]; then
+  if [[ "$actual" != "$expected" ]]; then
     cat "$scratch/log" >&2
     echo "$channel expected $expected, got $actual" >&2
     exit 1
@@ -54,7 +56,6 @@ for channel in rolling main-binary; do
   check "$channel" publish
   membership=identical check "$channel" publish
   published="$next" check "$channel" skip
-  published="$GITHUB_SHA" check "$channel" skip
   membership=diverged check "$channel" skip
   membership=behind check "$channel" skip
   releases=v1.0 check "$channel" create
@@ -65,3 +66,5 @@ for channel in rolling main-binary; do
   membership=unknown check "$channel" error
   echo "Release ordering checks passed for $channel"
 done
+published="$GITHUB_SHA" check rolling skip rolling-601-1
+published="$GITHUB_SHA" check main-binary skip

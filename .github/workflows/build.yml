@@ -37,8 +37,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Test release ordering
-        run: bash .github/scripts/test-release-order.sh
+      - name: Test release ordering and Nix packaging
+        run: |
+          bash .github/scripts/test-release-order.sh
+          bash .github/scripts/test-package-flake.sh
 
       - uses: ./.github/actions/rust-version
         id: toolchain
@@ -58,7 +60,7 @@ jobs:
           fallback-scope: ''
 
       - name: Cargo check
-        run: cargo check --locked --release --target "$BUILD_TARGET" -p lince --features instinct,park
+        run: cargo check --locked --release --target "$BUILD_TARGET" -p lince --features instinct,park,facade
 
       - name: Build native Lince
         timeout-minutes: 105
@@ -66,9 +68,12 @@ jobs:
           mkdir -p target
           cargo xtask park release --target "$BUILD_TARGET" > target/release-build-info.json
           if [[ "$BUILD_TARGET" == *-linux-gnu ]]; then
-            jq -L institute/packaging/linux -es 'include "build-info"; park_release' target/release-build-info.json >/dev/null
+            jq -L institute/packaging/linux -es 'include "build-info"; institute_release' target/release-build-info.json >/dev/null
           fi
         shell: bash
+
+      - name: Verify the institute server behind an HTTPS proxy
+        run: python3 .github/scripts/test-institute-server.py "target/$BUILD_TARGET/release/lince"
 
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
@@ -91,7 +96,7 @@ jobs:
           root=$temporary/lince
           mkdir -p "$root"
           timeout 10 "$executable" --build-info > "$root/build-info.json"
-          jq -L institute/packaging/linux -es 'include "build-info"; park_release' "$root/build-info.json" >/dev/null
+          jq -L institute/packaging/linux -es 'include "build-info"; institute_release' "$root/build-info.json" >/dev/null
           install -Dm755 "$executable" "$root/bin/lince"
           # The released solid evaluator (Ailuros 04, kernels::RELEASED_DRIVER), which
           # `cargo xtask park release` built for this target and placed beside the application,
@@ -160,6 +165,8 @@ jobs:
   publish-rolling:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
     needs: binary
+    outputs:
+      tag: ${{ steps.publish.outputs.tag || steps.release.outputs.tag }}
     concurrency:
       group: lince-publish-rolling-${{ github.ref }}
       queue: max
@@ -236,6 +243,7 @@ jobs:
         run: bash .github/scripts/release-order.sh rolling
 
       - name: Publish rolling release
+        id: publish
         if: steps.release.outputs.action == 'create' || steps.release.outputs.action == 'publish'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -251,10 +259,13 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Latest $ROLLING_TAG" \
             --notes-file "$notes"
+          echo "tag=$ROLLING_TAG" >> "$GITHUB_OUTPUT"
 
   publish-main:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
-    needs: binary
+    needs: publish-rolling
+    if: ${{ needs.publish-rolling.outputs.tag != '' }}
+    env:
+      ROLLING_TAG: ${{ needs.publish-rolling.outputs.tag }}
     concurrency:
       group: lince-publish-main-${{ github.ref }}
       queue: max
@@ -265,36 +276,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download binary artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: lince-binary-artifacts-*
-          path: release-artifacts
-          merge-multiple: true
+      - name: Download published rolling binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$ROLLING_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'lince-*' --dir release-artifacts
 
       - name: Package prebuilt Nix flake
-        shell: bash
-        run: |
-          artifacts=release-artifacts
-          asset=$artifacts/lince-x86_64-unknown-linux-gnu.tar.gz
-          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\([^"]*\)"$/\1/p' Cargo.toml)
-          [[ -n $version && -n ${GITHUB_SHA:-} && -n ${GITHUB_REPOSITORY:-} ]]
-          temporary=$(mktemp -d)
-          trap 'rm -rf -- "$temporary"' EXIT
-          root=$temporary/lince
-          mkdir -p "$root/institute"
-          tar -xOf "$asset" lince/build-info.json > "$temporary/build-info.json"
-          jq -L institute/packaging/linux -es 'include "build-info"; park_release' "$temporary/build-info.json" >/dev/null
-          jq -e --arg version "$version" --arg revision "$GITHUB_SHA" '.version == $version and .revision == $revision' "$temporary/build-info.json" >/dev/null
-          digest=$(sha256sum "$asset" | cut -d ' ' -f1)
-          checksum=$(printf '%b' "$(printf '%s' "$digest" | sed 's/../\\x&/g')" | base64 -w0)
-          jq --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/main-binary/$(basename "$asset")" --arg hash "sha256-$checksum" '{features,target,version,revision} + {url:$url,hash:$hash}' "$temporary/build-info.json" > "$root/binary.json"
-          cp flake.nix flake.lock Cargo.toml rust-toolchain.toml LICENSE "$root/"
-          cp -R institute/trails "$root/institute/"
-          cp -R institute/packaging "$root/institute/"
-          tar -czf "$artifacts/lince-flake.tar.gz" -C "$temporary" lince
-          tar -tzf "$artifacts/lince-flake.tar.gz" lince/institute/packaging/nixos/configuration.nix >/dev/null
-          printf '%s  lince-flake.tar.gz\n' "$(sha256sum "$artifacts/lince-flake.tar.gz" | cut -d ' ' -f1)" > "$artifacts/lince-flake.tar.gz.sha256"
+        run: bash .github/scripts/package-flake.sh
 
       - name: Check published main-binary revision
         id: release

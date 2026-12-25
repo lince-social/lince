@@ -8,6 +8,7 @@ pub fn print() -> io::Result<()> {
         "optimized": !cfg!(debug_assertions),
         "content": {"embedded": false, "delivery": "external"},
         "features": {
+            "facade": cfg!(feature = "facade"),
             "ui": cfg!(all(target_os = "linux", feature = "ui")),
             "instinct": cfg!(feature = "instinct"),
             "park": cfg!(all(target_os = "linux", feature = "park"))

@@ -49,6 +49,13 @@ fi
 status=$(compare "$published" "$GITHUB_SHA")
 case "$status" in
   ahead) echo "action=publish" >> "$GITHUB_OUTPUT" ;;
-  identical|behind) skip "The published revision $published is the same or newer." ;;
+  identical)
+    if [[ "$channel" == rolling ]]; then
+      [[ "$tag" =~ ^rolling-[0-9]+-[0-9]+$ ]]
+      echo "tag=$tag" >> "$GITHUB_OUTPUT"
+    fi
+    skip "Revision $published is already published."
+    ;;
+  behind) skip "The published revision $published is newer." ;;
   *) echo "Cannot establish release order for $published and $GITHUB_SHA ($status)" >&2; exit 1 ;;
 esac

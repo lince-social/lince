@@ -141,7 +141,9 @@ LINCE_DATA_DIR=/tmp/my-lince LINCE_PORT=6200 cargo xtask dev
 ```
 When Nix is installed, `cargo xtask dev` enters the interface development shell. Otherwise it uses the local Cargo toolchain. No `.env` file is needed. Run `cargo xtask help` to discover commands, or `cargo xtask check-instinct` to check both handbook feature paths and shared practice contracts.
 
-A headless server needs an admin account on first start. Give it a password file that only the service user can read. The NixOS module is imported as `inputs.lince.nixosModules.default`; set `services.lince.enable = true` and choose `services.lince.initialAdminPasswordFile`. The institute host at `institute/packaging/nixos/configuration.nix` chooses `/var/lib/lince/initial-admin-password` and listens on `127.0.0.1:6174`. Put the password file on that host before expecting the service to start. The host file assumes UEFI boot, an ext4 root filesystem labeled `nixos`, and a FAT boot filesystem labeled `ESP`. The deploy workflow checks those mounts before switching.
+A headless server needs an admin account on first start. Import `inputs.lince.nixosModules.default`, set `services.lince.enable = true` and choose `services.lince.initialAdminPasswordFile`. Give the service user a private password file. Set `services.lince.facadeOrigin` to the public HTTPS origin to enable the browser API behind a reverse proxy.
+
+The institute host in `institute/packaging/nixos/configuration.nix` uses `/var/lib/lince/initial-admin-password`. Create the file before starting the service. Caddy forwards requests for `https://institute.lince.social` to Facade on `127.0.0.1:6174`. The checkout builds the headless server from source. The published Nix flake uses the binary from its numbered release. The host assumes UEFI boot, an ext4 root filesystem labeled `nixos`, and a FAT boot filesystem labeled `ESP`.
 
 For the browser Facade, build with the `facade` feature, then give the public origin and local listen address. The origin can also be set with `LINCE_FACADE_ORIGIN`:
 ```bash

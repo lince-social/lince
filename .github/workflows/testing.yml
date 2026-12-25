@@ -55,8 +55,8 @@ jobs:
           CHECK_MODE: ${{ matrix.mode }}
         run: |
           case "$CHECK_MODE" in
-            desktop) cargo build --locked -p lince -p xtask --features lince/instinct,lince/park --timings ;;
-            headless) cargo check --locked -p lince --no-default-features --features instinct --timings ;;
+            desktop) cargo build --locked -p lince -p xtask --features lince/instinct,lince/park,lince/facade --timings ;;
+            headless) cargo check --locked -p lince --no-default-features --features instinct,facade --timings ;;
             *) exit 1 ;;
           esac
       - name: Keep the desktop executable for manual verification
@@ -201,12 +201,12 @@ jobs:
           trap 'rm -rf -- "$directory"' EXIT
           application="$directory/application.json"
           changed="$directory/changed.json"
-          printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"features":{"ui":true,"instinct":true,"park":true}}' > "$application"
+          printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"features":{"ui":true,"instinct":true,"park":true,"facade":true}}' > "$application"
           validate_release() {
-            jq -L institute/packaging/linux -es 'include "build-info"; park_release' "$1" >/dev/null
+            jq -L institute/packaging/linux -es 'include "build-info"; institute_release' "$1" >/dev/null
           }
           validate_release "$application"
-          for mutation in '.optimized=false' '.features.ui=false' '.target="aarch64-apple-darwin"' '.version=null' '.features.extra=true'; do
+          for mutation in '.optimized=false' '.features.ui=false' '.features.facade=false' 'del(.features.facade)' '.target="aarch64-apple-darwin"' '.version=null' '.features.extra=true'; do
             jq "$mutation" "$application" > "$changed"
             if validate_release "$changed"; then
               echo "Invalid release was accepted: $mutation" >&2

@@ -73,6 +73,12 @@ impl CommandDef {
     }
 }
 
+#[derive(Clone, PartialEq)]
+enum Status {
+    Message(Arc<str>),
+    Run { id: Arc<str>, pending: &'static str },
+}
+
 struct Kept {
     item: ItemId,
     sub: SubId,
@@ -80,7 +86,7 @@ struct Kept {
     cwd: RefCell<Arc<str>>,
     cwd_rev: Signal<u32>,
     show_output: Signal<bool>,
-    status: Signal<Arc<str>>,
+    status: Signal<Status>,
     runs: Signal<Rc<Vec<CommandRunInfo>>>,
     open: Signal<Rc<Vec<Arc<str>>>>,
     history: Cell<Option<MutationId>>,
@@ -121,7 +127,7 @@ impl Store {
             cwd: RefCell::new(def.cwd.clone()),
             cwd_rev: w.signal(0),
             show_output: w.signal(def.show_output),
-            status: w.signal(Arc::from(READY)),
+            status: w.signal(Status::Message(READY.into())),
             runs: w.signal(Rc::new(Vec::new())),
             open: w.signal(Rc::new(Vec::new())),
             history: Cell::new(None),
@@ -169,7 +175,21 @@ impl Store {
 }
 
 fn say(w: &mut World, k: &Kept, msg: impl Into<Arc<str>>) {
-    w.set(k.status, msg.into());
+    w.set(k.status, Status::Message(msg.into()));
+}
+
+fn status(w: &mut World, k: &Kept) -> Arc<str> {
+    match w.get(k.status) {
+        Status::Message(text) => text,
+        Status::Run { id, pending } => {
+            let runs = w.get(k.runs);
+            match runs.iter().find(|run| run.id == id) {
+                Some(run) if run.finished_ms.is_some() => outcome(run).into(),
+                Some(_) => pending.into(),
+                None => READY.into(),
+            }
+        }
+    }
 }
 
 fn bump(w: &mut World, s: Signal<u32>) {
@@ -189,15 +209,19 @@ pub fn time_text(ms: u64, offset_s: i32) -> String {
     )
 }
 
-pub fn caption(run: &CommandRunInfo, offset_s: i32) -> String {
-    let status = match (&run.finished_ms, &run.error) {
+fn outcome(run: &CommandRunInfo) -> String {
+    match (&run.finished_ms, &run.error) {
         (None, _) => "Running".to_string(),
         (Some(_), Some(error)) => error.to_string(),
         (Some(_), None) => format!(
             "Exit {}",
             run.exit_code.map_or("unknown".into(), |c| c.to_string())
         ),
-    };
+    }
+}
+
+pub fn caption(run: &CommandRunInfo, offset_s: i32) -> String {
+    let status = outcome(run);
     let interrupted = run
         .error
         .as_ref()
@@ -338,21 +362,30 @@ fn run(w: &mut World, k: &Rc<Kept>) {
     let k = k.clone();
     w.on_run_end(id, move |w, state| {
         k.starting.set(false);
-        if !w.rt_ref().signal_alive(k.status.id) {
+        if !w.rt_ref().signal_alive(k.status.id) || w.peek(k.record).flatten() != Some(record) {
+            w.forget_run(id);
             return;
         }
         match state {
             RunState::Done(reply) => {
-                say(w, &k, "Running on this machine");
                 if let Some(started) = reply.as_ref().and_then(|r| r.get::<CommandRunInfo>()) {
                     let mut runs = w.peek(k.runs).map(|r| r.to_vec()).unwrap_or_default();
                     if !runs.iter().any(|r| r.id == started.id) {
                         runs.insert(0, started.clone());
                         w.set(k.runs, Rc::new(runs));
                     }
+                    w.set(
+                        k.status,
+                        Status::Run {
+                            id: started.id.clone(),
+                            pending: "Running on this machine",
+                        },
+                    );
                     if w.peek(k.show_output).unwrap_or(false) {
                         set_open(w, &k, &started.id, true);
                     }
+                } else {
+                    say(w, &k, "The Command start result is missing");
                 }
             }
             RunState::Failed(why) => say(w, &k, why.clone()),
@@ -373,11 +406,18 @@ fn stop(w: &mut World, k: &Rc<Kept>, run: &Arc<str>) {
     );
     say(w, k, "Sending…");
     let k = k.clone();
+    let run = run.clone();
     w.on_run_end(id, move |w, state| {
-        if w.rt_ref().signal_alive(k.status.id) {
+        if w.rt_ref().signal_alive(k.status.id) && w.peek(k.record).flatten() == Some(record) {
             match state {
                 RunState::Failed(why) => say(w, &k, why.clone()),
-                _ => say(w, &k, "Stop requested"),
+                _ => w.set(
+                    k.status,
+                    Status::Run {
+                        id: run,
+                        pending: "Stop requested",
+                    },
+                ),
             }
         }
         w.forget_run(id);
@@ -932,7 +972,7 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
         LayoutStyle::default().w(Sizing::Fill(1.0)),
         look::text(NOTE, INK),
         move |w| {
-            let said = w.get(k2.status);
+            let said = status(w, &k2);
             if &*said == READY {
                 Arc::from(FIND_HINT)
             } else {
@@ -1228,7 +1268,7 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
         "Recent runs · 10 finished runs retained · 256 MiB output limit per run",
     );
     let k8 = k.clone();
-    status_line(w, parent, "Command status", move |w| w.get(k8.status));
+    status_line(w, parent, "Command status", move |w| status(w, &k8));
     let history = w.node(
         parent,
         NodeKind::Scroll,

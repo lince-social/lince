@@ -13,7 +13,11 @@ use lince_content::world::World;
 use lince_controls::look::{self, MUTED, SMALL};
 use lince_files::command::{language_settings, select_language};
 use lince_files::runs::CommandLanguage;
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
 
 type RawEditor = dyn Fn(&mut World, NodeIdx);
 
@@ -167,12 +171,19 @@ fn toolbar(w: &mut World, bar: NodeIdx, view: NodeIdx, item: ItemId, doc: &Rc<Re
         true
     }));
     let pulse = editor::pulse(w, doc);
+    let revision = Rc::new(Cell::new(doc.borrow().revision));
+    let previous = revision.clone();
+    let current = doc.clone();
     w.effect(move |w| {
         w.get(pulse);
-        w.set(message, Arc::from(""));
+        let now = current.borrow().revision;
+        if previous.replace(now) != now {
+            w.set(message, Arc::from(""));
+        }
     });
     for (caption, format) in [("Check", false), ("Format", true)] {
         let doc = doc.clone();
+        let reported = revision.clone();
         look::button(w, bar, caption, move |w| {
             if doc.borrow().rope.len_bytes() > MAX_TOOL_BYTES {
                 w.set(message, Arc::from("Script exceeds the language tool limit"));
@@ -188,6 +199,7 @@ fn toolbar(w: &mut World, bar: NodeIdx, view: NodeIdx, item: ItemId, doc: &Rc<Re
             .spec();
             let id = w.run(Some(item), None, &spec);
             let doc = doc.clone();
+            let reported = reported.clone();
             w.on_run_end(id, move |w, state| {
                 if w.rt_ref().signal_alive(message.id) && doc.borrow().revision == revision {
                     let answer = match state {
@@ -198,6 +210,7 @@ fn toolbar(w: &mut World, bar: NodeIdx, view: NodeIdx, item: ItemId, doc: &Rc<Re
                             .map(|report| Arc::from(apply(w, &doc, item, report)))
                             .unwrap_or_else(|| Arc::from("Check interrupted")),
                     };
+                    reported.set(doc.borrow().revision);
                     w.set(message, answer);
                 }
                 w.forget_run(id);

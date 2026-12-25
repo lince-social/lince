@@ -1,0 +1,27 @@
+case lingua_documentation
+tags interface lingua
+output 1600x1000
+timeout 40
+patience 8
+record plain "Documentation example" "~~~lingua\nprint(1 / 0);\n~~~"
+
+place "Record Castle"
+wait for field "Title" in "Record Castle"
+click field "Title" in "Record Castle"
+type "Documentation example"
+wait for button "Documentation example*" in "Matches"
+wait rest
+key Enter
+wait for tab "Raw" in "Record Castle"
+click tab "Raw" in "Record Castle"
+wait for field "Description" in "Record Castle" value "*print(1 / 0);*"
+expect button "Code editor" in "Record Castle" absent
+
+click tab "Pretty" in "Record Castle"
+wait for group "Rendered description" in "Record Castle"
+expect field "Description" in "Record Castle" absent
+expect button "Run" in "Record Castle" absent
+click tab "Side by side" in "Record Castle"
+wait for field "Description" in "Record Castle" value "*print(1 / 0);*"
+expect group "Rendered description" in "Record Castle" shown
+expect button "Code editor" in "Record Castle" absent

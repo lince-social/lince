@@ -1,0 +1,53 @@
+case lingua_command
+tags interface lingua
+output 1600x1000
+timeout 45
+patience 10
+limit 180
+data "lingua-command"
+record plain "Fresh fruit" "Sweet" slug "fresh-fruit" quantity 7
+
+place "Command Castle"
+wait for field "Title" in "Command Castle"
+click field "Title" in "Command Castle"
+type "Test Lingua"
+click field "Slug" in "Command Castle"
+type "test-lingua"
+click field "Shell script" in "Command Castle"
+type "print( 42 );"
+click button "Create" in "Command Castle"
+wait for button "Lingua" in "Command Castle"
+expect button "Bash" in "Command Castle" selected
+expect field "Command script" in "Command Castle" value "print( 42 );"
+
+click button "Lingua" in "Command Castle"
+wait for button "Lingua" in "Command Castle" selected
+click button "Code editor" in "Command Castle"
+wait for button "Format" in "Command Castle"
+click button "Format" in "Command Castle"
+wait for label "print(42);" in "Command Castle"
+click label "print(42);" in "Command Castle"
+key Ctrl+Z
+wait for label "print( 42 );" in "Command Castle"
+
+key Ctrl+A
+type "print(quantity(@fre"
+key Ctrl+Space
+wait for button "@fresh-fruit*" in "Command Castle"
+key Escape
+wait gone button "@fresh-fruit*" in "Command Castle"
+key Ctrl+Space
+wait for button "@fresh-fruit*" in "Command Castle"
+click button "@fresh-fruit*" in "Command Castle"
+type "));"
+wait for label "print(quantity(@fresh-fruit));" in "Command Castle"
+click button "Check" in "Command Castle"
+wait for label "Language feedback" in "Command Castle" value "Lingua check passed"
+click button "Plain editor" in "Command Castle"
+wait for field "Command script" in "Command Castle" value "print(quantity(@fresh-fruit));"
+expect group "Run output" in "Command Castle" absent
+
+click button "Run" in "Command Castle"
+wait for button "Show or hide this run's output" in "Command Castle" value "*Exit 0*"
+wait for label "Run output status" in "Command Castle" value "End of saved output*"
+expect button "Show or hide this run's output" in "Command Castle" count 1

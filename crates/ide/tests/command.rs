@@ -169,9 +169,15 @@ fn synced_script_can_be_completed_checked_and_formatted_without_changing_languag
     );
     assert!(doc.borrow().marks().is_empty());
     assert_eq!(&*d.w().store.peek(5, 2).display(), "print(1);\n");
+    let feedback = d.find(Role::Label, "Language feedback").unwrap();
+    assert_eq!(
+        d.c.w.text_of(feedback).as_deref(),
+        Some("Formatted · Undo restores the previous text")
+    );
     editor::undo(d.w(), &doc, 1, false);
     d.pump();
     assert_eq!(doc.borrow().text(), "print(1);");
+    assert_eq!(d.c.w.text_of(feedback).as_deref(), Some(""));
 }
 
 fn active() -> (StageDouble, Rc<std::cell::RefCell<editor::Doc>>) {
@@ -273,41 +279,48 @@ fn live_check_marks_the_line_explains_it_and_clears_the_old_hint() {
 fn ctrl_click_opens_the_resolved_record_but_plain_click_edits() {
     use lince_content::reactive::RtExt;
     use lince_content::vocab::Mods;
-    let (mut d, doc) = active();
-    let view = doc.borrow().view_node(1).unwrap();
-    let event = d.w().rt.event_name("open-record-uid");
-    let opened = Rc::new(std::cell::RefCell::new(Vec::new()));
-    let heard = opened.clone();
-    let root = d.w().rt.root();
-    d.w().within(root, |w| {
-        w.listen(event, move |_, msg| {
-            heard
-                .borrow_mut()
-                .push(msg.payload.downcast_ref::<Arc<str>>().unwrap().to_string());
+    for (open, gutter) in [active, active_file].into_iter().zip([44.0, 64.0]) {
+        let (mut d, doc) = open();
+        let view = doc.borrow().view_node(1).unwrap();
+        let event = d.w().rt.event_name("open-record-uid");
+        let opened = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let heard = opened.clone();
+        let root = d.w().rt.root();
+        d.w().within(root, |w| {
+            w.listen(event, move |_, msg| {
+                heard
+                    .borrow_mut()
+                    .push(msg.payload.downcast_ref::<Arc<str>>().unwrap().to_string());
+            });
         });
-    });
-    editor::replace(d.w(), &doc, 1, 0..9, "print(@fresh-fruit);");
-    d.pump();
-    let row = d.c.w.lists[&view].rows[&0].root;
-    let press = d.c.w.rows.handlers[&row].press.clone().unwrap();
-    let x = 44.0 + d.c.w.text.cell_width(0, 14.0) * 9.2;
-    press(d.w(), row, [x, 8.0], 1, Mods(0));
-    assert_eq!(doc.borrow().caret(1).unwrap().at, 9);
-    assert!(
-        !d.c.w
-            .store
-            .out
-            .iter()
-            .any(|r| matches!(r, Request::Run {spec, ..} if spec.contains("lingua-lookup")))
-    );
-    press(d.w(), row, [x, 8.0], 1, Mods(Mods::CTRL));
-    answer(
-        &mut d,
-        "\"open\":true",
-        Reply::new(Arc::<str>::from("r_EXAMPLE")),
-    );
-    assert_eq!(*opened.borrow(), ["r_EXAMPLE"]);
-    assert_eq!(doc.borrow().text(), "print(@fresh-fruit);");
+        let len = doc.borrow().rope.len_chars();
+        editor::replace(d.w(), &doc, 1, 0..len, "print(@fresh-fruit);");
+        d.pump();
+        let row = d.c.w.lists[&view].rows[&0].root;
+        assert_eq!(
+            d.c.w.rows.handlers[&row].tooltip.as_deref(),
+            Some("Ctrl+click an @reference to open its Record")
+        );
+        let press = d.c.w.rows.handlers[&row].press.clone().unwrap();
+        let x = gutter + d.c.w.text.cell_width(0, 14.0) * 9.2;
+        press(d.w(), row, [x, 8.0], 1, Mods(0));
+        assert_eq!(doc.borrow().caret(1).unwrap().at, 9);
+        assert!(
+            !d.c.w
+                .store
+                .out
+                .iter()
+                .any(|r| matches!(r, Request::Run {spec, ..} if spec.contains("lingua-lookup")))
+        );
+        press(d.w(), row, [x, 8.0], 1, Mods(Mods::CTRL));
+        answer(
+            &mut d,
+            "\"open\":true",
+            Reply::new(Arc::<str>::from("r_EXAMPLE")),
+        );
+        assert_eq!(*opened.borrow(), ["r_EXAMPLE"]);
+        assert_eq!(doc.borrow().text(), "print(@fresh-fruit);");
+    }
 }
 
 fn active_file() -> (StageDouble, Rc<std::cell::RefCell<editor::Doc>>) {

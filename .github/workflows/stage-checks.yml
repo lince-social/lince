@@ -188,6 +188,12 @@ jobs:
           # failed one, so the failed targets of every run are listed (a failure without cargo's
           # failed-target summary is a compile error).
           set -o pipefail
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          scratch=$(mktemp -d)
+          export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
           failures=0
           count=$(printf '%s' "$RUNS" | jq length)
           for (( run = 0; run < count; run++ )); do
@@ -197,10 +203,19 @@ jobs:
             args=""
             for p in $packages; do args="$args -p $p"; done
             [ -n "$features" ] && args="$args --features $features"
+            worker=()
+            if [[ " $packages " == *" lince-interface "* ]]; then
+              if cargo build --locked $args --bin lince-interface; then
+                worker=("LINCE_GEIST_TEST_WORKER=$PWD/target/debug/lince-interface")
+              else
+                echo "::error::Could not build the desktop worker for the interface tests"
+                failures=$(( failures + 1 ))
+              fi
+            fi
             log="$RUNNER_TEMP/test-$run.log"
             echo "::group::cargo test --locked$args $targets"
             status=0
-            cargo test --locked $args $targets --no-fail-fast 2>&1 | tee "$log" || status=$?
+            env "${worker[@]}" cargo test --locked $args $targets --no-fail-fast 2>&1 | tee "$log" || status=$?
             echo "::endgroup::"
             [ "$status" -eq 0 ] && continue
             failures=$(( failures + 1 ))

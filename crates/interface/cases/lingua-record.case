@@ -1,0 +1,67 @@
+case lingua_record
+tags interface lingua
+output 1680x1050
+timeout 45
+patience 10
+limit 180
+record command "Arithmetic sample" "print(@fr"
+record plain "Fruit basket" "Sweet" slug "fresh-fruit" quantity 7
+
+place "Record Castle"
+wait for field "Title" in "Record Castle"
+click field "Title" in "Record Castle"
+type "Arithmetic sample"
+wait for button "Arithmetic sample*" in "Matches"
+wait rest
+key Enter
+wait for tab "Raw" in "Record Castle"
+click tab "Raw" in "Record Castle"
+wait for button "Bash" in "Record Castle" selected
+
+click button "Lingua" in "Record Castle"
+wait for button "Lingua" in "Record Castle" selected
+click button "Code editor" in "Record Castle"
+wait for label "print(@fr" in "Record Castle"
+click label "print(@fr" in "Record Castle"
+key End
+type "e"
+key Ctrl+Space
+wait for button "@fresh-fruit*" in "Record Castle"
+
+click tab "Pretty" in "Record Castle"
+wait gone button "Check" in "Record Castle"
+click tab "Side by side" in "Record Castle"
+wait for field "Description" in "Record Castle" value "print(@fre"
+click button "Code editor" in "Record Castle"
+wait for label "print(@fre" in "Record Castle"
+click label "print(@fre" #2 in "Record Castle"
+key Ctrl+Z
+wait for label "print(@fr" in "Record Castle"
+
+key Ctrl+A
+type "records(#loca"
+key Ctrl+Space
+wait for button "#location" in "Record Castle"
+click button "#location" in "Record Castle"
+type ");"
+wait for label "records(#location);" in "Record Castle"
+
+key Ctrl+A
+type "let fruit = 3; print(fr"
+key Ctrl+Space
+wait for button "fruit" in "Record Castle"
+click button "fruit" in "Record Castle"
+type ");"
+wait for label "let fruit = 3; print(fruit);" in "Record Castle"
+
+key Ctrl+A
+type "pri"
+key Ctrl+Space
+wait for button "print" in "Record Castle"
+click button "print" in "Record Castle"
+type "(1);"
+click button "Plain editor" in "Record Castle"
+wait for field "Description" in "Record Castle" value "print(1);"
+click button "Bash" in "Record Castle"
+wait for button "Bash" in "Record Castle" selected
+expect field "Description" in "Record Castle" value "print(1);"

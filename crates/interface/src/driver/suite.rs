@@ -354,6 +354,26 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/edit-panel-narrow.case"),
     ),
     (
+        "lingua-command.case",
+        include_str!("../../cases/lingua-command.case"),
+    ),
+    (
+        "lingua-command-reopen.case",
+        include_str!("../../cases/lingua-command-reopen.case"),
+    ),
+    (
+        "lingua-record.case",
+        include_str!("../../cases/lingua-record.case"),
+    ),
+    (
+        "lingua-documentation.case",
+        include_str!("../../cases/lingua-documentation.case"),
+    ),
+    (
+        "lingua-ide.case",
+        include_str!("../../cases/lingua-ide.case"),
+    ),
+    (
         "design-local.case",
         include_str!("../../cases/design-local.case"),
     ),

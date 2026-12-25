@@ -1,0 +1,87 @@
+case lingua_ide
+tags interface lingua
+output 1680x1050
+timeout 50
+patience 8
+limit 180
+record plain "Fresh fruit" "Sweet" slug "fresh-fruit" quantity 7
+
+place "IDE Castle"
+wait for button "Choose…" in "IDE Castle"
+click button "Choose…" in "IDE Castle"
+wait for button "Documents" in "File picker"
+click button "Documents" in "File picker"
+wait for label "Folder shown" in "File picker" value "*Documents"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait rest
+click button "New file" in "IDE Castle"
+wait for field "New name or destination" in "IDE Castle"
+click field "New name or destination" in "IDE Castle"
+type "sample.lingua"
+click button "New file" in "IDE Castle"
+wait for tab "sample.lingua*" in "IDE Castle"
+wait rest
+type "print( 1 );"
+wait for label "print( 1 );" in "IDE Castle"
+click label "print( 1 );" in "IDE Castle"
+key Ctrl+A
+key Ctrl+C
+type "temporary"
+wait for label "temporary" in "IDE Castle"
+key Ctrl+A
+key Ctrl+V
+wait for label "print( 1 );" in "IDE Castle"
+click button "Format" in "IDE Castle"
+wait for label "print(1);" in "IDE Castle"
+click button "Undo" in "IDE Castle"
+wait for label "print( 1 );" in "IDE Castle"
+
+click label "print( 1 );" in "IDE Castle"
+key Ctrl+A
+type "let fruit = 3; print(fr"
+key Ctrl+Space
+wait for button "fruit" in "IDE Castle"
+click button "fruit" in "IDE Castle"
+type ");"
+wait for label "let fruit = 3; print(fruit);" in "IDE Castle"
+
+key Ctrl+A
+type "records(#loca"
+key Ctrl+Space
+wait for button "#location" in "IDE Castle"
+click button "#location" in "IDE Castle"
+type ");"
+wait for label "records(#location);" in "IDE Castle"
+
+key Ctrl+A
+type "pri"
+key Ctrl+Space
+wait for button "print" in "IDE Castle"
+click button "print" in "IDE Castle"
+type "(quantity(@fre"
+key Ctrl+Space
+wait for button "@fresh-fruit*" in "IDE Castle"
+key Escape
+wait gone button "@fresh-fruit*" in "IDE Castle"
+key Ctrl+Space
+wait for button "@fresh-fruit*" in "IDE Castle"
+click button "@fresh-fruit*" in "IDE Castle"
+type "));"
+wait for label "print(quantity(@fresh-fruit));" in "IDE Castle"
+
+click button "Save" in "IDE Castle"
+wait rest
+click button "Close tab" in "IDE Castle"
+wait gone tab "sample.lingua*" in "IDE Castle"
+click button "Open…" in "IDE Castle"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/Documents/sample.lingua"
+key Enter
+wait for label "Chosen" in "File picker" value "*sample.lingua"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for label "print(quantity(@fresh-fruit));" in "IDE Castle"
+hover label "print(quantity(@fresh-fruit));" in "IDE Castle"
+wait for label "Tooltip" value "Ctrl+click an @reference to open its Record"

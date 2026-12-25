@@ -817,18 +817,21 @@ mod tests {
         (d, docs)
     }
 
+    fn request_id(d: &StageDouble, tool: &str) -> u64 {
+        d.c.w
+            .store
+            .out
+            .iter()
+            .rev()
+            .find_map(|request| match request {
+                Request::Run { id, spec, .. } if spec.contains(tool) => Some(*id),
+                _ => None,
+            })
+            .unwrap()
+    }
+
     fn answer(d: &mut StageDouble, tool: &str, result: Reply) {
-        let id =
-            d.c.w
-                .store
-                .out
-                .iter()
-                .rev()
-                .find_map(|request| match request {
-                    Request::Run { id, spec, .. } if spec.contains(tool) => Some(*id),
-                    _ => None,
-                })
-                .unwrap();
+        let id = request_id(d, tool);
         d.c.bus.push_back(Envelope {
             stamp: id,
             body: Body::Receipt(Receipt::Done {
@@ -854,6 +857,10 @@ mod tests {
 
     #[test]
     fn command_runs_the_current_code_view_and_restores_the_plain_field() {
+        use lince_content::bus::Progress;
+        use lince_files::runs::{CommandRunInfo, Mailbox};
+        use std::sync::Arc;
+
         let (mut d, docs) = command_workspace();
         d.w().add_item(
             1,
@@ -889,6 +896,38 @@ mod tests {
             _ => None,
         });
         assert_eq!(script.as_deref(), Some("print(42);"));
+        let mut run = CommandRunInfo {
+            id: "run_1".into(),
+            script: script.unwrap(),
+            cwd: "~".into(),
+            started_ms: 10,
+            finished_ms: None,
+            exit_code: None,
+            error: None,
+        };
+        answer(&mut d, "command-start", Reply::new(run.clone()));
+        let status = d.find(Role::Label, "Command status").unwrap();
+        assert_eq!(
+            d.c.w.text_of(status).as_deref(),
+            Some("Running on this machine")
+        );
+        run.finished_ms = Some(30);
+        run.exit_code = Some(0);
+        let history = Arc::new(Mailbox::default());
+        history.put([vec![run]]);
+        let id = request_id(&d, "command-history");
+        d.c.bus.push_back(Envelope {
+            stamp: id,
+            body: Body::Progress {
+                id,
+                progress: Progress {
+                    partial: Some(Reply::new(history)),
+                    ..Default::default()
+                },
+            },
+        });
+        d.pump();
+        assert_eq!(d.c.w.text_of(status).as_deref(), Some("Exit 0"));
         d.click(Role::Button, "Plain editor").unwrap();
         d.pump();
         let field = d.find(Role::TextInput, "Command script").unwrap();

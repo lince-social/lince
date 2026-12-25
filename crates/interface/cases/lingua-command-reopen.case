@@ -1,0 +1,16 @@
+case lingua_command_reopen
+after "lingua_command"
+tags interface lingua
+output 1600x1000
+timeout 35
+patience 8
+data "lingua-command"
+
+relaunch
+wait for group "Command Castle"
+wait for button "Lingua" in "Command Castle" selected
+wait for field "Command script" in "Command Castle" value "print(quantity(@fresh-fruit));"
+wait for button "Show or hide this run's output" in "Command Castle" value "*Exit 0*"
+click button "Code editor" in "Command Castle"
+wait for label "print(quantity(@fresh-fruit));" in "Command Castle"
+expect button "Show or hide this run's output" in "Command Castle" count 1

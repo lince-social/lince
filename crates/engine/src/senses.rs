@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet, hash_map::Entry};
+
 use serde::{Deserialize, Serialize};
 
 use crate::Engine;
@@ -131,13 +133,14 @@ impl Engine {
                     store::concepts::descendants_including(&self.store.pool, &uid)
                         .await?
                         .into_iter()
-                        .collect::<std::collections::HashSet<_>>(),
+                        .collect::<HashSet<_>>(),
                 ),
-                None => Some(std::collections::HashSet::new()),
+                None => Some(HashSet::new()),
             },
             None => None,
         };
 
+        let mut conversions = HashMap::new();
         let mut drafts = Vec::new();
         for local in store::misc::list_promises(&self.store.pool).await? {
             if local.state != nucleus::PromiseState::Open || local.party_uid.is_none() {
@@ -146,13 +149,20 @@ impl Engine {
             let Some(local_record) = &local.record_uid else {
                 continue;
             };
-            let local_concept = self.record_concept(local_record).await?;
-            if let (Some(family), Some(c)) = (&watch_family, &local_concept) {
+            let Some(record) = store::records::get(&self.store.pool, local_record).await? else {
+                continue;
+            };
+            let local_concept = local
+                .concept_uid
+                .as_deref()
+                .or(record.identity_predicate_uid.as_deref());
+            let local_unit = local.unit_uid.as_deref().or(record.unit_uid.as_deref());
+            if let (Some(family), Some(c)) = (&watch_family, local_concept) {
                 if !family.contains(c) {
                     continue;
                 }
             }
-            let local_family = self.concept_family(local_concept.as_deref()).await?;
+            let local_family = self.concept_family(local_concept).await?;
 
             for remote in cache {
                 if remote.proximity > rule.max_proximity {
@@ -167,17 +177,32 @@ impl Engine {
                 {
                     continue;
                 }
-                if !concepts_align(
-                    &local_family,
-                    local_concept.as_deref(),
-                    remote.concept.as_deref(),
-                ) {
+                if !concepts_align(&local_family, local_concept, remote.concept.as_deref()) {
                     continue;
                 }
-                if !windows_overlap(&local.window_end, &remote.window_start) {
+                if starts_after(&remote.window_start, &local.window_end)
+                    || starts_after(&local.window_start, &remote.window_end)
+                {
                     continue;
                 }
-                let score = score(&local, remote);
+                let mut amount = remote.delta;
+                if let (Some(from), Some(to)) = (remote.unit.as_deref(), local_unit)
+                    && from != to
+                {
+                    let key = (from.to_owned(), to.to_owned());
+                    let ratio = match conversions.entry(key) {
+                        Entry::Occupied(entry) => *entry.get(),
+                        Entry::Vacant(entry) => *entry.insert(
+                            store::concepts::convert(&self.store.pool, from, to, 1.0).await?,
+                        ),
+                    };
+                    let Some(ratio) = ratio else { continue };
+                    amount *= ratio;
+                }
+                if !amount.is_finite() || amount == 0.0 {
+                    continue;
+                }
+                let score = score(local.delta, remote, amount);
                 drafts.push(Draft {
                     local_promise: local.uid.clone(),
                     remote_promise: remote.promise_uid.clone(),
@@ -190,28 +215,19 @@ impl Engine {
         Ok(drafts)
     }
 
-    async fn record_concept(&self, record_uid: &str) -> Result<Option<String>, EngineError> {
-        Ok(store::records::get(&self.store.pool, record_uid)
-            .await?
-            .and_then(|r| r.identity_predicate_uid))
-    }
-
-    async fn concept_family(
-        &self,
-        concept: Option<&str>,
-    ) -> Result<std::collections::HashSet<String>, EngineError> {
+    async fn concept_family(&self, concept: Option<&str>) -> Result<HashSet<String>, EngineError> {
         Ok(match concept {
             Some(c) => store::concepts::descendants_including(&self.store.pool, c)
                 .await?
                 .into_iter()
                 .collect(),
-            None => std::collections::HashSet::new(),
+            None => HashSet::new(),
         })
     }
 }
 
 fn concepts_align(
-    local_family: &std::collections::HashSet<String>,
+    local_family: &HashSet<String>,
     local: Option<&str>,
     remote: Option<&str>,
 ) -> bool {
@@ -221,23 +237,23 @@ fn concepts_align(
     }
 }
 
-fn windows_overlap(local_end: &Option<String>, remote_start: &Option<String>) -> bool {
-    match (local_end, remote_start) {
-        (Some(le), Some(rs)) => rs.as_str() <= le.as_str(),
-        _ => true,
+fn starts_after(start: &Option<String>, end: &Option<String>) -> bool {
+    let (Some(start), Some(end)) = (start, end) else {
+        return false;
+    };
+    match (
+        chrono::DateTime::parse_from_rfc3339(start),
+        chrono::DateTime::parse_from_rfc3339(end),
+    ) {
+        (Ok(start), Ok(end)) => start > end,
+        _ => start > end,
     }
 }
 
-fn score(local: &store::misc::PromiseRow, remote: &RemoteOpen) -> f64 {
+fn score(delta: f64, remote: &RemoteOpen, amount: f64) -> f64 {
     let proximity_term = 1.0 / (1.0 + remote.proximity as f64);
-    let fit = {
-        let want = local.delta.abs();
-        let have = remote.delta.abs();
-        if want == 0.0 || have == 0.0 {
-            0.0
-        } else {
-            (want.min(have)) / (want.max(have))
-        }
-    };
+    let want = delta.abs();
+    let have = amount.abs();
+    let fit = want.min(have) / want.max(have);
     0.5 * remote.confidence + 0.3 * proximity_term + 0.2 * fit
 }

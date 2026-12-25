@@ -1500,16 +1500,16 @@ impl Engine {
             if !visible.contains(record_uid) {
                 continue;
             }
-            let record = store::records::get(&self.store.pool, record_uid).await?;
+            let Some(record) = store::records::get(&self.store.pool, record_uid).await? else {
+                continue;
+            };
             out.push(OpenPromiseExport {
-                promise_uid: p.uid.clone(),
-                concept: record
-                    .as_ref()
-                    .and_then(|r| r.identity_predicate_uid.clone()),
-                unit: record.as_ref().and_then(|r| r.unit_uid.clone()),
+                promise_uid: p.uid,
+                concept: p.concept_uid.or(record.identity_predicate_uid),
+                unit: p.unit_uid.or(record.unit_uid),
                 delta: p.delta,
-                window_start: None,
-                window_end: p.window_end.clone(),
+                window_start: p.window_start,
+                window_end: p.window_end,
                 confidence: 0.5,
             });
         }

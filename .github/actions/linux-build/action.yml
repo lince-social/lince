@@ -86,21 +86,7 @@ runs:
         # Limit the compiler workaround to workspace crates on this pinned toolchain.
         if [[ "$(rustc --version)" == 'rustc 1.100.0 '* ]]; then
           rustc_wrapper="$RUNNER_TEMP/lince-rustc-1.100.0"
-          cat > "$rustc_wrapper" <<'EOF'
-        #!/usr/bin/env bash
-        set -euo pipefail
-        compiler=$1
-        shift
-        previous=
-        for argument; do
-          if [[ "$previous" == --crate-name ]]; then
-            RUSTC_BOOTSTRAP="$argument" exec "$compiler" "$@" -Zhigher-ranked-assumptions=yes
-          fi
-          previous=$argument
-        done
-        exec "$compiler" "$@"
-        EOF
-          chmod +x "$rustc_wrapper"
+          install -m 755 "$GITHUB_WORKSPACE/institute/packaging/rustc-workspace.sh" "$rustc_wrapper"
           printf 'RUSTC_WORKSPACE_WRAPPER=%s\n' "$rustc_wrapper" >> "$GITHUB_ENV"
         fi
         dpkg-query -W | awk '$1 ~ /-dev(:|$)|^(clang|gcc|g\+\+|mold|binutils|libc6|pkg-config|meson|ninja-build)(:|-|$)/' > "$RUNNER_TEMP/lince-native-inputs"

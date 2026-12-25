@@ -73,7 +73,7 @@ flags = (
 )
 settings = tomllib.loads(Path(".cargo/config.toml").read_text())
 settings.pop("alias", None)
-files = ["rust-toolchain.toml", ".github/actions/linux-build/action.yml"]
+files = ["rust-toolchain.toml", ".github/actions/linux-build/action.yml", "institute/packaging/rustc-workspace.sh"]
 configuration = {
     "compiler": subprocess.check_output(["rustc", "-vV"]).decode(),
     "flags": {key: os.environ.get(key) for key in flags}

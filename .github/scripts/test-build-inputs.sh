@@ -34,6 +34,7 @@ MOCK
 cp -R institute/packaging "$scratch/institute/"
 python3 -B - <<'PYTHON'
 import io
+import json
 import os
 from pathlib import Path
 import runpy
@@ -55,6 +56,38 @@ assert "0.833×" in output.getvalue() and "|release-cgu1|650.0|" in output.getva
 output = io.StringIO()
 compare({"dev-0": baseline, "dev-1": dict(trial, revision="other")}, output)
 assert "Incomparable inputs" in output.getvalue() and "finished" not in output.getvalue()
+output = io.StringIO()
+report = Path(os.environ["RUNNER_TEMP"]) / "cargo-timing.html"
+unit = dict(name="engine", target="", sections=[["frontend", {"start": 0.1, "end": 4.6}],
+                                                ["codegen", {"start": 4.6, "end": 12.6}]])
+units = [unit, dict(unit, target=" build-script", sections=None), dict(unit, name="serde")]
+report.write_text("const UNIT_DATA = " + json.dumps(units) + ";")
+frontend = bench["frontend_times"](report)
+assert frontend == {"engine": 4.5}
+compare({"dev-0": dict(baseline, frontend=frontend, peak_kib=4096),
+         "dev-serial": dict(baseline, cold=125, edited=40)}, output)
+assert "-20.0% cold and -50.0% after the edit" in output.getvalue() and "4 MiB" in output.getvalue()
+assert "|dev-0|4.5|" in output.getvalue()
+
+wrapper = "institute/packaging/rustc-workspace.sh"
+def compiler(*args, jobs=None):
+    env = dict(os.environ)
+    env.pop("LINCE_RUSTC_FRONTEND_JOBS", None)
+    if jobs:
+        env["LINCE_RUSTC_FRONTEND_JOBS"] = jobs
+    return subprocess.check_output([wrapper, "echo", *args], env=env, text=True).split()
+
+assert compiler("-vV") == ["-vV"]
+lib = ["--crate-type", "lib", "--emit=dep-info,metadata,link"]
+for name in ("engine", "cell", "lince_cell_services", "lince_interface"):
+    args = ["--crate-name", name, *lib]
+    assert compiler(*args) == [*args, "-Zunstable-options", "--jobs-frontend=4", "-Zhigher-ranked-assumptions=yes"]
+    assert compiler(*args, jobs="1") == [*args, "-Zhigher-ranked-assumptions=yes"]
+    assert compiler(*args, "--jobs-frontend=2") == [*args, "--jobs-frontend=2", "-Zhigher-ranked-assumptions=yes"]
+for args in (["--crate-name", "utils", *lib], ["--crate-name", "engine", *lib, "--test"],
+             ["--crate-name", "engine", "--crate-type", "lib", "--emit=dep-info,metadata"],
+             ["--crate-name", "lince_interface", "--crate-type", "bin", "--emit=link"]):
+    assert compiler(*args) == [*args, "-Zhigher-ranked-assumptions=yes"]
 
 source = Path(os.environ["RUNNER_TEMP"]) / "driver.rs"
 binary = source.with_suffix(".bin")

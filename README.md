@@ -28,11 +28,14 @@ Use the latest published binary for performance measurements. For local developm
 
 The development commands share the desktop features and incremental build directory. Debug assertions stay enabled. SQLite builds at level 1 for faster database setup. Model loading and graph code use the default development level 0, while the numerical kernels, text shaping and physics keep level 2. Set `CARGO_PROFILE_DEV_DEBUG=line-tables-only` for source locations in backtraces. The release command uses optimization level 3 and ThinLTO like the published Linux build. It writes to `target/<host-triple>/release/`.
 
+The pinned Rust compiler can use up to four frontend threads for Engine, Cell Services, Cell and Interface library builds. Cargo still controls the overall job budget. Set `LINCE_RUSTC_FRONTEND_JOBS=1` to use the serial frontend. Use separate build directories under `target/` for timing comparisons because changing this setting alone can reuse existing artifacts.
+
 ## GitHub Actions
 
 - Push to `dev` or `dev-*` for a development build. **Testing** reuses a matching development binary when available. Give it a **Release Build** run ID to add optimized desktop tests for that commit.
 - Dispatch **Release Build** for performance work. Manual runs upload artifacts without publishing a release by default. Pushes to `main` also run the development build and publish the optimized rolling release. Version tags publish optimized releases.
 - Choose `binaries` in **Build comparisons** to time the normal debug and release builds on clean runners. It measures a cold build, a rebuild without changes and a rebuild after editing a driver error message. It checks the edit in the executable. The original binaries run the same cases and steps three times. Median suite times cover the null host and exclude GPU frame rates.
+- Choose `frontend` to compare both binary profiles with single-threaded compiler frontends on the same revision. The report includes peak memory for the largest build process.
 - The report counts distinct addresses for selected Protein queries and Engine sync functions. Their futures share polling code so callers can reuse large async implementations without allocating a box. Inlining can remove a symbol entirely.
 - The other comparison modes test development optimization levels 0 and 1, cached ThinLTO, or one release code generation unit per crate (`runtime`). Comparison builds are never published.
 - **Stage checks** distributes Engine and Store integration tests across separate runners. Use the package names `engine store lince-interface` to run those suites together. The long inventory and release probes still run in isolation.

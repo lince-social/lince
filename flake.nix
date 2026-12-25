@@ -97,19 +97,8 @@
 
       # Workspace crates are compiled with -Zhigher-ranked-assumptions (rust-lang/rust#110338), as
       # CI (.github/actions/linux-build) does: without it `engine` does not compile.
-      rustcWorkspaceWrapper = pkgs: pkgs.writeShellScript "lince-rustc-wrapper" ''
-        set -euo pipefail
-        compiler=$1
-        shift
-        previous=
-        for argument; do
-          if [[ "$previous" == --crate-name ]]; then
-            RUSTC_BOOTSTRAP="$argument" exec "$compiler" "$@" -Zhigher-ranked-assumptions=yes
-          fi
-          previous=$argument
-        done
-        exec "$compiler" "$@"
-      '';
+      rustcWorkspaceWrapper = pkgs: pkgs.writeShellScript "lince-rustc-wrapper"
+        (builtins.readFile ./institute/packaging/rustc-workspace.sh);
 
       # The CJK face the interface loads from the installation at run time (crates/interface/src/cjk.rs
       # looks in share/lince/fonts beside bin/), with its licence.

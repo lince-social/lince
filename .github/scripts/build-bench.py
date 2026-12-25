@@ -3,6 +3,7 @@ import math
 import mmap
 import os
 from pathlib import Path
+import resource
 import statistics
 import subprocess
 import sys
@@ -13,6 +14,21 @@ def seconds(command, **options):
     started = time.monotonic()
     subprocess.run(command, check=True, **options)
     return time.monotonic() - started
+
+
+def frontend_times(report):
+    names = {"engine", "lince-cell-services", "lince-cell", "lince-interface"}
+    try:
+        data = report.read_text().partition("const UNIT_DATA = ")[2]
+        units, _ = json.JSONDecoder().raw_decode(data.lstrip())
+        return {
+            unit["name"]: times["end"] - times["start"]
+            for unit in units if unit["name"] in names and not unit["target"]
+            for stage, times in unit["sections"] or [] if stage == "frontend"
+        }
+    except (OSError, ValueError, TypeError, KeyError):
+        print("::warning::No per-crate frontend times found in the Cargo report")
+        return {}
 
 
 def edited_build(command, binary, source):
@@ -66,11 +82,13 @@ def measure(variant):
     build = ["cargo", "build", "--locked", "-p", "lince", "--bin", "lince",
              "--features", "instinct,park,facade", "--timings"]
     cache = Path("target/thinlto").resolve()
-    if variant in ("dev-0", "dev-1"):
+    if variant in ("dev-serial", "release-serial"):
+        os.environ["LINCE_RUSTC_FRONTEND_JOBS"] = "1"
+    if variant in ("dev-0", "dev-1", "dev-serial"):
         mode = "debug"
-        os.environ["CARGO_PROFILE_DEV_OPT_LEVEL"] = variant[-1]
+        os.environ["CARGO_PROFILE_DEV_OPT_LEVEL"] = "1" if variant == "dev-1" else "0"
         binary = Path("target/debug/lince")
-    elif variant in ("release", "cached-lto", "release-cgu1"):
+    elif variant in ("release", "cached-lto", "release-cgu1", "release-serial"):
         mode = "release"
         build.extend(["--release", "--target", triple])
         os.environ["CARGO_PROFILE_RELEASE_LTO"] = "thin"
@@ -93,6 +111,8 @@ def measure(variant):
     if binary.exists():
         raise SystemExit("Expected an empty build directory")
     cold = seconds(build)
+    peak_kib = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    frontend = frontend_times(Path("target/cargo-timings/cargo-timing.html"))
     first = binary.stat().st_mtime_ns
     size = binary.stat().st_size
     cached = {p.name: p.stat().st_mtime_ns for p in cache.glob("llvmcache-*")}
@@ -128,7 +148,8 @@ def measure(variant):
         raise SystemExit("No cached ThinLTO objects survived the warm link")
     data = dict(variant=variant, revision=os.environ["GITHUB_SHA"], cases=cases, counts=counts,
                 suite_ms={name: statistics.median(times) for name, times in durations.items()},
-                cold=cold, unchanged=noop, edited=edited, bytes=size, copies=copies,
+                cold=cold, unchanged=noop, edited=edited, bytes=size, copies=copies, peak_kib=peak_kib,
+                frontend=frontend,
                 tests=statistics.median(samples), trials=samples, retained_objects=reused,
                 initial_objects=len(cached), cpus=len(os.sched_getaffinity(0)))
     (result / "sample.json").write_text(json.dumps(data, indent=2))
@@ -143,19 +164,26 @@ def compare(rows, output):
         test = row["tests"]
         print(f'|{name}|{row["cold"]:.1f}|{row["unchanged"]:.1f}|{row["edited"]:.1f}|{test:.1f}|'
               f'{row["cold"] + test:.1f}|{row["edited"] + test:.1f}|{row["bytes"] / 2**20:.1f}|', file=output)
-    suites = sorted({suite for row in rows.values() for suite in row.get("suite_ms", {})})
-    if suites:
-        print("\nMedian suite time in milliseconds on the null host.\n", file=output)
-        print("|Build|" + "|".join(suites) + "|", file=output)
-        print("|---|" + "---:|" * len(suites), file=output)
+    for key, title in [("frontend", "Cold build frontend time in seconds per crate."),
+                       ("suite_ms", "Median suite time in milliseconds on the null host.")]:
+        columns = sorted({column for row in rows.values() for column in row.get(key, {})})
+        if not columns:
+            continue
+        print(f"\n{title}\n", file=output)
+        print("|Build|" + "|".join(columns) + "|", file=output)
+        print("|---|" + "---:|" * len(columns), file=output)
         for name, row in sorted(rows.items()):
-            times = row.get("suite_ms", {})
-            print(f"|{name}|" + "|".join(f"{times[s]:.1f}" if s in times else "—" for s in suites) + "|", file=output)
+            times = row.get(key, {})
+            print(f"|{name}|" + "|".join(f"{times[s]:.1f}" if s in times else "—" for s in columns) + "|", file=output)
     for name, row in sorted(rows.items()):
+        if row.get("peak_kib"):
+            print(f'\n{name} peak memory for the largest cold build process was {row["peak_kib"] / 1024:.0f} MiB.', file=output)
         if row.get("copies"):
             counts = ", ".join(f"{key} {value}" for key, value in row["copies"].items())
             print(f"\n{name} distinct code addresses for selected async functions — {counts}.", file=output)
-    for pair in [("dev-0", "release"), ("dev-0", "dev-1"), ("release", "cached-lto"), ("release", "release-cgu1")]:
+    pairs = [("dev-0", "release"), ("dev-0", "dev-1"), ("release", "cached-lto"), ("release", "release-cgu1"),
+             ("dev-0", "dev-serial"), ("release", "release-serial")]
+    for pair in pairs:
         if not all(name in rows for name in pair):
             continue
         left, right = (rows[name] for name in pair)
@@ -165,6 +193,10 @@ def compare(rows, output):
         if pair[0] == "release":
             ratio = right["tests"] / left["tests"]
             print(f"\n{pair[1]} took {ratio:.3f}× the release test time on the null host.", file=output)
+        if pair[1].endswith("-serial"):
+            cold = (left["cold"] / right["cold"] - 1) * 100
+            edit = (left["edited"] / right["edited"] - 1) * 100
+            print(f"\n{pair[0]} compile time compared with {pair[1]} was {cold:+.1f}% cold and {edit:+.1f}% after the edit.", file=output)
         for job in ("cold", "edited"):
             totals = {name: rows[name][job] + rows[name]["tests"] for name in pair}
             best = min(totals, key=totals.get)

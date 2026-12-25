@@ -81,7 +81,7 @@ def measure(variant):
     result.mkdir(parents=True, exist_ok=True)
     build = ["cargo", "build", "--locked", "-p", "lince", "--bin", "lince",
              "--features", "instinct,park,facade", "--timings"]
-    cache = Path("target/thinlto").resolve()
+    cache = Path("target") / triple / "release/thinlto"
     if variant in ("dev-serial", "release-serial"):
         os.environ["LINCE_RUSTC_FRONTEND_JOBS"] = "1"
     if variant in ("dev-0", "dev-1", "dev-serial"):
@@ -90,22 +90,14 @@ def measure(variant):
         binary = Path("target/debug/lince")
     elif variant in ("release", "cached-lto", "release-cgu1", "release-serial"):
         mode = "release"
-        build.extend(["--release", "--target", triple])
+        subprocess.run(["cargo", "build", "--locked", "-p", "xtask"], check=True)
+        build = ["target/debug/xtask", "release", "--desktop-only", "--target", triple]
         os.environ["CARGO_PROFILE_RELEASE_LTO"] = "thin"
         binary = Path("target") / triple / "release/lince"
         if variant == "release-cgu1":
             os.environ["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"] = "1"
         if variant == "cached-lto":
-            sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
-            linker = Path("target/ld.lld").resolve()
-            linker.symlink_to(Path(sysroot) / "lib/rustlib" / triple / "bin/rust-lld")
-            subprocess.run([linker, "--version"], check=True)
-            cache.mkdir(exist_ok=True)
-            os.environ["RUSTFLAGS"] = (
-                f"-D warnings -C linker-plugin-lto -C linker=clang -C link-arg=--ld-path={linker} "
-                f"-C link-arg=-Wl,--thinlto-cache-dir={cache} -C link-arg=-Wl,--lto-O3 "
-                f"-C link-arg=-Wl,--thinlto-jobs={len(os.sched_getaffinity(0))}"
-            )
+            build.append("--cached")
     else:
         raise ValueError(variant)
     if binary.exists():
@@ -176,6 +168,8 @@ def compare(rows, output):
             times = row.get(key, {})
             print(f"|{name}|" + "|".join(f"{times[s]:.1f}" if s in times else "—" for s in columns) + "|", file=output)
     for name, row in sorted(rows.items()):
+        if row.get("initial_objects"):
+            print(f'\n{name} retained {row["retained_objects"]} of {row["initial_objects"]} ThinLTO objects after the edit.', file=output)
         if row.get("peak_kib"):
             print(f'\n{name} peak memory for the largest cold build process was {row["peak_kib"] / 1024:.0f} MiB.', file=output)
         if row.get("copies"):

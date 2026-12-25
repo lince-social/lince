@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx_macros::FromRow;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpKind {
     Set,

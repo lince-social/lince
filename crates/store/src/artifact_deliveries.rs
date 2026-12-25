@@ -124,7 +124,7 @@ pub struct InboxPosition {
     pub message: String,
 }
 
-#[derive(sqlx::FromRow)]
+#[derive(sqlx_macros::FromRow)]
 pub struct InboxEntry {
     pub message: String,
     pub outgoing: bool,

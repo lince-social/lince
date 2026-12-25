@@ -78,7 +78,7 @@ pub async fn get_version(pool: &SqlitePool, uid: &str, version: u64) -> Result<S
     get_on(&mut *pool.acquire().await?, uid, Some(version)).await
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx_macros::FromRow)]
 pub struct VersionHeader {
     pub version: i64,
     pub hash: String,

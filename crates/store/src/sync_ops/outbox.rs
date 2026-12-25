@@ -4,7 +4,7 @@ use sqlx::{Row, SqlitePool, query, query_as, sqlite::SqliteRow};
 use super::op_in_scope;
 use crate::StoreError;
 
-#[derive(Debug, Clone, sqlx::FromRow)]
+#[derive(Debug, Clone, sqlx_macros::FromRow)]
 pub struct OutboxRow {
     pub contact_organ: String,
     pub tbl: String,

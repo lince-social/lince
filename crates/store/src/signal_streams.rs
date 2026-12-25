@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx_macros::FromRow)]
 pub struct Configuration {
     pub signal_uid: String,
     pub value_type: String,

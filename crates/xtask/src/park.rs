@@ -97,6 +97,8 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
 pub(super) fn release(arguments: &[OsString]) -> Result<()> {
     let mut target = None;
     let mut headless = false;
+    let mut cached = false;
+    let mut desktop_only = false;
     let mut arguments = arguments.iter();
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
@@ -108,28 +110,20 @@ pub(super) fn release(arguments: &[OsString]) -> Result<()> {
                 );
             }
             Some("--headless") if !headless => headless = true,
-            _ => return Err("Use cargo xtask park release --target TARGET [--headless]".into()),
+            Some("--desktop-only") if !desktop_only => desktop_only = true,
+            Some("--cached") if !cached => cached = true,
+            _ => return Err("Use cargo xtask release [--target TARGET] [--headless] [--desktop-only] [--cached]".into()),
         }
     }
-    let host;
-    let target = match target {
-        Some(target) => target,
-        None => {
-            let output = std::process::Command::new("rustc")
-                .arg("-vV")
-                .output()
-                .map_err(|error| error.to_string())?;
-            host = OsString::from(
-                std::str::from_utf8(&output.stdout)
-                    .map_err(|error| error.to_string())?
-                    .lines()
-                    .find_map(|line| line.strip_prefix("host: "))
-                    .ok_or("rustc did not report its host target")?,
-            );
-            &host
-        }
-    };
+    if headless && (desktop_only || cached) {
+        return Err("The desktop build options require the interface".into());
+    }
+    let host = OsString::from(rustc_print("host-tuple")?);
+    let target = target.unwrap_or(&host);
     let park = !headless && target.to_string_lossy().ends_with("-linux-gnu");
+    if cached && (target != &host || !park) {
+        return Err("Cached linking requires a native GNU/Linux build".into());
+    }
     let revision = match std::env::var("LINCE_REVISION") {
         Ok(revision) if !revision.trim().is_empty() => revision,
         _ => {
@@ -147,12 +141,19 @@ pub(super) fn release(arguments: &[OsString]) -> Result<()> {
         }
     };
     let mut command = release_command();
+    let operation = match (cached, desktop_only) {
+        (true, _) => "rustc",
+        (false, true) => "build",
+        (false, false) => "run",
+    };
     command
         .args([
-            "run",
+            operation,
             "--release",
             "--locked",
             "--package",
+            "lince",
+            "--bin",
             "lince",
             "--features",
             if park {
@@ -163,17 +164,101 @@ pub(super) fn release(arguments: &[OsString]) -> Result<()> {
             "--target",
         ])
         .arg(target)
-        .arg("--timings");
+        .arg("--timings")
+        .env("LINCE_REVISION", revision)
+        .env("RUST_MIN_STACK", "33554432");
     if headless {
         command.arg("--no-default-features");
     }
-    checked(
-        command
-            .args(["--", "--build-info"])
-            .env("LINCE_REVISION", revision)
-            .env("RUST_MIN_STACK", "33554432"),
-    )?;
+    if cached {
+        cached_link(&mut command, target)?;
+    } else if !desktop_only {
+        command.args(["--", "--build-info"]);
+    }
+    checked(&mut command)?;
+    if desktop_only {
+        return Ok(());
+    }
+    if cached {
+        checked(std::process::Command::new(release_dir(target).join("lince")).arg("--build-info"))?;
+    }
     released_kernel(target)
+}
+
+fn rustc_print(what: &str) -> Result<String> {
+    let output = std::process::Command::new("rustc")
+        .args(["--print", what])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err(format!("rustc could not report {what}"));
+    }
+    Ok(String::from_utf8(output.stdout)
+        .map_err(|e| e.to_string())?
+        .trim()
+        .into())
+}
+
+fn release_dir(target: &OsString) -> std::path::PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| "target".into())
+        .join(target)
+        .join("release")
+}
+
+#[cfg(not(target_os = "linux"))]
+fn cached_link(_: &mut std::process::Command, _: &OsString) -> Result<()> {
+    Err("Cached linking requires a native Linux build".into())
+}
+
+#[cfg(target_os = "linux")]
+fn cached_link(command: &mut std::process::Command, target: &OsString) -> Result<()> {
+    use std::{
+        fs,
+        os::unix::fs::symlink,
+        path::PathBuf,
+        process::{Command, Stdio},
+    };
+
+    let lld = PathBuf::from(rustc_print("sysroot")?)
+        .join("lib/rustlib")
+        .join(target)
+        .join("bin/rust-lld");
+    let cache =
+        std::path::absolute(release_dir(target).join("thinlto")).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+    let linker = cache.join("ld.lld");
+    if fs::read_link(&linker).as_ref().ok() != Some(&lld) {
+        if linker.is_symlink() {
+            fs::remove_file(&linker).map_err(|e| e.to_string())?;
+        }
+        symlink(&lld, &linker).map_err(|e| e.to_string())?;
+    }
+    for program in [std::path::Path::new("clang"), &linker] {
+        checked(Command::new(program).arg("--version").stdout(Stdio::null()))?;
+    }
+    let jobs = std::thread::available_parallelism().map_err(|e| e.to_string())?;
+    cache_arguments(command, &cache, jobs.get());
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn cache_arguments(command: &mut std::process::Command, cache: &std::path::Path, jobs: usize) {
+    command
+        .env("CARGO_PROFILE_RELEASE_LTO", "thin")
+        .args(["--", "-Clinker-plugin-lto", "-Clinker=clang"])
+        .arg(format!(
+            "-Clink-arg=--ld-path={}",
+            cache.join("ld.lld").display()
+        ))
+        .arg(format!(
+            "-Clink-arg=-Wl,--thinlto-cache-dir={}",
+            cache.display()
+        ))
+        .arg("-Clink-arg=-Wl,--lto-O3")
+        .arg("-Clink-arg=-Wl,--lto-CGO3")
+        .arg(format!("-Clink-arg=-Wl,--thinlto-jobs={jobs}"));
 }
 
 fn release_command() -> std::process::Command {
@@ -202,12 +287,7 @@ fn released_kernel(target: &OsString) -> Result<()> {
         .join(target)
         .join("release")
         .join(&program);
-    let beside = std::env::var_os("CARGO_TARGET_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| "target".into())
-        .join(target)
-        .join("release")
-        .join(&program);
+    let beside = release_dir(target).join(&program);
     std::fs::copy(&built, &beside).map_err(|error| {
         format!(
             "could not place {} beside the application at {}: {error}",
@@ -216,4 +296,42 @@ fn released_kernel(target: &OsString) -> Result<()> {
         )
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_conflicting_desktop_options() {
+        for option in ["--cached", "--desktop-only"] {
+            let error = release(&["--headless".into(), option.into()]).unwrap_err();
+            assert!(error.contains("require the interface"));
+            let error = release(&[option.into(), option.into()]).unwrap_err();
+            assert!(error.contains("Use cargo xtask release"));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cached_link_flags_apply_only_to_the_final_binary() {
+        let mut command = std::process::Command::new("cargo");
+        command.args(["rustc", "--release", "--bin", "lince"]);
+        cache_arguments(&mut command, std::path::Path::new("target/test cache"), 3);
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_str().unwrap())
+            .collect();
+        assert_eq!(&args[..5], &["rustc", "--release", "--bin", "lince", "--"]);
+        assert!(args.contains(&"-Clinker-plugin-lto"));
+        assert!(args.contains(&"-Clink-arg=-Wl,--thinlto-cache-dir=target/test cache"));
+        assert!(args.contains(&"-Clink-arg=-Wl,--lto-O3"));
+        assert!(args.contains(&"-Clink-arg=-Wl,--lto-CGO3"));
+        assert!(args.contains(&"-Clink-arg=-Wl,--thinlto-jobs=3"));
+        let env: Vec<_> = command.get_envs().collect();
+        assert_eq!(
+            env,
+            [("CARGO_PROFILE_RELEASE_LTO".as_ref(), Some("thin".as_ref()))]
+        );
+    }
 }

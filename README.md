@@ -25,8 +25,12 @@ Use the latest published binary for performance measurements. For local developm
 | Run the development desktop | `nix develop .#interface -c cargo xtask dev` |
 | Exercise the development desktop | `nix develop .#interface -c cargo xtask test-interface protein` |
 | Build the optimized desktop and CAD worker | `nix develop .#interface -c cargo xtask release` |
+| Build just the optimized desktop | `nix develop .#interface -c cargo xtask release --desktop-only` |
+| Try cached release links on native GNU/Linux | `nix develop .#interface -c cargo xtask release --desktop-only --cached` |
 
 The development commands share the desktop features and incremental build directory. Debug assertions stay enabled. SQLite builds at level 1 for faster database setup. Model loading and graph code use the default development level 0, while the numerical kernels, text shaping and physics keep level 2. Set `CARGO_PROFILE_DEV_DEBUG=line-tables-only` for source locations in backtraces. The release command uses optimization level 3 and ThinLTO like the published Linux build. It writes to `target/<host-triple>/release/`.
+
+`--desktop-only` skips running the binary and building the separate CAD worker. Use the full command for CAD testing. The experimental `--cached` option reuses regular release dependencies and sends just the final link through Clang and Rust's bundled LLD. It stores ThinLTO objects in `target/<host-triple>/release/thinlto/`. Both modes write the same executable path. Run the standard release command again before measuring shipping performance.
 
 The pinned Rust compiler can use up to four frontend threads for Engine, Cell Services, Cell and Interface library builds. Cargo still controls the overall job budget. Set `LINCE_RUSTC_FRONTEND_JOBS=1` to use the serial frontend. Use separate build directories under `target/` for timing comparisons because changing this setting alone can reuse existing artifacts.
 
@@ -37,7 +41,7 @@ The pinned Rust compiler can use up to four frontend threads for Engine, Cell Se
 - Choose `binaries` in **Build comparisons** to time the normal debug and release builds on clean runners. It measures a cold build, a rebuild without changes and a rebuild after editing a driver error message. It checks the edit in the executable. The original binaries run the same cases and steps three times. Median suite times cover the null host and exclude GPU frame rates.
 - Choose `frontend` to compare both binary profiles with single-threaded compiler frontends on the same revision. The report includes peak memory for the largest build process.
 - The report counts distinct addresses for selected Protein queries and Engine sync functions. Their futures share polling code so callers can reuse large async implementations without allocating a box. Inlining can remove a symbol entirely.
-- The other comparison modes test development optimization levels 0 and 1, cached ThinLTO, or one release code generation unit per crate (`runtime`). Comparison builds are never published.
+- Choose `release` to compare the standard and cached desktop links. The report includes how many ThinLTO objects survived the edit. The other comparison modes test development optimization levels 0 and 1 or one release code generation unit per crate (`runtime`). Comparison builds are never published.
 - **Stage checks** distributes Engine and Store integration tests across separate runners. Use the package names `engine store lince-interface` to run those suites together. The long inventory and release probes still run in isolation.
 - If only publication failed, `gh run rerun RUN_ID --failed` reuses the packaged binaries while the artifacts are available.
 

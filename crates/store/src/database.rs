@@ -13,7 +13,7 @@ use std::{path::Path, str::FromStr, sync::Arc, time::Duration};
 const READ_LOCK_TIMEOUT: Duration = Duration::from_secs(2);
 const WRITE_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 const FILE_CONNECTIONS: u32 = 4;
-static MIGRATIONS: Migrator = sqlx::migrate!("./migrations");
+static MIGRATIONS: Migrator = sqlx_macros::migrate!("./migrations");
 
 pub async fn write_tx(pool: &SqlitePool) -> Result<Transaction<'static, Sqlite>, StoreError> {
     let connection = {

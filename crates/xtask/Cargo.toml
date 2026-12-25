@@ -5,24 +5,33 @@ edition.workspace = true
 publish = false
 
 [features]
-authoring = ["dep:axum", "dep:glam", "dep:gltf", "dep:image", "dep:lince-presentation-models"]
+tools = ["dep:zip", "dep:reqwest", "dep:sha2", "dep:serde", "dep:tokio", "dep:serde_json", "dep:base64", "dep:lince-ailuros"]
+authoring = ["tools", "dep:axum", "dep:glam", "dep:gltf", "dep:image", "dep:lince-presentation-models"]
 
 [dependencies]
-zip.workspace = true
+zip = { workspace = true, optional = true }
 glam = { version = "=0.33.12", default-features = false, features = ["std"], optional = true }
 gltf = { version = "=1.4.1", default-features = false, features = ["utils", "names", "extras"], optional = true }
 image = { workspace = true, optional = true }
-reqwest = { workspace = true }
-sha2 = { workspace = true }
-serde = { workspace = true }
+reqwest = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
 lince-presentation-models = { workspace = true, features = ["tokens"], optional = true }
 axum = { workspace = true, optional = true }
-tokio = { workspace = true, features = ["net"] }
-serde_json = { workspace = true }
-base64 = { workspace = true }
-lince-ailuros.workspace = true
+tokio = { workspace = true, features = ["net"], optional = true }
+serde_json = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+lince-ailuros = { workspace = true, optional = true }
 
 [dev-dependencies]
+zip.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+serde.workspace = true
+tokio = { workspace = true, features = ["net"] }
+serde_json.workspace = true
+base64.workspace = true
+lince-ailuros.workspace = true
 lince-presentation-models = { workspace = true, features = ["tokens"] }
 axum.workspace = true
 glam = { version = "=0.33.12", default-features = false, features = ["std"] }

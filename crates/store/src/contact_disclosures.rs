@@ -11,9 +11,8 @@ use nucleus::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, to_string, to_value};
-use sqlx::{
-    FromRow, Sqlite, SqliteConnection, SqlitePool, Transaction, query, query_as, query_scalar,
-};
+use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction, query, query_as, query_scalar};
+use sqlx_macros::FromRow;
 
 use crate::{
     StoreError,

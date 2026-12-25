@@ -5,13 +5,17 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[cfg(any(feature = "tools", test))]
 mod ailuros;
+#[cfg(any(feature = "tools", test))]
 mod content;
 #[cfg(any(feature = "authoring", test))]
 mod design;
+#[cfg(any(feature = "tools", test))]
 mod hand_models;
 mod maintenance;
 mod park;
+#[cfg(any(feature = "tools", test))]
 mod ship;
 
 type Result<T> = std::result::Result<T, String>;
@@ -27,7 +31,7 @@ fn dispatch() -> Result<()> {
     let caller_directory = env::current_dir().map_err(|error| error.to_string())?;
     let mut args = env::args_os().skip(1);
     let task = args.next().unwrap_or_default();
-    #[cfg(feature = "authoring")]
+    #[cfg(feature = "tools")]
     let (caller_directory, task) = if task == "--xtask-caller-directory" {
         let caller = args.next().ok_or("missing xtask caller directory")?;
         (PathBuf::from(caller), args.next().unwrap_or_default())
@@ -50,9 +54,13 @@ fn dispatch() -> Result<()> {
     env::set_current_dir(&root).map_err(|error| error.to_string())?;
 
     #[cfg(not(any(feature = "authoring", test)))]
-    if matches!(task.to_str(), Some("design"))
-        || (task == "maintenance" && extra.first().is_some_and(|arg| arg == "fiote"))
-    {
+    if let Some(feature) = match task.to_str() {
+        Some("design") => Some("authoring"),
+        Some("maintenance") if extra.first().is_some_and(|arg| arg == "fiote") => Some("authoring"),
+        #[cfg(not(feature = "tools"))]
+        Some("content" | "ailuros" | "hand-models" | "ship") => Some("tools"),
+        _ => None,
+    } {
         return checked(
             cargo_command()
                 .args([
@@ -61,7 +69,7 @@ fn dispatch() -> Result<()> {
                     "-p",
                     "xtask",
                     "--features",
-                    "authoring",
+                    feature,
                     "--",
                     "--xtask-caller-directory",
                 ])
@@ -108,8 +116,10 @@ fn dispatch() -> Result<()> {
                     .arg(caller_directory.join(&extra[0])),
             )
         }
+        #[cfg(any(feature = "tools", test))]
         Some("content") => content::package(&root, &caller_directory, &extra),
         Some("maintenance") => maintenance::dispatch(&root, &extra),
+        #[cfg(any(feature = "tools", test))]
         Some("ailuros") => ailuros::dispatch(&extra),
         Some("lingua") => {
             let expression_mode = extra.first().is_some_and(|argument| argument == "eval");
@@ -145,6 +155,7 @@ fn dispatch() -> Result<()> {
             }
             checked(&mut command)
         }
+        #[cfg(any(feature = "tools", test))]
         Some("hand-models") => {
             no_extra(&extra)?;
             hand_models::download(&root)
@@ -187,6 +198,7 @@ fn dispatch() -> Result<()> {
             no_extra(&extra)?;
             version(&root)
         }
+        #[cfg(any(feature = "tools", test))]
         Some("ship") => ship::dispatch(&root, &extra),
         Some("dev") => dev(&extra),
         Some("check") if !extra.is_empty() => checked(cargo_command().arg("check").args(&extra)),
@@ -216,10 +228,7 @@ fn dispatch() -> Result<()> {
             };
             test_interface(selection)
         }
-        Some("release") => {
-            no_extra(&extra)?;
-            park::release(&[])
-        }
+        Some("release") => park::release(&extra),
         Some("server") => {
             no_extra(&extra)?;
             checked(cargo_command().args([
@@ -291,6 +300,9 @@ fn dispatch() -> Result<()> {
             println!("design help lists the commands of focused HTML studies and theme tokens.");
             println!(
                 "check type-checks the desktop. fast builds it for testing. release builds the optimized desktop and CAD worker."
+            );
+            println!(
+                "release --desktop-only builds just the binary. Add --cached for native Linux ThinLTO caching."
             );
             println!("One test: cargo xtask test -p <package> <test-name> -- --exact");
             println!(

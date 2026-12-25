@@ -80,7 +80,7 @@ pub async fn checked(pool: &SqlitePool, saved: &Saved) -> Result<Vec<Projection>
     Ok(actual)
 }
 
-#[derive(sqlx::FromRow)]
+#[derive(sqlx_macros::FromRow)]
 pub struct Candidate {
     pub record: String,
     pub created_at: String,

@@ -63,7 +63,7 @@ async fn migration_preserves_every_table_and_rolls_back_without_fake_edits() {
         .execute(&pool)
         .await
         .unwrap();
-    let mut previous = store::sqlx::migrate!("./migrations");
+    let mut previous = sqlx_macros::migrate!("./migrations");
     previous.migrations = std::borrow::Cow::Owned(
         previous
             .iter()
@@ -129,7 +129,7 @@ async fn migration_preserves_every_table_and_rolls_back_without_fake_edits() {
     tx.rollback().await.unwrap();
     assert!(!body_is_last(&store.pool).await);
     assert_eq!(snapshot(&store.pool).await, before);
-    let mut body_layout = store::sqlx::migrate!("./migrations");
+    let mut body_layout = sqlx_macros::migrate!("./migrations");
     body_layout.migrations = std::borrow::Cow::Owned(
         body_layout
             .iter()

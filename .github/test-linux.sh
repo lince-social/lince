@@ -60,16 +60,16 @@ case "${TEST_SUITE:-all}" in
 esac
 selected() { [[ ${TEST_SUITE:-all} == all || $TEST_SUITE == "$1" ]]; }
 if selected components; then
-    cargo test --locked -p lince-private-data -p lince-stage-scene --lib
+    cargo test-driver
+    cargo test --locked --no-fail-fast -p lince-private-data -p lince-stage-scene \
+        -p lince-presentation-models -p lince-sync -p lince-spaces --lib
     cargo test --locked -p lince-lan -p lince-radio
     cargo test --locked -p lince-resources --features publication --test medicine
     cargo test --locked -p nucleus --lib transfer
-    cargo test --locked -p lince-presentation-models -p lince-sync -p lince-spaces --lib
 fi
 if selected design; then
     # Local fixtures only. The signed-in Fiote session remains a separate review.
     cargo test --locked -p lince-interface --lib -- \
-        driver::case::tests:: driver::ailuros_project::erc::tests:: driver::ailuros_project::bench::values::tests:: \
         canvas_host::desk::tests:: driver::compare_behaviors::tests:: \
         driver::steady_heat::tests:: region_review::tests:: \
         selected_option_contrast_does_not_regress_in_the_preset_themes

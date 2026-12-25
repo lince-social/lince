@@ -6,7 +6,10 @@ export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOM
 export HOME="$RUNNER_TEMP/geist-$LANE"
 export XDG_RUNTIME_DIR="$HOME/run" XDG_STATE_HOME="$HOME/state" XDG_DATA_HOME="$HOME/data"
 export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
-mkdir -m 700 -p "$HOME" "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+(
+  umask 077
+  mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+)
 failed=0
 exercise() {
   cargo test --locked --no-fail-fast "$@" || failed=1
@@ -129,7 +132,6 @@ PY
     bash .github/actions/linux-build/ubuntu.sh ffmpeg
     command -v ffmpeg ffprobe
     exercise -p lince-av --lib -- --test-threads=1
-    cargo build --locked -p lince-interface --bin lince-interface
     export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-interface"
     exercise -p lince-interface --test geist_fixtures --test geist_media -- --test-threads=1
     export LINCE_GEIST_DESKTOP_CASES="$PWD/target/geist-focus/desktop-cases.json"

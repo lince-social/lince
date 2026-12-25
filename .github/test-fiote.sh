@@ -54,11 +54,8 @@ case "${1:-}" in
         ;;
     castle)
         run python3 -B crates/interface/verification/fiote/test_verify.py
-        run cargo test --locked -p lince-fiote --lib
-        run cargo test --locked -p lince-fiote --test connections --test streaming --no-fail-fast
-        run cargo test --locked -p lince-fiote --test native --test runtime --no-fail-fast
-        # Every Fiote request has a control in the Castle that sends it, or a reason none does.
-        run cargo test --locked -p lince-fiote --test castle_ledger
+        run cargo test --locked --no-fail-fast -p lince-fiote --lib --test connections --test streaming \
+            --test native --test runtime --test castle_ledger
         run cargo test --locked -p lince-fiote --features test-agent --test acp -- \
             private_urls questions_validate stopping_permission denying_permission \
             connection_check_requires_login_and_never_sends_a_prompt
@@ -94,19 +91,19 @@ case "${1:-}" in
     cases|desktop)
         mkdir -p fiote-out
         # Keep the matching ACP peer with the test executable, including on a failed walk.
-        peer=(-p lince-fiote --features lince-fiote/test-agent --bin lince-acp-test-agent)
+        peer_args=(-p lince-fiote --features lince-fiote/test-agent --bin lince-acp-test-agent)
         if [[ $1 == desktop ]]; then
             if [[ ${REUSED_DESKTOP:-false} != true ]]; then
                 cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park,facade
             fi
-            cargo build --locked --release --target "$BUILD_TARGET" "${peer[@]}"
+            cargo build --locked --release --target "$BUILD_TARGET" "${peer_args[@]}"
             binary=fiote-out/lince
             cp "target/$BUILD_TARGET/release/lince" "$binary"
             cp "target/$BUILD_TARGET/release/lince-acp-test-agent" fiote-out/
             "$binary" --build-info > fiote-out/build-info.json
             bash .github/scripts/build-identity.sh release fiote-out/build-info.json
         else
-            cargo build --locked -p lince-interface --bin lince-interface "${peer[@]}"
+            cargo build --locked -p lince-interface --bin lince-interface "${peer_args[@]}"
             binary=fiote-out/lince-interface
             cp target/debug/lince-interface "$binary"
             cp target/debug/lince-acp-test-agent fiote-out/

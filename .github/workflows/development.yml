@@ -33,7 +33,7 @@ jobs:
           save: 'true'
       - name: Build the functional desktop
         run: |
-          cargo build --locked -p lince --bin lince --features instinct,park,facade --timings
+          cargo fast
           target/debug/lince --build-info > target/debug/debug-build-info.json
           bash .github/scripts/build-identity.sh debug target/debug/debug-build-info.json
       - uses: actions/upload-artifact@v4

@@ -25,11 +25,13 @@ def measure(variant):
         mode = "debug"
         os.environ["CARGO_PROFILE_DEV_OPT_LEVEL"] = variant[-1]
         binary = Path("target/debug/lince")
-    elif variant in ("release", "cached-lto"):
+    elif variant in ("release", "cached-lto", "release-cgu1"):
         mode = "release"
         build.extend(["--release", "--target", triple])
         os.environ["CARGO_PROFILE_RELEASE_LTO"] = "thin"
         binary = Path("target") / triple / "release/lince"
+        if variant == "release-cgu1":
+            os.environ["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"] = "1"
         if variant == "cached-lto":
             sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
             linker = Path("target/ld.lld").resolve()
@@ -63,6 +65,8 @@ def measure(variant):
     subprocess.run(["bash", ".github/scripts/build-identity.sh", mode, info], check=True)
     samples = []
     counts = {}
+    cases = {}
+    durations = {}
     suites = ["protein", "edit", "input"]
     for attempt in range(3):
         with (result / f"trial-{attempt}.log").open("w") as log:
@@ -71,9 +75,15 @@ def measure(variant):
             report = json.loads(Path(f"target/desktop-smoke/{suite}.json").read_text())
             if report["failed"] or not report["total"] or report["passed"] != report["total"]:
                 raise SystemExit(f"Incomplete suite {suite}")
-            if counts.setdefault(suite, report["total"]) != report["total"]:
-                raise SystemExit(f"Case count changed for {suite}")
-    data = dict(variant=variant, revision=os.environ["GITHUB_SHA"], cases=counts,
+            if report["host"] != "null" or report["stopped"] or report["total"] != len(report["cases"]):
+                raise SystemExit(f"Invalid test report for {suite}")
+            counts[suite] = report["total"]
+            names = sorted((case["case"], case["steps_run"]) for case in report["cases"])
+            if cases.setdefault(suite, names) != names:
+                raise SystemExit(f"Cases or step counts changed for {suite}")
+            durations.setdefault(suite, []).append(report["ms"])
+    data = dict(variant=variant, revision=os.environ["GITHUB_SHA"], cases=cases, counts=counts,
+                suite_ms={name: statistics.median(times) for name, times in durations.items()},
                 cold=cold, unchanged=noop, edited=edited, bytes=binary.stat().st_size,
                 tests=statistics.median(samples), trials=samples, retained_objects=reused,
                 initial_objects=len(cached), cpus=len(os.sched_getaffinity(0)))
@@ -89,13 +99,24 @@ def compare(rows, output):
         test = row["tests"]
         print(f'|{name}|{row["cold"]:.1f}|{row["unchanged"]:.1f}|{row["edited"]:.1f}|{test:.1f}|'
               f'{row["cold"] + test:.1f}|{row["edited"] + test:.1f}|{row["bytes"] / 2**20:.1f}|', file=output)
-    for pair in [("dev-0", "dev-1"), ("release", "cached-lto")]:
+    suites = sorted({suite for row in rows.values() for suite in row.get("suite_ms", {})})
+    if suites:
+        print("\nMedian suite time in milliseconds on the null host.\n", file=output)
+        print("|Build|" + "|".join(suites) + "|", file=output)
+        print("|---|" + "---:|" * len(suites), file=output)
+        for name, row in sorted(rows.items()):
+            times = row.get("suite_ms", {})
+            print(f"|{name}|" + "|".join(f"{times[s]:.1f}" if s in times else "—" for s in suites) + "|", file=output)
+    for pair in [("dev-0", "dev-1"), ("release", "cached-lto"), ("release", "release-cgu1")]:
         if not all(name in rows for name in pair):
             continue
         left, right = (rows[name] for name in pair)
         if any(left[key] != right[key] for key in ("revision", "cases", "cpus")):
             print(f"\nIncomparable inputs for {' and '.join(pair)}.", file=output)
             continue
+        if pair[0] == "release":
+            ratio = right["tests"] / left["tests"]
+            print(f"\n{pair[1]} took {ratio:.3f}× the release test time on the null host.", file=output)
         for job in ("cold", "edited"):
             totals = {name: rows[name][job] + rows[name]["tests"] for name in pair}
             best = min(totals, key=totals.get)

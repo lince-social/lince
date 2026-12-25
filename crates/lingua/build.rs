@@ -87,16 +87,6 @@ fn main() {
         let archive = output.join(format!("lib{name}.a"));
         let msvc_archive = output.join(format!("{name}.lib"));
         let msvc = std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
-        for path in [
-            directory.join("parser.c"),
-            directory.join("tree_sitter/parser.h"),
-            archive.clone(),
-        ] {
-            println!("cargo:rerun-if-changed={}", path.display());
-        }
-        if msvc {
-            println!("cargo:rerun-if-changed={}", msvc_archive.display());
-        }
         let mut build = cc::Build::new();
         build
             .std("c11")

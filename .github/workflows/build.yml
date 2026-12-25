@@ -52,6 +52,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/desktop-toolchain
+        with:
+          desktop: 'false'
       - uses: ./.github/actions/rust-artifacts
         with:
           scope: linux-cad
@@ -94,17 +96,15 @@ jobs:
           (cd "$directory" && sha256sum lince release-build-info.json > SHA256SUMS)
       - name: Verify the institute server behind an HTTPS proxy
         run: python3 .github/scripts/test-institute-server.py "target/$BUILD_TARGET/release/lince"
+      - run: tar -I 'zstd -T0 -3' -cf target/application.tar.zst -C "target/$BUILD_TARGET/release" lince release-build-info.json SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: linux-application
-          path: |
-            target/${{ env.BUILD_TARGET }}/release/lince
-            target/${{ env.BUILD_TARGET }}/release/release-build-info.json
-            target/${{ env.BUILD_TARGET }}/release/SHA256SUMS
+          path: target/application.tar.zst
           if-no-files-found: error
           overwrite: true
           retention-days: 7
-          compression-level: 1
+          compression-level: 0
       - name: Upload build timings
         if: always() && !cancelled()
         uses: actions/upload-artifact@v4
@@ -127,7 +127,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: linux-application
-          path: target/${{ env.BUILD_TARGET }}/release
+          path: target
       - uses: actions/download-artifact@v4
         with:
           name: linux-cad
@@ -135,6 +135,7 @@ jobs:
       - name: Verify the application and worker
         run: |
           directory="target/$BUILD_TARGET/release"
+          tar --zstd -xf target/application.tar.zst -C "$directory" lince release-build-info.json SHA256SUMS
           (cd "$directory" && sha256sum --check --strict SHA256SUMS CAD.sha256)
           cp "$directory/release-build-info.json" target/
           bash .github/scripts/build-identity.sh release target/release-build-info.json
@@ -182,7 +183,9 @@ jobs:
           LAUNCHER
           chmod 755 "$root/bin/lince-park-session"
           jq -r .revision "$root/build-info.json" > "$root/revision"
-          tar -I 'gzip -1' -cf "$temporary/archive.tar.gz" -C "$temporary" lince
+          compressor='gzip -1'
+          if command -v pigz >/dev/null; then compressor='pigz -1'; fi
+          tar -I "$compressor" -cf "$temporary/archive.tar.gz" -C "$temporary" lince
           mv "$temporary/archive.tar.gz" "$destination"
           printf '%s  %s\n' "$(sha256sum "$destination" | cut -d ' ' -f1)" "$(basename "$destination")" > "$destination.sha256"
           jq -r .target "$root/build-info.json" > "$destination.target"

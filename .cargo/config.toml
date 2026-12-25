@@ -1,4 +1,6 @@
 [alias]
+desktop-check = "check --locked -p lince --bin lince --features instinct,park,facade --timings"
+test-driver = "test --locked -p lince-driver-case -p lince-circuit-review --tests --no-fail-fast"
 fast = "build --locked -p lince --bin lince --features instinct,park,facade --timings"
 xtask = "run -p xtask --"
 

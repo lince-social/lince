@@ -254,10 +254,9 @@ fn dispatch() -> Result<()> {
         Some("test-store-transactions") => {
             no_extra(&extra)?;
             checked(cargo_command().args([
-                "--config",
-                "profile.dev.package.libsqlite3-sys.opt-level=2",
                 "test",
                 "--locked",
+                "--no-fail-fast",
                 "-p",
                 "store",
                 "--test",
@@ -301,7 +300,7 @@ fn dispatch() -> Result<()> {
                 "ship tests a snapshot, commits and pushes it, waits for its Linux workflow, and installs its verified Nix release; ship --help lists options."
             );
             println!(
-                "test-store-transactions runs the four Store transaction targets with the validated SQLite profile."
+                "test-store-transactions runs the four Store transaction targets with the shared development profile."
             );
             Ok(())
         }

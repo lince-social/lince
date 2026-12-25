@@ -36,10 +36,11 @@ for run in $runs; do
     unzip -p "$archive" "$package" > "$scratch/$package"
     expected=$(unzip -p "$archive" "$package.sha256")
     [[ "$expected" == "$(sha256sum "$scratch/$package" | cut -d ' ' -f1)  $package" ]]
-    [[ $(tar -xOf "$scratch/$package" lince/revision) == "$GITHUB_SHA" ]]
-    tar -xOf "$scratch/$package" lince/build-info.json > "$scratch/info.json"
-    tar -xOf "$scratch/$package" lince/bin/lince > "$scratch/lince"
-    tar -xOf "$scratch/$package" lince/bin/lince-cad-brepkit > "$scratch/lince-cad-brepkit"
+    mkdir "$scratch/package"
+    tar -xf "$scratch/$package" -C "$scratch/package" lince/revision lince/build-info.json lince/bin/lince lince/bin/lince-cad-brepkit
+    [[ $(<"$scratch/package/lince/revision") == "$GITHUB_SHA" ]]
+    mv "$scratch/package/lince/build-info.json" "$scratch/info.json"
+    mv "$scratch/package/lince/bin/"{lince,lince-cad-brepkit} "$scratch/"
   fi
   bash .github/scripts/build-identity.sh "$mode" "$scratch/info.json"
   for binary in "$scratch"/lince "$scratch"/lince-cad-brepkit; do

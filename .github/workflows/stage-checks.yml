@@ -43,18 +43,45 @@ env:
   LINCE_BUILD_ENVIRONMENT: "1"
 
 jobs:
-  stage:
+  plan:
     if: ${{ !(inputs.long_tests && inputs.packages == 'lince-cad') }}
-    name: Stage crates (compile, clippy, tests)
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.long_tests && (inputs.packages == 'lince-resources' || inputs.packages == 'store') && 360 || 120 }}
+    outputs:
+      active: ${{ steps.select.outputs.active }}
+      matrix: ${{ steps.select.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - id: select
+        env:
+          REQUESTED: ${{ inputs.packages }}
+          LONG_TESTS: ${{ inputs.long_tests || false }}
+        run: python3 -IB .github/scripts/stage-plan.py
+
+  stage:
+    needs: plan
+    if: needs.plan.outputs.active == 'true'
+    name: Stage ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      PACKAGES: ${{ matrix.packages }}
+      FEATURES: ${{ matrix.features }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.long_tests && (inputs.packages == 'lince-resources' || inputs.packages == 'store') && 360 || 120 }}
+    steps:
+      - uses: actions/checkout@v4
       # Linking the integration-test binaries of engine, nucleus and store together filled the
       # runner's disk (ld died with a bus error); the preinstalled SDKs this job never uses go.
       - name: Free runner disk
+        if: matrix.label != 'clippy' && matrix.label != 'probe'
         run: |
           df -h
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
@@ -68,176 +95,38 @@ jobs:
           components: clippy
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
-      - name: Crates the stage changed
-        id: crates
-        env:
-          REQUESTED: ${{ inputs.packages }}
-        run: |
-          if [ -n "${REQUESTED:-}" ]; then
-            packages="$REQUESTED"
-          else
-            base=$(git merge-base origin/main HEAD)
-            packages=""
-            for dir in $(git diff --name-only "$base" HEAD -- crates | cut -d/ -f2 | sort -u); do
-              manifest="crates/$dir/Cargo.toml"
-              [ -f "$manifest" ] || continue
-              name=$(sed -n '/^\[package\]/,/^\[/s/^name = "\([^"]*\)"$/\1/p' "$manifest" | head -n1)
-              [ -n "$name" ] && packages="$packages $name"
-            done
-          fi
-          packages=$(echo $packages)
-          echo "packages=$packages" >> "$GITHUB_OUTPUT"
-          echo "Checking: ${packages:-nothing}"
-      # The cargo runs that test the selected crates, each with the features the workspace-wide
-      # resolve gives it (its dependents' and dev-dependents' requests included).
-      - name: Plan the test runs
-        id: plan
-        if: ${{ steps.crates.outputs.packages != '' && !(inputs.long_tests && (inputs.packages == 'store' || contains(fromJSON('["lince-stage","lince-ecad","lince-journal","lince-worker","lince-interface","lince"]'), inputs.packages))) }}
-        env:
-          PACKAGES: ${{ steps.crates.outputs.packages }}
-          LONG_TESTS: ${{ inputs.long_tests || false }}
-        run: |
-          set -euo pipefail
-          cargo metadata --locked --format-version 1 --filter-platform x86_64-unknown-linux-gnu > "$RUNNER_TEMP/metadata.json"
-          python3 -I -B - <<'PYTHON'
-          import json
-          import os
-          from pathlib import Path
-
-          # Test targets a push leaves out (see the top of this file), unless the dispatch asks for
-          # them.
-          LONG = {
-              "lince-resources": ["ergon"],  # 78 to 107 minutes
-          }
-          # Crates tested with their own features in a cargo run of their own: lince-compositor's
-          # integration tests hang one after another when its dependencies carry the workspace's
-          # features (capture, dmabuf, dnd: runs 48405736226, 48426853717, 48444477943),
-          # which would hold this job to its time limit.
-          OWN_FEATURES = {"lince-compositor"}
-
-          packages = os.environ["PACKAGES"].split()
-          long = os.environ["LONG_TESTS"] == "true"
-          meta = json.loads(Path(os.environ["RUNNER_TEMP"], "metadata.json").read_text())
-          members = {p["name"]: p for p in meta["packages"] if p["id"] in set(meta["workspace_members"])}
-          resolved = {node["id"]: node["features"] for node in meta["resolve"]["nodes"]}
-
-          def features(name):
-              if name not in members or name in OWN_FEATURES:
-                  return []
-              return [f"{name}/{f}" for f in sorted(resolved.get(members[name]["id"], [])) if f != "default"]
-
-          def run(names, targets=""):
-              return {"packages": " ".join(names), "targets": targets,
-                      "features": ",".join(f for n in names for f in features(n))}
-
-          skipped = {n: LONG[n] for n in packages if n in LONG and n in members and not long}
-          together = [n for n in packages if n not in OWN_FEATURES and n not in skipped]
-          runs = [run(together)] if together else []
-          runs += [run([n]) for n in packages if n in OWN_FEATURES]
-          for name, excluded in skipped.items():
-              # The crate's targets as `cargo test` would pick them, less the long tests;
-              # cargo runs its doc-tests only on their own.
-              targets = members[name]["targets"]
-              kinds = lambda t: set(t["kind"])
-              library = [t for t in targets if kinds(t) & {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}]
-              selection = ["--lib"] if library else []
-              selection += [f"--bin {t['name']}" for t in targets if "bin" in kinds(t)]
-              selection += [f"--example {t['name']}" for t in targets if "example" in kinds(t)]
-              selection += [f"--test {t['name']}" for t in targets if "test" in kinds(t) and t["name"] not in excluded]
-              runs.append(run([name], " ".join(selection)))
-              if any(t.get("doctest", True) for t in library):
-                  runs.append(run([name], "--doc"))
-              print(f"::notice::Long tests, not run on a push: {name} " + ", ".join(f"tests/{t}.rs" for t in excluded))
-
-          all_features = ",".join(f for n in packages for f in features(n))
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"runs={json.dumps(runs)}\n")
-              output.write(f"features={all_features}\n")
-          for index, entry in enumerate(runs, start=1):
-              print(f"Run {index}: -p {entry['packages']} {entry['targets']} features: {entry['features'] or 'defaults'}")
-          PYTHON
-      # Advisory: main's CI never runs clippy and older crates are not clippy-clean, so its lints
-      # are printed but do not fail the run. The empty RUSTFLAGS drops the job's `-D warnings`
-      # (which would deny clippy's lints too) for this step only; Tests compiles with it.
+        if: matrix.label != 'clippy'
+        with:
+          scope: ${{ matrix.label == 'probe' && 'linux-release' || 'linux-checks-desktop' }}
       - name: Clippy (advisory)
-        if: steps.plan.outputs.runs != ''
+        if: matrix.label == 'clippy'
         continue-on-error: true
         env:
-          PACKAGES: ${{ steps.crates.outputs.packages }}
-          FEATURES: ${{ steps.plan.outputs.features }}
           RUSTFLAGS: ""
         run: |
-          args=""
-          for p in $PACKAGES; do args="$args -p $p"; done
-          [ -n "$FEATURES" ] && args="$args --features $FEATURES"
-          cargo clippy --locked $args --all-targets
+          args=()
+          for p in $PACKAGES; do args+=(-p "$p"); done
+          if [[ -n "$FEATURES" ]]; then args+=(--features "$FEATURES"); fi
+          cargo clippy --locked "${args[@]}" --all-targets
       - name: Tests
-        if: ${{ !cancelled() && steps.plan.outputs.runs != '' }}
+        if: matrix.label != 'clippy' && matrix.label != 'probe'
         env:
-          RUNS: ${{ steps.plan.outputs.runs }}
+          COMMANDS: ${{ matrix.commands }}
           WGPU_BACKEND: vulkan
-          # Test binaries without debug line tables: much smaller to link and to keep on disk.
-          CARGO_PROFILE_DEV_DEBUG: "0"
         run: |
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers ffmpeg
-          # No test target is tolerated: any failure fails the step, and every run goes on after a
-          # failed one, so the failed targets of every run are listed (a failure without cargo's
-          # failed-target summary is a compile error).
-          set -o pipefail
-          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          scratch=$(mktemp -d)
-          export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
-          export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
-          mkdir -m 700 "$XDG_RUNTIME_DIR"
-          unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
-          failures=0
-          count=$(printf '%s' "$RUNS" | jq length)
-          for (( run = 0; run < count; run++ )); do
-            packages=$(printf '%s' "$RUNS" | jq -r ".[$run].packages")
-            targets=$(printf '%s' "$RUNS" | jq -r ".[$run].targets")
-            features=$(printf '%s' "$RUNS" | jq -r ".[$run].features")
-            args=""
-            for p in $packages; do args="$args -p $p"; done
-            [ -n "$features" ] && args="$args --features $features"
-            worker=()
-            if [[ " $packages " == *" lince-interface "* ]]; then
-              if cargo build --locked $args --bin lince-interface; then
-                worker=("LINCE_GEIST_TEST_WORKER=$PWD/target/debug/lince-interface")
-              else
-                echo "::error::Could not build the desktop worker for the interface tests"
-                failures=$(( failures + 1 ))
-              fi
-            fi
-            log="$RUNNER_TEMP/test-$run.log"
-            echo "::group::cargo test --locked$args $targets"
-            status=0
-            env "${worker[@]}" cargo test --locked $args $targets --no-fail-fast 2>&1 | tee "$log" || status=$?
-            echo "::endgroup::"
-            [ "$status" -eq 0 ] && continue
-            failures=$(( failures + 1 ))
-            failed=$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" | awk '
-              /^error: [0-9]+ targets? failed:/ { listing = 1; next }
-              listing && /^[[:space:]]+`/ { sub(/^[[:space:]]+`/, ""); sub(/`[[:space:]]*$/, ""); print; next }
-              { listing = 0 }
-            ')
-            if [ -z "$failed" ]; then
-              echo "::error::cargo test$args $targets failed (status $status) without a failed-target summary"
-            else
-              echo "::error::test targets failed: $(printf '%s\n' "$failed" | paste -sd ';' | sed 's/;/; /g')"
-            fi
-          done
-          [ "$failures" -eq 0 ]
+          bash .github/actions/linux-build/ubuntu.sh mesa-vulkan-drivers ffmpeg
+          bash .github/scripts/stage-tests.sh
       # No other tests or builds run on this runner while SQLite is being measured.
       # Hosted timings describe this runner only. The reference laptop is measured separately.
       - name: Measure a million inventory postings
-        if: ${{ inputs.long_tests && inputs.packages == 'store' }}
+        if: matrix.label == 'probe' && matrix.packages == 'store'
         run: |
           cargo test --locked --release -p store --test inventory -- --include-ignored --nocapture --test-threads=1
       - name: Build a release probe for the reference host
         id: probe
-        if: ${{ inputs.long_tests && contains(fromJSON('["lince-stage","lince-ecad","lince-journal","lince-worker","lince-interface","lince"]'), inputs.packages) }}
+        if: matrix.label == 'probe' && matrix.packages != 'store'
         env:
-          PACKAGE: ${{ inputs.packages }}
+          PACKAGE: ${{ matrix.packages }}
         run: |
           set -euo pipefail
           # The application and its interface test harness link the full desktop.
@@ -284,8 +173,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.probe.outcome == 'success'
         with:
-          name: ${{ inputs.packages }}-probes
-          path: target/release/${{ inputs.packages }}-probes.tar.gz*
+          name: ${{ matrix.packages }}-probes
+          path: target/release/${{ matrix.packages }}-probes.tar.gz*
           if-no-files-found: error
           retention-days: 7
 

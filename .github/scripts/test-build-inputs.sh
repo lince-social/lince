@@ -10,6 +10,27 @@ export BUILD_TARGET=x86_64-unknown-linux-gnu GITHUB_REPOSITORY=example/lince
 export GITHUB_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 mkdir -p "$scratch/.github/scripts" "$scratch/institute" "$scratch/runtime"
 cp .github/scripts/{reuse-desktop,build-identity}.sh "$scratch/.github/scripts/"
+python3 -IB .github/scripts/test-stage-plan.py
+(
+  cat > "$scratch/cargo" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+[[ $HOME != "$RUNNER_TEMP" && $XDG_STATE_HOME == "$HOME/state" ]] || exit 2
+[[ $LINCE_GEIST_TEST_WORKER == "${CARGO_TARGET_DIR:-$PWD/target}/debug/lince-interface" ]] || exit 2
+echo "$*" >> "$STAGE_LOG"
+[[ $2 == --doc ]]
+MOCK
+  chmod +x "$scratch/cargo"
+  export PATH="$scratch:$PATH"
+  export PACKAGES=lince-interface FEATURES=lince-interface/measure
+  export COMMANDS='[["test","--lib"],["test","--doc"]]'
+  export STAGE_LOG="$scratch/commands"
+  if bash .github/scripts/stage-tests.sh > "$scratch/test-failure.log"; then exit 1; fi
+  grep -q '^::error::cargo test failed' "$scratch/test-failure.log"
+  for target in lib doc; do
+    grep -qx "test --$target --no-fail-fast --locked -p lince-interface --features lince-interface/measure" "$STAGE_LOG"
+  done
+)
 cp -R institute/packaging "$scratch/institute/"
 python3 -B - <<'PYTHON'
 import io
@@ -22,6 +43,9 @@ trial = dict(baseline, cold=105, edited=22, tests=10)
 output = io.StringIO()
 compare({"dev-0": baseline, "dev-1": trial}, output)
 assert "after 3 test passes" in output.getvalue()
+output = io.StringIO()
+compare({"release": dict(baseline, suite_ms={"edit": 710}), "release-cgu1": dict(trial, suite_ms={"edit": 650})}, output)
+assert "0.833×" in output.getvalue() and "|release-cgu1|650.0|" in output.getvalue()
 output = io.StringIO()
 compare({"dev-0": baseline, "dev-1": dict(trial, revision="other")}, output)
 assert "Incomparable inputs" in output.getvalue() and "finished" not in output.getvalue()

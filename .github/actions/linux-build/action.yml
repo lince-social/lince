@@ -1,9 +1,17 @@
 name: Prepare Linux build
 description: Install the native build inputs and configure the Rust workspace compiler
+inputs:
+  desktop:
+    description: Include the desktop native libraries
+    default: 'true'
 runs:
   using: composite
   steps:
     - shell: bash
+      if: inputs.desktop != 'true'
+      run: bash "$GITHUB_ACTION_PATH/ubuntu.sh" --update mold pkg-config
+    - shell: bash
+      if: inputs.desktop == 'true'
       run: |
         set -euo pipefail
         bash "$GITHUB_ACTION_PATH/ubuntu.sh" --update \
@@ -51,6 +59,9 @@ runs:
         sudo meson install -C /tmp/libdisplay-info-build
         sudo ldconfig
         pkg-config --atleast-version=0.4.0 libdisplay-info
+    - shell: bash
+      run: |
+        set -euo pipefail
         case "${LINCE_CI_LINKER:-mold}" in
           mold) rustflags='-D warnings -C link-arg=-fuse-ld=mold' ;;
           wild)

@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [features]
-authoring = ["dep:axum", "dep:glam", "dep:gltf", "dep:image"]
+authoring = ["dep:axum", "dep:glam", "dep:gltf", "dep:image", "dep:lince-presentation-models"]
 
 [dependencies]
 zip.workspace = true
@@ -15,7 +15,7 @@ image = { workspace = true, optional = true }
 reqwest = { workspace = true }
 sha2 = { workspace = true }
 serde = { workspace = true }
-lince-presentation-models = { workspace = true, features = ["tokens"] }
+lince-presentation-models = { workspace = true, features = ["tokens"], optional = true }
 axum = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["net"] }
 serde_json = { workspace = true }
@@ -23,6 +23,7 @@ base64 = { workspace = true }
 lince-ailuros.workspace = true
 
 [dev-dependencies]
+lince-presentation-models = { workspace = true, features = ["tokens"] }
 axum.workspace = true
 glam = { version = "=0.33.12", default-features = false, features = ["std"] }
 gltf = { version = "=1.4.1", default-features = false, features = ["utils", "names", "extras"] }

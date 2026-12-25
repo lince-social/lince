@@ -14,3 +14,11 @@ lince-ailuros-project = { workspace = true }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "erc"
+path = "../interface/src/driver/ailuros_project/erc.rs"
+
+[[test]]
+name = "values"
+path = "../interface/src/driver/ailuros_project/bench/values.rs"

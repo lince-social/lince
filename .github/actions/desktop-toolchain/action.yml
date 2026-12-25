@@ -1,5 +1,9 @@
 name: Prepare the Linux desktop toolchain
 description: Install pinned Rust and the native desktop libraries
+inputs:
+  desktop:
+    description: Include the desktop native libraries
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -13,3 +17,5 @@ runs:
         targets: ${{ env.BUILD_TARGET }}
 
     - uses: ./.github/actions/linux-build
+      with:
+        desktop: ${{ inputs.desktop }}

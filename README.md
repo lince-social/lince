@@ -19,19 +19,21 @@ Use the latest published binary for performance measurements. For local developm
 
 | Goal | Command |
 | --- | --- |
-| Check desktop types without linking | `nix develop .#interface -c cargo xtask check` |
+| Check desktop types without linking | `nix develop .#interface -c cargo desktop-check` |
+| Test the driver case parser and circuit checks | `nix develop .#interface -c cargo test-driver` |
 | Build `target/debug/lince` | `nix develop .#interface -c cargo fast` |
 | Run the development desktop | `nix develop .#interface -c cargo xtask dev` |
 | Exercise the development desktop | `nix develop .#interface -c cargo xtask test-interface protein` |
 | Build the optimized desktop and CAD worker | `nix develop .#interface -c cargo xtask release` |
 
-The development commands share the desktop features and incremental build directory. Debug assertions stay enabled. Set `CARGO_PROFILE_DEV_DEBUG=line-tables-only` for source locations in backtraces. The release command uses optimization level 3 and ThinLTO like the published Linux build. It writes to `target/<host-triple>/release/`.
+The development commands share the desktop features and incremental build directory. Debug assertions stay enabled. SQLite builds at level 1 for faster database setup. Model loading and graph code use the default development level 0, while the numerical kernels, text shaping and physics keep level 2. Set `CARGO_PROFILE_DEV_DEBUG=line-tables-only` for source locations in backtraces. The release command uses optimization level 3 and ThinLTO like the published Linux build. It writes to `target/<host-triple>/release/`.
 
 ## GitHub Actions
 
 - Push to `dev` or `dev-*` for a development build. **Testing** reuses a matching development binary when available. Give it a **Release Build** run ID to add optimized desktop tests for that commit.
 - Dispatch **Release Build** for performance work. Manual runs upload artifacts without publishing a release by default. Pushes to `main` also run the development build and publish the optimized rolling release. Version tags publish optimized releases.
-- Run **Build comparisons** to measure compile and test time at development optimization levels 0 and 1, or to compare the release linker with cached ThinLTO. Its results are never published as releases.
+- Run **Build comparisons** to measure compile and test time at development optimization levels 0 and 1, or to compare the release linker with cached ThinLTO. Choose `runtime` to compare the shipping settings against one code generation unit per crate. The report includes median timings per suite and checks that both binaries ran the same cases and steps. The null host does not measure GPU frame rates. Comparison builds are never published.
+- **Stage checks** distributes Engine and Store integration tests across separate runners. Use the package names `engine store lince-interface` to run those suites together. The long inventory and release probes still run in isolation.
 - If only publication failed, `gh run rerun RUN_ID --failed` reuses the packaged binaries while the artifacts are available.
 
 # Disclaimer

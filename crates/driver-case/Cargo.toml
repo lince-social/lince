@@ -12,3 +12,7 @@ lince-ailuros-project = { workspace = true }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "case"
+path = "../interface/src/driver/case.rs"

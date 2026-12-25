@@ -6,7 +6,7 @@ on:
       comparison:
         description: Select the builds to time on clean runners
         type: choice
-        options: [development, release, both]
+        options: [development, release, both, runtime]
         default: development
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(inputs.comparison == 'both' && '["dev-0","dev-1","release","cached-lto"]' || inputs.comparison == 'release' && '["release","cached-lto"]' || '["dev-0","dev-1"]') }}
+        variant: ${{ fromJSON(inputs.comparison == 'runtime' && '["release","release-cgu1"]' || inputs.comparison == 'both' && '["dev-0","dev-1","release","cached-lto","release-cgu1"]' || inputs.comparison == 'release' && '["release","cached-lto"]' || '["dev-0","dev-1"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:

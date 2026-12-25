@@ -232,6 +232,9 @@ debug = 0
 incremental = true   # Fast incremental builds
 codegen-units = 256  # Max parallelism
 
+[profile.dev.package.libsqlite3-sys]
+opt-level = 1
+
 [profile.dev.package.lince-hand-input]
 opt-level = 2
 
@@ -250,9 +253,6 @@ opt-level = 2
 [profile.dev.package.candle-nn]
 opt-level = 2
 
-[profile.dev.package.candle-transformers]
-opt-level = 2
-
 [profile.dev.package.gemm]
 opt-level = 2
 
@@ -266,9 +266,6 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.lince-laya]
-opt-level = 2
-
-[profile.dev.package.tract-core]
 opt-level = 2
 
 [profile.dev.package.tract-data]

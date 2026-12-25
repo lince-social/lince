@@ -535,6 +535,16 @@ pub(super) fn missing_observation(case: &serde_json::Value) -> Option<&str> {
     })
 }
 
+fn observed_failure(case: &serde_json::Value) -> bool {
+    let comparison = &case["paired"]["comparison"];
+    case["failure"]["line"].is_number()
+        || (comparison["measurement_complete"] == true
+            && (comparison["state"] == "review"
+                || comparison["authoring"]["repeated_increases"]
+                    .as_array()
+                    .is_some_and(|flags| !flags.is_empty())))
+}
+
 fn outcomes(test: &Test, evidence: &Evidence) -> (String, Vec<bool>) {
     match test {
         Test::Case(name) => (
@@ -546,7 +556,7 @@ fn outcomes(test: &Test, evidence: &Evidence) -> (String, Vec<bool>) {
                 .filter(|r| r["refused"] != serde_json::json!(true))
                 .filter_map(|r| match r["passed"].as_bool() {
                     Some(true) if missing_observation(r).is_none() => Some(true),
-                    Some(false) if r["failure"]["line"].is_number() => Some(false),
+                    Some(false) if observed_failure(r) => Some(false),
                     _ => None,
                 })
                 .collect(),
@@ -617,7 +627,7 @@ pub fn status(entry: &Entry, claim: &Claim, evidence: &Evidence) -> Status {
                 missing_observation(r)
                     .map(|reason| Status::Inconclusive(reason.to_owned()))
                     .unwrap_or(Status::Passed)
-            } else if r["failure"]["line"].is_number() {
+            } else if observed_failure(r) {
                 Status::Failed
             } else {
                 Status::Inconclusive(reason)
@@ -650,6 +660,7 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
     let mut optional = Vec::new();
     let mut outstanding = Vec::new();
     let mut milestones: BTreeMap<&str, (usize, usize, Vec<&str>)> = BTreeMap::new();
+    let mut items = BTreeMap::new();
     let mut differences = Vec::new();
     let mut explained = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -657,6 +668,8 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
         let release = entry.release.as_deref().unwrap_or("unassigned");
         let milestone = milestones.entry(release).or_default();
         milestone.2.push(entry.item.as_str());
+        let (mut required, mut passed) = (0usize, 0usize);
+        let mut conflicts = BTreeSet::new();
         for claim in &entry.claims {
             let standing = status(entry, claim, evidence);
             let (_, name) = named(&claim.test);
@@ -674,9 +687,9 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
                 .or_insert_with(zero);
             *row.entry("required").or_default() += 1;
             *row.entry(standing.word()).or_default() += 1;
-            milestone.0 += 1;
+            required += 1;
             if standing == Status::Passed {
-                milestone.1 += 1;
+                passed += 1;
             } else {
                 outstanding.push(serde_json::json!({
                     "item": entry.item, "release": release, "claim": claim.claim, "test": name,
@@ -684,15 +697,30 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
                 }));
             }
             let (test, results) = outcomes(&claim.test, evidence);
-            if results.iter().any(|p| *p) && results.iter().any(|p| !*p) && seen.insert(test.clone())
-            {
-                match record.explained.iter().find(|e| e.test == test) {
+            if results.contains(&true) && results.contains(&false) {
+                let reason = record.explained.iter().find(|e| e.test == test);
+                if reason.is_none() {
+                    conflicts.insert(test.clone());
+                }
+                if !seen.insert(test.clone()) {
+                    continue;
+                }
+                match reason {
                     Some(e) => explained
                         .push(serde_json::json!({ "test": test, "outcomes": results, "reason": e.reason })),
                     None => differences.push(serde_json::json!({ "test": test, "outcomes": results })),
                 }
             }
         }
+        milestone.0 += required;
+        milestone.1 += passed;
+        items.insert(&entry.item, serde_json::json!({
+            "required": required,
+            "passed": passed,
+            "conflicts": conflicts,
+            "complete": required > 0 && passed == required && conflicts.is_empty()
+                && evidence.revision.is_some_and(|s| !s.trim().is_empty()) && unknown.is_empty(),
+        }));
     }
     let milestones: BTreeMap<&str, serde_json::Value> = milestones
         .into_iter()
@@ -732,6 +760,7 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
         "needs": evidence.needs,
         "unknown_needs": unknown,
         "counts": counts,
+        "items": items,
         "outstanding": outstanding,
         "optional": optional,
         "missing_mappings": unmapped,
@@ -1280,6 +1309,10 @@ mod tests {
             )
         };
         let t = at(Some(&current), &none);
+        assert_eq!(t["items"]["13-circuits.lingua#a"]["required"], 5);
+        assert_eq!(t["items"]["13-circuits.lingua#a"]["passed"], 2);
+        assert_eq!(t["items"]["13-circuits.lingua#a"]["complete"], false);
+        assert_eq!(t["items"]["22-logic.lingua#b"]["complete"], false);
         let row = |t: &serde_json::Value, kind: &str| t["counts"]["13-circuits"][kind].clone();
         assert_eq!(row(&t, "calculation")["required"], 2);
         assert_eq!(row(&t, "calculation")["passed"], 1);
@@ -1311,6 +1344,24 @@ mod tests {
         assert_eq!(tally(&passing, &[], &ev)["milestones"]["commodity"]["closes"], true);
         let open = tally(&passing, &["X.lingua:3 is not mapped".to_owned()], &ev);
         assert_eq!(open["milestones"]["commodity"]["closes"], false);
+        assert_eq!(open["items"]["13-circuits.lingua#a"]["complete"], true);
+        let unpinned = tally(&passing, &[], &Evidence { revision: None, ..ev });
+        assert_eq!(unpinned["items"]["13-circuits.lingua#a"]["complete"], false);
+        let mut measured = serde_json::json!({
+            "case": "good", "passed": false,
+            "paired": {"comparison": {"measurement_complete": true, "state": "repeat"}}
+        });
+        let report = |cases: &[serde_json::Value]| tally(&passing, &[], &Evidence { cases, ..ev });
+        let key = "13-circuits.lingua#a";
+        let noise = report(std::slice::from_ref(&measured));
+        assert_eq!(noise["outstanding"][0]["status"], "inconclusive");
+        measured["paired"]["comparison"]["authoring"] =
+            serde_json::json!({"repeated_increases": ["bench-1/undo/elapsed_ns"]});
+        let rejected = report(std::slice::from_ref(&measured));
+        assert_eq!(rejected["outstanding"][0]["status"], "failed");
+        let rerun = report(&[measured, results[0].clone()]);
+        assert_eq!(rerun["items"][key]["conflicts"][0], "good");
+        assert_eq!(rerun["items"][key]["complete"], false);
         let skipped = [serde_json::json!({
             "case": "good", "passed": true,
             "steps": [{ "detail": { "skipped": "this host gives no picture" } }]
@@ -1325,11 +1376,14 @@ mod tests {
         let ev = Evidence { cases: &twice, tests: None, revision: Some("r2"), needs: &none };
         let t = tally(&passing, &[], &ev);
         assert_eq!(t["differences"][0]["test"], "good");
+        assert_eq!(t["items"]["13-circuits.lingua#a"]["conflicts"][0], "good");
+        assert_eq!(t["items"]["13-circuits.lingua#a"]["complete"], false);
         assert_eq!(t["milestones"]["commodity"]["closes"], false);
         let mut reasoned = passing;
         reasoned.explained.push(Explained { test: "good".into(), reason: "a flaky clock".into() });
         let t = tally(&reasoned, &[], &ev);
         assert_eq!(t["explained"][0]["reason"], "a flaky clock");
+        assert_eq!(t["items"]["13-circuits.lingua#a"]["complete"], true);
         assert_eq!(t["milestones"]["commodity"]["closes"], true);
     }
 

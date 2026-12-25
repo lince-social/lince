@@ -238,6 +238,14 @@ impl Options {
     fn stopped(&self) -> bool {
         self.stop.as_deref().is_some_and(Path::exists)
     }
+
+    fn write_report(&self, report: &serde_json::Value) -> Result<(), String> {
+        if let Some(path) = &self.report {
+            std::fs::write(path, format!("{report:#}"))
+                .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        }
+        Ok(())
+    }
 }
 
 pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options, String> {
@@ -1329,11 +1337,10 @@ fn verification_report(
     o: &Options,
     results: &[serde_json::Value],
 ) -> Result<Option<serde_json::Value>, String> {
-    if !o
-        .suite
-        .as_deref()
-        .is_some_and(|s| s.split(',').any(|s| matches!(s.trim(), AILUROS | AILUROS_PAINTED)))
-    {
+    let selected = o.suite.as_deref().is_some_and(|s| {
+        s.split(',').map(str::trim).any(|tag| tag == AILUROS || tag.starts_with("ailuros-"))
+    });
+    if !selected && o.tests.is_none() {
         return Ok(None);
     }
     let names: std::collections::BTreeSet<String> =
@@ -2235,10 +2242,14 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let listed: Vec<serde_json::Value> = cases.iter().map(|(_, c)| json!({ "case": c.name, "file": c.path, "covers": c.covers, "tags": c.tags, "steps": c.steps.len(), "rules": rules.get(&c.name), "after": c.after, "supplies": supplying.get(&c.name) })).collect();
         let open = notes(&cases);
         let _ = std::fs::remove_dir_all(root);
-        return Ok((
-            json!({ "cases": listed, "requirements": requirements::report(&rules, &[]), "notes": open, "verification": verification_report(o, &[])? }),
-            true,
-        ));
+        let report = json!({
+            "cases": listed,
+            "requirements": requirements::report(&rules, &[]),
+            "notes": open,
+            "verification": verification_report(o, &[])?,
+        });
+        o.write_report(&report)?;
+        return Ok((report, true));
     }
     let binaries = if cases.iter().any(|(_, c)| measured(c)) {
         let candidate = offline::digest(Path::new("/proc/self/exe"))?;
@@ -2461,10 +2472,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         "ms": started.elapsed().as_secs_f64() * 1e3,
         "kept": keep.then(|| root.clone()),
     });
-    if let Some(path) = &o.report {
-        std::fs::write(path, format!("{report:#}"))
-            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    }
+    o.write_report(&report)?;
     if !keep {
         let _ = std::fs::remove_dir_all(root);
     }
@@ -2474,6 +2482,26 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn separate_performance_suites_report_their_own_evidence() {
+        let scratch = tempfile::tempdir().unwrap();
+        let revision = option_env!("LINCE_REVISION").unwrap_or("r2");
+        for tag in ["ailuros-timing", "ailuros-workspace", "ailuros-scale", "ailuros-authoring-cost"] {
+            let path = scratch.path().join(format!("{tag}.json"));
+            let args = ["--list", "--suite", tag, "--revision", revision, "--report", path.to_str().unwrap()];
+            let options = parse_options(&mut args.into_iter().map(str::to_owned)).unwrap();
+            let (report, ok) = command(&Config::product(options.data_dir()), &options).unwrap();
+            assert!(ok);
+            let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            assert_eq!(saved, report);
+            let tally = &saved["verification"]["tally"];
+            assert_eq!(tally["revision"], revision);
+            assert_eq!(tally["items"].as_object().unwrap().len(), 365);
+            assert_eq!(tally["items"]["Workbench.lingua#dffa8452f3d9"]["required"], 7);
+            assert_eq!(tally["items"]["Workbench.lingua#dffa8452f3d9"]["complete"], false);
+        }
+    }
 
     #[test]
     fn reproduction_pins_the_selected_recipe_and_the_staged_bytes() {

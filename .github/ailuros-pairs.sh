@@ -73,35 +73,53 @@ scratch_profile() {
 }
 export RUST_MIN_STACK=33554432
 unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
+label=drive-pairs-$TEMPERATURE
+report=$out/$label-report.json
+run_pairs() {
+    bash .github/ailuros-authoring.sh "$program" drive --host null \
+        --suite ailuros-authoring-cost --limit 300 --baseline "$1" --trials 5 \
+        --temperature "$TEMPERATURE" --instrumentation "$instrumentation" \
+        --revision "$GITHUB_SHA" --report "$2" > "$3" 2>&1
+}
 if [[ $1 == diagnose ]]; then
     # Always after BOTH comparisons. Never overwrite paired data or its exit status.
     export LINCE_AUTHORING_WAITS=1
     replay() (
-        local label="$out/waits-$TEMPERATURE" log="$out/$2.log" revision
-        if [[ $2 == baseline ]]; then label+=-baseline; fi
+        local trace="$out/waits-$TEMPERATURE" log="$out/$2.log" revision
+        if [[ $2 == baseline ]]; then trace+=-baseline; fi
         revision=$(awk '$1 == "revision" {print $2}' "$log") || return 1
         scratch_profile || return 1
         bash .github/ailuros-authoring.sh "$1" drive --host null \
             --suite ailuros-authoring-cost --limit 300 --temperature "$TEMPERATURE" \
-            --instrumentation "$instrumentation" --revision "$revision" --report "$label.json" \
-            > "$label.log" 2>&1 || return 1
-        python3 .github/ailuros-authoring-waits.py "$label.json" "$HOME/sync" "$log" "$TEMPERATURE" "$instrumentation" \
-            | tee "$label-summary.json"
+            --instrumentation "$instrumentation" --revision "$revision" --report "$trace.json" \
+            > "$trace.log" 2>&1 || return 1
+        python3 .github/ailuros-authoring-waits.py "$trace.json" "$HOME/sync" "$log" "$TEMPERATURE" "$instrumentation" \
+            | tee "$trace-summary.json"
     )
     status=0
     replay "$program" program || status=1
     replay "$baseline" baseline || status=1
+    if [[ -s $report ]] && jq -e '.cases[0].paired.comparison.authoring.repeated_increases | length > 0' "$report" >/dev/null; then
+        unset LINCE_AUTHORING_WAITS ALLOW_STORAGE_RETRY
+        scratch_profile
+        control="$out/control-$TEMPERATURE"
+        result=0
+        run_pairs "$program" "$control.json" "$control.log" || result=$?
+        echo "control-$TEMPERATURE $result" >> "$out/status.txt"
+        if [[ -s $control.json ]]; then
+            python3 .github/ailuros-authoring-report.py "$control.json" "$TEMPERATURE" "$instrumentation" \
+                --control | tee "$control-summary.json" || status=1
+        else
+            tail -c 3000 "$control.log"
+            status=1
+        fi
+    fi
     exit "$status"
 fi
 scratch_profile
-label=drive-pairs-$TEMPERATURE
-report=$out/$label-report.json
 status=0
 rm -f "$out/storage-blocked"
-bash .github/ailuros-authoring.sh "$program" drive --host null \
-    --suite ailuros-authoring-cost --limit 300 --baseline "$baseline" --trials 5 \
-    --temperature "$TEMPERATURE" --instrumentation "$instrumentation" \
-    --revision "$GITHUB_SHA" --report "$report" > "$out/$label.log" 2>&1 || status=$?
+run_pairs "$baseline" "$report" "$out/$label.log" || status=$?
 if [[ $status == 75 && ${ALLOW_STORAGE_RETRY:-} == true && -f $out/storage-blocked && ! -e $report ]]; then
     echo "$label blocked" > "$out/status.txt"
     echo "retry=$GROUP" >> "$GITHUB_OUTPUT"

@@ -130,7 +130,7 @@ def check_intervals(workloads, phases, temperature, measured, label):
         previous_end = end
 
 
-def validate_trial(row, index, version, temperature, measured, attempt):
+def validate_trial(row, index, version, temperature, measured, attempt, *, control=False):
     label = f"{temperature}/{attempt}/{version}/{index}"
     warm = temperature == "warm"
     require(row["passed"] and row["failure"] is None and row["trial"] == index
@@ -156,7 +156,7 @@ def validate_trial(row, index, version, temperature, measured, attempt):
     # The old cost baseline was published before direct-session owner
     # counters existed. Its raw generations, edits, jobs and inputs are
     # checked below. Only the new driver can supply this additional trace.
-    if version == "candidate":
+    if version == "candidate" or control:
         for work, series in zip(row["workloads"], row["observations"]):
             samples = series["observation"]["samples"]
             expected = 2 if measured else None
@@ -263,10 +263,13 @@ def review_series(attempts, flagged):
     return series
 
 
-def verify(report, root, temperature, instrumented):
+def verify(report, root, temperature, instrumented, *, control=False):
     revision, candidate = program(root / "program.log")
-    previous, baseline = program(root / "baseline.log")
-    require(previous != revision and candidate != baseline, "identical builds")
+    if control:
+        previous, baseline = revision, candidate
+    else:
+        previous, baseline = program(root / "baseline.log")
+        require(previous != revision and candidate != baseline, "identical builds")
     case, = report["cases"]
     reproduction, = report["reproduce"]
     require(reproduction["build"]["revision"] == revision
@@ -296,7 +299,8 @@ def verify(report, root, temperature, instrumented):
                     f"{temperature}/{number}/{version}: incomplete trials")
             collected = collections.defaultdict(list)
             for i, row in enumerate(rows):
-                inputs, costs = validate_trial(row, i, version, temperature, instrumented, number)
+                inputs, costs = validate_trial(row, i, version, temperature, instrumented, number,
+                                               control=control)
                 check_profile(row, report["cost"]["installation"], directories,
                               f"{temperature}/{number}/{version}/{i}")
                 if fixture is None:
@@ -333,7 +337,7 @@ def verify(report, root, temperature, instrumented):
     final = dict(last, authoring={k: v for k, v in last["authoring"].items()
                                   if k != "repeated_increases"})
     require(final == paired["attempts"][-1]["comparison"], f"{temperature}: stale comparison")
-    return dict(revision=revision, baseline=previous, temperature=temperature,
+    return dict(revision=revision, baseline=previous, temperature=temperature, control=control,
                 instrumented=instrumented, runs=10 * len(paired["attempts"]),
                 costs_per_run=len(current), comparison=last["state"], review=issues,
                 repeated_alerts=sorted(k for k, count in alerts.items() if count > 1),
@@ -343,6 +347,7 @@ def verify(report, root, temperature, instrumented):
 
 
 def qualify(report, result):
+    require(not result.get("control"), "a same-binary control cannot qualify a comparison")
     temperature = result["temperature"]
     reasons = []
     if result["comparison"] != "compared":
@@ -358,15 +363,36 @@ def qualify(report, result):
     require(not reasons, f"{temperature}: " + ", ".join(reasons))
 
 
+def compare_control(original, control, root, temperature, instrumented):
+    def conditions(report):
+        machine = report["cost"]["installation"].copy()
+        machine.pop("binaries")
+        inputs = report["cases"][0]["paired"]["attempts"][0]["candidate"]["authoring"]["inputs"]
+        return machine, inputs
+
+    previous = verify(original, root, temperature, instrumented)
+    result = verify(control, root, temperature, instrumented, control=True)
+    require(conditions(original) == conditions(control), "control machine or workload changed")
+    result["repeated_in_both"] = sorted(set(result["review"]) & set(previous["review"]))
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("report", type=Path)
     parser.add_argument("temperature", choices=["warm", "cold"])
     parser.add_argument("instrumentation", choices=["on", "off"])
+    parser.add_argument("--control", action="store_true", help="diagnose variation within one build")
     args = parser.parse_args()
     report = json.loads(args.report.read_bytes())
-    result = verify(report, args.report.parent, args.temperature, args.instrumentation == "on")
+    config = args.report.parent, args.temperature, args.instrumentation == "on"
+    if args.control:
+        path = args.report.with_name(f"drive-pairs-{args.temperature}-report.json")
+        result = compare_control(json.loads(path.read_bytes()), report, *config)
+    else:
+        result = verify(report, *config)
     print(json.dumps(result, indent=2), flush=True)
     # Preserve the raw checks on a noisy series as well. A successful
     # reconciliation alone cannot pass a failed or unresolved comparison.
-    qualify(report, result)
+    if not args.control:
+        qualify(report, result)

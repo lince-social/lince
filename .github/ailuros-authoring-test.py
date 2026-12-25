@@ -20,6 +20,39 @@ waits = runpy.run_path(str(Path(__file__).with_name("ailuros-authoring-waits.py"
 
 
 class TrialEvidence(unittest.TestCase):
+    def test_a_control_only_matches_repeated_operations_under_the_same_conditions(self):
+        def report(machine, inputs, baseline):
+            run = dict(candidate=dict(authoring=dict(inputs=inputs)))
+            installation = dict(machine=machine, binaries=dict(baseline_sha256=baseline))
+            return dict(cost=dict(installation=installation), cases=[dict(paired=dict(attempts=[run]))])
+
+        original = report("runner", ["Divider"], "prior")
+        compare = check["compare_control"]
+        original_reviews = ["undo", "save"]
+        with patch.dict(compare.__globals__, verify=lambda *a, control=False: dict(
+                review=["undo", "open"] if control else original_reviews)):
+            result = compare(original, report("runner", ["Divider"], "current"), None, "cold", True)
+            self.assertEqual(result["repeated_in_both"], ["undo"])
+            for altered in (report("other", ["Divider"], "current"), report("runner", [], "current")):
+                with self.assertRaisesRegex(ValueError, "machine or workload changed"):
+                    compare(original, altered, None, "cold", True)
+
+    def test_a_control_requires_the_candidate_on_both_sides_and_cannot_pass_the_gate(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, rev in [("program", "a"), ("baseline", "b")]:
+                (root / f"{name}.log").write_text(f"revision {rev}\n{rev * 64}  target/release/lince-interface\n")
+            binaries = dict(candidate_sha256="a" * 64, baseline_sha256="b" * 64)
+            report = dict(cases=[{}], reproduce=[dict(build=dict(revision="a"))],
+                          cost=dict(binaries=binaries, installation=dict(binaries=binaries)))
+            with self.assertRaisesRegex(ValueError, "wrong binary"):
+                check["verify"](report, root, "cold", True, control=True)
+            binaries["baseline_sha256"] = binaries["candidate_sha256"]
+            with self.assertRaisesRegex(ValueError, "wrong binary"):
+                check["verify"](report, root, "cold", True)
+            with self.assertRaisesRegex(ValueError, "cannot qualify"):
+                qualify(report, dict(control=True))
+
     def test_profiles_must_be_distinct_and_match_the_recorded_installation(self):
         features = dict(host="null", instrumented=False, measure=False, heap_audit=False,
                         test_clock=True, jemalloc=False, placement_test=False, worker_limits={})

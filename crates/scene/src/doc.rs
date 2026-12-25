@@ -752,8 +752,8 @@ pub enum DocOp {
     },
     Mate {
         slot: SlotId,
-        from: Option<mount::Mate>,
-        to: Option<mount::Mate>,
+        from: Option<Box<mount::Mate>>,
+        to: Option<Box<mount::Mate>>,
     },
     Install {
         slot: SlotId,
@@ -1361,7 +1361,7 @@ impl DocOp {
                         "a mate edit keeps the occurrences it pairs",
                     ));
                 }
-                if held.mate_of(key) != from.as_ref() {
+                if held.mate_of(key) != from.as_deref() {
                     return Err(DocError::Changed(slot.pid()));
                 }
                 if from.is_none() && to.is_some() && held.mates.len() >= mount::MAX_MATES {
@@ -1372,7 +1372,7 @@ impl DocOp {
                     .get_mut(slot)
                     .ok_or(DocError::Missing(slot.pid()))?;
                 let at = placement.mates.binary_search_by(|m| m.key().cmp(&key));
-                match (at, to) {
+                match (at, to.as_deref()) {
                     (Ok(i), Some(mate)) => placement.mates[i] = mate.clone(),
                     (Ok(i), None) => {
                         placement.mates.remove(i);

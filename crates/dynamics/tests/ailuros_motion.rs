@@ -160,14 +160,14 @@ fn mate(
     DocOp::Mate {
         slot: placement,
         from: None,
-        to: Some(Mate {
+        to: Some(Box::new(Mate {
             a,
             b,
             kind,
             tolerance: Tolerance::EXACT,
             limits,
             ratings: Vec::new(),
-        }),
+        })),
     }
     .apply(doc)
     .expect("mated");

@@ -494,7 +494,7 @@ fn a_mate_keeps_its_paired_frames_and_its_travel_is_checked() {
     let op = DocOp::Mate {
         slot,
         from: None,
-        to: Some(mate.clone()),
+        to: Some(Box::new(mate.clone())),
     };
     assert_eq!(op.writes(), vec![Field::Mate(slot)]);
     let before = doc.clone();
@@ -552,13 +552,39 @@ fn a_mate_keeps_its_paired_frames_and_its_travel_is_checked() {
             DocOp::Mate {
                 slot,
                 from: None,
-                to: Some(mate),
+                to: Some(Box::new(mate)),
             }
             .apply(&mut doc),
             Err(DocError::Invalid(why))
         );
         assert_eq!(doc, before);
     }
+}
+
+#[test]
+fn replacing_a_mate_checks_the_previous_value_and_undo_restores_it() {
+    let (mut doc, slot, slots) = pods(2);
+    let original = revolute(vec![slots[0]], vec![slots[1]]);
+    DocOp::Mate {
+        slot,
+        from: None,
+        to: Some(Box::new(original.clone())),
+    }
+    .apply(&mut doc)
+    .expect("mated");
+    let before = doc.clone();
+    let mut changed = original.clone();
+    changed.limits.upper = dec(45, 0);
+    let edit = DocOp::Mate {
+        slot,
+        from: Some(Box::new(original)),
+        to: Some(Box::new(changed.clone())),
+    };
+    let undo = edit.apply(&mut doc).expect("changed travel");
+    assert_eq!(doc.placements[&slot].mate_of(changed.key()), Some(&changed));
+    assert_eq!(edit.apply(&mut doc), Err(DocError::Changed(slot.pid())));
+    undo.apply(&mut doc).expect("restored travel");
+    assert_eq!(doc, before);
 }
 
 #[test]
@@ -587,7 +613,7 @@ fn a_mate_against_a_measured_envelope_leaves_the_fit_claim_open() {
     DocOp::Mate {
         slot,
         from: None,
-        to: Some(mate.clone()),
+        to: Some(Box::new(mate.clone())),
     }
     .apply(&mut doc)
     .expect("a mate against a measured envelope is admitted");
@@ -622,8 +648,8 @@ fn a_mate_against_a_measured_envelope_leaves_the_fit_claim_open() {
     assert_eq!(
         DocOp::Mate {
             slot,
-            from: Some(mate),
-            to: Some(inverted),
+            from: Some(Box::new(mate)),
+            to: Some(Box::new(inverted)),
         }
         .apply(&mut doc),
         Err(DocError::Invalid(
@@ -649,7 +675,7 @@ fn the_mate_after_the_last_is_refused() {
         DocOp::Mate {
             slot,
             from: None,
-            to: Some(revolute(vec![*a], vec![*b])),
+            to: Some(Box::new(revolute(vec![*a], vec![*b]))),
         }
         .apply(&mut doc)
         .expect("mated");
@@ -661,7 +687,7 @@ fn the_mate_after_the_last_is_refused() {
         DocOp::Mate {
             slot,
             from: None,
-            to: Some(revolute(vec![a], vec![b])),
+            to: Some(Box::new(revolute(vec![a], vec![b]))),
         }
         .apply(&mut doc),
         Err(DocError::Invalid("a placement holds at most 64 mates"))

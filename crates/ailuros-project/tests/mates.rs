@@ -148,7 +148,7 @@ fn built() -> Built {
         DocOp::Mate {
             slot: placement,
             from: None,
-            to: Some(mate.clone()),
+            to: Some(Box::new(mate.clone())),
         },
     ];
     Built {

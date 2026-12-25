@@ -1327,14 +1327,14 @@ pub(crate) fn mate(
     if let Some(old) = reversed {
         ops.push(DocOp::Mate {
             slot: placement,
-            from: Some(old.clone()),
+            from: Some(Box::new(old.clone())),
             to: None,
         });
     }
     ops.push(DocOp::Mate {
         slot: placement,
-        from: same.cloned(),
-        to: Some(made),
+        from: same.cloned().map(Box::new),
+        to: Some(Box::new(made)),
     });
     let mut probe = doc.clone();
     for op in &ops {

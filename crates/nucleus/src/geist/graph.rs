@@ -963,8 +963,8 @@ impl Evaluation<'_> {
             field.domain.normalize(value).map_err(|why| format!("{key}.{port}: malformed or undeclared output: {why}"))?;
         }
         self.charge(&outputs)?;
-        if let Some(samples)=&mut self.samples {
-            if let Some(observation)=samples.get_mut(key) { observation["after"]=sample(&outputs); }
+        if let Some(observation) = self.samples.as_mut().and_then(|samples| samples.get_mut(key)) {
+            observation["after"] = sample(&outputs);
         }
         self.values[index] = Some(outputs);
         self.pending.pop();

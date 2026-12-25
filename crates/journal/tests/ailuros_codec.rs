@@ -526,15 +526,15 @@ fn every_new_op_reads_back_and_its_inverse_is_exact() {
             DocOp::Mate {
                 slot,
                 from: None,
-                to: Some(mate.clone()),
+                to: Some(Box::new(mate.clone())),
             },
         ),
         (
             43,
             DocOp::Mate {
                 slot,
-                from: Some(mate),
-                to: Some(changed),
+                from: Some(Box::new(mate)),
+                to: Some(Box::new(changed)),
             },
         ),
         (

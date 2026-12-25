@@ -157,7 +157,7 @@ impl Base {
         DocOp::Mate {
             slot: self.placement,
             from: None,
-            to: Some(m),
+            to: Some(Box::new(m)),
         }
         .apply(&mut self.doc)
         .expect("mated");

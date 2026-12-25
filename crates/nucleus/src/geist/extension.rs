@@ -145,11 +145,12 @@ impl Declaration {
         for (key,call) in draft.reads.iter().filter(|(_,c)|c.owner==self.owner) {
             let member=self.accepts(call,false)?;
             let output=member.output.as_ref().ok_or("Missing extension output")?;
-            if let Some(t)=trigger.filter(|t|t.source==*key) {
-                if member.kind!=Kind::Event || output.delivery!=Delivery::Event ||
-                    !matches!(&output.domain,Domain::Object(shape) if shape==&t.fields) {
-                    return Err(format!("{} does not offer the selected event fields",call.member));
-                }
+            if let Some(t) = trigger.filter(|t| t.source == *key)
+                && (member.kind != Kind::Event
+                    || output.delivery != Delivery::Event
+                    || !matches!(&output.domain, Domain::Object(shape) if shape == &t.fields))
+            {
+                return Err(format!("{} does not offer the selected event fields", call.member));
             }
             for (name,node) in &g.nodes {
                 for (input,edge) in &node.inputs {

@@ -47,6 +47,18 @@ fn attribute(attrs: &[syn::Attribute], name: &str) -> Option<String> {
     None
 }
 
+fn custom_schema(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().filter(|a| a.path().is_ident("schemars")).any(|a| {
+        let Ok(items) = a.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated) else {
+            return true;
+        };
+        items.iter().any(|meta| {
+            !matches!(meta, Meta::NameValue(pair)
+                if pair.path.is_ident("description") || pair.path.is_ident("title"))
+        })
+    })
+}
+
 fn name(text: String, style: Option<&str>) -> String {
     match style {
         None | Some("PascalCase") => text,
@@ -535,7 +547,7 @@ fn main() {
                     annotations.insert(key.clone(), json!({
                         "optional":ty.starts_with("Option <") || serde.iter().any(|attr|attr.contains("default")),
                         "codec":wire, "serde":serde,
-                        "custom_schema":field.attrs.iter().any(|attr|attr.path().is_ident("schemars"))
+                        "custom_schema":custom_schema(&field.attrs)
                             || serde.iter().any(|attr|attr.contains("serialize_with"))
                     }));
                     (key, Value::String(ty))
@@ -628,7 +640,7 @@ fn main() {
                 let rust = field.ty.to_token_stream().to_string();
                 row["metadata"][&key]["fields"][&id] = json!({
                     "codec":attribute(&field.attrs,"with"), "optional":rust.starts_with("Option <"),
-                    "custom_schema":field.attrs.iter().any(|a|a.path().is_ident("schemars"))});
+                    "custom_schema":custom_schema(&field.attrs)});
                 row["fields"][&key][&id] = json!(rust);
             }
         }

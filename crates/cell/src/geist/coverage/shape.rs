@@ -360,6 +360,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn descriptions_preserve_native_field_checks_and_wire_overrides_still_count() {
+        let source = inventory();
+        for (family, member, name) in [
+            ("geist", "output-signal", "draft"),
+            ("processors", "provider", "max_microusd"),
+        ] {
+            let row = &source[family];
+            assert_eq!(row["metadata"][member]["fields"][name]["custom_schema"], false);
+            let mut wrong = row.clone();
+            wrong["fields"][member][name] = json!("bool");
+            let schema = direct(family).unwrap().unwrap();
+            let actual = review(row, &schema);
+            assert!(!actual.pending.contains_key(member), "{family} {:?}", actual.pending);
+            assert!(!actual.incompatible.contains_key(member));
+            assert!(review(&wrong, &schema).incompatible.contains_key(member));
+        }
+        let clip = &source["media-formats"]["metadata"]["clip"]["fields"]["duration_ns"];
+        assert_eq!(clip["custom_schema"], true);
+        assert_eq!(clip["codec"], "super::graph::counter");
+    }
+
+    #[test]
     fn service_frame_arguments_match_the_independent_catalogue() {
         let source = transport::protocol::frame_arguments();
         for family in ["services","replies"] {

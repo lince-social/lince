@@ -663,6 +663,13 @@ pub(super) fn exercise(cases: &mut Cases) {
         let checked = handle(w, Intent::Check(call.clone()), true)
             .unwrap_or_else(|e| panic!("Voice check {member}: {e}"));
         assert_eq!(checked["review"], true);
+        if member == "Read" {
+            for args in [json!({"voice":"replacement"}), json!({"volume":0})] {
+                let altered = Call { args, ..call.clone() };
+                assert!(handle(w, Intent::Check(altered.clone()), true).is_err());
+                assert!(handle(w, apply(&altered, checked["guard"].clone()), true).is_err());
+            }
+        }
         assert!(handle(w, apply(&call, Value::Null), true).is_err());
         no_audio(w);
         let request = apply(&call, checked["guard"].clone());

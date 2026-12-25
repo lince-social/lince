@@ -24,10 +24,6 @@ pub struct Listed {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Match {
-    #[allow(
-        dead_code,
-        reason = "read by the opening rules' list (chunk 5d: which rule matched) once it is installed"
-    )]
     pub uid: Arc<str>,
     pub title: Arc<str>,
     pub revision: u64,
@@ -125,10 +121,6 @@ pub fn read_order(path: &Path) -> Vec<Arc<str>> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rows {
     pub catalog: Catalog,
-    #[allow(
-        dead_code,
-        reason = "read by the opening rules' list (chunk 5d) once it is installed"
-    )]
     pub unlisted: Vec<Listed>,
 }
 
@@ -271,20 +263,12 @@ fn read(w: &mut World, i: &Installed) -> Rows {
     }
 }
 
-#[allow(
-    dead_code,
-    reason = "called by the opening rules' list and editor (chunk 5d) once they are installed"
-)]
 pub fn rows(w: &World) -> Rows {
     w.ext::<Installed>()
         .map(|i| i.rows.borrow().clone())
         .unwrap_or_default()
 }
 
-#[allow(
-    dead_code,
-    reason = "called by the opening rules' list and editor (chunk 5d) once they are installed"
-)]
 pub fn set_order(w: &mut World, order: Vec<Arc<str>>) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -294,10 +278,6 @@ pub fn set_order(w: &mut World, order: Vec<Arc<str>>) {
     i.took(rows);
 }
 
-#[allow(
-    dead_code,
-    reason = "called by the opening rules' list and editor (chunk 5d) once they are installed"
-)]
 pub fn save(
     w: &mut World,
     record: RecordId,

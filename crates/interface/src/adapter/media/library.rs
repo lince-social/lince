@@ -188,21 +188,6 @@ fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-#[allow(dead_code)]
-pub fn suggestions<'a>(paths: &'a [String], query: &str) -> Vec<&'a str> {
-    let query = query.trim();
-    if query.is_empty() {
-        return paths.iter().take(8).map(String::as_str).collect();
-    }
-    let query = query.to_ascii_lowercase();
-    paths
-        .iter()
-        .filter(|p| p.to_ascii_lowercase().contains(&query))
-        .take(8)
-        .map(String::as_str)
-        .collect()
-}
-
 pub fn recording_path(name: &str) -> String {
     let stem: String = name
         .trim()

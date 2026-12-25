@@ -199,10 +199,6 @@ pub fn install(w: &mut World, looks: Looks, adder: Option<Adder>) {
     }));
 }
 
-#[allow(
-    dead_code,
-    reason = "called by the canvas colours editor (the theme's components) once it is installed"
-)]
 pub fn set(w: &mut World, workspace: Option<Pid>, canvas: Canvas) -> bool {
     let Some(kept) = w.ext::<Kept>() else {
         return false;
@@ -219,25 +215,10 @@ pub fn set(w: &mut World, workspace: Option<Pid>, canvas: Canvas) -> bool {
     true
 }
 
-#[allow(
-    dead_code,
-    reason = "called by the canvas colours editor (the theme's components) once it is installed"
-)]
 pub fn saved(w: &World, workspace: Option<Pid>) -> Canvas {
     w.ext::<Kept>().map_or_else(Canvas::default, |kept| {
         let looks = kept.looks.borrow();
         workspace.map_or(looks.theme, |pid| looks.own_of(pid))
-    })
-}
-
-#[allow(
-    dead_code,
-    reason = "called by the canvas colours editor (the theme's components) once it is installed"
-)]
-pub fn shown(w: &World, workspace: Pid) -> Canvas {
-    w.ext::<Kept>().map_or_else(Canvas::default, |kept| {
-        let looks = kept.looks.borrow();
-        looks.own_of(workspace).over(looks.theme)
     })
 }
 

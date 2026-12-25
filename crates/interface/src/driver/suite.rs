@@ -185,9 +185,35 @@ pub(super) fn mesh_cache() -> Result<PathBuf, String> {
 }
 
 fn cache_state(home: &Path) -> &'static str {
-    let populated = std::fs::read_dir(home.join(".cache"))
-        .is_ok_and(|mut entries| entries.next().is_some());
-    if populated { "populated" } else { "empty" }
+    fn inspect(root: PathBuf) -> std::io::Result<bool> {
+        match root.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(std::io::ErrorKind::InvalidData.into()),
+            Err(e) => return Err(e),
+        }
+        let mut dirs = vec![root];
+        let mut populated = false;
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(dir)? {
+                let entry = entry?;
+                let meta = entry.metadata()?;
+                if meta.is_dir() {
+                    dirs.push(entry.path());
+                } else if meta.is_file() {
+                    populated |= meta.len() > 0;
+                } else {
+                    return Err(std::io::ErrorKind::InvalidData.into());
+                }
+            }
+        }
+        Ok(populated)
+    }
+    match inspect(home.join(".cache")) {
+        Ok(true) => "populated",
+        Ok(false) => "empty",
+        Err(_) => "unavailable",
+    }
 }
 
 fn made_here(dir: &Path) -> bool {
@@ -2120,6 +2146,7 @@ fn spawn_as(
 }
 
 pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
+    let _ = rustix::thread::set_name(super::cost::DRIVER);
     if o.one.is_some() {
         return one(config, o);
     }
@@ -3214,11 +3241,37 @@ mod tests {
         assert_eq!((cold.cache_state.as_str(), cold.temperature), ("empty", "cold"));
         let unseen = frozen(&cases, &[], &o.root, Temperature::Cold);
         assert!(unseen.cache_state.starts_with("not observed"), "{}", unseen.cache_state);
-        let home = std::env::temp_dir().join(format!("lince-cache-{}", std::process::id()));
+    }
+
+    #[test]
+    fn only_cache_data_can_prime_a_warm_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
         assert_eq!(cache_state(&home), "empty");
-        std::fs::create_dir_all(home.join(".cache/lince")).expect("a cache");
+        let file = home.join(".cache/ailuros/meshes/product");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        assert_eq!(cache_state(&home), "empty");
+        std::fs::write(&file, []).unwrap();
+        assert_eq!(cache_state(&home), "empty");
+        std::fs::write(&file, b"mesh").unwrap();
         assert_eq!(cache_state(&home), "populated");
-        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn an_unreadable_cache_is_neither_warm_nor_cold() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let cache = home.join(".cache");
+        std::fs::write(&cache, b"not a directory").unwrap();
+        assert_eq!(cache_state(&home), "unavailable");
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(&cache).unwrap();
+            std::fs::create_dir(&cache).unwrap();
+            std::os::unix::fs::symlink(&cache, cache.join("cycle")).unwrap();
+            assert_eq!(cache_state(&home), "unavailable");
+        }
     }
 
     #[test]

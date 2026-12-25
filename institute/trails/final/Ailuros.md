@@ -2,9 +2,9 @@
 
 [Final](README.md) · [Software inventory](../../../crates/interface/verification/ailuros-inventory.json) · [Archived specification](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Ailuros.lingua) · [Verification map](../../../crates/interface/verification/ailuros.json) · [Delivery rules](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Delivery.lingua)
 
-**360 of 365 software requirements are marked validated.** Five are implemented and still need evidence. Start with the assembly slowdown and meter coverage. Review the other three against the same build. Keep [reference-machine and physical trials](#physical-trials) separate.
+**360 of 365 software requirements are marked validated.** Five still need evidence on one revision. Start with cold assembly edits. Keep [reference-machine and physical trials](#physical-trials) separate.
 
-The figures below come from the [full run](https://github.com/lince-social/lince/actions/runs/51622399006), [release](https://github.com/lince-social/lince/actions/runs/51622392037) and local replays of `2527ad4f1`. Compilation overlapped the GPU runs. Use these figures for diagnosis only.
+The figures below come from [the full run](https://github.com/lince-social/lince/actions/runs/51694828843) and local replays of its audit and release drivers at `d0775c237`. Local GPU work overlapped other tests. Use these figures for diagnosis only.
 
 <a id="ailuros-measurements"></a>
 
@@ -14,38 +14,40 @@ The figures below come from the [full run](https://github.com/lince-social/lince
 
 - [ ] Change one occurrence among 100. Verify one publication per accepted edit, zero unrelated solves or mesh rebuilds and the same result as a full rebuild. Count events at their source, report outside the timed interval and never scan the whole document per frame. Preserve the ten existing workflows and check with counters off.
 
-**Investigate first.** Warm [assembly repair publication](../../../crates/interface/src/driver/ailuros_project/workload/edits/boards.rs) took 32.7% and 10.1% longer in two series, then beat the baseline in six. A separate trace spent 0.90 of 1.83 ms on four filesystem syncs. Compare CPU, scheduling waits and durable writes on both builds before assigning a cause. Recheck [assembly move](https://github.com/lince-social/lince/actions/runs/51460955760/job/159061569518), isolated save (+26.2%) and undo (+17.7%). Preserve save and retry guarantees.
+Both warm comparisons passed. [Cold moves](https://github.com/lince-social/lince/actions/runs/51694828843/job/159835190523) exceeded the 10% limit twice with 100 placements in audit and three times with one placement in release. The final audit repair with one placement also took 13% longer. Median thread CPU was lower in all six comparisons. Local traces recorded four syncs per move on both builds. The cause of the CI delays remains open.
+
+Compare the [paired timings](../../../.github/ailuros-authoring-report.py) with [separate traces of both executables](../../../.github/ailuros-authoring-waits.py) after a failed comparison. Check elapsed time, thread CPU, runnable delay where available and durable writes. Never add overlapping waits or substitute a traced run for a timed pair. Recheck isolated save and undo. Preserve save and retry guarantees.
 
 ### 2. [Workbench 44](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Workbench.lingua#L44) · Show the correct reading promptly
 
 - [ ] Alternate the loaded 10 kΩ knob between 25% and 75% for 100 accepted changes. Verify 20/19 V and 60/19 V in order, one control solve per change and the first frame showing each answer. Interleave invalid entries and require unchanged readings and counts.
 
-All 100 readings matched. The 95th percentile was 35.07 ms with counters and 34.68 ms without. Repeat the [meter case](../../../crates/interface/cases/ailuros-bench-timing.case) with and without counters on the same release. Check all 100 painted readings and the rejected inputs after changes 1, 50 and 99. Keep the [overload test](../../../crates/interface/src/driver/experiment/view/clock/burst.rs) at 102 solves with no lost inputs or electrical events. Report actual speed, backlog and reading age. Reject a missing reading or p95 ≥100 ms.
+Both [meter runs](../../../crates/interface/cases/ailuros-bench-timing.case) painted all 100 readings and rejected the invalid inputs after changes 1, 50 and 99. The 95th percentile was 33.58 ms with counters and 34.02 ms without. The instrumented run recorded 100 control solves, zero backlog and a maximum reading age of 35.42 ms. Repeat on the qualifying build. Keep the [overload test](../../../crates/interface/src/driver/experiment/view/clock/burst.rs) at 102 solves with no lost inputs or electrical events. Report actual speed, backlog and reading age. Reject a missing reading or p95 ≥100 ms.
 
 ### 3. [Performance 6](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L6) · Make comparisons reproducible
 
 - [ ] Audit the [installation record](../../../crates/interface/src/driver/cost.rs) on both builds. Freeze binary and feature identities, inputs, assets, seed, providers, machine, power, display, worker limits, memory and cache state. Reject incomplete or mismatched records, reused profiles and competing jobs.
 
-Verify the [matching omissions test](../../../crates/interface/src/driver/cost.rs) and confirm that the recorded executable digests match both programs in each paired run. Retain process, worker, live heap and simultaneous memory peaks separately.
+Confirm the recorded digests match both programs. Verify that empty folders and zero-byte files cannot warm a profile, unreadable caches stay unqualified and a second driver disqualifies the run even under a different executable name. Retain process, worker, live heap and simultaneous memory peaks separately.
 
 ### 4. [Performance 7](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L7) · Stay responsive under background load
 
 - [ ] Start cold with empty application caches. Repeat the same 25 select, navigate, edit and undo visits warm, then mixed with 256 observed Blink lamps. Fix the camera and input order. Track simulation, elapsed and CPU time separately.
 
-| 60 Hz workspace | Cold GPU observation | Required in warm and mixed runs |
-|---|---:|---:|
-| Timely callbacks | 1,039/1,040 | ≥99% |
-| Median Stage CPU | 0.30 ms | ≤1 ms |
-| Press to visible feedback, p95 | 24.17 ms | ≤33 ms |
-| Continuous wakes at rest | 0 | 0 |
+| 60 Hz workspace | Warm | Mixed | Required |
+|---|---:|---:|---:|
+| Timely callbacks | 957/958 | 991/991 | ≥99% |
+| Median Stage CPU | 0.30 ms | 0.34 ms | ≤1 ms |
+| Press to visible feedback, p95 | 23.59 ms | 23.86 ms | ≤33 ms |
+| Continuous wakes at rest | 0 | 0 | 0 |
 
-Reconcile 175 events, 200 presses and zero jobs per instrumented series. Inspect each late frame. Check mixed/warm elapsed time ≤1.25 on the GPU. Repeat the [Blink budget](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L24), including 30,720 changes in 60 simulated seconds with zero solver work or backlog.
+Both instrumented series recorded 175 events, 200 presses and zero foreground jobs. The warm run missed one GPU deadline. Mixed/warm elapsed time was 1.03 with counters and 1.06 without. Both [Blink runs](../../../crates/interface/cases/ailuros-blink-room.case) processed 30,720 changes in 60 simulated seconds with zero solver work or backlog. Repeat on idle hardware with the fixed baseline, verify the 1.25 limit and inspect each late frame.
 
 ### 5. [Performance 8](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L8) · Catch regressions even after a fast retry
 
 - [ ] Run five alternating pairs per workload with matching audit and release features. Keep raw samples, order, medians, worst runs and failures. Compute p95 per run at sorted rank `ceil(0.95 × n)`. Fail timeouts and missing completions.
 
-All 13 mapped Rust checks passed. Repeat the noisy cold release baseline and warm audit candidate. Keep the [original series and every retry](../../../.github/ailuros-authoring-report.py). Investigate repeated increases above 10% in time or peak live memory and throughput drops above 10%, including individual operations. Document the cause and repair or accepted tradeoff before changing a baseline.
+All 190 CI trials reconciled with their raw data. The 130 cold trials still need review, including the noisy final release series. Keep the [original series and every retry](../../../.github/ailuros-authoring-report.py). Investigate repeated increases above 10% in time or peak live memory and throughput drops above 10%, including individual operations. Document the cause and repair or accepted tradeoff before changing a baseline.
 
 ## Close the software round
 

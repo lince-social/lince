@@ -79,7 +79,7 @@ record before
 status=0
 if [[ ${LINCE_AUTHORING_WAITS:-} == 1 ]]; then
     [[ $mode == diagnostic ]] || exit 2
-    taskset --cpu-list "$cpus" strace -ff -ttt -T -e trace=fsync,fdatasync \
+    taskset --cpu-list "$cpus" strace -ff -ttt -T -e trace=clock_gettime,fsync,fdatasync \
         -o "$HOME/sync" "$@" || status=$?
 else
     taskset --cpu-list "$cpus" "$@" || status=$?

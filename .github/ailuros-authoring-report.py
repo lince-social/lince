@@ -233,6 +233,19 @@ def totals(attempt, number, measured):
     return review
 
 
+def thread_timing(attempt, operation):
+    """Subtract within each run. Time outside this thread does not identify a cause."""
+    readings = {}
+    for side in VERSIONS:
+        costs = attempt[side]["authoring"]["costs"]
+        elapsed = costs[f"{operation}/elapsed_ns"]["samples"]
+        cpu = costs[f"{operation}/cpu_ns"]["samples"]
+        gaps = [wall - active for wall, active in zip(elapsed, cpu, strict=True)]
+        readings[side] = dict(elapsed_minus_cpu_ns=gaps, median_ns=statistics.median(gaps),
+                              worst_ns=max(gaps))
+    return readings
+
+
 def review_series(attempts, flagged):
     operations = {key.rsplit("/", 1)[0] for key in flagged}
     series = []
@@ -245,7 +258,8 @@ def review_series(attempts, flagged):
         series.append(dict(attempt=attempt["attempt"], state=comparison["state"],
                            noise=comparison["repeat"], alerts=comparison["review"],
                            above_ten_percent=comparison["authoring"]["above_ten_percent"],
-                           medians=costs))
+                           medians=costs, order=attempt["order"],
+                           timing={key: thread_timing(attempt, key) for key in sorted(operations)}))
     return series
 
 

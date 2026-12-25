@@ -167,13 +167,19 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
     })
 }
 
+pub(super) const DRIVER: &std::ffi::CStr = c"lince-drive";
+
 pub(super) fn competing_jobs() -> Vec<String> {
+    jobs_in(Path::new("/proc"), std::process::id())
+}
+
+fn jobs_in(root: &Path, own: u32) -> Vec<String> {
     const JOBS: &[&str] = &[
         "cargo", "rustc", "cc1", "cc1plus", "ld", "ld.lld", "mold", "clippy-driver",
         "cargo-nextest", "rust-analyzer", "nix-build", "nix-daemon",
     ];
-    let me = std::process::id().to_string();
-    let mut found: Vec<String> = std::fs::read_dir("/proc")
+    let me = own.to_string();
+    let mut found: Vec<String> = std::fs::read_dir(root)
         .into_iter()
         .flatten()
         .flatten()
@@ -184,7 +190,7 @@ pub(super) fn competing_jobs() -> Vec<String> {
         .filter_map(|e| {
             let comm = std::fs::read_to_string(e.path().join("comm")).ok()?;
             let name = comm.trim();
-            if !JOBS.contains(&name) {
+            if name.as_bytes() != DRIVER.to_bytes() && !JOBS.contains(&name) {
                 return None;
             }
             if matches!(name, "nix-daemon" | "rust-analyzer")
@@ -484,6 +490,20 @@ fn differences(here: &Value, recorded: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_drive_blocks_an_idle_measurement_even_when_the_binary_was_renamed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for pid in ["1", "2", "3"] {
+            std::fs::create_dir_all(root.join(pid)).unwrap();
+            std::fs::write(root.join(pid).join("comm"), b"lince-drive\n").unwrap();
+        }
+        assert_eq!(jobs_in(root, 1), ["lince-drive"]);
+        std::fs::write(root.join("2/comm"), b"cargo\n").unwrap();
+        std::fs::write(root.join("3/comm"), b"lince\n").unwrap();
+        assert_eq!(jobs_in(root, 1), ["cargo"]);
+    }
 
     fn step(line: u64, detail: Value) -> Value {
         json!({ "line": line, "step": "cost", "detail": detail })

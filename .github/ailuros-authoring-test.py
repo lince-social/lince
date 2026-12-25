@@ -4,6 +4,7 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 check = runpy.run_path(str(Path(__file__).with_name("ailuros-authoring-report.py")))
@@ -53,6 +54,53 @@ class TrialEvidence(unittest.TestCase):
 
 
 class ReplayChecks(unittest.TestCase):
+    def test_replay_rejects_swapped_binaries_and_unprimed_profiles(self):
+        with TemporaryDirectory() as directory:
+            prefix = Path(directory) / "sync"
+            log = prefix.with_name("program.log")
+            log.write_text(f"revision abc\n{'a' * 64}  target/release/lince-interface\n")
+            binaries = dict(candidate_sha256="a" * 64, baseline_sha256=None)
+            machine = dict(binaries=binaries.copy(), scratch_profile=True, temperature="warm",
+                           cache_state="empty", heap_audit=False)
+            report = dict(reproduce=[dict(build=dict(revision="abc"))], host="null",
+                          cost=dict(installation=machine, binaries=binaries), instrumentation="off",
+                          workloads=[dict(temperature="warm")])
+            with self.assertRaisesRegex(ValueError, "profile"):
+                waits["replay"](report, prefix, log, "warm", "off")
+            machine["cache_state"] = "populated"
+            machine["binaries"]["candidate_sha256"] = "b" * 64
+            with self.assertRaisesRegex(ValueError, "executable"):
+                waits["replay"](report, prefix, log, "warm", "off")
+            binaries.update(machine["binaries"])
+            with self.assertRaisesRegex(ValueError, "executable"):
+                waits["replay"](report, prefix, log, "warm", "off")
+
+    def test_baseline_requires_one_complete_ordered_cpu_sequence_on_one_thread(self):
+        def trace(readings):
+            return "".join(f"10.{i:06d} clock_gettime(CLOCK_THREAD_CPUTIME_ID, "
+                           f"{{tv_sec=0, tv_nsec={t}}}) = 0 <0.000002>\n"
+                           for i, t in enumerate(readings))
+
+        with TemporaryDirectory() as directory:
+            prefix = Path(directory) / "sync"
+            match = waits["clock_intervals"]
+            marks = dict(move=dict(cpu_ns=19), repair=dict(cpu_ns=23))
+            prefix.with_suffix(".1").write_text(trace([1, 20]))
+            prefix.with_suffix(".2").write_text(trace([21, 44]))
+            with self.assertRaisesRegex(ValueError, "found 0"):
+                match(prefix, marks)
+            good = trace([0, 1, 20, 21, 44, 90])
+            prefix.with_suffix(".2").write_text(good)
+            windows = match(prefix, marks)
+            self.assertEqual(windows["move"], dict(tid=2, start_ns=10_000_001_000,
+                                                   end_ns=10_000_002_000, runnable_ns=None))
+            self.assertEqual(windows["repair"]["start_ns"], 10_000_003_000)
+            with self.assertRaisesRegex(ValueError, "found 0"):
+                match(prefix, dict(reversed(marks.items())))
+            prefix.with_suffix(".3").write_text(good)
+            with self.assertRaisesRegex(ValueError, "found 2"):
+                match(prefix, marks)
+
     def test_attributes_only_this_edit_and_keeps_failed_calls_and_missing_scheduler_data(self):
         events = list(waits["calls"]([
             "10.123450 fsync(4) = 0 <0.001000>",
@@ -186,11 +234,14 @@ class Checks(unittest.TestCase):
         cpu = "assembly-1/publish_repair/cpu_ns"
 
         def side(time):
-            costs = {elapsed: dict(median=time), cpu: dict(median=7),
+            costs = {elapsed: dict(median=time, samples=[time + 1, time, time - 1]),
+                     cpu: dict(median=7, samples=[5, 8, 7]),
                      "assembly-1/move/cpu_ns": dict(median=3)}
             return dict(authoring=dict(costs=costs))
 
         attempts = [dict(attempt=i, candidate=side(time), baseline=side(10),
+                         order=[["candidate", "baseline"], ["baseline", "candidate"],
+                                ["candidate", "baseline"]],
                          comparison=dict(state="compared", repeat=[], review=[],
                                          authoring=dict(above_ten_percent=[elapsed] if i < 2 else [])))
                     for i, time in enumerate((13, 12, 9))]
@@ -198,6 +249,11 @@ class Checks(unittest.TestCase):
         self.assertEqual([row["medians"][elapsed]["candidate"] for row in series], [13, 12, 9])
         self.assertEqual(series[-1]["medians"][cpu], dict(candidate=7, baseline=7))
         self.assertEqual(set(series[0]["medians"]), {elapsed, cpu})
+        self.assertEqual(series[0]["order"], attempts[0]["order"])
+        timing = series[0]["timing"]["assembly-1/publish_repair"]
+        self.assertEqual(timing["candidate"],
+                         dict(elapsed_minus_cpu_ns=[9, 5, 5], median_ns=5, worst_ns=9))
+        self.assertEqual(timing["baseline"]["median_ns"], 2)
         self.assertEqual(series[-1]["above_ten_percent"], [])
         result = dict(temperature="warm", comparison="compared", review=[elapsed],
                       repeated_alerts=[], outstanding=[], series=series)

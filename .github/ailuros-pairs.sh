@@ -64,25 +64,36 @@ if [[ $1 == diagnose ]]; then machine="$out/replay-machine.log"; fi
     ldd "$program"
     ldd "$baseline"
 } > "$machine"
-scratch=$(mktemp -d "$RUNNER_TEMP"/profile.XXXXXXXX)
-export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
-export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
-mkdir -m 700 "$XDG_RUNTIME_DIR"
+scratch_profile() {
+    local scratch
+    scratch=$(mktemp -d "$RUNNER_TEMP"/profile.XXXXXXXX) || return 1
+    export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+    export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
+    mkdir -m 700 "$XDG_RUNTIME_DIR"
+}
 export RUST_MIN_STACK=33554432
 unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
 if [[ $1 == diagnose ]]; then
     # Always after BOTH comparisons. Never overwrite paired data or its exit status.
     export LINCE_AUTHORING_WAITS=1
-    trace="$scratch/sync"
-    report="$out/waits-$TEMPERATURE.json"
-    bash .github/ailuros-authoring.sh "$program" drive --host null \
-        --suite ailuros-authoring-cost --limit 300 --temperature "$TEMPERATURE" \
-        --instrumentation "$instrumentation" --revision "$GITHUB_SHA" --report "$report" \
-        > "$out/waits-$TEMPERATURE.log" 2>&1
-    python3 .github/ailuros-authoring-waits.py "$report" "$trace" \
-        | tee "$out/waits-$TEMPERATURE-summary.json"
-    exit 0
+    replay() (
+        local label="$out/waits-$TEMPERATURE" log="$out/$2.log" revision
+        if [[ $2 == baseline ]]; then label+=-baseline; fi
+        revision=$(awk '$1 == "revision" {print $2}' "$log") || return 1
+        scratch_profile || return 1
+        bash .github/ailuros-authoring.sh "$1" drive --host null \
+            --suite ailuros-authoring-cost --limit 300 --temperature "$TEMPERATURE" \
+            --instrumentation "$instrumentation" --revision "$revision" --report "$label.json" \
+            > "$label.log" 2>&1 || return 1
+        python3 .github/ailuros-authoring-waits.py "$label.json" "$HOME/sync" "$log" "$TEMPERATURE" "$instrumentation" \
+            | tee "$label-summary.json"
+    )
+    status=0
+    replay "$program" program || status=1
+    replay "$baseline" baseline || status=1
+    exit "$status"
 fi
+scratch_profile
 label=drive-pairs-$TEMPERATURE
 report=$out/$label-report.json
 status=0

@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lince_resources::{Library, publication::Publication};
 
 use crate::ergon::fixture::{
-    all_records, assert_local_targets, external_references, learning_edges, load, reachable_nodes,
-    records_by_slug, relocate, selected_nodes, trails,
+    assert_local_targets, checked_entries, external_references, learning_edges, python_examples,
+    reachable_nodes, records_by_slug, relocate, selected_nodes, trails,
 };
 
 pub(crate) fn run() {
@@ -28,35 +28,17 @@ pub(crate) fn run() {
     .sum::<usize>();
     let temporary = tempfile::tempdir().unwrap();
     let library = Library::new(temporary.path().join("library"));
-    let audit = Publication::audit(&library, &directory, &[]).unwrap();
-    assert!(audit.issues.is_empty(), "{:?}", audit.issues);
-    assert!(
-        !audit
-            .unchecked
-            .iter()
-            .any(|issue| issue.contains("directed navigation path")),
-        "{:?}",
-        audit.unchecked
-    );
-    for entry in [
-        "Chemical-feedstocks-and-supply-systems.lingua",
-        "inventory/An-inspectable-lot-release-and-expiry-account.lingua",
-        "inventory/An-inspectable-exact-replenishment-demand-distribution.lingua",
-        "research/Advanced-common-dependency-and-restoration-study.lingua",
-        "sources/Inventory-Analytics-Rossi.lingua",
-    ] {
-        let publication = load(&library, &directory.join(entry));
-        assert_eq!(publication.documents.len(), expected_documents, "{entry}");
-        assert!(publication.parameters.is_empty());
-        assert!(publication.instances.is_empty());
-        assert!(publication.resources().unwrap().is_empty());
-        assert!(publication.documents.iter().all(|document| {
-            document.project.frequencies.is_empty() && document.project.rules.is_empty()
-        }));
-    }
-    let publication = load(
+    let publication = checked_entries(
         &library,
-        &directory.join("Chemical-feedstocks-and-supply-systems.lingua"),
+        &directory,
+        expected_documents,
+        "Chemical-feedstocks-and-supply-systems.lingua",
+        &[
+            "inventory/An-inspectable-lot-release-and-expiry-account.lingua",
+            "inventory/An-inspectable-exact-replenishment-demand-distribution.lingua",
+            "research/Advanced-common-dependency-and-restoration-study.lingua",
+            "sources/Inventory-Analytics-Rossi.lingua",
+        ],
     );
     let records = records_by_slug(&publication);
     assert_eq!(
@@ -168,28 +150,14 @@ pub(crate) fn run() {
         }
     }
     let examples = |publication: &Publication| {
-        all_records(publication)
-            .filter_map(|record| {
-                let file = match record.slug.as_deref()? {
-                    "cs-lot-example" => "lot_release_expiry.py",
-                    "cs-lead-example" => "exact_replenishment_demand.py",
-                    "cs-dual-source" => "two_source_reservation.py",
-                    _ => return None,
-                };
-                Some((
-                    file.to_owned(),
-                    record
-                        .body
-                        .split(&format!("```python file={file}\n"))
-                        .nth(1)
-                        .unwrap()
-                        .split("\n```")
-                        .next()
-                        .unwrap()
-                        .to_owned(),
-                ))
-            })
-            .collect::<BTreeMap<_, _>>()
+        python_examples(
+            publication,
+            &[
+                ("cs-lot-example", "lot_release_expiry.py"),
+                ("cs-lead-example", "exact_replenishment_demand.py"),
+                ("cs-dual-source", "two_source_reservation.py"),
+            ],
+        )
     };
     let original_examples = examples(&publication);
     assert_eq!(original_examples.len(), 3);

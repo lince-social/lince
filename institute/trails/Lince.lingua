@@ -31,7 +31,10 @@ Starting from zero knowledge, one needs to play with ideas and the real world le
 - [/] Projector. Calibrated output windows are implemented.
 - [/] Compute. ESP32-S3 firmware runs on the device.
 - [/] Persistence. Device identities and Wi-Fi settings survive restarts.
-- [ ] Geist: [World Model](https://github.com/lince-social/lince/blob/5f407b18ed8d67c66a959905a2e9adde4301008f/crates/cell/GEIST.md#read-a-forecast). Being able to generate instantly a representation of something you want in any part of the Space, using Fiote (JEPA model?).  A world model learns how an environment changes. A joint embedding predictive architecture, or JEPA, predicts a representation of an observation rather than reconstructing every detail of that observation. A representation is a vector of learned numbers, also called a latent or embedding.
+- [ ] Point anywhere in Space and ask Fiote to make what you imagine appear there instantly. “Create a medieval village here, with a river, a watermill and houses I can enter.”
+  - Fiote could build the village out of editable 3D objects in Lince. You could walk into a house, move it uphill, reshape the river by hand and ask Fiote to rebuild just the watermill to fit the new riverbank. The rest of the village and your edits would stay in place.
+  - Geist could give the scene behavior and let you try different futures before keeping a change. How fast would the wheel turn if more water flowed through the mill? What would happen if you removed a supporting beam? How might the village change over a hundred years?
+  - A world model learns how an environment changes. One idea for [forecasting](https://github.com/lince-social/lince/blob/5f407b18ed8d67c66a959905a2e9adde4301008f/crates/cell/GEIST.md#read-a-forecast) is to use a joint embedding predictive architecture (JEPA). From the current scene and a proposed action, it could predict a representation of a future observation, a vector of learned numbers called an embedding. For example, it could learn to anticipate the wheel's motion without drawing every ripple in the water. Fiote could create the editable village independently of how Geist learns to predict what happens there.
 
 ## Ultimate
 - [ ] Reproduceable: being able to built from scratch, be able to use it to build more of it.

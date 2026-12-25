@@ -1,1 +1,0 @@
-| [Geist and Fiote](../Lince.lingua#L35) | Explore generating a representation of a requested scene in Space. Compare the goal with [forecasting](https://github.com/lince-social/lince/blob/5f407b18ed8d67c66a959905a2e9adde4301008f/crates/cell/GEIST.md#read-a-forecast) before choosing a model. |

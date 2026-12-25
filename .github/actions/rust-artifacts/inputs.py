@@ -99,13 +99,12 @@ roots = [f"{directory}/{profile}/build"]
 if release:
     roots.append(f"{directory}/{target}/{profile}/build")
 for root in roots:
-    dependencies.append(root)
+    dependencies.append(root if cad else f"{root}/*")
     for name in packages:
         path = f"{root}/{name}"
         dependencies.append(f"!{path}")
-        workspace.append(path)
-    if not cad:
-        workspace.append(f"!{root}/lince/*/out/lince-*")
+        if cad or name != "lince":
+            workspace.append(path)
 
 pending = native.with_name("lince-source-snapshot.json")
 pending.write_text(json.dumps(sources), encoding="utf-8")

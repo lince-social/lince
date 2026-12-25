@@ -32,7 +32,9 @@ The development commands share the desktop features and incremental build direct
 
 - Push to `dev` or `dev-*` for a development build. **Testing** reuses a matching development binary when available. Give it a **Release Build** run ID to add optimized desktop tests for that commit.
 - Dispatch **Release Build** for performance work. Manual runs upload artifacts without publishing a release by default. Pushes to `main` also run the development build and publish the optimized rolling release. Version tags publish optimized releases.
-- Run **Build comparisons** to measure compile and test time at development optimization levels 0 and 1, or to compare the release linker with cached ThinLTO. Choose `runtime` to compare the shipping settings against one code generation unit per crate. The report includes median timings per suite and checks that both binaries ran the same cases and steps. The null host does not measure GPU frame rates. Comparison builds are never published.
+- Choose `binaries` in **Build comparisons** to time the normal debug and release builds on clean runners. It measures a cold build, a rebuild without changes and a rebuild after editing a driver error message. It checks the edit in the executable. The original binaries run the same cases and steps three times. Median suite times cover the null host and exclude GPU frame rates.
+- The report counts distinct addresses for selected Protein queries and Engine sync functions. Their futures share polling code so callers can reuse large async implementations without allocating a box. Inlining can remove a symbol entirely.
+- The other comparison modes test development optimization levels 0 and 1, cached ThinLTO, or one release code generation unit per crate (`runtime`). Comparison builds are never published.
 - **Stage checks** distributes Engine and Store integration tests across separate runners. Use the package names `engine store lince-interface` to run those suites together. The long inventory and release probes still run in isolation.
 - If only publication failed, `gh run rerun RUN_ID --failed` reuses the packaged binaries while the artifacts are available.
 

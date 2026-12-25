@@ -476,7 +476,16 @@ impl Engine {
             .map(|(count, _)| count)
     }
 
-    async fn import_ops_inner(
+    #[inline(never)]
+    fn import_ops_inner(
+        &self,
+        batch: &OpBatch,
+        replica_root: Option<&str>,
+    ) -> impl Future<Output = Result<(usize, Vec<String>), EngineError>> {
+        utils::future::shared_poll(self.apply_imported_ops(batch, replica_root))
+    }
+
+    async fn apply_imported_ops(
         &self,
         batch: &OpBatch,
         replica_root: Option<&str>,

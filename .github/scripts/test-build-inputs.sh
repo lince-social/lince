@@ -34,9 +34,15 @@ MOCK
 cp -R institute/packaging "$scratch/institute/"
 python3 -B - <<'PYTHON'
 import io
+import os
+from pathlib import Path
 import runpy
+import subprocess
+import sys
+from unittest.mock import patch
 
-compare = runpy.run_path(".github/scripts/build-bench.py")["compare"]
+bench = runpy.run_path(".github/scripts/build-bench.py")
+compare = bench["compare"]
 baseline = dict(revision="test", cases={"edit": 3}, cpus=4, bytes=2**20,
                 cold=100, edited=20, unchanged=1, tests=12)
 trial = dict(baseline, cold=105, edited=22, tests=10)
@@ -49,6 +55,36 @@ assert "0.833×" in output.getvalue() and "|release-cgu1|650.0|" in output.getva
 output = io.StringIO()
 compare({"dev-0": baseline, "dev-1": dict(trial, revision="other")}, output)
 assert "Incomparable inputs" in output.getvalue() and "finished" not in output.getvalue()
+
+source = Path(os.environ["RUNNER_TEMP"]) / "driver.rs"
+binary = source.with_suffix(".bin")
+original = Path("crates/driver-case/src/lib.rs").read_bytes()
+source.write_bytes(original)
+binary.write_bytes(original)
+for code, error in [("pass", ValueError), ("raise SystemExit(1)", subprocess.CalledProcessError)]:
+    try:
+        bench["edited_build"]([sys.executable, "-c", code], binary, source)
+    except error:
+        pass
+    else:
+        raise AssertionError("Accepted a failed or stale build")
+    assert source.read_bytes() == original
+bench["edited_build"](["cp", source, binary], binary, source)
+assert binary.read_bytes() != original and source.read_bytes() == original
+
+scratch = Path(os.environ["RUNNER_TEMP"])
+(scratch / "lince-native-inputs").write_text("test")
+triple = os.environ["BUILD_TARGET"]
+for scope, roots in [("linux-checks-desktop", ["debug"]), ("linux-release", ["release", f"{triple}/release"])]:
+    env = dict(CACHE_SCOPE=scope, CACHE_TARGET=triple, RUNNER_OS="Linux", RUNNER_ARCH="X64",
+               GITHUB_OUTPUT=str(scratch / scope))
+    with patch.dict(os.environ, env), patch("subprocess.check_output", return_value=b""):
+        cache = runpy.run_path(".github/actions/rust-artifacts/inputs.py")
+    for profile in roots:
+        root = f"target/{profile}/build"
+        assert root not in cache["dependencies"] and f"{root}/*" in cache["dependencies"]
+        assert f"!{root}/lince" in cache["dependencies"] and f"{root}/lince" not in cache["workspace"]
+        assert f"!{root}/engine" in cache["dependencies"] and f"{root}/engine" in cache["workspace"]
 PYTHON
 cd "$scratch"
 mkdir -p lince/bin

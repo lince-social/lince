@@ -1,5 +1,6 @@
 import json
 import math
+import mmap
 import os
 from pathlib import Path
 import statistics
@@ -14,7 +15,51 @@ def seconds(command, **options):
     return time.monotonic() - started
 
 
+def edited_build(command, binary, source):
+    before = b"repeat needs 1 to 100 iterations and cannot nest"
+    after = before + b" (build timing)"
+    original = source.read_bytes()
+    if original.count(before) != 1 or after in original:
+        raise ValueError("Expected one unmodified driver error message")
+    with binary.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
+        if image.find(before) < 0 or image.find(after) >= 0:
+            raise ValueError("Missing original driver error message in the binary")
+    try:
+        source.write_bytes(original.replace(before, after))
+        elapsed = seconds(command)
+        with binary.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
+            if image.find(after) < 0:
+                raise ValueError("The rebuilt binary did not include the edit")
+        return elapsed
+    finally:
+        source.write_bytes(original)
+
+
+def code_copies(binary):
+    names = {
+        b"protein::transfers::occurrences::project::{closure#0}": "Occurrences",
+        b"<protein::transfers::rows::RowQuery>::project::{closure#0}": "Rows",
+        b"<engine::Engine>::import_ops_inner::{closure#0}": "Import",
+        b"<engine::Engine>::apply_imported_ops::{closure#0}": "Import",
+        b"<engine::Engine>::materialise::{closure#0}": "Materialise",
+    }
+    addresses = {name: set() for name in names.values()}
+    command = ["nm", "-S", "--no-sort", "--defined-only", "--demangle=rust", binary]
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as symbols:
+        for line in symbols.stdout:
+            fields = line.split(None, 3)
+            if len(fields) == 4 and fields[2] in (b"t", b"T"):
+                name = names.get(fields[3].rstrip().partition(b".llvm.")[0])
+                if name:
+                    addresses[name].add(fields[0])
+        if symbols.wait():
+            raise RuntimeError("Could not read the application symbols")
+    return {name: len(values) for name, values in addresses.items()}
+
+
 def measure(variant):
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise SystemExit("Use an isolated GitHub Actions checkout for the edit benchmark")
     triple = os.environ["BUILD_TARGET"]
     result = Path("target/measurements")
     result.mkdir(parents=True, exist_ok=True)
@@ -49,17 +94,11 @@ def measure(variant):
         raise SystemExit("Expected an empty build directory")
     cold = seconds(build)
     first = binary.stat().st_mtime_ns
+    size = binary.stat().st_size
     cached = {p.name: p.stat().st_mtime_ns for p in cache.glob("llvmcache-*")}
     noop = seconds(build)
     if binary.stat().st_mtime_ns != first:
         raise SystemExit("The unchanged build relinked the application")
-    os.utime("crates/driver-case/src/lib.rs")
-    edited = seconds(build)
-    if binary.stat().st_mtime_ns == first:
-        raise SystemExit("The simulated edit did not rebuild the application")
-    reused = sum(cached.get(p.name) == p.stat().st_mtime_ns for p in cache.glob("llvmcache-*"))
-    if variant == "cached-lto" and not reused:
-        raise SystemExit("No cached ThinLTO objects survived the warm link")
     info = result / "build-info.json"
     info.write_bytes(subprocess.check_output([binary, "--build-info"]))
     subprocess.run(["bash", ".github/scripts/build-identity.sh", mode, info], check=True)
@@ -82,9 +121,14 @@ def measure(variant):
             if cases.setdefault(suite, names) != names:
                 raise SystemExit(f"Cases or step counts changed for {suite}")
             durations.setdefault(suite, []).append(report["ms"])
+    copies = code_copies(binary)
+    edited = edited_build(build, binary, Path("crates/driver-case/src/lib.rs"))
+    reused = sum(cached.get(p.name) == p.stat().st_mtime_ns for p in cache.glob("llvmcache-*"))
+    if variant == "cached-lto" and not reused:
+        raise SystemExit("No cached ThinLTO objects survived the warm link")
     data = dict(variant=variant, revision=os.environ["GITHUB_SHA"], cases=cases, counts=counts,
                 suite_ms={name: statistics.median(times) for name, times in durations.items()},
-                cold=cold, unchanged=noop, edited=edited, bytes=binary.stat().st_size,
+                cold=cold, unchanged=noop, edited=edited, bytes=size, copies=copies,
                 tests=statistics.median(samples), trials=samples, retained_objects=reused,
                 initial_objects=len(cached), cpus=len(os.sched_getaffinity(0)))
     (result / "sample.json").write_text(json.dumps(data, indent=2))
@@ -107,7 +151,11 @@ def compare(rows, output):
         for name, row in sorted(rows.items()):
             times = row.get("suite_ms", {})
             print(f"|{name}|" + "|".join(f"{times[s]:.1f}" if s in times else "—" for s in suites) + "|", file=output)
-    for pair in [("dev-0", "dev-1"), ("release", "cached-lto"), ("release", "release-cgu1")]:
+    for name, row in sorted(rows.items()):
+        if row.get("copies"):
+            counts = ", ".join(f"{key} {value}" for key, value in row["copies"].items())
+            print(f"\n{name} distinct code addresses for selected async functions — {counts}.", file=output)
+    for pair in [("dev-0", "release"), ("dev-0", "dev-1"), ("release", "cached-lto"), ("release", "release-cgu1")]:
         if not all(name in rows for name in pair):
             continue
         left, right = (rows[name] for name in pair)

@@ -24,6 +24,7 @@ chrono.workspace = true
 dirs.workspace = true
 ed25519-dalek.workspace = true
 getrandom.workspace = true
+pin-project-lite = "=0.2.17"
 reqwest = { workspace = true, optional = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

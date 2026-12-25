@@ -23,24 +23,27 @@ pub struct Context<'a> {
     pub nearby: Option<&'a [NearbyPeer]>,
 }
 
-pub async fn execute(store: &Store, protein: &Protein) -> Result<Vec<Value>, ProteinError> {
-    execute_for(store, protein, None).await
+pub fn execute(
+    store: &Store,
+    protein: &Protein,
+) -> impl Future<Output = Result<Vec<Value>, ProteinError>> {
+    execute_for(store, protein, None)
 }
 
-pub async fn execute_for(
+pub fn execute_for(
     store: &Store,
     protein: &Protein,
     subject: Option<&str>,
-) -> Result<Vec<Value>, ProteinError> {
-    execute_for_with_signer(store, protein, subject, None).await
+) -> impl Future<Output = Result<Vec<Value>, ProteinError>> {
+    execute_for_with_signer(store, protein, subject, None)
 }
 
-pub async fn execute_for_with_signer(
+pub fn execute_for_with_signer(
     store: &Store,
     protein: &Protein,
     subject: Option<&str>,
     installed_signer_actor: Option<&str>,
-) -> Result<Vec<Value>, ProteinError> {
+) -> impl Future<Output = Result<Vec<Value>, ProteinError>> {
     execute_for_with_context(
         store,
         protein,
@@ -48,10 +51,26 @@ pub async fn execute_for_with_signer(
         installed_signer_actor,
         Context::default(),
     )
-    .await
 }
 
-pub async fn execute_for_with_context(
+#[inline(never)]
+pub fn execute_for_with_context(
+    store: &Store,
+    protein: &Protein,
+    subject: Option<&str>,
+    installed_signer_actor: Option<&str>,
+    context: Context<'_>,
+) -> impl Future<Output = Result<Vec<Value>, ProteinError>> {
+    utils::future::shared_poll(execute_query(
+        store,
+        protein,
+        subject,
+        installed_signer_actor,
+        context,
+    ))
+}
+
+async fn execute_query(
     store: &Store,
     protein: &Protein,
     subject: Option<&str>,

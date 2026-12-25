@@ -54,6 +54,9 @@ wait for field "Endpoint" in "Fiote Castle"
 click button "Connect endpoint" in "Fiote Castle"
 wait for label "Connect status" in "Fiote Castle" value "Enter the endpoint URL first."
 expect field "Endpoint" in "Fiote Castle" focused
+type "http://127.0.0.1:11434/v1"
+wait gone label "Connect status" in "Fiote Castle"
+expect field "Endpoint" in "Fiote Castle" focused
 # The custom endpoint and agent program have their own pages. Back and
 # Escape return focus to the action that opened each one.
 click button "Another agent program" in "Fiote Castle"

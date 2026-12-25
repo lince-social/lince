@@ -495,18 +495,17 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
             let label = account_label(&w.read(acct));
             let value = line(w, host, "Key");
             let key = secret(w, value, &format!("{label} key"));
+            let replacement = required_input(
+                w,
+                key,
+                panel.settings.note,
+                "Type the new key. An empty key keeps the saved one.".into(),
+            );
             let p = panel.clone();
             let row = buttons(w, value);
             action(w, row, "Replace key", move |w| {
-                let typed = look::field_text(w, key);
+                let Some(typed) = replacement(w) else { return };
                 let note = p.settings.note;
-                if typed.trim().is_empty() {
-                    w.set(
-                        note,
-                        "Type the new key. An empty key keeps the saved one.".into(),
-                    );
-                    return;
-                }
                 w.set_field_text(key, "");
                 let a = w.untrack(|w| w.read(acct));
                 let account = text(&a, "id").to_owned();
@@ -1152,6 +1151,34 @@ fn searchable(d: &Value) -> bool {
 
 const SHOWN: usize = 8;
 
+fn required_input(
+    w: &mut World,
+    field: NodeIdx,
+    note: Signal<Arc<str>>,
+    missing: Arc<str>,
+) -> impl Fn(&mut World) -> Option<String> + 'static {
+    let edited = w.fields[&field].changed;
+    let hint = missing.clone();
+    w.effect(move |w| {
+        w.track_signal(edited);
+        if w.peek(note).as_deref() == Some(hint.as_ref())
+            && w.field_text(field).is_some_and(|s| !s.trim().is_empty())
+        {
+            w.set(note, "".into());
+        }
+    });
+    move |w| {
+        let value = look::field_text(w, field);
+        if value.trim().is_empty() {
+            w.set(note, missing.clone());
+            w.focus_field(field);
+            None
+        } else {
+            Some(value)
+        }
+    }
+}
+
 fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<Value>>) {
     let s = section(w, body, "Services and local models");
     let accounts = p.settings.accounts;
@@ -1288,24 +1315,27 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<V
                 );
                 server
             });
+            let read_key = key.map(|k| {
+                required_input(
+                    w,
+                    k,
+                    panel.settings.note,
+                    format!("Enter your {name} key to connect.").into(),
+                )
+            });
             let p = panel.clone();
             let row = main_buttons(w, form);
             let connect = Rc::new(move |w: &mut World| {
                 if p.settings.connecting.get() {
                     return;
                 }
-                let typed = key.map(|k| look::field_text(w, k)).unwrap_or_default();
-                if let Some(k) = key {
-                    if typed.trim().is_empty() {
-                        w.set(
-                            p.settings.note,
-                            format!("Enter your {name} key to connect.").into(),
-                        );
-                        w.focus_field(k);
-                        return;
-                    }
+                let typed = if let Some((k, read)) = key.zip(read_key.as_ref()) {
+                    let Some(typed) = read(w) else { return };
                     w.set_field_text(k, "");
-                }
+                    typed
+                } else {
+                    String::new()
+                };
                 let endpoint = address
                     .map(|server| Value::from(look::field_text(w, server)))
                     .unwrap_or_else(|| d["endpoint"].clone());
@@ -1403,18 +1433,19 @@ fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         s,
         "Use the OpenAI-compatible base URL, including /v1 if required. Leave the key empty when the endpoint needs none.",
     );
+    let read_url = required_input(
+        w,
+        endpoint,
+        p.settings.note,
+        "Enter the endpoint URL first.".into(),
+    );
     let panel = p.clone();
     let row = buttons(w, s);
     action(w, row, "Connect endpoint", move |w| {
         if panel.settings.connecting.get() {
             return;
         }
-        let url = look::field_text(w, endpoint);
-        if url.trim().is_empty() {
-            w.set(panel.settings.note, "Enter the endpoint URL first.".into());
-            w.set_focus(Some(endpoint));
-            return;
-        }
+        let Some(url) = read_url(w) else { return };
         let all = w.untrack(|w| w.get(panel.settings.accounts));
         let typed = look::field_text(w, key);
         w.set_field_text(key, "");
@@ -1563,8 +1594,15 @@ mod tests {
             stage.pump();
             assert!(!panel.settings.connecting.get());
             assert_eq!(stage.w().focus.map(|f| f.1), Some(key));
+            assert_eq!(
+                stage.w().peek(panel.settings.note).as_deref(),
+                Some("Enter your Ollama Cloud key to connect.")
+            );
         }
         stage.w().set_field_text(key, "first-draft");
+        stage.pump();
+        assert_eq!(stage.w().peek(panel.settings.note).as_deref(), Some(""));
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(key));
         stage.press(lince_content::text::keys::keysym::RETURN);
         stage.pump();
         assert_eq!(stage.w().field_text(key), Some(""));
@@ -1574,6 +1612,11 @@ mod tests {
         stage.pump();
         assert!(!panel.settings.connecting.get());
         stage.w().set_field_text(key, "second-draft");
+        stage.pump();
+        assert_eq!(
+            stage.w().peek(panel.settings.note).as_deref(),
+            Some("Check your key.")
+        );
         stage.click(Role::Button, "Connect").unwrap();
         stage.pump();
         assert_ne!(panel.settings.provider_action.get(), action);
@@ -1665,6 +1708,19 @@ mod tests {
         stage.click(Role::Button, "Connect endpoint").unwrap();
         stage.pump();
         let status = stage.find(Role::Label, "Connect status").unwrap();
+        assert_eq!(
+            stage.w().rows.text[&status].text.as_ref(),
+            "Enter the endpoint URL first."
+        );
+        let endpoint = stage.find(Role::TextInput, "Endpoint").unwrap();
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(endpoint));
+        stage.w().set_field_text(endpoint, "http://127.0.0.1:11434/v1");
+        stage.pump();
+        assert_eq!(stage.w().rows.parent[status as usize], lince_content::rows::NIL);
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(endpoint));
+        stage.w().set_field_text(endpoint, "");
+        stage.click(Role::Button, "Connect endpoint").unwrap();
+        stage.pump();
         assert_eq!(
             stage.w().rows.text[&status].text.as_ref(),
             "Enter the endpoint URL first."

@@ -6,6 +6,7 @@ output 1152x768
 timeout 30
 patience 10
 provider scripted
+data "fiote-services"
 
 place "Fiote Castle"
 wait for button "Connect a provider for Lince Fiote" in "Fiote Castle"
@@ -31,13 +32,11 @@ key Enter
 wait for label "Connect status" in "Fiote Castle" value "Ollama is running but has no models.*"
 
 # Picking another result in the same search must clear the first form.
-# The named status control can keep its last box after it leaves the
-# layout. Check its message here. The Castle test checks the layout.
 click button "Ollama Cloud" in "Fiote Castle"
 wait for field "Ollama Cloud key" in "Fiote Castle" focused
 expect label "Ollama Cloud key" in "Fiote Castle" inside
 expect field "Ollama server" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" value ""
+expect label "Connect status" in "Fiote Castle" absent
 wait rest
 snapshot "cloud"
 type "discard-this-draft"
@@ -52,7 +51,7 @@ wait for field "Amazon Bedrock key" in "Fiote Castle" focused
 expect label "Amazon Bedrock key" in "Fiote Castle" inside
 expect label "Ollama Cloud key" in "Fiote Castle" absent
 expect field "Ollama Cloud key" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" value ""
+expect label "Connect status" in "Fiote Castle" absent
 wait rest
 snapshot "another-service"
 click field "Search providers" in "Fiote Castle"
@@ -61,11 +60,11 @@ type "ollama"
 wait for button "Ollama Cloud" in "Fiote Castle"
 click button "Ollama Cloud" in "Fiote Castle"
 wait for field "Ollama Cloud key" in "Fiote Castle" value ""
-expect label "Connect status" in "Fiote Castle" value ""
+expect label "Connect status" in "Fiote Castle" absent
 click button "Ollama" in "Fiote Castle"
 wait for field "Ollama server" in "Fiote Castle" value "http://localhost:11434/"
 expect field "Ollama Cloud key" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" value ""
+expect label "Connect status" in "Fiote Castle" absent
 
 # The provider id uses an underscore. Search by its public name and
 # verify the API key form without submitting a key or contacting the service.
@@ -77,9 +76,25 @@ key Enter
 wait for field "OpenRouter key" in "Fiote Castle" focused
 expect field "OpenRouter key" in "Fiote Castle" value ""
 expect field "Ollama server" in "Fiote Castle" absent
+expect label "Connect status" in "Fiote Castle" absent
 key Enter
 wait for label "Connect status" in "Fiote Castle" value "Enter your OpenRouter key to connect."
 expect field "OpenRouter key" in "Fiote Castle" focused
 type "sample-key"
 wait rest
+expect label "Connect status" in "Fiote Castle" absent
 snapshot "masked-key"
+click field "Search providers" in "Fiote Castle"
+key Ctrl+A
+type "ollama"
+wait for button "Ollama" in "Fiote Castle"
+key Enter
+wait for field "Ollama server" in "Fiote Castle" focused
+expect field "OpenRouter key" in "Fiote Castle" absent
+expect label "Connect status" in "Fiote Castle" absent
+key Ctrl+A
+type "{ollama}"
+key Enter
+wait gone field "Ollama server" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect button "Connect a provider for Lince Fiote" in "Fiote Castle" absent

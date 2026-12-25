@@ -1,28 +1,18 @@
 #![cfg(test)]
 
+pub mod network;
+
 use engine::Engine;
 use engine::actions::{Action, ConceptSeed};
 use engine::sync::Delivery;
 use engine::sync::OpBatch;
-use engine::trust::Signer;
+use network::{cell, wire_push};
 use nucleus::{PromiseState, RecordKind};
 use store::records::NewRecord;
 use store::sync_ops;
 
-async fn cell(base_url: &str) -> (Engine, String) {
-    let e = Engine::open_memory().await.expect("engine opens");
-    let organ = store::organs::ensure_local(&e.store.pool, base_url)
-        .await
-        .expect("local organ")
-        .uid;
-    e.set_signer(Signer::generate(&organ, "k1"))
-        .await
-        .expect("signer");
-    (e, organ)
-}
-
 async fn plain(e: &Engine, slug: &str, quantity: f64) -> String {
-    store::records::create(
+    let uid = store::records::create(
         &e.store.pool,
         NewRecord {
             slug: Some(slug),
@@ -34,9 +24,11 @@ async fn plain(e: &Engine, slug: &str, quantity: f64) -> String {
     )
     .await
     .map(|r| r.uid)
-    .expect("record")
-    .pipe_bump(e, quantity)
-    .await
+    .expect("record");
+    if quantity != 0.0 {
+        e.append_user(&uid, quantity).await.expect("bump");
+    }
+    uid
 }
 
 async fn person(e: &Engine, slug: &str) -> String {
@@ -53,30 +45,6 @@ async fn person(e: &Engine, slug: &str) -> String {
     .await
     .expect("person")
     .uid
-}
-
-trait PipeBump {
-    async fn pipe_bump(self, e: &Engine, quantity: f64) -> String;
-}
-impl PipeBump for String {
-    async fn pipe_bump(self, e: &Engine, quantity: f64) -> String {
-        if quantity != 0.0 {
-            e.append_user(&self, quantity).await.expect("bump");
-        }
-        self
-    }
-}
-
-async fn wire_push(from: &Engine, to: &Engine) -> usize {
-    from.drain_outbox(|_contact, root, batch| async move {
-        match root {
-            Some(root) => to.import_grant_batch(&root, &batch).await,
-            None => to.import_op_batch(&batch).await,
-        }
-        .map_or_else(|e| Delivery::Failed(e.to_string()), |_| Delivery::Sent)
-    })
-    .await
-    .expect("drain")
 }
 
 async fn wire_push_to(from: &Engine, to: &Engine, to_organ: &str) -> usize {
@@ -1247,4 +1215,147 @@ async fn a_scope_without_quantity_does_not_receive_the_facts() {
         Some(0.0),
         "and the quantity they were never given stays at nothing"
     );
+}
+
+#[tokio::test]
+async fn narrowing_during_delivery_refilters_queued_pages_before_retry() {
+    let (source, _) = cell("http://source").await;
+    let (target, recipient) = cell("http://recipient").await;
+    pair_push(&source, &target, &recipient).await;
+    let uid = plain(&source, "stock", 0.0).await;
+    wire_push(&source, &target).await;
+    for _ in 0..130 {
+        source.append_user(&uid, 1.0).await.unwrap();
+    }
+    source
+        .act(
+            Action::EditRecordText {
+                target: uid.clone(),
+                head: Some("private after narrowing".into()),
+                body: Some("excluded text".into()),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+
+    let mut in_flight = Vec::new();
+    let pool = &source.store.pool;
+    let sent = source
+        .drain_outbox(|contact, root, batch| {
+            assert!(root.is_none());
+            in_flight.push(batch);
+            async move {
+                store::organs::set_contact_scope(
+                    pool,
+                    &contact.record_uid,
+                    Some(&["quantity".into()]),
+                )
+                .await
+                .unwrap();
+                Delivery::Sent
+            }
+        })
+        .await
+        .unwrap();
+    assert_eq!(sent, 0);
+    assert_eq!(in_flight.len(), 1);
+    let delayed = in_flight.pop().unwrap();
+    assert!(delayed.ops.iter().all(|op| op.tbl == "fact"));
+    assert_eq!(wire_push(&source, &target).await, 1);
+    for _ in 0..2 {
+        target.import_op_batch(&delayed).await.unwrap();
+    }
+    let received = store::records::get(&target.store.pool, &uid)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(received.head, "stock");
+    assert_eq!(received.body, "");
+    assert_eq!(
+        store::records::quantity(&target.store.pool, &uid)
+            .await
+            .unwrap()
+            .unwrap()
+            .to_f64(),
+        130.0
+    );
+    assert!(sync_ops::outbox_due(pool).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn named_link_permissions_filter_push_and_delayed_duplicates_on_receipt() {
+    let (source, origin) = cell("http://source").await;
+    let (target, recipient) = cell("http://recipient").await;
+    pair_push(&source, &target, &recipient).await;
+    let subject = plain(&source, "subject", 0.0).await;
+    let object = plain(&source, "object", 0.0).await;
+    let pool = &source.store.pool;
+    let mut predicates = Vec::new();
+    for name in ["allowed", "private"] {
+        let uid = store::concepts::create(pool, name, &[]).await.unwrap();
+        store::concepts::adopt(&target.store.pool, &uid, name, Some(&origin), &[])
+            .await
+            .unwrap();
+        predicates.push(uid);
+    }
+    wire_push(&source, &target).await;
+    let mut assertions = Vec::new();
+    for predicate in &predicates {
+        assertions.push(
+            store::assertions::assert(
+                pool,
+                store::assertions::NewAssertion {
+                    subject_uid: &subject,
+                    predicate_uid: predicate,
+                    object_uid: Some(&object),
+                    role: store::assertions::AssertionRole::Ordinary,
+                    quantity: None,
+                    unit_uid: None,
+                    asserted_by: None,
+                },
+            )
+            .await
+            .unwrap(),
+        );
+    }
+    let (mut ops, _) = source.ops_after(0, 500).await.unwrap();
+    ops.retain(|op| assertions.contains(&op.uid));
+    assert_eq!(ops.len(), 2);
+    ops.reverse();
+    let scope = ["link:allowed".to_string()];
+    store::organs::set_contact_scope(pool, &recipient, Some(&scope))
+        .await
+        .unwrap();
+    let mut pushed = Vec::new();
+    source
+        .drain_outbox(|_, _, batch| {
+            pushed.extend(
+                batch
+                    .ops
+                    .into_iter()
+                    .filter(|op| op.tbl == "record_assertion")
+                    .map(|op| op.uid),
+            );
+            async { Delivery::Sent }
+        })
+        .await
+        .unwrap();
+    assert_eq!(pushed, assertions[..1]);
+    store::organs::set_contact_accept_scope(&target.store.pool, &origin, Some(&scope))
+        .await
+        .unwrap();
+    let delayed = OpBatch {
+        from_organ: origin,
+        ops,
+    };
+    for _ in 0..2 {
+        target.import_op_batch(&delayed).await.unwrap();
+    }
+    for (index, uid) in assertions.iter().enumerate() {
+        let landed = store::assertions::get(&target.store.pool, uid)
+            .await
+            .unwrap();
+        assert_eq!(landed.is_some(), index == 0);
+    }
 }

@@ -4,7 +4,7 @@ use lince_laboratory::bracket::Sketch;
 use lince_laboratory::bracket::history::BRACKET;
 use lince_laboratory::bracket::kernels::{
     BRACKET_SHAPE, DEPENDENCIES, DRIVERS, RELEASED_DRIVER, Shape, Verdict, analytic_of,
-    analytic_plate, compare_shapes_in, select, worker_path,
+    analytic_plate, compare_approved, compare_shapes_in, select, worker_path,
 };
 use lince_worker::Cancel;
 
@@ -144,30 +144,19 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
 }
 
 #[test]
-#[ignore = "needs all six CI CAD workers in LINCE_CAD_WORKERS (and OCCT 7.9 libraries)"]
+#[ignore = "needs all six CAD comparison adapters beside the test executable and OCCT 7.9 libraries"]
 fn the_released_kernel_is_selected_on_the_trials_of_all_six_workers() {
-    let workers = PathBuf::from(
-        std::env::var_os("LINCE_CAD_WORKERS")
-            .expect("LINCE_CAD_WORKERS names the directory holding the CI's lince-cad-* programs"),
-    );
+    let exe = std::env::current_exe().expect("the test executable");
+    let workers = exe.parent().expect("the test executable's directory");
     for (_, slug) in DRIVERS {
         assert!(
-            worker_path(&workers, slug).is_file(),
+            worker_path(workers, slug).is_file(),
             "lince-cad-{slug} is missing from {}",
             workers.display()
         );
     }
     let cancel = Cancel::new().expect("a cancel handle");
-    let comparison = compare_shapes_in(
-        &workers,
-        &[Shape {
-            name: BRACKET_SHAPE,
-            step: STEP,
-            plate: BRACKET,
-        }],
-        &cancel,
-    )
-    .expect("the comparison runs");
+    let comparison = compare_approved(STEP, &cancel).expect("the comparison runs");
     for line in &comparison.lines {
         println!("{line}");
     }

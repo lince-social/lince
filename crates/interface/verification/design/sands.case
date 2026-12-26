@@ -79,6 +79,16 @@ click button "Overview"
 settle 0.6
 expect label "Overview help" value "*Arrow keys*"
 snapshot "overview"
+click button "Item list"
+wait for button "Item list" selected
+wait for button "Dropdown Sand" height 32 within 3
+expect button "Link Sand" clear-of button "Editable text"
+expect button "Dropdown Sand" clear-of button "Relation view"
+settle 0.5
+tree
+snapshot "overview-list"
+click button "Item list"
+wait for button "Item list" unselected
 key Escape
 wait gone label "Overview help"
 camera 0 0

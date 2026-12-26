@@ -492,6 +492,69 @@ fn ov_cards_titles_items_and_the_keyboard() {
 }
 
 #[test]
+fn ov_list_opens_each_of_two_overlapping_items_in_the_same_workspace() {
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    rig.w().set(
+        m.workspaces,
+        vec![WorkspaceRow {
+            id: 1,
+            number: Some(1),
+            name: "Home".into(),
+            active: true,
+        }],
+    );
+    rig.w().set(
+        m.overview_items,
+        [(10, "Notes"), (11, "Plan")]
+            .into_iter()
+            .map(|(item, name)| {
+                (
+                    1,
+                    OverviewItem {
+                        item,
+                        name: name.into(),
+                        rect: [0.5, 0.5, 0.001, 0.001],
+                        focused: item == 10,
+                    },
+                )
+            })
+            .collect(),
+    );
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    rig.click(Role::Button, "Item list");
+    let rect = |name| {
+        rig.d
+            .node_rect(rig.d.find(Role::Button, name).unwrap())
+            .unwrap()
+    };
+    let (a, b) = (rect("Notes"), rect("Plan"));
+    assert!(a[3] >= 32. && b[3] >= 32. && a[1] + a[3] <= b[1]);
+    assert!(rig.focused_is(Role::Button, "Notes"));
+    rig.press(keysym::RIGHT);
+    assert!(rig.focused_is(Role::Button, "Plan"));
+    rig.press(keysym::RETURN);
+    assert_eq!(
+        m.take_ops(),
+        [Op::OpenWorkspace {
+            workspace: 1,
+            item: Some(11)
+        }]
+    );
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    rig.click(Role::Button, "Notes");
+    assert_eq!(
+        m.take_ops(),
+        [Op::OpenWorkspace {
+            workspace: 1,
+            item: Some(10)
+        }]
+    );
+}
+
+#[test]
 fn ov_live_previews_lie_under_the_buttons_and_both_lists_scroll_as_one() {
     use lince_content::vocab::layer;
     let (mut rig, ws, items) = start();

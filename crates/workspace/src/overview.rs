@@ -1,6 +1,6 @@
 use crate::model::{Model, Op};
 use lince_content::drag::{PreviewDragEvent, PreviewDragStart};
-use lince_content::reactive::{RtExt, Signal};
+use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
@@ -95,6 +95,7 @@ pub struct OverviewState {
     stops: RefCell<Vec<Vec<NodeIdx>>>,
     open: Cell<bool>,
     list: Cell<Option<NodeIdx>>,
+    list_mode: Cell<Option<Signal<bool>>>,
     previews: RefCell<Vec<(u32, NodeIdx)>>,
     drag_card: Cell<Option<ItemId>>,
     drag_text: Cell<Option<Signal<Arc<str>>>>,
@@ -111,6 +112,7 @@ impl OverviewState {
             stops: RefCell::new(Vec::new()),
             open: Cell::new(false),
             list: Cell::new(None),
+            list_mode: Cell::new(None),
             previews: RefCell::new(Vec::new()),
             drag_card: Cell::new(None),
             drag_text: Cell::new(None),
@@ -460,6 +462,26 @@ fn skeleton(
         look::text(24.0, part.ink(INK)),
         &title,
     );
+    let list_mode = st.list_mode.get().unwrap_or_else(|| {
+        let root = w.rt().root();
+        let flag = w.within(root, |w| w.signal(false));
+        st.list_mode.set(Some(flag));
+        flag
+    });
+    let caption = look::tr(look::Tr::OverviewItemList);
+    let mode = w.label(
+        head,
+        LayoutStyle::default().pad_xy(8.0, 5.0),
+        look::text(look::BODY, part.ink(INK)),
+        caption,
+    );
+    if controls {
+        look::make_button(w, mode, Some(caption.into()), move |w| {
+            let next = !w.get(list_mode);
+            w.set(list_mode, next);
+        });
+        look::bind_button_selection(w, mode, move |w| w.get(list_mode));
+    }
     let back = w.label(
         head,
         LayoutStyle::default().pad_xy(8.0, 5.0),
@@ -549,7 +571,11 @@ fn skeleton(
     w.effect(move |w| {
         let rows = w.get(m.workspaces);
         let spaces = w.get(m.overview_spaces);
+        let list_view = w.get(list_mode);
         if !controls {
+            if list_view {
+                return;
+            }
             for r in &rows {
                 let card = w.node(list, NodeKind::Box, card_layout(), Visual::NONE);
                 let t = w.label(
@@ -611,29 +637,34 @@ fn skeleton(
             let mut card_stops = vec![tb];
             let space = spaces.iter().find(|sp| sp.workspace == r.id);
             let live = space.is_some();
-            let preview = w.node(
-                card,
-                NodeKind::Box,
-                LayoutStyle {
-                    dir: Dir::Free,
-                    ..LayoutStyle::default()
-                }
-                .w(Sizing::Fill(1.0))
-                .h(Sizing::Fixed(PREVIEW_H)),
-                Visual::NONE,
-            );
-            let frame = w.node(
-                preview,
-                NodeKind::Box,
-                LayoutStyle {
-                    dir: Dir::Free,
-                    ..LayoutStyle::default()
-                }
-                .w(Sizing::Fill(1.0))
-                .h(Sizing::Fill(1.0)),
-                preview_visual(s.target.get() == Some(r.id)),
-            );
-            previews.push((r.id, frame));
+            let preview = if list_view {
+                card
+            } else {
+                let preview = w.node(
+                    card,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        dir: Dir::Free,
+                        ..LayoutStyle::default()
+                    }
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(PREVIEW_H)),
+                    Visual::NONE,
+                );
+                let frame = w.node(
+                    preview,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        dir: Dir::Free,
+                        ..LayoutStyle::default()
+                    }
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0)),
+                    preview_visual(s.target.get() == Some(r.id)),
+                );
+                previews.push((r.id, frame));
+                preview
+            };
             let fitted = space.and_then(OverviewSpace::fitted);
             let mut its: Vec<(OverviewItem, [f32; 4])> = items
                 .iter()
@@ -660,7 +691,7 @@ fn skeleton(
                     .then((a[1] + a[3] * 0.5).total_cmp(&(b[1] + b[3] * 0.5)))
             });
             for (it, rect) in its {
-                let fill = if live { 0 } else { look::SURFACE };
+                let fill = if live && !list_view { 0 } else { look::SURFACE };
                 let rest = Visual {
                     fill,
                     border: if it.focused { 2.0 } else { 1.0 },
@@ -670,9 +701,16 @@ fn skeleton(
                 let b = w.node(
                     preview,
                     NodeKind::Box,
-                    LayoutStyle {
-                        free_pos: [rect[0], rect[1]],
-                        ..LayoutStyle::default().fixed(rect[2].max(12.0), rect[3].max(12.0))
+                    if list_view {
+                        LayoutStyle::default()
+                            .w(Sizing::Fill(1.0))
+                            .min_h(32.)
+                            .pad_xy(10., 6.)
+                    } else {
+                        LayoutStyle {
+                            free_pos: [rect[0], rect[1]],
+                            ..LayoutStyle::default().fixed(rect[2].max(12.0), rect[3].max(12.0))
+                        }
                     },
                     rest,
                 );
@@ -681,13 +719,24 @@ fn skeleton(
                     b,
                     rest,
                     Visual {
-                        fill: if live { look::HOVER_TINT } else { fill },
+                        fill: if live || list_view {
+                            look::HOVER_TINT
+                        } else {
+                            fill
+                        },
                         border: 2.0,
                         border_colour: ACCENT,
                         ..Visual::NONE
                     },
                 );
-                if live {
+                if list_view {
+                    w.label(
+                        b,
+                        LayoutStyle::default().w(Sizing::Fill(1.0)),
+                        look::text(look::BODY, INK),
+                        &it.name,
+                    );
+                } else if live {
                     look::tip(w, b, &it.name, false);
                 } else {
                     w.label(
@@ -705,19 +754,21 @@ fn skeleton(
                     });
                     close(w, &ss);
                 });
-                let (s2, s3, m3, name) = (s.clone(), s.clone(), m.clone(), it.name.clone());
-                w.preview_drag(
-                    b,
-                    Rc::new(move |w: &mut World, _| {
-                        Some(PreviewDragStart {
-                            carry: target,
-                            follower: Some(drag_card(w, &s2)),
-                        })
-                    }),
-                    Some(Rc::new(move |w: &mut World, _, ev| {
-                        drag_heard(w, &s3, &m3, &name, ev)
-                    })),
-                );
+                if !list_view {
+                    let (s2, s3, m3, name) = (s.clone(), s.clone(), m.clone(), it.name.clone());
+                    w.preview_drag(
+                        b,
+                        Rc::new(move |w: &mut World, _| {
+                            Some(PreviewDragStart {
+                                carry: target,
+                                follower: Some(drag_card(w, &s2)),
+                            })
+                        }),
+                        Some(Rc::new(move |w: &mut World, _, ev| {
+                            drag_heard(w, &s3, &m3, &name, ev)
+                        })),
+                    );
+                }
                 if r.active && it.focused {
                     first_focus = Some(b);
                 }

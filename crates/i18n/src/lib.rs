@@ -333,6 +333,7 @@ messages! {
     ShortcutOverview => ("Overview", "Visão geral", None),
     ShortcutTiledView => ("Tiled view", "Visão em mosaico", None),
     OverviewMonitor => ("Monitor", "Monitor", None),
+    OverviewItemList => ("Item list", "Lista de itens", None),
     OverviewCurrent => ("Current", "Atual", None),
     OverviewKeys => ("Arrow keys: choose · Enter: open · Escape: back", "Setas: escolher · Enter: abrir · Escape: voltar", None),
     ShortcutDesktopEdit => ("Toggle desktop edit mode", "Alternar edição da área de trabalho", None),

@@ -205,7 +205,7 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
     };
     let mut state = State::new(Snapshot {
         revision: 0, active_workspace: 1, next_offset: None,
-        workspaces: vec![Workspace { id: 1, name: "Main".into(), center: [0.; 2], zoom: 1., view: None }],
+        workspaces: vec![Workspace { id: 1, name: "Main".into(), center: [0.; 2], zoom: 1., style: Default::default(), view: None }],
         placements: vec![tile(&placement), tile(&other)],
     }, Vec::<Descriptor>::new()).unwrap();
     let task = tokio::spawn(async move {
@@ -242,13 +242,17 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
     let reply = request(&engine, json!({"do":"invoke","binding":binding,"ticket":"move",
         "event":{"value":75.0,"placement":other}})).await.unwrap();
     assert_eq!(reply["status"], "committed", "{reply}");
+    let again = json!({"do":"invoke","binding":binding,"ticket":"move-again","event":{"value":85.0}});
+    let reply = request(&engine, again.clone()).await.unwrap();
+    assert_eq!(reply["status"], "committed", "{reply}");
+    request(&engine, again).await.unwrap();
     let snapshot = request(&engine, json!({"do":"read","call":{"owner":"engine","member":"canvas",
         "version":1,"args":{"request":Query::Inspect {
             workspace: None, selected_only: false, offset: 0, limit: 10,
         }}}})).await.unwrap();
     let observed: Snapshot = serde_json::from_value(snapshot["data"]["snapshot"].clone()).unwrap();
-    assert_eq!(observed.revision, 1);
-    for (id, x) in [(placement, 75.), (other, 10.)] {
+    assert_eq!(observed.revision, 2);
+    for (id, x) in [(placement, 85.), (other, 10.)] {
         let tile = observed.placements.iter().find(|p| p.id == id).unwrap();
         assert_eq!(tile.geometry.position, [x, 20.]);
     }

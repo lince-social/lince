@@ -10,8 +10,10 @@ use std::{
 
 #[async_trait]
 pub trait Host: Send + Sync {
-    fn listens(&self, _subject:&str) -> bool { false }
-    async fn dispatch_event(&self, _engine: &Engine, _event: NativeEvent) -> Result<Value,String> {
+    fn listens(&self, _subject: &str) -> bool {
+        false
+    }
+    async fn dispatch_event(&self, _engine: &Engine, _event: NativeEvent) -> Result<Value, String> {
         Err("Native behavior events are unavailable".into())
     }
 
@@ -93,17 +95,25 @@ pub fn current_press() -> Option<String> {
 }
 
 impl NativeEvent {
-    pub async fn while_pressed<F: std::future::Future>(&self, action:F) -> Result<F::Output,String> {
-        if self.source.owner!="desktop" || self.source.member!="event" || self.name!="pressed" {
+    pub async fn while_pressed<F: std::future::Future>(
+        &self,
+        action: F,
+    ) -> Result<F::Output, String> {
+        if self.source.owner != "desktop" || self.source.member != "event" || self.name != "pressed"
+        {
             return Err("A held operation requires a native press".into());
         }
-        Ok(HELD_PRESS.scope(self.occurrence.clone(),action).await)
+        Ok(HELD_PRESS.scope(self.occurrence.clone(), action).await)
     }
 }
 
 impl Lease {
     pub fn emitter(&self) -> Emitter {
-        Emitter { owners: self.owners.clone(), key: self.key.clone(), instance: self.instance.clone() }
+        Emitter {
+            owners: self.owners.clone(),
+            key: self.key.clone(),
+            instance: self.instance.clone(),
+        }
     }
 }
 
@@ -111,32 +121,63 @@ impl Emitter {
     fn current_instance(&self) -> Option<String> {
         let owners = self.owners.upgrade()?;
         let guard = owners.read().unwrap_or_else(|p| p.into_inner());
-        guard.get(&self.key).filter(|a| a.lease == self.instance).map(|a| a.instance.clone())
+        guard
+            .get(&self.key)
+            .filter(|a| a.lease == self.instance)
+            .map(|a| a.instance.clone())
     }
-    pub fn listens(&self, engine:&Engine, subject:&str) -> bool {
-        self.owners.ptr_eq(&Arc::downgrade(&engine.behaviors.owners))
-            && engine.behaviors.host.get().is_some_and(|host| host.listens(subject))
+    pub fn listens(&self, engine: &Engine, subject: &str) -> bool {
+        self.owners
+            .ptr_eq(&Arc::downgrade(&engine.behaviors.owners))
+            && engine
+                .behaviors
+                .host
+                .get()
+                .is_some_and(|host| host.listens(subject))
     }
-    pub fn capture(&self, source: Call, guard: Value, name: &str, payload: Value)
-        -> Result<NativeEvent,String> {
+    pub fn capture(
+        &self,
+        source: Call,
+        guard: Value,
+        name: &str,
+        payload: Value,
+    ) -> Result<NativeEvent, String> {
         let captured = std::time::Instant::now();
-        if source.owner != self.key || name.len() > 128 || name.is_empty() ||
-            nucleus::json::encoded_len(&(&source,&guard,&payload)).map_err(|e|e.to_string())? > 64 << 10 {
+        if source.owner != self.key
+            || name.len() > 128
+            || name.is_empty()
+            || nucleus::json::encoded_len(&(&source, &guard, &payload))
+                .map_err(|e| e.to_string())?
+                > 64 << 10
+        {
             return Err("Invalid native event".into());
         }
         source.validate()?;
         let instance = self.current_instance().ok_or("Gesture source retired")?;
-        Ok(NativeEvent { source, guard, instance, name:name.into(), payload, captured,
-            occurrence:nucleus::new_uid("gesture"), at_ms:nucleus::execution::now().timestamp_millis(), expires_at_ms:None })
+        Ok(NativeEvent {
+            source,
+            guard,
+            instance,
+            name: name.into(),
+            payload,
+            captured,
+            occurrence: nucleus::new_uid("gesture"),
+            at_ms: nucleus::execution::now().timestamp_millis(),
+            expires_at_ms: None,
+        })
     }
 
-    pub async fn deliver(&self, engine: &Engine, event: NativeEvent) -> Result<Value,String> {
-        if !self.owners.ptr_eq(&Arc::downgrade(&engine.behaviors.owners)) ||
-            event.source.owner != self.key || self.current_instance().as_ref() != Some(&event.instance) {
+    pub async fn deliver(&self, engine: &Engine, event: NativeEvent) -> Result<Value, String> {
+        if !self
+            .owners
+            .ptr_eq(&Arc::downgrade(&engine.behaviors.owners))
+            || event.source.owner != self.key
+            || self.current_instance().as_ref() != Some(&event.instance)
+        {
             return Err("Gesture source retired".into());
         }
         let host = engine.behaviors.host.get().ok_or("Geist is not running")?;
-        host.dispatch_event(engine,event).await
+        host.dispatch_event(engine, event).await
     }
 }
 
@@ -162,7 +203,9 @@ impl Registry {
     }
 
     fn attach_with(
-        &self, name: String, owner: Arc<dyn Owner>,
+        &self,
+        name: String,
+        owner: Arc<dyn Owner>,
         declaration: Option<Arc<nucleus::geist::extension::Declaration>>,
     ) -> Result<Lease, String> {
         if name.len() > 200
@@ -233,10 +276,14 @@ impl Engine {
     }
 
     pub async fn geist(&self, actor: Option<&str>, request: Request) -> Result<Value, EngineError> {
-        if matches!(&request, Request::RegisterOwner { .. } | Request::WithdrawOwner { .. })
-            && (actor.is_some() || crate::operation_origin::is_fiote())
+        if matches!(
+            &request,
+            Request::RegisterOwner { .. } | Request::WithdrawOwner { .. }
+        ) && (actor.is_some() || crate::operation_origin::is_fiote())
         {
-            return Err(EngineError::Forbidden("Only the direct operator can manage owner registrations".into()));
+            return Err(EngineError::Forbidden(
+                "Only the direct operator can manage owner registrations".into(),
+            ));
         }
         self.require_permission(actor, "record:read").await?;
         let host = self
@@ -344,7 +391,15 @@ impl crate::actions::Action {
         use crate::actions::Action;
         match self {
             Action::Canvas { request, .. } => {
-                request.is_mutation() && !matches!(request, nucleus::canvas::Request::Mutate { .. })
+                use nucleus::canvas::{Mutation, Request};
+                match request {
+                    Request::Mutate { mutation, .. } => {
+                        mutation.operations().iter().any(|member| {
+                            !matches!(member, Mutation::Move { .. } | Mutation::Resize { .. })
+                        })
+                    }
+                    _ => request.is_mutation(),
+                }
             }
             Action::SetQuantity { .. }
             | Action::SetQuantityExact { .. }

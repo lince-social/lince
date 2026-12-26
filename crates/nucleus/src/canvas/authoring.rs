@@ -143,6 +143,11 @@ pub fn part_id(id: &str) -> Result<(), String> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "change", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Change {
+    SetToken {
+        part: String,
+        token: String,
+        value: Option<TokenValue>,
+    },
     SetPart {
         part: String,
         edit: PartEdit,

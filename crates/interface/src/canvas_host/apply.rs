@@ -111,6 +111,20 @@ pub(super) fn plan(
             })));
             ops.extend(crate::elements::seed_ops(pid));
         }
+        if before
+            .workspaces
+            .iter()
+            .find(|old| old.id == ws.id)
+            .is_some_and(|old| old.style != ws.style)
+        {
+            crate::theme::layer(&ws.style)?;
+            let json = serde_json::to_string(&ws.style).map_err(|e| e.to_string())?;
+            ops.push(SceneOp::Setting {
+                pid: i.spaces[&ws.id],
+                key: crate::theme::WORKSPACE_KEY.into(),
+                value: Some(Value::Text(json.into())),
+            });
+        }
     }
     for a in &after.placements {
         i.items.entry(a.id.clone()).or_insert_with(Pid::generate);
@@ -211,6 +225,22 @@ pub(super) fn plan(
             }
         }
         let m = &a.metadata;
+        if b.is_none_or(|prev| prev.metadata.tokens != m.tokens) && !m.tokens.is_empty()
+            || b.is_some_and(|prev| {
+                !prev.metadata.tokens.is_empty() && (rebuild || m.tokens.is_empty())
+            })
+        {
+            if previous.is_some_and(|p| snapshot::protected(s, p)) {
+                return Err("This managed placement cannot be restyled.".into());
+            }
+            let tokens = crate::theme::overrides(&m.tokens)?;
+            let json = serde_json::to_string(&tokens).map_err(|e| e.to_string())?;
+            put(
+                &mut item.settings,
+                crate::theme::ITEM_KEY,
+                Value::Text(json.into()),
+            );
+        }
         if matches!(&item.placement.content, Content::Empty)
             && m.room.is_none()
             && matches!(api::authoring::base(&a.component),api::Component::Native{kind,..} if kind=="room")

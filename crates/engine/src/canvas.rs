@@ -586,92 +586,99 @@ impl Engine {
         }
         let origin = crate::operation_origin::component_origin();
         if let Request::Mutate { mutation, .. } = &mut request {
-            let configuring = matches!(mutation, Mutation::Configure { .. });
-            match mutation {
-                Mutation::Rebind { records, .. } => {
-                    self.refuse_unreadable_karma_inputs(
-                        actor,
-                        &records.values().cloned().collect::<Vec<_>>(),
-                    )
-                    .await?;
-                }
-                Mutation::Patch { changes, .. } => {
-                    for change in changes {
-                        match change {
-                            nucleus::canvas::authoring::Change::InsertPart {
-                                definition, ..
-                            } => {
-                                if let Some(component) = &mut definition.component {
+            for mutation in mutation.operations_mut() {
+                let configuring = matches!(mutation, Mutation::Configure { .. });
+                match mutation {
+                    Mutation::Rebind { records, .. } => {
+                        self.refuse_unreadable_karma_inputs(
+                            actor,
+                            &records.values().cloned().collect::<Vec<_>>(),
+                        )
+                        .await?;
+                    }
+                    Mutation::Patch { changes, .. } => {
+                        for change in changes {
+                            match change {
+                                nucleus::canvas::authoring::Change::InsertPart {
+                                    definition,
+                                    ..
+                                } => {
+                                    if let Some(component) = &mut definition.component {
+                                        self.resolve_canvas_component(component, actor).await?;
+                                        component
+                                            .validate(&registry, false)
+                                            .map_err(EngineError::Consequence)?;
+                                    }
+                                }
+                                nucleus::canvas::authoring::Change::ConfigurePart {
+                                    component: Some(component),
+                                    ..
+                                } => {
                                     self.resolve_canvas_component(component, actor).await?;
                                     component
-                                        .validate(&registry, false)
+                                        .validate(&registry, true)
                                         .map_err(EngineError::Consequence)?;
                                 }
+                                nucleus::canvas::authoring::Change::SetBehavior {
+                                    behavior,
+                                    ..
+                                } => {
+                                    crate::actions::Action::deserialize(&behavior.action)
+                                        .map_err(EngineError::Json)?;
+                                }
+                                _ => {}
                             }
-                            nucleus::canvas::authoring::Change::ConfigurePart {
-                                component: Some(component),
-                                ..
-                            } => {
-                                self.resolve_canvas_component(component, actor).await?;
-                                component
-                                    .validate(&registry, true)
-                                    .map_err(EngineError::Consequence)?;
-                            }
-                            nucleus::canvas::authoring::Change::SetBehavior {
-                                behavior, ..
-                            } => {
-                                crate::actions::Action::deserialize(&behavior.action)
-                                    .map_err(EngineError::Json)?;
-                            }
-                            _ => {}
                         }
                     }
-                }
-                Mutation::Add { component, .. } | Mutation::Configure { component, .. } => {
-                    component
-                        .validate(&registry, configuring)
-                        .map_err(EngineError::Consequence)?;
-                    self.resolve_canvas_component(component, actor).await?;
-                    if let Some(origin) = &origin
-                        && !configuring
-                    {
-                        if let Component::Builtin {
-                            state: nucleus::component::ComponentState::Composition { composition },
-                        } = component
-                        {
-                            composition.origin = Some(origin.clone());
-                        } else {
-                            if !matches!(component, Component::Composition { .. }) {
-                                let wrapper = Component::Composition {
-                                    composition: nucleus::canvas::Composition {
-                                        name: "Fiote interaction".into(),
-                                        origin: None,
-                                        parts: Vec::with_capacity(1),
-                                    },
-                                };
-                                let content = std::mem::replace(component, wrapper);
-                                if let Component::Composition { composition } = component {
-                                    composition.parts.push(nucleus::canvas::Part {
-                                        id: "content".into(),
-                                        geometry: nucleus::canvas::Geometry {
-                                            position: [0.0, 0.0],
-                                            size: [840.0, 680.0],
-                                        },
-                                        component: content,
-                                        events: vec![],
-                                    });
-                                }
-                            }
-                            if let Component::Composition { composition } = component {
-                                composition.origin = Some(origin.clone());
-                            }
-                        }
+                    Mutation::Add { component, .. }
+                    | Mutation::AddWithMetadata { component, .. }
+                    | Mutation::Configure { component, .. } => {
                         component
                             .validate(&registry, configuring)
                             .map_err(EngineError::Consequence)?;
+                        self.resolve_canvas_component(component, actor).await?;
+                        if let Some(origin) = &origin
+                            && !configuring
+                        {
+                            if let Component::Builtin {
+                                state:
+                                    nucleus::component::ComponentState::Composition { composition },
+                            } = component
+                            {
+                                composition.origin = Some(origin.clone());
+                            } else {
+                                if !matches!(component, Component::Composition { .. }) {
+                                    let wrapper = Component::Composition {
+                                        composition: nucleus::canvas::Composition {
+                                            name: "Fiote interaction".into(),
+                                            origin: None,
+                                            parts: Vec::with_capacity(1),
+                                        },
+                                    };
+                                    let content = std::mem::replace(component, wrapper);
+                                    if let Component::Composition { composition } = component {
+                                        composition.parts.push(nucleus::canvas::Part {
+                                            id: "content".into(),
+                                            geometry: nucleus::canvas::Geometry {
+                                                position: [0.0, 0.0],
+                                                size: [840.0, 680.0],
+                                            },
+                                            component: content,
+                                            events: vec![],
+                                        });
+                                    }
+                                }
+                                if let Component::Composition { composition } = component {
+                                    composition.origin = Some(origin.clone());
+                                }
+                            }
+                            component
+                                .validate(&registry, configuring)
+                                .map_err(EngineError::Consequence)?;
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
         }
         let expected = ExpectedResponse::from(&request);

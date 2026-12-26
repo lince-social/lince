@@ -18,6 +18,7 @@ pub mod authoring;
 pub mod room;
 pub mod scene;
 mod state;
+pub mod style;
 mod validation;
 
 #[cfg(test)]
@@ -261,6 +262,8 @@ impl Default for Spatial {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Metadata {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tokens: style::Tokens,
     #[serde(default)]
     pub room: Option<room::Room>,
     #[serde(default)]
@@ -284,6 +287,8 @@ pub struct Metadata {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Workspace {
+    #[serde(default)]
+    pub style: style::Style,
     pub id: u64,
     pub name: String,
     pub center: [f64; 2],
@@ -320,6 +325,32 @@ pub struct Snapshot {
     reason = "AddWithMetadata retains its public inline component and metadata"
 )]
 pub enum Mutation {
+    SetTheme {
+        workspace: u64,
+        value: Option<String>,
+    },
+    DefineTheme {
+        workspace: u64,
+        name: String,
+        theme: Option<style::Theme>,
+    },
+    SetToken {
+        workspace: u64,
+        #[serde(default)]
+        placement: Option<String>,
+        #[serde(default)]
+        theme: Option<String>,
+        token: String,
+        value: Option<String>,
+    },
+    Batch {
+        mutations: Vec<Mutation>,
+    },
+    SetSetting {
+        placement: String,
+        key: String,
+        value: Value,
+    },
     SetRoomMembers {
         members: BTreeMap<String, Option<room::Member>>,
     },

@@ -129,26 +129,26 @@ fn engine_selector(member: &str, path: &str) -> bool {
                 (keys.next(), keys.next(), keys.next()),
                 (Some("edit"), Some("operation"), Some("metres"))
             ),
-            Some("mutation") => match keys.next() {
-                None | Some("operation" | "placement" | "placements" | "workspace"
-                    | "copy" | "group" | "receipt" | "records") => true,
-                Some("members") => matches!(keys.nth(1), None | Some("room" | "parent")),
-                Some("changes") => match keys.nth(1) {
-                    None | Some("change" | "part" | "id" | "members") => true,
-                    Some("behavior" | "link") => keys.next() != Some("enabled"),
-                    Some("definition") => keys.next() != Some("size"),
-                    Some("edit") => matches!(keys.next(), None | Some("parent" | "layout_parent")),
-                    Some("component") => keys.next() != Some("settings"),
-                    _ => false,
-                },
-                Some("component") => keys.next() != Some("settings"),
-                Some("metadata") => match keys.next() {
-                    None => true,
-                    Some("room_member") => matches!(keys.next(), None | Some("room" | "parent")),
-                    Some("binding") => matches!(keys.next(), None | Some("anchor")),
-                    _ => false,
-                },
-                _ => false,
+            Some("request_id" | "expected_revision") => true,
+            Some("mutation") => {
+                let mut field = keys.next();
+                if field == Some("mutations") {
+                    if keys.next().is_none_or(|index| index.parse::<usize>().is_err()) {
+                        return true;
+                    }
+                    field = keys.next();
+                }
+                match field {
+                    Some("position" | "size") => !matches!(keys.next(), Some("0" | "1")),
+                    Some("changes") => {
+                        if keys.next().is_none_or(|index| index.parse::<usize>().is_err()) {
+                            return true;
+                        }
+                        !matches!(keys.next(), Some("value"))
+                    }
+                    Some("value") => false,
+                    _ => true,
+                }
             },
             _ => false,
         },

@@ -843,6 +843,7 @@ impl Ext {
         let done = undone.map(|u| {
             let spaces = &self.spaces;
             let replay = crate::undo::replay(stage, &|ws| spaces.stage_of(ws), &u.applied);
+            crate::theme::replay(self.content.as_ref(), &u.applied);
             self.spaces.world_changes(stage, &u.applied);
             crate::spaces::components::surface::replay(self.content.as_ref(), &u.applied);
             (
@@ -1422,6 +1423,7 @@ impl Ext {
                     }
                 }
                 Job::CanvasEdits(ops, refresh) => {
+                    crate::theme::replay(self.content.as_ref(), &ops);
                     crate::spaces::components::surface::replay(self.content.as_ref(), &ops);
                     self.spaces.world_changes(stage, &ops);
                     let replay = crate::undo::replay(stage, &|ws| self.spaces.stage_of(ws), &ops);

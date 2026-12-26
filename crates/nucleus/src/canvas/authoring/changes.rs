@@ -165,6 +165,26 @@ impl Edits {
 
     pub fn apply(&mut self, change: &Change) -> Result<(), String> {
         match change {
+            Change::SetToken { part, token, value } => {
+                if let Some(value) = value {
+                    self.parts
+                        .entry(part.clone())
+                        .or_default()
+                        .tokens
+                        .insert(token.clone(), value.clone());
+                } else {
+                    let edit = self
+                        .parts
+                        .get_mut(part)
+                        .ok_or("No local token value to inherit")?;
+                    edit.tokens
+                        .remove(token)
+                        .ok_or("No local token value to inherit")?;
+                    if *edit == Default::default() {
+                        self.parts.remove(part);
+                    }
+                }
+            }
             Change::SetPart { part, edit } => {
                 self.parts.insert(part.clone(), edit.clone());
             }
@@ -297,6 +317,13 @@ fn event_name(name: &str) -> Result<(), String> {
 impl Change {
     pub fn validate(&self) -> Result<(), String> {
         let id = match self {
+            Self::SetToken { part, token, value } => {
+                part_id(token)?;
+                if matches!(value, Some(TokenValue::Number(number)) if !number.is_finite()) {
+                    return Err("Token values must be finite.".into());
+                }
+                part
+            }
             Self::SetPart { part, .. }
             | Self::ResetPart { part }
             | Self::InsertPart { part, .. }

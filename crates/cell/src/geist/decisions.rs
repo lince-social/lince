@@ -314,7 +314,11 @@ impl Context<'_> {
         frame.model(outputs.clone());
         trace.outputs = outputs;
         trace.next_state = next_state;
-        let (decision, routes) = frame.resolve_indexed(&h.draft)?;
+        let (mut decision, routes) = frame.resolve_indexed(&h.draft)?;
+        for (ordinal, (call, _)) in decision.actions.iter_mut().enumerate() {
+            owners::bind_canvas_occurrence(self.engine, self.actor, call,
+                (&trace.binding, trace.epoch, &trace.ticket, ordinal)).await?;
+        }
         if let Runtime::Graph(g) = &h.draft.runtime {
             for (ordinal, &action) in routes.iter().enumerate() {
                 let call = &decision.actions[ordinal].0;

@@ -13,6 +13,8 @@ use lince_workspace::customization::{self, Ask, CanvasColours};
 
 use crate::adding::Adder;
 
+use nucleus::canvas::style::{Style, Tokens};
+pub const WORKSPACE_KEY: &str = "workspace.style";
 pub const KEY: &str = "theme";
 pub const ITEM_KEY: &str = "theme.tokens";
 pub const GAP_KEY: &str = "tiling.gap";
@@ -22,6 +24,7 @@ const MAX_JSON: usize = 256 << 10;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Saved {
     pub settings: Option<ThemeSettings>,
+    pub workspaces: BTreeMap<Pid, Style>,
     pub gap: u16,
     pub gap_set: bool,
 }
@@ -29,6 +32,8 @@ pub struct Saved {
 pub struct Kept {
     adder: Option<Adder>,
     pids: RefCell<BTreeMap<ItemId, Pid>>,
+    spaces: RefCell<BTreeMap<ItemId, Pid>>,
+    layers: RefCell<BTreeMap<Pid, Rc<theme::WorkspaceStyle>>>,
 }
 
 impl std::fmt::Debug for Kept {
@@ -61,6 +66,162 @@ pub fn tokens_of(json: &str) -> Option<TokenOverrides> {
         .filter(TokenOverrides::validate)
 }
 
+pub fn overrides(values: &Tokens) -> Result<TokenOverrides, String> {
+    let mut result = TokenOverrides::default();
+    for (name, raw) in values {
+        let token = Token::from_identifier(name).ok_or("Unknown workspace token.")?;
+        let value = token.parse(raw).ok_or("Invalid workspace token value.")?;
+        result.set(token, value);
+    }
+    Ok(result)
+}
+
+pub fn layer(style: &Style) -> Result<theme::WorkspaceStyle, String> {
+    if !style.valid() {
+        return Err("Invalid workspace style.".into());
+    }
+    let mut layer = theme::WorkspaceStyle::default();
+    for (name, preset) in &style.themes {
+        let scheme = serde_json::from_value::<theme::ColorScheme>(serde_json::Value::String(
+            preset.scheme.clone(),
+        ))
+        .map_err(|_| "Unknown color scheme.")?;
+        let tokens = overrides(&preset.tokens)?;
+        if style.theme.as_ref() == Some(name) {
+            layer.scheme = Some(scheme);
+            layer.tokens = tokens;
+        }
+    }
+    layer.tokens.0.extend(overrides(&style.tokens)?.0);
+    Ok(layer)
+}
+
+pub fn workspace(scene: &Scene, pid: Pid) -> Result<Style, String> {
+    match scene.settings.get(&(pid, WORKSPACE_KEY.into())) {
+        None => Ok(Style::default()),
+        Some(Value::Text(json)) if json.len() <= MAX_JSON => {
+            let style = serde_json::from_str(json).map_err(|e| e.to_string())?;
+            layer(&style)?;
+            Ok(style)
+        }
+        _ => Err("Invalid saved workspace style.".into()),
+    }
+}
+
+fn restore_workspace(w: &mut World, kept: &Kept, pid: Pid, style: &Style) {
+    let Ok(next) = layer(style) else { return };
+    let next = (next != theme::WorkspaceStyle::default()).then(|| Rc::new(next));
+    {
+        let mut layers = kept.layers.borrow_mut();
+        if layers.get(&pid) == next.as_ref() {
+            return;
+        }
+        if let Some(value) = &next {
+            layers.insert(pid, value.clone());
+        } else {
+            layers.remove(&pid);
+        }
+    }
+    let themes = theme::themes(w);
+    if let Some(adder) = &kept.adder {
+        let mut canvas = crate::background::Canvas::default();
+        if let Some(style) = &next {
+            let settings = ThemeSettings {
+                scheme: style.scheme.unwrap_or_default(),
+                ..Default::default()
+            };
+            let get = |token| {
+                style.tokens.0.get(&token).copied().or_else(|| {
+                    style
+                        .scheme
+                        .map(|_| settings.resolve(token, None, &TokenOverrides::default()).0)
+                })
+            };
+            let color = |token| match get(token) {
+                Some(TokenValue::Color([r, g, b, _])) => Some([r, g, b]),
+                _ => None,
+            };
+            let number = |token| match get(token) {
+                Some(TokenValue::Number(n)) => Some(n),
+                _ => None,
+            };
+            canvas.background = color(Token::CanvasBackground);
+            canvas.grid = color(Token::CanvasGrid);
+            canvas.spacing = number(Token::GridSpacing);
+            canvas.thickness = number(Token::GridThickness);
+            canvas.pattern = number(Token::CanvasPattern);
+        }
+        adder.canvas(
+            Some(pid),
+            crate::background::saved(w, Some(pid)).over(canvas),
+        );
+    }
+    for (&item, space) in kept.spaces.borrow().iter() {
+        if *space == pid {
+            let mut item_style = themes.item(item);
+            item_style.workspace = next.clone();
+            themes.restore_item(w, item, item_style);
+        }
+    }
+}
+
+pub(crate) fn replay(poster: Option<&lince_content::jobs::Poster>, ops: &[SceneOp]) {
+    let Some(poster) = poster else { return };
+    let changes: Vec<_> = ops
+        .iter()
+        .filter(|op| match op {
+            SceneOp::Setting { key, .. } => matches!(key.as_ref(), WORKSPACE_KEY | ITEM_KEY),
+            SceneOp::Stack { .. } => true,
+            _ => false,
+        })
+        .cloned()
+        .collect();
+    if changes.is_empty() {
+        return;
+    }
+    poster.post(move |w: &mut World| {
+        let Some(kept) = w.ext::<Kept>() else { return };
+        let themes = theme::themes(w);
+        for op in changes {
+            let pid = match &op {
+                SceneOp::Setting { pid, key, value } if key.as_ref() == WORKSPACE_KEY => {
+                    let style = match value {
+                        Some(Value::Text(text)) => serde_json::from_str(text).unwrap_or_default(),
+                        _ => Style::default(),
+                    };
+                    restore_workspace(w, &kept, *pid, &style);
+                    continue;
+                }
+                SceneOp::Setting { pid, .. } | SceneOp::Stack { pid, .. } => pid,
+                _ => continue,
+            };
+            let Some(item) = kept
+                .pids
+                .borrow()
+                .iter()
+                .find_map(|(item, current)| (pid == current).then_some(*item))
+            else {
+                continue;
+            };
+            let mut style = themes.item(item);
+            match op {
+                SceneOp::Setting { value, .. } => {
+                    style.own = match value {
+                        Some(Value::Text(text)) => tokens_of(&text).unwrap_or_default(),
+                        _ => TokenOverrides::default(),
+                    };
+                }
+                SceneOp::Stack { workspace, .. } => {
+                    kept.spaces.borrow_mut().insert(item, workspace);
+                    style.workspace = kept.layers.borrow().get(&workspace).cloned();
+                }
+                _ => continue,
+            }
+            themes.restore_item(w, item, style);
+        }
+    });
+}
+
 pub fn saved(scene: &Scene) -> Saved {
     let settings = match global(scene, KEY) {
         Some(Value::Text(json)) => settings_of(json),
@@ -73,6 +234,14 @@ pub fn saved(scene: &Scene) -> Saved {
         _ => None,
     };
     Saved {
+        workspaces: scene
+            .workspaces
+            .keys()
+            .filter_map(|pid| {
+                let style = workspace(scene, *pid).ok()?;
+                (style != Style::default()).then_some((*pid, style))
+            })
+            .collect(),
         settings,
         gap: gap.unwrap_or(0),
         gap_set: gap.is_some(),
@@ -109,6 +278,8 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
     let kept = Rc::new(Kept {
         adder,
         pids: RefCell::new(BTreeMap::new()),
+        spaces: RefCell::default(),
+        layers: RefCell::default(),
     });
     w.set_ext(kept.clone());
     let themes = theme::themes(w);
@@ -116,6 +287,9 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
         themes.restore(w, settings);
     }
     crate::background::set(w, None, theme_canvas(&themes));
+    for (pid, style) in saved.workspaces {
+        restore_workspace(w, &kept, pid, &style);
+    }
     outline(kept.adder.as_ref(), &themes);
     let page = customization::state(w);
     w.set(page.gap, saved.gap);
@@ -206,11 +380,19 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
     kept
 }
 
-pub fn declared(w: &mut World, item: ItemId, pid: Pid, kind: &str, settings: &[(Text, Value)]) {
+pub fn declared(
+    w: &mut World,
+    item: ItemId,
+    pid: Pid,
+    workspace: Pid,
+    kind: &str,
+    settings: &[(Text, Value)],
+) {
     let Some(kept) = w.ext::<Kept>() else { return };
     if kept.pids.borrow_mut().insert(item, pid).is_some() {
         return;
     }
+    kept.spaces.borrow_mut().insert(item, workspace);
     let own = settings
         .iter()
         .find(|(k, _)| &**k == ITEM_KEY)
@@ -227,6 +409,7 @@ pub fn declared(w: &mut World, item: ItemId, pid: Pid, kind: &str, settings: &[(
         w,
         item,
         ItemStyle {
+            workspace: kept.layers.borrow().get(&workspace).cloned(),
             kind: style_kind(kind),
             own,
         },
@@ -236,6 +419,7 @@ pub fn declared(w: &mut World, item: ItemId, pid: Pid, kind: &str, settings: &[(
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(kept) = w.ext::<Kept>() else { return };
     kept.pids.borrow_mut().retain(|i, _| !items.contains(i));
+    kept.spaces.borrow_mut().retain(|i, _| !items.contains(i));
     theme::themes(w).forget(items);
 }
 

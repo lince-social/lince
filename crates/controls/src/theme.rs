@@ -149,9 +149,61 @@ pub fn syntax(ink: u32) -> &'static SyntaxColours {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct WorkspaceStyle {
+    pub scheme: Option<ColorScheme>,
+    pub tokens: TokenOverrides,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemStyle {
+    pub workspace: Option<Rc<WorkspaceStyle>>,
     pub kind: Option<SandStyleKind>,
     pub own: TokenOverrides,
+}
+
+impl ItemStyle {
+    fn resolve(&self, profile: &ThemeSettings, token: Token) -> (TokenValue, &'static str) {
+        if let Some(value) = self.own.0.get(&token) {
+            return (*value, "This Sand");
+        }
+        if let Some(layer) = &self.workspace {
+            if let Some(value) = layer.tokens.0.get(&token) {
+                return (*value, "Workspace");
+            }
+            if let Some(scheme) = layer.scheme {
+                let theme = ThemeSettings {
+                    scheme,
+                    ..Default::default()
+                };
+                return (
+                    theme.resolve(token, self.kind, &self.own).0,
+                    "Workspace theme",
+                );
+            }
+        }
+        profile.resolve(token, self.kind, &self.own)
+    }
+
+    fn table(&self, profile: &ThemeSettings) -> Theme {
+        let Some(layer) = &self.workspace else {
+            return table(profile, self.kind, &self.own);
+        };
+        let mut own = layer.tokens.clone();
+        own.0
+            .extend(self.own.0.iter().map(|(key, value)| (*key, *value)));
+        if let Some(scheme) = layer.scheme {
+            table(
+                &ThemeSettings {
+                    scheme,
+                    ..Default::default()
+                },
+                self.kind,
+                &own,
+            )
+        } else {
+            table(profile, self.kind, &own)
+        }
+    }
 }
 
 pub struct Themes {
@@ -247,7 +299,12 @@ impl Themes {
     }
 
     fn put_item(&self, w: &mut World, item: ItemId, style: ItemStyle, unsaved: bool) -> bool {
-        if !style.own.validate() {
+        if !style.own.validate()
+            || style
+                .workspace
+                .as_ref()
+                .is_some_and(|layer| !layer.tokens.validate())
+        {
             return false;
         }
         if self.items.borrow().get(&item) == Some(&style) {
@@ -293,7 +350,7 @@ impl Themes {
 
     pub fn resolve(&self, item: Option<ItemId>, t: Token) -> (TokenValue, &'static str) {
         let style = item.map(|i| self.item(i)).unwrap_or_default();
-        self.settings.borrow().resolve(t, style.kind, &style.own)
+        style.resolve(&self.settings.borrow(), t)
     }
 
     pub fn take_unsaved(&self) -> Unsaved {
@@ -329,11 +386,7 @@ impl Themes {
             let classes: Vec<(u64, Theme)> = w
                 .theme_classes()
                 .into_iter()
-                .filter_map(|(c, _)| {
-                    known
-                        .get(c as usize - 1)
-                        .map(|st| (c, table(&s, st.kind, &st.own)))
-                })
+                .filter_map(|(c, _)| known.get(c as usize - 1).map(|st| (c, st.table(&s))))
                 .collect();
             (table(&s, None, &TokenOverrides::default()), classes)
         };
@@ -347,7 +400,7 @@ impl Themes {
             return;
         }
         let class = self.class_of(w, &style);
-        let t = table(&self.settings.borrow(), style.kind, &style.own);
+        let t = style.table(&self.settings.borrow());
         w.set_item_theme(item, Some((class, t)));
     }
 }

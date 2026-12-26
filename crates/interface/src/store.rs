@@ -787,7 +787,7 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 false
             };
             if declared && w.is_inert(item) {
-                crate::theme::declared(w, item, n.placement.pid, kind, &n.settings);
+                crate::theme::declared(w, item, n.placement.pid, n.placement.workspace, kind, &n.settings);
             } else if declared && let Some(entry) = KINDS.iter().find(|e| e.kind == &**kind) {
                 p.sands.borrow_mut().push(Sand {
                     ws: at,
@@ -795,7 +795,7 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                     entry: *entry,
                     size: n.placement.natural,
                 });
-                crate::theme::declared(w, item, n.placement.pid, kind, &n.settings);
+                crate::theme::declared(w, item, n.placement.pid, n.placement.workspace, kind, &n.settings);
                 crate::item_properties::declared(w, item, n.placement.pid, &n.settings);
                 crate::containers::declared(w, item, n.placement.pid, &n.settings);
                 if at == p.canvas.get() {

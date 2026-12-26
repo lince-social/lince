@@ -299,14 +299,7 @@ fn property(edit: &mut PartEdit, property: &Property) -> Result<(), String> {
                 .dimensions
                 .insert("height".into(), pixels(height)?);
         }
-        Property::Token { token: key, value } => {
-            let key = native_parts::token_usage(key.trim());
-            if let Some(raw) = value {
-                edit.tokens.insert(key.into(), token(key, raw)?);
-            } else if edit.tokens.remove(key).is_none() {
-                return Err("No local token value to inherit".into());
-            }
-        }
+        Property::Token { .. } => return Err("Set a token with its own patch".into()),
         Property::AddFlowGroup => return Err("Insert the group as its own part".into()),
     }
     Ok(())
@@ -391,6 +384,17 @@ impl Work {
                     size: [160., 48.],
                 },
             },
+            Command::Set {
+                property: Property::Token { token: key, value },
+                ..
+            } => {
+                let key = native_parts::token_usage(key.trim());
+                Change::SetToken {
+                    part,
+                    token: key.into(),
+                    value: value.as_ref().map(|raw| token(key, raw)).transpose()?,
+                }
+            }
             Command::Set { property: p, .. } => {
                 property(&mut edit, p)?;
                 Change::SetPart { part, edit }

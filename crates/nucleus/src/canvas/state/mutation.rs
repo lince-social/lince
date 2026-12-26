@@ -34,8 +34,28 @@ impl State {
                 Some(next.active_workspace),
             ));
         }
+        if let Mutation::Batch { mutations } = mutation {
+            let mut affected = std::collections::BTreeSet::new();
+            let mut workspaces = std::collections::BTreeSet::new();
+            for member in mutations {
+                let (placements, workspace) = self.apply(next, member)?;
+                affected.extend(placements);
+                workspaces.extend(workspace);
+                if affected.len() > MAX_PLACEMENTS {
+                    return Err("A batch can change at most 256 placements.".into());
+                }
+            }
+            let workspace = if workspaces.len() == 1 {
+                workspaces.pop_first()
+            } else {
+                None
+            };
+            return Ok((affected.into_iter().collect(), workspace));
+        }
+        if Arc::strong_count(next) > 1 {
+            performance::add("canvas-mutation-snapshots-copied", 1);
+        }
         let next = Arc::make_mut(next);
-        performance::add("canvas-mutation-snapshots-copied", 1);
         let require_workspace = |id| {
             if next.workspaces.iter().any(|w| w.id == id) {
                 Ok(())
@@ -44,6 +64,76 @@ impl State {
             }
         };
         match mutation {
+            Mutation::Batch { .. } => unreachable!(),
+            Mutation::SetTheme { workspace, value } => {
+                next.style_mut(*workspace)?.theme = value.clone();
+                Ok((vec![], Some(*workspace)))
+            }
+            Mutation::DefineTheme {
+                workspace,
+                name,
+                theme,
+            } => {
+                let themes = &mut next.style_mut(*workspace)?.themes;
+                if let Some(theme) = theme {
+                    themes.insert(name.clone(), theme.clone());
+                } else {
+                    themes.remove(name).ok_or("Unknown workspace theme.")?;
+                }
+                Ok((vec![], Some(*workspace)))
+            }
+            Mutation::SetToken {
+                workspace,
+                placement,
+                theme,
+                token,
+                value,
+            } => {
+                let tokens = if let Some(id) = placement {
+                    let item = find(next, id)?;
+                    if item.workspace != *workspace {
+                        return Err("This placement belongs to a different workspace.".into());
+                    }
+                    &mut item.metadata.tokens
+                } else {
+                    let style = next.style_mut(*workspace)?;
+                    match theme {
+                        Some(name) => {
+                            &mut style
+                                .themes
+                                .get_mut(name)
+                                .ok_or("Unknown workspace theme.")?
+                                .tokens
+                        }
+                        None => &mut style.tokens,
+                    }
+                };
+                if let Some(value) = value {
+                    tokens.insert(token.clone(), value.clone());
+                } else {
+                    tokens
+                        .remove(token)
+                        .ok_or("This token already inherits its value.")?;
+                }
+                Ok((placement.iter().cloned().collect(), Some(*workspace)))
+            }
+            Mutation::SetSetting {
+                placement,
+                key,
+                value,
+            } => {
+                let selected = find(next, placement)?;
+                let base = match &mut selected.component {
+                    Component::Authored { base, .. } => base.as_mut(),
+                    base => base,
+                };
+                let Component::Native { settings, .. } = base else {
+                    return Err("Choose a component with registered settings.".into());
+                };
+                settings.insert(key.clone(), value.clone());
+                base.validate(&self.registry, true)?;
+                Ok((vec![placement.clone()], Some(selected.workspace)))
+            }
             Mutation::SetRoomMembers { members } => {
                 if members.is_empty() || members.len() > MAX_PLACEMENTS {
                     return Err("Assign between one and 256 room members at a time.".into());
@@ -278,6 +368,7 @@ impl State {
                     name: name.trim().into(),
                     center: [0.0, 0.0],
                     zoom: 1.0,
+                    style: Default::default(),
                     view: None,
                 });
                 next.active_workspace = id;

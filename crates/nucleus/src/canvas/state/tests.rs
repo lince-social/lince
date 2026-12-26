@@ -15,6 +15,7 @@ fn state() -> State {
                 name: "Main".into(),
                 center: [0.0, 0.0],
                 zoom: 1.0,
+                style: Default::default(),
                 view: None,
             }],
             placements: vec![],
@@ -411,4 +412,89 @@ fn a_state_restored_from_kept_receipts_finds_retries_and_refuses_their_undo() {
     );
     assert!(restored.handle(&undo).is_err());
     assert_eq!(restored.snapshot.workspaces[0].name, "Camera");
+}
+
+#[test]
+fn batch_is_atomic_validated_and_has_one_undo_receipt() {
+    use crate::canvas::style::Theme;
+    let mut state = state();
+    let define = Mutation::DefineTheme {
+        workspace: 1,
+        name: "night".into(),
+        theme: Some(Theme {
+            scheme: "Moss".into(),
+            tokens: Default::default(),
+        }),
+    };
+    let select = Mutation::SetTheme {
+        workspace: 1,
+        value: Some("night".into()),
+    };
+    let accent = Mutation::SetToken {
+        workspace: 1,
+        placement: None,
+        theme: Some("night".into()),
+        token: "Accent".into(),
+        value: Some("#00FF00".into()),
+    };
+    let batch = |mutations| Mutation::Batch { mutations };
+    let before = state.snapshot.clone();
+    for invalid in [
+        batch(vec![]),
+        batch(vec![define.clone(), batch(vec![select.clone()])]),
+        batch(vec![define.clone(); 257]),
+        batch(vec![select.clone()]),
+        batch(vec![
+            define.clone(),
+            Mutation::RemoveWorkspace { workspace: 1 },
+        ]),
+        batch(vec![
+            define.clone(),
+            Mutation::Resize {
+                placement: crate::new_uid("placement"),
+                size: [1., 1.],
+            },
+        ]),
+    ] {
+        assert!(state.handle(&mutate(&state, invalid)).is_err());
+        assert_eq!(state.snapshot, before);
+    }
+    let request = mutate(&state, batch(vec![define, select, accent]));
+    let Response::Receipt { receipt } = state.handle(&request).unwrap() else {
+        panic!()
+    };
+    assert_eq!(receipt.revision, 1);
+    assert_eq!(
+        state.snapshot.workspaces[0].style.themes["night"].tokens["Accent"],
+        "#00FF00"
+    );
+    state.handle(&request).unwrap();
+    let undo = mutate(
+        &state,
+        Mutation::Undo {
+            receipt: receipt.request_id,
+        },
+    );
+    state.handle(&undo).unwrap();
+    assert_eq!(state.snapshot.workspaces, before.workspaces);
+}
+
+#[test]
+fn token_patch_only_changes_the_named_value() {
+    use crate::canvas::authoring::{Change, Edits, TokenValue};
+    let mut edits = Edits::default();
+    let part = "root/0".to_string();
+    edits.parts.entry(part.clone()).or_default().text = Some("Corrected".into());
+    let before = edits.clone();
+    let set = |value| Change::SetToken {
+        part: part.clone(),
+        token: "background".into(),
+        value,
+    };
+    edits
+        .apply(&set(Some(TokenValue::Color([1, 2, 3, 255]))))
+        .unwrap();
+    assert_eq!(edits.parts[&part].text.as_deref(), Some("Corrected"));
+    edits.apply(&set(None)).unwrap();
+    assert_eq!(edits, before);
 }

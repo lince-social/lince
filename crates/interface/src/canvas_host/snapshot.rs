@@ -194,6 +194,8 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
             glam::Quat::from_array(rotation(cam.orient.map(f64::from)).map(|x| x as f32));
         let (yaw, pitch, _) = rotation.to_euler(glam::EulerRot::YXZ);
         workspaces.push(api::Workspace {
+            style: crate::theme::workspace(s, ws.pid)?,
+
             id,
             name: ws.name.to_string(),
             center: [x, y],
@@ -235,6 +237,15 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
                 depth: (p.depth > 0.).then(|| p.depth.into()),
                 world_pinned: p.flags.has(Flags::WORLD_PINNED),
             };
+            meta.tokens = setting(s, pid, crate::theme::ITEM_KEY)
+                .and_then(crate::theme::tokens_of)
+                .map(|own| {
+                    own.0
+                        .into_iter()
+                        .map(|(key, value)| (key.identifier().into(), value.display()))
+                        .collect()
+                })
+                .unwrap_or_default();
             meta.follow_slope = p.flags.has(Flags::FOLLOW_SLOPE);
             meta.pinned = p.pin.map(|pin| api::Pinned {
                 anchor: pin.anchor.map(f64::from),

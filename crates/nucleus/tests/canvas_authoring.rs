@@ -33,6 +33,7 @@ fn fixture() -> (api::State, String, String) {
             name: "Main".into(),
             center: [0.0; 2],
             zoom: 1.0,
+            style: Default::default(),
             view: None,
         }],
         placements: vec![api::Placement {

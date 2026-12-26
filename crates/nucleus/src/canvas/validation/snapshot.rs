@@ -36,7 +36,8 @@ impl Metadata {
             (quaternion.iter().map(|value| value * value).sum::<f64>() - 1.0).abs() < 1e-6
         };
         let pose = |p: &Pose| p.position.iter().all(|n| n.is_finite()) && rotation(&p.rotation);
-        self.room.as_ref().is_none_or(room::Room::valid)
+        super::super::style::valid_tokens(&self.tokens)
+            && self.room.as_ref().is_none_or(room::Room::valid)
             && self.room_member.as_ref().is_none_or(room::Member::valid)
             && !(self.room.is_some() && self.room_member.is_some())
             && !((self.room.is_some() || self.room_member.is_some()) && self.pinned.is_some())
@@ -89,6 +90,7 @@ impl Snapshot {
         for space in &self.workspaces {
             workspace_name(&space.name)?;
             if space.id == 0
+                || !space.style.valid()
                 || !spaces.insert(space.id)
                 || space.center.iter().any(|n| !n.is_finite())
                 || !space.zoom.is_finite()

@@ -177,7 +177,36 @@ fn action(call: &Call) -> Result<Action, String> {
 }
 
 fn observation(a: &Action) -> bool {
-    a.observes_state() || matches!(a,Action::Canvas{request,..} if !request.is_mutation())
+    a.observes_state()
+}
+
+pub(super) async fn bind_canvas_occurrence(
+    engine: &Engine,
+    actor: Option<&str>,
+    call: &mut Call,
+    occurrence: (&Revision, u64, &str, usize),
+) -> Result<(), String> {
+    use nucleus::canvas::Request;
+    if call.owner != "engine" || call.member != "canvas" {
+        return Ok(());
+    }
+    let Action::Canvas { canvas, request: Request::Mutate { .. } } = action(call)? else {
+        return Ok(());
+    };
+    let canvas = canvas.ok_or("Choose a fixed Canvas UID for a saved mutation")?;
+    let key = nucleus::json::sha256(&("geist.canvas.v1", actor, &canvas, occurrence)).map_err(error)?;
+    let id = u128::from_be_bytes(key[..16].try_into().map_err(error)?);
+    let request = Request::Inspect {
+        workspace: None,
+        selected_only: false,
+        offset: 0,
+        limit: 1,
+    };
+    let result = act(engine, actor, Action::Canvas { canvas: Some(canvas), request }).await?;
+    let revision = result["data"]["snapshot"]["revision"].as_u64().ok_or("Missing canvas revision")?;
+    call.args["request"]["expected_revision"] = json!(revision);
+    call.args["request"]["request_id"] = json!(format!("request_{}", nucleus::ulid_from((id >> 80) as u64, id)));
+    Ok(())
 }
 
 async fn act(engine: &Engine, actor: Option<&str>, action: Action) -> Result<Value, String> {

@@ -69,6 +69,7 @@ fn a_theme_switch_on_a_heavy_scene_restyles_in_place_and_the_style_tables_stay_b
             d.w(),
             1 + i,
             theme::ItemStyle {
+                workspace: None,
                 kind: Some(theme::SandStyleKind::Record),
                 own: Default::default(),
             },

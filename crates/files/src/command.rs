@@ -1657,7 +1657,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod tests {
+mod finder_tests {
     use super::*;
     use lince_content::bus::{Body, Envelope, Receipt, Reply, Request};
     use lince_content::harness::{StageDouble, headless_content};

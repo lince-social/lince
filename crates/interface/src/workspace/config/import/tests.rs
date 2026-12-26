@@ -10,6 +10,7 @@ fn source(grant: &str, scope: Scope) -> Source {
     Source {
         grant: grant.to_string(),
         scope,
+        root: None,
         archive: None,
     }
 }
@@ -424,5 +425,79 @@ async fn accepted_renamed_definition_can_be_revisited_or_explicitly_copied() {
     engine.file_grants.revoke(grant);
     assert!(stale.focus(&engine).await.is_err());
     assert!(stale.separate(&engine).await.is_err());
+    worker.abort();
+}
+
+#[tokio::test]
+async fn picked_folder_revisits_only_a_selected_matching_split_project_and_rechecks_all_parts() {
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let (state, worker) = host(&engine);
+    let target = state.lock().await.snapshot.active_workspace;
+    let data = tempfile::tempdir().unwrap();
+    let managed = data.path().join("workspaces");
+    std::fs::create_dir(&managed).unwrap();
+    let id = Pid::generate();
+    let mut definition = Definition::parse(include_str!(
+        "../../../../../nucleus/examples/Workspace.lingua"
+    ))
+    .unwrap();
+    definition.uid = format!("r_{}", id.ulid());
+    let project = Project::render(&definition, true).unwrap();
+    for (name, text) in &project.parts {
+        std::fs::write(managed.join(name), text).unwrap();
+    }
+    let name = format!("Workspace-{}.lingua", id.ulid());
+    std::fs::write(managed.join(&name), &project.root).unwrap();
+    std::fs::write(managed.join("Part-orphan.lingua"), "not a project").unwrap();
+    std::fs::write(managed.join("file-grants.kept"), "not a project").unwrap();
+    std::fs::write(managed.join(".hidden.lingua"), "not a project").unwrap();
+    std::fs::write(managed.join("Another desk.lingua"), &project.root).unwrap();
+    let token = engine
+        .file_grants
+        .mint(&managed, Mode::Read, Scope::Folder, Origin::Picked, false)
+        .unwrap();
+    let picked = source(&token.source(""), Scope::Folder);
+    let files = Files::open(data.path(), &Scene::new());
+    files.track(id, &name, Some(nucleus::json::sha256(&project).unwrap()));
+    let (path, digest) = files.accepted(id).unwrap();
+    let known = vec![revisit::Known {
+        path,
+        digest,
+        workspace: target,
+    }];
+    let roots = picked.roots(&engine).await.unwrap();
+    assert_eq!(roots.len(), 2);
+    assert_eq!(roots[0].0, "Another desk.lingua");
+    assert_eq!(roots[1].0, name);
+    assert!(
+        revisit::inspect(&engine, &roots[0].1, target, &known)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let Step::Revisit(existing) = inspect_source(&engine, roots[1].1.clone(), target, &known)
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    existing.focus(&engine).await.unwrap();
+    assert!(matches!(
+        existing.separate(&engine).await.unwrap(),
+        Step::Review(_)
+    ));
+    let (part, text) = project.parts.first_key_value().unwrap();
+    std::fs::write(managed.join(part), format!("{text}\n")).unwrap();
+    assert!(existing.focus(&engine).await.is_err());
+    assert!(existing.separate(&engine).await.is_err());
+    std::fs::write(managed.join(part), text).unwrap();
+    let mut traversal = picked.clone();
+    traversal.root = Some("../Workspace.lingua".into());
+    assert!(traversal.path(&engine).is_err());
+    assert!(traversal.read(&engine).await.is_err());
+    engine.file_grants.revoke(token);
+    assert!(picked.roots(&engine).await.is_err());
+    assert!(existing.focus(&engine).await.is_err());
+    assert_eq!(state.lock().await.snapshot.revision, 0);
     worker.abort();
 }

@@ -1,3 +1,4 @@
+mod folder;
 use super::*;
 use cell::owner_backup::{Passphrase, open_workspaces};
 use engine::file_grants::{Grant, GrantToken, Mode, Origin, SaveOutcome};
@@ -6,6 +7,7 @@ use engine::file_grants::{Grant, GrantToken, Mode, Origin, SaveOutcome};
 pub(super) struct Source {
     pub grant: String,
     pub scope: Scope,
+    pub root: Option<String>,
     pub archive: Option<(Arc<Passphrase>, usize)>,
 }
 
@@ -26,47 +28,64 @@ fn read_file(bytes: &[u8]) -> Result<(Template, [u8; 32]), String> {
     Ok((template, *blake3::hash(bytes).as_bytes()))
 }
 
-fn folder(path: &Path) -> Result<(Template, [u8; 32]), String> {
-    if path.canonicalize().map_err(|e| e.to_string())? != path {
-        return Err("The workspace folder moved.".into());
-    }
-    let dir = private::root(path).map_err(|e| e.to_string())?;
-    let mut hash = blake3::Hasher::new();
-    let mut remaining = api::MAX_BYTES;
-    let mut read = |name: &str| -> Result<String, String> {
-        let file =
-            private::read(&dir, name).map_err(|_| format!("Missing workspace file {name}."))?;
-        let metadata = file.metadata().map_err(|e| e.to_string())?;
-        if !metadata.is_file() {
-            return Err("Expected an ordinary workspace file.".into());
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if metadata.nlink() != 1 {
-                return Err("Choose workspace files without hard links.".into());
-            }
-        }
-        let mut text = String::new();
-        file.take(remaining as u64 + 1)
-            .read_to_string(&mut text)
-            .map_err(|e| e.to_string())?;
-        remaining = remaining
-            .checked_sub(text.len())
-            .ok_or("The combined project exceeds the 256 KiB copy limit.")?;
-        hash.update(name.as_bytes());
-        hash.update(&(text.len() as u64).to_le_bytes());
-        hash.update(text.as_bytes());
-        Ok(text)
-    };
-    let root = read("Workspace.lingua")?;
-    let (_, template) = Template::read(root, read)?;
-    Ok((template, *hash.finalize().as_bytes()))
-}
-
 impl Source {
     pub fn check(&self, engine: &engine::Engine) -> Result<Grant, String> {
         picked(engine, &self.grant, self.scope, Mode::Read)
+    }
+
+    fn name(&self) -> &str {
+        self.root.as_deref().unwrap_or("Workspace.lingua")
+    }
+
+    pub fn path(&self, engine: &engine::Engine) -> Result<PathBuf, String> {
+        let grant = self.check(engine)?;
+        match self.scope {
+            Scope::File => Ok(grant.path),
+            Scope::Folder => folder::path(&grant.path, self.name()),
+        }
+    }
+
+    pub async fn roots(&self, engine: &engine::Engine) -> Result<Vec<(String, Self)>, String> {
+        let approved = picked(engine, &self.grant, Scope::Folder, Mode::Read)?;
+        let path = approved.path.clone();
+        let roots = tokio::task::spawn_blocking(move || folder::roots(&path))
+            .await
+            .map_err(|e| e.to_string())??;
+        if self.check(engine)? != approved {
+            return Err("The folder grant changed.".into());
+        }
+        Ok(roots
+            .into_iter()
+            .map(|name| {
+                let mut selected = self.clone();
+                selected.root = Some(name.clone());
+                (name, selected)
+            })
+            .collect())
+    }
+
+    pub async fn fingerprint(&self, engine: &engine::Engine) -> Result<[u8; 32], String> {
+        let approved = self.check(engine)?;
+        let path = approved.path.clone();
+        let digest = match self.scope {
+            Scope::File => {
+                let bytes = engine
+                    .fetch_bytes(None, &self.grant, api::declaration::MAX_SOURCE as u64)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                *blake3::hash(&bytes).as_bytes()
+            }
+            Scope::Folder => {
+                let name = self.name().to_owned();
+                tokio::task::spawn_blocking(move || folder::fingerprint(&path, &name))
+                    .await
+                    .map_err(|e| e.to_string())??
+            }
+        };
+        if self.check(engine)? != approved {
+            return Err("The file grant changed.".into());
+        }
+        Ok(digest)
     }
 
     pub async fn read(&self, engine: &engine::Engine) -> Result<(Template, [u8; 32]), String> {
@@ -112,9 +131,12 @@ impl Source {
                         .await
                         .map_err(|e| e.to_string())??
                 }
-                Scope::Folder => tokio::task::spawn_blocking(move || folder(&path))
-                    .await
-                    .map_err(|e| e.to_string())??,
+                Scope::Folder => {
+                    let name = self.name().to_owned();
+                    tokio::task::spawn_blocking(move || folder::review(&path, &name))
+                        .await
+                        .map_err(|e| e.to_string())??
+                }
             }
         };
         if self.check(engine)? != approved {
@@ -144,6 +166,7 @@ pub(super) async fn archive(
                 let source = Source {
                     grant: chosen.clone(),
                     scope: Scope::File,
+                    root: None,
                     archive: Some((key.clone(), index)),
                 };
                 Ok((name, source, digest))

@@ -45,15 +45,8 @@ async fn matches(
     source: &Source,
     expected: &Known,
 ) -> Result<bool, String> {
-    let approved = source.check(engine)?;
-    if approved.path != expected.path {
-        return Ok(false);
-    }
-    let bytes = engine
-        .fetch_bytes(None, &source.grant, api::declaration::MAX_SOURCE as u64)
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(source.check(engine)? == approved && blake3::hash(&bytes).as_bytes() == &expected.digest)
+    Ok(source.path(engine)? == expected.path
+        && source.fingerprint(engine).await? == expected.digest)
 }
 
 async fn state(
@@ -98,10 +91,10 @@ pub(super) async fn inspect(
     active: u64,
     known: &[Known],
 ) -> Result<Option<Revisit>, String> {
-    if file.archive.is_some() || file.scope != Scope::File || known.is_empty() {
+    if file.archive.is_some() || known.is_empty() {
         return Ok(None);
     }
-    let path = file.check(engine)?.path;
+    let path = file.path(engine)?;
     let mut entries = known.iter().filter(|entry| entry.path == path);
     let Some(entry) = entries.next() else {
         return Ok(None);

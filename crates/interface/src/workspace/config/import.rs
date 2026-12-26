@@ -40,6 +40,7 @@ struct Proposal {
 }
 
 enum Step {
+    Roots(Vec<(String, Source)>),
     Choose(Vec<(String, Source, [u8; 32])>),
     Revisit(Arc<revisit::Revisit>),
     Setup(Arc<Selection>),
@@ -53,6 +54,18 @@ fn local_canvas(engine: &engine::Engine) -> Result<String, String> {
         return Err("Open one local canvas to copy a workspace.".into());
     };
     Ok(target.id.clone())
+}
+
+async fn inspect_source(
+    engine: &engine::Engine,
+    source: Source,
+    active: u64,
+    known: &[revisit::Known],
+) -> Result<Step, String> {
+    if let Some(existing) = revisit::inspect(engine, &source, active, known).await? {
+        return Ok(Step::Revisit(Arc::new(existing)));
+    }
+    open(engine, source, active, None).await
 }
 
 async fn open(
@@ -349,7 +362,7 @@ pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
     for (label, kind, scope) in [
         ("Review a .lingua workspace", FileScope::File, Scope::File),
         (
-            "Review a folder containing Workspace.lingua",
+            "Review a workspace folder",
             FileScope::Folder,
             Scope::Folder,
         ),
@@ -365,14 +378,21 @@ pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
                 let source = Source {
                     grant: grant.to_owned(),
                     scope,
+                    root: None,
                     archive: None,
                 };
                 let known = revisit::known(w);
                 panel.run(w, None, move |engine, active| async move {
-                    if let Some(existing) = revisit::inspect(&engine, &source, active, &known).await? {
-                        return Ok(Step::Revisit(Arc::new(existing)));
-                    }
-                    open(&engine, source, active, None).await
+                    let source = if scope == Scope::Folder {
+                        let mut choices = source.roots(&engine).await?;
+                        if choices.len() != 1 {
+                            return Ok(Step::Roots(choices));
+                        }
+                        choices.remove(0).1
+                    } else {
+                        source
+                    };
+                    inspect_source(&engine, source, active, &known).await
                 });
             },
         );
@@ -403,6 +423,20 @@ pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
         }
         let Some(step) = w.get(panel.prompt) else { return };
         match &*step {
+            Step::Roots(choices) => {
+                lince_sync::note(w, parent, "Select the workspace definition to review with its referenced parts.");
+                for (name, source) in choices {
+                    let source = source.clone();
+                    let step = step.clone();
+                    look::button(w, parent, name, move |w| {
+                        let source = source.clone();
+                        let known = revisit::known(w);
+                        panel.run(w, Some(&step), move |engine, active| async move {
+                            inspect_source(&engine, source, active, &known).await
+                        });
+                    });
+                }
+            }
             Step::Choose(choices) => {
                 lince_sync::note(w, parent, "Choose a saved workspace to review. The database, keys and access grants stay out of the copy.");
                 for (name, source, digest) in choices {

@@ -1985,7 +1985,18 @@ impl Run<'_> {
     fn components(&mut self) -> Told {
         let mut silent = Vec::new();
         let mut shown = Vec::new();
-        for entry in crate::store::KINDS {
+        let widest = crate::store::KINDS
+            .iter()
+            .map(|entry| entry.size[0])
+            .fold(0.0, f32::max);
+        let stride = f64::from(self.output()[2] + widest);
+        for (index, entry) in crate::store::KINDS.iter().enumerate() {
+            self.send(StageCtl::Camera {
+                view: 0,
+                centre: [stride * (index + 1) as f64, 0.0],
+                zoom: 1.0,
+            });
+            self.stage_caught_up()?;
             let before: Vec<u32> = find::ask(self.poster()?, |w: &mut World| {
                 w.items.keys().copied().collect()
             })?;

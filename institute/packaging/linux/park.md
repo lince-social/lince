@@ -4,7 +4,7 @@ Lince has one interface. `lince` opens it in a window; Park is the same interfac
 
 The interface links Wayland and Vulkan system libraries. Build it inside `nix develop .#interface` or install the Nix package below.
 
-The [Park plan](../../trails/final/Park.md) covers the scripted display suite and [physical checks with the owner](../../trails/final/Park.md#physical-checks-with-the-owner).
+The [Park plan](../../trails/final/Park.md) covers offscreen checks, automated display and input tests in Park, and [deferred physical assistance](../../trails/final/Park.md#physical-checks-with-the-owner).
 
 ## Start a session
 

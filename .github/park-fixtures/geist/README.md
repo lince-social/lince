@@ -65,12 +65,22 @@ Omit both selectors to cover 1, 10 and 100 roles with five pairs at each scale. 
 For complete coverage, run the following command. The full matrix contains 375 cases. Its 165 moving pairs require 6 hours 25 minutes alone. Reserve about 7–9 hours including the other suites, interactions and launches.
 
 ```bash
+driver=.github/park-fixtures/geist/run.py
 python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
   --host park --isolated --suite all \
   --out "target/geist-audit/$run/park-all"
 ```
 
 If the full display run stops, inspect the failing case and verify the same session, revision, display settings and bundle before continuing. Use the full command with a fresh output directory and `--start-at NAME` for the first unattempted case. Starting at the enabled half also runs its passive partner to preserve a contiguous comparison. Each continuation reports only its own cases. Preserve all segments, including failures and incomplete pairs. Reconcile the 375 unique planned names and full pairs across segments before claiming coverage.
+
+After timing stops, set `audit` to the verified integration `audit.json` file and pass the Park output directories in chronological order. Use one directory for an uninterrupted run. The reader never launches a client.
+
+```bash
+python3 -IB .github/park-fixtures/geist/park_report.py --audit "$audit" --bundle "$bundle" \
+  "target/geist-audit/$run/park-all" > "target/geist-audit/$run/park-report.json"
+```
+
+The reader checks the artifact, host and raw per-case results. It lists unattempted trials, incomplete pairs and earlier failures, then identifies the worst observed repetitions in each study at each scale. A nonzero exit leaves an issue or incomplete coverage to review. Never combine different host sessions. Retain the original `summary.json` and traces from every segment, including failed attempts.
 
 ## Suites and evidence
 

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+import park_report
 import run
 import requirements
 import verify
@@ -249,6 +250,69 @@ class Controls(unittest.TestCase):
             self.assertEqual(run.remaining(trials,trial["name"]),trials[first:])
         with self.assertRaises(ValueError):
             run.remaining(trials,"missing")
+
+    def test_park_report_retains_the_worst_repetition_and_isolates_segments(self):
+        args = SimpleNamespace(suite="all",study=None,scale=None,repetition=None,short=False)
+        plans = {p["name"]: p for p in run.plans(args)}
+        rows = []
+        for name,p in plans.items():
+            row = dict(case=name,misses=[],mode=p["mode"],host="park",measured=True,reference=True)
+            if "side" in p:
+                row.update(study=p["study"],side=p["side"],admitted=p["copies"],requested=p["copies"],
+                           presses=120,planned_frames=3600,on_time_ratio=1.,p95_ns=1000,
+                           scene_flip_p95_ns=2000,scene_visible_p95_ns=3000,
+                           cpu_p50_ns=10000 + (p["rep"] if p["side"]=="enabled" else 0))
+            rows.append(row)
+        full = park_report.reconcile(plans,[("one",rows[:-2],[]),("two",rows[-2:],[])])
+        self.assertEqual((full["covered"],full["complete_pairs"],full["issues"]),(375,165,[]))
+        self.assertEqual(len(full["worst_by_study_and_scale"]),33)
+        self.assertEqual(full["worst_by_study_and_scale"]["live-swing-100"]["added_cpu_ns"],
+                         dict(value=5,case="live-swing-100-5-enabled"))
+        split = park_report.reconcile(plans,[("one",rows[:-1],[]),("two",rows[-1:],[])])
+        self.assertEqual(split["complete_pairs"],164)
+        self.assertEqual(split["pending"],[r["case"] for r in rows[-2:]])
+        self.assertTrue(split["issues"])
+        retry = park_report.reconcile(plans,[("one",rows[:-1],[dict(case=rows[-1]["case"],error="timeout")]),
+                                             ("two",rows[-2:],[])])
+        self.assertEqual(retry["covered"],375)
+        self.assertIn(dict(segment="one",case=rows[-1]["case"],error="timeout"),retry["issues"])
+
+    def test_park_reader_checks_raw_data_and_rejects_offscreen_results(self):
+        _,data,usage = trace("idle")
+        data.update(ws110_host="nested")
+        data["host"]["display_device"].update(name="Intel",device_type="INTEGRATED_GPU",
+                                               vendor_id=0x8086,device_id=0x9a49)
+        idle = dict(initial=[1,2,3],final=[1,2,3],over_limit_refused=True,active_at_due=1000,
+                    idle_evaluations=0,kernel_wakes=0,remaining=0,wall_ns=60_000_000_000)
+        data["steps"][:3] = [dict(step=f'place "display/{s}"',detail=idle) for s in ("control","idle")]
+        data["steps_run"] = data["steps_total"] = len(data["steps"])
+        usage["exit"] = 0
+        machine = dict(cpu="i7-1165G7",total_kib=16*1024**2,revision="a"*40,host="park",
+                       short=False,headless=False,build="fixture",digests="digest")
+        plan = dict(name="idle",mode="idle",host="park",short=False,revision=machine["revision"],
+                    cpu=machine["cpu"],total_kib=machine["total_kib"])
+        metrics = verify.measure(plan,data,usage)
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            trial = folder / "idle"
+            trial.mkdir()
+            for name in ("build","digests"):
+                (folder / ("build" if name=="build" else "SHA256SUMS")).write_text(machine[name])
+            run.write(folder / "machine.json",machine)
+            run.write(folder / "summary.json",dict(cases=[dict(metrics,elapsed_ns=100)],failures=[],
+                                                   misses=[],started_ns=1,finished_ns=101))
+            for name,value in [("usage",usage),("plan",plan),("result",data),("metrics",metrics)]:
+                run.write(trial / (name+".json"),value)
+            def report():
+                return park_report.collect([folder],folder,machine["revision"])
+            self.assertEqual(report()["covered"],1)
+            data["steps"][1]["detail"]["active_at_due"] = 999
+            run.write(trial / "result.json",data)
+            with self.assertRaisesRegex(ValueError,"Greeting demand"):
+                report()
+            run.write(folder / "machine.json",dict(machine,host="intel",short=True,headless=True))
+            with self.assertRaisesRegex(ValueError,"Wrong host"):
+                report()
 
     def test_missing_or_duplicate_press(self):
         for duplicate in (False,True):

@@ -657,7 +657,7 @@ These and many more behaviors add logic and customization to your experience on 
 
 # Design primitives
 
-[Open design work](final/Design.md) · [Final](final/README.md) · [Laboratory](#laboratory)
+[Verification results](../../crates/interface/verification/design/coverage.md) · [Live checks](#live-interface-checks) · [Laboratory](#laboratory)
 
 At rest, give the work the most space. During an action, keep the target, proposed change and consequence together. Afterwards, show what took effect and how to recover. Someone joining midway should be able to tell which object will change if they press Enter.
 
@@ -729,7 +729,35 @@ Open **Laboratory → Design system** for [isolated controls](../../crates/inter
 2. Keep shared examples independent of accounts, devices and network access. Verify a second caller, such as [Protein](../../crates/records/src/protein.rs) and [Theme](../../crates/workspace/src/customization.rs) for selection. Preserve the nearest working case. Include the [Ailuros checks](../../.github/workflows/ailuros.yml) when affected.
 3. Check default placement, narrow and wide sizes, larger type, English and Brazilian Portuguese, Dark, Light, Moss and Comfy Pink. Exercise pointer and keyboard, empty and populated states, loading, refusal, retry and return.
 4. Pair a behavioral assertion with a settled rendered frame at the same size, camera and input. Check clipped edges and legibility against the actual background. Record revision, reproduction, outcome and any untested condition. A control tree alone cannot establish visual quality.
-5. Correct a broken invariant independently. If two arrangements both preserve the task, take the smallest remaining choice to the [live session](final/Design.md#desk).
+5. Correct a broken invariant independently. If two arrangements both preserve the task, take the smallest remaining choice to the [live session](#live-interface-checks).
+
+## Preserve the working components
+
+Refactor the existing Castle or Sand in place. Preserve its data, settings, keyboard paths, permissions, error recovery, custom compositions and independent views. Kanban keeps its source and seven column Areas of Influence. Check every operation in both directions. Follow the control through the adapter to the result and back. For every backend capability intended for a person, identify a reachable page and the authority required to use it. Keep a reason for each internal operation without a control.
+
+Keep a separate count for everyday tasks, user-built models and examples. A new mechanism is a definition made of bodies, joints, inputs and measurements. A new circuit can use components, terminals and behavior in Ailuros. Both should be editable without changing the program. Preserve the convenience of the specialized studies and expose their assumptions when copying a model. Try the [carriage and swinging chain](../../crates/laboratory/examples/mechanisms.md).
+
+Use [manual Actions checks](../../.github/workflows/design.yml) for builds and heavy tests. Use debug by default and release when required, including for performance. Keep local replays in scratch profiles. The [review](../../crates/interface/verification/design/coverage.md) separates measured results, simulated providers and actual service calls.
+
+## Live interface checks
+
+Keep these checks with Interface until someone records the outcome. Use disposable workspaces and consenting participants. Record the revision, setup, first action, time to locate the subject, wrong turns, hints, predicted effect, actual change and recovery. Repeat after a break. A successful replay covers only the steps it exercised.
+
+### Observe without hints
+
+- [ ] Give someone a pairing code and ask them to add Luna. Watch where they start and which action they think commits the contact. Resize while typing. Compare paste, a QR file and camera input at 363 and 364 px. Test the difference between saving an address and pairing a contact.
+- [ ] Ask them to find a project in Sync, name the destination and predict whether the next edit will propagate. Start with a real conflict. Copy its path, visit Activity, return, pause and explain what removal preserves. Repeat with a narrow panel and the keyboard.
+- [ ] Ask for two views of Night shift beside a different Record with the same name. Change one presentation, undo, remove only the second view and find the original again. Check what the person expects to survive.
+- [ ] Start with five on hand and two promised. Ask for a warning when stock runs low. Use two simulated parties and a disabled rule. Ask which quantity Karma reads before agreement, after agreement and after confirmation. Keep actual commitments and execution off.
+- [ ] Ask for a longer light pulse, a comparison and a choice. Change A after preview, visit B, repair a broken link and ask which revision was kept. Then move a door, undo it, try an impossible offset and prepare a copy for a visitor. Ask what the visitor sees and whether later edits will propagate.
+
+### Check the real boundaries
+
+- [ ] Use two disposable Cells and actual cameras. Verify scan, pairing, enrolment, rename, revocation, recovery, mail quarantine and pickup, competing retries, folder grants and independent readback of shared Records. Check discovery consent, requests, moderation and withdrawal against a disposable service.
+- [ ] With two independently signed-in test accounts, compare default and thread model choices. Retire a model, switch accounts and check that Ask again sends the original question once. Use a tool-capable Ollama model for placement, Undo, list editing, saving, restart and two independent copies. Compare with the [scripted cases](../../crates/interface/verification/fiote/).
+- [ ] With a signed-in ACP agent, edit a disposable file and Record, resume the session and run the [two project checks](../../crates/cell-services/src/fiote/tests/live_voice/coding.rs). Include a first turn that opens with a tool call.
+- [ ] Co-edit an Organ example with a signed-in Fiote. Start with an unrelated item, a Luna draft and no prepared selection. Ask for two notes and a grouped camera alternative. Edit a note and move a part during the reply. Visit Nearby and return. Save the intended group by conversation and manually. Exercise Scan in two copies after reopening. Verify stale changes, switching thread or workspace, revocation, Stop and Undo while preserving the human correction. Record each grant and intervention.
+- [ ] On physical devices check recognition, playback, consent, two-party calls, camera and screen sharing, privacy and handoffs to Fiote. Confirm that access ends when expected.
 
 } r_99NWECF19VKV94HQQ3G3ASMC4M
 

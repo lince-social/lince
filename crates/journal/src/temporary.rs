@@ -1,4 +1,7 @@
-use lince_scene::{Content, Pid, PlacementValue, Scene, SceneOp, Text, Value, op::ApplyError};
+use lince_scene::{
+    Arrangement, Content, Pid, PlacementValue, Scene, SceneOp, Text, Value, Visibility,
+    WorkspaceValue, op::ApplyError,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const KEY: &str = "workspace.temporary";
@@ -59,6 +62,24 @@ fn content_ref(content: &Content) -> Option<Pid> {
         Content::Member { owner, .. } => Some(*owner),
         _ => None,
     }
+}
+
+fn visibility_refs(value: Visibility, check: &impl Fn(Pid) -> bool) -> bool {
+    match value {
+        Visibility::Reveal { trigger, .. } => check(trigger),
+        _ => true,
+    }
+}
+
+fn arrangement_refs(value: &Arrangement, check: &impl Fn(Pid) -> bool) -> bool {
+    value.focus.is_none_or(check)
+        && value
+            .columns
+            .iter()
+            .flat_map(|column| &column.tiles)
+            .flat_map(|tile| &tile.members)
+            .copied()
+            .all(check)
 }
 
 fn value_refs(value: &Value, check: &impl Fn(Pid) -> bool) -> bool {
@@ -218,12 +239,30 @@ impl Temporary {
                 Stack { workspace, .. } => reference(*workspace),
                 AddPlacement(n) => {
                     reference(n.placement.workspace)
+                        && visibility_refs(n.placement.visibility, &reference)
                         && n.placement.group.is_none_or(reference)
                         && n.placement.room.is_none_or(|r| reference(r.room))
                         && content_ref(&n.placement.content).is_none_or(reference)
                         && n.settings.iter().all(|(_, v)| value_refs(v, &reference))
                 }
-                AddWorkspace(n) => n.settings.iter().all(|(_, v)| value_refs(v, &reference)),
+                AddWorkspace(n) => {
+                    arrangement_refs(&n.workspace.arrangement, &reference)
+                        && n.workspace.z_order.iter().copied().all(reference)
+                        && n.settings.iter().all(|(_, v)| value_refs(v, &reference))
+                }
+                SetWorkspace {
+                    value: WorkspaceValue::Arrangement(layout),
+                    ..
+                } => arrangement_refs(layout, &reference),
+                SetPlacement {
+                    value: PlacementValue::Visibility(v),
+                    ..
+                } => visibility_refs(*v, &reference),
+                AddGroup { settings, .. } | AddRoom { settings, .. }
+                    if !settings.iter().all(|(_, v)| value_refs(v, &reference)) =>
+                {
+                    false
+                }
                 SetPlacement {
                     value: PlacementValue::Group(Some(group)),
                     ..

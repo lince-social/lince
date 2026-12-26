@@ -319,3 +319,77 @@ fn a_live_version_changes_on_temporary_edits_without_dirtying_project_files() {
     );
     journal.close();
 }
+
+#[test]
+fn reveal_triggers_tiling_and_new_groups_cannot_retain_volatile_references() {
+    let mut journal = core();
+    let stable = Pid(1001);
+    let item = Placement::new(
+        stable,
+        PERSONAL,
+        Content::Empty,
+        WorldPos::ORIGIN,
+        [100., 120.],
+    );
+    push(
+        &mut journal,
+        1,
+        vec![
+            workspace(PERSONAL),
+            SceneOp::AddPlacement(Box::new(NewPlacement {
+                placement: item.clone(),
+                at: ZAt::Top,
+                area: None,
+                settings: vec![],
+            })),
+        ],
+    );
+    push(&mut journal, 2, layout());
+    let initial = journal.scene().clone();
+    let mut new = item;
+    new.pid = Pid(1002);
+    new.visibility = Visibility::Reveal {
+        trigger: ITEM,
+        hide_ms: 500,
+    };
+    let bad = SceneOp::SetPlacement {
+        pid: stable,
+        value: PlacementValue::Visibility(new.visibility),
+    };
+    for op in [
+        bad,
+        SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: new,
+            at: ZAt::Top,
+            area: None,
+            settings: vec![],
+        })),
+        SceneOp::SetWorkspace {
+            pid: PERSONAL,
+            value: WorkspaceValue::Arrangement(Box::new(Arrangement {
+                focus: Some(ITEM),
+                ..Default::default()
+            })),
+        },
+        SceneOp::AddGroup {
+            group: Box::new(Group {
+                pid: Pid(1003),
+                parent: None,
+                orientation: None,
+                name: Some("Visible group".into()),
+            }),
+            settings: vec![("target".into(), Value::Pid(ITEM))],
+        },
+    ] {
+        let (pushed, result) = journal.push(2, 2, &Batch::one(op));
+        result.unwrap();
+        assert!(!pushed.rejected.is_empty());
+        assert_eq!(pushed.persisted, 0);
+        assert_eq!(&initial, journal.scene());
+    }
+    journal.sync_now(&|| 3).unwrap();
+    assert_eq!(
+        recover(journal.storage()).unwrap().scene,
+        journal.persistent_scene()
+    );
+}

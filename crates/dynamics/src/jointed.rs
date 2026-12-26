@@ -83,7 +83,8 @@ pub struct HingeDef {
     pub limits: Option<[f64; 2]>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum JointKind {
     Fixed,
     Revolute,
@@ -419,6 +420,16 @@ impl Rig {
         {
             rb.apply_impulse_at_point(v(impulse), v(point), true);
         }
+    }
+
+    pub fn angular_impulse(&mut self, body: usize, impulse_nm_s: [f64; 3]) -> Result<(), Refused> {
+        let rb = self.handles.get(body).and_then(|h| self.world.bodies.get_mut(*h))
+            .ok_or_else(|| Refused::Invalid("Missing torque target".into()))?;
+        if !impulse_nm_s.iter().all(|&n| r(n).is_finite()) {
+            return Err(Refused::Invalid("Torque impulse exceeds solver precision".into()));
+        }
+        rb.apply_torque_impulse(v(impulse_nm_s), true);
+        Ok(())
     }
 
     pub fn hinge_impulse(

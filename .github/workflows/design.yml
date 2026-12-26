@@ -3,6 +3,10 @@ name: Design checks
 on:
   workflow_dispatch:
     inputs:
+      desktop:
+        type: boolean
+        description: Build the desktop and run the interface replays
+        default: true
       store_gallery:
         type: boolean
         description: Capture every default Store placement in a separate workspace
@@ -31,7 +35,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/desktop-toolchain
       - uses: ./.github/actions/rust-artifacts
+      - name: Test portable mechanisms and solver coupling
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          source .github/scripts/design-home.sh
+          cargo test --locked -p lince-laboratory --test mechanism
       - name: Exercise the native components
+        if: ${{ !cancelled() }}
         env:
           CARGO_PROFILE_TEST_DEBUG: "0"
         run: |
@@ -44,6 +55,7 @@ jobs:
           cargo test --locked -p lince-laboratory --test workspace_references laminar_channel
           cargo test --locked --no-fail-fast -p engine -p lince-fiote --test area_transition --test transfer_agreement --test castle_ledger
   desktop:
+    if: inputs.desktop
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:

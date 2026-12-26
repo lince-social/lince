@@ -9,6 +9,7 @@ pub mod film_growth;
 pub mod geist;
 pub mod heat_response;
 pub mod led_curve;
+pub mod mechanism;
 pub mod orbit;
 pub mod planet_position;
 pub mod report;

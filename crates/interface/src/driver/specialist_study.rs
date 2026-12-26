@@ -5,7 +5,7 @@ use lince_content::{
     world::World,
 };
 use lince_controls::look;
-use lince_laboratory::scalar_study::{Specimen, Study};
+use lince_laboratory::scalar_study::{SUBDIVISIONS, Specimen, Study};
 use lince_scene::{Pid, Text, Value};
 use lince_worker::{
     Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Lease, Limits, Outcome, Request,
@@ -222,10 +222,14 @@ pub(super) fn open_with_projection<S: Study + 'static>(
                     ["Run study", "Cancel"],
                     move |w| [source, params, n].map(|field| read(w, field)).to_vec(),
                     move |w, values| {
-                        let Ok(count) = values[2].parse::<usize>() else {
+                        let Some(count) = values[2]
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|n| SUBDIVISIONS.contains(n))
+                        else {
                             w.set(status, "Invalid subdivisions".into());
                             w.focus_field(n);
-                            return Err("Enter a whole number of subdivisions.");
+                            return Err("Enter a whole number from 4 to 128 for subdivisions.");
                         };
                         let now =
                             asking

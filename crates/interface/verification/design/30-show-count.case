@@ -6,4 +6,5 @@ wait for field "Maximum contacts away (1–6)"
 hover field "Maximum contacts away (1–6)"
 settle 0.65
 tree
+expect field "Maximum contacts away (1–6)" value "3"
 snapshot "term"

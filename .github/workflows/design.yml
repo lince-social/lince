@@ -41,6 +41,7 @@ jobs:
             --test components --test dynamics --test composition_stage --test null_stage --test controls --test create --test view --test protein --test edit_panel \
             --test karma --test karma_panels --test karma_sim
           cargo test --locked -p lince-stage --lib present::governor::tests
+          cargo test --locked -p lince-laboratory --test workspace_references laminar_channel
           cargo test --locked --no-fail-fast -p engine -p lince-fiote --test area_transition --test transfer_agreement --test castle_ledger
   desktop:
     runs-on: ubuntu-24.04

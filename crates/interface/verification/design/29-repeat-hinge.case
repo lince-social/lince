@@ -6,12 +6,15 @@ settle 0.6
 click button "Pose shoulder to its upper limit"
 settle 0.6
 tree
+expect label "Constrained joint check" value "Posed Shoulder to 90°*"
 snapshot "limit"
 click button "Reopen assembly"
 settle 0.6
 tree
+expect label "Constrained joint check" value "Reopened from the store*Shoulder at 90°*"
 snapshot "open"
 click button "Pose shoulder"
 settle 0.6
 tree
+expect label "Constrained joint coordinates" value "*at 45°*"
 snapshot "moved"

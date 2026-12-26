@@ -9,12 +9,15 @@ type "{\"post\":null}"
 click button "Review refresh"
 settle 0.6
 tree
+expect label "Place result" value "*post → fixed placement*"
 snapshot "repaired"
 click button "Adopt reviewed revision"
 settle 0.6
 tree
+expect field "Previous elements" value "*arch*"
 snapshot "accepted"
 click button "Review refresh"
 settle 0.6
 tree
+expect label "Place result" value "*arch → arch*"
 snapshot "new"

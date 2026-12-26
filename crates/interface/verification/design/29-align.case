@@ -6,6 +6,7 @@ settle 0.6
 click button "Register model"
 settle 0.6
 tree
+expect label "Place result" value "Estimated Model A → Bench · 2.00000000 m/unit*"
 snapshot "measured"
 click field "Metres per source unit or estimate"
 key Ctrl+A
@@ -16,6 +17,8 @@ snapshot "changed"
 click button "Register model"
 settle 0.6
 tree
+expect label "Place result" value "missing or invalid physical scale"
+expect label "Last accepted place result" value "Last accepted result*Estimated Model A*"
 snapshot "invalid"
 click field "Metres per source unit or estimate"
 key Ctrl+A
@@ -23,4 +26,5 @@ type "2"
 click button "Register model"
 settle 0.6
 tree
+expect label "Place result" value "Estimated Model A → Bench · 2.00000000 m/unit*"
 snapshot "fixed"

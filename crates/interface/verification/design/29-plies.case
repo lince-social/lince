@@ -6,6 +6,7 @@ settle 0.6
 click button "Regenerate layup"
 settle 0.6
 tree
+expect label "100 × 50 × 4 mm · 6 generated plies"
 snapshot "first"
 click field "Repeated stacks"
 key Ctrl+A
@@ -16,6 +17,7 @@ snapshot "zero"
 click button "Regenerate layup"
 settle 0.6
 tree
+expect label "Edit refused · expected positive trimmed dimensions and 1–4096 plies"
 snapshot "refusal"
 click field "Repeated stacks"
 key Ctrl+A
@@ -23,4 +25,5 @@ type "1"
 click button "Regenerate layup"
 settle 0.6
 tree
+expect label "100 × 50 × 2 mm · 3 generated plies"
 snapshot "fixed"

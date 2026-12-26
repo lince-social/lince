@@ -6,6 +6,7 @@ settle 0.6
 click button "Preview supercell"
 settle 0.6
 tree
+expect label "Ideal cell density 0.268535 g/cm³"
 snapshot "supercell"
 click field "Occupancy"
 key Ctrl+A
@@ -16,8 +17,11 @@ snapshot "draft"
 click button "Apply site edit"
 settle 0.6
 tree
+expect label "Edit refused · invalid occupancy"
+expect field "Occupancy" value "1.3"
 snapshot "invalid"
 click button "Preview supercell"
 settle 0.6
 tree
+expect label "Ideal cell density 0.268535 g/cm³"
 snapshot "new"

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub const SUBDIVISIONS: std::ops::RangeInclusive<usize> = 4..=128;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Specimen {
@@ -41,7 +43,7 @@ pub fn evaluate<S: Study>(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, St
         return Err("method revision or specimen size refused".into());
     }
     let s: Specimen = serde_json::from_slice(input).map_err(|e| e.to_string())?;
-    if !(4..=128).contains(&s.resolution)
+    if !SUBDIVISIONS.contains(&s.resolution)
         || s.source.len() > 96
         || !S::admits_source(&s.source)
         || s.parameters.len() > 800

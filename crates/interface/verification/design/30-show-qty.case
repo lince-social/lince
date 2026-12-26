@@ -6,4 +6,5 @@ wait for field "Hours after start"
 hover field "Hours after start"
 settle 0.65
 tree
+expect field "Hours after start" value "24"
 snapshot "hours"

@@ -6,6 +6,7 @@ settle 0.6
 click button "Move door"
 settle 0.6
 tree
+expect label "Structure check" value "Moved the door to 0.5 m*"
 snapshot "moved"
 click field "Door centre from the south wall's centre (m)"
 key Ctrl+A
@@ -13,14 +14,17 @@ type "99"
 click button "Move door"
 settle 0.6
 tree
+expect label "Structure check" value "Refused before acceptance*Door*"
 snapshot "reject"
 click button "Reopen structure"
 settle 0.6
 tree
+expect label "Structure check" value "Reopened*as saved"
 snapshot "restored"
 click button "Move door"
 settle 0.6
 tree
+expect label "Structure check" value "Refused before acceptance*Door*"
 snapshot "repeat"
 click field "Door centre from the south wall's centre (m)"
 key Ctrl+A
@@ -28,4 +32,5 @@ type "0"
 click button "Move door"
 settle 0.6
 tree
+expect label "Structure plan" value "*Door 1.55–2.45 m*"
 snapshot "fine"

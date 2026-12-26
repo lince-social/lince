@@ -6,10 +6,12 @@ settle 0.6
 click button "Preview region"
 settle 0.6
 tree
+expect label "Place result" value "3 products, 8 clipped faces*"
 snapshot "preview"
 click button "Cancel preview"
 settle 0.6
 tree
+expect label "Place result" value "Preview cancelled. Candidate products retained."
 snapshot "cancel"
 click button "Preview region"
 settle 0.6
@@ -18,8 +20,11 @@ snapshot "again"
 click button "Commit region"
 settle 0.6
 tree
+expect field "Candidate products" value "[]"
 snapshot "commit"
 click button "Undo replacement"
 settle 0.6
 tree
+expect label "Place result" value "Previous product set restored."
+expect field "Undo checkpoint" value "null"
 snapshot "undo"

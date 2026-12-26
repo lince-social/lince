@@ -12,10 +12,14 @@ key Ctrl+A
 type "3"
 settle 0.6
 tree
+expect field "Subdivisions (4–128)" value "3"
 snapshot "three"
 click button "Run study"
 settle 0.6
 tree
+expect label "Study result" value "Invalid subdivisions"
+expect label "Study status" value "Enter a whole number from 4 to 128 for subdivisions.*"
+expect field "Subdivisions (4–128)" focused
 snapshot "reject"
 click field "Subdivisions (4–128)"
 key Ctrl+A
@@ -23,4 +27,5 @@ type "16"
 click button "Run study"
 settle 0.6
 tree
+expect field "Subdivisions (4–128)" value "16"
 snapshot "return"

@@ -160,18 +160,11 @@ pub fn with_preview(
     st.toggle.set(toggle);
     st.item.set(w.rows.item[toggle as usize]);
     let placeholder: Arc<str> = Arc::from(def.placeholder);
-    let shown = w.memo(move |w| {
-        let all = w.read(choices);
-        match w.read(selected) {
-            Some(i) if i < all.len() => all[i].clone(),
-            _ => placeholder.clone(),
-        }
-    });
-    let caption = w.bound_label(
+    let caption = w.label(
         toggle,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
         look::text(BODY, INK),
-        move |w| w.read(shown),
+        &placeholder,
     );
     w.semantics(
         caption,
@@ -194,7 +187,7 @@ pub fn with_preview(
             open(w, &s1)
         }
     });
-    bind_combo_box(w, toggle, def.name, shown);
+    combo_semantics(w, toggle, def.name);
     let tab = st.clone();
     w.rows.handlers.entry(toggle).or_default().key_mods =
         Some(Rc::new(move |w, _, ks, mods, _| {
@@ -229,6 +222,13 @@ pub fn with_preview(
     let state = st.clone();
     w.effect(move |w| {
         let selected = w.read(state.selected);
+        let all = w.read(state.choices);
+        let label = selected
+            .and_then(|index| all.get(index))
+            .unwrap_or(&placeholder)
+            .clone();
+        w.set_text(caption, label.clone());
+        combo_value(w, toggle, label);
         if let Some(current) = state.current.get() {
             w.set(current, selected);
         }
@@ -392,6 +392,14 @@ fn open(w: &mut World, st: &Rc<State>) {
 }
 
 pub fn bind_combo_box(w: &mut World, toggle: NodeIdx, name: &str, shown: Memo<Arc<str>>) {
+    combo_semantics(w, toggle, name);
+    w.effect(move |w| {
+        let value = w.read(shown);
+        combo_value(w, toggle, value);
+    });
+}
+
+fn combo_semantics(w: &mut World, toggle: NodeIdx, name: &str) {
     w.semantics(
         toggle,
         Semantics {
@@ -401,13 +409,15 @@ pub fn bind_combo_box(w: &mut World, toggle: NodeIdx, name: &str, shown: Memo<Ar
             ..Default::default()
         },
     );
-    w.effect(move |w| {
-        let value = w.read(shown);
-        if let Some(sem) = w.rows.semantics.get_mut(&toggle) {
-            sem.value = Some(value);
-            w.sem_dirty.insert(toggle);
-        }
-    });
+}
+
+fn combo_value(w: &mut World, toggle: NodeIdx, value: Arc<str>) {
+    if let Some(sem) = w.rows.semantics.get_mut(&toggle)
+        && sem.value.as_ref() != Some(&value)
+    {
+        sem.value = Some(value);
+        w.sem_dirty.insert(toggle);
+    }
 }
 
 pub fn set_expanded(w: &mut World, toggle: NodeIdx, open: bool) {
@@ -471,6 +481,8 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>, row_h: f32) {
         },
     );
     let mut rows = Vec::with_capacity(all.len());
+    let mut marks = Vec::with_capacity(all.len());
+    let hovered = Rc::new(Cell::new(None));
     if all.is_empty() {
         look::label(w, list, BODY, MUTED, NO_CHOICES);
     }
@@ -488,17 +500,21 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>, row_h: f32) {
             sem.set = Some((i as u32 + 1, n));
         }
         let preview = st.preview.clone();
-        look::choice(
-            w,
-            b,
-            move |w| w.get(current) == Some(i),
-            |_| false,
-            move |w, over| {
-                if let Some(f) = &preview {
-                    f(w, over.then_some(i));
-                }
-            },
-        );
+        let mark = look::choice_mark(w, b);
+        marks.push((b, mark));
+        let over = hovered.clone();
+        w.on_hover(b, move |w, _, entered| {
+            if entered {
+                over.set(Some(i));
+            } else if over.get() == Some(i) {
+                over.set(None);
+            }
+            let chosen = w.peek(current).flatten() == Some(i);
+            look::paint_choice(w, b, mark, chosen, entered, false);
+            if let Some(f) = &preview {
+                f(w, entered.then_some(i));
+            }
+        });
         w.label(
             b,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
@@ -533,6 +549,20 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>, row_h: f32) {
     if let Some(&row) = chosen.and_then(|i| rows.get(i)) {
         w.reveal_after_layout(row);
     }
+    w.effect(move |w| {
+        let chosen = w.get(current);
+        w.track_theme();
+        for (i, &(row, mark)) in marks.iter().enumerate() {
+            look::paint_choice(
+                w,
+                row,
+                mark,
+                chosen == Some(i),
+                hovered.get() == Some(i),
+                false,
+            );
+        }
+    });
     *st.rows.borrow_mut() = rows;
 }
 

@@ -2,7 +2,7 @@ mod access;
 mod edits;
 #[cfg(test)]
 mod tests;
-pub(crate) use edits::free;
+pub(crate) use edits::{free, free_beside};
 mod view;
 use super::{Host, View, placement_id, saved, snapshot};
 use crate::{castles, sands};

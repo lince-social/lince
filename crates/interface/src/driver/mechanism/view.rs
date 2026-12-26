@@ -4,6 +4,7 @@ use lince_content::{
     rows::{Role, Semantics, ValueHandler, ValueSpec},
     style::Visual,
 };
+use lince_controls::theme::Token;
 use lince_scene::doc::{NO_ROTATION, rotate};
 use lince_wire::ValuePhase;
 
@@ -223,7 +224,7 @@ impl Editor {
             w.track_theme();
             let theme = w.theme_of(e.item);
             let colours = [
-                look::SELECTED,
+                look::mixed(Token::Surface, Token::Ink, 1),
                 look::DIVIDER,
                 look::INK,
                 look::ACCENT,

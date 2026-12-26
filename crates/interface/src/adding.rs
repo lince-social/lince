@@ -97,7 +97,7 @@ enum Job {
         then: Standings,
     },
     Add(Request, Option<[f64; 2]>),
-    AddNear(Request, ItemId),
+    AddNear(Request, ItemId, Option<Vec<ItemId>>),
     Gallery {
         items: Vec<NewItem>,
         poster: Poster,
@@ -313,7 +313,11 @@ impl Adder {
     }
 
     pub fn send_near(&self, near: ItemId, request: Request) -> bool {
-        self.job(Job::AddNear(request, near))
+        self.job(Job::AddNear(request, near, None))
+    }
+
+    pub(crate) fn send_beside(&self, near: ItemId, neighbours: Vec<ItemId>, request: Request) -> bool {
+        self.job(Job::AddNear(request, near, Some(neighbours)))
     }
 
     #[cfg(target_os = "linux")]
@@ -1078,10 +1082,36 @@ impl Ext {
                 Job::Add(request, at) => {
                     self.carry_out(stage, request, at);
                 }
-                Job::AddNear(request, near) => {
+                Job::AddNear(request, near, neighbours) => {
+                    if neighbours.is_some()
+                        && (stage.item_workspace(near).is_none()
+                            || stage.item_workspace(near) != stage.shown_workspace(0))
+                    {
+                        request.poster.post(move |w| (request.done)(w, &[]));
+                        continue;
+                    }
                     let at = stage.item_row(near).map(|row| {
-                        let pose = stage.shell().placements.resolved[row as usize];
-                        [pose.pos[0], pose.pos[1]]
+                        let pl = &stage.shell().placements;
+                        let pose = pl.resolved[row as usize];
+                        let centre = [pose.pos[0], pose.pos[1]];
+                        let (Some(neighbours), [item]) = (neighbours, request.items.as_slice()) else {
+                            return centre;
+                        };
+                        let size = item.placement.natural.map(f64::from);
+                        let half = f64::from(pl.half_ext[row as usize][0] * pose.scale);
+                        let occupied = neighbours.into_iter().filter_map(|id| {
+                            use lince_stage::shell::placements::pl_flags;
+                            let i = stage.item_row(id)? as usize;
+                            if pl.workspace[i] != pl.workspace[row as usize]
+                                || pl.flags[i] & (pl_flags::PINNED | pl_flags::HIDDEN | pl_flags::REMOVED) != 0
+                            {
+                                return None;
+                            }
+                            let p = pl.resolved[i];
+                            let [width, height, _] = pl.half_ext[i].map(|v| 2. * f64::from(v * p.scale));
+                            Some([p.pos[0], p.pos[1], width, height])
+                        });
+                        crate::canvas_host::desk::free_beside(centre, half, size, occupied)
                     });
                     let view = request.view;
                     let placed = self.carry_out(stage, request, at);

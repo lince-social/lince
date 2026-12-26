@@ -1,0 +1,64 @@
+case mechanism_selection
+tags interface design
+output 2120x1180
+timeout 65
+patience 4
+camera -540 -145
+settle 0.5
+place "Editable text"
+wait for field "Editable text in Sand"
+click field "Editable text in Sand"
+key Ctrl+A
+type "Retained note"
+camera -225 -145
+settle 0.5
+place "Square"
+settle 0.45
+camera 440 0
+settle 0.5
+place "Mechanism editor"
+settle 0.45
+camera 0 0
+settle 0.6
+click button "Bodies"
+press Ctrl+F11
+settle 0.2
+right-drag group "Editable text" from -22 -24 to 596 204 over 0.4
+release F11
+settle 0.5
+click button "Copy selection"
+settle 0.4
+snapshot "first-copy"
+wait for label "Model revision" value "Revision 2 · 2 bodies · 0 joints"
+expect field "Editable text in Sand" value "Retained note"
+click button "Duplicate body"
+wait for label "Model revision" value "Revision 3 · 3 bodies · 0 joints"
+click button "Delete body"
+wait for label "Model revision" value "Revision 4 · 2 bodies · 0 joints"
+click button "Joints"
+choose combo "Joint type" "prismatic"
+click field "Axis X, Y, Z"
+key Ctrl+A
+type "1, 0, 0"
+click field "Lower, upper limits"
+type "-0.05, 0.12"
+click button "Add joint"
+wait for label "Model revision" value "Revision 5 · 2 bodies · 1 joint*"
+click button "Motion"
+click field "Gravity in X, Y, Z (m/s²)"
+key Ctrl+A
+type "0, 0, 0"
+click button "Apply gravity"
+wait for label "Model revision" value "Revision 6 · 2 bodies · 1 joint*"
+click button "Apply push"
+click button "Step"
+wait for label "Motion readings" value "*0.005 s*Velocity*"
+click button "Joints"
+expect field "Lower, upper limits" value "-0.05, 0.12"
+click button "Delete joint"
+wait for label "Model revision" value "Revision 7 · 2 bodies · 0 joints"
+click button "Undo model edit"
+wait for label "Model revision" value "Revision 6 · 2 bodies · 1 joint*"
+expect field "Editable text in Sand" value "Retained note"
+settle 0.6
+snapshot "selection"

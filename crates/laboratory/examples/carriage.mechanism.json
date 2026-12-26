@@ -1,0 +1,41 @@
+{
+  "schema": "lince.mechanism/1",
+  "name": "Travelling carriage",
+  "revision": 1,
+  "gravity_m_s2": [0, -9.81, 0],
+  "bodies": [
+    {
+      "id": 10,
+      "name": "Rail",
+      "centre_m": [0, 0, 0],
+      "size_m": [0.45, 0.04, 0.12],
+      "density_kg_m3": 2700,
+      "force_n": [0, 0, 0],
+      "fixed": true,
+      "friction": 0.4,
+      "restitution": 0
+    },
+    {
+      "id": 20,
+      "name": "Carriage",
+      "centre_m": [0, 0.08, 0],
+      "size_m": [0.1, 0.1, 0.1],
+      "density_kg_m3": 1000,
+      "force_n": [2, 0, 0],
+      "fixed": false,
+      "friction": 0.4,
+      "restitution": 0
+    }
+  ],
+  "joints": [
+    {
+      "id": 1,
+      "bodies": [10, 20],
+      "kind": "prismatic",
+      "pivot_m": [0, 0.03, 0],
+      "axis": [1, 0, 0],
+      "limits": [-0.12, 0.12],
+      "motor": null
+    }
+  ]
+}

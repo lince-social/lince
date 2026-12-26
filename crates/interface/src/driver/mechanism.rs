@@ -45,7 +45,7 @@ pub(crate) fn place(w: &mut World, near: ItemId, model: &Definition) -> Result<(
     let text = model.encode()?;
     let mut next = store::native_item(&ENTRY);
     next.settings.push((KEY.into(), Value::Text(text.into())));
-    if store::add_near(w, vec![next], near) {
+    if store::add_beside(w, next, near) {
         Ok(())
     } else {
         Err("Could not place this model in the current workspace.".into())
@@ -322,6 +322,7 @@ impl Editor {
             ("Model", Page::Model),
         ] {
             let tab = look::button(w, head, label, move |w| w.set(page, target));
+            w.rows.handlers.entry(tab).or_default().keep_selection = true;
             look::bind_button_selection(w, tab, move |w| w.get(page) == target);
         }
         let notice = self.notice;

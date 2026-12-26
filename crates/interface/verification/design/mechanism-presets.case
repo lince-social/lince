@@ -13,6 +13,7 @@ wait for label "Motion readings" value "*Rotor and load*fixed*Joint #1*0.000 rad
 click button "Motor supply"
 click button "Step" in "Mechanism editor"
 wait for label "Motion readings" value "*Joint #1 · 0.000 A*"
+settle 0.5
 snapshot "copied-shaft"
 camera 6000 0
 place "Jointed body"
@@ -21,4 +22,5 @@ click button "Edit a copy of the starting arm"
 wait for label "Model revision" value "Revision 1 · 2 bodies · 1 joint*"
 click button "Step" in "Mechanism editor"
 wait for label "Motion readings" value "Paused · 0.005 s*Velocity*"
+settle 0.5
 snapshot "copied-arm"

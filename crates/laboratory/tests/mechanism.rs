@@ -216,3 +216,43 @@ fn persistent_force_and_temporary_grab_have_separate_lifetimes() {
     m.bodies[0].fixed = true;
     assert!(m.validate().is_err());
 }
+
+#[test]
+fn a_portable_carriage_accepts_twenty_separate_inputs_and_stops_at_its_travel_limit() {
+    let model = Definition::parse(include_str!("../examples/carriage.mechanism.json")).unwrap();
+    assert_eq!(model, Definition::parse(&model.encode().unwrap()).unwrap());
+    let mut instances: Vec<_> = (0..20).map(|_| model.instantiate().unwrap()).collect();
+    for (index, instance) in instances.iter_mut().enumerate() {
+        let at = instance.state(1).unwrap().at;
+        instance.push(1, [index as f64 * 0.01, 0., 0.], at).unwrap();
+        for _ in 0..10 {
+            instance.step().unwrap();
+        }
+    }
+    for (index, instance) in instances.iter().enumerate() {
+        let body = instance.state(1).unwrap();
+        let predicted_speed = index as f64 * 0.01 + 2. * 10. * DT;
+        assert!((body.velocity[0] - predicted_speed).abs() < 1e-5);
+        assert!((body.at[1] - 0.08).abs() < 1e-4);
+    }
+    for _ in 0..150 {
+        instances[0].step().unwrap();
+    }
+    assert!((instances[0].state(1).unwrap().at[0] - 0.12).abs() < 0.002);
+    assert!(instances[1..].iter().all(|instance| instance.tick() == 10));
+    assert_eq!(model.instantiate().unwrap().state(1).unwrap().at[0], 0.);
+}
+
+#[test]
+fn a_rejected_extension_leaves_the_full_graph_untouched() {
+    let mut model = chain(64);
+    let before = model.encode().unwrap();
+    assert!(model.append_link(Some(64)).is_err());
+    assert_eq!(model.encode().unwrap(), before);
+    let mut extra = model.joints[0].clone();
+    for id in 64..=97 {
+        extra.id = id;
+        model.joints.push(extra.clone());
+    }
+    assert!(model.instantiate().is_err());
+}

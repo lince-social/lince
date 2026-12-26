@@ -22,6 +22,7 @@ wait for label "Motion readings" value "Playing*"
 settle 0.3
 click button "Pause"
 wait for label "Motion readings" value "Paused*Velocity*"
+settle 0.5
 snapshot "chain"
 click button "Reset"
 wait for label "Motion readings" value "Paused · 0.000 s*"
@@ -46,6 +47,7 @@ key Ctrl+A
 type "8500"
 click button "Apply body"
 wait for label "Motion readings" value "*Brass bob*3.4000 kg*"
+settle 0.5
 snapshot "body"
 click button "Joints"
 click field "Axis X, Y, Z"
@@ -65,6 +67,7 @@ click button "Apply joint"
 wait for label "Model revision" value "Revision 8 · 5 bodies · 4 joints"
 click button "Step"
 wait for label "Motion readings" value "*Joint #4*2.500 A*Back-EMF*"
+settle 0.5
 snapshot "drive"
 click button "Model"
 wait for field "Model name"

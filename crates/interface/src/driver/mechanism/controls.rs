@@ -182,7 +182,7 @@ impl Editor {
         hint(
             w,
             root,
-            "Y points up. Each edit resets motion. Each step advances 5 ms.",
+            "The view shows Y upwards. Each edit resets motion. Each step advances 5 ms.",
         );
     }
 
@@ -208,7 +208,8 @@ impl Editor {
             w.set(e.selected, Some(id));
             Ok(())
         });
-        self.button(w, row, "Copy selection", |e, w| e.from_selection(w));
+        let copy = self.button(w, row, "Copy selection", |e, w| e.from_selection(w));
+        w.rows.handlers.entry(copy).or_default().keep_selection = true;
         hint(
             w,
             root,
@@ -383,13 +384,16 @@ impl Editor {
             .find(|j| Some(j.id) == selected)
             .unwrap_or(&new);
         let [a, b] = j.bodies.map(|id| w.signal(Some(id)));
+        let pair = look::wrap_row(w, root);
         for (label, sig) in [("First body", a), ("Second body", b)] {
-            look::label(w, root, look::SMALL, look::MUTED, label);
-            choose(w, root, label, names(m), sig);
+            let column = look::form_column(w, pair, 160.);
+            look::label(w, column, look::SMALL, look::MUTED, label);
+            choose(w, column, label, names(m), sig);
         }
         use JointKind::*;
         let kinds = [Fixed, Revolute, Prismatic, Cylindrical, Planar, Spherical];
         let kind = w.signal(j.kind);
+        look::label(w, root, look::SMALL, look::MUTED, "Joint type");
         dropdown::dropdown(
             w,
             root,

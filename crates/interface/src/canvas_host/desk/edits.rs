@@ -202,28 +202,51 @@ enum Direction {
 fn free_near(
     scene: &Scene,
     ws: Pid,
-    [x, y]: [f64; 2],
+    origin: [f64; 2],
     size: [f64; 2],
     direction: Direction,
 ) -> [f64; 2] {
     let space = &scene.workspaces[&ws];
-    let mut across = Vec::new();
-    let mut down = Vec::new();
-    for p in space
+    let occupied = space
         .z_order
         .iter()
         .filter_map(|id| scene.placements.get(id))
-    {
-        if matches!(p.content, Content::Area) || (direction == Direction::Right && p.pin.is_some())
-        {
-            continue;
-        }
-        let [px, py, _] = p.pos.to_units();
-        let [mut w, mut h] = p.natural.map(f64::from);
-        if direction == Direction::Right && p.orientation.is_some() {
-            w = w.hypot(h).hypot(f64::from(p.depth));
-            h = w;
-        }
+        .filter_map(|p| {
+            if matches!(p.content, Content::Area)
+                || (direction == Direction::Right && p.pin.is_some())
+            {
+                return None;
+            }
+            let [px, py, _] = p.pos.to_units();
+            let [mut w, mut h] = p.natural.map(f64::from);
+            if direction == Direction::Right && p.orientation.is_some() {
+                w = w.hypot(h).hypot(f64::from(p.depth));
+                h = w;
+            }
+            Some([px, py, w, h])
+        });
+    vacant(origin, size, direction, occupied)
+}
+
+pub(crate) fn free_beside(
+    [x, y]: [f64; 2],
+    half_width: f64,
+    size: [f64; 2],
+    occupied: impl Iterator<Item = [f64; 4]>,
+) -> [f64; 2] {
+    let origin = [x + half_width + size[0] * 0.5 + 32., y];
+    vacant(origin, size, Direction::Nearest, occupied)
+}
+
+fn vacant(
+    [x, y]: [f64; 2],
+    size: [f64; 2],
+    direction: Direction,
+    occupied: impl Iterator<Item = [f64; 4]>,
+) -> [f64; 2] {
+    let mut across = Vec::new();
+    let mut down = Vec::new();
+    for [px, py, w, h] in occupied {
         let dx = (size[0] + w) * 0.5 + 16.;
         let dy = (size[1] + h) * 0.5 + 16.;
         if (py - y).abs() < dy {

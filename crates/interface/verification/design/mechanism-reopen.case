@@ -2,7 +2,7 @@ case mechanism_reopen
 after "mechanism_authoring"
 tags interface design
 data "mechanism-design"
-output 1220x920
+output 2080x1010
 timeout 40
 patience 10
 relaunch
@@ -15,4 +15,7 @@ wait for field "Model name" value "Four hinges"
 click button "Place copy"
 wait for group "Mechanism editor" count 2
 wait for label "Motion readings" value "Paused · 0.000 s*"
+settle 0.7
+expect label "Motion readings" #1 value "Paused · 0.005 s*"
+expect label "Motion readings" #2 value "Paused · 0.000 s*"
 snapshot "two-instances"

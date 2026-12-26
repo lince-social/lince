@@ -912,6 +912,17 @@ pub fn add_near(w: &mut World, items: Vec<NewItem>, near: ItemId) -> bool {
     })
 }
 
+pub(crate) fn add_beside(w: &mut World, item: NewItem, near: ItemId) -> bool {
+    let Some(placing) = w.ext::<Placing>() else { return false };
+    let neighbours = placing.sands.borrow().iter()
+        .filter(|sand| sand.ws == placing.canvas.get())
+        .map(|sand| sand.item)
+        .collect();
+    hand_over(w, vec![item], Vec::new(), move |adder, request| {
+        adder.send_beside(near, neighbours, request)
+    })
+}
+
 pub fn add_grouped_near(
     w: &mut World,
     items: Vec<NewItem>,

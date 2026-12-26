@@ -139,3 +139,28 @@ fn a_catalog_entry_keeps_the_description_and_an_empty_layout() {
         source.description
     );
 }
+
+#[test]
+fn updating_a_split_part_keeps_the_other_sources_and_handwritten_fields() {
+    let mut definition = fixture(8);
+    let mut project = Project::render(&definition, true).unwrap();
+    for text in project.parts.values_mut() {
+        *text = text.replace("kind ", "kind       ");
+    }
+    assert_eq!(project.definition().unwrap(), definition);
+    definition.layout.items[1].center[0] += 50.;
+    let mut next = Project::render(&definition, true).unwrap();
+    assert!(next.preserve_layout(&project).unwrap());
+    assert_eq!(next.definition().unwrap(), definition);
+    assert!(next.parts.values().all(|text| text.contains("kind       ")));
+    assert_eq!(
+        next.parts
+            .iter()
+            .filter(|(k, v)| project.parts.get(*k) == Some(*v))
+            .count(),
+        1
+    );
+    let mut combined = Project::render(&definition, false).unwrap();
+    combined.preserve_layout(&next).unwrap();
+    assert_eq!(combined.definition().unwrap(), definition);
+}

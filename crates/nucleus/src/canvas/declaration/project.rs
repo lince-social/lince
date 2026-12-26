@@ -227,6 +227,43 @@ impl Project {
         Ok((Self { root, parts }, definition))
     }
 
+    pub fn preserve_layout(&mut self, previous: &Self) -> Result<bool, String> {
+        fn update(original: &str, rendered: &mut String) -> Result<bool, String> {
+            if original == rendered {
+                return Ok(false);
+            }
+            let Some(text) = lingua::extension::preserve_layout(original, rendered) else {
+                return Err("Cannot preserve the previous workspace layout.".into());
+            };
+            if text.len() > MAX_SOURCE {
+                return Err("Workspace source exceeds 4 MiB.".into());
+            }
+            let changed = *rendered != text;
+            *rendered = text;
+            Ok(changed)
+        }
+        fn names(project: &Project) -> Result<Vec<Reference>, String> {
+            if project.parts.is_empty() {
+                return Ok(Vec::new());
+            }
+            let (_, mut root) = parse_document(&project.root, NAMESPACE)?;
+            serde_json::from_value(root["fragments"].take()).map_err(error)
+        }
+        let mut changed = false;
+        for (old, new) in names(previous)?.into_iter().zip(names(self)?) {
+            if let (Some(before), Some(after)) =
+                (previous.parts.get(&old.file), self.parts.get_mut(&new.file))
+            {
+                changed |= update(before, after)?;
+            }
+        }
+        changed |= update(&previous.root, &mut self.root)?;
+        if self.root.len() + self.parts.values().map(String::len).sum::<usize>() > Self::MAX_BYTES {
+            return Err("Workspace project exceeds 32 MiB.".into());
+        }
+        Ok(changed)
+    }
+
     pub fn definition(&self) -> Result<Definition, String> {
         self.verify(&BTreeMap::new())
     }

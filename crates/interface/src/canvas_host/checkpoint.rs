@@ -188,6 +188,7 @@ struct Cached {
     stamps: BTreeMap<String, Stamp>,
     baseline: Stamp,
     directory: Option<SystemTime>,
+    authored: bool,
     split: bool,
 }
 
@@ -314,6 +315,7 @@ impl Files {
         }
         let mut original = None;
         let mut preserve = false;
+        let mut authored = false;
         if let Some(cached) = self.cache.get(&pid)
             && disk.as_ref() == Some(&cached.project.root)
             && baseline
@@ -322,6 +324,7 @@ impl Files {
             && self.fresh(pid, cached)
         {
             live.description.clone_from(&cached.definition.description);
+            authored = cached.authored;
             original = Some(cached.project.clone());
         } else if let Some(raw) = disk.as_ref() {
             let (project, incoming) = Project::read(raw.clone(), |path| {
@@ -367,6 +370,7 @@ impl Files {
                 && (split != project.parts.is_empty()
                     || !split && Project::requires_split(&live).map_err(io::Error::other)?
                     || live.layout.items.is_empty());
+            authored = true;
             original = Some(project);
         }
         let output = if preserve {
@@ -374,7 +378,11 @@ impl Files {
                 .clone()
                 .ok_or_else(|| io::Error::other("Missing workspace project."))?
         } else {
-            self.parts.render(&live, split).map_err(io::Error::other)?
+            let mut next = self.parts.render(&live, split).map_err(io::Error::other)?;
+            if authored && let Some(previous) = original.as_ref() {
+                authored = next.preserve_layout(previous).map_err(io::Error::other)?;
+            }
+            next
         };
         for (path, text) in &output.parts {
             match read(&self.root, path)? {
@@ -417,6 +425,7 @@ impl Files {
         self.cache.insert(
             pid,
             Cached {
+                authored,
                 directory: (name != canonical)
                     .then(|| self.root.metadata()?.modified())
                     .transpose()?,
@@ -750,6 +759,36 @@ mod tests {
                 .unwrap();
         }
         (scene, ws)
+    }
+
+    #[test]
+    fn checkpoint_keeps_unrelated_handwritten_fields_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let (scene, ws) = desk();
+        let mut current = capture::definitions(&scene).unwrap().remove(0).2;
+        let mut files = Files::open(dir.path()).unwrap();
+        files
+            .checkpoint(ws, current.clone(), |_, _, _| panic!())
+            .unwrap();
+        let source = dir.path().join("workspaces").join(&files.cache[&ws].name);
+        let handwritten = fs::read_to_string(&source)
+            .unwrap()
+            .replace("app_id ", "app_id      ");
+        assert!(handwritten.contains("app_id      "));
+        fs::write(&source, &handwritten).unwrap();
+        let mut files = Files::open(dir.path()).unwrap();
+        files
+            .checkpoint(ws, current.clone(), |_, _, _| panic!())
+            .unwrap();
+        for _ in 0..2 {
+            current.layout.items[0].center[0] += 11.;
+            files
+                .checkpoint(ws, current.clone(), |_, _, _| panic!())
+                .unwrap();
+            let saved = fs::read_to_string(&source).unwrap();
+            assert!(saved.contains("app_id      "));
+            assert_eq!(Definition::parse(&saved).unwrap(), current);
+        }
     }
 
     #[test]

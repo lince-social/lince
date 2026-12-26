@@ -42,6 +42,7 @@ pub trait StageSide {
         board: lince_scene::Pid,
         observer: Option<lince_stage::stage::KanbanObserver>,
     );
+    fn restore_refused_kanban_card(&mut self, owner: lince_wire::ItemId);
     fn apply(&mut self, s: &InputSettings) -> Vec<String>;
     fn layout_rules(
         &mut self,
@@ -94,6 +95,9 @@ impl<H: Host> StageSide for Stage<H> {
         observer: Option<lince_stage::stage::KanbanObserver>,
     ) {
         Stage::watch_kanban_column(self, owner, board, observer);
+    }
+    fn restore_refused_kanban_card(&mut self, owner: lince_wire::ItemId) {
+        Stage::restore_refused_kanban_card(self, owner);
     }
     fn apply(&mut self, s: &InputSettings) -> Vec<String> {
         let mut refused = Vec::new();

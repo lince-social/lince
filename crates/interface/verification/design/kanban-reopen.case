@@ -15,3 +15,16 @@ expect label "Review count" value "1 record"
 expect label "WIP entry changes" value "On entry*#wip*On exit*#wip"
 settle 0.6
 snapshot "reopened"
+camera -1360 0
+wait for label "Backlog count" value "0 records"
+expect label "Todo count" value "0 records"
+expect label "Next count" value "0 records"
+settle 0.5
+snapshot "first-columns"
+camera 1360 0
+wait for label "Documented count" value "0 records"
+expect label "Done count" value "0 records"
+expect label "Review count" value "1 record"
+expect field "title" value "Review release notes"
+settle 0.5
+snapshot "last-columns"

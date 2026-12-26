@@ -7,6 +7,10 @@ on:
         description: Supply an earlier commit to prepare a pair of Linux GPU probes instead
         type: string
         default: ''
+      smoke:
+        description: Build the frame probe and exercise native windows on the hosted runners
+        type: boolean
+        default: false
       link:
         description: Link the native debug executables after checking
         type: boolean
@@ -24,7 +28,7 @@ env:
 
 jobs:
   native:
-    if: inputs.baseline == ''
+    if: inputs.baseline == '' && !inputs.smoke
     strategy:
       fail-fast: false
       matrix:
@@ -50,6 +54,40 @@ jobs:
           export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
           export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache"
           target/debug/lince --build-info
+
+  window:
+    if: inputs.baseline == '' && inputs.smoke
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/desktop-toolchain
+        env:
+          BUILD_TARGET: x86_64-unknown-linux-gnu
+      - run: cargo build --locked -p lince-stage --example desktop-smoke
+      - if: runner.os != 'Linux'
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          scratch=$(mktemp -d)
+          export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache"
+          target/debug/examples/desktop-smoke --window-only
+      - if: runner.os == 'Linux'
+        run: tar -C target/debug/examples -czf target/desktop-smoke.tar.gz desktop-smoke
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-desktop-smoke
+          path: target/desktop-smoke.tar.gz
+          retention-days: 3
 
   linux-probes:
     if: inputs.baseline != ''

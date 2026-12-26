@@ -61,6 +61,55 @@ fn record_query(ast: Json) -> Result<Protein, String> {
 }
 
 impl Access {
+    fn crossings(&mut self, name: &str, cfg: &Json) -> Result<(), String> {
+        for (key, label) in [("enter", "entry"), ("leave", "exit")] {
+            if let Some(value) = cfg.get(key).filter(|v| !v.is_null()) {
+                let rule = crate::canvas_host::review_area_crossing(value)?;
+                self.details.push(format!(
+                    "{name} on {label} would change matching Records ({}). Review this rule in the Area before enabling it.",
+                    rule.describe()
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn board(&mut self, name: &str, data: &Json) -> Result<(), String> {
+        if data.as_object().is_some_and(|m| m.is_empty()) {
+            return Ok(());
+        }
+        let areas = data
+            .get("areas")
+            .and_then(Json::as_array)
+            .filter(|a| a.len() == 1 + lince_components::kanban::COLUMNS.len())
+            .ok_or("Review all Kanban Areas before copying.")?;
+        for (index, area) in areas.iter().enumerate() {
+            let cfg = &area["settings"]["configuration"];
+            if ["enter", "leave"]
+                .iter()
+                .any(|key| cfg["overrides"].get(*key).is_some())
+            {
+                return Err("Review the column overrides with the Kanban owner.".into());
+            }
+            for query in [
+                &cfg["filter"],
+                &cfg["overrides"]["filter"],
+                &cfg["protein"]["draft"]["query"],
+                &cfg["column_filter"]["draft"]["query"],
+                &cfg["change_filter"]["draft"]["query"],
+            ] {
+                if !query.is_null() && query != "" {
+                    record_query(query.clone())?;
+                }
+            }
+            self.crossings(
+                &format!("Kanban {name} Area {}", index + 1),
+                &cfg["changes"],
+            )?;
+        }
+        Ok(())
+    }
+
     async fn resolve(
         &mut self,
         engine: &engine::Engine,
@@ -144,6 +193,11 @@ impl Access {
                     } else {
                         ("query", lince_components::kanban::MAX_QUERY_BYTES)
                     };
+                    if item.kind == "kanban"
+                        && let Some(data) = item.state.get("data")
+                    {
+                        self.board(&item.id, data)?;
+                    }
                     let value = item.config.get(key);
                     if let Some(query) = value.filter(|query| query.is_object()) {
                         record_query(query.clone())?;
@@ -164,16 +218,7 @@ impl Access {
                 }
                 "area" => {
                     if let Some(cfg) = item.config.get("configuration") {
-                        for key in ["enter", "leave"] {
-                            if let Some(value) = cfg.get(key) {
-                                let rule = crate::canvas_host::review_area_crossing(value)?;
-                                self.details.push(format!(
-                                    "Area {} on {key} would change matching Records ({}). This rule stays off until you review it in the Area.",
-                                    item.id,
-                                    rule.describe()
-                                ));
-                            }
-                        }
+                        self.crossings(&format!("Area {}", item.id), cfg)?;
                     }
                 }
                 "program" => {
@@ -421,4 +466,39 @@ pub(super) async fn preview(
         summary: format!("{summary} {}", bound.summary),
         export,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn setup_previews_the_disarmed_board_and_rejects_bad_record_rules() {
+        let query: Json = serde_json::from_str(&crate::component_settings::kanban_query()).unwrap();
+        let mut data =
+            json!({"areas":vec![json!({"settings":{"configuration":{"filter":query}}});8]});
+        data["areas"][1]["settings"]["configuration"]["changes"] = json!({
+            "enter":{"quantity":"+=0.125","assert":["waiting"],"retract":[]}
+        });
+        let mut access = Access::default();
+        access.board("review", &data).unwrap();
+        assert!(
+            access
+                .details
+                .iter()
+                .any(|detail| detail.contains("+=0.125")
+                    && detail.contains("waiting")
+                    && detail.contains("before enabling"))
+        );
+        let mut bad = data.clone();
+        bad["areas"][1]["settings"]["configuration"]["changes"]["enter"]["assign"] =
+            json!(["private-person"]);
+        assert!(access.board("review", &bad).is_err());
+        bad = data.clone();
+        bad["areas"][1]["settings"]["configuration"]["changes"]["enter"]["quantity"] = json!("/=0");
+        assert!(access.board("review", &bad).is_err());
+        data["areas"][2]["settings"]["configuration"]["filter"] = json!({"source":"unsupported"});
+        assert!(access.board("review", &data).is_err());
+    }
 }

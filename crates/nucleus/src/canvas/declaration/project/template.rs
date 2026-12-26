@@ -1,3 +1,4 @@
+mod board;
 mod selection;
 use super::*;
 use serde_json::json;
@@ -265,6 +266,14 @@ impl Template {
         let mut slots = Slots::default();
         let mut names = BTreeMap::new();
         for item in &mut definition.layout.items {
+            for paint in item.metadata.paint.values_mut() {
+                paint.paused = true;
+            }
+            if item.kind == "kanban"
+                && let Some(data) = item.state.get_mut("data")
+            {
+                board::prepare(data)?;
+            }
             if let Some((kind, key)) = Input::for_kind(&item.kind) {
                 let raw = match kind {
                     Input::Record => item
@@ -312,7 +321,8 @@ impl Template {
                     .as_ref()
                     .is_some_and(|m| matches!(m.texture, Texture::Asset { .. }))
                 || item.kind == "import"
-                || item.kind == "kanban" && !item.state.is_empty()
+                || item.kind == "kanban"
+                    && item.state.get("data").is_some_and(|data| !board::portable(data))
                 || item.kind == "area"
                     && item
                         .config

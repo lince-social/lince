@@ -130,7 +130,7 @@ fn protein_queries_are_structured_and_bounded_and_retain_their_field_types() {
 #[test]
 fn kanban_projects_nested_area_filters_as_fields_and_disarms_imported_effects() {
     let query = json!({"source":"record","limit":10});
-    let configuration = json!({"area.filter":query.to_string(),"area.name":"One","shape":"box","changes":{"enter":{"quantity":"5"}}});
+    let mut configuration = json!({"area.filter":query.to_string(),"area.name":"One","shape":"box","changes":{"enter":{"quantity":"5"}}});
     let state = json!({"areas":[{"id":"test","settings":{"configuration":configuration.to_string(),"activate":true}}]});
     let file = fields::board_fields(&state, true).unwrap();
     assert_eq!(
@@ -140,6 +140,7 @@ fn kanban_projects_nested_area_filters_as_fields_and_disarms_imported_effects() 
     assert!(!file.to_string().contains("area."));
     let copy = fields::board_fields(&file, false).unwrap();
     assert_eq!(copy["areas"][0]["settings"]["activate"], false);
+    configuration["changes_enabled"] = json!(false);
     assert_eq!(
         serde_json::from_str::<Value>(
             copy["areas"][0]["settings"]["configuration"]

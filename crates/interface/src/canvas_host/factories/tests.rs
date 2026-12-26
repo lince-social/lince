@@ -260,6 +260,36 @@ fn store_kanban_serializes_structured_regions_and_disarms_a_private_copy() {
     let configuration = &areas[1]["settings"]["configuration"];
     assert_eq!(configuration["filter"]["source"], "record");
     assert!(configuration.get("area.name").is_none());
+    let template = api::declaration::Template::export(&d).unwrap();
+    assert_eq!(template.inputs().len(), 1);
+    let (name, input) = template.inputs().first_key_value().unwrap();
+    assert_eq!(*input, api::declaration::Input::Protein);
+    let project = template.render(false).unwrap();
+    let (_, portable) =
+        api::declaration::Template::read(project.root, |_| Err("Unexpected part.".into())).unwrap();
+    let protein = nucleus::new_uid("r");
+    let bound = portable
+        .bind(&BTreeMap::from([(name.clone(), protein.clone())]))
+        .unwrap();
+    let renewed = remount(&copy_component(&bound));
+    let board = &renewed.layout.items[0];
+    assert_eq!(board.config["query"], protein);
+    assert_eq!(board.bindings, [protein]);
+    let areas_after = board.state["data"]["areas"].as_array().unwrap();
+    assert_eq!(areas_after.len(), areas.len());
+    assert!(
+        areas_after[0]["settings"]["configuration"]["protein"]
+            .get("draft")
+            .is_none()
+    );
+    assert_eq!(
+        areas_after[1]["settings"]["configuration"]["changes_enabled"],
+        false
+    );
+    assert_eq!(
+        areas_after[1]["settings"]["configuration"]["filter"],
+        configuration["filter"]
+    );
     let restored = remount(&copy_component(&d));
     let restored_areas = restored.layout.items[0].state["data"]["areas"]
         .as_array()
@@ -267,10 +297,11 @@ fn store_kanban_serializes_structured_regions_and_disarms_a_private_copy() {
     assert_eq!(restored_areas.len(), 8);
     for (before, after) in areas.iter().zip(restored_areas) {
         assert_eq!(after["settings"]["activate"], false);
-        assert_eq!(
-            before["settings"]["configuration"],
-            after["settings"]["configuration"]
-        );
+        let mut expected = before["settings"]["configuration"].clone();
+        if expected.get("changes").is_some() {
+            expected["changes_enabled"] = json!(false);
+        }
+        assert_eq!(expected, after["settings"]["configuration"]);
     }
 }
 

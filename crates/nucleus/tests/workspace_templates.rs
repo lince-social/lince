@@ -229,3 +229,49 @@ fn setup_expressions_only_select_from_reviewed_ids_and_do_not_execute_on_read() 
         assert!(inert.select(&rows).is_err(), "{expression}");
     }
 }
+
+#[test]
+fn a_board_template_detaches_its_local_source_and_preserves_disabled_column_layouts() {
+    use serde_json::json;
+    let inputs = values();
+    let mut d = read(SOURCE).unwrap().bind(&inputs).unwrap();
+    d.layout.items.truncate(1);
+    let item = &mut d.layout.items[0];
+    item.kind = "kanban".into();
+    item.config.remove("protein");
+    item.config.insert("query".into(), json!(inputs["tasks"]));
+    let ids = (1..=8).map(|n| format!("{n:032x}")).collect::<Vec<_>>();
+    let areas=ids.iter().enumerate().map(|(index,id)| {
+        let cfg=if index==0 {
+            json!({"name":"Source","protein":{"source":"Local","draft":{"query":{"source":"record","where":[{"uid_eq":inputs["brief"]}]}}}})
+        } else {
+            json!({"name":"Review", "filter":{"source":"record","limit":10},"changes":{"enter":{"assert":["review"],"retract":[]}}})
+        };
+        json!({"id":id,"geometry":{"position":[index*300,400],"size":[300,300]},"spatial":{},"settings":{"activate":true,"configuration":cfg}})
+    }).collect::<Vec<_>>();
+    item.state.insert("data".into(),json!({"board":{"source":ids[0],"columns":ids[1..].iter().map(|id|json!({"area":id})).collect::<Vec<_>>()},"areas":areas}));
+    let exported = Template::export(&d).unwrap();
+    let project = exported.render(false).unwrap();
+    assert!(!project.root.contains(&inputs["tasks"]));
+    assert!(!project.root.contains(&inputs["brief"]));
+    let name = exported.inputs().first_key_value().unwrap().0.clone();
+    let saved = nucleus::new_uid("r");
+    let bound = read(&project.root)
+        .unwrap()
+        .bind(&BTreeMap::from([(name, saved.clone())]))
+        .unwrap();
+    let after = &bound.layout.items[0];
+    assert_eq!(after.config["query"], saved);
+    assert_eq!(after.bindings, [saved]);
+    let areas = &after.state["data"]["areas"];
+    assert_eq!(areas[2]["geometry"]["position"], json!([600, 400]));
+    assert_eq!(areas[2]["settings"]["activate"], false);
+    assert_eq!(
+        areas[2]["settings"]["configuration"]["changes_enabled"],
+        false
+    );
+    let state = d.layout.items[0].state.get_mut("data").unwrap();
+    state["areas"][2]["settings"]["configuration"]["filter"]["where"] =
+        json!([{"uid_eq":inputs["brief"]}]);
+    assert!(Template::export(&d).is_err());
+}

@@ -149,6 +149,20 @@ pub fn board_fields(value: &Value, to_file: bool) -> Result<Value, String> {
         } else {
             let mut cfg = project(value, false, true)?;
             source(&mut cfg)?;
+            if cfg.get("changes").is_some() {
+                cfg["changes_enabled"] = json!(false);
+            }
+            if let Some(overrides) = cfg.get_mut("scene_area")
+                && [
+                    "area.changes.enter",
+                    "area.changes.leave",
+                    "area.changes.off",
+                ]
+                .iter()
+                .any(|key| overrides.get(*key).is_some())
+            {
+                overrides["area.changes.off"] = json!(true);
+            }
             if private(&cfg) {
                 return Err("Remove private data from the Kanban settings.".into());
             }

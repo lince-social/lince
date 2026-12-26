@@ -6,11 +6,6 @@
 #
 #     .github/ailuros-installed.sh <lince-x86_64-unknown-linux-gnu.tar.gz> <absent|provided>
 #
-# The packaged archive (as `build.yml` packages it) is unpacked and its `bin` folder (`lince` and the
-# `lince-cad-brepkit` worker beside it) is all that runs in a
-# container: no source tree, so nothing under `crates/laboratory` or `institute/` can be read at
-# run time; no network; no Rust compiler, Cargo or rustup; empty HOME and XDG folders.
-#
 # - `absent`: no external CAD or simulation provider is installed either (no kicad-cli, ngspice,
 #   iverilog, espflash, esptool). Commodity's route must pass on the bundled evaluators alone, and
 #   the Tools view must say each external provider is not detected.
@@ -64,7 +59,7 @@ trap cleanup EXIT
 tar -xzf "$archive" -C "$unpacked"
 binary=$unpacked/lince/bin/lince
 [[ -x $binary ]] || { echo "The archive holds no lince/bin/lince" >&2; exit 1; }
-# The whole packaged bin folder is mounted: the CAD worker ships beside the program.
+[[ ! -e $unpacked/lince/bin/lince-cad-brepkit ]] || { echo "Unexpected separate CAD executable" >&2; exit 1; }
 bin=$unpacked/lince/bin
 
 image=lince-ailuros-installed-$mode
@@ -136,8 +131,6 @@ bash .github/ailuros-workers.sh bash "$0" --isolated "$root" "$bin" "$(realpath 
     "$mode" "$providers" "${GITHUB_SHA:-unknown}" <<'INSIDE'
 set -euo pipefail
 lince=/opt/lince/bin/lince
-# The brepkit CAD worker travels in the same bin folder and must run from there.
-[[ -x /opt/lince/bin/lince-cad-brepkit ]] || { echo "The package holds no executable lince/bin/lince-cad-brepkit" >&2; exit 1; }
 mkdir -p "$HOME"
 scratch=$(mktemp -d)
 export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state"
@@ -189,10 +182,8 @@ if info.get("instrumented") is not False or info.get("profile") != "release" or 
     sys.exit(f"not the packaged release build: {info}")
 if info.get("revision") != sys.argv[2] or info.get("target") != "x86_64-unknown-linux-gnu":
     sys.exit(f"installed release does not match revision {sys.argv[2]} and target: {info}")
-digests = {}
-for program in ("lince", "lince-cad-brepkit"):
-    with open("/opt/lince/bin/" + program, "rb") as binary:
-        digests[program] = hashlib.file_digest(binary, "sha256").hexdigest()
+with open("/opt/lince/bin/lince", "rb") as binary:
+    digests = {"lince": hashlib.file_digest(binary, "sha256").hexdigest()}
 print("build info:", json.dumps(info))
 with open(f"/reports/installed-{sys.argv[3]}-identity.json", "w") as out:
     json.dump({"build": info, "sha256": digests}, out, indent=2)
@@ -210,7 +201,6 @@ run() {
 run --suite all
 # Ailuros through the installed controls, on the bundled evaluators.
 run --suite ailuros
-# The released solid evaluator, packaged beside lince, answering a part (Ailuros 04).
 run --suite ailuros-installed
 # The existing Edit cases and the component store, as regressions.
 run --suite edit

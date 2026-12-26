@@ -5,7 +5,7 @@
 # centroid for the selected revision. For additive jobs derive a 3MF build with explicit units,
 # orientation, tessellation tolerance and the extensions the receiving slicer supports. Recheck
 # the sliced dimensions. Editing the original bore must invalidate both exports."), through the
-# installed controls alone, exported and read by `lince-cad-brepkit` beside the installed `lince`.
+# installed controls alone.
 #
 # Tagged `ailuros-installed` only: `.github/ailuros-installed.sh` runs it on the packaged archive
 # (`--suite ailuros-installed`). `crates/laboratory/tests/ailuros_cad_workers.rs` checks the same

@@ -20,58 +20,45 @@ use lince_laboratory::bracket::{
     kernels::{
         KernelAdapter, METHOD, Operation, OperationResult, ResultKind, Trial, adapter_method,
     },
+    solids as evaluator,
 };
-use lince_worker::child::{Method, main_with};
-use std::{error::Error, process::ExitCode};
+use lince_worker::Method;
+use std::error::Error;
 
 mod exchange;
 mod hollow;
 mod solids;
 
-fn main() -> ExitCode {
-    main_with(&[
-        Method {
-            name: METHOD,
-            run: |step, args| {
-                one_core()?;
-                adapter_method(&mut Brepkit::default(), step, args)
-            },
+pub const METHODS: &[Method] = &[
+    Method {
+        name: METHOD,
+        run: |step, args| {
+            one_core()?;
+            adapter_method(&mut Brepkit::default(), step, args)
         },
-        Method {
-            name: lince_laboratory::bracket::solids::METHOD,
-            run: |program, parameters| {
-                one_core()?;
-                lince_laboratory::bracket::solids::solids_method(
-                    &mut solids::Brepkit::default(),
-                    program,
-                    parameters,
-                )
-            },
+    },
+    Method {
+        name: evaluator::METHOD,
+        run: |program, parameters| {
+            one_core()?;
+            evaluator::solids_method(&mut solids::Brepkit::default(), program, parameters)
         },
-        Method {
-            name: lince_laboratory::bracket::solids::IMPORT_METHOD,
-            run: |step, request| {
-                one_core()?;
-                lince_laboratory::bracket::solids::import_method(
-                    &mut solids::Brepkit::default(),
-                    step,
-                    request,
-                )
-            },
+    },
+    Method {
+        name: evaluator::IMPORT_METHOD,
+        run: |step, request| {
+            one_core()?;
+            evaluator::import_method(&mut solids::Brepkit::default(), step, request)
         },
-        Method {
-            name: lince_laboratory::bracket::solids::EXPORT_METHOD,
-            run: |request, parameters| {
-                one_core()?;
-                lince_laboratory::bracket::solids::export_method(
-                    &mut solids::Brepkit::default(),
-                    request,
-                    parameters,
-                )
-            },
+    },
+    Method {
+        name: evaluator::EXPORT_METHOD,
+        run: |request, parameters| {
+            one_core()?;
+            evaluator::export_method(&mut solids::Brepkit::default(), request, parameters)
         },
-    ])
-}
+    },
+];
 
 fn one_core() -> Result<(), String> {
     rayon::ThreadPoolBuilder::new()
@@ -139,7 +126,9 @@ fn sketch(width: f64, depth: f64, conflict: Option<f64>) -> Attempt<Option<Vec<P
 fn validated(m: &Topology, body: SolidId) -> Attempt<()> {
     let report = ops::validate::validate_solid(m, body)?;
     if !report.is_valid() {
-        let issue = report.issues.iter()
+        let issue = report
+            .issues
+            .iter()
             .find(|i| i.severity == ops::validate::Severity::Error)
             .map(|i| i.description.as_str())
             .unwrap_or("unspecified issue");

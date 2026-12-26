@@ -1633,6 +1633,152 @@ dependencies = [
 ]
 
 [[package]]
+name = "brepkit-algo"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9bc075446d3756cfe172f4d63c92565608fb8668206fa37f034aa4cec53eddf"
+dependencies = [
+ "brepkit-math",
+ "brepkit-topology",
+ "log",
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "brepkit-blend"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0c573e09eb53732474ca6a1ed6954c3876a3d15c03a79ba53e2207030da1430"
+dependencies = [
+ "brepkit-math",
+ "brepkit-topology",
+ "log",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "brepkit-check"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "976b0e566996b6377b5be9d916a2113d700af839c93ece1e340feee26faaaef4"
+dependencies = [
+ "brepkit-geometry",
+ "brepkit-math",
+ "brepkit-topology",
+ "rayon",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "brepkit-geometry"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "74a1a7fbaffc6b2f13f260e662752cbb48fa7286e238ebe90ec87cdb6f426a9f"
+dependencies = [
+ "brepkit-math",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "brepkit-heal"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2e1826376a2c8c7e10d0476c1d45260e4097f8302dc23d6eb9842aba0e95520"
+dependencies = [
+ "bitflags 2.13.2",
+ "brepkit-geometry",
+ "brepkit-math",
+ "brepkit-topology",
+ "log",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "brepkit-io"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a16a3edd2c13cda4d757aa9b728d5eae268aa315fb59f81255b6cad3f491423"
+dependencies = [
+ "brepkit-math",
+ "brepkit-operations",
+ "brepkit-topology",
+ "log",
+ "quick-xml 0.42.0",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
+name = "brepkit-math"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a21de6ef03c8de5ce9b366512d505efa2588b40c16353db93b14e57936888135"
+dependencies = [
+ "log",
+ "rayon",
+ "robust",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "brepkit-offset"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b38ed2fae7b25dc29bfd334bc6850ee02fcad5a9c49b4965d3779b424f2bfb9b"
+dependencies = [
+ "brepkit-geometry",
+ "brepkit-math",
+ "brepkit-topology",
+ "log",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "brepkit-operations"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "437f3ad4f5d84768fd1b26fea8d1c42c9d3a9ceb46ea880c814f9203befe9a77"
+dependencies = [
+ "brepkit-algo",
+ "brepkit-blend",
+ "brepkit-check",
+ "brepkit-geometry",
+ "brepkit-heal",
+ "brepkit-math",
+ "brepkit-offset",
+ "brepkit-sketch",
+ "brepkit-topology",
+ "log",
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "brepkit-sketch"
+version = "4.12.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "21a1de97b8e884afe599ec1f35023894c45b1e65711457a3b5ab626415807df4"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "brepkit-topology"
+version = "4.12.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e124936b5ce970d2d42ee6104188c4e9748dba0efc3e8ab98f28b3f010638f1"
+dependencies = [
+ "brepkit-math",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "brotli"
 version = "8.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7140,6 +7286,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-brepkit"
+version = "0.8.0"
+dependencies = [
+ "brepkit-algo",
+ "brepkit-io",
+ "brepkit-math",
+ "brepkit-operations",
+ "brepkit-topology",
+ "lince-laboratory",
+ "lince-worker",
+ "lince-world",
+ "rayon",
+ "zip",
+]
+
+[[package]]
 name = "lince-cell"
 version = "0.8.0"
 dependencies = [
@@ -7616,6 +7778,7 @@ dependencies = [
  "lince-automata",
  "lince-av",
  "lince-boards",
+ "lince-brepkit",
  "lince-cell",
  "lince-circuit-review",
  "lince-component-hosts",

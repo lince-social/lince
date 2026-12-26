@@ -4,7 +4,7 @@ Extract the entire archive and keep the `bin` and `share` directories together. 
 
 | Platform | Archive | Launch |
 | --- | --- | --- |
-| Linux x64 | `lince-x86_64-unknown-linux-gnu.tar.gz` | Run `lince/bin/lince` in Wayland. The archive also includes Park and the CAD worker. |
+| Linux x64 | `lince-x86_64-unknown-linux-gnu.tar.gz` | Run `lince/bin/lince` in Wayland. Park and the CAD engine are built into Lince. |
 | Windows x64 | `lince-x86_64-pc-windows-msvc.zip` | Install the GPU vendor’s Vulkan driver and open `lince\bin\lince.exe`. |
 | Apple Silicon | `lince-aarch64-apple-darwin.tar.gz` | Run `lince/bin/lince` from a terminal with the Vulkan SDK active. |
 | Intel Mac | `lince-x86_64-apple-darwin.tar.gz` | Run `lince/bin/lince` from a terminal with the Vulkan SDK active. |

@@ -3,7 +3,7 @@
 # `lince_world::cad_history` to reuse unaffected results. Preview broken references on insertion,
 # suppression and reordering. Preserve unique face matches, highlight split descendants and
 # journal the user's choice when intent is ambiguous."), through the installed controls alone,
-# with the packaged `lince-cad-brepkit` answering. Tagged `ailuros-installed`:
+# tagged `ailuros-installed`:
 # `.github/ailuros-installed.sh` runs it on the packaged archive.
 #
 # Features in order: 1 base · 2 outline 80 × 40 (x 0 to 80, y 0 to 40) · 3 extrude 8 → plate ·

@@ -10,7 +10,7 @@ name: Ailuros tests
 # audit is separate so we can cross-check with its instrumentation absent.
 #
 # The `cad-workers` group builds all six kernel workers in parallel (OCCT,
-# truck, monstertruck, SolidCraft, arris, brepkit) from their own manifests in Ubuntu 26.04 (whose
+# truck, monstertruck, SolidCraft, arris, brepkit) in Ubuntu 26.04 (whose
 # OCCT has TKDESTEP) and runs the ignored 04 tests `lince-laboratory --test ailuros_cad_workers`
 # against them: brepkit's qualification, and the release rule that must select the packaged
 # kernel (`kernels::RELEASED_DRIVER`) on the trials of all six.
@@ -716,8 +716,7 @@ jobs:
             # These programs run on a different machine. Override the
             # checkout's target-cpu=native before compiling their dependencies.
             export RUSTFLAGS="-C target-cpu=x86-64"
-            manifest="crates/laboratory/cad-workers/$ADAPTER/Cargo.toml"
-            cargo build --locked --release --manifest-path "$manifest" --target-dir "$PWD/target/cad"
+            bash .github/scripts/build-cad-adapter.sh
             install -m755 "target/cad/release/lince-cad-$ADAPTER" target/qualification/
           fi
       - uses: actions/upload-artifact@v4
@@ -1272,7 +1271,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
-          # The features the packaged application is built with (`cargo xtask park release`).
+          # The features the packaged application is built with (`cargo xtask release`).
           cargo metadata --locked --format-version 1 --features lince/instinct,lince/park,lince/facade \
             > "$RUNNER_TEMP/out/metadata.json"
           python3 .github/ailuros-graph.py < "$RUNNER_TEMP/out/metadata.json" 2>&1 \
@@ -1323,7 +1322,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p target
-          cargo xtask park release --target "$BUILD_TARGET" > target/release-build-info.json
+          cargo xtask release --target "$BUILD_TARGET" > target/release-build-info.json
           bash .github/scripts/build-identity.sh release target/release-build-info.json
       - name: Package the binary
         if: steps.desktop.outputs.found != 'true'
@@ -1335,9 +1334,6 @@ jobs:
           [[ $(od -An -tx1 -N4 "$executable" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected an ELF executable' >&2; exit 1; }
           root=$RUNNER_TEMP/package
           install -Dm755 "$executable" "$root/lince/bin/lince"
-          kernel=$(dirname "$executable")/lince-cad-brepkit
-          [[ $(od -An -tx1 -N4 "$kernel" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected the lince-cad-brepkit ELF beside the application' >&2; exit 1; }
-          install -Dm755 "$kernel" "$root/lince/bin/lince-cad-brepkit"
           tar -I 'gzip -1' -cf "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" -C "$root" lince
       - name: Upload the installed release for headless GPU checks
         id: uploaded

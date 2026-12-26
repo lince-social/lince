@@ -195,6 +195,7 @@ cap-primitives = "=4.0.3"
 rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "event", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+lince-brepkit = { path = "../brepkit" }
 # The tray icon (`tray`): a StatusNotifierItem on the session bus.
 ksni = { version = "=0.3.7", default-features = false, features = ["async-io"] }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.

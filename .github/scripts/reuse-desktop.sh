@@ -46,17 +46,14 @@ for run in $runs; do
     expected=$(unzip -p "$archive" "$package.sha256")
     [[ "$expected" == "$(sha256sum "$scratch/$package" | cut -d ' ' -f1)  $package" ]]
     mkdir "$scratch/package"
-    tar -xf "$scratch/$package" -C "$scratch/package" lince/revision lince/build-info.json lince/bin/lince lince/bin/lince-cad-brepkit
+    tar -xf "$scratch/$package" -C "$scratch/package" lince/revision lince/build-info.json lince/bin/lince
     [[ $(<"$scratch/package/lince/revision") == "$GITHUB_SHA" ]]
     mv "$scratch/package/lince/build-info.json" "$scratch/info.json"
-    mv "$scratch/package/lince/bin/"{lince,lince-cad-brepkit} "$scratch/"
+    mv "$scratch/package/lince/bin/lince" "$scratch/"
   fi
   bash .github/scripts/build-identity.sh "$mode" "$scratch/info.json"
-  for binary in "$scratch"/lince "$scratch"/lince-cad-brepkit; do
-    if [[ $mode == debug && $binary == */lince-cad-brepkit ]]; then continue; fi
-    [[ $(od -An -tx1 -N4 "$binary" | tr -d ' \n') == 7f454c46 ]]
-    install -Dm755 "$binary" "$destination/$(basename "$binary")"
-  done
+  [[ $(od -An -tx1 -N4 "$scratch/lince" | tr -d ' \n') == 7f454c46 ]]
+  install -Dm755 "$scratch/lince" "$destination/lince"
   if [[ $mode == release ]]; then mv "$scratch/$package" "$RUNNER_TEMP/$package"; fi
   echo "Reused $mode desktop from $workflow run $run for $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
   echo "found=true" >> "$GITHUB_OUTPUT"

@@ -155,6 +155,12 @@ impl Failure {
             .trim();
         let lower = error.to_lowercase();
         let any = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+        if let Some(reason) = crate::communication::native::plan_restriction(error) {
+            return Self {
+                reason: reason.into(),
+                repair: Repair::Retry,
+            };
+        }
         if any(&[
             "authentication failed",
             "session expired",

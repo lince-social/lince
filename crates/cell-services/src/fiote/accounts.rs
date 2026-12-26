@@ -477,6 +477,11 @@ impl Host {
                 } else if !check.ready && current {
                     account.state = match check.stage {
                         Stage::Configuration => AccountState::Ready,
+                        _ if fiote::communication::native::plan_restriction(&check.detail)
+                            .is_some() =>
+                        {
+                            AccountState::PlanUnavailable
+                        }
                         Stage::Authentication => AccountState::SignInAgain,
                         Stage::ModelDiscovery | Stage::Inference if account.route == "model" => {
                             match Failure::of_reply(&check.detail).repair {

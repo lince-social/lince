@@ -2,6 +2,76 @@ use super::*;
 use fiote::config::{AccountState, ModelChoice};
 use fiote::connection::{Connection, Profile, Request as ConnectionRequest};
 
+#[tokio::test]
+async fn native_renewal_after_a_day_offline_survives_reopening_the_account() {
+    use fiote::communication::auth::{Account, Auth, Session};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("credentials");
+    let slot = "offline-account";
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let open = || Session {
+        auth: Auth::at(&endpoint).unwrap(),
+        store: Arc::new(credentials::Credential {
+            store: Arc::new(credentials::Store::new(directory.clone())),
+            slot: slot.into(),
+        }),
+        lock: Default::default(),
+    };
+    let saved = Account {
+        client_id: "oaiapp_fixture".into(),
+        subject: "same-person".into(),
+        host_id: "same-device".into(),
+        email: None,
+        access_token: Secret("expired".into()),
+        refresh_token: Secret("saved-refresh".into()),
+        id_token: Secret::default(),
+        scopes: vec!["chatgpt.tokens.use.direct".into()],
+        expires_at: nucleus::operation::now_ms() / 1000 - 86400,
+    };
+    credentials::Store::new(directory.clone())
+        .put(slot.into(), saved.encode().unwrap())
+        .await
+        .unwrap();
+    let server = async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut bytes = Vec::new();
+        while !String::from_utf8_lossy(&bytes).contains("resource=") {
+            assert!(bytes.len() < 8192);
+            assert_ne!(socket.read_buf(&mut bytes).await.unwrap(), 0);
+        }
+        let request = String::from_utf8(bytes).unwrap();
+        assert!(request.starts_with("POST /api/accounts/oauth/token "));
+        assert!(request.contains("refresh_token=saved-refresh"));
+        let reply = json!({
+            "access_token":"renewed", "refresh_token":"rotated",
+            "expires_in":3600, "token_type":"Bearer"
+        })
+        .to_string();
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+            reply.len()
+        );
+        socket.write_all(response.as_bytes()).await.unwrap();
+    };
+    let (first, second) = (open(), open());
+    let ((), a, b) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::join!(server, first.token(), second.token())
+    })
+    .await
+    .unwrap();
+    assert_eq!(a.unwrap().0, "renewed");
+    assert_eq!(b.unwrap().0, "renewed");
+    drop((first, second));
+    let reopened = open();
+    assert_eq!(reopened.token().await.unwrap().0, "renewed");
+    let current = Account::decode(&reopened.store.read().await.unwrap()).unwrap();
+    assert_eq!(current.refresh_token.0, "rotated");
+    assert_eq!(current.subject, saved.subject);
+}
+
 async fn configure(host: &Host, record: &str, settings: Settings) -> Status {
     host.handle(Request::Configure {
         record: record.into(),

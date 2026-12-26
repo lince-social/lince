@@ -72,27 +72,66 @@ pub(super) fn model_unavailable(value: &serde_json::Value) -> bool {
             .any(|phrase| message.contains(phrase)))
 }
 
+fn error_code(value: &serde_json::Value) -> Option<&str> {
+    value["error"]["code"]
+        .as_str()
+        .or_else(|| value["error"].as_str())
+        .or_else(|| value["code"].as_str())
+        .or_else(|| value["error"]["type"].as_str())
+}
+
+pub(super) fn access_token_rejected(value: &serde_json::Value) -> bool {
+    matches!(
+        error_code(value),
+        None | Some(
+            "invalid_token"
+                | "expired_token"
+                | "token_expired"
+                | "invalid_access_token"
+                | "access_token_expired"
+                | "unauthorized"
+                | "authentication_error"
+                | "invalid_api_key"
+        )
+    )
+}
+
+const PLAN_LIMIT: &str =
+    "The ChatGPT plan usage limit was reached. Wait for the account's usage window to reset.";
+const PLAN_UNAVAILABLE: &str = "ChatGPT plan usage is unavailable for this account or workspace. Check its plan usage settings.";
+const PERMISSION_DENIED: &str =
+    "This ChatGPT account lacks permission for the request. Check its workspace access.";
+
+pub fn plan_restriction(detail: &str) -> Option<&'static str> {
+    [PLAN_LIMIT, PLAN_UNAVAILABLE, PERMISSION_DENIED]
+        .into_iter()
+        .find(|&message| detail.contains(message))
+}
+
 pub fn http_error(status: reqwest::StatusCode, value: &serde_json::Value) -> String {
     if matches!(status.as_u16(), 400 | 403 | 404 | 422) && model_unavailable(value) {
         return format!("{MODEL_UNAVAILABLE} (HTTP {})", status.as_u16());
     }
-    let code = value["error"]["code"]
-        .as_str()
-        .or_else(|| value["error"].as_str())
-        .unwrap_or("unknown_error");
+    let code = error_code(value).unwrap_or("unknown_error");
     let code: String = code
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
         .take(100)
         .collect();
     let detail = match code.as_str() {
-        "subscription_sharing_usage_limit_exceeded" => {
-            "The ChatGPT plan usage limit was reached. Wait for the account's usage window to reset."
-        }
+        "subscription_sharing_usage_limit_exceeded" => PLAN_LIMIT,
         "subscription_sharing_usage_unavailable" | "subscription_sharing_user_not_eligible" => {
-            "ChatGPT plan usage is unavailable for this account or workspace. Check its plan usage settings."
+            PLAN_UNAVAILABLE
         }
-        "invalid_grant" | "invalid_token" => {
+        "insufficient_scope" | "insufficient_permissions" | "permission_denied" | "forbidden" => {
+            PERMISSION_DENIED
+        }
+        "invalid_grant"
+        | "invalid_token"
+        | "refresh_token_expired"
+        | "refresh_token_reused"
+        | "refresh_token_invalidated"
+        | "refresh_token_revoked" => {
             "The ChatGPT session expired or was revoked. Continue with ChatGPT again."
         }
         _ if status == reqwest::StatusCode::UNAUTHORIZED => {

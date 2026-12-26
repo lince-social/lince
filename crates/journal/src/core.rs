@@ -304,7 +304,10 @@ impl<S: Storage> JournalCore<S> {
             match self.shadow.apply(op) {
                 Ok(inverse) => {
                     applied.push(i);
-                    self.undo.record(batch.group, inverse);
+                    if !matches!(op, SceneOp::Setting { key, .. } if &**key == crate::temporary::KEY)
+                    {
+                        self.undo.record(batch.group, inverse);
+                    }
                 }
                 Err(e) => out.rejected.push((i, e)),
             }

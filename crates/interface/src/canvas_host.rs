@@ -546,7 +546,7 @@ impl Host {
                     &normalized_view,
                 )?)?;
             }
-            changes.ops.extend(history::record(&scene, &next));
+            changes.ops.extend(history::record(&scene, &next, &index));
             let committed = version.checked_add(changes.ops.len() as u64);
             let durable = self.commit(version, changes.ops, changes.refresh, &scene, live)?;
             if direct && let (Some(plan), Some(stamp)) = (native, committed) {

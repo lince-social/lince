@@ -50,7 +50,7 @@ impl Host {
         let editor = self.editor.clone();
         let receipt = Handle::current().block_on(editor.act(&engine, request, |call| {
             let mut receipt = next.accept_owner_edit(&call.request, result)?;
-            ops.extend(history::record(scene, &next));
+            ops.extend(history::record(scene, &next, &index));
             let checked = Arc::clone(&call);
             let durable = self.commit(
                 version,

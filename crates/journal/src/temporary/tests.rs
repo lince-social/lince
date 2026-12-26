@@ -393,3 +393,77 @@ fn reveal_triggers_tiling_and_new_groups_cannot_retain_volatile_references() {
         journal.persistent_scene()
     );
 }
+
+#[test]
+fn shutdown_flushes_persistent_changes_and_excludes_scratch_data_from_every_recovery_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = DirStorage::open(dir.path()).unwrap();
+    let (journal, _, mut lanes) = Journal::open_with(storage, Options::default()).unwrap();
+    let lane = &mut lanes[0];
+    lane.push(Batch::one(workspace(PERSONAL)));
+    lane.push(Batch {
+        group: 2,
+        ops: layout(),
+    });
+    lane.push(Batch::one(note(ITEM, "last-draft")));
+    lane.push(Batch::one(SceneOp::SetWorkspace {
+        pid: PERSONAL,
+        value: WorkspaceValue::Name("Saved on close".into()),
+    }));
+    lane.request_snapshot();
+    assert!(lane.pump());
+    journal.close_for_exchange().unwrap();
+    let storage = DirStorage::open(dir.path()).unwrap();
+    let recovered = recover(&storage).unwrap();
+    assert!(recovered.notices.is_empty(), "{:?}", recovered.notices);
+    assert_eq!(recovered.scene.workspaces.len(), 1);
+    assert_eq!(
+        &*recovered.scene.workspaces[&PERSONAL].name,
+        "Saved on close"
+    );
+    assert!(recovered.scene.placements.is_empty());
+    assert!(recovered.scene.settings.is_empty());
+    for entry in std::fs::read_dir(dir.path()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            assert_clean(&std::fs::read(path).unwrap());
+        }
+    }
+}
+
+#[test]
+fn temporary_edits_cannot_shadow_global_preferences_or_durable_receipts() {
+    let mut journal = core();
+    push(&mut journal, 1, vec![workspace(PERSONAL)]);
+    let key = "canvas.receipt.permanent";
+    push(
+        &mut journal,
+        0,
+        vec![set(Pid::NIL, key, Some(Value::Int(8)))],
+    );
+    push(&mut journal, 2, layout());
+    let original = journal.scene().clone();
+    for global in [
+        note(Pid::NIL, "user.setting"),
+        note(Pid::NIL, key),
+        SceneOp::SetOutput {
+            key: "display".into(),
+            output: Some(Box::new(Output {
+                workspace: Some(PERSONAL),
+                history: vec![],
+            })),
+        },
+    ] {
+        let batch = Batch {
+            group: 3,
+            ops: vec![note(ITEM, "draft"), global],
+        };
+        let pushed = journal.push(3, 3, &batch).0;
+        assert!(!pushed.rejected.is_empty());
+        assert_eq!(journal.scene(), &original);
+    }
+    assert_eq!(
+        journal.persistent_scene().settings[&(Pid::NIL, key.into())],
+        Value::Int(8)
+    );
+}

@@ -280,6 +280,24 @@ impl Temporary {
                     reference(r.workspace) && r.parent.is_none_or(reference)
                 }
                 SetMaterial(m) => reference(m.workspace),
+                SetOutput { .. } if scope.owner.is_some() => false,
+                Setting {
+                    pid: Pid::NIL,
+                    key,
+                    value,
+                } if scope.owner.is_some() => {
+                    let marker = key.starts_with("canvas.receipt.")
+                        || key.starts_with("workspace.pending-crossing.")
+                        || key.starts_with("workspace.pending-area.");
+                    if value.is_none() {
+                        marker || &**key == "canvas.action-history"
+                    } else {
+                        marker
+                            && (!scene.settings.contains_key(&(Pid::NIL, key.clone()))
+                                || self.global.get(key).copied() == scope.owner)
+                            && value.as_ref().is_none_or(|v| value_refs(v, &reference))
+                    }
+                }
                 Setting { value: Some(v), .. } => value_refs(v, &reference),
                 _ => true,
             };

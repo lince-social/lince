@@ -131,7 +131,7 @@ pub(super) fn recover(
     api::State::new(current, registry)
 }
 
-pub(super) fn record(scene: &Scene, next: &api::State) -> Vec<SceneOp> {
+pub(super) fn record(scene: &Scene, next: &api::State, index: &snapshot::Index) -> Vec<SceneOp> {
     let mut ops = Vec::new();
     let kept = next.kept_receipts();
     let next_workspace_id = next.head().next_workspace_id;
@@ -140,12 +140,27 @@ pub(super) fn record(scene: &Scene, next: &api::State) -> Vec<SceneOp> {
         .map(|k| receipt_key(&k.receipt.request_id))
         .collect();
     for k in &kept {
+        if k.receipt.revision != next.snapshot.revision
+            && k.receipt.persistence == api::Persistence::Applied
+        {
+            continue;
+        }
         let key = receipt_key(&k.receipt.request_id);
         if scene
             .settings
             .contains_key(&(Pid::NIL, Text::from(key.as_str())))
         {
             continue;
+        }
+        if let Some(workspace) = k.receipt.workspace
+            && let Some(&pid) = index.spaces.get(&workspace)
+            && lince_journal::temporary::is(scene, pid)
+        {
+            ops.push(SceneOp::Setting {
+                pid,
+                key: lince_journal::temporary::KEY.into(),
+                value: Some(Value::Bool(true)),
+            });
         }
         ops.push(SceneOp::Setting {
             pid: Pid::NIL,
@@ -244,7 +259,7 @@ mod tests {
             let mut index = snapshot::Index::new(&scene).expect("an index");
             let mut changes =
                 apply::plan(&scene, &mut index, &before, &next.snapshot).expect("planned");
-            changes.ops.extend(record(&scene, &next));
+            changes.ops.extend(record(&scene, &next, &index));
             for op in &changes.ops {
                 bytes += lince_journal::codec::encoded_len(op) + ENTRY;
                 scene.apply(op).expect("applies");
@@ -268,5 +283,72 @@ mod tests {
         assert_eq!(again.request_id, receipt.request_id);
         assert_eq!(again.revision, receipt.revision);
         assert_eq!(again.persistence, api::Persistence::Saved);
+    }
+
+    #[test]
+    fn switching_into_a_temporary_workspace_never_saves_its_receipt_even_after_a_second_switch() {
+        use lince_journal::{Config, DirStorage, JournalCore, temporary::KEY};
+
+        let data = tempfile::tempdir().unwrap();
+        let storage = DirStorage::open(data.path()).unwrap();
+        let (mut journal, _) = JournalCore::open(storage, Config::default(), 0).unwrap();
+        let home = Pid::generate();
+        let temporary = Pid::generate();
+        for pid in [home, temporary] {
+            let op = SceneOp::AddWorkspace(Box::new(NewWorkspace {
+                workspace: Workspace::new(pid, "Desk", 0),
+                settings: if pid == temporary {
+                    vec![(KEY.into(), Value::Bool(true))]
+                } else {
+                    Vec::new()
+                },
+            }));
+            journal.push(1, 1, &Batch::one(op)).1.unwrap();
+        }
+        let scene = journal.scene();
+        let index = snapshot::Index::new(scene).unwrap();
+        let view = View {
+            active: Some(home),
+            selected: BTreeSet::new(),
+            locked: false,
+        };
+        let current = snapshot::capture(scene, &index, &view).unwrap();
+        let mut state = recover(scene, current, Arc::new(factories::registry())).unwrap();
+        let private_id = nucleus::new_uid("request");
+        let durable_id = nucleus::new_uid("request");
+        let mut submit = |pid: Pid, id: &str| {
+            let scene = journal.scene();
+            let request = api::Request::Mutate {
+                request_id: id.into(),
+                expected_revision: state.snapshot.revision,
+                mutation: api::Mutation::SwitchWorkspace {
+                    workspace: snapshot::workspace_id(scene, pid),
+                },
+            };
+            state.handle(&request).unwrap();
+            let batch = Batch {
+                group: 4,
+                ops: record(scene, &state, &index),
+            };
+            let (pushed, result) = journal.push(2, 2, &batch);
+            result.unwrap();
+            assert!(pushed.rejected.is_empty());
+            pushed.persisted
+        };
+        assert_eq!(submit(temporary, &private_id), 0);
+        assert_eq!(submit(home, &durable_id), 1);
+        let key = (Pid::NIL, Text::from(receipt_key(&private_id)));
+        assert!(journal.scene().settings.contains_key(&key));
+        assert!(!journal.persistent_scene().settings.contains_key(&key));
+        journal.sync_now(&|| 3).unwrap();
+        let restored = lince_journal::recover(journal.storage()).unwrap();
+        assert!(!restored.scene.settings.contains_key(&key));
+        assert!(
+            restored
+                .scene
+                .settings
+                .contains_key(&(Pid::NIL, Text::from(receipt_key(&durable_id))))
+        );
+        assert_eq!(restored.scene.workspaces.len(), 1);
     }
 }

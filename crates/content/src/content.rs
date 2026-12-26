@@ -678,8 +678,12 @@ impl Content {
     pub fn dynamics(&mut self, ev: DynContentEvent) {
         self.ran = true;
         match ev {
+            DynContentEvent::Released { row, record } => {
+                self.w.queue_request(None, crate::bus::Request::Released { row, record });
+            }
             DynContentEvent::Write { world, change, .. } => {
-                self.write_crossing(world, change, None);
+                let permit = self.w.crossing_permit(world, &change);
+                self.write_crossing(world, change, Some(permit));
             }
             DynContentEvent::PlanarWrite {
                 world,

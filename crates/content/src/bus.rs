@@ -290,6 +290,7 @@ pub enum Request {
         value: Value,
         base_rev: u64,
     },
+    Released { row: u32, record: RecordId },
     Change {
         id: MutationId,
         record: RecordId,

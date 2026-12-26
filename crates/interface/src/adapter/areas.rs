@@ -1,3 +1,6 @@
+mod pending;
+pub(crate) use pending::{Pending, pending_layout};
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -217,7 +220,9 @@ impl super::Adapter {
         changes: RecordChanges,
         planar: Option<&crate::bus::PlanarTransition>,
     ) -> Result<MutationOk, Arc<str>> {
-        let defaults = planar.and_then(|guard| board_concepts(&guard.quantity, &changes));
+        let defaults = planar
+            .filter(|g| g.permit.is_board())
+            .and_then(|guard| board_concepts(&guard.quantity, &changes));
         let preview = Action::PreviewAreaTransition {
             target,
             changes,
@@ -263,7 +268,9 @@ impl super::Adapter {
                     "Property changes inactive. The Cell did not return a valid change preview.",
                 )
             })?;
-        if let Some(guard) = planar {
+        if let Some(guard) = planar
+            && (guard.operation.is_some() || guard.permit.is_board())
+        {
             let old = observed_quantity(&guard.quantity);
             let current = nucleus::DecimalValue::parse_inferred(&preview.expected.quantity).ok();
             if !old
@@ -272,6 +279,12 @@ impl super::Adapter {
             {
                 return Err("The task quantity changed during the move.".into());
             }
+        }
+        let request_id = nucleus::new_uid("area");
+        if let Some(writer) = &self.area_writer {
+            writer.prepare(&request_id, &preview).await?;
+        }
+        if let Some(guard) = planar {
             let (send, receive) = tokio::sync::oneshot::channel();
             guard.permit.confirm(mutation, move |valid| {
                 let _ = send.send(valid);
@@ -280,16 +293,23 @@ impl super::Adapter {
                 tokio::time::timeout(std::time::Duration::from_secs(2), receive).await,
                 Ok(Ok(true))
             ) {
+                if let Some(writer) = &self.area_writer {
+                    writer.finish(&request_id).await;
+                }
                 return Err(
-                    "The board, task or crossing changed before the move could be applied.".into(),
+                    "The Area, task or crossing changed before the move could be applied.".into(),
                 );
             }
         }
         let apply = Action::ApplyAreaTransition {
-            request_id: nucleus::new_uid("area"),
+            request_id: request_id.clone(),
             preview,
         };
-        match self.runtime.engine.act(apply, None).await {
+        let outcome = self.runtime.engine.act(apply, None).await;
+        if let Some(writer) = &self.area_writer {
+            writer.finish(&request_id).await;
+        }
+        match outcome {
             Ok(outcome) => Ok(MutationOk {
                 record_rev: 0,
                 warnings: outcome.warnings.into_iter().map(Arc::from).collect(),

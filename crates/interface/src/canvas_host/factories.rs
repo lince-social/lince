@@ -114,7 +114,7 @@ pub(super) fn references(v: &Json, ids: &mut BTreeSet<String>) {
         _ => (),
     }
 }
-fn public_text(kind: &str, key: &str, raw: &str) -> Option<String> {
+pub(super) fn public_text(kind: &str, key: &str, raw: &str) -> Option<String> {
     match (kind, key) {
         ("spaces.shader", "slug") => serde_json::from_str::<Json>(raw)
             .ok()?

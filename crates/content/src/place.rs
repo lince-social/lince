@@ -234,6 +234,57 @@ impl World {
         }
     }
 
+    pub fn invalidate_crossings(&mut self) {
+        self.set_ext(std::rc::Rc::new(CrossingEpoch(
+            self.crossing_epoch().wrapping_add(1),
+        )));
+    }
+
+    fn crossing_epoch(&self) -> u64 {
+        self.ext::<CrossingEpoch>().map_or(0, |epoch| epoch.0)
+    }
+
+    pub(crate) fn crossing_permit(
+        &self,
+        world: WorldId,
+        change: &lince_wire::Change,
+    ) -> PlanarPermit {
+        let mut rules = Vec::new();
+        for &(area, edge) in &change.fired {
+            let matched = self.placed.iter().find_map(|(&owner, owned)| {
+                let (&key, _) = owned.areas.iter().find(|(_, id)| **id == (world, area))?;
+                let rule = owned.rules_sent.get(&key)?.as_ref()?;
+                if !rule.enabled
+                    || rule
+                        .filter
+                        .as_ref()
+                        .is_some_and(|f| !f.contains(change.record))
+                {
+                    return None;
+                }
+                match edge {
+                    lince_wire::dynamics::Edge::Enter => rule.entry.as_ref()?,
+                    lince_wire::dynamics::Edge::Exit => rule.leaving.as_ref()?,
+                };
+                Some((owner, key, area, rule.clone()))
+            });
+            if let Some(found) = matched {
+                rules.push(found);
+            } else {
+                rules.clear();
+                break;
+            }
+        }
+        PlanarPermit {
+            world,
+            press: 0,
+            record: change.record,
+            poster: self.poster(),
+            epoch: self.crossing_epoch(),
+            crossing: Some(rules),
+        }
+    }
+
     pub(crate) fn begin_planar_write(
         &self,
         world: WorldId,
@@ -258,6 +309,8 @@ impl World {
                 press,
                 record,
                 poster: self.poster(),
+                epoch: self.crossing_epoch(),
+                crossing: None,
             },
         ))
     }
@@ -267,6 +320,20 @@ impl World {
         permit: &PlanarPermit,
         mutation: crate::bus::MutationId,
     ) -> Option<()> {
+        if self.gated() || permit.epoch != self.crossing_epoch() {
+            return None;
+        }
+        if let Some(rules) = &permit.crossing {
+            let field = self.schema.id("quantity")?;
+            return (!rules.is_empty()
+                && !self.store.has_other_overlay(permit.record, field, mutation)
+                && rules.iter().all(|(owner, key, area, rule)| {
+                    self.placed.get(owner).and_then(|o| o.areas.get(key))
+                        == Some(&(permit.world, *area))
+                        && self.area_rules(*owner, *key) == Some(rule)
+                }))
+            .then_some(());
+        }
         let pending = self.ext::<PendingPlanarDrop>()?;
         let mut pending = pending.0.borrow_mut();
         let gate = pending.as_ref()?;
@@ -282,8 +349,13 @@ impl World {
     }
 }
 
+struct CrossingEpoch(u64);
+type CrossingRules = Vec<(ItemId, u32, AreaId, AreaRules)>;
+
 #[derive(Clone, Debug)]
 pub struct PlanarPermit {
+    epoch: u64,
+    crossing: Option<CrossingRules>,
     world: WorldId,
     press: u64,
     record: u64,
@@ -292,11 +364,17 @@ pub struct PlanarPermit {
 
 impl PartialEq for PlanarPermit {
     fn eq(&self, other: &Self) -> bool {
-        (self.world, self.press, self.record) == (other.world, other.press, other.record)
+        self.epoch == other.epoch
+            && self.crossing == other.crossing
+            && (self.world, self.press, self.record) == (other.world, other.press, other.record)
     }
 }
 
 impl PlanarPermit {
+    pub fn is_board(&self) -> bool {
+        self.crossing.is_none()
+    }
+
     pub fn confirm(
         &self,
         mutation: crate::bus::MutationId,

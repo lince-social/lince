@@ -15,6 +15,7 @@ impl World {
         if self.gate.allow == allow {
             return;
         }
+        self.invalidate_crossings();
         self.gate.allow = allow;
         self.send_gate();
         if let Some((_, f)) = self.focus

@@ -1045,6 +1045,7 @@ pub fn install(
     let (sh, a) = (shared.clone(), adder.clone());
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
         if let ShellEvent::WorkspaceShown { output, workspace } = *ev {
+            w.invalidate_crossings();
             shown(w, &sh, usize::from(output), workspace, &a);
         }
     }));

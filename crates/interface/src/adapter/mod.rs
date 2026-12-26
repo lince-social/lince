@@ -233,6 +233,7 @@ type Saved = (MutationId, crate::bus::SaveOutcome);
 type Computed = (SubId, u64, Result<Vec<serde_json::Value>, String>);
 
 struct Adapter {
+    area_writer: Option<areas::Pending>,
     maps: spaces::map::Maps,
     simulations: spaces::simulation::Service,
     voice: fiote::Voice,
@@ -815,6 +816,11 @@ impl Adapter {
             } => {
                 self.text_ops(session, record, field, base.as_deref(), &ops)
                     .await
+            }
+            Request::Released { row, record } => {
+                if let Some(writer) = &self.area_writer {
+                    writer.released(row, record).await;
+                }
             }
             Request::Change {
                 id,
@@ -1674,6 +1680,17 @@ pub fn start_at(
     interner: Arc<Mutex<Interner>>,
     directory: Option<std::path::PathBuf>,
 ) -> AdapterLink {
+    start_with_journal(handle, runtime, out, interner, directory, None)
+}
+
+pub(crate) fn start_with_journal(
+    handle: &tokio::runtime::Handle,
+    runtime: cell::CellRuntime,
+    out: Box<dyn BusOut>,
+    interner: Arc<Mutex<Interner>>,
+    directory: Option<std::path::PathBuf>,
+    area_writer: Option<lince_journal::Sender>,
+) -> AdapterLink {
     let (requests, rx) = tokio::sync::mpsc::unbounded_channel();
     let (ack_tx, ack_rx) = tokio::sync::mpsc::unbounded_channel();
     let (fetched, fetched_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -1688,6 +1705,7 @@ pub fn start_at(
     let primary_cell = lock(&interner).cell_namespace().is_none();
     let location_capture = sync::start_location(handle, runtime.clone(), primary_cell);
     let adapter = Adapter {
+        area_writer: area_writer.map(areas::Pending::new),
         voice: Default::default(),
         maps: spaces::map::Maps::new(directory.clone()),
         simulations: spaces::simulation::Service::new(directory.clone()),
@@ -1764,6 +1782,9 @@ async fn run(mut adapter: Adapter, channels: Channels) {
         mut notices,
         runs: mut heard,
     } = channels;
+    if let Some(writer) = &adapter.area_writer {
+        writer.reconcile(&adapter.runtime.engine).await;
+    }
     let mut session = adapter.runtime.local_session();
     let mut events = transport::SyncEvents::new(&adapter.runtime.engine)
         .with_presence(session.presence_changes());

@@ -306,6 +306,20 @@ impl Engine {
         })
     }
 
+    pub async fn local_area_recorded(
+        &self,
+        request_id: &str,
+        fingerprint: &str,
+    ) -> Result<bool, EngineError> {
+        let payload: Option<String> = store::sqlx::query_scalar(
+            "SELECT payload FROM interface_area_transition WHERE request_id = ? AND actor_uid = ''",
+        )
+        .bind(request_id)
+        .fetch_optional(&self.store.pool)
+        .await?;
+        Ok(payload.is_some_and(|raw| nucleus::fact::sha256_hex(raw.as_bytes()) == fingerprint))
+    }
+
     pub(crate) async fn apply_area_transition(
         &self,
         request_id: String,
@@ -336,6 +350,18 @@ impl Engine {
         }
         let signer = self.signer.lock().await.clone();
         let mut tx = store::write_tx(&self.store.pool).await?;
+        let checkpoint = self
+            .record_checkpoint_on(
+                &mut tx,
+                actor.as_deref(),
+                vec![preview.target.clone()],
+                protein::authority::Operation::Update,
+            )
+            .await?;
+        let mut properties = std::collections::BTreeSet::new();
+        if changes.quantity.is_some() {
+            properties.insert(protein::authority::Property::Quantity);
+        }
         let previous: Option<(String, String)> = store::sqlx::query_as(
             "SELECT actor_uid, payload FROM interface_area_transition WHERE request_id = ?",
         )
@@ -348,19 +374,14 @@ impl Engine {
                     "Area request identity was already used for another change",
                 ));
             }
+            if let Some(checkpoint) = checkpoint {
+                checkpoint.finish(&mut tx, properties).await?;
+            }
             return Ok(ActionOutcome {
                 data: Some(serde_json::json!({"replayed": true})),
                 ..Default::default()
             });
         }
-        let checkpoint = self
-            .record_checkpoint_on(
-                &mut tx,
-                actor.as_deref(),
-                vec![preview.target.clone()],
-                protein::authority::Operation::Update,
-            )
-            .await?;
         let current = state(&mut tx, &preview.target, &changes).await?;
         if current != preview.expected {
             return Err(EngineError::Conflict {
@@ -434,7 +455,7 @@ impl Engine {
             .bind(request_id).bind(actor.as_deref().unwrap_or_default()).bind(payload).bind(now.to_rfc3339())
             .execute(&mut *tx).await?;
         if let Some(checkpoint) = checkpoint {
-            checkpoint.finish(&mut tx, Default::default()).await?;
+            checkpoint.finish(&mut tx, properties).await?;
         }
         tx.commit().await?;
         let mut outcome = ActionOutcome::default();

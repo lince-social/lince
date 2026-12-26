@@ -865,11 +865,13 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
     });
     let sub = k.sub;
     let k3 = k.clone();
+    w.effect(move |w| {
+        *k3.find_text.borrow_mut() = w.field_value(title).map(|(t, _)| t).unwrap_or_default();
+        *k3.find_slug.borrow_mut() = w.field_value(slug).map(|(t, _)| t).unwrap_or_default();
+    });
     let found = w.memo(move |w| {
         let head: Arc<str> = w.field_value(title).map(|(t, _)| t).unwrap_or_default();
         let slug_text: Arc<str> = w.field_value(slug).map(|(t, _)| t).unwrap_or_default();
-        *k3.find_text.borrow_mut() = head.clone();
-        *k3.find_slug.borrow_mut() = slug_text.clone();
         let (h, s) = (head.trim().to_lowercase(), slug_text.trim().to_lowercase());
         Rc::new(
             commands(w, sub)
@@ -1138,13 +1140,8 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
         move |w| show(w, &k1, None),
     );
     let k2 = k.clone();
-    let start = look::boxed_button(
-        w,
-        title,
-        look::button_layout().h(Sizing::Fixed(LINE_H)),
-        "Run",
-        move |w| run(w, &k2),
-    );
+    let start = look::button(w, title, "Run", move |w| run(w, &k2));
+    w.set_layout(start, look::button_layout().h(Sizing::Fixed(LINE_H)));
     let (starting, runs) = (k.starting, k.runs);
     look::bind_action_style(w, start, look::ActionStyle::Primary, move |w| {
         w.get(starting) || w.with(runs, |runs| runs.iter().any(|r| r.finished_ms.is_none()))

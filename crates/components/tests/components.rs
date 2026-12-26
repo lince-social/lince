@@ -430,6 +430,20 @@ fn the_todo_completes_at_once_and_undoes() {
     d.wait(Wait::Visible(Role::Button, "Task 1".into()), 5)
         .unwrap();
     let undo = d.find(Role::Button, "Undo completion").unwrap();
+    let previous = d.find(Role::Button, "Previous").unwrap();
+    let next = d.find(Role::Button, "Next").unwrap();
+    assert!(d.c.w.rows.semantics[&previous].disabled);
+    assert!(!d.c.w.rows.semantics[&next].disabled);
+    d.click(Role::Button, "Next").unwrap();
+    d.pump();
+    assert!(!d.c.w.rows.semantics[&previous].disabled);
+    d.click(Role::Button, "Next").unwrap();
+    d.pump();
+    assert!(d.c.w.rows.semantics[&next].disabled);
+    d.click(Role::Button, "Previous").unwrap();
+    d.click(Role::Button, "Previous").unwrap();
+    d.pump();
+    assert!(d.c.w.rows.semantics[&previous].disabled);
     assert!(d.c.w.rows.semantics[&undo].disabled);
     d.click(Role::Button, "Task 1").unwrap();
     let list = d.find(Role::List, "tasks").unwrap();
@@ -704,8 +718,15 @@ fn a_new_task_clears_its_field_only_if_it_still_holds_what_was_sent() {
         d.pump();
     };
     d.click(Role::TextInput, "New task").unwrap();
+    let add = d.find(Role::Button, "Add task").unwrap();
+    assert!(d.c.w.rows.semantics[&add].disabled);
     d.text("write the report");
+    d.pump();
+    assert!(!d.c.w.rows.semantics[&add].disabled);
     d.press(keysym::RETURN);
+    d.press(keysym::RETURN);
+    d.pump();
+    assert!(d.c.w.rows.semantics[&add].disabled);
     let first = creates(&d);
     assert_eq!(first.len(), 1, "Enter sent the task once");
     d.text(" now");
@@ -724,7 +745,20 @@ fn a_new_task_clears_its_field_only_if_it_still_holds_what_was_sent() {
     d.click(Role::Button, "Add task").unwrap();
     let second = creates(&d);
     assert_eq!(second.len(), 2);
-    receipt(&mut d, second[1]);
+    d.c.bus.push_back(Envelope {
+        stamp: 8,
+        body: Body::Receipt(Receipt::Mutation {
+            id: second[1],
+            result: Err("Cannot save task".into()),
+        }),
+    });
+    d.pump();
+    assert!(!d.c.w.rows.semantics[&add].disabled);
+    d.wait(Wait::Value(Role::Label, "status".into(), "Cannot save task".into()), 3).unwrap();
+    d.click(Role::Button, "Add task").unwrap();
+    let retry = creates(&d);
+    assert_eq!(retry.len(), 3);
+    receipt(&mut d, retry[2]);
     d.wait(
         Wait::Value(Role::TextInput, "New task".into(), "".into()),
         3,

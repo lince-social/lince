@@ -3,7 +3,7 @@ use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId, Value};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
@@ -47,6 +47,7 @@ struct Kept {
     completions: Signal<Vec<(RecordId, Value)>>,
     protein_text: RefCell<Arc<str>>,
     new_task: RefCell<Arc<str>>,
+    saving: Signal<bool>,
     fields: Cell<Option<(NodeIdx, NodeIdx)>>,
 }
 
@@ -68,6 +69,7 @@ impl TodoStore {
             completions: w.signal(Vec::new()),
             protein_text: RefCell::new(def.protein.clone()),
             new_task: RefCell::new(def.new_task.clone()),
+            saving: w.signal(false),
             fields: Cell::new(None),
         })
     }
@@ -301,7 +303,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                     return reason;
                 }
                 if !msg.is_empty() && !(is_loaded && (&*msg == CONNECTING || &*msg == LOADING)) {
-                    return msg;
+                    return look::tr_text(&msg).into();
                 }
                 if let Some((r, f)) = w.get(k6.last_change) {
                     return w.save_status_tracked(r, f).label().into();
@@ -309,7 +311,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                 if is_loaded {
                     look::tr_text(LIVE).into()
                 } else if msg.is_empty() {
-                    CONNECTING.into()
+                    look::tr_text(CONNECTING).into()
                 } else {
                     msg
                 }
@@ -571,7 +573,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             ("Next", crate::look::Tr::Next, false),
         ] {
             let s = st.clone();
-            parts::named_button(w, nav, crate::look::tr(token), name, move |w| {
+            let page = parts::named_button(w, nav, crate::look::tr(token), name, move |w| {
                 let open = w.untrack(|w| w.read(s.open));
                 let n = open.len() as u32;
                 let sel = w.peek(s.k.selected).unwrap_or(0);
@@ -580,19 +582,35 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                 } else {
                     (sel + PAGE).min(n.saturating_sub(1))
                 };
-                select(w, &s, &open, to);
-                w.list_scroll_to(list, to);
+                if to != sel {
+                    select(w, &s, &open, to);
+                    w.list_scroll_to(list, to);
+                }
+            });
+            look::bind_action_style(w, page, look::ActionStyle::Normal, move |w| {
+                let selected = w.get(current) as usize;
+                if up {
+                    selected == 0
+                } else {
+                    selected + 1 >= w.read(open).len()
+                }
             });
         }
+        let add_row = parts::row(w, col);
+        w.set_layout(
+            add_row,
+            w.layout_of(add_row).align(Align::Start, Align::End),
+        );
+        let editor = look::column(w, add_row, look::INPUT_PAD);
+        w.set_layout(editor, w.layout_of(editor).min_w(144.));
         let nf = parts::field(
             w,
-            col,
+            editor,
             crate::look::tr(crate::look::Tr::NewTask),
             "New task",
         );
         let draft = k.new_task.borrow().clone();
         w.set_field_text(nf, &draft);
-        let add_row = parts::row(w, col);
         let config = look::stack(w, col);
         let pf = parts::field(
             w,
@@ -613,7 +631,11 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             }
         });
         let k15 = k.clone();
+        let saving = k.saving;
         let add: lince_content::rows::ActionClosure = Rc::new(move |w: &mut World, _| {
+            if w.peek(saving) != Some(false) {
+                return;
+            }
             let sent: Arc<str> = w.field_text(nf).map(Arc::from).unwrap_or_default();
             let text = sent.trim();
             let n = text.chars().count();
@@ -628,22 +650,29 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                 values.push((q, Value::Int(-1)));
             }
             let id = w.create_record(values);
+            w.set(saving, true);
             say(w, &k15, "Saving task…");
             let k = k15.clone();
-            w.on_receipt(id, move |w, result| match result {
-                Ok(()) => {
-                    match k.fields.get() {
-                        Some((_, nf)) if w.field_text(nf) == Some(&*sent) => {
-                            w.set_field_text(nf, "")
-                        }
-                        None if *k.new_task.borrow() == sent => {
-                            *k.new_task.borrow_mut() = Arc::from("")
-                        }
-                        _ => {}
-                    }
-                    w.set(k.status, Arc::from("Saved"));
+            w.on_receipt(id, move |w, result| {
+                if !w.rt.signal_alive(saving.id) {
+                    return;
                 }
-                Err(reason) => w.set(k.status, reason),
+                w.set(saving, false);
+                match result {
+                    Ok(()) => {
+                        match k.fields.get() {
+                            Some((_, nf)) if w.field_text(nf) == Some(&*sent) => {
+                                w.set_field_text(nf, "")
+                            }
+                            None if *k.new_task.borrow() == sent => {
+                                *k.new_task.borrow_mut() = Arc::from("")
+                            }
+                            _ => {}
+                        }
+                        w.set(k.status, Arc::from("Saved"));
+                    }
+                    Err(reason) => w.set(k.status, reason),
+                }
             });
         });
         if let Some(fs) = w.fields.get_mut(&nf) {
@@ -656,7 +685,11 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             "Add task",
             |_| {},
         );
-        w.set_layout(b, parts::button_style().w(Sizing::Fill(1.0)));
+        look::bind_action_style(w, b, look::ActionStyle::Primary, move |w| {
+            w.get(saving)
+                || w.field_value(nf)
+                    .is_none_or(|(text, _)| text.trim().is_empty())
+        });
         w.on_click(b, Action::Fn(add));
         let saved = k.protein_text.borrow().clone();
         w.set_field_text(pf, &saved);

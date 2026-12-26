@@ -1,18 +1,37 @@
 case queue-english
 output 740x720
-timeout 3
+timeout 12
 record plain "Buy thread and a small sewing kit" quantity -1
 settle 0.5
 place "Todo"
 settle 0.6
 settle 0.6
+wait for button "Buy thread and a small sewing kit"
+expect button "Previous" disabled
+expect button "Next" disabled
+expect button "Undo completion" disabled
+expect button "Add task" disabled
 tree
 snapshot "list"
 click button "Done"
 settle 0.6
+expect button "Buy thread and a small sewing kit" absent
+expect button "Undo completion" enabled
 tree
 snapshot "action"
 click button "Undo completion"
 settle 1.2
+wait for button "Buy thread and a small sewing kit"
+expect button "Undo completion" disabled
 tree
 snapshot "restored"
+click field "New task"
+type "Check stock"
+expect button "Add task" enabled
+settle 0.5
+snapshot "adding"
+key Enter
+wait for field "New task" value ""
+wait for button "Check stock"
+expect button "Add task" disabled
+expect button "Next" enabled

@@ -145,23 +145,14 @@ impl Session {
                         metadata,
                     });
                 }
-                for token in a
-                    .metadata
-                    .tokens
-                    .keys()
-                    .chain(b.metadata.tokens.keys())
-                    .collect::<BTreeSet<_>>()
-                {
-                    if a.metadata.tokens.get(token) != b.metadata.tokens.get(token) {
-                        mutations.push(Mutation::SetToken {
-                            workspace,
-                            placement: Some(placement.clone()),
-                            theme: None,
-                            token: token.clone(),
-                            value: a.metadata.tokens.get(token).cloned(),
-                        });
-                    }
-                }
+                api::declaration::token_changes(
+                    &mut mutations,
+                    workspace,
+                    Some(&placement),
+                    &b.metadata.tokens,
+                    &b.metadata.tokens,
+                    &a.metadata.tokens,
+                )?;
             } else {
                 mutations.push(Mutation::AddWithMetadata {
                     placement: placement.clone(),
@@ -342,7 +333,12 @@ impl Desk {
         };
         let req = &work.call.request;
         let alias = req["request_id"].as_str().unwrap_or_default();
-        let status = if plan.undo.is_some() {
+        let verified = host
+            .synchronized(&scene, &view, &index)
+            .is_ok_and(|state| state.snapshot.revision == receipt.revision);
+        let status = if !verified {
+            "Edit applied · inspect again before continuing"
+        } else if plan.undo.is_some() {
             "Edit undone"
         } else {
             "Sketch updated"
@@ -350,7 +346,7 @@ impl Desk {
         result["status"] = json!(status);
         result["receipt"] = json!(alias);
         result["flushed"] = json!(receipt.persistence == api::Persistence::Saved);
-        result["verified"] = json!(true);
+        result["verified"] = json!(verified);
         session.receipts.insert(
             alias.into(),
             Receipt {

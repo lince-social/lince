@@ -938,6 +938,9 @@ impl Session {
         alias(request_id)?;
         let hash = blake3::hash(r.to_string().as_bytes());
         if let Some(receipt) = self.receipts.get(request_id) {
+            if !work.live() {
+                return Err("Workspace permission expired.".into());
+            }
             if receipt.hash != hash {
                 return Err("Choose a new request_id for a changed operation".into());
             }
@@ -965,7 +968,17 @@ impl Session {
                 result["placement_current"] = json!(true);
                 return Ok(result);
             }
-            let mut result = receipt.result.clone();
+            let mut result = if receipt.canvas.is_some() {
+                let mut live = self.inspect(scene)?;
+                for key in ["status", "receipt", "flushed"] {
+                    live[key] = receipt.result[key].clone();
+                }
+                live["verified"] = json!(!receipt.undone && receipt.result["verified"] == true
+                    && live["revision"] == receipt.result["revision"]);
+                live
+            } else {
+                receipt.result.clone()
+            };
             result["replayed"] = json!(true);
             result["undone"] = json!(receipt.undone);
             return Ok(result);

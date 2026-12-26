@@ -684,6 +684,7 @@ fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
         move |_w| m.push(Op::ReloadWorkspaceSettings)
     });
     let settings = m.settings;
+    look::status(w,page,"Workspace file",move |w| w.with(settings, |s| s.workspace_sync.clone()));
     w.effect(move |w| {
         let path = w.with(settings, |s| s.settings_path.clone());
         let mut semantics = w.rows.semantics[&reload].clone();

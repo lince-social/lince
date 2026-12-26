@@ -36,6 +36,12 @@ impl Metadata {
             (quaternion.iter().map(|value| value * value).sum::<f64>() - 1.0).abs() < 1e-6
         };
         let pose = |p: &Pose| p.position.iter().all(|n| n.is_finite()) && rotation(&p.rotation);
+        if let Some(super::super::declaration::Visibility::Reveal { trigger, .. }) =
+            &self.visibility
+            && placement_id(trigger).is_err()
+        {
+            return false;
+        }
         self.target
             .as_deref()
             .is_none_or(|target| super::placement_id(target).is_ok())
@@ -119,6 +125,26 @@ impl Snapshot {
                 || placement.group.as_ref().is_some_and(|g| g.len() > 80)
             {
                 return Err("Invalid or duplicate canvas placement.".into());
+            }
+        }
+        if complete {
+            let locations: BTreeMap<_, _> = self
+                .placements
+                .iter()
+                .map(|p| (&p.id, p.workspace))
+                .collect();
+            for placement in &self.placements {
+                let reveal = match &placement.metadata.visibility {
+                    Some(super::super::declaration::Visibility::Reveal { trigger, .. }) => {
+                        Some(trigger)
+                    }
+                    _ => None,
+                };
+                for id in placement.metadata.target.iter().chain(reveal) {
+                    if id == &placement.id || locations.get(id) != Some(&placement.workspace) {
+                        return Err("A control must stay with its target.".into());
+                    }
+                }
             }
         }
         room::validate(&self.placements, complete)?;

@@ -1,6 +1,6 @@
 use super::super::{View, api, placement_id, setting, snapshot, uid};
 use api::declaration::{Definition, Item, Layout};
-use lince_scene::{Content, HeightSpec, Pid, Scene, TileMode, Value, Visibility, WidthSpec};
+use lince_scene::{Content, HeightSpec, Pid, Scene, TileMode, Value, WidthSpec};
 use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -74,6 +74,14 @@ fn item(
 ) -> Result<Item, String> {
     let native = scene.placements.get(&pid);
     placement.metadata.target = None;
+    let mut visibility = placement.metadata.visibility.take();
+    if matches!(
+        visibility,
+        Some(api::declaration::Visibility::Reveal { .. })
+    ) && !matches!(native.map(|p|p.visibility),Some(lince_scene::Visibility::Reveal {trigger,..}) if included.contains(&trigger))
+    {
+        visibility = Some(api::declaration::Visibility::OnDemand);
+    }
     let mut result = Item {
         id: placement.id,
         center: placement.geometry.position,
@@ -86,19 +94,10 @@ fn item(
         bindings: vec![],
         state: BTreeMap::new(),
         parts: None,
-        visibility: None,
+        visibility,
         target: None,
     };
     if let Some(p) = native {
-        result.visibility = match p.visibility {
-            Visibility::Always => None,
-            Visibility::EditMode => Some(json!("edit-mode")),
-            Visibility::OnDemand => Some(json!("on-demand")),
-            Visibility::Reveal { trigger, hide_ms } if included.contains(&trigger) => {
-                Some(json!({"trigger":placement_id(scene,trigger),"hide_ms":hide_ms}))
-            }
-            Visibility::Reveal { .. } => Some(json!("on-demand")),
-        };
         if let Content::Program { app_id, .. } = &p.content {
             result.kind = "program".into();
             if api::declaration::application_id(app_id) {
@@ -243,7 +242,10 @@ pub(super) fn definitions(scene: &Scene) -> Result<Vec<(Pid, u64, Definition)>, 
             .map(|e| e.pid)
             .collect();
         let mut placements = by_space.remove(&workspace.id).unwrap_or_default();
-        placements.retain(|p| !protected.contains(&index.items[&p.id]));
+        placements.retain(|p| {
+            let id=index.items[&p.id];
+            !protected.contains(&id) && !matches!(scene.placements.get(&id).map(|p|&p.content),Some(Content::Native{kind}) if crate::store::COMPONENTS.iter().any(|c|(c.is_default)(kind)))
+        });
         let included: BTreeSet<_> = placements.iter().map(|p| index.items[&p.id]).collect();
         let items = placements
             .into_iter()

@@ -18,7 +18,6 @@ use std::{
 use tokio::runtime::Handle;
 
 const QUIET: Duration = Duration::from_secs(1);
-const MAX_LAG: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(crate) struct Worker {
@@ -42,6 +41,7 @@ pub(crate) fn start(
     home: Pid,
     reader: Option<Sender>,
     sources: crate::workspace::config::Files,
+    poster: Option<lince_content::jobs::Poster>,
 ) -> Option<Worker> {
     let reader = reader?;
     let files = match Files::open(data) {
@@ -68,6 +68,8 @@ pub(crate) fn start(
     let (done, closed) = mpsc::channel();
     let service = Service {
         sources,
+        poster,
+        status: Default::default(),
         files,
         reader,
         runtime,
@@ -105,9 +107,21 @@ fn read(dir: &File, name: &str) -> io::Result<Option<String>> {
     Ok(Some(text))
 }
 
-fn stamp(dir: &File, name: &str) -> Option<(SystemTime, u64)> {
+type Stamp = (SystemTime, u64, u64, i64, i64);
+fn stamp(dir: &File, name: &str) -> Option<Stamp> {
     let meta = private::read(dir, name).ok()?.metadata().ok()?;
-    Some((meta.modified().ok()?, meta.len()))
+    #[cfg(not(unix))]
+    return Some((meta.modified().ok()?, meta.len(), 0, 0, 0));
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    #[cfg(unix)]
+    Some((
+        meta.modified().ok()?,
+        meta.len(),
+        meta.ino(),
+        meta.ctime(),
+        meta.ctime_nsec(),
+    ))
 }
 
 fn replace(dir: &File, name: &str, expected: Option<&str>, source: &str) -> io::Result<()> {
@@ -131,7 +145,7 @@ fn replace(dir: &File, name: &str, expected: Option<&str>, source: &str) -> io::
 struct Files {
     root: File,
     recovery: File,
-    observed: BTreeMap<String, (SystemTime, u64)>,
+    observed: BTreeMap<String, Stamp>,
     cache: BTreeMap<String, (String, Definition)>,
 }
 
@@ -161,6 +175,17 @@ impl Files {
     ) -> io::Result<()> {
         let name = format!("Workspace-{}.lingua", pid.ulid());
         let base = format!("{}.base", pid.ulid());
+        if let Some((_, definition)) = self.cache.get(&name)
+            && self
+                .observed
+                .get(&name)
+                .is_some_and(|last| stamp(&self.root, &name) == Some(*last))
+        {
+            live.description.clone_from(&definition.description);
+            if &live == definition && stamp(&self.recovery, &base).is_some() {
+                return Ok(());
+            }
+        }
         let baseline = read(&self.recovery, &base)?;
         let disk = read(&self.root, &name)?;
         let mut expected = disk.as_deref();
@@ -233,6 +258,8 @@ impl Files {
 }
 
 struct Service {
+    poster: Option<lince_content::jobs::Poster>,
+    status: BTreeMap<Pid, Result<(), Arc<str>>>,
     sources: crate::workspace::config::Files,
     files: Files,
     reader: Sender,
@@ -272,7 +299,7 @@ impl Service {
             if closing
                 || due
                 || covered != Some(current)
-                    && (quiet.elapsed() >= QUIET || since.elapsed() >= MAX_LAG)
+                    && (quiet.elapsed() >= QUIET || since.elapsed() >= self.sources.interval())
             {
                 match self.pass(closing) {
                     Ok(seq) => {
@@ -307,6 +334,13 @@ impl Service {
             .flush_blocking(TIMEOUT)
             .map_err(|e| io::Error::other(format!("Journal flush failed: {e:?}")))?;
         let definitions = capture::definitions(&scene).map_err(io::Error::other)?;
+        let active: std::collections::BTreeSet<_> = definitions
+            .iter()
+            .map(|(pid, _, _)| format!("Workspace-{}.lingua", pid.ulid()))
+            .collect();
+        self.files.observed.retain(|name, _| active.contains(name));
+        self.files.cache.retain(|name, _| active.contains(name));
+        let mut status = BTreeMap::new();
         let mut failure = None;
         for (pid, workspace, definition) in definitions {
             let result = self
@@ -358,8 +392,21 @@ impl Service {
                     }
                     Ok(true)
                 });
+            status.insert(
+                pid,
+                result
+                    .as_ref()
+                    .map(|_| ())
+                    .map_err(|e| Arc::<str>::from(e.to_string())),
+            );
             if let Err(e) = result {
                 failure = Some(e);
+            }
+        }
+        if self.status != status {
+            self.status.clone_from(&status);
+            if let Some(poster) = &self.poster {
+                poster.post(move |w| crate::workspace::config::report(w, status));
             }
         }
         match failure {
@@ -508,6 +555,93 @@ mod tests {
         assert_eq!(Definition::parse(&text).unwrap(), current);
         scene.workspaces.get_mut(&ws).unwrap().cameras.flat.zoom = 2.;
         assert_eq!(capture::definitions(&scene).unwrap()[0].2, current);
+    }
+
+    #[test]
+    fn copied_workspace_restores_native_content_local_controls_and_inert_programs() {
+        use super::super::{View, apply, factories};
+        let (mut scene, ws) = desk();
+        let mut definition = capture::definitions(&scene).unwrap().remove(0).2;
+        let button = definition
+            .layout
+            .items
+            .iter()
+            .find(|i| i.kind == "square")
+            .unwrap()
+            .id
+            .clone();
+        let note = definition
+            .layout
+            .items
+            .iter_mut()
+            .find(|i| i.kind == "editable-sand")
+            .unwrap();
+        note.visibility = Some(api::declaration::Visibility::Reveal {
+            trigger: button,
+            hide_ms: 500,
+        });
+        let mut index = snapshot::Index::new(&scene).unwrap();
+        let view = View {
+            active: Some(ws),
+            selected: Default::default(),
+            locked: false,
+        };
+        let initial = snapshot::capture(&scene, &index, &view).unwrap();
+        let mut state = api::State::new(initial.clone(), factories::registry()).unwrap();
+        state
+            .handle(&api::Request::Mutate {
+                request_id: nucleus::new_uid("request"),
+                expected_revision: 0,
+                mutation: api::Mutation::CreateFrom {
+                    source: definition.render().unwrap(),
+                },
+            })
+            .unwrap();
+        let changes = apply::plan(&scene, &mut index, &initial, &state.snapshot).unwrap();
+        for op in changes.ops {
+            scene.apply(&op).unwrap();
+        }
+        scene.check().unwrap();
+        let copy = index.spaces[&state.snapshot.active_workspace];
+        assert_ne!(copy, ws);
+        let items = scene
+            .placements
+            .values()
+            .filter(|p| p.workspace == copy)
+            .collect::<Vec<_>>();
+        assert!(items.iter().any(
+            |p| matches!(&p.content, Content::Program{app_id,command:None} if &**app_id=="firefox")
+        ));
+        let saved = capture::definitions(&scene)
+            .unwrap()
+            .into_iter()
+            .find(|(pid, _, _)| *pid == copy)
+            .unwrap()
+            .2;
+        let note = saved
+            .layout
+            .items
+            .iter()
+            .find(|i| i.kind == "editable-sand")
+            .unwrap();
+        let button = saved
+            .layout
+            .items
+            .iter()
+            .find(|i| i.kind == "square")
+            .unwrap();
+        assert_eq!(note.state["areas"][0]["text"], "Milk");
+        assert_eq!(button.target.as_ref(), Some(&note.id));
+        assert_eq!(
+            note.visibility,
+            Some(api::declaration::Visibility::Reveal {
+                trigger: button.id.clone(),
+                hide_ms: 500
+            })
+        );
+        assert_eq!(button.tokens.get("Padding").unwrap(), "8");
+        assert!(saved.layout.rules.paused);
+        assert_eq!(Definition::parse(&saved.render().unwrap()).unwrap(), saved);
     }
 
     #[test]

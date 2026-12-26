@@ -248,6 +248,11 @@ pub fn install(
     grants: crate::carry::GrantsSlot,
     uids: Arc<Mutex<crate::adapter::rows::Interner>>,
 ) {
+    if !session {
+        w.set_ext(Rc::new(ui::directory::WorkspaceControls(Rc::new(
+            crate::workspace::config::controls,
+        ))));
+    }
     if !session && backup.installed {
         w.set_ext(Rc::new(backup.clone()));
     }

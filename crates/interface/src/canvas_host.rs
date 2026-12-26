@@ -314,10 +314,7 @@ impl Host {
         }
         if call.context.origin.is_some()
             && self.cell.engine.workspace_attached()
-            && !matches!(
-                &call.request,
-                api::Request::Registry | api::Request::Receipt { .. }
-            )
+            && !matches!(&call.request, api::Request::Registry)
         {
             return Err("Use lince_workspace with the operator's desktop permission.".into());
         }

@@ -25,7 +25,7 @@ pub(crate) fn install(w: &mut World, backend: crate::scene_doc::network::Backend
     );
 }
 
-pub(crate) fn backend(w: &World) -> Option<(Handle,Arc<engine::Engine>)> {
+pub(crate) fn backend(w: &World) -> Option<(Handle, Arc<engine::Engine>)> {
     (w.ext::<Inspector>()?.backend)()
 }
 
@@ -42,6 +42,21 @@ pub(crate) fn connect(w: &mut World, backend: Rc<Backend>) {
             Ok("Waiting for the canvas receipt…".into())
         }),
     }));
+}
+
+impl Inspector {
+    fn placement(&self, item: ItemId, pid: Pid) -> String {
+        self.aliases
+            .borrow()
+            .get(&item)
+            .filter(|(p, _)| *p == pid)
+            .map(|(_, s)| s.clone())
+            .unwrap_or_else(|| uid("placement", pid))
+    }
+}
+
+pub(crate) fn placement(w: &World, item: ItemId, pid: Pid) -> Option<String> {
+    Some(w.ext::<Inspector>()?.placement(item, pid))
 }
 
 pub(crate) fn remember(w: &World, id: ItemId, new: &super::NewItem) {
@@ -145,13 +160,7 @@ pub(crate) fn submit(
         if registry.item_of(pid) != Some(item) {
             return Err("The selected component changed".into());
         }
-        let placement = host
-            .aliases
-            .borrow()
-            .get(&item)
-            .filter(|(p, _)| *p == pid)
-            .map(|(_, s)| s.clone())
-            .unwrap_or_else(|| uid("placement", pid));
+        let placement = host.placement(item, pid);
         let part = target(w, item, &command)?;
         let undo = host.history.borrow().get(&pid).cloned();
         if matches!(command, Command::Undo) && undo.is_none() {
@@ -393,6 +402,34 @@ impl Work {
                 ..
             } => {
                 let key = native_parts::token_usage(key.trim());
+                if part == "root"
+                    && matches!(api::authoring::base(&current.component), api::Component::Native {kind,..} if kind=="square")
+                    && let Some(key) = (match key {
+                        "background" => Some("SandBackground"),
+                        "border" => Some("SandBorder"),
+                        "text" => Some("SandInk"),
+                        _ => None,
+                    })
+                {
+                    let token = lince_controls::theme::Token::from_identifier(key)
+                        .ok_or("Unknown Sand color.")?;
+                    let value = value
+                        .as_ref()
+                        .map(|raw| {
+                            token
+                                .parse(raw.trim())
+                                .map(|v| v.display())
+                                .ok_or("Invalid Sand color.")
+                        })
+                        .transpose()?;
+                    return Ok(Some(api::Mutation::SetToken {
+                        workspace: current.workspace,
+                        placement: Some(placement),
+                        theme: None,
+                        token: key.into(),
+                        value,
+                    }));
+                }
                 Change::SetToken {
                     part,
                     token: key.into(),

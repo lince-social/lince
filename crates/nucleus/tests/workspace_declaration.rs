@@ -87,6 +87,10 @@ fn copy_remaps_local_links_is_paused_replays_and_undoes_once() {
     let mut note = switch.clone();
     note.id = "message".into();
     note.kind = "editable-sand".into();
+    note.visibility = Some(nucleus::canvas::declaration::Visibility::Reveal {
+        trigger: switch.id.clone(),
+        hide_ms: 500,
+    });
     switch.target = Some(note.id.clone());
     definition.layout.items.push(note);
     definition.layout.physics = true;
@@ -144,6 +148,13 @@ fn copy_remaps_local_links_is_paused_replays_and_undoes_once() {
     let items = &state.snapshot.placements;
     assert_eq!(items.len(), 2);
     assert_eq!(items[0].metadata.target.as_ref(), Some(&items[1].id));
+    assert_eq!(
+        items[1].metadata.visibility,
+        Some(nucleus::canvas::declaration::Visibility::Reveal {
+            trigger: items[0].id.clone(),
+            hide_ms: 500
+        })
+    );
     assert!(items[0].group.is_some());
     assert_eq!(items[0].group, items[1].group);
     assert!(

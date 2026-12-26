@@ -57,6 +57,7 @@ pub(super) fn plan(
 ) -> Result<Changes, String> {
     let mut ops = Vec::new();
     let mut refresh_ids = Vec::new();
+    let mut visibility = Vec::new();
     let old: BTreeMap<_, _> = before
         .placements
         .iter()
@@ -364,6 +365,37 @@ pub(super) fn plan(
         };
         let p = &mut item.placement;
         p.workspace = ws;
+        if b.and_then(|old| old.metadata.visibility.as_ref()) != m.visibility.as_ref() {
+            use api::declaration::Visibility as Rule;
+            use lince_scene::Visibility;
+            if previous.is_some_and(|p| snapshot::protected(s, p))
+                || !matches!(&p.content,Content::Native{kind} if matches!(kind.as_ref(),crate::sands::TEXT|crate::sands::EDITABLE|crate::sands::SQUARE))
+            {
+                return Err("Only exposed Sands allow changes to visibility.".into());
+            }
+            let rule = match &m.visibility {
+                None => Visibility::Always,
+                Some(Rule::EditMode) => Visibility::EditMode,
+                Some(Rule::OnDemand) => Visibility::OnDemand,
+                Some(Rule::Reveal { trigger, hide_ms }) => {
+                    let trigger = *i.items.get(trigger).ok_or("Missing reveal trigger.")?;
+                    if s.placements
+                        .get(&trigger)
+                        .is_some_and(|p| snapshot::protected(s, p))
+                    {
+                        return Err("Choose an exposed reveal trigger.".into());
+                    }
+                    Visibility::Reveal {
+                        trigger,
+                        hide_ms: *hide_ms,
+                    }
+                }
+            };
+            visibility.push(SceneOp::SetPlacement {
+                pid,
+                value: P::Visibility(rule),
+            });
+        }
         p.pos = WorldPos::from_units([
             a.geometry.position[0],
             a.geometry.position[1],
@@ -534,6 +566,7 @@ pub(super) fn plan(
         }
     }
     kanban::expand(s, i, before, after, &mut ops, &mut refresh_ids)?;
+    ops.extend(visibility);
     ops.extend(room_removals);
     let mut trial = s.clone();
     for op in &ops {

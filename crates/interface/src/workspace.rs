@@ -48,6 +48,7 @@ pub struct Saved {
     pub physics: bool,
     config: config::Config,
     config_error: Option<Arc<str>>,
+    file_status: Arc<str>,
     config_requested: bool,
     pub tiling: bool,
     pub corner: Option<Pid>,
@@ -80,6 +81,7 @@ impl Saved {
             canvas_id: crate::canvas_host::workspace_id(scene,ws.pid),
             config: config::Config::from_saved(config::saved(scene,ws.pid,ws.physics)),
             config_error: None,
+            file_status: Arc::from("Checking workspace file…"),
             config_requested: false,
             tiling: matches!(
                 scene.settings.get(&(ws.pid, Text::from(key::TILING))),
@@ -263,7 +265,8 @@ impl Feed {
 
     fn show_config(&mut self) {
         if let Some(space) = self.shown() {
-            let (physics, error) = (space.physics, space.config_error.clone());
+            let (physics, error, status) = (space.physics, space.config_error.clone(),space.file_status.clone());
+            self.settings.workspace_sync = status;
             self.settings.physics = physics;
             self.settings.settings_error = error;
         }
@@ -650,6 +653,11 @@ pub fn active(w: &World) -> Option<Pid> {
     w.ext::<Shared>().map(|sh| sh.feed.borrow().active)
 }
 
+pub(crate) fn canvas_id(w: &World, pid: Pid) -> Option<u64> {
+    w.ext::<Shared>()?.feed.borrow().workspaces.iter()
+        .find(|ws|ws.pid==pid && ws.trashed.is_none()).map(|ws|ws.canvas_id)
+}
+
 pub fn pid_of_stage(w: &World, stage: u8) -> Option<Pid> {
     w.ext::<Shared>().and_then(|sh| {
         sh.feed
@@ -853,6 +861,9 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
     if let Some(left) = left {
         crate::canvas_host::desk::switched(w);
         adder.save_camera(left);
+        if let Some(files) = &sh.feed.borrow().config_files {
+            files.switched();
+        }
         if let Some(p) = w.ext::<crate::store::Placing>() {
             p.canvas.set(ws);
         }

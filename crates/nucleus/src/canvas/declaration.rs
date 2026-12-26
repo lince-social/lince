@@ -77,6 +77,14 @@ pub struct Layout {
     pub items: Vec<Item>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub enum Visibility {
+    EditMode,
+    OnDemand,
+    Reveal { trigger: String, hide_ms: u32 },
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
@@ -99,7 +107,7 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parts: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub visibility: Option<Value>,
+    pub visibility: Option<Visibility>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub metadata: Metadata,
 }
@@ -202,6 +210,7 @@ impl Definition {
                 || !item.metadata.validate()
                 || !item.metadata.tokens.is_empty()
                 || item.metadata.target.is_some()
+                || item.metadata.visibility.is_some()
                 || !super::style::valid_tokens(&item.tokens)
                 || item.bindings.len() > 256
                 || item.bindings.iter().any(|id| !crate::valid_uid(id, "r"))
@@ -215,6 +224,11 @@ impl Definition {
             .validate()?;
         }
         for item in &self.layout.items {
+            if let Some(Visibility::Reveal { trigger, .. }) = &item.visibility
+                && (trigger == &item.id || !ids.contains(trigger))
+            {
+                return Err("Unresolved reveal trigger.".into());
+            }
             if item
                 .target
                 .as_ref()
@@ -347,7 +361,7 @@ impl Definition {
             }
             accepted.layout.themes.insert(name.clone(), theme.clone());
         }
-        tokens(
+        token_changes(
             &mut mutations,
             workspace,
             None,
@@ -386,7 +400,7 @@ impl Definition {
             }
             old.center = new.center;
             old.size = new.size;
-            tokens(
+            token_changes(
                 &mut mutations,
                 workspace,
                 Some(&placement),
@@ -449,12 +463,12 @@ fn changed<T: PartialEq>(old: &T, live: &T, file: &T) -> Result<bool, String> {
         return Ok(false);
     }
     if old != live {
-        return Err("The same workspace field changed locally and on disk.".into());
+        return Err("The same workspace field changed since inspection.".into());
     }
     Ok(true)
 }
 
-fn tokens(
+pub fn token_changes(
     out: &mut Vec<Mutation>,
     workspace: u64,
     placement: Option<&str>,

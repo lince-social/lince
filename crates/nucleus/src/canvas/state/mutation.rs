@@ -254,6 +254,13 @@ impl State {
                 }
                 duplicate.group = None;
                 duplicate.metadata.target = None;
+                if matches!(
+                    duplicate.metadata.visibility,
+                    Some(crate::canvas::declaration::Visibility::Reveal { .. })
+                ) {
+                    duplicate.metadata.visibility =
+                        Some(crate::canvas::declaration::Visibility::OnDemand);
+                }
                 duplicate.selected = false;
                 duplicate.metadata.attachment = None;
                 duplicate.metadata.group_pose = None;

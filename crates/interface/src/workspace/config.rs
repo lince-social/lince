@@ -2,7 +2,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use crate::private;
@@ -195,15 +195,29 @@ impl Change {
     }
 }
 
+const INTERVAL: &str = "workspace.checkpoint-seconds";
+const SWITCH: &str = "workspace.checkpoint-on-switch";
+
 #[derive(Debug, Clone)]
 pub struct Files {
+    seconds: Arc<AtomicU64>,
+    switch: Arc<AtomicBool>,
     root: PathBuf,
     requested: Arc<AtomicBool>,
 }
 
 impl Files {
-    pub fn open(root: &Path) -> Self {
+    pub fn open(root: &Path, scene: &Scene) -> Self {
+        let seconds = match scene.settings.get(&(Pid::NIL, INTERVAL.into())) {
+            Some(Value::Int(n @ 2..=60)) => *n as u64,
+            _ => 10,
+        };
         Self {
+            seconds: Arc::new(AtomicU64::new(seconds)),
+            switch: Arc::new(AtomicBool::new(!matches!(
+                scene.settings.get(&(Pid::NIL, SWITCH.into())),
+                Some(Value::Bool(false))
+            ))),
             root: root.join("workspaces"),
             requested: Default::default(),
         }
@@ -217,6 +231,16 @@ impl Files {
             .into()
     }
 
+    pub fn interval(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(self.seconds.load(Ordering::Acquire))
+    }
+
+    pub fn switched(&self) {
+        if self.switch.load(Ordering::Acquire) {
+            self.save();
+        }
+    }
+
     pub fn take_request(&self) -> bool {
         self.requested.swap(false, Ordering::AcqRel)
     }
@@ -224,6 +248,89 @@ impl Files {
     pub fn save(&self) {
         self.requested.store(true, Ordering::Release);
     }
+}
+
+pub(crate) fn report(
+    w: &mut World,
+    statuses: std::collections::BTreeMap<Pid, Result<(), Arc<str>>>,
+) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let mut feed = sh.feed.borrow_mut();
+    for space in &mut feed.workspaces {
+        if let Some(result) = statuses.get(&space.pid) {
+            space.file_status = if result.is_ok() {
+                "Journal and Lingua file saved."
+            } else {
+                "File sync paused. The journal retains your edits."
+            }
+            .into();
+            space.config_error = result.as_ref().err().cloned();
+        }
+    }
+    feed.show_config();
+    w.set(sh.components.model().settings, feed.settings.clone());
+}
+
+pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
+    use lince_controls::look;
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let Some(files) = sh.feed.borrow().config_files.clone() else {
+        return;
+    };
+    let settings = sh.components.model().settings;
+    let version = w.signal(0u32);
+    let limits = files.clone();
+    look::status(w, parent, "Local workspace", move |w| {
+        w.get(version);
+        let status = w.with(settings, |s| s.workspace_sync.clone());
+        let on_switch = if limits.switch.load(Ordering::Acquire) {
+            " and on switch"
+        } else {
+            ""
+        };
+        format!(
+            "{status} Save after 1 s idle or {} s of changes{on_switch}.",
+            limits.interval().as_secs()
+        )
+        .into()
+    });
+    let row = look::wrap_row(w, parent);
+    let save = files.clone();
+    look::button(w, row, "Save workspace now", move |w| {
+        if !w.gated() {
+            save.save();
+        }
+    });
+    for seconds in [2, 5, 10, 30, 60] {
+        let current = files.clone();
+        let adder = sh.adder.clone();
+        look::button(w, row, &format!("{seconds} s"), move |w| {
+            if !w.gated()
+                && adder.record(vec![SceneOp::Setting {
+                    pid: Pid::NIL,
+                    key: INTERVAL.into(),
+                    value: Some(Value::Int(seconds)),
+                }])
+            {
+                current.seconds.store(seconds as u64, Ordering::Release);
+                w.notify(version.id);
+            }
+        });
+    }
+    let adder = sh.adder.clone();
+    look::button(w, row, "Toggle save on switch", move |w| {
+        let next = !files.switch.load(Ordering::Acquire);
+        if !w.gated()
+            && adder.record(vec![SceneOp::Setting {
+                pid: Pid::NIL,
+                key: SWITCH.into(),
+                value: Some(Value::Bool(next)),
+            }])
+        {
+            files.switch.store(next, Ordering::Release);
+            w.notify(version.id);
+        }
+    });
 }
 
 pub fn request(w: &mut World, sh: &Shared, pid: Pid, change: Change) {

@@ -767,7 +767,7 @@ fn run_window(
         crate::commands::table(),
         crate::commands::bindings_path(&config.data_dir),
     );
-    let workspace_sources = crate::workspace::config::Files::open(&config.data_dir);
+    let workspace_sources = crate::workspace::config::Files::open(&config.data_dir,&scene);
     feed.config_files = Some(workspace_sources.clone());
     let folders_file = config.data_dir.join(crate::folders::KEPT_FILE);
     feed.folders = crate::folders::Kept::read(&folders_file);
@@ -1931,6 +1931,7 @@ fn run_window(
         workspace,
         checkpoint_reader,
         workspace_sources,
+        content_poster.clone(),
     );
     let canvas_worker = canvas_writer
         .map(|writer| {

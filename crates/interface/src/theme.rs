@@ -1,3 +1,5 @@
+mod edits;
+
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -30,6 +32,7 @@ pub struct Saved {
 }
 
 pub struct Kept {
+    edits: RefCell<edits::Queue>,
     adder: Option<Adder>,
     pids: RefCell<BTreeMap<ItemId, Pid>>,
     spaces: RefCell<BTreeMap<ItemId, Pid>>,
@@ -210,6 +213,7 @@ pub(crate) fn replay(poster: Option<&lince_content::jobs::Poster>, ops: &[SceneO
                         Some(Value::Text(text)) => tokens_of(&text).unwrap_or_default(),
                         _ => TokenOverrides::default(),
                     };
+                    style.own = kept.edits.borrow_mut().restore(item, style.own);
                 }
                 SceneOp::Stack { workspace, .. } => {
                     kept.spaces.borrow_mut().insert(item, workspace);
@@ -276,6 +280,7 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
         return k;
     }
     let kept = Rc::new(Kept {
+        edits: RefCell::default(),
         adder,
         pids: RefCell::new(BTreeMap::new()),
         spaces: RefCell::default(),
@@ -325,31 +330,11 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
             }
         }
         for item in unsaved.items {
-            let Some(pid) = k.pids.borrow().get(&item).copied() else {
-                continue;
-            };
-            let own = themes.item(item).own;
-            let value = if own.0.is_empty() {
-                None
-            } else {
-                serde_json::to_string(&own)
-                    .ok()
-                    .map(|json| Value::Text(Text::from(json.as_str())))
-            };
-            ops.push(SceneOp::Setting {
-                pid,
-                key: Text::from(ITEM_KEY),
-                value,
-            });
-            w.report_operation(
-                item,
-                if own.0.is_empty() {
-                    "reset an appearance"
-                } else {
-                    "set an appearance"
-                },
-            );
+            if k.pids.borrow().contains_key(&item) {
+                k.edits.borrow_mut().queue(item, themes.item(item).own);
+            }
         }
+        edits::send(w, &k);
         for ask in asks {
             match ask {
                 Ask::TilingGap(gap) => {
@@ -404,6 +389,7 @@ pub fn declared(
             }
         })
         .unwrap_or_default();
+    let own = kept.edits.borrow_mut().restore(item, own);
     let themes = theme::themes(w);
     themes.restore_item(
         w,
@@ -420,6 +406,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(kept) = w.ext::<Kept>() else { return };
     kept.pids.borrow_mut().retain(|i, _| !items.contains(i));
     kept.spaces.borrow_mut().retain(|i, _| !items.contains(i));
+    kept.edits.borrow_mut().forget(items);
     theme::themes(w).forget(items);
 }
 

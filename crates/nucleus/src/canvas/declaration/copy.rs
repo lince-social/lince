@@ -100,6 +100,10 @@ impl Definition {
             }
             let mut metadata = item.metadata.clone();
             metadata.tokens.clone_from(&item.tokens);
+            metadata.visibility.clone_from(&item.visibility);
+            if let Some(super::Visibility::Reveal { trigger, .. }) = &mut metadata.visibility {
+                *trigger = resolve(trigger)?;
+            }
             metadata.target = item.target.as_ref().map(resolve).transpose()?;
             if let Some(member) = &mut metadata.room_member {
                 member.room = resolve(&member.room)?;
@@ -148,8 +152,8 @@ impl Item {
             settings,
             bindings: self.bindings.clone(),
         };
-        if self.parts.is_some() || self.visibility.is_some() {
-            return Err("Copying part edits and visibility needs a component owner.".into());
+        if self.parts.is_some() {
+            return Err("Copying part edits needs a component owner.".into());
         }
         let (allowed, state): (&[&str], &[&str]) = match self.kind.as_str() {
             "record" => (&["mode"], &[]),

@@ -238,6 +238,25 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
                 depth: (p.depth > 0.).then(|| p.depth.into()),
                 world_pinned: p.flags.has(Flags::WORLD_PINNED),
             };
+            use api::declaration::Visibility as Rule;
+            use lince_scene::Visibility;
+            meta.visibility = match p.visibility {
+                Visibility::Always => None,
+                Visibility::EditMode => Some(Rule::EditMode),
+                Visibility::OnDemand => Some(Rule::OnDemand),
+                Visibility::Reveal { trigger, hide_ms }
+                    if s.placements
+                        .get(&trigger)
+                        .is_some_and(|t| t.workspace == p.workspace && !protected(s, t))
+                        && i.items.contains_key(&placement_id(s, trigger)) =>
+                {
+                    Some(Rule::Reveal {
+                        trigger: placement_id(s, trigger),
+                        hide_ms,
+                    })
+                }
+                Visibility::Reveal { .. } => Some(Rule::OnDemand),
+            };
             meta.target = match s
                 .settings
                 .get(&(pid, crate::sands::key::LOCAL_TARGET.into()))
@@ -245,7 +264,8 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
                 Some(Value::Pid(target))
                     if s.placements.get(target).is_some_and(|target| {
                         target.workspace == p.workspace && !protected(s, target)
-                    }) && *target != pid =>
+                    }) && *target != pid
+                        && i.items.contains_key(&placement_id(s, *target)) =>
                 {
                     Some(placement_id(s, *target))
                 }

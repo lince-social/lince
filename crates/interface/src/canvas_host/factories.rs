@@ -468,6 +468,18 @@ pub(super) fn build(
                             continue;
                         }
                         match (e.kind, key.as_str()) {
+                            ("sands.square" | "sands.text" | "sands.editable", "sand.areas") => {
+                                let areas: Vec<Json> =
+                                    serde_json::from_str(raw).map_err(|e| e.to_string())?;
+                                if areas.len() != lince_sands::sand::areas_from_json(raw).len()
+                                    || areas.iter().any(|a| {
+                                        !a.is_object()
+                                            || a.get("text").is_none_or(|v| !v.is_string())
+                                    })
+                                {
+                                    return Err("Invalid Sand text or text area.".into());
+                                }
+                            }
                             ("kanban", "state") => {
                                 kanban::validate(raw, bindings)?;
                             }

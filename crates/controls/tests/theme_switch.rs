@@ -201,3 +201,58 @@ fn the_kits_field_is_as_tall_as_the_old_one_with_its_border() {
         "the text inside the border"
     );
 }
+
+#[test]
+fn workspace_layers_restyle_only_inheriting_items_and_reset_without_rebuilding() {
+    let mut d = double();
+    for item in [1, 2] {
+        d.w().add_item(item, "Square", Rc::new(panel));
+        d.place(
+            item,
+            [((item - 1) * 240) as f32, 0.],
+            [220., 280.],
+            Lod::Live,
+        );
+    }
+    d.pump();
+    let themes = theme::themes(d.w());
+    let key = Token::SandBackground;
+    let profile = themes.resolve(None, key);
+    let rows = d.w().rows.len();
+    let root = d.w().items[&1].root;
+    let mut style = theme::ItemStyle::default();
+    let explicit = TokenValue::Color([202, 10, 30, 255]);
+    for n in 0..120u8 {
+        let mut layer = theme::WorkspaceStyle {
+            scheme: Some(ColorScheme::Light),
+            ..Default::default()
+        };
+        let inherited = TokenValue::Color([n, 100, 170, 255]);
+        layer.tokens.set(key, inherited);
+        style.workspace = Some(Rc::new(layer));
+        if n == 20 {
+            style.own.set(key, explicit);
+        }
+        if n == 80 {
+            style.own.0.remove(&key);
+        }
+        assert!(themes.restore_item(d.w(), 1, style.clone()));
+        d.pump();
+        assert_eq!(
+            themes.resolve(Some(1), key).0,
+            if (20..80).contains(&n) {
+                explicit
+            } else {
+                inherited
+            }
+        );
+        assert_eq!(themes.resolve(Some(2), key), profile);
+        assert_eq!(root, d.w().items[&1].root);
+        assert_eq!(rows, d.w().rows.len());
+    }
+    assert!(d.w().styles.class_count() <= 2);
+    assert!(themes.take_unsaved().items.is_empty());
+    themes.restore_item(d.w(), 1, Default::default());
+    d.pump();
+    assert_eq!(themes.resolve(Some(1), key), profile);
+}

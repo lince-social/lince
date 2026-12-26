@@ -208,6 +208,10 @@ fn plugin_action(id: &str, op: &str) -> Request {
 impl Hub {
     pub(super) fn home(&self, w: &mut W, body: Node) {
         directory::practice(&self.panel, w, body);
+        if w.cell_source(self.panel.item).is_none()
+            && let Some(host) = w.ext::<directory::WorkspaceControls>() {
+            (host.0)(w, body);
+        }
         let (folders, plugins) = (self.folders, self.plugins);
         let items = w.memo(move |w| {
             let data = w.get(folders);

@@ -304,6 +304,7 @@ fn paint_revoked_by_cell_source_or_replacement_requires_a_new_review() {
     );
     w.store.cell_sources.insert(1, "practice".into());
     assert!(handle(w, Intent::Check(paint.clone()), true).is_err());
+    assert_eq!(themes.resolve(Some(1), token), fallback);
     fixture.stage.pump();
     let w = fixture.stage.w();
     assert_eq!(themes.resolve(Some(1), token), fallback);
@@ -319,7 +320,7 @@ fn paint_revoked_by_cell_source_or_replacement_requires_a_new_review() {
     let face = crate::canvas_host::native_parts::face_node(w, root)
         .unwrap()
         .unwrap();
-    w.rows.rebind(face);
+    w.poster().post(move |w| w.rows.rebind(face));
     fixture.stage.pump();
     let w = fixture.stage.w();
     assert_eq!(themes.resolve(Some(1), token), fallback);

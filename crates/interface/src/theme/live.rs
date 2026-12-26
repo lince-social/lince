@@ -396,8 +396,10 @@ fn invoke(w: &mut World, call: &Call, delivery: Option<Delivery<'_>>) -> Result<
             };
             let token = Token::from_identifier(name).ok_or("Unknown paint token.")?;
             let key = (item, token);
-            let (space, generation) =
-                mounted(w, &kept, item).ok_or("Select a mounted Sand on the current workspace.")?;
+            let Some((space, generation)) = mounted(w, &kept, item) else {
+                kept.live.borrow_mut().moved(w, item);
+                return Err("Select a mounted Sand on the current workspace.".into());
+            };
             let mut live = kept.live.borrow_mut();
             let paint = live
                 .sources

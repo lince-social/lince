@@ -132,7 +132,7 @@ fn file(root: &Path, ws: Pid, id: &str, blocked: bool) -> usize {
 
 struct Expected {
     ws: Pid,
-    pid: Pid,
+    placement: lince_scene::Placement,
     name: String,
     face: Call,
     original: Value,
@@ -232,9 +232,14 @@ impl Expected {
             "{route} changed more than the reviewed property"
         );
         assert_eq!(scene.placements.len(), self.count);
+        let pid = self.placement.pid;
+        assert_eq!(
+            scene.placements[&pid], self.placement,
+            "{route} changed placement fields"
+        );
         let setting = scene
             .settings
-            .get(&(self.pid, crate::theme::ITEM_KEY.into()))
+            .get(&(pid, crate::theme::ITEM_KEY.into()))
             .unwrap();
         let Setting::Text(value) = setting else {
             panic!("Missing Sand setting")
@@ -424,7 +429,7 @@ async fn exercise_routes(count: usize, sample: usize) {
     assert_ne!(original, json!([19, 44, 65, 255]));
     let mut check = Expected {
         ws,
-        pid,
+        placement: scene.placements[&pid].clone(),
         name,
         face: face.clone(),
         original,

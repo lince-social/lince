@@ -446,7 +446,12 @@ pub(super) fn plan(
         p.natural = a.geometry.size.map(|v| v as f32);
         p.depth = m.spatial.depth.unwrap_or(item::DEFAULT_DEPTH) as f32;
         p.layer = u8::try_from(m.order).map_err(|_| "Use a layer from 0 to 255.")?;
-        p.orientation = Some(snapshot::rotation(m.spatial.rotation).map(|x| x as f32));
+        p.orientation = match (previous, b) {
+            (Some(original), Some(old)) if old.metadata.spatial.rotation == m.spatial.rotation => {
+                original.orientation
+            }
+            _ => Some(snapshot::rotation(m.spatial.rotation).map(|x| x as f32)),
+        };
         p.pin = m.pinned.as_ref().map(|pin| Pin {
             anchor: pin.anchor.map(|n| n as f32),
             offset: pin.offset.map(|n| n as f32),

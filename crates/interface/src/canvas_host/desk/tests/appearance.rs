@@ -286,3 +286,24 @@ fn authoring_keeps_input_private_and_revoking_the_grant_interrupts_a_palette_edi
     assert_eq!(authored(&d, ws).1, record);
     assert_eq!(d.state.as_ref().unwrap().snapshot.revision, revision);
 }
+
+#[test]
+fn paint_and_undo_preserve_the_original_optional_placement_orientation() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    for orientation in [
+        None,
+        Some(lince_scene::IDENTITY),
+        Some([0.0, 0.0, 0.6, 0.8]),
+    ] {
+        let (mut d, s, id) = seeded(&lib);
+        let pid = s.pieces.ids["button"];
+        d.scene.placements.get_mut(&pid).unwrap().orientation = orientation;
+        let original = d.scene.placements[&pid].clone();
+        let workspace = crate::canvas_host::workspace_id(&d.scene, s.grant.ws);
+        let receipt = commit(&mut d, set(workspace, &id, FILL, "#132C41")).unwrap();
+        assert_eq!(d.scene.placements[&pid], original);
+        commit(&mut d, Mutation::UndoChanges { receipt }).unwrap();
+        assert_eq!(d.scene.placements[&pid], original);
+    }
+}

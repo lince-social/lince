@@ -868,3 +868,61 @@ async fn disjoint_card_crossings_keep_the_reviewed_base_and_target() {
         );
     }
 }
+
+#[tokio::test]
+async fn publication_review_and_commit_both_exclude_private_owners_and_unavailable_policy_targets()
+{
+    let (engine, _, record, guest) = fixture().await;
+    let mut private = note("Local", 0.);
+    private.component = Component::Composition {
+        composition: nucleus::canvas::Composition {
+            name: "Conversation".into(),
+            parts: vec![nucleus::canvas::Part {
+                id: "title".into(),
+                geometry: private.geometry.clone(),
+                component: private.component,
+                events: vec![],
+            }],
+            origin: Some(nucleus::component::composition::Origin {
+                agent: record.clone(),
+                thread: guest.clone(),
+            }),
+        },
+    };
+    let missing = nucleus::new_uid("r");
+    let mut restricted = policy(false);
+    restricted["ceiling"]["read"] = json!({"uid_eq":missing});
+    for (element, policy) in [(private, policy(false)), (note("Public", 0.), restricted)] {
+        let layout = json!({"elements":[element],"areas":{}});
+        let report = act(
+            &engine,
+            Command::ValidateImport {
+                name: "Import".into(),
+                layout: layout.clone(),
+                policy: policy.clone(),
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+        assert_eq!(report["ready"], false);
+        for secret in [&record, &guest, &missing] {
+            assert!(!report.to_string().contains(secret.as_str()));
+        }
+        assert!(
+            act(
+                &engine,
+                Command::Publish {
+                    name: "Import".into(),
+                    layout,
+                    policy
+                },
+                None
+            )
+            .await
+            .is_err()
+        );
+    }
+}

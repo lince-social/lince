@@ -1,5 +1,5 @@
 use super::*;
-use engine::workspace_sync::{Change, Client, Command, Element, Request as SyncRequest};
+use engine::workspace_sync::{Change, Client, Command, Element, Listing, ListingTarget, Request as SyncRequest};
 use management::Receipts;
 use nucleus::canvas::{Component, Geometry};
 use nucleus::component::ComponentState;
@@ -190,6 +190,20 @@ pub(super) async fn exercise(out: &mut Receipts) {
     let copy = test.read(Command::Inspect {workspace:imported.clone(),permitted_view:false}).await;
     assert_eq!(copy["layout"]["elements"],json!([element]));
 
+    let listing = Listing {
+        uid: nucleus::new_uid("r"), title: "Shared lobby".into(),
+        description: "Review the lobby".into(), tags: vec![],
+        target: ListingTarget::Hosted { workspace: imported.clone() },
+    };
+    let preview = test.read(Command::PreviewListing { listing: listing.clone() }).await;
+    let proof = preview["proof"].as_str().unwrap().to_owned();
+    let listed = test.apply(Command::PublishListing { listing: listing.clone(), proof }).await;
+    assert_eq!(listed["created"], listing.uid);
+    let open = Command::OpenListing { record: listing.uid.clone() };
+    let destination = test.read(open.clone()).await;
+    assert_eq!(destination["destination"]["workspace"], imported);
+    assert!(destination["destination"].get("layout").is_none());
+
     let uid = nucleus::new_uid("draft");
     let change = Change::Rename {name:"Local edit".into()};
     let saved = test.apply(Command::SaveDraft {
@@ -250,6 +264,8 @@ pub(super) async fn exercise(out: &mut Receipts) {
     assert!(engine.act(native(delete(2)),None).await.is_err());
     assert_eq!(test.read(Command::List).await["workspaces"].as_array().unwrap().len(),2);
     test.apply(delete(1)).await;
+    assert!(engine.act(native(open), None).await.is_err());
+    assert!(store::records::get(&engine.store.pool, &listing.uid).await.unwrap().is_some());
     assert_eq!(test.read(Command::List).await["workspaces"],json!([
         {"uid":workspace,"name":"Visit","revision":2}
     ]));

@@ -19,9 +19,12 @@ if [[ ${1:-} == --mirror-fallback ]]; then
     temporary=$(mktemp -d)
     trap 'rm -rf -- "$temporary"' EXIT
     alternate="$temporary/${sources##*/}"
-    sed 's|://azure\.archive\.ubuntu\.com/|://archive.ubuntu.com/|g' "$sources" >"$alternate"
+    sed -E \
+      -e 's|://azure\.archive\.ubuntu\.com/|://archive.ubuntu.com/|g' \
+      -e 's#(^|[[:space:]])mirror\+file:/+etc/apt/apt-mirrors\.txt/?([[:space:]]|$)#\1https://archive.ubuntu.com/ubuntu/\2#g' \
+      "$sources" >"$alternate"
     if cmp -s "$sources" "$alternate"; then
-      echo 'The Ubuntu package fetch failed and there is no Azure mirror to replace.' >&2
+      echo 'The Ubuntu package fetch failed and no supported alternate source was found.' >&2
       exit 1
     fi
     echo 'Retrying the package fetch from archive.ubuntu.com' >&2

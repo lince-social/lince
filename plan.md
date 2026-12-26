@@ -6,7 +6,19 @@ Design proposal · Reviewed against `5ca1c7c21`
 
 A useful test is a custom Castle containing an editable note and a button that hides it. Let Fiote move the button, let Karma change its color and let a person correct the note. Reopen from Lingua. The button must still control the same note, the correction must survive and the color must have an inspectable source. Sharing this Castle must never confer the author's local powers.
 
-## What already works
+## Implementation status
+
+The [local file guide](crates/interface/workspaces.md) and [reading desk](crates/nucleus/examples/Workspace.lingua) describe the supported workflow. The design below includes additional work. Its original inventory and examples describe the starting point and intended behavior.
+
+| Area | Implemented | Remaining work |
+|---|---|---|
+| Canvas | [Atomic batches](crates/nucleus/src/canvas/state/mutation.rs), guarded undo, typed tokens, dynamics, tiling and copy | Carry identity and receipts through remaining Stage gestures, component watchers and specialized editor commits. |
+| Fiote, Geist and Karma | [Fiote](crates/interface/src/canvas_host/desk/actions.rs) submits approved sketch edits, Castle copies, Store placements and undo as Canvas Actions. [Geist and Karma](crates/cell/tests/geist_karma.rs) pin the target, refresh previews per occurrence and preserve review. | Extend composition edits beyond scoped Sands. Implement expiring paint bindings and separately authorized profile automation. |
+| Files | [Checkpoints](crates/interface/src/canvas_host/checkpoint.rs) use the native recovery journal, three-way comparison, bounded parts and a single reserved root. Sync Castle reviews private copies and controls save timing. | Add complete owner coverage, temporary lifetime isolation, large project import, portable template inputs, setup previews and backup integration. |
+| Record effects and sharing | Existing host authorization, filtered publication, proposal review and Record transactions remain authoritative. Copied Areas start disabled. | Resolve local crossing effects through durable pending receipts. Add host adapters and the optional catalog within existing permissions. |
+| Performance | Camera-only changes skip workspace capture. Short menus, theme inheritance and journal volume have regression tests. | Measure the release latency and frame budgets below and reduce full-scene work for large edits. |
+
+## Original inventory
 
 | Entry point | Reuse | Gap to close |
 |---|---|---|

@@ -309,3 +309,45 @@ fn workspace_copy_keeps_direct_semantic_assignments_and_rejects_unresolved_input
         assert_eq!(state.snapshot, before);
     }
 }
+
+#[test]
+fn configuring_a_face_cannot_bypass_the_manual_override_pause() {
+    use nucleus::canvas::{Component, authoring};
+    let (mut state, id) = state();
+    for token in [FILL, "SandBorder"] {
+        mutate(
+            &mut state,
+            Mutation::SetPaint {
+                workspace: 2,
+                placement: id.clone(),
+                token: token.into(),
+                binding: Some(declaration()),
+            },
+        )
+        .unwrap();
+    }
+    let base = authoring::base(&state.snapshot.placements[0].component).clone();
+    let mut edits = authoring::Edits::default();
+    edits
+        .parts
+        .entry("face".into())
+        .or_default()
+        .token_uses
+        .insert("background".into(), "Accent".into());
+    let receipt = mutate(
+        &mut state,
+        Mutation::Configure {
+            placement: id,
+            component: Component::Authored {
+                base: Box::new(base),
+                edits,
+            },
+        },
+    )
+    .unwrap();
+    let bindings = &state.snapshot.placements[0].metadata.paint;
+    assert!(bindings[FILL].paused);
+    assert!(!bindings["SandBorder"].paused);
+    mutate(&mut state, Mutation::UndoChanges { receipt }).unwrap();
+    assert!(!state.snapshot.placements[0].metadata.paint[FILL].paused);
+}

@@ -20,9 +20,28 @@ fn part_paint<'a>(
         "SandBorder" => &["border", "BorderColor"],
         _ => return None,
     };
-    let value = keys.iter().find_map(|key| edit.tokens.get(*key)).copied();
     let usage = edit.token_uses.get(keys[0]).map(String::as_str);
+    let value = keys.iter().find_map(|key| edit.tokens.get(*key))
+        .or_else(|| usage.and_then(|source| edit.tokens.get(source)))
+        .copied();
     (value.is_some() || usage.is_some()).then_some((value, usage))
+}
+
+fn replace_component(item: &mut Placement, component: Component) {
+    if !item.metadata.paint.is_empty() {
+        let before = authoring::edits_ref(&item.component);
+        let after = authoring::edits_ref(&component);
+        let replaced = authoring::base(&item.component) != authoring::base(&component);
+        for (name, paint) in &mut item.metadata.paint {
+            if replaced || ["root", "root/0", "face"].iter().any(|part| {
+                before.and_then(|e| part_paint(e, name, part))
+                    != after.and_then(|e| part_paint(e, name, part))
+            }) {
+                paint.paused = true;
+            }
+        }
+    }
+    item.component = component;
 }
 
 impl State {
@@ -265,7 +284,7 @@ impl State {
                 let selected = find(next, placement)?;
                 let component = authoring::rebind(&selected.component, records)?;
                 component.validate(&self.registry, true)?;
-                selected.component = component;
+                replace_component(selected, component);
                 Ok((vec![placement.clone()], Some(selected.workspace)))
             }
             Mutation::Patch { placement, changes } => {
@@ -273,16 +292,6 @@ impl State {
                 let mut edits = authoring::edits(&selected.component);
                 for change in changes {
                     edits.apply(change)?;
-                }
-                if !selected.metadata.paint.is_empty() {
-                    let previous = authoring::edits(&selected.component);
-                    for (name, paint) in &mut selected.metadata.paint {
-                        if ["root", "root/0", "face"].iter().any(|part| {
-                            part_paint(&previous, name, part) != part_paint(&edits, name, part)
-                        }) {
-                            paint.paused = true;
-                        }
-                    }
                 }
                 if let Some(geometry) = edits
                     .parts
@@ -309,7 +318,7 @@ impl State {
                     edits,
                 };
                 component.validate_snapshot(&self.registry)?;
-                selected.component = component;
+                replace_component(selected, component);
                 Ok((vec![placement.clone()], Some(selected.workspace)))
             }
             Mutation::Duplicate {
@@ -418,7 +427,7 @@ impl State {
                         "A Fiote composition must retain its protected host and origin.".into(),
                     );
                 }
-                selected.component = component.clone();
+                replace_component(selected, component.clone());
                 Ok((vec![placement.clone()], Some(selected.workspace)))
             }
             Mutation::SetMetadata {

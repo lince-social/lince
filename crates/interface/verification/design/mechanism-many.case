@@ -1,0 +1,91 @@
+case mechanism_many
+after "mechanism_reopen"
+tags interface design
+data "mechanism-design"
+output 2080x1080
+timeout 80
+patience 3
+relaunch
+wait for group "Mechanism editor" count 2
+camera 0 0
+settle 0.6
+click button "Model" #1
+wait for field "Model name" value "Four hinges"
+click button "Place copy"
+wait for group "Mechanism editor" count 3
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 4
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 5
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 6
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 7
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 8
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 9
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 10
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 11
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 12
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 13
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 14
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 15
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 16
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 17
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 18
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 19
+camera 0 0
+settle 0.45
+click button "Place copy"
+wait for group "Mechanism editor" count 20
+camera 0 0 zoom 0.12
+settle 0.7
+snapshot "twenty"
+camera 0 0
+settle 0.6
+click button "Step" #1
+wait for label "Motion readings" #1 value "Paused · 0.005 s*"
+expect label "Motion readings" #2 value "Paused · 0.000 s*"

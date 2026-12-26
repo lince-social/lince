@@ -6,8 +6,8 @@ results=${2:-target/design}
 mkdir -p "$results"
 status=0
 cases=(
-  crates/interface/verification/design/{gallery,karma,karma-reopen,command,benches,mechanism,mechanism-reopen,mechanism-presets,mechanism-selection}.case
-  crates/interface/cases/{components,ailuros-assembly,lingua-command,lingua-command-reopen,design-search,transfers,transfers-reopen}.case
+  crates/interface/verification/design/{gallery,karma,karma-reopen,command,benches,mechanism,mechanism-reopen,mechanism-many,mechanism-many-reopen,mechanism-presets,mechanism-selection}.case
+  crates/interface/cases/{components,ailuros-assembly,ailuros-protoboard,lingua-command,lingua-command-reopen,design-search,transfers,transfers-reopen}.case
   crates/interface/cases/{edit-panel,edit-panel-narrow,design-selection,design-local,design-reopen,design-operation,design-isolation}.case
 )
 if [[ ${FOCUSED:-false} != true ]]; then

@@ -18,4 +18,5 @@ wait for label "Motion readings" value "Paused · 0.000 s*"
 settle 0.7
 expect label "Motion readings" #1 value "Paused · 0.005 s*"
 expect label "Motion readings" #2 value "Paused · 0.000 s*"
+expect group "Mechanism editor" #1 clear-of group "Mechanism editor" #2
 snapshot "two-instances"

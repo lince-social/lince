@@ -1,0 +1,15 @@
+case mechanism_many_reopen
+after "mechanism_many"
+tags interface design
+data "mechanism-design"
+output 2080x1080
+timeout 40
+patience 6
+relaunch
+wait for group "Mechanism editor" count 20
+camera 0 0
+settle 0.7
+wait for label "Motion readings" #1 value "Paused · 0.000 s*Brass bob*"
+expect label "Motion readings" #2 value "Paused · 0.000 s*Brass bob*"
+expect label "Model revision" #1 value "Revision 9 · 5 bodies · 4 joints"
+expect label "Model revision" #2 value "Revision 9 · 5 bodies · 4 joints"

@@ -46,6 +46,17 @@ click field "Reveal hole" in "Ailuros Project"
 type "F30"
 key Enter
 wait for label "Joined under pointer" in "Ailuros Project" value "F30 · row 30 F-J · 5 joined holes: F30, G30, H30, I30, J30 · *"
+click button "Select hole" in "Ailuros Project"
+wait for label "Selected contact" in "Ailuros Project" value "Selected contact · F30"
+click field "Reveal hole" in "Ailuros Project"
+key Ctrl+A
+type "F99"
+click button "Select hole" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "F99 is not a hole of board *"
+expect label "Selected contact" in "Ailuros Project" value "Selected contact · F30"
+expect field "Reveal hole" in "Ailuros Project" value "F99"
+click button "Hole A10" in "Ailuros Project"
+wait for label "Selected contact" in "Ailuros Project" value "Selected contact · A10"
 
 # A board is accepted only as previewed.
 click button "Accept board" in "Ailuros Project"

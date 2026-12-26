@@ -13,7 +13,7 @@ use lince_controls::look;
 use lince_ecad::prototype;
 
 use super::parts::{Mark, Overlay};
-use crate::driver::ailuros_project::{Castle, apply_edit, caption, group, value};
+use crate::driver::ailuros_project::{Castle, Shared, apply_edit, caption, group, value};
 
 const LAYOUT: &str = "bench/layout.json";
 const CONTACTS: &str = "bench/contacts.csv";
@@ -1161,6 +1161,15 @@ fn drawing(
     );
 }
 
+fn select_hole(w: &mut World, shared: &Shared, pointer: Signal<Option<String>>, hole: &str) {
+    *shared.work.hole.borrow_mut() = hole.to_owned();
+    shared.select(
+        w,
+        Some(crate::driver::named_nets::graph::contact_ref(&shared.project, hole)),
+    );
+    w.set(pointer, Some(hole.to_owned()));
+}
+
 fn draw(
     w: &mut World,
     column: NodeIdx,
@@ -1268,15 +1277,7 @@ fn draw(
             let shared = shared.clone();
             let hole = name.clone();
             look::make_button(w, n, Some(format!("Hole {name}").into()), move |w| {
-                *shared.work.hole.borrow_mut() = hole.clone();
-                shared.select(
-                    w,
-                    Some(crate::driver::named_nets::graph::contact_ref(
-                        &shared.project,
-                        &hole,
-                    )),
-                );
-                w.set(pointer, Some(hole.clone()));
+                select_hole(w, &shared, pointer, &hole);
             });
         }
         overlay.escape(w, n);
@@ -1355,6 +1356,47 @@ fn revealed(
     };
     look::on_submit(w, typed, reveal_typed);
     look::button(w, row, "Reveal", reveal_typed);
+    {
+        let v = view.clone();
+        let cache = cache.clone();
+        look::button(w, row, "Select hole", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let name = look::field_text(w, typed);
+            let hole = name.trim();
+            if hole.is_empty() {
+                return v.say(w, "Enter a hole name first.");
+            }
+            let now = cache.now(&shared.session.borrow());
+            let board = match &*now {
+                Ok(Some(board)) => board,
+                Ok(None) => return v.say(w, "This project has no protoboard yet."),
+                Err(why) => return v.say(w, why.clone()),
+            };
+            if let Err(why) = reveal(board, hole) {
+                return v.say(w, why);
+            }
+            select_hole(w, &shared, pointer, hole);
+            v.say(w, format!("Selected contact {hole}."));
+        });
+    }
+    {
+        let v = view.clone();
+        let cache = cache.clone();
+        value(w, section, "Selected contact", move |w| {
+            if let Some(shared) = v.shared(w) {
+                let _ = w.get(shared.turn);
+                if let Some(hole) = super::selected_contact(&shared)
+                    && let Ok(Some(board)) = &*cache.now(&shared.session.borrow())
+                    && board.doc.holes.contains_key(&hole)
+                {
+                    return format!("Selected contact · {hole}").into();
+                }
+            }
+            "Select a hole on the board or enter its name and choose Select hole.".into()
+        });
+    }
     {
         let v = view.clone();
         let cache = cache.clone();

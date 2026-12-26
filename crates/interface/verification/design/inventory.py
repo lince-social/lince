@@ -229,10 +229,10 @@ def journeys(report):
             "Todo": "queue-english queue-pt",
         },
         "Models built from data": {
-            "Mechanism": "mechanism_authoring mechanism_reopen mechanism_selection",
+            "Mechanism": "mechanism_authoring mechanism_reopen mechanism_many mechanism_many_reopen mechanism_selection",
             "Assembly": "ailuros_assembly",
             "Component behavior": "ailuros_component_behavior ailuros_component_behavior_reopen",
-            "Electrical sheet": "ailuros_commodity_sheet",
+            "Electrical sheet and board": "ailuros_commodity_sheet ailuros_protoboard",
         },
         "Specialist benches and studies": {
             "Bench controls": "design_benches mechanism_presets pipe",

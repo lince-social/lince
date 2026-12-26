@@ -731,6 +731,66 @@ Open **Laboratory → Design system** for [isolated controls](../../crates/inter
 4. Pair a behavioral assertion with a settled rendered frame at the same size, camera and input. Check clipped edges and legibility against the actual background. Record revision, reproduction, outcome and any untested condition. A control tree alone cannot establish visual quality.
 5. Correct a broken invariant independently. If two arrangements both preserve the task, take the smallest remaining choice to the [live session](#live-interface-checks).
 
+## The Lince visual standard
+
+Use the same visual language across the application. Let the shape of the work determine the layout. A board needs space for cards, a conversation needs readable messages and a settings page needs a stable column of controls. All three should make selection, ownership and consequences equally clear.
+
+Use the [shared builders](../../crates/controls/src/look.rs) where they fit. Use `page_header` to keep Back and the current destination together, `section_heading` for a task within a page and `form_column` inside a wrapping row for related inputs. Use `split_view` for a list and detail that need to stay mounted when stacked. Use `primary_button` for an available primary action and `action_button` when availability changes. A control with its own handler can share `bind_action_style`. Keep authority and pending checks in the handler.
+
+### Give every page a job
+
+Before moving controls, name the page and finish this sentence in the design notes. *I am looking at ___, I can ___ here, and afterwards ___ will change.* If the subject, audience or commitment changes, consider a separate destination. If two values must be compared, keep them together.
+
+| Situation | What to show first | Where the rest goes |
+|---|---|---|
+| Manage a collection | Meaningful counts, exceptions, a way to find an item and the main creation action. Each row identifies one object and its state. | Open a row for that object's details. Give independent tasks their own named destinations. |
+| Read or work on one subject | Its name, distinguishing detail, content and current state. Keep the relevant action next to the content. | Open properties or history in context. Return to the same subject, selection and scroll position. |
+| Change something | Target, existing value, editable value, validation and one clear commitment. Make immediate settings distinguishable from drafts. | Put unusual options behind a disclosure. Keep permission, cost, audience and destructive scope visible before committing. |
+| Compare or monitor | Aligned quantities, units, provenance and time. Keep the current phase, next decision and any Stop control in view. | Put traces, technical identifiers and full receipts within reach. Preserve the last valid result through failure. |
+| Compose on the canvas | The actual Sands, Areas, content and relationships. Reveal editing handles when editing. | Inspect the selection in Edit. Keep ordinary use free of authoring controls that have no current effect. |
+
+- Use short task names consistently in titles, Store, search, help, keyboard destinations and accessible names. Use nouns for places, verbs with objects for actions and specific words for status. **Mail**, **Retry recovery** and **Waiting for a carrier** play different roles. Use the [language catalogue](../../crates/i18n/src/lib.rs), preserve existing translations and fallback behavior, and check task words and synonyms in English and Brazilian Portuguese.
+- Put Back, the current page and its subject on a predictable leading edge. Reserve the opposite edge for page actions. Keep frequent destinations visible and group the rest in **Pages**. A tab changes destination, a filter changes the current list and an action changes something. Never disguise one as another.
+- Make the next likely action prominent. A reading page may have none. Keep repeated row actions quiet, rare commands close to their object and dangerous actions separate. Use a choice for mutually exclusive values, a toggle for an immediate binary setting and a form for a change requiring review. Avoid repeated forms that differ only by the selected object.
+- Minimize chrome, explanatory paragraphs, duplicate headings and empty boxes. Use a precise label, value or short consequence at the decision point. Long-form content belongs to the person doing the work. Keep paths, exact values and expert commands copyable or inspectable. A shorter display must still permit full editing.
+- Preserve quick access. Record the activation count, keystrokes, scrolling and focus changes for the frequent path before and after. Keep direct shortcuts. If simplification adds a detour, restore a direct route or show an observed benefit without losing the original capability.
+
+### Geometry and typography
+
+Use [shared dimensions and builders](../../crates/controls/src/look.rs). Numbers here identify today's defaults in logical units. Bind the named values in code so scaling, themes and local settings keep working.
+
+| Part | Starting point | Layout rule |
+|---|---|---|
+| Frame and groups | `CASTLE_PAD` 8 and `CASTLE_GAP` 6, or `PANEL_PAD` 10 and `PANEL_GAP` 8 | One outer inset. Align title, section, row text and the start of the form. Avoid padding a frame again inside every section. |
+| Rows and fields | `ROW_GAP` 8 across and 6 down, `COLUMN_GAP` 8, `INPUT_PAD` 4 | Share baselines and control heights. Align labels and value starts across related rows. Give prose and paths spare width. Align comparable numbers on their trailing edge and keep units adjacent. |
+| Reading order | `TITLE` 20, `SECTION` 18, `LEAD` 16, `SUBTITLE` 15, `BODY` 14, `SMALL` 13, `STATUS` 12, `INPUT` 16 | Use a clear title and only the levels needed. Reserve the smallest size for secondary detail. Measure actual glyphs, line height and wrapped lines, including accents. |
+| Controls | `BUTTON_PAD` 8 × 5, `BUTTON_MIN_H` 30, `FOCUS_PAD` 4 | Center icons optically with labels. Let taller text grow the row. Keep hit areas separate and leave room for visible focus on the first and last items. |
+| Boundaries | `EDGE`, `RADIUS`, `BORDER`, `DIVIDER`, `TABLE` and the surface's own visual | Use spacing first, a divider for a real partition and a border for a control or meaningful boundary. Avoid doubled strokes, nested cards and decorative outlines. Check edges at fractional scale. |
+
+At narrow widths keep subject and value visible. Wrap secondary actions as a group, stack fields with their labels and move a detail pane to a returnable page. Keep table relationships in a labeled row layout or a deliberately scrollable grid with its identity column in view. At wide widths align a list and detail pane where they help comparison. Cap reading width and leave useful space to the canvas. Never shrink type or delete controls to pass a screenshot.
+
+### Color and interaction
+
+Resolve roles through the current item's theme. The default neutral surfaces and purple accent come from the preset. Respect local overrides, user-authored styles, reset scope and specialized palettes.
+
+| Meaning | Native treatment |
+|---|---|
+| Castle, panel and canvas | `Surface` with `Ink` for the working panel, `MUTED` for supporting text. Keep `CanvasBackground`, `CanvasGrid` and `TableGrid` in their respective contexts. |
+| Sand and spatial relationships | Use `SandBackground`, `SandInk`, `SandBorder`, `Roundness` and `BorderWidth`. Use `Connections` and `ConnectionFill` for editing links. Preserve domain encodings such as clock events and Record color rules. |
+| Ordinary, primary and destructive actions | Prefer `action_button` with `Normal`, `Primary` or `Destructive`. A primary action uses `Accent` with resolved readable ink. A destructive action names the loss and uses `DANGER`. Keep disabled appearance, semantics and event handling in agreement. |
+| Choice and focus | Use the existing choice builder or `bind_button_selection`. Distinguish persistent selection, transient hover and the keyboard focus indicator. Resolve the ink again on the actual combined background. |
+| Status and correction | Use text and a recognizable cue. Reserve `Warning` for risk or attention and `Error` for failure or destructive scope. Confirm success with a concrete result such as **Saved North test**. Avoid arbitrary green, red or brand fills. |
+
+**Accessibility targets.** Use the W3C guidance as a reference for native Lince. Aim for at least [4.5:1 for ordinary text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and [3:1 for essential graphical cues and control boundaries](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) against adjacent colors. Measure resolved foreground and composited background, including hover, selection and custom accents. For opaque colors, the [theme](../../crates/content/src/theme.rs) applies 4.5:1 in `readable_text_on` and 3:1 in `readable_on`. The [Organ preset test](../../crates/sync/src/organ/tests.rs) covers selected pages and primary actions. Check translucent layers in the rendered frame. The 3:1 selection check alone cannot demonstrate ordinary text readability.
+
+Give standalone controls at least 24 × 24 logical units of unobstructed target area. Use [`look::MIN_TARGET`](../../crates/controls/src/look.rs) for compact controls. Center a small glyph inside the target. Allow more room for touch, using the [target size guidance](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) as a reference. Keep [focus visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html) through scrolling and overlays. Provide a keyboard path for drag or hover actions. Expose role, name, value, selection, expansion, disabled state and meaningful changes to assistive technology. Announce an error once without stealing focus. Never rely on color, motion or a tooltip alone.
+
+### State and recovery
+
+Keep view state with the view, drafts with the intended object and authoritative data with its existing owner. Key pending work to the initiating object, revision and request. Recheck them on completion. A delayed response cannot retarget an edit, clear a newer draft or navigate away from another page.
+
+Distinguish first load, empty collection, no matches, offline, stale data, permission refused and failed refresh. Give each a useful next step. Retain safe content and show its age when appropriate. Use explicit confirmation for consequential, irreversible actions and the existing undo path for reversible edits. State precisely whether an action affects one view, an underlying Record, a shared group or another Person.
+
 ## Preserve the working components
 
 Refactor the existing Castle or Sand in place. Preserve its data, settings, keyboard paths, permissions, error recovery, custom compositions and independent views. Kanban keeps its source and seven column Areas of Influence. Check every operation in both directions. Follow the control through the adapter to the result and back. For every backend capability intended for a person, identify a reachable page and the authority required to use it. Keep a reason for each internal operation without a control.
@@ -741,7 +801,7 @@ Use [manual Actions checks](../../.github/workflows/design.yml) for builds and h
 
 ## Live interface checks
 
-Keep these checks with Interface until someone records the outcome. Use disposable workspaces and consenting participants. Record the revision, setup, first action, time to locate the subject, wrong turns, hints, predicted effect, actual change and recovery. Repeat after a break. A successful replay covers only the steps it exercised.
+Keep these checks with Interface until someone records the outcome. The [verification record](../../crates/interface/verification/design/coverage.md#signed-in-fiote) describes the automated and signed-in runs already completed. Use disposable workspaces and consenting participants. Record the revision, setup, first action, time to locate the subject, wrong turns, hints, predicted effect, actual change and recovery. Repeat after a break. A successful replay covers only the steps it exercised.
 
 ### Observe without hints
 
@@ -755,8 +815,9 @@ Keep these checks with Interface until someone records the outcome. Use disposab
 
 - [ ] Use two disposable Cells and actual cameras. Verify scan, pairing, enrolment, rename, revocation, recovery, mail quarantine and pickup, competing retries, folder grants and independent readback of shared Records. Check discovery consent, requests, moderation and withdrawal against a disposable service.
 - [ ] With two independently signed-in test accounts, compare default and thread model choices. Retire a model, switch accounts and check that Ask again sends the original question once. Use a tool-capable Ollama model for placement, Undo, list editing, saving, restart and two independent copies. Compare with the [scripted cases](../../crates/interface/verification/fiote/).
-- [ ] With a signed-in ACP agent, edit a disposable file and Record, resume the session and run the [two project checks](../../crates/cell-services/src/fiote/tests/live_voice/coding.rs). Include a first turn that opens with a tool call.
-- [ ] Co-edit an Organ example with a signed-in Fiote. Start with an unrelated item, a Luna draft and no prepared selection. Ask for two notes and a grouped camera alternative. Edit a note and move a part during the reply. Visit Nearby and return. Save the intended group by conversation and manually. Exercise Scan in two copies after reopening. Verify stale changes, switching thread or workspace, revocation, Stop and Undo while preserving the human correction. Record each grant and intervention.
+- [ ] With a separately authorized ACP program, edit a disposable file and Record, resume the session and run the external versions of the [two project checks](../../crates/cell-services/src/fiote/tests/live_voice/coding.rs). Include a first turn that opens with a tool call.
+- [ ] Repeat the [Organ co-editing exercise](../../crates/interface/cases/fiote-organ.case) with a person and a signed-in Fiote. Start with an unrelated item, a Luna draft and no prepared selection. Ask for two notes and a grouped camera alternative. Change a note and move a piece during the reply. After returning from Nearby, check the correction, geometry, clipped bounds and tokens. With an unrelated selection, save the intended group by conversation, then manually with Ctrl+Shift+S. Exercise Scan in both copies after reopening. Try a stale change, thread and workspace switches, revocation, Stop and Undo during pending work. Record each intervention and verify the human correction survives.
+- [ ] Record the owner’s chosen layout, revision, dimensions, task and counterexample. Map the current controls, shortcuts, authority and recovery paths. Apply the accepted change to the existing builder. Check it in a clean workspace without a sketch or conversation and ask a newcomer to complete the task unaided.
 - [ ] On physical devices check recognition, playback, consent, two-party calls, camera and screen sharing, privacy and handoffs to Fiote. Confirm that access ends when expected.
 
 } r_99NWECF19VKV94HQQ3G3ASMC4M

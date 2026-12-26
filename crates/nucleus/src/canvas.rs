@@ -262,9 +262,24 @@ impl Default for Spatial {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LayoutFlag {
+    Floating,
+    Minimised,
+    Maximised,
+    Fullscreen,
+    WindowedFullscreen,
+    Scratch,
+    CameraBound,
+    EventBoundary,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Metadata {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub layout_flags: std::collections::BTreeSet<LayoutFlag>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visibility: Option<declaration::Visibility>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -428,6 +443,10 @@ pub enum Mutation {
     Configure {
         placement: String,
         component: Component,
+    },
+    Stack {
+        placement: String,
+        above: Option<String>,
     },
     Move {
         placement: String,

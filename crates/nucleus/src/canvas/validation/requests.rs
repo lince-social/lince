@@ -286,6 +286,15 @@ impl Mutation {
             Mutation::Configure { placement, .. } | Mutation::Remove { placement } => {
                 placement_id(placement)?
             }
+            Mutation::Stack { placement, above } => {
+                placement_id(placement)?;
+                if let Some(anchor) = above {
+                    placement_id(anchor)?;
+                    if anchor == placement {
+                        return Err("Choose a different stacking anchor.".into());
+                    }
+                }
+            }
             Mutation::Move {
                 placement,
                 workspace,

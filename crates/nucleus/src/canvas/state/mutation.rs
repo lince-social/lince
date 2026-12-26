@@ -427,6 +427,29 @@ impl State {
                 }
                 Ok((vec![placement.clone()], Some(selected.workspace)))
             }
+            Mutation::Stack { placement, above } => {
+                let from = next
+                    .placements
+                    .iter()
+                    .position(|p| p.id == *placement)
+                    .ok_or("The placement no longer exists.")?;
+                let item = next.placements.remove(from);
+                let workspace = item.workspace;
+                let at = if let Some(anchor) = above {
+                    next.placements
+                        .iter()
+                        .position(|p| p.id == *anchor && p.workspace == workspace)
+                        .ok_or("Choose a stacking anchor in the same workspace.")?
+                        + 1
+                } else {
+                    next.placements
+                        .iter()
+                        .position(|p| p.workspace == workspace)
+                        .unwrap_or(from)
+                };
+                next.placements.insert(at, item);
+                Ok((vec![placement.clone()], Some(workspace)))
+            }
             Mutation::Move {
                 placement,
                 workspace,

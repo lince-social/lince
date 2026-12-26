@@ -186,3 +186,56 @@ pub(super) fn controls(w: &mut World, parent: lince_sync::Node) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_journal::{Config, DirStorage, JournalCore, recover};
+    use lince_scene::Batch;
+
+    #[test]
+    fn seeded_temporary_workspaces_skip_desktop_history_recovery_and_trash() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = DirStorage::open(dir.path()).unwrap();
+        let (mut journal, _) = JournalCore::open(storage, Config::default(), 0).unwrap();
+        let home = Pid::generate();
+        let personal = SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: SavedWorkspace::new(home, "Home", 0),
+            settings: vec![],
+        }));
+        journal.push(1, 1, &Batch::one(personal)).1.unwrap();
+        let mut feed = Feed::from_scene(
+            journal.scene(),
+            home,
+            crate::commands::table(),
+            dir.path().join("test.lingua"),
+        );
+        feed.outputs.push(OutputRec::default());
+        feed.save_outputs = true;
+        feed.workspaces[0].stage = Some(0);
+        let (pid, ops) = create(&mut feed).unwrap();
+        let (pushed, result) = journal.push(2, 2, &Batch { group: 1, ops });
+        result.unwrap();
+        assert!(pushed.rejected.is_empty(), "{:?}", pushed.rejected);
+        assert_eq!(pushed.persisted, 0);
+        assert!(lince_journal::temporary::is(journal.scene(), pid));
+        assert!(!journal.scene().workspaces[&pid].z_order.is_empty());
+        assert_eq!(journal.persistent_scene().workspaces.len(), 1);
+
+        feed.workspaces[1].stage = Some(1);
+        assert!(feed.output_shown(0, 0).is_some());
+        assert!(feed.output_shown(0, 1).is_none());
+        assert_eq!(feed.outputs[0].saved.workspace, Some(home));
+        feed.show(1);
+        assert!(feed.settings.workspace_sync.contains("memory"));
+        let ops = feed.carry_out(&Op::TrashWorkspace(1), 5).unwrap();
+        assert!(feed.trash(5).is_empty());
+        assert!(feed.carry_out(&Op::RestoreWorkspace(1), 6).is_none());
+        journal.push(3, 3, &Batch { group: 2, ops }).1.unwrap();
+        journal.sync_now(&|| 4).unwrap();
+        let actual = recover(journal.storage()).unwrap();
+        assert!(actual.notices.is_empty());
+        assert_eq!(journal.scene(), &actual.scene);
+        assert_eq!(actual.scene.workspaces.len(), 1);
+    }
+}

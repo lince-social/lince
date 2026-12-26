@@ -355,3 +355,6 @@ impl Temporary {
         self.owners.retain(|_, owner| *owner != ws);
     }
 }
+
+#[cfg(test)]
+mod tests;

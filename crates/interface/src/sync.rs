@@ -366,7 +366,18 @@ pub fn install(
             );
         }),
     )));
-    w.set_ext(Rc::new(ui::Host(Rc::new(|w, item, request| {
+    w.set_ext(Rc::new(ui::Host(Rc::new(|w, item, mut request| {
+        if let ui::Request::Workspace(
+            ui::workspace::Command::Capture { expected, .. }
+            | ui::workspace::Command::CompareSelection { expected, .. },
+        ) = &mut request
+        {
+            let pid = crate::workspace::active(w).ok_or("Open a workspace before sharing.")?;
+            if crate::workspace::temporary::is(w, pid) || crate::lesson::temporary_workspace(w, pid) {
+                return Err("Keep the temporary workspace before sharing it.".into());
+            }
+            *expected = Some(crate::workspace::canvas_id(w, pid).ok_or("The workspace closed.")?);
+        }
         let mut jobs = PENDING
             .lock()
             .map_err(|_| "Sharing request queue unavailable")?;

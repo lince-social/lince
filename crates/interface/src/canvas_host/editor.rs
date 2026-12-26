@@ -29,7 +29,7 @@ impl Host {
         let mut bytes = Vec::new();
         let mut proposed = scene.clone();
         for op in &ops {
-            lince_journal::codec::Writer {buf:&mut bytes}.put(op);
+            lince_journal::codec::Writer { buf: &mut bytes }.put(op);
             if bytes.len() > 4 << 20 {
                 return Err("Editor change exceeds 4 MiB.".into());
             }

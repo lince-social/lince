@@ -11,6 +11,27 @@ pub struct Project {
     pub parts: BTreeMap<String, String>,
 }
 
+#[derive(Default)]
+pub struct PartCache {
+    sources: BTreeMap<[u8; 32], String>,
+    reused: usize,
+}
+
+impl PartCache {
+    pub fn render(&mut self, definition: &Definition, split: bool) -> Result<Project, String> {
+        Project::encode_with(
+            definition,
+            split || Project::requires_split(definition)?,
+            None,
+            Some(self),
+        )
+    }
+
+    pub fn reused(&self) -> usize {
+        self.reused
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Reference {
@@ -52,6 +73,27 @@ impl Project {
     const MAX_PARTS: usize = 128;
     pub const MAX_BYTES: usize = 32 << 20;
 
+    pub fn renamed(name: &str) -> bool {
+        name.len() <= 190
+            && !name.starts_with(['.', ' '])
+            && !name.starts_with("Part-")
+            && !name.starts_with("Workspace-")
+            && name.strip_suffix(".lingua").is_some_and(|stem| {
+                !stem.is_empty()
+                    && stem
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+            })
+    }
+
+    pub fn root_uid(source: &str) -> Result<String, String> {
+        let (header, _) = parse_document(source, NAMESPACE)?;
+        if !crate::valid_uid(&header.uid, "r") {
+            return Err("Missing workspace identity.".into());
+        }
+        Ok(header.uid)
+    }
+
     pub fn read(
         root: String,
         load: impl FnMut(&str) -> Result<String, String>,
@@ -61,8 +103,17 @@ impl Project {
 
     fn decode(
         root: String,
+        load: impl FnMut(&str) -> Result<String, String>,
+        slots: Option<&mut template::Slots>,
+    ) -> Result<(Self, Definition), String> {
+        Self::decode_parts(root, load, slots, &BTreeMap::new())
+    }
+
+    fn decode_parts(
+        root: String,
         mut load: impl FnMut(&str) -> Result<String, String>,
         mut slots: Option<&mut template::Slots>,
+        verified: &BTreeMap<String, &[Item]>,
     ) -> Result<(Self, Definition), String> {
         let (header, mut fields) = parse_document(&root, NAMESPACE)?;
         if let Some(inputs) = &mut slots {
@@ -92,6 +143,14 @@ impl Project {
             if bytes > Self::MAX_BYTES {
                 return Err("Workspace project exceeds 32 MiB.".into());
             }
+            if let Some(items) = verified.get(&name) {
+                if layout.items.len() + items.len() > crate::canvas::MAX_STATE_PLACEMENTS {
+                    return Err("Oversized workspace part.".into());
+                }
+                layout.items.extend_from_slice(items);
+                parts.insert(name, source);
+                continue;
+            }
             let (record, mut fields) = parse_document(&source, PART_NAMESPACE)?;
             if let Some(inputs) = &mut slots {
                 inputs.extract(&mut fields)?;
@@ -119,12 +178,21 @@ impl Project {
     }
 
     pub fn definition(&self) -> Result<Definition, String> {
-        let (loaded, definition) = Self::read(self.root.clone(), |name| {
-            self.parts
-                .get(name)
-                .cloned()
-                .ok_or_else(|| "Missing workspace part.".into())
-        })?;
+        self.verify(&BTreeMap::new())
+    }
+
+    fn verify(&self, verified: &BTreeMap<String, &[Item]>) -> Result<Definition, String> {
+        let (loaded, definition) = Self::decode_parts(
+            self.root.clone(),
+            |name| {
+                self.parts
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| "Missing workspace part.".into())
+            },
+            None,
+            verified,
+        )?;
         if loaded.parts.len() != self.parts.len() {
             return Err("Unexpected workspace part.".into());
         }
@@ -149,7 +217,18 @@ impl Project {
         split: bool,
         slots: Option<&template::Slots>,
     ) -> Result<Self, String> {
+        Self::encode_with(definition, split, slots, None)
+    }
+
+    fn encode_with(
+        definition: &Definition,
+        split: bool,
+        slots: Option<&template::Slots>,
+        mut cache: Option<&mut PartCache>,
+    ) -> Result<Self, String> {
         definition.validate()?;
+        let mut verified = BTreeMap::new();
+        let mut generated = Vec::new();
         let header = ProjectedRecord {
             uid: definition.uid.clone(),
             slug: Some(definition.slug.clone()),
@@ -159,9 +238,26 @@ impl Project {
             assertions: vec![],
         };
         let mut parts = BTreeMap::new();
-        let mut fields = serde_json::to_value(&definition.layout).map_err(error)?;
+        let layout = &definition.layout;
+        let root;
+        let mut fields = if split {
+            root = Layout {
+                environment: layout.environment.clone(),
+                version: layout.version,
+                physics: layout.physics,
+                rules: layout.rules.clone(),
+                themes: layout.themes.clone(),
+                theme: layout.theme.clone(),
+                tokens: layout.tokens.clone(),
+                tiling: layout.tiling.clone(),
+                items: Vec::new(),
+            };
+            serde_json::to_value(&root)
+        } else {
+            serde_json::to_value(layout)
+        }
+        .map_err(error)?;
         if split && !definition.layout.items.is_empty() {
-            fields["items"] = Value::Array(Vec::new());
             let mut refs = Vec::new();
             let mut remaining = &definition.layout.items[..];
             let count = remaining.len().div_ceil(2).clamp(1, 128);
@@ -188,6 +284,15 @@ impl Project {
                 );
                 let uid = format!("r_{}", crate::ulid_from((bits >> 80) as u64, bits));
                 let file = part_name(&definition.uid, &uid)?;
+                if let Some(cache) = cache.as_deref_mut() {
+                    generated.push((digest, file.clone()));
+                    if let Some(source) = cache.sources.remove(&digest) {
+                        verified.insert(file.clone(), items);
+                        parts.insert(file.clone(), source);
+                        refs.push(Reference { uid, file });
+                        continue;
+                    }
+                }
                 let header = ProjectedRecord {
                     uid: uid.clone(),
                     slug: Some(format!("part-{ordinal}")),
@@ -217,8 +322,15 @@ impl Project {
             root: render(header, NAMESPACE, fields)?,
             parts,
         };
-        if slots.is_none() && project.definition()? != *definition {
+        if slots.is_none() && project.verify(&verified)? != *definition {
             return Err("The workspace did not round-trip through Lingua.".into());
+        }
+        if let Some(cache) = cache {
+            cache.sources = generated
+                .into_iter()
+                .map(|(digest, file)| (digest, project.parts[&file].clone()))
+                .collect();
+            cache.reused = verified.len();
         }
         Ok(project)
     }

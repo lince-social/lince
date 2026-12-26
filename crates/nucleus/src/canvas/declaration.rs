@@ -5,7 +5,7 @@ pub mod fields;
 mod project;
 pub mod tiling;
 pub(super) use copy::CREATED;
-pub use project::{Input, Project, Template};
+pub use project::{Input, PartCache, Project, Template};
 
 use std::collections::{BTreeMap, BTreeSet};
 

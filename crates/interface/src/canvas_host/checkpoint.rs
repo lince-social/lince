@@ -112,7 +112,17 @@ fn read(dir: &File, name: &str) -> io::Result<Option<String>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         other => other?,
     };
-    if !file.metadata()?.is_file() {
+    let metadata = file.metadata()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if metadata.nlink() != 1 {
+            return Err(io::Error::other(
+                "Choose a private workspace file without hard links.",
+            ));
+        }
+    }
+    if !metadata.is_file() {
         return Err(io::Error::other("Expected a regular workspace file."));
     }
     let mut text = String::new();
@@ -170,6 +180,7 @@ fn publish(
 }
 
 struct Cached {
+    name: String,
     definition: Definition,
     project: Project,
     digest: String,
@@ -179,9 +190,11 @@ struct Cached {
 }
 
 struct Files {
+    folder: std::path::PathBuf,
     root: File,
     recovery: File,
     cache: BTreeMap<Pid, Cached>,
+    parts: api::declaration::PartCache,
     split: std::collections::BTreeSet<Pid>,
 }
 
@@ -219,11 +232,47 @@ impl Files {
         let root = private::create(&private::root(data)?, "workspaces", false)?;
         let recovery = private::create(&root, ".accepted", false)?;
         Ok(Self {
+            folder: data.join("workspaces"),
             root,
             recovery,
             cache: Default::default(),
+            parts: Default::default(),
             split: Default::default(),
         })
+    }
+
+    fn renamed(&self, pid: Pid) -> io::Result<Option<String>> {
+        let mut remaining = 128 * 1024 * 1024usize;
+        let expected = uid("r", pid);
+        let mut found = None;
+        let mut count = 0;
+        for entry in std::fs::read_dir(&self.folder)? {
+            let entry = entry?;
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            if !Project::renamed(&name) || !entry.file_type()?.is_file() {
+                continue;
+            }
+            count += 1;
+            if count > 256 {
+                return Err(io::Error::other("Too many renamed workspace files."));
+            }
+            let Some(source) = read(&self.root, &name)? else {
+                continue;
+            };
+            remaining = remaining
+                .checked_sub(source.len())
+                .ok_or_else(|| io::Error::other("Renamed workspace files exceed 128 MiB."))?;
+            if Project::root_uid(&source).is_ok_and(|id| id == expected)
+                && found.replace(name).is_some()
+            {
+                return Err(io::Error::other(
+                    "Multiple workspace files have this identity.",
+                ));
+            }
+        }
+        Ok(found)
     }
 
     fn fresh(&self, pid: Pid, cached: &Cached) -> bool {
@@ -244,7 +293,7 @@ impl Files {
         mut live: Definition,
         mut apply: impl FnMut(&Definition, &Definition, &Definition) -> io::Result<bool>,
     ) -> io::Result<()> {
-        let name = format!("Workspace-{}.lingua", pid.ulid());
+        let mut name = format!("Workspace-{}.lingua", pid.ulid());
         let base = format!("{}.base", pid.ulid());
         let split = self.split.contains(&pid);
         if let Some(cached) = self.cache.get(&pid)
@@ -256,10 +305,22 @@ impl Files {
             }
         }
         let baseline = read(&self.recovery, &base)?;
-        let disk = read(&self.root, &name)?;
+        let mut disk = read(&self.root, &name)?;
         if baseline.is_some() && disk.is_none() {
+            let cached = self
+                .cache
+                .get(&pid)
+                .filter(|cached| self.fresh(pid, cached));
+            name = match cached {
+                Some(cached) => cached.name.clone(),
+                None => self.renamed(pid)?.ok_or_else(|| {
+                    io::Error::other("Workspace file is missing. Saving is paused.")
+                })?,
+            };
+            disk = Some(read(&self.root, &name)?.ok_or(io::ErrorKind::NotFound)?);
+        } else if self.cache.get(&pid).is_some_and(|c| c.name != name) {
             return Err(io::Error::other(
-                "Workspace file is missing. Saving is paused.",
+                "The accepted workspace file changed names. Review both paths.",
             ));
         }
         let mut original = None;
@@ -316,7 +377,7 @@ impl Files {
                 .clone()
                 .ok_or_else(|| io::Error::other("Missing workspace project."))?
         } else {
-            Project::render(&live, split).map_err(io::Error::other)?
+            self.parts.render(&live, split).map_err(io::Error::other)?
         };
         for (path, text) in &output.parts {
             match read(&self.root, path)? {
@@ -359,6 +420,7 @@ impl Files {
         self.cache.insert(
             pid,
             Cached {
+                name,
                 definition: live,
                 project: output,
                 digest: nucleus::fact::sha256_hex(raw.as_bytes()),
@@ -530,6 +592,16 @@ impl Service {
                     }
                     Ok(true)
                 });
+            if result.is_ok()
+                && let Some(cached) = self.files.cache.get(&pid)
+            {
+                let digest = cached
+                    .project
+                    .parts
+                    .is_empty()
+                    .then(|| *blake3::hash(cached.project.root.as_bytes()).as_bytes());
+                self.sources.track(pid, &cached.name, digest);
+            }
             status.insert(
                 pid,
                 result
@@ -864,6 +936,63 @@ mod tests {
         assert_eq!(button.tokens.get("Padding").unwrap(), "8");
         assert!(saved.layout.rules.paused);
         assert_eq!(Definition::parse(&saved.render().unwrap()).unwrap(), saved);
+    }
+
+    #[test]
+    fn a_renamed_definition_keeps_its_identity_after_restart_and_ambiguous_paths_pause() {
+        let dir = tempfile::tempdir().unwrap();
+        let (scene, pid) = desk();
+        let mut live = capture::definitions(&scene).unwrap().remove(0).2;
+        let mut files = Files::open(dir.path()).unwrap();
+        let folder = dir.path().join("workspaces");
+        let path = folder.join(format!("Workspace-{}.lingua", pid.ulid()));
+        let renamed = folder.join("Workspace1.lingua");
+        files
+            .checkpoint(pid, live.clone(), |_, _, _| panic!())
+            .unwrap();
+        fs::rename(&path, &renamed).unwrap();
+        let mut files = Files::open(dir.path()).unwrap();
+        files
+            .checkpoint(pid, live.clone(), |_, _, _| panic!())
+            .unwrap();
+        assert_eq!(files.cache[&pid].name, "Workspace1.lingua");
+        live.name = "Another name".into();
+        files
+            .checkpoint(pid, live.clone(), |_, _, _| panic!())
+            .unwrap();
+        assert!(!path.exists());
+        let source = fs::read_to_string(&renamed).unwrap();
+        assert_eq!(Definition::parse(&source).unwrap(), live);
+        fs::copy(&renamed, folder.join("Duplicate.lingua")).unwrap();
+        let mut files = Files::open(dir.path()).unwrap();
+        assert!(files.checkpoint(pid, live, |_, _, _| panic!()).is_err());
+        assert_eq!(fs::read_to_string(&renamed).unwrap(), source);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replacement_links_never_select_an_external_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let (scene, pid) = desk();
+        let live = capture::definitions(&scene).unwrap().remove(0).2;
+        let mut files = Files::open(dir.path()).unwrap();
+        files
+            .checkpoint(pid, live.clone(), |_, _, _| panic!())
+            .unwrap();
+        let path = dir.path().join("workspaces").join(&files.cache[&pid].name);
+        let other = dir.path().join("outside");
+        fs::rename(&path, &other).unwrap();
+        let original = fs::read(&other).unwrap();
+        std::os::unix::fs::symlink(&other, &path).unwrap();
+        assert!(
+            files
+                .checkpoint(pid, live.clone(), |_, _, _| panic!())
+                .is_err()
+        );
+        fs::remove_file(&path).unwrap();
+        fs::hard_link(&other, &path).unwrap();
+        assert!(files.checkpoint(pid, live, |_, _, _| panic!()).is_err());
+        assert_eq!(fs::read(other).unwrap(), original);
     }
 
     #[test]

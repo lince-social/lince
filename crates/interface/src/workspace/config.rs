@@ -210,6 +210,13 @@ pub struct Files {
     overrides: Arc<std::sync::Mutex<std::collections::BTreeMap<Pid, u64>>>,
     root: PathBuf,
     requested: Arc<AtomicBool>,
+    accepted: Arc<std::sync::Mutex<std::collections::BTreeMap<Pid, Accepted>>>,
+}
+
+#[derive(Debug, Clone)]
+struct Accepted {
+    path: PathBuf,
+    digest: Option<[u8; 32]>,
 }
 
 impl Files {
@@ -240,12 +247,31 @@ impl Files {
             ))),
             root: root.join("workspaces"),
             requested: Default::default(),
+            accepted: Default::default(),
         }
     }
 
+    pub(crate) fn track(&self, pid: Pid, name: &str, digest: Option<[u8; 32]>) {
+        let path = self.root.join(name);
+        self.accepted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(pid, Accepted { path, digest });
+    }
+
+    pub(crate) fn accepted(&self, pid: Pid) -> Option<(PathBuf, [u8; 32])> {
+        let files = self.accepted.lock().ok()?;
+        let entry = files.get(&pid)?;
+        Some((entry.path.clone(), entry.digest?))
+    }
+
     pub fn path(&self, pid: Pid) -> Arc<str> {
-        self.root
-            .join(format!("Workspace-{}.lingua", pid.ulid()))
+        self.accepted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&pid)
+            .map(|file| file.path.clone())
+            .unwrap_or_else(|| self.root.join(format!("Workspace-{}.lingua", pid.ulid())))
             .display()
             .to_string()
             .into()

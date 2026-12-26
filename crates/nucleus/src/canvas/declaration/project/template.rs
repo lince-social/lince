@@ -1,3 +1,4 @@
+mod selection;
 use super::*;
 use serde_json::json;
 
@@ -14,6 +15,8 @@ pub enum Input {
 struct Declaration {
     #[serde(rename = "type")]
     kind: Input,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    select: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -25,6 +28,7 @@ struct Slot {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Slots {
     inputs: BTreeMap<String, Input>,
+    selections: BTreeMap<String, String>,
     targets: BTreeMap<String, String>,
 }
 
@@ -95,6 +99,18 @@ impl Slots {
             {
                 return Err("Choose a short name for each workspace input.".into());
             }
+            if let Some(source) = declaration.select {
+                if declaration.kind != Input::Record
+                    || source.trim().is_empty()
+                    || source.len() > 512
+                    || self.selections.len() >= 8
+                {
+                    return Err(
+                        "Use up to eight Record selections of at most 512 bytes each.".into(),
+                    );
+                }
+                self.selections.insert(name.clone(), source);
+            }
             self.inputs.insert(name, declaration.kind);
         }
         Ok(())
@@ -137,7 +153,15 @@ impl Slots {
             let declarations = self
                 .inputs
                 .iter()
-                .map(|(key, &kind)| (key, Declaration { kind }))
+                .map(|(key, &kind)| {
+                    (
+                        key,
+                        Declaration {
+                            kind,
+                            select: self.selections.get(key).cloned(),
+                        },
+                    )
+                })
                 .collect::<BTreeMap<_, _>>();
             fields["inputs"] = serde_json::to_value(declarations).map_err(error)?;
         }

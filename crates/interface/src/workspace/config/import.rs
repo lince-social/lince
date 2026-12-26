@@ -158,6 +158,7 @@ impl Panel {
         if w.gated()
             || w.cell_source(self.item).is_some()
             || crate::lesson::temporary_workspace(w, pid)
+            || crate::workspace::temporary::is(w, pid)
         {
             return None;
         }
@@ -227,7 +228,11 @@ impl Panel {
             .template
             .inputs()
             .iter()
-            .map(|(name, kind)| {
+            .filter_map(|(name, kind)| {
+                if let Some(expression) = selection.template.selections().get(name) {
+                    lince_sync::note(w, parent, &format!("Preview selects {name} from the first 21 authorized Record IDs with {expression}."));
+                    return None;
+                }
                 let label = match kind {
                     Input::Record => "Record",
                     Input::Protein => "Saved Protein",
@@ -245,7 +250,7 @@ impl Panel {
                     "",
                     255,
                 );
-                (name.clone(), field)
+                Some((name.clone(), field))
             })
             .collect::<Vec<_>>();
         look::button(w, parent, "Preview setup", move |w| {

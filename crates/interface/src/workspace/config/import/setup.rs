@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 #[derive(Default)]
 struct Access {
+    query_rows: BTreeMap<String, Vec<String>>,
     records: BTreeSet<String>,
     proteins: BTreeMap<String, [u8; 32]>,
     details: Vec<String>,
@@ -91,10 +92,24 @@ impl Access {
                 query.limit = Some(query.limit.unwrap_or(21).min(21));
                 query.fields = Some(vec!["uid".into()]);
                 query.include = Include::default();
-                let count = protein::execute_for(&engine.store, &query, None)
-                    .await
-                    .map_err(|e| e.to_string())?
-                    .len();
+                let rows = tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    protein::execute_for(&engine.store, &query, None),
+                )
+                .await
+                .map_err(|_| "The Protein query exceeded five seconds.")?
+                .map_err(|e| e.to_string())?;
+                let ids = rows
+                    .iter()
+                    .map(|row| {
+                        row["uid"]
+                            .as_str()
+                            .map(str::to_owned)
+                            .ok_or("A saved Protein returned an invalid Record identity.")
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let count = ids.len();
+                self.query_rows.insert(uid.clone(), ids);
                 let count = if count > 20 {
                     "20+".to_owned()
                 } else {
@@ -172,20 +187,59 @@ pub(super) async fn resolve(
     values: &BTreeMap<String, String>,
     preview: bool,
 ) -> Result<Bound, String> {
-    if !template.inputs().keys().eq(values.keys()) {
+    let selections = template.selections();
+    if !template
+        .inputs()
+        .keys()
+        .filter(|k| !selections.contains_key(*k))
+        .eq(values.keys())
+    {
         return Err("Fill in each declared input.".into());
     }
     let mut access = Access::default();
     let mut resolved = BTreeMap::new();
+    let mut lists = BTreeMap::new();
     for (name, kind) in template.inputs() {
+        if selections.contains_key(name) {
+            continue;
+        }
         let value = access
-            .resolve(engine, *kind, values[name].trim(), preview)
+            .resolve(
+                engine,
+                *kind,
+                values[name].trim(),
+                preview || !selections.is_empty(),
+            )
             .await?;
         access.details.push(format!(
             "{name} → {value} for {}.",
             template.destinations(name).collect::<Vec<_>>().join(", ")
         ));
+        if !selections.is_empty() && *kind == Input::Protein {
+            lists.insert(
+                name.clone(),
+                access
+                    .query_rows
+                    .get(&value)
+                    .ok_or("Missing reviewed Protein rows.")?
+                    .clone(),
+            );
+        }
         resolved.insert(name.clone(), value);
+    }
+    if !selections.is_empty() {
+        let source = template.clone();
+        let selected = tokio::task::spawn_blocking(move || source.select(&lists))
+            .await
+            .map_err(|_| "Setup evaluation stopped.")??;
+        for (name, uid) in selected {
+            let record = access.resolve(engine, Input::Record, &uid, false).await?;
+            access.details.push(format!(
+                "{name} → {record} for {}.",
+                template.destinations(&name).collect::<Vec<_>>().join(", ")
+            ));
+            resolved.insert(name, record);
+        }
     }
     let definition = template.bind(&resolved)?;
     access.review(engine, &definition).await?;

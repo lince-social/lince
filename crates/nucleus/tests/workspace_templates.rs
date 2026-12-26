@@ -198,3 +198,34 @@ fn large_projects_round_trip_in_parts_but_never_partially_activate() {
     assert_eq!(rendered.definition().unwrap(), definition);
     assert!(definition.copy(&nucleus::new_uid("request")).is_err());
 }
+
+#[test]
+fn setup_expressions_only_select_from_reviewed_ids_and_do_not_execute_on_read() {
+    let source = |expression: &str| {
+        SOURCE.replace(
+            "type \"record\"",
+            &format!(
+                "type \"record\" select {}",
+                serde_json::to_string(expression).unwrap()
+            ),
+        )
+    };
+    let template = read(&source(r#"get(query("tasks"), 0)"#)).unwrap();
+    let uid = nucleus::new_uid("r");
+    let rows = BTreeMap::from([("tasks".into(), vec![uid.clone()])]);
+    assert_eq!(template.select(&rows).unwrap()["brief"], uid);
+    assert_eq!(
+        read(&template.render(false).unwrap().root).unwrap(),
+        template
+    );
+    for expression in [
+        r#"get(query("other"), 0)"#,
+        r#"print(query("tasks"))"#,
+        r#"get(query("tasks"), 99)"#,
+        r#"shell("do not run")"#,
+        r#""r_8C7KHNCDGDCPJB0B0M9WXCX1RM""#,
+    ] {
+        let inert = read(&source(expression)).unwrap();
+        assert!(inert.select(&rows).is_err(), "{expression}");
+    }
+}

@@ -1,4 +1,5 @@
 mod files;
+mod revisit;
 mod setup;
 #[cfg(test)]
 mod tests;
@@ -40,6 +41,7 @@ struct Proposal {
 
 enum Step {
     Choose(Vec<(String, Source, [u8; 32])>),
+    Revisit(Arc<revisit::Revisit>),
     Setup(Arc<Selection>),
     Review(Arc<Proposal>),
     Done(&'static str),
@@ -62,7 +64,7 @@ async fn open(
     let target = local_canvas(engine)?;
     let (template, digest) = source.read(engine).await?;
     if expected.is_some_and(|hash| hash != digest) {
-        return Err("The backup changed. Review it again.".into());
+        return Err("The selected workspace changed. Review it again.".into());
     }
     let selection = Arc::new(Selection {
         source,
@@ -365,7 +367,11 @@ pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
                     scope,
                     archive: None,
                 };
+                let known = revisit::known(w);
                 panel.run(w, None, move |engine, active| async move {
+                    if let Some(existing) = revisit::inspect(&engine, &source, active, &known).await? {
+                        return Ok(Step::Revisit(Arc::new(existing)));
+                    }
                     open(&engine, source, active, None).await
                 });
             },
@@ -409,6 +415,7 @@ pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
                     });
                 }
             }
+            Step::Revisit(existing) => existing.controls(panel, w, parent, step.clone()),
             Step::Setup(selection) => panel.form(w, parent, step.clone(), selection.clone()),
             Step::Review(proposal) => panel.review(w, parent, step.clone(), proposal.clone()),
             Step::Done(_) => (),

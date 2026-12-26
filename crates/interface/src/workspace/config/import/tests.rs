@@ -332,3 +332,97 @@ async fn setup_rechecks_authorized_protein_and_canvas_then_preserves_user_edits_
     assert_eq!(kept.placements[0].geometry.position, position);
     task.abort();
 }
+
+#[tokio::test]
+async fn accepted_renamed_definition_can_be_revisited_or_explicitly_copied() {
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let (state, worker) = host(&engine);
+    let target = state.lock().await.snapshot.active_workspace;
+    let file = tempfile::tempdir().unwrap();
+    let managed = file.path().join("workspaces");
+    std::fs::create_dir(&managed).unwrap();
+    let path = managed.join("My desk.lingua");
+    let text = include_str!("../../../../../nucleus/examples/Workspace.lingua");
+    std::fs::write(&path, text).unwrap();
+    let files = Files::open(file.path(), &Scene::new());
+    let id = Pid::generate();
+    files.track(
+        id,
+        "My desk.lingua",
+        Some(*blake3::hash(text.as_bytes()).as_bytes()),
+    );
+    let (accepted, digest) = files.accepted(id).unwrap();
+    let known = vec![revisit::Known {
+        path: accepted,
+        digest,
+        workspace: target,
+    }];
+    let choose = |path: &Path| {
+        let token = engine
+            .file_grants
+            .mint(path, Mode::Read, Scope::File, Origin::Picked, false)
+            .unwrap();
+        (source(&token.source(""), Scope::File), token)
+    };
+    let (picked, grant) = choose(&path);
+    let other = file.path().join("Same UID.lingua");
+    std::fs::write(&other, text).unwrap();
+    let (untracked, _) = choose(&other);
+    assert!(
+        revisit::inspect(&engine, &untracked, target, &known)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let already = revisit::inspect(&engine, &picked, target, &known)
+        .await
+        .unwrap()
+        .unwrap();
+    already.focus(&engine).await.unwrap();
+    assert_eq!(state.lock().await.snapshot.revision, 0);
+    canvas(
+        &engine,
+        None,
+        api::Request::Mutate {
+            expected_revision: 0,
+            request_id: nucleus::new_uid("request"),
+            mutation: api::Mutation::CreateWorkspace {
+                name: "Elsewhere".into(),
+            },
+        },
+    )
+    .await
+    .unwrap();
+    let from = state.lock().await.snapshot.active_workspace;
+    assert_ne!(from, target);
+    assert!(already.focus(&engine).await.is_err());
+    let proposed = revisit::inspect(&engine, &picked, from, &known)
+        .await
+        .unwrap()
+        .unwrap();
+    std::fs::write(&path, format!("{text}\n")).unwrap();
+    assert!(proposed.focus(&engine).await.is_err());
+    std::fs::write(&path, text).unwrap();
+    let reopen = revisit::inspect(&engine, &picked, from, &known)
+        .await
+        .unwrap()
+        .unwrap();
+    let Step::Review(proposal) = reopen.separate(&engine).await.unwrap() else {
+        panic!()
+    };
+    assert!(proposal.summary.contains("private copy"));
+    assert_eq!(state.lock().await.snapshot.workspaces.len(), 2);
+    reopen.focus(&engine).await.unwrap();
+    let snapshot = state.lock().await.snapshot.clone();
+    assert_eq!(snapshot.active_workspace, target);
+    assert_eq!(snapshot.workspaces.len(), 2);
+    assert!(snapshot.placements.is_empty());
+    let stale = revisit::inspect(&engine, &picked, target, &known)
+        .await
+        .unwrap()
+        .unwrap();
+    engine.file_grants.revoke(grant);
+    assert!(stale.focus(&engine).await.is_err());
+    assert!(stale.separate(&engine).await.is_err());
+    worker.abort();
+}

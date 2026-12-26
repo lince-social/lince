@@ -40,16 +40,7 @@ impl ChatGpt {
         })
     }
     pub async fn models(&self) -> Result<Vec<Model>, String> {
-        let token = self.session.token().await?;
-        let response = self
-            .session
-            .auth
-            .http
-            .get(format!("{}models", self.endpoint))
-            .bearer_auth(&token.0)
-            .send()
-            .await
-            .map_err(|_| "Cannot connect to the ChatGPT model catalog.")?;
+        let response = self.send("models", None).await?;
         let value = auth::json(response).await?;
         let models = value["models"]
             .as_array()
@@ -189,18 +180,52 @@ impl ChatGpt {
         accept: &str,
         request: &Value,
     ) -> Result<reqwest::Response, String> {
-        for attempt in 0..3 {
-            let token = self.session.token().await?;
-            let response = self.stream_http.post(format!("{}{path}", self.endpoint)).bearer_auth(&token.0).header(reqwest::header::ACCEPT, accept).json(request).send().await.map_err(|_| "The ChatGPT request could not connect. No tool action was executed; retry explicitly.")?;
-            if response.status().is_success()
-                || (path == "responses/compact"
-                    && matches!(response.status().as_u16(), 404 | 405 | 501))
+        self.send(path, Some((accept, request))).await
+    }
+    async fn send(
+        &self,
+        path: &str,
+        post: Option<(&str, &Value)>,
+    ) -> Result<reqwest::Response, String> {
+        let url = format!("{}{path}", self.endpoint);
+        let mut access = self.session.access(None, false).await?;
+        let mut recovered = false;
+        let mut attempt = 0;
+        loop {
+            let (request, failure) = match post {
+                Some((accept, body)) => (
+                    self.stream_http
+                        .post(&url)
+                        .header(reqwest::header::ACCEPT, accept)
+                        .json(body),
+                    "The ChatGPT request could not connect. No tool action was executed. Retry explicitly.",
+                ),
+                None => (
+                    self.session.auth.http.get(&url),
+                    "Cannot connect to the ChatGPT model catalog.",
+                ),
+            };
+            let response = request
+                .bearer_auth(&access.token.0)
+                .send()
+                .await
+                .map_err(|_| failure)?;
+            let status = response.status();
+            if status.is_success()
+                || (path == "responses/compact" && matches!(status.as_u16(), 404 | 405 | 501))
             {
                 return Ok(response);
             }
-            let retry = attempt < 2
-                && (response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
-                    || matches!(response.status().as_u16(), 502..=504));
+            if status == reqwest::StatusCode::UNAUTHORIZED && !recovered {
+                let value = auth::body(response).await.unwrap_or_default();
+                if !super::native::access_token_rejected(&value) {
+                    return Err(super::native::http_error(status, &value));
+                }
+                access = self.session.access(Some(&access), true).await?;
+                recovered = true;
+                continue;
+            }
+            let retry = post.is_some() && attempt < 2 && matches!(status.as_u16(), 429 | 502..=504);
             let deadline = super::retry::deadline(response.headers(), attempt);
             let error = auth::json(response)
                 .await
@@ -210,8 +235,9 @@ impl ChatGpt {
                 return Err(error);
             }
             tokio::time::sleep_until(deadline.into()).await;
+            attempt += 1;
+            access = self.session.access(Some(&access), false).await?;
         }
-        Err("The provider remained unavailable after retries.".into())
     }
     async fn completed_response(
         &self,

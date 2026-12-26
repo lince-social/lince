@@ -19,6 +19,7 @@ use crate::config::Secret;
 
 pub const PROVIDER: &str = "chatgpt";
 pub const RESOURCE: &str = "https://api.openai.com/v1";
+const REFRESH_WINDOW: u64 = 5 * 60;
 const SCOPES: &str =
     "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 
@@ -121,6 +122,15 @@ pub fn http_client() -> Result<reqwest::Client, String> {
 }
 
 pub(crate) async fn json(response: reqwest::Response) -> Result<serde_json::Value, String> {
+    let status = response.status();
+    let value = body(response).await?;
+    if !status.is_success() {
+        return Err(super::native::http_error(status, &value));
+    }
+    Ok(value)
+}
+
+pub(super) async fn body(response: reqwest::Response) -> Result<serde_json::Value, String> {
     use futures::StreamExt;
     let status = response.status();
     let mut bytes = Vec::new();
@@ -132,12 +142,8 @@ pub(crate) async fn json(response: reqwest::Response) -> Result<serde_json::Valu
         }
         bytes.extend_from_slice(&chunk);
     }
-    let value: serde_json::Value = serde_json::from_slice(&bytes)
-        .map_err(|_| format!("The provider returned invalid JSON (HTTP {status})."))?;
-    if !status.is_success() {
-        return Err(super::native::http_error(status, &value));
-    }
-    Ok(value)
+    serde_json::from_slice(&bytes)
+        .map_err(|_| format!("The provider returned invalid JSON (HTTP {status})."))
 }
 
 fn now() -> u64 {
@@ -565,20 +571,56 @@ pub struct Session {
     pub store: Arc<dyn CredentialStore>,
     pub lock: Arc<Mutex<()>>,
 }
+
+pub(super) struct Access {
+    pub token: Secret,
+    subject: String,
+    client_id: String,
+    host_id: String,
+}
+
 impl Session {
     pub async fn token(&self) -> Result<Secret, String> {
+        Ok(self.access(None, false).await?.token)
+    }
+
+    pub(super) async fn access(
+        &self,
+        previous: Option<&Access>,
+        rejected: bool,
+    ) -> Result<Access, String> {
         let _guard = self.lock.lock().await;
         let _process_guard = self.store.refresh_guard().await?;
-        let previous = self.store.read().await?;
-        let mut account = Account::decode(&previous)?;
+        let saved = self.store.read().await?;
+        let mut account = Account::decode(&saved)?;
         if !account.enabled() {
             return Err("Continue with ChatGPT to enable this account's plan usage.".into());
         }
-        if account.expires_at <= now().saturating_add(60) {
-            account = self.auth.refresh(&account).await?;
-            self.store.replace(&previous, account.encode()?).await?;
+        if let Some(previous) = previous
+            && (previous.subject != account.subject
+                || previous.client_id != account.client_id
+                || previous.host_id != account.host_id)
+        {
+            return Err(
+                "The ChatGPT account changed. Check the connection before retrying.".into(),
+            );
         }
-        Ok(account.access_token.clone())
+        let still_rejected =
+            rejected && previous.is_some_and(|p| p.token.0 == account.access_token.0);
+        let remaining = account.expires_at.saturating_sub(now());
+        if still_rejected
+            || remaining == 0
+            || (remaining <= REFRESH_WINDOW && !account.refresh_token.0.is_empty())
+        {
+            account = self.auth.refresh(&account).await?;
+            self.store.replace(&saved, account.encode()?).await?;
+        }
+        Ok(Access {
+            token: account.access_token,
+            subject: account.subject,
+            client_id: account.client_id,
+            host_id: account.host_id,
+        })
     }
 }
 

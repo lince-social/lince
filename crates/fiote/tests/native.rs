@@ -17,6 +17,9 @@ use tokio::{
     sync::Mutex,
 };
 
+#[path = "native/renewal.rs"]
+mod renewal;
+
 fn account() -> Secret {
     Account {
         client_id: "oaiapp_fixture".into(),
@@ -77,17 +80,23 @@ fn completed(text: &str, calls: bool) -> Value {
     json!({"type":"response.completed","response":{"status":"completed","output":output,"usage":{"input_tokens":7,"output_tokens":3,"total_tokens":10}}})
 }
 fn provider(endpoint: &str) -> ChatGpt {
+    provider_with_session(
+        endpoint,
+        Session {
+            auth: Auth::at(endpoint).unwrap(),
+            store: Arc::new(MemoryCredential(Mutex::new(account()))),
+            lock: Default::default(),
+        },
+    )
+}
+fn provider_with_session(endpoint: &str, session: Session) -> ChatGpt {
     ChatGpt::at(
         Settings {
             model: "fixture-model".into(),
             reasoning: Some("low".into()),
             ..Default::default()
         },
-        Session {
-            auth: Auth::production().unwrap(),
-            store: Arc::new(MemoryCredential(Mutex::new(account()))),
-            lock: Default::default(),
-        },
+        session,
         endpoint,
     )
     .unwrap()

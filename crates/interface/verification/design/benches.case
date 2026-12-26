@@ -10,6 +10,7 @@ expect label "Capacitance (F)" painted
 expect label "Local temperature (K)" painted
 expect label "Imposed illuminance (lx)" painted
 expect label "PWM duty (%)" painted
+click button "Copy RC netlist"
 click button "Run both placements"
 wait for label "Subcircuit results" value ".subckt Filter drive sense return*"
 settle 0.6

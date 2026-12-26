@@ -184,3 +184,35 @@ fn refuse_invalid_edits_and_imports_before_any_solver_step() {
     assert!(full.append_link(Some(64)).is_err());
     assert_eq!(saved, full);
 }
+
+#[test]
+fn persistent_force_and_temporary_grab_have_separate_lifetimes() {
+    let mut m = Definition {
+        gravity_m_s2: [0.; 3],
+        ..Default::default()
+    };
+    let mut load = Body::block(7, [0.; 3], [0.1; 3]);
+    load.density_kg_m3 = 1000.;
+    load.force_n = [2., 0., 0.];
+    m.bodies.push(load);
+    let copy = Definition::parse(&m.encode().unwrap()).unwrap();
+    let mut sim = copy.instantiate().unwrap();
+    for _ in 0..100 {
+        sim.step().unwrap();
+    }
+    assert!((sim.state(0).unwrap().velocity[0] - 1.).abs() < 1e-5);
+    sim.pull(0, [0., 0.3, 0.]).unwrap();
+    for _ in 0..150 {
+        sim.step().unwrap();
+    }
+    assert!((sim.state(0).unwrap().at[1] - 0.3).abs() < 0.001);
+    sim.release();
+    let before = sim.state(0).unwrap().velocity;
+    for _ in 0..100 {
+        sim.step().unwrap();
+    }
+    assert!((sim.state(0).unwrap().velocity[0] - before[0] - 1.).abs() < 1e-5);
+    assert!(copy.instantiate().unwrap().state(0).unwrap().at == [0.; 3]);
+    m.bodies[0].fixed = true;
+    assert!(m.validate().is_err());
+}

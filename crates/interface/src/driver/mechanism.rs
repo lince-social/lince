@@ -65,7 +65,7 @@ struct Editor {
     page: Signal<Page>,
     model: Signal<Rc<Definition>>,
     saved: Signal<Arc<str>>,
-    notice: Signal<Arc<str>>,
+    notice: Signal<(Arc<str>, bool)>,
     selected: Signal<Option<u32>>,
     joint: Signal<Option<u32>>,
     frame: Signal<u64>,
@@ -109,7 +109,7 @@ fn declare(
             }),
             selected: w.signal(model.bodies.last().map(|b| b.id)),
             joint: w.signal(model.joints.last().map(|j| j.id)),
-            notice: w.signal(error.clone().unwrap_or_default().into()),
+            notice: w.signal((error.clone().unwrap_or_default().into(), error.is_some())),
             simulation: RefCell::new(None),
             timer: Cell::new(None),
             frame: w.signal(0),
@@ -148,7 +148,11 @@ fn declare(
 
 impl Editor {
     fn say(&self, w: &mut World, text: impl Into<Arc<str>>) {
-        w.set(self.notice, text.into());
+        w.set(self.notice, (text.into(), false));
+    }
+
+    fn warn(&self, w: &mut World, why: String) {
+        w.set(self.notice, (why.into(), true));
     }
 
     fn current(&self, w: &World) -> Rc<Definition> {
@@ -156,6 +160,9 @@ impl Editor {
     }
 
     fn stop(&self, w: &mut World) {
+        if let Some(sim) = self.simulation.borrow_mut().as_mut() {
+            sim.release();
+        }
         if let Some(id) = self.timer.take() {
             w.cancel_timer(id);
         }
@@ -250,7 +257,7 @@ impl Editor {
                 Ok(()) => e.schedule(w),
                 Err(why) => {
                     e.stop(w);
-                    e.say(w, why);
+                    e.warn(w, why);
                 }
             }
         });
@@ -291,7 +298,7 @@ impl Editor {
         look::button(w, parent, label, move |w| {
             e.say(w, "");
             if let Err(why) = action(&e, w) {
-                e.say(w, why);
+                e.warn(w, why);
             }
         })
     }
@@ -318,29 +325,41 @@ impl Editor {
             look::bind_button_selection(w, tab, move |w| w.get(page) == target);
         }
         let notice = self.notice;
-        look::live_output(
+        let status = look::live_output(
             w,
             frame,
             "Mechanism notice",
-            look::text(look::SMALL, look::WARNING),
-            move |w| w.get(notice),
+            look::text(look::SMALL, look::MUTED),
+            move |w| w.get(notice).0,
         );
-        let body = look::form_body(w, frame);
-        let split = w.node(
-            body,
-            lince_content::rows::NodeKind::Box,
-            LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(16., 12.),
-            lince_content::style::Visual::NONE,
-        );
-        let left = look::form_column(w, split, 296.);
-        let right = look::form_column(w, split, 300.);
+        let item = self.item;
+        w.effect(move |w| {
+            let colour = if w.get(notice).1 {
+                look::WARNING
+            } else {
+                look::MUTED
+            };
+            let scope = w.styles.scope_of(item);
+            let style = w
+                .styles
+                .intern_text_in(scope, look::text(look::SMALL, colour));
+            w.set_text_style(status, style);
+        });
+        let split = look::stack(w, frame);
+        let left = look::form_body(w, split);
+        let right = look::form_body(w, split);
+        let diagram = w.layout_of(left).w(Sizing::Fixed(view::PANE_WIDTH));
+        let controls = w.layout_of(right);
+        look::split_view(w, split, (left, diagram), (right, controls), 734.);
         self.preview(w, left);
         let e = self.clone();
         w.effect(move |w| {
             let model = w.get(e.model);
             let page = w.get(e.page);
-            let selected = w.get(e.selected);
-            let joint = w.get(e.joint);
+            let selected = matches!(page, Page::Motion | Page::Bodies)
+                .then(|| w.get(e.selected))
+                .flatten();
+            let joint = (page == Page::Joints).then(|| w.get(e.joint)).flatten();
             w.untrack(|w| match page {
                 Page::Motion => e.motion(w, right, &model, selected),
                 Page::Bodies => e.bodies(w, right, &model, selected),
@@ -350,11 +369,8 @@ impl Editor {
         });
         let e = self.clone();
         w.on_cleanup(move |w| {
-            if let Some(id) = e.timer.take() {
-                w.cancel_timer(id);
-            }
             if w.peek(e.running).is_some() {
-                w.set(e.running, false);
+                e.stop(w);
             }
         });
     }

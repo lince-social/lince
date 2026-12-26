@@ -35,6 +35,8 @@ pub struct Body {
     pub centre_m: Point,
     pub size_m: Point,
     pub density_kg_m3: f64,
+    #[serde(default)]
+    pub force_n: Point,
     pub fixed: bool,
     pub friction: f64,
     pub restitution: f64,
@@ -48,6 +50,7 @@ impl Body {
             centre_m,
             size_m,
             density_kg_m3: 600.,
+            force_n: [0.; 3],
             fixed: false,
             friction: 0.4,
             restitution: 0.1,
@@ -250,6 +253,12 @@ impl Definition {
                     b.id
                 ));
             }
+            if !bounded(b.force_n, 1e6) || (b.fixed && b.force_n != [0.; 3]) {
+                return Err(format!(
+                    "Apply force to a movable body within ±1000000 N per axis. Check {}.",
+                    b.name
+                ));
+            }
             if !bounded(b.centre_m, 1e4)
                 || !b.size_m.iter().all(|x| (0.001..=1000.).contains(x))
                 || !(0.001..=1e6).contains(&b.density_kg_m3)
@@ -355,6 +364,14 @@ impl Definition {
             rig,
             drives,
             powered: true,
+            grab: None,
+            loads: self
+                .bodies
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b.force_n != [0.; 3])
+                .map(|(i, b)| (i, b.force_n.map(|f| f * DT)))
+                .collect(),
         })
     }
 }
@@ -370,6 +387,8 @@ pub struct Instance {
     rig: Rig,
     drives: Vec<Actuator>,
     powered: bool,
+    loads: Vec<(usize, Point)>,
+    grab: Option<(usize, Point)>,
 }
 
 impl Instance {
@@ -404,9 +423,29 @@ impl Instance {
         Ok(())
     }
 
+    pub fn pull(&mut self, index: usize, target: Point) -> Result<(), String> {
+        if !bounded(target, 1e5)
+            || !self
+                .rig
+                .fixture()
+                .bodies
+                .get(index)
+                .is_some_and(|b| b.mode == Mode::Dynamic)
+        {
+            return Err("Grab a movable body in the view.".into());
+        }
+        self.grab = Some((index, target));
+        Ok(())
+    }
+
+    pub fn release(&mut self) {
+        self.grab = None;
+    }
+
     pub fn step(&mut self) -> Result<(), String> {
         let start = self.rig.tick() * STEP_NS;
-        for d in &mut self.drives {
+        let mut exchanges = Vec::with_capacity(self.drives.len());
+        for d in &self.drives {
             let m = &self.rig.fixture().mates[d.index];
             let [a, b] = m.bodies;
             let base = self.rig.state(a).ok_or("Missing base")?;
@@ -428,6 +467,9 @@ impl Instance {
                 reading.winding_watts,
             )?;
             let impulse = axis.map(|x| x * reading.torque_nm * DT);
+            exchanges.push((a, b, impulse, reading, heat));
+        }
+        for (d, (a, b, impulse, reading, heat)) in self.drives.iter_mut().zip(exchanges) {
             self.rig
                 .angular_impulse(a, impulse.map(|v| -v))
                 .map_err(|e| e.to_string())?;
@@ -436,6 +478,19 @@ impl Instance {
                 .map_err(|e| e.to_string())?;
             d.heat = heat;
             d.reading = reading;
+        }
+        for &(i, impulse) in &self.loads {
+            let p = self.rig.state(i).ok_or("Missing force target.")?.at;
+            self.rig.impulse(i, impulse, p);
+        }
+        if let Some((i, target)) = self.grab {
+            let s = self.rig.state(i).ok_or("Missing grabbed body.")?;
+            let mass = self.rig.fixture().bodies[i].mass.kilograms;
+            let impulse = std::array::from_fn(|k| {
+                let acceleration = 400. * (target[k] - s.at[k]) - 40. * s.velocity[k];
+                acceleration.clamp(-200., 200.) * mass * DT
+            });
+            self.rig.impulse(i, impulse, s.at);
         }
         self.rig.step();
         for i in 0..self.rig.fixture().bodies.len() {

@@ -1,0 +1,24 @@
+case mechanism_presets
+tags interface design
+output 2100x1100
+timeout 55
+patience 8
+place "Motor and rigid load"
+wait for button "Reset locked shaft"
+click button "Reset locked shaft"
+click button "Edit DC shaft model"
+wait for label "Model revision" value "Revision 1 · 2 bodies · 1 joint*"
+click button "Step" in "Mechanism editor"
+wait for label "Motion readings" value "*Rotor and load*fixed*Joint #1*0.000 rad/s*"
+click button "Motor supply"
+click button "Step" in "Mechanism editor"
+wait for label "Motion readings" value "*Joint #1 · 0.000 A*"
+snapshot "copied-shaft"
+camera 6000 0
+place "Jointed body"
+wait for button "Edit a copy of the starting arm"
+click button "Edit a copy of the starting arm"
+wait for label "Model revision" value "Revision 1 · 2 bodies · 1 joint*"
+click button "Step" in "Mechanism editor"
+wait for label "Motion readings" value "Paused · 0.005 s*Velocity*"
+snapshot "copied-arm"

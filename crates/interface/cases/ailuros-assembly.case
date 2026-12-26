@@ -307,4 +307,4 @@ wait for label "Assembly assumptions" in "Ailuros Project" value "*bench: board:
 
 click button "Copy assembly to Mechanism editor" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Requested a separate zero-travel copy*"
-wait for label "Model revision" in "Mechanism editor" value "Revision 1 · 4 bodies · 1 joints"
+wait for label "Model revision" in "Mechanism editor" value "Revision 1 · 4 bodies · 1 joint"

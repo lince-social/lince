@@ -9,6 +9,7 @@ use lince_wire::ValuePhase;
 
 const WIDTH: usize = 384;
 const HEIGHT: usize = 288;
+pub(super) const PANE_WIDTH: f32 = WIDTH as f32 + 2. * look::FOCUS_PAD;
 type Screen = [f64; 2];
 type Colour = [u8; 4];
 
@@ -170,10 +171,20 @@ impl Editor {
             move |w| {
                 let m = w.get(m);
                 format!(
-                    "Revision {} · {} bodies · {} joints",
+                    "Revision {} · {} {} · {} {}",
                     m.revision,
                     m.bodies.len(),
-                    m.joints.len()
+                    if m.bodies.len() == 1 {
+                        "body"
+                    } else {
+                        "bodies"
+                    },
+                    m.joints.len(),
+                    if m.joints.len() == 1 {
+                        "joint"
+                    } else {
+                        "joints"
+                    }
                 )
                 .into()
             },
@@ -212,7 +223,7 @@ impl Editor {
             w.track_theme();
             let theme = w.theme_of(e.item);
             let colours = [
-                look::PANEL,
+                look::SELECTED,
                 look::DIVIDER,
                 look::INK,
                 look::ACCENT,
@@ -247,39 +258,50 @@ impl Editor {
                         let local = rotate(inv, std::array::from_fn(|k| point[k] - p[k]));
                         (0..3)
                             .all(|k| local[k].abs() <= b.size_m[k] / 2. + 5. / camera.scale)
-                            .then_some((b.id, point))
+                            .then_some((b.id, i, point, p))
                     });
                     drop(sim);
-                    if let Some((id, hit)) = hit {
+                    if let Some((id, index, hit, centre)) = hit {
                         e.stop(w);
                         w.set(e.selected, Some(id));
-                        start.set(Some((id, hit, m.revision)));
+                        start.set(Some((index, hit, centre, m.revision)));
                     }
                 }
-                ValuePhase::Move => {}
-                ValuePhase::End => {
-                    let Some((id, hit, revision)) = start.take() else {
+                ValuePhase::Move | ValuePhase::End => {
+                    let Some((index, hit, centre, revision)) = start.get() else {
                         return;
                     };
                     if revision != m.revision {
+                        start.take();
                         return;
                     }
                     point[2 - camera.horizontal] = hit[2 - camera.horizontal];
-                    let distance = std::array::from_fn::<_, 3, _>(|k| point[k] - hit[k]);
-                    if distance.iter().all(|x| x.abs() * camera.scale < 3.) {
-                        return;
-                    }
-                    let Some(b) = m.bodies.iter().find(|b| b.id == id) else {
-                        return;
-                    };
-                    let impulse = distance.map(|x| x * b.mass().kilograms * 2.);
-                    match e.push(w, id, impulse, Some(hit)) {
-                        Ok(()) => {
-                            e.say(w, "Push applied from the release gesture.");
+                    let diff = std::array::from_fn::<_, 3, _>(|k| point[k] - hit[k]);
+                    let moved = diff.iter().any(|d| d.abs() * camera.scale >= 3.);
+                    if moved {
+                        let target = std::array::from_fn(|k| centre[k] + diff[k]);
+                        let result = e.with_instance(w, |s| s.pull(index, target));
+                        if let Err(why) = result {
+                            start.take();
+                            e.warn(w, why);
+                            return;
+                        }
+                        if e.timer.get().is_none() {
                             w.set(e.running, true);
+                            if let Err(why) = e.advance(w, 1) {
+                                e.stop(w);
+                                start.take();
+                                e.warn(w, why);
+                                return;
+                            }
                             e.schedule(w);
                         }
-                        Err(error) => e.say(w, error),
+                    }
+                    if phase == ValuePhase::End {
+                        start.take();
+                        if let Some(s) = e.simulation.borrow_mut().as_mut() {
+                            s.release();
+                        }
                     }
                 }
             }
@@ -323,44 +345,20 @@ impl Editor {
         });
         look::toggle_button(w, row, self.side, "Projection", "Front · XY", "Side · ZY");
         let e = self.clone();
-        let readout=w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.)),look::text(look::BODY,look::INK),move |w| {
-            let model=w.get(e.model);
-            let selected=w.get(e.selected);
-            let _=w.get(e.frame);
-            let playing=w.get(e.running);
-            let sim=e.simulation.borrow();
-            let seconds=sim.as_ref().map_or(0., |s| s.tick() as f64*DT);
-            let mut text=format!("{} · {seconds:.3} s",if playing {"Playing"} else {"Paused"});
-            if let Some((i,b))=model.bodies.iter().enumerate().find(|(_,b)| Some(b.id)==selected) {
-                let ([x,y,z],_)=pose(sim.as_ref(),i,b);
-                text+=&format!("\n#{} {} · {:.4} kg{}\nPosition ({x:.4}, {y:.4}, {z:.4}) m",b.id,b.name,b.mass().kilograms,if b.fixed {" · fixed"} else {""});
-                if let Some(state)=sim.as_ref().and_then(|s| s.state(i)) {
-                    let [vx,vy,vz]=state.velocity;
-                    text+=&format!("\nVelocity ({vx:.3}, {vy:.3}, {vz:.3}) m/s");
-                }
-            }
-            for (i,j) in model.joints.iter().enumerate() {
-                if let Some((r,k))=sim.as_ref().and_then(|s| s.drive(i)) {
-                    text+=&format!("\nJoint #{} · {:.3} A · {:.4} N·m · {:.3} rad/s\nBack-EMF {:.3} V · {:.3} W heat · {:.3} K",j.id,r.amps,r.torque_nm,r.radians_per_s,r.back_emf_v,r.winding_watts,k);
-                }
-            }
-            text.into()
-        });
-        w.semantics(
-            readout,
-            Semantics {
-                role: Role::Label,
-                name: Some("Motion readings".into()),
-                ..Default::default()
-            },
+        look::live_output(
+            w,
+            root,
+            "Motion readings",
+            look::text(look::BODY, look::INK),
+            move |w| e.readings(w),
         );
-        look::copyable_output(w, readout);
         let e = self.clone();
         w.effect(move |w| {
             let _ = w.get(e.model);
             if e.previous.borrow().is_some() {
                 w.untrack(|w| {
-                    e.button(w, root, "Undo model edit", |e, w| {
+                    let row = look::wrap_row(w, root);
+                    e.button(w, row, "Undo model edit", |e, w| {
                         let old = e.previous.borrow().clone().ok_or("No previous model.")?;
                         e.install(w, (*old).clone())?;
                         e.previous.take();
@@ -369,5 +367,46 @@ impl Editor {
                 });
             }
         });
+    }
+
+    fn readings(&self, w: &mut World) -> Arc<str> {
+        let model = w.get(self.model);
+        let selected = w.get(self.selected);
+        let _ = w.get(self.frame);
+        let playing = w.get(self.running);
+        let sim = self.simulation.borrow();
+        let seconds = sim.as_ref().map_or(0., |s| s.tick() as f64 * DT);
+        let mut text = format!(
+            "{} · {seconds:.3} s",
+            if playing { "Playing" } else { "Paused" }
+        );
+        if let Some((i, b)) = model
+            .bodies
+            .iter()
+            .enumerate()
+            .find(|(_, b)| Some(b.id) == selected)
+        {
+            let ([x, y, z], _) = pose(sim.as_ref(), i, b);
+            text += &format!(
+                "\n#{} {} · {:.4} kg{}\nPosition ({x:.4}, {y:.4}, {z:.4}) m",
+                b.id,
+                b.name,
+                b.mass().kilograms,
+                if b.fixed { " · fixed" } else { "" }
+            );
+            if let Some(state) = sim.as_ref().and_then(|s| s.state(i)) {
+                let [vx, vy, vz] = state.velocity;
+                text += &format!("\nVelocity ({vx:.3}, {vy:.3}, {vz:.3}) m/s");
+            }
+        }
+        for (i, j) in model.joints.iter().enumerate() {
+            if let Some((r, k)) = sim.as_ref().and_then(|s| s.drive(i)) {
+                text += &format!(
+                    "\nJoint #{} · {:.3} A · {:.4} N·m · {:.3} rad/s\nBack-EMF {:.3} V · {:.3} W heat · {:.3} K",
+                    j.id, r.amps, r.torque_nm, r.radians_per_s, r.back_emf_v, r.winding_watts, k
+                );
+            }
+        }
+        text.into()
     }
 }

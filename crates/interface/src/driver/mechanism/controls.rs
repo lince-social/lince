@@ -146,7 +146,7 @@ impl Editor {
             hint(
                 w,
                 root,
-                "Drag a body in the view and release to apply a push, or enter an impulse above.",
+                "Drag a movable body to pull it, then release it. You can also type a push above.",
             );
             if m.joints.iter().any(|j| j.motor.is_some()) {
                 let power = self.power;
@@ -229,6 +229,7 @@ impl Editor {
             "Friction, restitution",
             &format!("{}, {}", body.friction, body.restitution),
         );
+        let force = field(w, root, "Constant force X, Y, Z (N)", &triple(body.force_n));
         let fixed = w.signal(body.fixed);
         look::toggle_button(w, root, fixed, "Body motion", "Movable", "Fixed");
         let attached: Vec<_> = m
@@ -257,6 +258,7 @@ impl Editor {
                 size_m: numbers(w, size, "size")?,
                 density_kg_m3: numbers::<1>(w, density, "density")?[0],
                 fixed: w.peek(fixed).unwrap_or(false),
+                force_n: numbers(w, force, "constant force")?,
                 friction,
                 restitution,
             };

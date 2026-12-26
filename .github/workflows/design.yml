@@ -96,6 +96,9 @@ jobs:
       - name: Reconcile Store placements, native requests and Fiote ledger
         if: ${{ !cancelled() && hashFiles('target/design/results.json') != '' }}
         run: python3 -B crates/interface/verification/design/inventory.py target/design/results.json > target/design/inventory.md
+      - name: Index the desktop replays and original frames
+        if: ${{ !cancelled() && hashFiles('target/design/results.json') != '' }}
+        run: python3 -B crates/interface/verification/design/review.py target/design
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

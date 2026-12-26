@@ -212,8 +212,8 @@ def fiote_references():
     return sorted((known ^ set(counts)) | {k for k, n in counts.items() if n > 1})
 
 
-def journeys(report):
-    groups = {
+def task_groups():
+    return {
         "Everyday Castles and Sands": {
             "Organ": "organ-overview organ-pages organ-pt contact-setting limit-363 limit-364 width-big",
             "Sync": "sync_setup sync_portuguese",
@@ -241,10 +241,13 @@ def journeys(report):
             "Heat": "design_heat_report",
         },
     }
+
+
+def journeys(report):
     results = {case["case"]: case["passed"] for case in report["cases"]}
     print("\n## Evidence by task\n")
     print("Each row requires every named replay to pass in this run. These totals measure the listed scripts only. Live providers, physical devices, unaided use and a full feature review need separate evidence.\n")
-    for section, tasks in groups.items():
+    for section, tasks in task_groups().items():
         rows = []
         complete = 0
         for task, names in tasks.items():

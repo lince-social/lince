@@ -127,6 +127,25 @@ def command_references():
     return missing
 
 
+def files_references():
+    missing = []
+    print("\n## Command Castle requests\n")
+    print("A reference in both columns identifies a route for review. Check the selected Record, submitted values and run identity in the replay.\n")
+    print("| Request | Castle | Desktop |")
+    print("|---|---|---|")
+    for key in variants("files/src/runs.rs", "FilesRun"):
+        if not key.startswith("Command"):
+            continue
+        marker = rf"\bFilesRun::{key}\b"
+        castle = ", ".join(matches(["files/src/command.rs"], marker))
+        adapter = r"commands\.history\(" if key == "CommandHistory" else marker
+        desktop = ", ".join(matches(["interface/src/adapter/files.rs"], adapter))
+        if not castle or not desktop:
+            missing.append(f"FilesRun.{key}")
+        print(f"| `{key}` | {castle or 'Open'} | {desktop or 'Open'} |")
+    return missing
+
+
 def transfer_references():
     allowed = source("interface/src/adapter/sync/transfers.rs").split("let allowed = matches!(", 1)[1].split(") ||", 1)[0]
     actions = sorted(set(re.findall(r'"([a-z-]+)"', allowed)))
@@ -191,6 +210,53 @@ def fiote_references():
         kinds = Counter(home for key, home in entries if key.startswith(family + "."))
         print(f"| {family} | {kinds['Control']} | {kinds['Named']} | {kinds['Run']} | {kinds['Nothing']} |")
     return sorted((known ^ set(counts)) | {k for k, n in counts.items() if n > 1})
+
+
+def journeys(report):
+    groups = {
+        "Everyday Castles and Sands": {
+            "Organ": "organ-overview organ-pages organ-pt contact-setting limit-363 limit-364 width-big",
+            "Sync": "sync_setup sync_portuguese",
+            "Command": "lingua_command lingua_command_reopen",
+            "Transfer": "transfer_search_survives_refresh transfer_reopen",
+            "Karma": "design_gallery",
+            "Record": "record-direct record-esc",
+            "Fiote": "fiote_frame fiote_drafts fiote_back fiote_settings fiote_retry fiote_cross_account fiote_cross_account_reopen fiote_organ fiote_organ_reopen fiote_workspace fiote_workspace_reopen",
+            "Edit": "edit_panel_usable_bounds edit_panel_usable_bounds_narrow",
+            "Areas and Custom Castles": "design_save_selection design_local_copy design_local_reopen design_operation_completion design_area_isolation",
+            "Kanban": "kanban_move kanban_refused kanban_reopen",
+            "Protein": "protein_area_filter_visible_and_selectable protein_preview_spawn_update_remove",
+            "Todo": "queue-english queue-pt",
+        },
+        "Models built from data": {
+            "Mechanism": "mechanism_authoring mechanism_reopen",
+            "Assembly": "ailuros_assembly",
+            "Component behavior": "ailuros_component_behavior ailuros_component_behavior_reopen",
+            "Electrical sheet": "ailuros_commodity_sheet",
+        },
+        "Specialist benches and studies": {
+            "Bench controls": "design_benches mechanism_presets pipe",
+            "Lamp comparison": "design_lamp_edits design_lamp_readback",
+            "Heat": "design_heat_report",
+        },
+    }
+    results = {case["case"]: case["passed"] for case in report["cases"]}
+    print("\n## Evidence by task\n")
+    print("Each row requires every named replay to pass in this run. These totals measure the listed scripts only. Live providers, physical devices, unaided use and a full feature review need separate evidence.\n")
+    for section, tasks in groups.items():
+        rows = []
+        complete = 0
+        for task, names in tasks.items():
+            cases = names.split()
+            failed = [key for key in cases if results.get(key) is False]
+            absent = [key for key in cases if key not in results]
+            passed = len(cases) - len(failed) - len(absent)
+            complete += passed == len(cases)
+            rows.append(f"| {task} | {passed}/{len(cases)} | {', '.join(failed) or '—'} | {', '.join(absent) or '—'} |")
+        print(f"### {section} · {complete}/{len(tasks)} rows passed\n")
+        print("| Task | Passed | Failed | Missing |")
+        print("|---|---:|---|---|")
+        print(*rows, sep="\n", end="\n\n")
 
 
 def catalogue(report):
@@ -258,9 +324,10 @@ def replay_targets(report):
 
 if __name__ == "__main__":
     print("# Design inventory\n")
-    gaps = references() + command_references() + transfer_references() + fiote_references()
+    gaps = references() + command_references() + files_references() + transfer_references() + fiote_references()
     if len(sys.argv) > 1:
         report = json.loads(Path(sys.argv[1]).read_text())
+        journeys(report)
         replay_targets(report)
         catalogue(report)
     if gaps:

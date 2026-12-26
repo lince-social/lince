@@ -37,9 +37,47 @@ The pinned Rust compiler can use up to four frontend threads for Engine, Cell Se
 
 The local benchmark exports the committed `HEAD` to a temporary directory and uses separate build directories for dev, cached release and standard release. It disables sccache and keeps Cargo's dev incremental compilation. Each profile starts with one clean build, then measures three rounds of unchanged builds, CLI help edits, driver validation edits and Engine logging edits. Each edit changes one file and the benchmark checks for the new text in the executable. This can take hours. The printed `target/binary-times-*/measurements/` directory contains the original executables, logs, Cargo reports and a running `summary.json` with the mean and range in seconds. The binary step includes compilation and linking of the final executable.
 
+## Desktop targets
+
+The default `ui` feature builds the desktop. Cargo selects the window host at compile time. All three targets use Stage's Vulkan renderer, scene tables, shaders and damage tracking.
+
+| Target | Window and presentation | Requirements |
+| --- | --- | --- |
+| Linux | Wayland window or direct DRM/KMS through Park | Existing Linux toolchain and Vulkan driver |
+| Windows | Win32 window and a Vulkan swapchain | Rust MSVC toolchain, Visual Studio C++ build tools and a GPU driver with `vulkan-1.dll` |
+| macOS | AppKit window and a Metal layer through [MoltenVK](https://github.com/KhronosGroup/MoltenVK/blob/main/Docs/MoltenVK_Runtime_UserGuide.md) | Xcode command line tools, the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) with `libvulkan.dylib` and a discoverable MoltenVK driver |
+
+Stage needs Vulkan 1.3, dynamic rendering, synchronization2, indirect drawing and non-uniform descriptor indexing. The Windows and macOS hosts use timeline semaphores and FIFO presentation. The scene needs 76 storage buffers and 4,097 sampled images in a descriptor set. Where ordinary descriptor limits are too low, these hosts use larger update-after-bind pools. On macOS use a GPU with Tier 2 argument buffers. The executable does not bundle a Vulkan runtime.
+
+On Linux keep using `nix develop .#interface -c cargo fast`. The Wayland and DRM hosts keep their existing presentation, epoll, timerfd and GPU completion paths. Park, Linux program hosting, system tray integration, device access and isolated Linux workers remain Linux-specific. The Windows and macOS builds run the windowed client. Closing that window ends the session.
+
+Use the repository's pinned Rust toolchain and workspace compiler wrapper for the desktop and server builds. The wrapper applies the compiler setting required by Engine's async functions.
+
+On Windows, run the following from PowerShell in the repository root.
+
+```powershell
+New-Item -ItemType Directory -Force target
+rustc --edition=2024 institute/packaging/rustc-workspace-windows.rs -o target/lince-rustc.exe
+$env:RUSTC_WORKSPACE_WRAPPER = "$PWD\target\lince-rustc.exe"
+cargo build --locked -p lince --bin lince
+target\debug\lince.exe
+```
+
+On macOS, use a shell where the Vulkan SDK's `vulkaninfo --summary` lists the GPU through MoltenVK.
+
+```sh
+export RUSTC_WORKSPACE_WRAPPER="$PWD/institute/packaging/rustc-workspace.sh"
+cargo build --locked -p lince --bin lince
+target/debug/lince
+```
+
+Add `--no-default-features` to the build for a headless server. To exercise the renderer independently on Windows or macOS, run `cargo run --locked -p lince-stage --example desktop-smoke`. It creates a window, draws a scene and exits after Stage reports a presented frame. Use `-- --window-only` to check window creation on a host without a Vulkan GPU. On Linux the same example supports Wayland or `-- --headless` with a Vulkan device.
+
 ## GitHub Actions
 
 All workflows are manual. Pushing to `main` starts no jobs.
+
+- **Desktop targets** checks the Windows and macOS clients. Select `link` to build and run `--build-info` or `smoke` to test native window creation and prepare the Linux frame probe. Supplying `baseline` builds two release versions of `stage-proof` for comparison on the same Linux GPU. The archives include the revision and dependency graph. Alternate the two binaries with identical arguments, such as `pan --host headless --one-output --seconds 10 --hz 60`, and repeat for typing, zoom and idle.
 
 - Run **Development Build** when you need a CI-built desktop. It uploads `lince-desktop-debug`, its build identity and Cargo timings.
 - Run **Testing** directly for the full suite. Rust tests and the headless check start independently. The general and specialized desktop suites run in parallel on the same verified binary. Testing reuses a matching **Development Build** or builds the desktop once if none is available. A Rust candidate always gets its own build.

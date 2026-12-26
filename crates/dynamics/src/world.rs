@@ -1697,6 +1697,10 @@ impl World {
             if !cancel && (!rec_left.is_empty() || !rec_entered.is_empty()) {
                 self.record_moved(rec, row, rec_left, rec_entered, true, out);
             }
+            if !cancel {
+                out.content
+                    .push(DynContentEvent::Released { row, record: rec });
+            }
         }
         self.mark_changed(row);
         self.restart_graphs_of(row, Restart::Released);

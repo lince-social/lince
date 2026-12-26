@@ -757,6 +757,10 @@ pub struct InfluenceLine {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum DynContentEvent {
+    Released {
+        row: Row,
+        record: u64,
+    },
     Write {
         world: WorldId,
         tick: u64,

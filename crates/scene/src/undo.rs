@@ -199,8 +199,19 @@ impl UndoHistory {
         self.bytes = 0;
     }
 
-    pub fn record(&mut self, group: UndoGroup, inverse: Vec<Guarded>) {
-        if group == 0 || inverse.is_empty() {
+    pub fn record(&mut self, group: UndoGroup, mut inverse: Vec<Guarded>) {
+        if group == 0 {
+            return;
+        }
+        inverse.retain(|g| match &g.op {
+            SceneOp::Setting { pid, key, .. } if pid.is_nil() => {
+                !key.starts_with("canvas.receipt.")
+                    && !key.starts_with("workspace.pending-crossing.")
+                    && !key.starts_with("workspace.pending-area.")
+            }
+            _ => true,
+        });
+        if inverse.is_empty() {
             return;
         }
         let bytes: usize = inverse.iter().map(|g| g.op.weight() + 32).sum();
@@ -337,6 +348,37 @@ mod tests {
             })
             .collect();
         (s, cards)
+    }
+
+    #[test]
+    fn undo_neither_rewinds_receipts_nor_clears_pending_record_effects() {
+        let (mut scene, cards) = scene_with_cards(1);
+        let mut history = UndoHistory::new();
+        history
+            .apply(&mut scene, 1, &moved(cards[0], 42.0))
+            .unwrap();
+        for key in [
+            "canvas.receipt.request",
+            "workspace.pending-crossing.row",
+            "workspace.pending-area.effect",
+        ] {
+            history
+                .apply(
+                    &mut scene,
+                    1,
+                    &SceneOp::Setting {
+                        pid: Pid::NIL,
+                        key: key.into(),
+                        value: Some(Value::Int(1)),
+                    },
+                )
+                .unwrap();
+        }
+        let undone = history.undo(&mut scene).unwrap();
+        assert_eq!(undone.applied.len(), 1);
+        assert!(undone.conflicts.is_empty());
+        assert_eq!(scene.placements[&cards[0]].pos, WorldPos::ORIGIN);
+        assert_eq!(scene.settings_of(Pid::NIL).count(), 3);
     }
 
     #[test]

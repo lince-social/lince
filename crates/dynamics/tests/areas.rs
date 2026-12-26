@@ -169,6 +169,10 @@ fn a_kanban_move_by_drag_is_one_change_written_once_on_release() {
     assert!(!settled[0].held && *settled[0].left == [1] && *settled[0].entered == [2]);
     let ws = writes(&out);
     assert_eq!(ws.len(), 1, "one change for the move");
+    assert!(matches!(
+        out.content.last(),
+        Some(DynContentEvent::Released { row: 10, record: 7 })
+    ));
     let c: &Change = ws[0];
     assert_eq!(c.record, 7);
     assert_eq!(

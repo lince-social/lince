@@ -12,6 +12,7 @@ pub(crate) mod kanban;
 pub(crate) mod native_parts;
 pub(crate) mod physical;
 mod snapshot;
+mod tiling;
 pub(crate) use snapshot::workspace_id;
 #[cfg(test)]
 pub(crate) mod mounted_tests;

@@ -317,6 +317,20 @@ impl State {
         };
         affected_placements.truncate(MAX_PLACEMENTS);
         let snapshot = Arc::make_mut(&mut next);
+        if snapshot.workspaces.iter().any(|w| w.tiling.is_some()) {
+            let locations = snapshot
+                .placements
+                .iter()
+                .map(|p| (&p.id, p.workspace))
+                .collect::<std::collections::BTreeMap<_, _>>();
+            for space in &mut snapshot.workspaces {
+                if let Some(layout) = &mut space.tiling
+                    && !mutation.operations().iter().any(|m|matches!(m,Mutation::SetTiling {workspace,..} if *workspace==space.id || *workspace==super::declaration::CREATED))
+                {
+                    layout.retain(|id|locations.get(id)==Some(&space.id));
+                }
+            }
+        }
         snapshot.revision = snapshot
             .revision
             .checked_add(1)

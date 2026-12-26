@@ -194,6 +194,7 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
             glam::Quat::from_array(rotation(cam.orient.map(f64::from)).map(|x| x as f32));
         let (yaw, pitch, _) = rotation.to_euler(glam::EulerRot::YXZ);
         workspaces.push(api::Workspace {
+            tiling: tiling::capture(s, &ws.arrangement, &i.items),
             dynamics: crate::workspace::config::saved(s, ws.pid, ws.physics),
             style: crate::theme::workspace(s, ws.pid)?,
 

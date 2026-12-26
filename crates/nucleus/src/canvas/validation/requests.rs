@@ -42,6 +42,10 @@ impl Mutation {
                             return Err("Duplicate placement in copy.".into());
                         }
                     }
+                    Mutation::SetTiling {
+                        workspace: CREATED,
+                        layout: Some(layout),
+                    } if layout.members().all(|id| allocated.contains(id)) => {}
                     Mutation::SetDynamics {
                         workspace: CREATED, ..
                     }
@@ -91,6 +95,15 @@ impl Mutation {
             Mutation::CreateFrom { source } => {
                 if source.is_empty() || source.len() > super::super::MAX_BYTES {
                     return Err("Provide a bounded workspace definition.".into());
+                }
+            }
+            Mutation::SetTiling { workspace, layout } => {
+                workspace_id(*workspace)?;
+                if let Some(layout) = layout {
+                    layout.validate()?;
+                    for id in layout.members() {
+                        placement_id(id)?;
+                    }
                 }
             }
             Mutation::SetDynamics { workspace, value } => {

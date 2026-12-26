@@ -13,36 +13,54 @@ pub(super) struct Queue {
 }
 
 pub(super) fn colour_tokens(own: CanvasColours) -> Tokens {
-    [(Token::CanvasBackground,own.background),(Token::CanvasGrid,own.grid)]
-        .into_iter()
-        .filter_map(|(token, color)| {
-            let [r,g,b] = color?;
-            Some((token.identifier().to_owned(), TokenValue::Color([r,g,b,255]).display()))
-        }).collect()
+    [
+        (Token::CanvasBackground, own.background),
+        (Token::CanvasGrid, own.grid),
+    ]
+    .into_iter()
+    .filter_map(|(token, color)| {
+        let [r, g, b] = color?;
+        Some((
+            token.identifier().to_owned(),
+            TokenValue::Color([r, g, b, 255]).display(),
+        ))
+    })
+    .collect()
 }
 
 impl Queue {
     pub(super) fn restored(&mut self, pid: Pid, tokens: &Tokens) {
-        self.canvases.insert(pid, tokens.iter().filter(|(key,_)| {
-            key.as_str() == Token::CanvasBackground.identifier() || key.as_str() == Token::CanvasGrid.identifier()
-        }).map(|(k,v)|(k.clone(),v.clone())).collect());
+        self.canvases.insert(
+            pid,
+            tokens
+                .iter()
+                .filter(|(key, _)| {
+                    key.as_str() == Token::CanvasBackground.identifier()
+                        || key.as_str() == Token::CanvasGrid.identifier()
+                })
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        );
     }
 
     pub(super) fn colours(&self, pid: Pid) -> CanvasColours {
-        let color = |token: Token| match token.parse(self.canvases.get(&pid)?.get(token.identifier())?)? {
-            TokenValue::Color([r,g,b,_]) => Some([r,g,b]),
-            _ => None,
-        };
-        self.pending_canvases.get(&pid).copied().unwrap_or_else(|| CanvasColours {
-            background: color(Token::CanvasBackground),
-            grid: color(Token::CanvasGrid),
-        })
+        let color =
+            |token: Token| match token.parse(self.canvases.get(&pid)?.get(token.identifier())?)? {
+                TokenValue::Color([r, g, b, _]) => Some([r, g, b]),
+                _ => None,
+            };
+        self.pending_canvases
+            .get(&pid)
+            .copied()
+            .unwrap_or_else(|| CanvasColours {
+                background: color(Token::CanvasBackground),
+                grid: color(Token::CanvasGrid),
+            })
     }
 
     pub(super) fn queue_canvas(&mut self, pid: Pid, colours: CanvasColours) {
         self.pending_canvases.insert(pid, colours);
     }
-
 
     pub(super) fn restore(&mut self, item: ItemId, own: TokenOverrides) -> TokenOverrides {
         self.saved.insert(item, own.clone());
@@ -90,7 +108,7 @@ pub(super) fn send(w: &mut World, k: &Kept) {
     loop {
         let pending = k.edits.borrow_mut().pending.pop_first();
         let Some((item, own)) = pending else {
-            return send_canvas(w,k);
+            return send_canvas(w, k);
         };
         let Some(pid) = k.pids.borrow().get(&item).copied() else {
             continue;
@@ -204,7 +222,7 @@ async fn submit(
         &element.placement.metadata.tokens,
         next,
     )?;
-    commit(engine,element.revision,mutations).await
+    commit(engine, element.revision, mutations).await
 }
 
 fn send_canvas(w: &mut World, k: &Kept) {
@@ -212,11 +230,22 @@ fn send_canvas(w: &mut World, k: &Kept) {
         let Some((pid, colours)) = k.edits.borrow_mut().pending_canvases.pop_first() else {
             return;
         };
-        let base = k.edits.borrow().canvases.get(&pid).cloned().unwrap_or_default();
+        let base = k
+            .edits
+            .borrow()
+            .canvases
+            .get(&pid)
+            .cloned()
+            .unwrap_or_default();
         let next = colour_tokens(colours);
-        if base == next {continue}
-        let Some(((runtime,engine),workspace)) = inspector::backend(w).zip(crate::workspace::canvas_id(w,pid)) else {
-            w.notices.push("Unlock the workspace to save its colors.".into());
+        if base == next {
+            continue;
+        }
+        let Some(((runtime, engine), workspace)) =
+            inspector::backend(w).zip(crate::workspace::canvas_id(w, pid))
+        else {
+            w.notices
+                .push("Unlock the workspace to save its colors.".into());
             continue;
         };
         k.edits.borrow_mut().busy = true;
@@ -224,14 +253,14 @@ fn send_canvas(w: &mut World, k: &Kept) {
         runtime.spawn(async move {
             let result = submit_canvas(&engine, workspace, &base, &next).await;
             poster.post(move |w: &mut World| {
-                let Some(k) = w.ext::<Kept>() else {return};
+                let Some(k) = w.ext::<Kept>() else { return };
                 let mut edits = k.edits.borrow_mut();
                 edits.busy = false;
                 if let Err(error) = result {
                     edits.pending_canvases.remove(&pid);
                     w.notices.push(error.into());
-                } else if edits.canvases.get(&pid).is_none_or(|t|t == &base) {
-                    edits.canvases.insert(pid,next);
+                } else if edits.canvases.get(&pid).is_none_or(|t| t == &base) {
+                    edits.canvases.insert(pid, next);
                 }
                 drop(edits);
                 send(w, &k);
@@ -241,19 +270,47 @@ fn send_canvas(w: &mut World, k: &Kept) {
     }
 }
 
-async fn submit_canvas(engine:&engine::Engine, workspace:u64,base:&Tokens, next:&Tokens)-> Result<(),String> {
-    let Response::Snapshot {snapshot} = canvas(engine,Request::Inspect {
-        workspace:Some(workspace),selected_only:false,offset:0,limit:1,
-    }).await? else {
+async fn submit_canvas(
+    engine: &engine::Engine,
+    workspace: u64,
+    base: &Tokens,
+    next: &Tokens,
+) -> Result<(), String> {
+    let Response::Snapshot { snapshot } = canvas(
+        engine,
+        Request::Inspect {
+            workspace: Some(workspace),
+            selected_only: false,
+            offset: 0,
+            limit: 1,
+        },
+    )
+    .await?
+    else {
         return Err("Missing workspace inspection.".into());
     };
-    let current = snapshot.workspaces.iter().find(|w|w.id==workspace).ok_or("This workspace is no longer available.")?;
+    let current = snapshot
+        .workspaces
+        .iter()
+        .find(|w| w.id == workspace)
+        .ok_or("This workspace is no longer available.")?;
     let mut mutations = Vec::new();
-    token_changes(&mut mutations, workspace,None,base,&current.style.tokens,next)?;
-    commit(engine,snapshot.revision,mutations).await
+    token_changes(
+        &mut mutations,
+        workspace,
+        None,
+        base,
+        &current.style.tokens,
+        next,
+    )?;
+    commit(engine, snapshot.revision, mutations).await
 }
 
-async fn commit(engine:&engine::Engine,revision:u64,mutations:Vec<Mutation>)->Result<(), String> {
+async fn commit(
+    engine: &engine::Engine,
+    revision: u64,
+    mutations: Vec<Mutation>,
+) -> Result<(), String> {
     if mutations.is_empty() {
         return Ok(());
     }

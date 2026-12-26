@@ -292,6 +292,8 @@ pub struct Metadata {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Workspace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tiling: Option<declaration::tiling::Tiling>,
     #[serde(default)]
     pub dynamics: declaration::Dynamics,
     #[serde(default)]
@@ -334,6 +336,10 @@ pub struct Snapshot {
 pub enum Mutation {
     CreateFrom {
         source: String,
+    },
+    SetTiling {
+        workspace: u64,
+        layout: Option<declaration::tiling::Tiling>,
     },
     SetDynamics {
         workspace: u64,

@@ -68,11 +68,27 @@ impl State {
                     && (!selected_only || placement.selected)
             })
             .skip(offset);
-        let page = placements.by_ref().take(limit).cloned().collect();
+        let page: Vec<_> = placements.by_ref().take(limit).cloned().collect();
+        let mut workspaces = self.snapshot.workspaces.clone();
+        if workspaces.iter().any(|w| w.tiling.is_some()) {
+            let visible = page
+                .iter()
+                .map(|p| &p.id)
+                .collect::<std::collections::BTreeSet<_>>();
+            for space in &mut workspaces {
+                if space
+                    .tiling
+                    .as_ref()
+                    .is_some_and(|layout| layout.members().any(|id| !visible.contains(id)))
+                {
+                    space.tiling = None;
+                }
+            }
+        }
         let snapshot = Snapshot {
             revision: self.snapshot.revision,
             active_workspace: self.snapshot.active_workspace,
-            workspaces: self.snapshot.workspaces.clone(),
+            workspaces,
             placements: page,
             next_offset: placements.next().map(|_| offset + limit),
         };

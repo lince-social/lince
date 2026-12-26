@@ -103,14 +103,24 @@ pub fn workspace(scene: &Scene, pid: Pid) -> Result<Style, String> {
     match scene.settings.get(&(pid, WORKSPACE_KEY.into())) {
         None => {
             let old = crate::background::Canvas::of(scene, pid);
-            let mut tokens = edits::colour_tokens(CanvasColours {background: old.background, grid: old.grid});
-            for (token, value) in [(Token::GridSpacing,old.spacing),(Token::GridThickness,old.thickness),(Token::CanvasPattern,old.pattern)] {
+            let mut tokens = edits::colour_tokens(CanvasColours {
+                background: old.background,
+                grid: old.grid,
+            });
+            for (token, value) in [
+                (Token::GridSpacing, old.spacing),
+                (Token::GridThickness, old.thickness),
+                (Token::CanvasPattern, old.pattern),
+            ] {
                 if let Some(n) = value {
                     tokens.insert(token.identifier().into(), TokenValue::Number(n).display());
                 }
             }
-            Ok(Style {tokens, ..Default::default()})
-        },
+            Ok(Style {
+                tokens,
+                ..Default::default()
+            })
+        }
         Some(Value::Text(json)) if json.len() <= MAX_JSON => {
             let style = serde_json::from_str(json).map_err(|e| e.to_string())?;
             layer(&style)?;
@@ -310,7 +320,8 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
     }
     page.set_canvas_source(Rc::new(|w: &World, stage: u8| {
         crate::workspace::pid_of_stage(w, stage).map_or_else(CanvasColours::default, |pid| {
-            w.ext::<Kept>().map_or_else(CanvasColours::default, |k| k.edits.borrow().colours(pid))
+            w.ext::<Kept>()
+                .map_or_else(CanvasColours::default, |k| k.edits.borrow().colours(pid))
         })
     }));
     let k = kept.clone();
@@ -355,7 +366,9 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
                 }
                 Ask::ResetCanvas => {
                     for pid in crate::workspace::saved_pids(w) {
-                        k.edits.borrow_mut().queue_canvas(pid, CanvasColours::default());
+                        k.edits
+                            .borrow_mut()
+                            .queue_canvas(pid, CanvasColours::default());
                     }
                 }
             }
@@ -475,16 +488,24 @@ mod tests {
     fn workspace_colours_migrate_to_tokens_and_resets_do_not_revive_legacy_values() {
         let mut scene = Scene::new();
         let pid = Pid::generate();
-        scene.settings.insert((pid,crate::background::key::BACKGROUND.into()),Value::Int(0xff0022));
-        let style = workspace(&scene,pid).unwrap();
-        assert_eq!(style.tokens[Token::CanvasBackground.identifier()],"#FF0022");
+        scene.settings.insert(
+            (pid, crate::background::key::BACKGROUND.into()),
+            Value::Int(0xff0022),
+        );
+        let style = workspace(&scene, pid).unwrap();
+        assert_eq!(
+            style.tokens[Token::CanvasBackground.identifier()],
+            "#FF0022"
+        );
         let mut queue = edits::Queue::default();
-        queue.restored(pid,&style.tokens);
-        assert_eq!(queue.colours(pid).background,Some([255,0,34]));
-        scene.settings.insert((pid,WORKSPACE_KEY.into()),Value::Text("{}".into()));
-        assert_eq!(workspace(&scene,pid).unwrap(),Style::default());
-        queue.restored(pid,&Tokens::default());
-        assert_eq!(queue.colours(pid),CanvasColours::default());
+        queue.restored(pid, &style.tokens);
+        assert_eq!(queue.colours(pid).background, Some([255, 0, 34]));
+        scene
+            .settings
+            .insert((pid, WORKSPACE_KEY.into()), Value::Text("{}".into()));
+        assert_eq!(workspace(&scene, pid).unwrap(), Style::default());
+        queue.restored(pid, &Tokens::default());
+        assert_eq!(queue.colours(pid), CanvasColours::default());
     }
 
     #[test]

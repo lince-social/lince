@@ -44,6 +44,7 @@ impl State {
                     resolved = member.clone();
                     match &mut resolved {
                         Mutation::SetTheme { workspace, .. }
+                        | Mutation::SetTiling { workspace, .. }
                         | Mutation::SetDynamics { workspace, .. }
                         | Mutation::DefineTheme { workspace, .. }
                         | Mutation::SetToken { workspace, .. }
@@ -85,6 +86,25 @@ impl State {
             Mutation::Batch { .. } => unreachable!(),
             Mutation::CreateFrom { .. } => {
                 Err("Expand the workspace definition before activation.".into())
+            }
+            Mutation::SetTiling { workspace, layout } => {
+                let space = next
+                    .workspaces
+                    .iter_mut()
+                    .find(|space| space.id == *workspace)
+                    .ok_or("Workspace unavailable.")?;
+                let touched = space
+                    .tiling
+                    .iter()
+                    .chain(layout.iter())
+                    .flat_map(|tiling| tiling.members())
+                    .cloned()
+                    .collect::<std::collections::BTreeSet<_>>();
+                if touched.len() > MAX_PLACEMENTS {
+                    return Err("A tiling edit can affect at most 256 items.".into());
+                }
+                space.tiling.clone_from(layout);
+                Ok((touched.into_iter().collect(), Some(*workspace)))
             }
             Mutation::SetDynamics { workspace, value } => {
                 next.workspaces
@@ -428,6 +448,7 @@ impl State {
                     name: name.trim().into(),
                     center: [0.0, 0.0],
                     zoom: 1.0,
+                    tiling: None,
                     dynamics: Default::default(),
                     style: Default::default(),
                     view: None,

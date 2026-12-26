@@ -568,6 +568,23 @@ pub(super) fn plan(
     kanban::expand(s, i, before, after, &mut ops, &mut refresh_ids)?;
     ops.extend(visibility);
     ops.extend(room_removals);
+    for ws in &after.workspaces {
+        let old = before
+            .workspaces
+            .iter()
+            .find(|w| w.id == ws.id)
+            .and_then(|w| w.tiling.as_ref());
+        if old == ws.tiling.as_ref() {
+            continue;
+        }
+        let pid = i.spaces[&ws.id];
+        let current = s.workspaces.get(&pid).map(|w| &w.arrangement);
+        let layout = tiling::restore(current, ws.tiling.as_ref(), &i.items)?;
+        ops.push(SceneOp::SetWorkspace {
+            pid,
+            value: W::Arrangement(Box::new(layout)),
+        });
+    }
     let mut trial = s.clone();
     for op in &ops {
         trial.apply(op).map_err(|e| e.to_string())?;

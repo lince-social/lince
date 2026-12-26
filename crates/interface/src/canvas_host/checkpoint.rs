@@ -659,6 +659,30 @@ mod tests {
     fn copied_workspace_restores_native_content_local_controls_and_inert_programs() {
         use super::super::{View, apply, factories};
         let (mut scene, ws) = desk();
+        let members = scene
+            .placements
+            .values()
+            .filter(|p| p.workspace == ws && matches!(p.content, Content::Native { .. }))
+            .map(|p| p.pid)
+            .collect::<Vec<_>>();
+        assert!(!members.is_empty());
+        scene.workspaces.get_mut(&ws).unwrap().arrangement = lince_scene::Arrangement {
+            mode: lince_scene::TileMode::Columns,
+            gap: 18.0,
+            columns: vec![lince_scene::TileColumn {
+                width: lince_scene::WidthSpec::Half,
+                tiles: vec![lince_scene::Tile {
+                    height: lince_scene::HeightSpec::Auto(1.),
+                    active: 0,
+                    members: members.clone(),
+                }],
+            }],
+            ..Default::default()
+        };
+        scene.settings.insert(
+            (ws, crate::background::key::BACKGROUND.into()),
+            lince_scene::Value::Int(0x123456),
+        );
         let mut definition = capture::definitions(&scene).unwrap().remove(0).2;
         let button = definition
             .layout
@@ -702,6 +726,16 @@ mod tests {
         scene.check().unwrap();
         let copy = index.spaces[&state.snapshot.active_workspace];
         assert_ne!(copy, ws);
+        let tiles = &scene.workspaces[&copy].arrangement;
+        assert_eq!(tiles.mode, lince_scene::TileMode::Columns);
+        assert_eq!(tiles.gap, 18.);
+        let copied = &tiles.columns[0].tiles[0].members;
+        assert_eq!(copied.len(), members.len());
+        assert!(
+            copied
+                .iter()
+                .all(|id| scene.placements[id].workspace == copy && !members.contains(id))
+        );
         let items = scene
             .placements
             .values()
@@ -728,6 +762,7 @@ mod tests {
             .iter()
             .find(|i| i.kind == "square")
             .unwrap();
+        assert_eq!(saved.layout.tokens["CanvasBackground"], "#123456");
         assert_eq!(note.state["areas"][0]["text"], "Milk");
         assert_eq!(button.target.as_ref(), Some(&note.id));
         assert_eq!(

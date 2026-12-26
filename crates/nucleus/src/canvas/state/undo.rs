@@ -67,6 +67,7 @@ pub(super) fn undo_placements(
                 .find(|p| &p.id == *id)
                 .ok_or("The added placement was already removed.")?;
             if found.component != added.component
+                || found.metadata.visibility != added.metadata.visibility
                 || found.metadata.tokens != added.metadata.tokens
                 || found.metadata.target != added.metadata.target
                 || found.metadata.room != added.metadata.room
@@ -133,6 +134,21 @@ pub(super) fn undo_placements(
             &mut found.metadata.room_member,
         )?;
         undo_field(&before.group, &after.group, &mut found.group)?;
+        undo_field(
+            &before.metadata.visibility,
+            &after.metadata.visibility,
+            &mut found.metadata.visibility,
+        )?;
+        undo_field(
+            &before.metadata.light,
+            &after.metadata.light,
+            &mut found.metadata.light,
+        )?;
+        undo_field(
+            &before.metadata.material,
+            &after.metadata.material,
+            &mut found.metadata.material,
+        )?;
         undo_field(
             &before.metadata.target,
             &after.metadata.target,

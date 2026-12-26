@@ -218,7 +218,7 @@ pub(super) async fn exercise(out:&mut Receipts) {
     let registry=vec![descriptor()];
     let mut receiver=engine.register_canvas(canvas.clone(),"Private".into(),registry.clone()).unwrap();
     let mut state=State::new(Snapshot{revision:0,active_workspace:1,
-        workspaces:vec![Workspace{id:1,name:"Main".into(),center:[0.;2],zoom:1.,dynamics: Default::default(), style:Default::default(),view:None}],
+        workspaces:vec![Workspace{id:1,name:"Main".into(),center:[0.;2],zoom:1.,tiling: None, dynamics: Default::default(), style:Default::default(),view:None}],
         placements:vec![],next_offset:None},registry).unwrap();
     let task=tokio::spawn(async move {
         while let Some(call)=receiver.recv().await {

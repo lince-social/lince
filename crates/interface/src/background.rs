@@ -160,7 +160,11 @@ impl Looks {
         let own = scene
             .workspaces
             .keys()
-            .filter(|pid| !scene.settings.contains_key(&(**pid, crate::theme::WORKSPACE_KEY.into())))
+            .filter(|pid| {
+                !scene
+                    .settings
+                    .contains_key(&(**pid, crate::theme::WORKSPACE_KEY.into()))
+            })
             .map(|&pid| (pid, Canvas::of(scene, pid)))
             .filter(|(_, c)| !c.is_empty())
             .collect();

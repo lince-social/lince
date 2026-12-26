@@ -92,7 +92,15 @@ fn copy_remaps_local_links_is_paused_replays_and_undoes_once() {
         hide_ms: 500,
     });
     switch.target = Some(note.id.clone());
+    let ids = vec![switch.id.clone(), note.id.clone()];
     definition.layout.items.push(note);
+    definition.layout.tiling=Some(serde_json::from_value(serde_json::json!({
+        "mode":"columns","gap":16,"columns":[{"width":"half","tiles":[{"height":{"auto":1},"members":ids}]}]
+    })).unwrap());
+    let mut invalid = definition.clone();
+    let members = &mut invalid.layout.tiling.as_mut().unwrap().columns[0].tiles[0].members;
+    members.push(members[0].clone());
+    assert!(invalid.validate().is_err());
     definition.layout.physics = true;
     let registry = ["square", "editable-sand"]
         .map(|kind| Descriptor {
@@ -117,6 +125,7 @@ fn copy_remaps_local_links_is_paused_replays_and_undoes_once() {
                 center: [0., 0.],
                 zoom: 1.,
                 style: Default::default(),
+                tiling: None,
                 dynamics: Default::default(),
                 view: None,
             }],
@@ -147,6 +156,15 @@ fn copy_remaps_local_links_is_paused_replays_and_undoes_once() {
     assert_eq!(state.next_workspace_id(), 3);
     let items = &state.snapshot.placements;
     assert_eq!(items.len(), 2);
+    assert_eq!(
+        state.snapshot.workspaces[1]
+            .tiling
+            .as_ref()
+            .unwrap()
+            .members()
+            .collect::<Vec<_>>(),
+        vec![&items[0].id, &items[1].id]
+    );
     assert_eq!(items[0].metadata.target.as_ref(), Some(&items[1].id));
     assert_eq!(
         items[1].metadata.visibility,

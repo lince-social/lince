@@ -98,6 +98,9 @@ impl Snapshot {
         let mut spaces = BTreeSet::new();
         for space in &self.workspaces {
             workspace_name(&space.name)?;
+            if let Some(layout) = &space.tiling {
+                layout.validate()?;
+            }
             if space.id == 0
                 || !space.dynamics.rules.valid()
                 || !space.style.valid()
@@ -133,6 +136,15 @@ impl Snapshot {
                 .iter()
                 .map(|p| (&p.id, p.workspace))
                 .collect();
+            for space in &self.workspaces {
+                if space
+                    .tiling
+                    .as_ref()
+                    .is_some_and(|t| t.members().any(|id| locations.get(id) != Some(&space.id)))
+                {
+                    return Err("A tile must contain items in the same workspace.".into());
+                }
+            }
             for placement in &self.placements {
                 let reveal = match &placement.metadata.visibility {
                     Some(super::super::declaration::Visibility::Reveal { trigger, .. }) => {

@@ -1,6 +1,7 @@
 mod copy;
 pub mod fields;
 mod project;
+pub mod tiling;
 pub(super) use copy::CREATED;
 pub use project::Project;
 
@@ -74,7 +75,7 @@ pub struct Layout {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tokens: Tokens,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tiling: Option<Value>,
+    pub tiling: Option<tiling::Tiling>,
     pub items: Vec<Item>,
 }
 
@@ -223,6 +224,12 @@ impl Definition {
                 size: item.size,
             }
             .validate()?;
+        }
+        if let Some(layout) = &self.layout.tiling {
+            layout.validate()?;
+            if layout.members().any(|id| !ids.contains(id)) {
+                return Err("A tile references an unknown workspace item.".into());
+            }
         }
         for item in &self.layout.items {
             if let Some(Visibility::Reveal { trigger, .. }) = &item.visibility

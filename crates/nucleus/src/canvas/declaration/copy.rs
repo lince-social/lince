@@ -35,12 +35,6 @@ impl Definition {
     pub fn copy(&self, request_id: &str) -> Result<Mutation, String> {
         self.validate()?;
         crate::canvas::request_identifier(request_id)?;
-        if self.layout.tiling.is_some() {
-            return Err(
-                "Copying a tiled workspace needs layout support."
-                    .into(),
-            );
-        }
         let mut mutations = vec![Mutation::CreateWorkspace {
             name: self.name.clone(),
         }];
@@ -135,6 +129,20 @@ impl Definition {
             mutations.push(Mutation::Group {
                 placements,
                 group: Some(group),
+            });
+        }
+        if let Some(mut layout) = self.layout.tiling.clone() {
+            for member in layout
+                .columns
+                .iter_mut()
+                .flat_map(|c| &mut c.tiles)
+                .flat_map(|t| &mut t.members)
+            {
+                *member = resolve(member)?;
+            }
+            mutations.push(Mutation::SetTiling {
+                workspace: CREATED,
+                layout: Some(layout),
             });
         }
         let batch = Mutation::Batch { mutations };

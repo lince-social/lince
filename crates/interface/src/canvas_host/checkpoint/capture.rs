@@ -1,55 +1,8 @@
 use super::super::{View, api, placement_id, setting, snapshot, uid};
 use api::declaration::{Definition, Item, Layout};
-use lince_scene::{Content, HeightSpec, Pid, Scene, TileMode, Value, WidthSpec};
-use serde_json::{Value as Json, json};
+use lince_scene::{Content, Pid, Scene, Value};
+use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
-
-fn width(spec: WidthSpec) -> Json {
-    match spec {
-        WidthSpec::Third => json!("third"),
-        WidthSpec::Half => json!("half"),
-        WidthSpec::TwoThirds => json!("two-thirds"),
-        WidthSpec::Full => json!("full"),
-        WidthSpec::Fraction(n) => json!({"fraction":n}),
-        WidthSpec::Px(n) => json!({"px":n}),
-    }
-}
-
-fn tiling(scene: &Scene, pid: Pid, included: &BTreeSet<Pid>) -> Option<Json> {
-    let arrangement = &scene.workspaces.get(&pid)?.arrangement;
-    let mode = match arrangement.mode {
-        TileMode::Off => return None,
-        TileMode::Columns => "columns",
-        TileMode::Row => "row",
-        TileMode::Grid => "grid",
-        TileMode::Column => "column",
-    };
-    let columns: Vec<_> = arrangement
-        .columns
-        .iter()
-        .map(|column| {
-            let tiles: Vec<_> = column
-                .tiles
-                .iter()
-                .map(|tile| {
-                    let members: Vec<_> = tile
-                        .members
-                        .iter()
-                        .filter(|id| included.contains(*id))
-                        .map(|id| placement_id(scene, *id))
-                        .collect();
-                    let height = match tile.height {
-                        HeightSpec::Auto(n) => json!({"auto":n}),
-                        HeightSpec::Px(n) => json!({"px":n}),
-                    };
-                    json!({"members":members,"height":height})
-                })
-                .collect();
-            json!({"width":width(column.width),"tiles":tiles})
-        })
-        .collect();
-    Some(json!({"mode":mode,"gap":arrangement.gap,"columns":columns}))
-}
 
 fn item(
     scene: &Scene,
@@ -234,6 +187,15 @@ pub(super) fn definitions(scene: &Scene) -> Result<Vec<(Pid, u64, Definition)>, 
             .into_iter()
             .map(|p| item(scene, index.items[&p.id], p, &included))
             .collect::<Result<Vec<_>, _>>()?;
+        let mut tiling = workspace.tiling;
+        if let Some(layout) = &mut tiling {
+            layout.retain(|id| {
+                index
+                    .items
+                    .get(id)
+                    .is_some_and(|pid| included.contains(pid))
+            });
+        }
         definitions.push((
             pid,
             workspace.id,
@@ -250,7 +212,7 @@ pub(super) fn definitions(scene: &Scene) -> Result<Vec<(Pid, u64, Definition)>, 
                     theme: workspace.style.theme,
                     tokens: workspace.style.tokens,
                     items,
-                    tiling: tiling(scene, pid, &included),
+                    tiling,
                 },
             },
         ));

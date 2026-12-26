@@ -1,27 +1,43 @@
 # Workspaces in Lingua
 
-Design proposal · Reviewed against `b4c2ac718`
+Design proposal · Reviewed against `5ca1c7c21`
 
-**Give each persistent workspace a Lingua document. Fiote calls the same Protein Actions as the UI. A workspace Action changes the layout or component state first, then applies only authorized Record effects.** The host remains in charge of collaboration.
+**Use the same Protein Actions for the UI, Fiote and authorized behaviors.** Lingua describes what to restore. [Protein](institute/trails/Lince.lingua#L644) supplies authorized data. Geist discovers operations and binds their inputs. Karma decides when a Rule fires. The [engine Actions](crates/engine/src/actions.rs#L2137) change the workspace first, then apply authorized Record effects. The collaboration host owns shared revisions.
 
-Follow [Lince's existing design](institute/trails/Lince.lingua#L644). Protein supplies authorized reads and subscriptions. “Protein Actions” are the [backend Actions](crates/engine/src/actions.rs#L2137) dispatched through `Engine::act`. An edit becomes available to Fiote only after a person can perform it through the same Action.
+A useful test is a custom Castle containing an editable note and a button that hides it. Let Fiote move the button, let Karma change its color and let a person correct the note. Reopen from Lingua. The button must still control the same note, the correction must survive and the color must have an inspectable source. Sharing this Castle must never confer the author's local powers.
 
-| Question | Authority |
-|---|---|
-| What can I recreate from this project? | The Lingua definition and the resources it references |
-| What is the latest accepted local edit? | The native scene and its recovery journal, including changes since the last file write |
-| What can other people see and change? | The host's accepted revision and current permissions |
+## What already works
+
+| Entry point | Reuse | Gap to close |
+|---|---|---|
+| [Stage gestures](crates/stage/src/shell/saved.rs#L158), [selection](crates/stage/src/shell/select.rs), [commands](crates/interface/src/commands.rs), [component settings](crates/interface/src/saving.rs) | Immediate previews, native hit testing, group constraints and gesture boundaries | Stage, component watchers and some [editor jobs](crates/interface/src/canvas_host/topology.rs#L474) write scene operations directly. Submit each accepted intent once. |
+| [Inspector](crates/interface/src/canvas_host/inspector.rs#L316) and [Canvas](crates/nucleus/src/canvas.rs#L322) | `Engine::act(Action::Canvas)`, typed mutations, part patches, revision checks, receipts and undo | Expose narrow edits and atomic batches. Avoid replacing whole components to edit one setting. |
+| [Fiote](crates/interface/src/canvas_host/desk/edits.rs#L928) | Conversation consent, aliases, automatic arrangement and protection of user corrections | The sketch editor also plans scene operations, inverses and retries. Move those responsibilities to Canvas. |
+| [Geist desktop](crates/interface/src/geist.rs#L164) | Discovery, native handlers, control generations, private-subtree filtering, review and expiry | Some [workspace commands](crates/interface/src/geist/workspace.rs#L479) report only that work was queued. Return the actual Action receipt for durable edits. |
+| [Component actions](crates/interface/src/adapter/mod.rs#L867), [native tools](crates/transport/src/native.rs) and [transport sessions](crates/transport/src/session/actions.rs#L106) | Typed dispatch, agent origin, session checks and signed remote intents | Keep the original caller across callbacks. Enforce the same operation limits even if an edit arrives through a generic tool. |
+| [Karma](crates/engine/src/effects.rs#L404) and [Geist](crates/cell/src/geist.rs#L687) | `ShowComponent` issues `PresentComponent`. Karma can also invoke a pinned Geist binding. | Preserve the [managed presentation slot](crates/interface/src/canvas_host.rs#L469) and bring its commit under the same checks. Add typed theme targets to existing Actions. |
+| [Areas](crates/interface/src/geist/area.rs#L110), [boards](crates/interface/src/canvas_host/kanban/gesture.rs), controls and event links | Crossing guards, declared actions and native event handling | Compute crossings once. Keep preview, initial membership and restoration silent. |
+| [Design writeback](crates/interface/src/geist/design/workspace.rs), [model documents](crates/interface/src/scene_doc/network/host.rs), [Sync Castle](crates/interface/src/adapter/sync/workspace.rs) | Reviewed changes to specific handles, separate document revisions and hosted proposals | Preserve each owner's authority, units and commit protocol. A local scene edit cannot substitute for any of them. |
+
+### What Geist contributes
+
+Geist already demonstrates the desired design. [`desktop/component/set`](crates/interface/src/geist/document.rs#L75) resolves a permitted live part, calls the UI inspector and produces a Canvas `Patch`. An [existing test](crates/interface/src/geist/coverage_tests/component_tests.rs#L106) sets a part background and rejects a superseded review. A [second test](crates/cell/tests/geist_karma.rs#L189) varies a placement's X coordinate through a Geist slot while refusing a change of target. Fiote already uses [Geist's filtered control discovery](crates/interface/src/geist/control.rs#L221).
+
+Use Geist's [Call and Draft](crates/nucleus/src/geist.rs#L24), [owner contracts](crates/engine/src/geist/declaration.rs) and [catalogue](crates/nucleus/src/geist/catalogue.rs) for discovery, events, typed inputs and automation. Reuse `Describe`, `Discover`, `Read`, `Check`, `Apply` and `Release`. An [engine destination](crates/cell/src/geist/owners.rs#L345) already uses `Engine::act`. A desktop destination can invoke a native control. Its handler submits the same Action for persistent edits. Keep manual edits independent of the Geist runtime, inference and network availability.
+
+Resolve one policy difference first. The [component inspector](crates/interface/src/canvas_host/inspector.rs#L445) asks Geist for review. The [generic engine classification](crates/engine/src/geist.rs#L340) exempts ordinary Canvas `Mutate` requests from automatic review. Derive the decision from the actual operation, caller and effects across both routes. Never downgrade an existing review by changing the entry point.
 
 ## One edit path
 
-The [inspector](crates/interface/src/canvas_host/inspector.rs#L316) already sends `Action::Canvas`. [Fiote's sketch editor](crates/interface/src/canvas_host/desk/edits.rs#L928) builds scene operations, inverses and receipts itself. Some [UI edits](crates/interface/src/canvas_host/topology.rs#L474) also commit directly. Sharing the final journal write still leaves different editing rules. Close this gap before expanding Fiote's reach.
+1. **Resolve.** Use one registered description per operation for UI controls, Geist offers, Fiote tools and Lingua diagnostics. Include the owner, version, target kinds, readable fields, allowed values, side effects, review requirement and undo support. Filter discovery and readback by the caller's rights. Resolve explicit targets before preview.
+2. **Submit.** A gesture, shortcut, control, tool, approved behavior or validated file diff submits the same typed Action for the same intent. Use `Action::Canvas` locally, `Action::Workspace` for hosted changes and domain Actions for explicit data operations. Keep input, hover, drag previews, physics steps and rendering native. Commit only meaningful changes. A rejected gesture reconciles to accepted state.
+3. **Check.** Validate all targets, bounds, dependencies and indirect effects against the proposed result. Bind review to the actor, origin, exact normalized edit, owner instance, revision and effects. Recheck them at commit. A changed target or effect needs a fresh preview. Apply the strictest applicable review requirement across equivalent routes.
+4. **Commit.** Reuse [dispatch](crates/engine/src/actions/dispatch.rs), [canvas planning](crates/interface/src/canvas_host/apply.rs), [state](crates/nucleus/src/canvas/state.rs) and [journal commit](crates/journal/src/service.rs). The handler alone produces scene operations. Publish accepted deltas to the UI, subscriptions and file worker. Watchers must never resubmit them.
+5. **Report.** Return the permitted outcome, revision and [receipt](crates/interface/src/canvas_host/history.rs). Distinguish queued, applied, durable, awaiting review and failed. Scope retries by actor, origin, workspace and request ID. Recheck access and match the original payload before returning a retained result. Reconcile missing receipts against current state before any retry.
 
-1. **Read** the needed fields, stable IDs and revision through [canvas inspection](crates/nucleus/src/canvas.rs), Protein or the host's authorized view.
-2. **Submit** the same typed edit from a UI gesture, approved Fiote request, safe file diff or accepted setup result. Use `Action::Canvas` locally and `Action::Workspace` on the host. Explicit data operations such as completing a task keep their existing domain Actions. Files cannot supply arbitrary Actions to execute.
-3. **Validate and commit** through [dispatch](crates/engine/src/actions/dispatch.rs), [canvas planning](crates/interface/src/canvas_host/apply.rs), [revision checks](crates/nucleus/src/canvas/state.rs) and [journal commit](crates/journal/src/service.rs). Check bounds and permissions for all direct and indirect changes. Reject stale local edits. Only the native handler produces scene operations. Component savers and observers must never resubmit them.
-4. **Report** the authorized result and revision. Use [existing history](crates/interface/src/canvas_host/history.rs) for recovery and undo. Scope receipts by actor, origin, workspace and request ID. On retry recheck access and match the payload before returning a retained receipt. Reject mismatches. If a receipt expired, inspect current state before deciding what remains to do.
+Use `Move`, `Resize`, `Rebind`, `Group` and `Patch` wherever possible. Today's `Mutate` takes a single mutation. Extend it with a bounded, non-nested batch for compound local edits. Keep one expected revision, request ID, commit, receipt and undo. Validate each member and the final state. Reject the entire batch on failure. Stage oversized imports for one validated activation or reject them whole. [Geist atomic groups](crates/nucleus/src/geist/installation.rs) already require a single native transaction.
 
-Reuse `Move`, `Resize`, `Rebind`, `Configure` and other [mutations](crates/nucleus/src/canvas.rs#L322). Today's `Mutate` accepts one mutation. For compound edits allow a bounded, non-nested batch of canvas mutations with one request ID, expected revision, commit, receipt and undo. Check every member and the final state. Reject the entire batch on failure. Keep command size limits. Stage larger imports for one validated activation or reject them whole.
+Keep [global scene undo](crates/interface/src/geist/canvas.rs) separately authorized. A placement grant permits at most a guarded reversal of that caller's own edit. Check current ownership and all touched fields before undo. A hosted reversal is a new proposal.
 
 ### Workspace changes and Record effects
 
@@ -39,27 +55,23 @@ The local journal and Record store commit separately. Save a pending effect ID w
 
 Loading, subscription updates, checkpoints, replay and layout undo never fire Record effects. Reversing a Record change requires fresh authorization and a current-state check.
 
-## What sharing does today
+## Sharing and the role of a Record
 
-[Sync Castle](crates/sync/src/workspace.rs) can connect to a local or remote Organ, list workspaces, capture the current canvas, validate a layout and policy, and publish. The [replica editor](crates/sync/src/workspace/replica.rs) presents a scaled view and prepares changes. The [adapter](crates/interface/src/adapter/sync/workspace.rs) refreshes the default filtered view on changes or a five-second timer. Full remote views use a subscription. This is collaboration on a hosted layout. A guest does not automatically get a running copy of the desktop.
+[Sync Castle](crates/sync/src/workspace.rs) already captures, validates and publishes to a local or remote Organ. The [replica](crates/sync/src/workspace/replica.rs) prepares edits. The [adapter](crates/interface/src/adapter/sync/workspace.rs) refreshes filtered views on change or every five seconds. Full remote views use a subscription.
 
-- The [host](crates/engine/src/workspace_sync.rs) stores a separate `workspace_…` identity, revision, JSON layout and policy in [SQLite](crates/store/migrations/0001_init.sql#L3063). The host tracks proposals, history and receipts. Participants can keep drafts locally. Independent edits can merge. Sensitive changes can require review. The host checks the original actor's rights, the workspace's permission ceiling and access to referenced Records. An exact view requires read access to every exposed Record. The separate filtered view omits inaccessible elements and Area recipes.
-- [Capture](crates/interface/src/adapter/sync/workspace.rs#L522) rejects grouping, pins and several spatial properties. The [host adapters](crates/engine/src/workspace_sync/adapters.rs) accept a limited set of text, Record, Area, button and composition forms. The layout is bounded to 256 elements including nested parts, 256 exposed Records and 256 KiB. There is no general host adapter for Todo, IDE or external programs.
-- A hosted layout can reference a [live model document](crates/interface/src/scene_doc/network/host.rs) with its own storage and session, governed by [workspace admission](crates/engine/src/workspace_sync/document.rs). [Sharing a window in a call](crates/workspace/src/shared_windows.rs) is another separate action. Preserve both boundaries.
+The [host](crates/engine/src/workspace_sync.rs) keeps a separate `workspace_…` identity, revision, JSON layout and policy in [SQLite](crates/store/migrations/0001_init.sql#L3063). Exact access requires every exposed Record. Filtered views omit inaccessible elements and Area recipes. [Live model documents](crates/engine/src/workspace_sync/document.rs) have separate admission. [Window sharing](crates/workspace/src/shared_windows.rs) requires a separate decision.
 
-**The main obstacle to sharing is the gap between what the desktop can restore and what the host can represent and authorize.** Changing the file syntax alone leaves that gap intact.
+**Host coverage limits sharing.** [Capture](crates/interface/src/adapter/sync/workspace.rs#L522) rejects groups, pins and some spatial properties. [Host adapters](crates/engine/src/workspace_sync/adapters.rs) support limited text, Record, Area, button and composition forms. Limits are 256 elements including nested parts, 256 exposed Records and 256 KiB. Todo, IDE and programs lack general host adapters.
 
-## Where a Record helps
+| Choice | Decision |
+|---|---|
+| Entire workspace in an ordinary Organ Record | Reject. Routine moves would trigger Record writes, replication of private state and whole-layout conflicts. |
+| One-time Lingua creation | Offer **Make a copy**. Further edits belong to the copy. |
+| Local Lingua definition with optional catalog Record | Choose this. Keep offline recovery, editable files and discovery through Trails, assertions and Protein. Budget for ID mapping, synchronization and reviewed publication. |
 
-| Choice | Benefit | Cost and decision |
-|---|---|---|
-| Store the entire live workspace in an ordinary Organ Record | Existing search, links and replication | Routine moves become Record edits. Generic replication can expose hidden fields. Whole-layout conflicts compete with the host's per-change history. Reject. |
-| Use Lingua only to create a workspace once | Easy to distribute and reproduce | Visual edits and Fiote changes drift away from the file. Offer this as **Make a copy**. |
-| Keep a local Lingua definition and optionally publish a catalog Record | Offline editing, reproducible copies, discovery through Trails, assertions and Protein | Requires stable identities, a file synchronizer and explicit publication. Choose this. |
+Use a Lingua Record header and reserved `lince.workspace` Extension. Its UID identifies the definition. Recover the local scene before login without inserting any Organ Records. Require an authorized session for edits. A separately published catalog Record has its own UID, title, tags, description and template or host reference. Check access when opening it. Deleting the listing leaves the workspace intact.
 
-Use a Lingua Record header and a reserved `lince.workspace` Extension in the file. Its UID identifies the definition. Local recovery must work before login, without inserting anything into an Organ. Wait for an authorized session before applying new edits. A person can separately publish a catalog Record with its own UID, title, description, tags and an authorized template reference or host and workspace ID. Check access again when following the link. Editing or deleting the listing changes only the listing.
-
-Keep a private mapping from definition UID and item ID to native scene IDs, and separately to any hosted placement IDs and last accepted host revision. Renaming a file or moving a component between files preserves identity. Opening the same definition twice focuses the existing instance. A copy gets fresh identities, remaps internal references and retains external Record references. It inherits no publishing rights or local grants.
+Map definition and item IDs privately to scene IDs, hosted placements and last accepted revision. File renames and splits preserve identity. Reopening the same definition focuses the existing instance. A copy gets new IDs, remapped internal references, unchanged external references and no grants.
 
 ## What belongs in each file
 
@@ -79,7 +91,7 @@ A local file can contain personal content, including the actual text of a standa
 
 ## An editable definition
 
-This example uses existing Lingua syntax. The proposed fields need workspace-specific validation and runtime support.
+This example uses existing Lingua syntax and a proposed workspace schema. It declares a day and night theme, a Castle with two native Sands and a bounded input for a local Geist binding. The example assumes the square's adapter exposes a stable `face` part. Opening the file grants no access and starts no automation.
 
 ```lingua
 Project desk (@project-desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
@@ -93,6 +105,24 @@ Extension @project-desk "lince.workspace" {
         tasks {
             type "protein"
         }
+        lighting {
+            type "geist"
+        }
+    }
+    themes {
+        day {
+            scheme "Light"
+        }
+        night {
+            scheme "Moss"
+            tokens {
+                Accent "#83C9B7"
+            }
+        }
+    }
+    theme "day"
+    tokens {
+        GridSpacing 32
     }
     items [{
         id "queue"
@@ -125,39 +155,115 @@ Extension @project-desk "lince.workspace" {
             app_id "firefox"
             restore "match"
         }
+    } {
+        id "checklist"
+        kind "castle"
+        center [280 850]
+        size [360 260]
+        items [{
+            id "memo"
+            kind "note"
+            center [0 -40]
+            size [280 112]
+            state {
+                text "Milk"
+            }
+        } {
+            id "toggle"
+            kind "square"
+            center [0 60]
+            size [144 56]
+            state {
+                text "Details"
+            }
+            tokens {
+                Padding 8
+            }
+            bindings {
+                target {
+                    item "memo"
+                }
+            }
+            parts [{
+                id "face"
+                uses {
+                    background "Accent"
+                }
+            }]
+        }]
+    }]
+    behaviors [{
+        id "switch-theme"
+        input "lighting"
+        mode "set"
+        scope "workspace"
+        field "theme"
+        choices ["day" "night"]
     }]
 }
 ```
 
-Use stable, readable IDs scoped to the definition. Keep labels editable independently. Define `center` in canvas units and `size` as unconstrained width and height. Store tile constraints separately. Specify the spatial coordinate system, precision, pin anchors and stacking order once for every adapter.
+Use stable, readable IDs. At the root `center` uses canvas coordinates. Nested positions are offsets from the parent center, positive Y down. `size` is unconstrained width and height. Store tile constraints separately. Resolve local names to stable IDs independent of display names, list order and visual parents. Serialize qualified references when leaving a group.
 
 Check two geometry risks early. The [replica draws from a corner](crates/sync/src/workspace/replica.rs) while [Area containment uses centers](crates/engine/src/workspace_sync/effects.rs). Also, [new placements](crates/scene/src/model.rs) default to positive depth. The [canvas snapshot](crates/interface/src/canvas_host/snapshot.rs) exposes positive depth and capture rejects non-default spatial data. Test a plain 2D placement through capture, validation and display before promising that it will publish.
 
 ## One contract for every component
 
-Build on the [component registry](crates/interface/src/store.rs), [canvas factories](crates/interface/src/canvas_host/factories.rs) and [setting changes](crates/interface/src/saving.rs). Today's public canvas projection is incomplete by design. For example, [Todo](crates/interface/src/component_settings.rs) also saves an unfinished task, and the [IDE](crates/interface/src/ide.rs) remembers roots, tabs and tool commands. Dumping the projection loses state. Dumping every scene setting leaks private data.
+Extend the [registry](crates/interface/src/store.rs), [canvas factories](crates/interface/src/canvas_host/factories.rs) and [setting changes](crates/interface/src/saving.rs). The public snapshot intentionally omits private state such as [Todo drafts](crates/interface/src/component_settings.rs) and [IDE commands](crates/interface/src/ide.rs). Each kind, including a stateless component, declares its schema version, adapter and supported operations.
 
-Require each kind, including built-ins, managed controls, compositions and program slots, to register a versioned description and a native adapter. A stateless component declares that explicitly. Generate the editor controls, Lingua diagnostics and Fiote field descriptions from this contract.
-
-| Section | How it behaves | Examples |
+| Section | Ownership and update rules | Examples |
 |---|---|---|
-| `config` | Editable persistent choices. An omitted value uses the versioned default. | Show IDs, document zoom, Area shape, style |
-| `state` | Restorable values that can also be set in the file. Update on a committed user change. | Note text, calendar month, drawing reference, selected tab by logical ID |
-| `bindings` | Typed references or subscriptions. Rebind when the reference changes. | Record UID and Organ, saved Protein, target item, asset or document |
-| Local state | Restore privately when permitted. Represent required local resources as named inputs in the definition. | File grant mapping, tool command, unsent task draft, machine-specific app selection |
-| Derived or transient state | Recompute or discard. | Protein rows, generated Area members, cursor, live surface, animation frame |
+| `config` | Persistent choices with versioned defaults | Show IDs, Area shape, zoom |
+| `state` | Restorable, committed values | Standalone note, calendar month, selected tab by logical ID |
+| `bindings` | Typed references and subscriptions | Organ and Record, saved Protein, toggle target, document |
+| `tokens`, `parts` and `behaviors` | Authored overrides, structure, references and allowed inputs | Padding, layout parent, button wiring, theme choices |
+| Private instance | Recover locally under current permissions | File grant mapping, command, draft, installed behavior revision |
+| Derived or transient | Recompute or discard | Protein rows, resolved colors, generated Area members, cursor, live surface |
 
-For every field specify type, bounds, default, reset, owner, change event, authorized readers and writers, the Action that changes it and eligibility for export and hosting. Default unclassified fields to private and unavailable for editing. Decode embedded JSON into typed values. Preserve exact numbers and IDs. Keep raw scene keys out of public schemas.
+Describe types, bounds, defaults, reset, change events, writers, readers, implementing Action and export eligibility for each field. Default unclassified fields to private and unavailable. Keep raw scene keys and embedded JSON out of Lingua. Preserve exact numbers and IDs. A field has one owner. Setup seeds it once, an authored value follows accepted edits, a live binding supplies its value until explicitly overridden or detached.
 
-Each adapter captures changes, validates input, maps edits to Actions, remaps references and explains restarts or missing dependencies. Apply geometry without rebuilding the component. Replace only changed subscriptions. Leave a visible slot for missing resources. Preserve unknown kinds and newer versions as inert entries. Report invalid known values by file, item and field.
+Apply geometry without rebuilding the component. Replace only changed subscriptions. Leave a visible slot for missing resources. Preserve unknown kinds and versions as inert entries. Report invalid values by file, item and field.
 
-A field has one owner at a time. A setup value seeds a new instance once. A saved value follows accepted edits from either the file or the UI. A bound value follows its source and can be overridden only by explicitly changing or removing the binding. Reject declarations that assign both a saved value and a live binding to the same field.
+For programs, extend [saved window matching](crates/interface/src/programs.rs#L57). Wait for an existing application by default. Disambiguate locally. Retain unmatched slots. Launch only through a locally approved association. Moving a slot grants no capture, input or remote control.
 
-For external programs, extend [saved window matching](crates/interface/src/programs.rs#L57). Default to waiting for a matching application. Disambiguate multiple windows with a local slot assignment. Keep unmatched slots on unsupported platforms. Launch only through a locally approved association. A program owns its internal session. Moving its slot grants no capture, input or remote control.
+## Themes, tokens and part styles
+
+[Customization](crates/workspace/src/customization.rs#L200) already changes global, Sand-type and instance overrides. [Theme persistence](crates/interface/src/theme.rs) stores `theme` globally and `theme.tokens` per placement. [Workspace backgrounds](crates/interface/src/background.rs#L54) have their own settings. The [inspector](crates/interface/src/canvas_host/inspector.rs#L249) independently edits native part properties. Unify their validation, addressing and persistence while preserving the distinction between a semantic token such as `Accent` and a part's use of it as `background`.
+
+| User intent | Proposed common operation | Scope |
+|---|---|---|
+| Switch the active theme | Select a named theme or inherit the profile | Profile or one workspace |
+| Change a theme itself | Set or clear a token on a named definition. Preview all affected consumers. | Writable owner of that theme, even while inactive |
+| Change just this workspace or component | Set or clear an override | Workspace, Sand type in scope, placement or exposed part |
+| Follow a theme value | Bind a supported part property to a compatible token. Reset removes only that assignment. | One stable part and property |
+
+Extend `Action::Canvas` for workspace and placement tokens. Reuse `Patch` for part properties. Profile changes belong to local settings with separate authority. Keep bundled presets immutable. Editing a preset creates a named variant. Switching schemes preserves overrides. Store the selection, base scheme and sparse edits. The [theme exporter](crates/presentation-models/src/tokens/document.rs) materializes effective values for interchange and would freeze inheritance on every save.
+
+Resolve each token from lowest to highest precedence. Start with the selected scheme and named theme, then profile overrides, workspace overrides and the placement. Within each layer apply general values before kind-specific values. A part uses an inherited style, a token reference or one explicit local value. Expose the authored value, effective value, winning source, consumers and reset result. Keep accessibility settings and trusted confirmation UI under local control.
+
+Reuse [token identifiers, color parsing and numeric bounds](crates/presentation-models/src/tokens.rs). Validate against the destination's actual type and limits too. `FontSize` and the inspector's `font-size` have different ranges today. Reject cycles, unknown references, unsupported usages and invalid alpha. A width default must never resize an explicitly sized placement. In the example, switching to `night` changes the button background through `Accent` while leaving `Padding` and its toggle target intact.
+
+## Rearrange parts without breaking behavior
+
+**Default to editing inside the instance.** Let a person or Fiote select a nested part, change its layout and preview it in context. Keep the original component, state owner, event handlers and subscriptions alive. A library definition changes only through an explicit save or revision.
+
+| Structure | Safe operation |
+|---|---|
+| [Scene group or Custom Castle](crates/interface/src/castles.rs#L313) | Group, detach and ungroup existing placements in place. Keep their IDs and internal targets. When copying, allocate fresh IDs and remap all internal references together. |
+| [Native authored component](crates/nucleus/src/canvas/authoring.rs) | Use `Patch` with existing part, parent, order, layout, group, token, link and behavior edits. Keep the native root mounted. Removing a visual group leaves behavior intact. |
+| [Portable composition](crates/components/src/composition.rs) | Keep part IDs, local values, expressions, event bindings and the composition's state owner. Its [adapter](crates/interface/src/canvas_host/authoring.rs#L120) currently rejects native style properties and active part links. Advertise and support only verified operations. |
+
+Never implement ungroup by [rebuilding a composition from a selection](crates/interface/src/canvas_host/compose.rs#L88). That export assigns sequential IDs, converts editable notes to text and creates parts with empty events. Allow full extraction only when the adapter can preserve every dependency and state owner. Otherwise offer in-place editing and identify the blocking dependency.
+
+1. **Address by identity.** Persist definition, instance and stable part IDs. Give native adapters explicit public part keys. [Geist discovery](crates/interface/src/geist/control.rs#L114) can produce key paths, source locations or live generations. The [canvas tree](crates/interface/src/canvas_host/native_parts.rs#L44) can use child indexes and the [inspector](crates/interface/src/canvas_host/inspector.rs#L96) currently requires unique names. Use these as live lookup hints only. Verify the current generation. Refuse ambiguous, private or replaced targets.
+2. **Preview the move.** Resolve parents, transforms, layout constraints, inherited styles, references, event routes, subscriptions, Areas and external behavior targets. Preserve world position on reparent unless the user requests a move. Show changes in inherited appearance. Preserve token references. Reject cycles, illegal pins, broken links and unapproved changes of scope.
+3. **Commit once.** Merge changed fields into the existing [part edit](crates/nucleus/src/canvas/authoring/changes.rs#L166). `SetPart` replaces that entry today. A style edit cannot erase a layout edit or change executable behavior. Require separate authority for wiring, cascade deletion or changes to a control's meaning. Revalidate existing grants after a structural change. Suspend unresolved bindings instead of following a matching label.
+
+In the example, move `toggle` above `memo` and ungroup the Castle. Keep both identities, the button's target and the user's latest wording. Serialization must preserve their references after the visual parent disappears. Undo the movement and grouping together without reverting a later text correction.
 
 ## Fiote uses the user's Actions
 
-Keep [`lince_workspace`](crates/cell-services/src/fiote/workspace_tool.rs) for consent, scoped inspection, alias resolution and translating intent. Retire its separate planner, commit, inverse and receipts as each operation moves onto the common path, including placement, group edits, Castle reuse and undo. Block direct scene, SQL and managed file edits by Fiote. File watcher events carry no user approval.
+Keep [`lince_workspace`](crates/cell-services/src/fiote/workspace_tool.rs) for consent, scoped inspection, alias resolution and translating intent. Expose the [sketch arranger](crates/interface/src/canvas_host/desk/edits.rs#L319), toggle pairing and free-space search in the UI and shared planner. Retire duplicate mutation, inverse and receipt code only after parity tests. Block direct scene, SQL and managed file edits by Fiote. File watcher events carry no user approval.
 
 - Preserve the [desktop grants](crates/interface/src/canvas_host/desk/access.rs). Limit access to the granted conversation, active workspace, sketch or chosen subject and permitted fields. Require fresh inspection each turn, separate Store placement confirmation and explicit image sharing. Keep protected items, hidden neighbors, drafts and private fields out of results, diagnostics and receipts. Preserve checks against overwriting a person's corrections or undoing later edits.
 - Keep the [local session requirement](crates/engine/src/canvas.rs#L564) and [block unscoped Fiote calls](crates/interface/src/canvas_host.rs#L310). Bind the existing live grant to the exact Action, revision, targets and effects in trusted engine context. Preserve the real session and [Fiote origin](crates/engine/src/operation_origin.rs) across queues, retries and Record writes. Reject caller-supplied grants, operator impersonation and changes to operator grants.
@@ -171,49 +277,63 @@ Keep [`lince_workspace`](crates/cell-services/src/fiote/workspace_tool.rs) for c
 
 **Temporary** keeps the scene, receipts and undo in memory. Exclude it from desktop recovery, history, workspace files and backups. Flag components that cannot honor that lifetime. Closing discards the layout. **Keep workspace** commits a durable copy first. Explicit Record, file and external app edits still persist. Require explicit approval for Record effects and use the Record store's normal receipts.
 
-### From accepted edits to Lingua
+### Checkpoints and Sync Castle
 
-1. Track affected workspaces, items and fields from accepted operations, including undo and redo. A move between workspaces marks both dirty. Avoid a second scan of watched settings.
-2. Capture dirty fields at a consistent journal sequence. After durability acknowledgement, a background worker updates the affected declarations, validates the result, verifies the expected file contents, syncs a private temporary file, atomically replaces the destination and syncs the parent directory where supported. Preserve unrelated text and authored ordering. Record the baseline at that sequence. Newer edits remain dirty.
-3. Recover the [native journal](crates/journal/src/recover.rs) first. Keep the accepted definition, fingerprint and covered sequence through compaction. Reconcile a crash between file replacement and acknowledgement without overwriting newer edits. On a fresh installation the file alone can reconstruct declared state after resolving inputs.
+Run the file worker independently of [directory sync](crates/sync/src/directory.rs), even when Sync Castle is closed.
 
-### Defaults and Sync Castle
+1. Track dirty fields from accepted changes, including component settings, themes, grouping, binding edits, undo and redo. A cross-workspace move marks both. Skip idle and unchanged writes.
+2. Save after **one second of quiet** or **every ten seconds** during continuous committed edits. Checkpoint immediately on creation, explicit save, clean close and before export. Flush the [journal](crates/journal/src/core.rs) on shutdown and bound the file wait. Report journal failure. Retry pending files on recovery.
+3. Capture dirty fields at a consistent journal sequence. After durability acknowledgement, update the affected declarations in the background, preserve unrelated text and ordering, validate, check the expected contents, sync a private temporary file, atomically replace the destination and sync the parent where supported. Record that baseline. Keep newer edits dirty.
+4. [Recover the journal](crates/journal/src/recover.rs) first. Retain the accepted definition, fingerprint and covered sequence through compaction. Reconcile interrupted writes without overwriting newer edits. The file alone can reconstruct declared state on a fresh installation after resolving inputs.
 
-Add **Workspace files** beside the existing [directory sync](crates/sync/src/directory.rs) and shared workspace controls. Run the worker even when the Castle is closed.
-
-- Save after **one second of quiet**. During continuous edits, start a write at least **every ten seconds** while committed changes are pending. Schedule on placement, release after move or resize, component commit, settled text edits, layout change, binding change, undo or redo. Skip unchanged output. Never write an idle heartbeat.
-- Request an immediate checkpoint on creation, explicit save, clean close and before export. On shutdown, flush the journal and bound the file wait. If a file is still pending, retry on recovery. A failed journal flush must be visible as an unsaved change.
-- Offer a global maximum interval of 2–60 seconds, per-workspace overrides and optional earlier writes on events such as switching workspaces or completing a drag. Keep these preferences local. Controls affect file freshness only. Preserve the [journal's](crates/journal/src/core.rs) own timing, live collaboration and data subscriptions.
-- Show the path, last file write, pending changes, recovery status, errors and conflicts. Provide **Save now**, **Open source**, **Review changes**, **Split** and **Combine**. Distinguish saved locally, written to Lingua and accepted by the host.
+Offer a 2–60 second maximum interval, per-workspace overrides and earlier saves on drag completion or workspace switch. These local preferences affect file freshness only. Show pending changes, conflicts and separate journal, file and host status. Provide **Save now**, **Open source**, **Review changes**, **Split** and **Combine**.
 
 ### External edits and multiple files
 
-Watch for changes and editor replacements. Ignore self-writes by content and generation. Compare the last accepted definition with both the current scene and incoming text. Merge disjoint field changes by ID. If Fiote moves the calendar while the file changes its month, keep both. Competing positions, delete versus edit and incompatible binding changes need a visible choice. Preserve both versions. Invalid, missing or inaccessible source pauses writeback for that document and leaves the last good scene usable. Never interpret a missing file as a request to trash a workspace.
+Watch editor replacements. Ignore self-writes by content and generation. Compare the accepted baseline, current scene and incoming text. Merge disjoint fields by ID. Preserve both versions for competing moves, delete versus edit or conflicting bindings. Invalid, inaccessible or missing files pause writeback and leave the last good scene usable.
 
-Automatically apply only validated, reversible layout or setting edits on a trusted, open and writable workspace. Require explicit preview and approval for destructive changes, new resources, active behavior or any potential Record effect, including moving an Area over cards. Recompute the diff and its consequences before approval takes effect. An unfamiliar file opens for inspection. **Make a copy** leaves the source alone. A matching UID alone never attaches a new path.
+Apply only validated, reversible, effect-free edits automatically on trusted open workspaces. Require preview and approval for destructive changes, new resources, behavior or potential Record effects, including moving an Area over cards. Recheck the approved diff at commit. Open unfamiliar files for inspection. A matching UID alone never attaches a path.
 
-Give a path exactly one writer. Reserve workspace roots in [File Sync](crates/engine/src/file_sync/directory.rs), including recursive overlaps. Route workspace documents through the dedicated loader before generic Record import. Keep the workspace namespaces outside the [general Extension allowlist](crates/engine/src/file_sync/lingua.rs#L1568). Reuse watcher, baseline and conflict handling where appropriate. A folder scan must never publish a workspace, create Records from its header or run commands.
+Reserve roots in [File Sync](crates/engine/src/file_sync/directory.rs), including recursive overlaps. Give each path one writer. Route workspace files before generic Record import. Exclude these namespaces from the [general Extension allowlist](crates/engine/src/file_sync/lingua.rs#L1568). Scanning a folder never publishes, creates Records from headers or runs commands.
 
-Start with one file. Let users add named parts by relative path, for example `Project/Tools.lingua` and `Project/Room.lingua`. Each part has its own Record header and `lince.workspace.part` Extension. The root lists part UIDs and paths. Each item has one owning file. Keep cross-file references by ID. Restrict resolution to approved roots and reject cycles, duplicate ownership, path escapes and excessive expansion. Offer splitting before reaching [Lingua limits](crates/lingua/src/extension.rs) of 1 MiB per projected Extension, 4,096 entries per list or object and depth 32.
+Start with one file. Optional parts such as `Project/Tools.lingua` have a Record header and `lince.workspace.part` Extension. The root lists relative paths and UIDs. Require one owner per item, approved roots and bounded expansion. Reject cycles, duplicate ownership and path escapes. Offer splitting before [Lingua limits](crates/lingua/src/extension.rs) of 1 MiB per projected Extension, 4,096 entries per list or object and depth 32.
 
-Cache parsed parts by content and schema version. Revalidate changed parts and their dependents. For a save spanning files, stage the changed files and keep a recoverable write intent with old and new fingerprints before replacing them. Advance the baseline only for the complete set. Reconcile interrupted writes before accepting watcher events. Never apply a partial set or overwrite an unexpected external edit.
+Cache by content and schema version. Revalidate changed parts and dependents. Stage multi-file writes with recoverable old and new fingerprints. Advance the baseline only for the complete set. Reconcile interrupted writes before watcher events. Never apply a partial set or overwrite unexpected external edits.
 
-## Data and behavior
+## Karma, Geist and live data
 
-- Bind `tasks` once to a saved Protein in an authorized Organ. Keep the chosen input value in the private instance mapping, update the queue through native subscriptions and leave the definition untouched when rows change. Switching workspaces never changes Record authority.
-- Let a Trail supply a workspace template and named inputs for a lesson. Instantiate a fresh copy for each learner. A template update leaves their work alone until they review a diff.
-- Add a bounded setup host using [Lingua's data queries](crates/engine/src/commands/script.rs). A script may return a proposed set of components keyed by stable IDs. Run on explicit setup or refresh, with a time, query and output budget and scoped access. Track generated fields so reruns preserve user overrides. Never execute scripts, commands, Area consequences or Karma actions on parse, reload or recovery. Consider opt-in Karma triggers only after preview, loop limits and revocation work.
+**Use the existing Karma → Geist → Action route.** A simple [Geist Rule](crates/nucleus/src/geist.rs#L134) can map a value to an Action without a model or external provider. Reuse [Karma's binding](crates/nucleus/src/karma/geist.rs), [behavior editor](crates/interface/src/geist/panel.rs), typed slots, [review and receipts](crates/cell/src/geist/decisions.rs#L538). A workspace declares inputs, intended targets and bounds. Resolve them to a locally installed, approved binding revision. Installation, grants, runtime memory, tickets and activation stay private.
+
+| Example | What happens |
+|---|---|
+| At night use Moss | A Karma Rule invokes `Decide` on the installed lighting binding. Its only choices are `day` and `night` for this workspace. Selecting `night` updates the authored selection once. Switching the entire desktop requires a separate profile grant. |
+| Change the night theme's accent | A permitted edit targets `night.tokens.Accent`. Every inheriting consumer updates when that theme is active. Editing an inactive theme changes no current pixels. |
+| Highlight one component while overdue | An authorized Protein supplies a condition. A binding selects a permitted color for one exposed property. Use a temporary override that clears on expiry, revocation or loss of input. Keep its fallback and binding declaration in Lingua. |
+| Move an object or rearrange a Castle | A pinned placement or part accepts bounded coordinates through the same move or patch as the UI. Require approval for newly affected Areas, changed wiring or wider access. |
+
+Use two explicit persistence choices. **Set** is a committed edit with undo and checkpointing. In the example, `switch-theme` issues a Set when triggered. **Bind** persists the relationship. Its changing output uses the same typed validation and authorization, updates only the live presentation and never rewrites the file. Start with paint-only live outputs. Geometry, state changes and Record effects require committed Actions. Allow one binding per property. A manual override pauses it until explicitly resumed.
+
+For unattended changes, use existing Geist grants only where the owner permits operation without per-use review. Show a preview, target, range, trigger, duration and stop control. Require a new decision when the target or authority changes. Existing review requirements still apply on every invocation.
+
+- Pin the owner, canvas, workspace, placement, part, operation, units and allowed field. Let slots vary only approved values. Extend [selector validation](crates/cell/src/geist.rs#L119) to every nested batch member. Use [role revisions](crates/nucleus/src/geist/installation.rs#L177) to retarget with review. A copied binding starts inactive.
+- Derive a fresh request ID for each occurrence from its delivery ticket and destination. Capture the current revision at preview. Reuse the same ID, payload and expectation on retry. A later firing gets a fresh preview. Do not persist a reusable raw `Mutate` request with a fixed request ID and old revision.
+- Preserve [operator controls](crates/cell/src/geist.rs#L780), grant and activation checks, owner replacement guards, cancellation and review. Fiote invoking Geist needs a binding explicitly available to that agent or thread, plus applicable workspace consent. Carry the initiating identity through native callbacks. Simulated input cannot grant access or confirm its own proposal.
+- Give manual input priority. Suppress no-ops, deduplicate accepted event IDs and bound feedback by ancestry, rate, run count and time. Publish committed crossings once. Keep observations and Signal producers read-only. Use one scheduler per behavior. On unmount or revocation, release resources and pause unresolved edits.
+
+Bind `tasks` once to a saved Protein. Refresh rows through native subscriptions. Trails can supply templates with named inputs. On explicit setup or refresh, a bounded [Lingua query](crates/engine/src/commands/script.rs) can propose a diff keyed by stable IDs. Preserve user overrides on rerun. Parsing or recovering a file never executes scripts, active controls, Karma rules or commands.
 
 ## How to extend sharing
 
-**Publish** previews the selected items, live behavior, missing inputs, exclusions and unsupported fields. Send only the allowed projection for host validation. Offer an explicit smaller selection or a template if needed. Never upload the private definition, raw file diff, grants or recovery state. Keep local saves local.
+**Publish** previews the selected items, behavior, missing inputs and exclusions. Send only the allowed projection for host validation. Offer an explicit smaller selection or a template if needed. Never upload the private definition, raw file diff, local profile, grants or recovery state.
 
 **Propose changes** compares the current published selection against its last accepted host revision. Use `Action::Workspace` with `Preview`, `Propose` and `Review`. Show host-derived effects before submission. Renew approval if targets or effects change. Never forward local Record operations. Block proposals the host cannot apply atomically or distinguish from an already applied effect.
 
-Preserve these rules across the UI, Fiote, imports and retries.
+Apply the same rules to direct edits, tools, control events, file imports, automation and retries.
 
 - A local grant confers no hosted rights. Require host authentication, audience membership, capabilities, permission ceilings, Record filters and change-specific checks. Preserve suspended Areas and controls. Recheck the original author's admission and rights on approval. A reviewer cannot lend authority. Reauthentication cannot revive a revoked proposal.
-- Preserve the [ban on delegating the host's Fiote authority](crates/engine/src/workspace_sync/effects.rs#L379). Keep hosted edits by Fiote unavailable unless the host can verify the original actor, delegation and revocation through review and commit. Never submit them as the local operator.
+- Preserve the [ban on delegating the host's Fiote authority](crates/engine/src/workspace_sync/effects.rs#L379). Keep hosted Fiote, Karma and Geist edits unavailable unless the host can verify the initiating actor, delegation, binding revision where applicable and revocation through review and commit. Never submit them as the local operator.
+- A viewer's local theme stays private. Shared token edits require a host adapter and permission over every affected item. Keep personal overrides separate from shared state. A color, position, label or visibility flag can reveal a restricted Record. Project only authorized inputs and consequences. Evaluate private indicators per viewer, discard them on access loss and exclude them from shared snapshots, history and exports. Block publication of derived values whose audience the host cannot verify.
+- A layout grant cannot change an event destination, hide a required warning, simulate approval or turn a suspended control back on. Revalidate [declared endpoints and references](crates/engine/src/workspace_sync/adapters.rs#L296) after regrouping. Treat changes to a sensitive control's meaning, label or hit target as behavior changes requiring review. Keep consent surfaces outside the editable tree.
 - Retain independent merges, conflict review, inert drafts and durable receipts. Never infer deletions from a filtered view. Apply the same redaction to previews, history, presence, policy, errors and receipts. On revocation, cancel queued requests and clear restricted views, caches and subscriptions. Reauthorize on reconnect. Merge incoming edits into a local copy only on request. An exported copy cannot be recalled.
 - Prioritize faithful 2D geometry and text, then groups and pins. Require negotiated host support before expanding limits. Host a Todo only with authorized per-participant results and independent completion rights. Keep model document access and window sharing separate.
 
@@ -222,20 +342,24 @@ Preserve these rules across the UI, Fiote, imports and retries.
 The shared Action path adds dispatch and validation to some UI edits. The greatest risks are waiting on the host, copying the whole scene and refreshing unrelated queries. First import and file writes add work. Dragging and typing should stay close to today's cost if the following conditions hold.
 
 - Keep input, preview and rendering independent of Action replies, parsing, formatting and disk I/O. Coalesce previews. Submit one bounded mutation per gesture or settled edit. Bound queues, signal overload and never drop an accepted edit. Keep journal durability visible without blocking the next frame.
-- Measure [canvas snapshot copies](crates/interface/src/canvas_host.rs#L347), the [journal trial clone](crates/journal/src/service.rs#L739) and [watched settings](crates/interface/src/saving.rs#L88). Plan from changed IDs and their dependencies. Avoid extra full-scene copies and scans per edit. Preserve validation, atomicity and permission checks when optimizing.
+- Measure [canvas snapshot copies](crates/interface/src/canvas_host.rs#L347), the [journal trial clone](crates/journal/src/service.rs#L739) and [watched settings](crates/interface/src/saving.rs#L88). Index affected IDs, parent relationships and token consumers. A one-field edit should inspect only those dependencies. Cache schemas by owner version. Recheck authorization on every commit.
+- Reuse [theme classes](crates/controls/src/theme.rs#L325) and [in-place restyling](crates/content/src/theme.rs#L282). A color change should repaint only affected consumers. A spacing or font change can invalidate layout and text. Coalesce live paint changes per frame. A theme switch is one Action and one sparse checkpoint, regardless of item count. Skip disk work for live outputs.
+- Prepare bindings on install. Deliver only subscribed events through [bounded queues](crates/interface/src/geist/events.rs), with reserved capacity for cancellation and release. Keep model evaluation, file parsing, review and history serialization off the frame path. Never wait for a callback from a queue currently handling its own request.
 - The [empty-facts fallback](crates/engine/src/actions.rs#L2370) can trigger broad query refreshes. Classify [canvas reads](crates/nucleus/src/canvas/validation/requests.rs#L11) correctly. A pure layout mutation still requires write permission. Notify canvas observers without refreshing unrelated Protein queries. Preserve [Fact invalidation](crates/protein/src/invalidation.rs) and access-change notifications for real data and policy changes.
 
-**Proposed targets, still unmeasured.** Compare repeated release runs on identical hardware at 10, 100, 1,000 and 10,000 local placements. Exercise identical UI and approved Fiote edits with subscriptions active. Reuse [canvas timings](crates/host/src/performance/stages.rs#L540) and [invalidation counters](crates/host/src/performance/counters.rs#L4). Separate queue delay, visible feedback, Action receipt, journal acknowledgement and file lag. Measure cold import, warm restore, switching, single versus split files, peak memory, copies and bytes written.
+**Proposed targets, still unmeasured.** Compare repeated release runs on identical hardware at 10, 100, 1,000 and 10,000 local placements. Exercise UI, Fiote, Geist, Karma and file edits with subscriptions active. Reuse [canvas timings](crates/host/src/performance/stages.rs#L540) and [invalidation counters](crates/host/src/performance/counters.rs#L4). Separate discovery and consent time, queue delay, visible feedback, Action receipt, journal acknowledgement and file lag. Measure theme switches, repeated single-token edits, nested rearrangement, cold import, warm restore, single versus split files, peak memory and bytes written.
 
 Require next-frame gesture feedback at p95. Allow at most 5% regression in p95 and p99 frame times versus today's UI and p95 dispatch-to-receipt latency versus today's equivalent canvas Action. Keep the [ten moves under 10 KiB journal test](crates/interface/src/canvas_host/history.rs#L212). Require zero idle file writes, frame-path parses, unrelated Record refreshes for layout edits and lost acknowledged edits. Fix regressions in the common handler before rollout.
 
 ## Delivery order and acceptance
 
+Start with one end-to-end case. Change a square's background using the inspector, the existing Geist component route, an approved Fiote request, a Karma-triggered binding and a Lingua diff. Trace the actual handler in each case. Require equivalent typed edits, visible results, journal deltas and undo for equal authority. Preserve distinct attribution and review. Include a blocked attempt through every route.
+
 | Step | Deliverable | Ready when |
 |---|---|---|
-| 1 | Baseline and shared Actions | Inventory UI, Fiote and component writes. Capture performance and permission baselines. Route edits through the common Actions. Trace identical intents in [canvas](crates/engine/tests/canvas.rs) and [Fiote](crates/interface/src/canvas_host/desk/tests.rs) tests. With equal scope, require equivalent payloads, results, receipts, undo and Facts while retaining distinct provenance. Deny unscoped calls, stale edits, unauthorized batch members, revoked queued work and leaked cached replies. |
-| 2 | Record effects and recovery | Extend [Area tests](crates/engine/tests/area_transition.rs). Cover overlaps, stale targets, denied effects, undo after a manual correction, lost replies and interruption at each commit boundary. Verify one intended change, no replay on reopen and no promotion of a pending effect after revocation. |
-| 3 | Schema and default persistence | Round-trip the example and inventory every component and field, including nested, private, unknown, 3D and program cases. Generate the first file from recovered state and workspace settings. Validate before retiring the old reader. Test invalid and concurrent edits, disk failures, crashes, temporary isolation and performance gates. |
-| 4 | Sync Castle, fragments and multi-file projects | Verify configurable timing, split and combine, move across files, interrupted saves, deleted files and overlapping sync roots. Account for declarations in [module transfer](crates/cell/src/module_transfer/archive.rs) and [owner backup](crates/cell/src/owner_backup.rs). Test restore on a fresh machine with no local grants. |
-| 5 | Reviewed sharing and catalog links | Run [engine](crates/engine/tests/workspace_sync.rs), [crash](crates/engine/tests/workspace_crash.rs) and [network](crates/transport/tests/workspace_live.rs) suites with a host and two guests of different rights. Exercise filtered views, hidden references, concurrent changes, manager review, reconnect, revoked authors, retry and atomic rollback. |
-| 6 | Trail templates, setup scripts and later automation | Repeated setup adds no duplicates, preserves hand edits and cannot silently cause external effects. |
+| 1 | Operation inventory and baseline | List each read, event, write, destination, permission and direct scene writer. Extend [Canvas](crates/engine/tests/canvas.rs), [Fiote](crates/interface/src/canvas_host/desk/tests.rs) and [Geist](crates/interface/src/geist/coverage_tests/component_tests.rs) coverage. Reject stale generations, unscoped calls, ambiguous targets, unauthorized batch members and revoked cached results. |
+| 2 | Shared edits, themes and bindings | Run the background case. Extend [theme switching](crates/controls/tests/theme_switch.rs#L50) to prove stable row IDs, bounded style tables, reset and inheritance. Extend [Geist](crates/cell/tests/geist_karma.rs) and [Karma](crates/engine/tests/karma_geist.rs) tests for repeated firings, target substitution, loops, cancellation, paused bindings and restart. |
+| 3 | Composition and Record effects | Move the toggle, ungroup, edit, undo, copy and reopen. Check the correct note toggles exactly once. Test repeated labels, cycles, broken links, pins, hidden inputs and unsupported extraction. Extend [Area tests](crates/engine/tests/area_transition.rs) for overlaps, stale previews, lost replies and interruption at each commit boundary. |
+| 4 | Default persistence | Round-trip every component and field. Generate initial files from recovered state and workspace settings before retiring old readers. Test missing apps, unknown kinds, conflicts, disk failures, crashes, temporary isolation and performance gates. |
+| 5 | Sync Castle and portable projects | Exercise timing, split, combine, interrupted saves, overlapping roots, [transfer](crates/cell/src/module_transfer/archive.rs) and [backup](crates/cell/src/owner_backup.rs). Restore on a fresh device without grants. Repeated setup preserves hand edits and adds no duplicates. |
+| 6 | Shared adapters and catalog | Run [engine](crates/engine/tests/workspace_sync.rs), [crash](crates/engine/tests/workspace_crash.rs) and [network](crates/transport/tests/workspace_live.rs) suites throughout. Before enabling a new adapter, test two differently authorized guests, hidden data in styles, concurrent changes, review, reconnect, revoked authors and rollback. |

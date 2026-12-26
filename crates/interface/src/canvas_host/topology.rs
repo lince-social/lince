@@ -367,6 +367,23 @@ fn untouched(then: &Scene, now: &Scene, ops: &[SceneOp]) -> bool {
     }
     ops.iter().all(|op| {
         let only = match op {
+            SceneOp::SetPlacement { pid, value: P::Room(member) } => {
+                if member.is_some_and(|m| then.rooms.get(&m.room) != now.rooms.get(&m.room)) {
+                    return false;
+                }
+                if let Some(group) = then.placements.get(pid).and_then(|p| p.group) {
+                    let family = |s: &Scene| {
+                        s.placements.values().filter(|p| p.group == Some(group))
+                            .map(|p| p.pid).collect::<BTreeSet<_>>()
+                    };
+                    if then.groups.get(&group) != now.groups.get(&group)
+                        || family(then) != family(now)
+                    {
+                        return false;
+                    }
+                }
+                None
+            }
             SceneOp::Setting { key, .. } => Some(key),
             _ => None,
         };
@@ -652,14 +669,8 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
             role,
         } => {
             let p = item(pid)?;
-            if s.rooms.contains_key(&pid) || p.pin.is_some() {
-                return Err("Choose an unpinned object for room membership.".into());
-            }
-            let r = id.map(room).transpose()?;
-            ops.push(SceneOp::SetPlacement {
-                pid,
-                value: P::Room(r.map(|r| RoomMember { room: r.pid, role })),
-            });
+            let member = id.map(|room| RoomMember { room, role });
+            ops.extend(super::item::room_membership(s, p, member)?);
         }
         Op::Proxy { room: id, role } => {
             let r = room(id)?;

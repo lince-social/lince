@@ -20,6 +20,7 @@ const MAX_TEXTURE_SIDE: u32 = 1024;
 pub(crate) const DEFAULT_DEPTH: f64 = 10.;
 const MAX_DEPTH: f64 = 100_000.;
 const LIGHT_OFFSET: [f64; 3] = [0., 0., 120.];
+const LIGHT_OWNER: &str = "3d.attached-light-owner";
 fn default_light() -> LightSpec {
     LightSpec {
         range: 1_000.,
@@ -314,15 +315,93 @@ fn material_of(s: &Scene, pid: Pid) -> Option<&MaterialSpec> {
         _ => None,
     }
 }
+fn managed(s: &Scene, p: &Placement) -> bool {
+    snapshot::protected(s, p)
+        || setting_value(s, p.pid, "backend.slot").is_some()
+        || setting_value(s, p.pid, kanban::OWNER).is_some()
+}
+
+fn light_link(owner: Pid, group: Pid) -> Value {
+    Value::List(Arc::from([Value::Pid(owner), Value::Pid(group)]))
+}
+
 fn light_of<'a>(s: &'a Scene, p: &Placement) -> Option<(&'a Placement, &'a LightSpec)> {
-    let g = p.group?;
-    s.placements
-        .values()
-        .filter(|q| q.group == Some(g) && matches!(q.content, Content::Light))
-        .find_map(|q| match s.spatial.get(&q.pid) {
-            Some(Spatial::Light(l)) => Some((q, l)),
-            _ => None,
+    let group = p.group?;
+    let link = light_link(p.pid, group);
+    let mut lights = s.placements.values().filter(|q| {
+        q.group == Some(group)
+            && matches!(q.content, Content::Light)
+            && setting_value(s, q.pid, LIGHT_OWNER) == Some(&link)
+    });
+    let q = lights.next()?;
+    if lights.next().is_some()
+        || !s.groups.contains_key(&group)
+        || q.pid == p.pid
+        || q.workspace != p.workspace
+        || q.pin.is_some()
+        || q.room.map(|m| m.room) != p.room.map(|m| m.room)
+        || q.room.is_some_and(|m| m.role != RoomRole::Content)
+        || managed(s, q)
+        || managed(s, p)
+        || s.rooms.contains_key(&q.pid)
+    {
+        return None;
+    }
+    match s.spatial.get(&q.pid)? {
+        Spatial::Light(light) => Some((q, light)),
+        _ => None,
+    }
+}
+
+pub(super) fn room_membership(
+    s: &Scene,
+    p: &Placement,
+    member: Option<RoomMember>,
+) -> Result<Vec<SceneOp>, String> {
+    if managed(s, p)
+        || setting_value(s, p.pid, LIGHT_OWNER).is_some()
+        || p.pin.is_some()
+        || s.rooms.contains_key(&p.pid)
+        || member.is_some_and(|m| {
+            s.rooms
+                .get(&m.room)
+                .is_none_or(|room| room.workspace != p.workspace)
+                || setting(s, m.room, crate::practice::KEY).is_some()
         })
+    {
+        return Err("Choose an editable object and a room in this workspace.".into());
+    }
+    let mut ops = vec![SceneOp::SetPlacement {
+        pid: p.pid,
+        value: P::Room(member),
+    }];
+    let Some(group) = p.group else { return Ok(ops) };
+    if p.room.map(|m| m.room) == member.map(|m| m.room) {
+        return Ok(ops);
+    }
+    let mut others = s
+        .placements
+        .values()
+        .filter(|q| q.pid != p.pid && q.group == Some(group));
+    if s.groups.get(&group).is_none_or(|g| g.parent.is_some())
+        || s.groups.values().any(|g| g.parent == Some(group))
+    {
+        return Err("Review the complete group before changing its room.".into());
+    }
+    if let Some(peer) = others.next() {
+        if others.next().is_some() || light_of(s, p).is_none_or(|(light, _)| light.pid != peer.pid)
+        {
+            return Err("Change the room for the whole group or ungroup it first.".into());
+        }
+        ops.push(SceneOp::SetPlacement {
+            pid: peer.pid,
+            value: P::Room(member.map(|m| RoomMember {
+                room: m.room,
+                role: RoomRole::Content,
+            })),
+        });
+    }
+    Ok(ops)
 }
 
 fn drive_of(s: &Scene, light: Pid) -> LightDrive {
@@ -601,6 +680,9 @@ fn edit_ops(s: &Scene, pid: Pid, edit: PlacementEdit) -> Result<Vec<SceneOp>, St
         if !at.is_finite() || !orient.is_finite() {
             return Err("Enter finite numeric values separated by commas.".into());
         }
+        if members.iter().any(|q| q.workspace != ws || managed(s, q)) {
+            return Err("Choose only editable members in this workspace.".into());
+        }
         let (from, turn) = (
             glam::DVec3::from_array(p.pos.to_units()),
             (orient * orientation_of(p).inverse()).normalize(),
@@ -733,11 +815,21 @@ fn edit_ops(s: &Scene, pid: Pid, edit: PlacementEdit) -> Result<Vec<SceneOp>, St
         PlacementEdit::ToggleCast => edited(&|m| m.cast_shadows = !m.cast_shadows),
         PlacementEdit::ToggleReceive => edited(&|m| m.receive_shadows = !m.receive_shadows),
         PlacementEdit::EnableLight => {
+            if managed(s, p) || matches!(p.content, Content::Light) {
+                return Err("Choose an editable owner for the light.".into());
+            }
             if let Some((_, l)) = light {
                 return set_light(LightSpec {
                     enabled: true,
                     ..l.clone()
                 });
+            }
+            if p.group.is_some()
+                && s.placements
+                    .values()
+                    .any(|q| q.group == p.group && matches!(q.content, Content::Light))
+            {
+                return Err("Choose the owner of the existing light.".into());
             }
             let (light, a) = (Pid::generate(), p.pos.to_units());
             let mut q = Placement::new(
@@ -773,10 +865,36 @@ fn edit_ops(s: &Scene, pid: Pid, edit: PlacementEdit) -> Result<Vec<SceneOp>, St
                     g
                 }
             };
+            q.room = p.room.map(|m| RoomMember {
+                room: m.room,
+                role: RoomRole::Content,
+            });
+            let mut settings = vec![(LIGHT_OWNER.into(), light_link(pid, group))];
+            if p.room.is_some()
+                && let Some(raw) = setting(s, pid, METADATA)
+                && let Some(mut member) = serde_json::from_str::<api::Metadata>(raw)
+                    .map_err(|e| e.to_string())?
+                    .room_member
+                    .filter(|m| m.parent.is_some())
+            {
+                member.role = api::room::Role::Content;
+                let meta = api::Metadata {
+                    room_member: Some(member),
+                    ..Default::default()
+                };
+                settings.push((
+                    METADATA.into(),
+                    Value::Text(
+                        serde_json::to_string(&meta)
+                            .map_err(|e| e.to_string())?
+                            .into(),
+                    ),
+                ));
+            }
             ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
                 placement: q,
                 area: None,
-                settings: Vec::new(),
+                settings,
                 at: ZAt::Top,
             })));
             ops.push(SceneOp::SetSpatial {
@@ -978,13 +1096,14 @@ fn edit_ops(s: &Scene, pid: Pid, edit: PlacementEdit) -> Result<Vec<SceneOp>, St
         }
         PlacementEdit::NextRoomRole => {
             let (m, _) = member()?;
-            Ok(vec![SceneOp::SetPlacement {
-                pid,
-                value: P::Room(Some(RoomMember {
+            room_membership(
+                s,
+                p,
+                Some(RoomMember {
                     role: next_role(m.role),
                     ..m
-                })),
-            }])
+                }),
+            )
         }
         PlacementEdit::RoomLocal { local, turn } => {
             let (_, r) = member()?;
@@ -1003,14 +1122,8 @@ fn edit_ops(s: &Scene, pid: Pid, edit: PlacementEdit) -> Result<Vec<SceneOp>, St
             let (home, orient) = home_of(r);
             place(home, orient)
         }
-        PlacementEdit::DetachRoom => Ok(if p.room.is_some() {
-            vec![SceneOp::SetPlacement {
-                pid,
-                value: P::Room(None),
-            }]
-        } else {
-            Vec::new()
-        }),
+        PlacementEdit::DetachRoom if p.room.is_none() => Ok(Vec::new()),
+        PlacementEdit::DetachRoom => room_membership(s, p, None),
         PlacementEdit::JoinRoom { room } | PlacementEdit::AlignWith { room, .. } => {
             if s.rooms.contains_key(&pid) {
                 return Err("A room cannot be parented to another room.".into());
@@ -1022,15 +1135,16 @@ fn edit_ops(s: &Scene, pid: Pid, edit: PlacementEdit) -> Result<Vec<SceneOp>, St
             if !s.rooms.get(&room).is_some_and(|r| r.workspace == ws) {
                 return Err("Select a room in this workspace.".into());
             }
-            let join = SceneOp::SetPlacement {
-                pid,
-                value: P::Room(Some(RoomMember {
+            let join = room_membership(
+                s,
+                p,
+                Some(RoomMember {
                     room,
                     role: p.room.map_or(RoomRole::Content, |m| m.role),
-                })),
-            };
+                }),
+            )?;
             let PlacementEdit::AlignWith { anchor, .. } = edit else {
-                return Ok(vec![join]);
+                return Ok(join);
             };
             let a = s
                 .placements
@@ -1051,7 +1165,7 @@ fn edit_ops(s: &Scene, pid: Pid, edit: PlacementEdit) -> Result<Vec<SceneOp>, St
             let at = glam::DVec3::from_array(a.pos.to_units())
                 + orient * glam::DVec3::new(0., 0., clearance);
             let mut ops = place(at, orient)?;
-            ops.push(join);
+            ops.extend(join);
             Ok(ops)
         }
     }
@@ -1316,6 +1430,136 @@ mod tests {
             .is_err(),
             "the room is no anchor"
         );
+    }
+
+    fn with_room() -> (Scene, Pid, Pid, Pid) {
+        let (mut s, pid) = scene();
+        let ws = s.placements[&pid].workspace;
+        let ops = topology::edit(
+            &s,
+            ws,
+            topology::Op::Room {
+                id: None,
+                name: "Desk room".into(),
+                at: [0.; 3],
+                rotation: lince_scene::IDENTITY,
+                ambient: [1.; 4],
+            },
+        )
+        .unwrap();
+        for op in ops {
+            s.apply(&op).unwrap();
+        }
+        let room = *s.rooms.keys().next().unwrap();
+        (s, pid, ws, room)
+    }
+
+    fn check_canvas(s: &Scene, ws: Pid) {
+        let index = snapshot::Index::new(s).unwrap();
+        let view = View {
+            active: Some(ws),
+            selected: Default::default(),
+            locked: false,
+        };
+        let snapshot = snapshot::capture(s, &index, &view).unwrap();
+        api::State::new(snapshot, factories::registry()).unwrap();
+    }
+
+    #[test]
+    fn changing_the_room_keeps_an_attached_light_with_its_owner_through_recovery() {
+        for attached_first in [true, false] {
+            let (mut s, owner, ws, room) = with_room();
+            let member = || topology::Op::Member {
+                room: Some(room),
+                item: owner,
+                role: RoomRole::Desk,
+            };
+            if attached_first {
+                run(&mut s, owner, PlacementEdit::EnableLight).unwrap();
+                run(&mut s, owner, PlacementEdit::DisableLight).unwrap();
+            }
+            let edits = topology::edit(&s, ws, member()).unwrap();
+            assert_eq!(edits.len(), if attached_first { 2 } else { 1 });
+            for op in edits {
+                s.apply(&op).unwrap();
+            }
+            if !attached_first {
+                run(&mut s, owner, PlacementEdit::EnableLight).unwrap();
+            }
+            let light = light_of(&s, &s.placements[&owner]).unwrap().0.pid;
+            assert_eq!(s.placements[&owner].room.unwrap().role, RoomRole::Desk);
+            assert_eq!(
+                s.placements[&light].room,
+                Some(RoomMember {
+                    room,
+                    role: RoomRole::Content
+                })
+            );
+            check_canvas(&s, ws);
+            let bytes = lince_journal::snapshot::encode(&s, 1, 0);
+            let mut saved = lince_journal::snapshot::decode(&bytes).unwrap().scene;
+            run(&mut saved, owner, PlacementEdit::DetachRoom).unwrap();
+            assert!(saved.placements[&light].room.is_none());
+            assert!(saved.placements[&owner].room.is_none());
+            check_canvas(&saved, ws);
+            run(&mut saved, owner, PlacementEdit::JoinRoom { room: room.0 }).unwrap();
+            assert_eq!(saved.placements[&light].room.unwrap().room, room);
+            check_canvas(&saved, ws);
+        }
+    }
+
+    #[test]
+    fn room_membership_never_reparents_unrelated_or_protected_group_members() {
+        let (mut s, owner, ws, room) = with_room();
+        run(&mut s, owner, PlacementEdit::EnableLight).unwrap();
+        let light = light_of(&s, &s.placements[&owner]).unwrap().0.pid;
+        let group = s.placements[&owner].group.unwrap();
+        assert!(topology::edit(&s, ws, topology::Op::Member {
+            room: Some(room), item:light, role:RoomRole::Content,
+        }).is_err());
+        let rejected = |s: &Scene| {
+            assert!(
+                topology::edit(
+                    s,
+                    ws,
+                    topology::Op::Member {
+                        room: Some(room),
+                        item: owner,
+                        role: RoomRole::Content,
+                    }
+                )
+                .is_err()
+            );
+            assert!(edit_ops(s, owner, PlacementEdit::JoinRoom { room: room.0 }).is_err());
+        };
+        for invalid in [
+            light_link(owner, Pid::generate()),
+            light_link(Pid::generate(), group),
+            Value::Bool(true),
+        ] {
+            let mut bad = s.clone();
+            bad.settings.insert((light, LIGHT_OWNER.into()), invalid);
+            rejected(&bad);
+        }
+        for pid in [light, owner] {
+            let mut bad = s.clone();
+            bad.settings
+                .insert((pid, "backend.slot".into()), Value::Text("private".into()));
+            rejected(&bad);
+        }
+        let mut foreign = s.clone();
+        foreign.placements.get_mut(&light).unwrap().workspace = Pid::generate();
+        rejected(&foreign);
+        let mut unrelated = s.placements[&owner].clone();
+        unrelated.pid = Pid::generate();
+        s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: unrelated,
+            area: None,
+            settings: vec![],
+            at: ZAt::Top,
+        })))
+        .unwrap();
+        rejected(&s);
     }
 
     #[test]

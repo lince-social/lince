@@ -445,6 +445,12 @@ fn renamed_workspaces_require_a_unique_accepted_baseline_and_transfer_under_cano
     let baseline = folder.join(format!(".accepted/{id}.base"));
     fs::write(&baseline, serde_json::to_vec(&project).unwrap()).unwrap();
     let files = projects::transfer_files(data.path()).unwrap();
+    fs::write(
+        &baseline,
+        project.archive("Previously named.lingua").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(projects::transfer_files(data.path()).unwrap(), files);
     assert_eq!(files.len(), project.parts.len() + 1);
     assert_eq!(
         files[&format!("workspaces/{canonical}")],
@@ -471,6 +477,8 @@ fn renamed_workspaces_require_a_unique_accepted_baseline_and_transfer_under_cano
     let single = Project::render(&definition, false).unwrap();
     fs::write(&renamed, &single.root).unwrap();
     fs::write(&baseline, &single.root).unwrap();
+    assert_eq!(projects::transfer_files(data.path()).unwrap().len(), 1);
+    fs::write(&baseline, single.archive("Reading desk.lingua").unwrap()).unwrap();
     assert_eq!(projects::transfer_files(data.path()).unwrap().len(), 1);
     let inventory = projects::capture(data.path()).unwrap().unwrap();
     let saved: BTreeMap<String, Project> = serde_json::from_slice(&inventory).unwrap();

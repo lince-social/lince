@@ -51,12 +51,8 @@ fn accepted(root: &Path, uid: &str) -> io::Result<Option<PathBuf>> {
 fn verify_baseline(root: &Path, uid: &str, project: &Project) -> io::Result<()> {
     let dir = accepted(root, uid)?.ok_or_else(|| invalid("Workspace baseline disappeared"))?;
     let raw = text(&dir, &format!("{}.base", &uid[2..]))?;
-    let matches = if project.parts.is_empty() {
-        raw == project.root
-    } else {
-        raw == serde_json::to_string(project)?
-    };
-    if !matches {
+    let (_, accepted) = Project::baseline(&raw).map_err(io::Error::other)?;
+    if &accepted != project {
         return Err(invalid(
             "Review renamed workspace changes before backing them up",
         ));

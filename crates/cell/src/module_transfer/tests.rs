@@ -521,7 +521,7 @@ async fn module_transfer_seals_all_referenced_workspace_parts_and_excludes_local
     fs::write(folder.join("My desk.lingua"), &project.root).unwrap();
     fs::write(
         folder.join(format!(".accepted/{}.base", Pid(81).ulid())),
-        serde_json::to_vec(&project).unwrap(),
+        project.archive("My desk.lingua").unwrap(),
     )
     .unwrap();
     for (name, part) in &project.parts {

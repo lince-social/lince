@@ -39,9 +39,16 @@ pub struct CardGesture {
     pub deadline: Instant,
 }
 
+#[derive(Clone)]
 pub struct Observer {
     pub contains: fn(&ColumnArea, [f64; 3]) -> bool,
     pub post: Arc<dyn Fn(CardGesture) + Send + Sync>,
+}
+
+impl std::fmt::Debug for Observer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KanbanObserver").finish_non_exhaustive()
+    }
 }
 
 struct Column {

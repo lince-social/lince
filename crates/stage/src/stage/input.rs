@@ -1266,14 +1266,10 @@ impl<H: Host> Stage<H> {
                 self.seat.drag_button = 0;
                 self.seat.moving = self.companions(output, row);
                 self.lift_result_rows(row);
-                if self.is_graph_body(row) {
-                    self.hold_body(row);
-                }
+                self.hold_drag_body(row);
                 for k in 0..self.seat.moving.len() {
                     let r = self.seat.moving[k].0;
-                    if self.is_graph_body(r) {
-                        self.hold_body(r);
-                    }
+                    self.hold_drag_body(r);
                 }
             }
             HandMotion::Move(_) | HandMotion::End(_)
@@ -3552,14 +3548,10 @@ impl<H: Host> Stage<H> {
                     })
                     .collect();
                 self.lift_result_rows(row);
-                if self.is_graph_body(row) {
-                    self.hold_body(row);
-                }
+                self.hold_drag_body(row);
                 for k in 0..self.seat.resizing.len() {
                     let r = self.seat.resizing[k].0;
-                    if self.is_graph_body(r) {
-                        self.hold_body(r);
-                    }
+                    self.hold_drag_body(r);
                 }
             }
             (Gesture::Select, _) => {
@@ -3599,14 +3591,10 @@ impl<H: Host> Stage<H> {
             self.kanban_pressed(row, view, self.input_seq, self.seat.press_at);
         }
         self.lift_result_rows(row);
-        if self.is_graph_body(row) {
-            self.hold_body(row);
-        }
+        self.hold_drag_body(row);
         for k in 0..self.seat.moving.len() {
             let r = self.seat.moving[k].0;
-            if self.is_graph_body(r) {
-                self.hold_body(r);
-            }
+            self.hold_drag_body(r);
         }
     }
 

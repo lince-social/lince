@@ -1,5 +1,5 @@
 use crate::world::{Builder, World};
-use lince_wire::dynamics::{AreaId, AreaRules, WorldId};
+use lince_wire::dynamics::{AreaId, AreaRules, CrossingReview, WorldId};
 use lince_wire::{DynCmd, ItemId, ShellRequest};
 
 pub use lince_wire::{
@@ -273,6 +273,13 @@ impl World {
     }
 
     pub fn invalidate_crossings(&mut self) {
+        if let Some(reviews) = self.ext::<ReviewedDrops>() {
+            for (_, permit) in reviews.0.borrow_mut().drain(..) {
+                if let Some(review) = permit.review {
+                    review.revoke();
+                }
+            }
+        }
         self.set_ext(std::rc::Rc::new(CrossingEpoch(
             self.crossing_epoch().wrapping_add(1),
         )));
@@ -323,7 +330,73 @@ impl World {
             epoch: self.crossing_epoch(),
             access: self.crossing_access(),
             crossing: Some(rules),
+            review: None,
         }
+    }
+
+    pub fn reserve_crossing(
+        &mut self,
+        world: WorldId,
+        row: u32,
+        change: lince_wire::Change,
+        review: CrossingReview,
+    ) -> Option<bool> {
+        let field = self.schema.id("quantity")?;
+        if self.gated()
+            || !review.valid()
+            || change.fired.is_empty()
+            || self.store.has_overlay(change.record, field)
+        {
+            return None;
+        }
+        let mut permit = self.crossing_permit(world, row, &change);
+        let persistent = permit.persistent().ok()?;
+        self.confirm_planar_write(&permit, 0, false)?;
+        permit.review = Some(review);
+        let pending = self.ext::<ReviewedDrops>().unwrap_or_else(|| {
+            let pending = std::rc::Rc::new(ReviewedDrops::default());
+            self.set_ext(pending.clone());
+            pending
+        });
+        let mut all = pending.0.borrow_mut();
+        all.retain(|(_, old)| old.review.as_ref().is_some_and(CrossingReview::valid));
+        if all.len() >= 64 || all.iter().any(|(_, old)| old.record == permit.record) {
+            return None;
+        }
+        all.push((change, permit));
+        Some(persistent)
+    }
+
+    pub(crate) fn take_crossing(
+        &self,
+        review: &CrossingReview,
+    ) -> Option<(lince_wire::Change, PlanarPermit)> {
+        let pending = self.ext::<ReviewedDrops>()?;
+        let mut all = pending.0.borrow_mut();
+        let at = all
+            .iter()
+            .position(|(_, p)| p.review.as_ref() == Some(review))?;
+        Some(all.swap_remove(at))
+    }
+
+    pub(crate) fn reviewed_write(
+        &self,
+        world: WorldId,
+        row: u32,
+        change: &lince_wire::Change,
+        review: &CrossingReview,
+    ) -> Option<PlanarPermit> {
+        let (approved, permit) = self.take_crossing(review)?;
+        if !review.valid()
+            || review.digest().is_none()
+            || world != permit.world
+            || permit.row != Some(row)
+            || &approved != change
+        {
+            return None;
+        }
+        self.confirm_planar_write(&permit, 0, false)?;
+        Some(permit)
     }
 
     pub(crate) fn begin_planar_write(
@@ -354,6 +427,7 @@ impl World {
                 epoch: self.crossing_epoch(),
                 access: self.crossing_access(),
                 crossing: None,
+                review: None,
             },
         ))
     }
@@ -364,7 +438,10 @@ impl World {
         mutation: crate::bus::MutationId,
         consume: bool,
     ) -> Option<()> {
-        if self.gated() || permit.epoch != self.crossing_epoch() {
+        if self.gated()
+            || permit.epoch != self.crossing_epoch()
+            || permit.review.as_ref().is_some_and(|review| !review.valid())
+        {
             return None;
         }
         let temporary = self
@@ -420,11 +497,15 @@ enum Access {
     Persistent,
 }
 
+#[derive(Default)]
+struct ReviewedDrops(std::cell::RefCell<Vec<(lince_wire::Change, PlanarPermit)>>);
+
 struct CrossingEpoch(u64);
 type CrossingRules = Vec<(ItemId, u32, AreaId, AreaRules)>;
 
 #[derive(Clone, Debug)]
 pub struct PlanarPermit {
+    review: Option<CrossingReview>,
     row: Option<u32>,
     access: Access,
     epoch: u64,
@@ -437,7 +518,8 @@ pub struct PlanarPermit {
 
 impl PartialEq for PlanarPermit {
     fn eq(&self, other: &Self) -> bool {
-        self.row == other.row
+        self.review == other.review
+            && self.row == other.row
             && self.access == other.access
             && self.epoch == other.epoch
             && self.crossing == other.crossing
@@ -458,6 +540,10 @@ impl PlanarPermit {
 
     pub fn is_board(&self) -> bool {
         self.crossing.is_none()
+    }
+
+    pub fn review(&self) -> Option<&CrossingReview> {
+        self.review.as_ref()
     }
 
     pub fn crossing_row(&self) -> Option<(u32, u64)> {

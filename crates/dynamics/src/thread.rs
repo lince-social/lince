@@ -248,6 +248,24 @@ impl Router {
                 .values_mut()
                 .for_each(|s| s.inbox.push(WorldCmd::Settle)),
             DynCmd::Hold { row, target } => self.by_row(row, WorldCmd::Hold { row, target }),
+            DynCmd::Review {
+                row,
+                record,
+                review,
+            } => {
+                if self.row_world.contains_key(&row) {
+                    self.by_row(
+                        row,
+                        WorldCmd::Review {
+                            row,
+                            record,
+                            review,
+                        },
+                    )
+                } else {
+                    review.answer(Err("The held Record is no longer available."));
+                }
+            }
             DynCmd::Release { row } => self.by_row(
                 row,
                 WorldCmd::Release {

@@ -66,6 +66,43 @@ fn planar_quantity(op: lince_wire::QuantityOp) -> Result<String, Arc<str>> {
     Ok(format!("{prefix}{value}"))
 }
 
+pub(crate) fn digest(preview: &TransitionPreview) -> Result<String, Arc<str>> {
+    let payload =
+        serde_json::to_vec(preview).map_err(|_| Arc::<str>::from("Invalid Area preview."))?;
+    Ok(nucleus::fact::sha256_hex(&payload))
+}
+
+pub(crate) fn review_action(target: String, change: &lince_wire::Change) -> Result<Action, String> {
+    let mut changes = transition(
+        None,
+        &change.assert,
+        &change.retract,
+        &change.assign,
+        &change.unassign,
+    )
+    .map_err(|e| e.to_string())?
+    .unwrap_or_default();
+    changes.quantity = change
+        .quantity
+        .map(planar_quantity)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    if changes.is_empty() || !changes.validate() {
+        return Err("Invalid Area change.".into());
+    }
+    Ok(Action::PreviewAreaTransition {
+        target,
+        changes,
+        constraints: RecordChanges::default(),
+    })
+}
+
+pub(crate) fn quantity_matches(value: &Value, preview: &TransitionPreview) -> bool {
+    observed_quantity(value)
+        .zip(nucleus::DecimalValue::parse_inferred(&preview.expected.quantity).ok())
+        .is_some_and(|(a, b)| a.exact_numeric_cmp(b).is_eq())
+}
+
 fn observed_quantity(value: &Value) -> Option<nucleus::DecimalValue> {
     match value {
         Value::Int(i) => Some(nucleus::DecimalValue::from_integer(i128::from(*i))),
@@ -290,19 +327,31 @@ impl super::Adapter {
         if let Some(guard) = planar
             && (guard.operation.is_some() || guard.permit.is_board())
         {
-            let old = observed_quantity(&guard.quantity);
-            let current = nucleus::DecimalValue::parse_inferred(&preview.expected.quantity).ok();
-            if !old
-                .zip(current)
-                .is_some_and(|(a, b)| a.exact_numeric_cmp(b).is_eq())
-            {
+            if !quantity_matches(&guard.quantity, &preview) {
                 return Err("The task quantity changed during the move.".into());
             }
         }
+        let review = planar.and_then(|g| g.permit.review());
+        if let Some(approved) = review
+            && (!approved.valid() || approved.digest() != Some(digest(&preview)?.as_str()))
+        {
+            return Err("The approved Area change expired or the Record changed. Inspect the layout and Record.".into());
+        }
         let request_id = if let Some(writer) = writer {
-            writer
-                .prepare(planar.and_then(|g| g.permit.crossing_row()), &preview)
-                .await?
+            let link = review
+                .map(|approved| {
+                    let (row, record) = planar
+                        .and_then(|g| g.permit.crossing_row())
+                        .ok_or("Missing held Record.")?;
+                    Ok::<_, Arc<str>>((row, record, approved.clone()))
+                })
+                .transpose()?;
+            writer.prepare(link, &preview).await?
+        } else if let Some(approved) = review {
+            if persistent {
+                return Err("The Area journal is unavailable.".into());
+            }
+            approved.id().to_string()
         } else {
             nucleus::new_uid("area")
         };

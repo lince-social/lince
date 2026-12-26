@@ -14,6 +14,8 @@ mod item;
 pub(crate) mod kanban;
 #[path = "window/layout.rs"]
 mod layout;
+#[path = "window/crossings.rs"]
+mod crossings;
 #[path = "window/native.rs"]
 pub(crate) mod native;
 pub(crate) mod native_parts;
@@ -541,6 +543,13 @@ impl Host {
                 let mut normalized = scene.clone();
                 for op in &changes.ops {
                     normalized.apply(op).map_err(|e| e.to_string())?;
+                }
+                let reviews = crossings::check(
+                    self, &scene, &normalized, &request, native.as_deref().and_then(native::Plan::gesture),
+                    &mut changes.ops,
+                )?;
+                if !reviews.is_empty() {
+                    live = Box::new(move || live() && reviews.iter().all(|review| review.valid()));
                 }
                 let normalized_index = snapshot::Index::new(&normalized)?;
                 let active = changes.show.or(view.active);

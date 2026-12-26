@@ -145,12 +145,8 @@ pub enum Shape {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reach {
     Unlimited,
-    Square {
-        radius: f64,
-    },
-    Shape {
-        radius: f64,
-    },
+    Square { radius: f64 },
+    Shape { radius: f64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -618,6 +614,69 @@ pub struct PlanarDrop {
     pub flat_faces: Vec<(AreaId, Pose, AreaSpec)>,
 }
 
+pub type CrossingAnswer = Result<(WorldId, Option<Change>), &'static str>;
+
+#[derive(Clone, Debug)]
+pub struct CrossingReview(Arc<Review>);
+
+#[derive(Debug)]
+struct Review {
+    id: String,
+    answer: std::sync::mpsc::Sender<CrossingAnswer>,
+    valid: std::sync::atomic::AtomicBool,
+    digest: std::sync::OnceLock<String>,
+    started: std::time::Instant,
+}
+
+impl PartialEq for CrossingReview {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl CrossingReview {
+    pub fn open(id: String) -> (Self, std::sync::mpsc::Receiver<CrossingAnswer>) {
+        let (answer, rx) = std::sync::mpsc::channel();
+        (
+            Self(Arc::new(Review {
+                id,
+                answer,
+                valid: true.into(),
+                digest: std::sync::OnceLock::new(),
+                started: std::time::Instant::now(),
+            })),
+            rx,
+        )
+    }
+
+    pub fn answer(&self, result: CrossingAnswer) {
+        let _ = self.0.answer.send(result);
+    }
+
+    pub fn id(&self) -> &str {
+        &self.0.id
+    }
+
+    pub fn approve(&self, digest: String) -> bool {
+        self.valid() && self.0.digest.set(digest).is_ok()
+    }
+
+    pub fn digest(&self) -> Option<&str> {
+        self.0.digest.get().map(String::as_str)
+    }
+
+    pub fn revoke(&self) {
+        self.0
+            .valid
+            .store(false, std::sync::atomic::Ordering::Release);
+    }
+
+    pub fn valid(&self) -> bool {
+        self.0.valid.load(std::sync::atomic::Ordering::Acquire)
+            && self.0.started.elapsed() < std::time::Duration::from_secs(30)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum DynCmd {
@@ -627,6 +686,11 @@ pub enum DynCmd {
     Hold {
         row: Row,
         target: Pose,
+    },
+    Review {
+        row: Row,
+        record: RecordKey,
+        review: CrossingReview,
     },
     Release {
         row: Row,
@@ -740,9 +804,7 @@ pub enum Influence {
     Active,
     Exempt,
     Inactive,
-    Immune {
-        shield: AreaId,
-    },
+    Immune { shield: AreaId },
     OutOfReach,
     NoMatch,
 }
@@ -757,6 +819,18 @@ pub struct InfluenceLine {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum DynContentEvent {
+    ReviewedWrite {
+        world: WorldId,
+        row: Row,
+        change: Change,
+        review: CrossingReview,
+    },
+    ReviewedRelease {
+        row: Row,
+        record: RecordKey,
+        review: CrossingReview,
+        emitted: bool,
+    },
     Released {
         row: Row,
         record: u64,

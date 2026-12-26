@@ -158,6 +158,25 @@ impl<H: Host> Stage<H> {
             && !self.is_owner(item)
     }
 
+    pub(crate) fn hold_drag_body(&mut self, row: Row) {
+        let i = row as usize;
+        if !self.is_graph_body(row)
+            && let ContentRef::Native(item) = self.shell.placements.content[i]
+            && self.shell.area_bodies.record(item).is_some()
+            && self
+                .shell
+                .area_bodies
+                .on
+                .contains(&self.shell.placements.workspace[i])
+            && self.area_body_eligible(row, false)
+        {
+            self.area_body_enrol(row);
+        }
+        if self.is_graph_body(row) {
+            self.hold_body(row);
+        }
+    }
+
     fn area_body_enrol(&mut self, row: Row) {
         let i = row as usize;
         let pl = &self.shell.placements;
@@ -386,7 +405,7 @@ impl<H: Host> Stage<H> {
                 .collect();
             rows.sort_unstable();
             for row in rows {
-                if self.area_row_in_hand(row) {
+                if self.area_row_in_hand(row) || self.awaits_layout(row) {
                     continue;
                 }
                 let Some(at) = self.shell.area_bodies.rows.get(&row).map(|e| e.at) else {

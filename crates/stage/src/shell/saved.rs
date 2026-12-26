@@ -170,6 +170,29 @@ impl<H: Host> Stage<H> {
             .is_some_and(|p| self.saved.pending.contains_key(&p))
     }
 
+    pub fn review_drop(
+        &mut self,
+        serial: u64,
+        edit: &BoxEdit,
+        review: lince_wire::dynamics::CrossingReview,
+    ) -> Option<ItemId> {
+        let row = edit.row;
+        let record = edit.record?;
+        if self.saved.pending.get(&edit.pid) != Some(&serial)
+            || self.saved.row_of(edit.pid) != Some(row)
+            || self.area_row_in_hand(row)
+            || self.held_record(row) != Some(record)
+            || self.wanted_box(row).0 != edit.position
+        {
+            return None;
+        }
+        let ContentRef::Native(item) = self.shell.placements.content[row as usize] else {
+            return None;
+        };
+        self.review_held(row, record, review);
+        Some(item)
+    }
+
     pub fn resolve_gesture(&mut self, serial: u64, accepted: bool) {
         let mut rows = Vec::new();
         self.saved.pending.retain(|pid, pending| {

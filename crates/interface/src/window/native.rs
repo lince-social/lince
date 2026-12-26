@@ -606,12 +606,13 @@ impl Controller {
 
     fn finish(&self, host: &mut Host, work: Work, result: Result<Option<api::Receipt>, String>) {
         let mut restore = Restore::default();
+        let held = matches!(&work.edit, Edit::Layout(Gesture { edit: LayoutEdit::Boxes(items), .. })
+            if items.iter().any(|b| b.record.is_some()));
         let (accepted, mut message) = match result {
+            Ok(None) if held => (false, None),
             Ok(Some(receipt))
                 if receipt.persistence != api::Persistence::Saved && !work.temporary =>
             {
-                let held = matches!(&work.edit, Edit::Layout(Gesture { edit: LayoutEdit::Boxes(items), .. })
-                    if items.iter().any(|b| b.record.is_some()));
                 if held && host.writer.flush_blocking(Duration::from_secs(2)).is_err() {
                     (
                         false,
@@ -1088,6 +1089,13 @@ impl Plan {
         });
     }
 
+    pub(super) fn gesture(&self) -> Option<&Gesture> {
+        match &self.work.edit {
+            Edit::Layout(gesture) => Some(gesture),
+            _ => None,
+        }
+    }
+
     pub(super) fn geometry(
         &self,
         scene: &Scene,
@@ -1102,8 +1110,13 @@ impl Plan {
         else {
             return None;
         };
-        if items.iter().any(|b| b.pin.is_some() || b.record.is_some())
-            || before.workspaces != after.workspaces
+        if items.iter().any(|b| {
+            b.pin.is_some()
+                || b.record.is_some()
+                || (!scene.areas.is_empty()
+                    && (scene.areas.contains_key(&b.pid)
+                        || super::crossings::record_uid(scene, b.pid).is_some()))
+        }) || before.workspaces != after.workspaces
             || before.placements.len() != after.placements.len()
             || !scene.rooms.is_empty()
         {
@@ -1161,25 +1174,12 @@ impl Plan {
     }
 
     pub(super) fn adjust(&self, scene: &Scene, changes: &mut apply::Changes) -> Result<(), String> {
-        let Request::Mutate { request_id, .. } = &self.request else {
+        let Request::Mutate { .. } = &self.request else {
             return Err("Expected a local edit.".into());
         };
         match &self.work.edit {
             Edit::Layout(gesture) => {
                 match &gesture.edit {
-                    LayoutEdit::Boxes(boxes) => {
-                        let moved = boxes
-                            .iter()
-                            .filter_map(|b| Some((b.pid, b.row, b.record?)))
-                            .collect::<Vec<_>>();
-                        let pending = crate::adapter::areas::pending_layout(
-                            scene,
-                            &changes.ops,
-                            request_id,
-                            &moved,
-                        )?;
-                        changes.ops.extend(pending);
-                    }
                     LayoutEdit::Group { members, group } => {
                         if let Some(pid) = group {
                             if scene.groups.contains_key(pid) {

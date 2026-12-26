@@ -1078,6 +1078,17 @@ impl<H: Host> Stage<H> {
         })
     }
 
+    pub(crate) fn review_held(
+        &mut self,
+        row: Row,
+        record: u64,
+        review: lince_wire::dynamics::CrossingReview,
+    ) {
+        self.hold_moved(row);
+        self.flush_hold();
+        self.links.dyn_cmd.send(DynCmd::Review { row, record, review });
+    }
+
     pub(crate) fn release_body(&mut self, row: Row) {
         if !self.awaits_layout(row) {
             self.finish_body(row, true);

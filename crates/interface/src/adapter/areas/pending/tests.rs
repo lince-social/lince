@@ -1,6 +1,47 @@
 use super::*;
 use engine::{actions::Action, area_transition::RecordChanges};
 use lince_journal::{Journal, Options};
+use lince_scene::{Content, NewPlacement, NewWorkspace, Placement, Workspace, WorldPos, ZAt};
+use lince_wire::dynamics::CrossingReview;
+
+fn saved_drop(
+    sender: &mut Sender,
+    id: String,
+    preview: &TransitionPreview,
+) -> (CrossingReview, Pid) {
+    let (ws, pid) = (Pid::generate(), Pid::generate());
+    let (review, _) = CrossingReview::open(id);
+    assert!(review.approve(super::super::digest(preview).unwrap()));
+    let mut ops = vec![
+        SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: Workspace::new(ws, "Crossing", 0),
+            settings: vec![],
+        })),
+        SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: Placement::new(
+                pid,
+                ws,
+                Content::Record {
+                    record: preview.target.as_str().into(),
+                    owner: None,
+                },
+                WorldPos::ORIGIN,
+                [240., 120.],
+            ),
+            at: ZAt::Top,
+            area: None,
+            settings: vec![],
+        })),
+    ];
+    let mut scene = Scene::new();
+    for op in &ops {
+        scene.apply(op).unwrap();
+    }
+    ops.push(pending_layout(&scene, pid, 7, 12, &review).unwrap());
+    sender.push(Batch { group: 0, ops });
+    sender.flush_blocking(TIMEOUT).unwrap();
+    (review, pid)
+}
 
 async fn preview(engine: &Engine) -> TransitionPreview {
     let target = engine
@@ -48,11 +89,13 @@ async fn an_interruption_at_each_crossing_boundary_never_replays_a_record_effect
         let crossing = format!("area_{}_7_12", nucleus::new_uid("request"));
         let (journal, _, mut senders) = Journal::open(dir.path(), Options::default()).unwrap();
         let mut sender = senders.pop().unwrap();
-        sender.push(Batch::one(marker(&layout(7, 12), Some(&crossing))));
-        sender.flush_blocking(TIMEOUT).unwrap();
+        let (review, _) = saved_drop(&mut sender, crossing.clone(), &transition);
         let writer = Pending::new(sender);
         if boundary > 0 {
-            let id = writer.prepare(Some((7, 12)), &transition).await.unwrap();
+            let id = writer
+                .prepare(Some((7, 12, review)), &transition)
+                .await
+                .unwrap();
             assert_eq!(id, crossing);
             let pending = writer.list().await.unwrap();
             assert_eq!(pending.len(), 1);
@@ -139,14 +182,67 @@ async fn a_silent_release_only_clears_the_exact_held_record() {
     let dir = tempfile::tempdir().unwrap();
     let (journal, _, mut senders) = Journal::open(dir.path(), Options::default()).unwrap();
     let mut sender = senders.pop().unwrap();
-    sender.push(Batch::one(marker(&layout(7, 12), Some("held"))));
+    let engine = Engine::open_memory().await.unwrap();
+    saved_drop(&mut sender, "held".into(), &preview(&engine).await);
     let writer = Pending::new(sender);
-    writer.released(8, 12).await;
-    writer.released(7, 13).await;
+    writer.released(8, 12, "held".into()).await;
+    writer.released(7, 13, "held".into()).await;
+    writer.released(7, 12, "older".into()).await;
     assert_eq!(writer.list().await.unwrap().len(), 1);
-    writer.released(7, 12).await;
+    writer.released(7, 12, "held".into()).await;
     assert!(writer.list().await.unwrap().is_empty());
     drop(writer);
     drop(senders);
     journal.close();
+}
+
+#[tokio::test]
+async fn a_reviewed_drop_cannot_change_preview_or_survive_revocation_or_layout_undo() {
+    let engine = Engine::open_memory().await.unwrap();
+    let transition = preview(&engine).await;
+    let mut replacement = transition.clone();
+    replacement.changes.quantity = Some("+=2".into());
+    for cause in ["substitution", "revocation", "undo", "missing"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (journal, _, mut senders) = Journal::open(dir.path(), Options::default()).unwrap();
+        let mut sender = senders.pop().unwrap();
+        let (review, pid) = saved_drop(&mut sender, "held".into(), &transition);
+        let proposed = if cause == "substitution" {
+            &replacement
+        } else {
+            &transition
+        };
+        if cause == "revocation" {
+            review.revoke();
+        }
+        if cause == "undo" {
+            sender.push(Batch::one(SceneOp::SetPlacement {
+                pid,
+                value: lince_scene::PlacementValue::Pos(WorldPos::from_units([90., 0., 0.])),
+            }));
+        }
+        if cause == "missing" {
+            sender.push(Batch::one(marker(&layout(7, 12), None)));
+        }
+        let writer = Pending::new(sender);
+        assert!(
+            writer
+                .prepare(Some((7, 12, review)), proposed)
+                .await
+                .is_err()
+        );
+        assert!(
+            writer
+                .list()
+                .await
+                .unwrap()
+                .keys()
+                .all(|k| !k.starts_with(EFFECT))
+        );
+        writer.reconcile(&engine).await;
+        assert!(writer.list().await.unwrap().is_empty());
+        drop(writer);
+        drop(senders);
+        journal.close();
+    }
 }

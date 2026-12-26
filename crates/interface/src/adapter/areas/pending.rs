@@ -23,56 +23,72 @@ fn marker(key: &str, value: Option<&str>) -> SceneOp {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Held {
+    request: String,
+    digest: String,
+    placement: String,
+    layout: String,
+}
+
+fn witness(scene: &Scene, pid: Pid) -> Option<String> {
+    let p = scene.placements.get(&pid)?;
+    let mut hash = blake3::Hasher::new();
+    hash.update(format!("{:?}", (p.workspace, &p.content, p.pos, p.pin)).as_bytes());
+    for key in [crate::records::UID, crate::item_properties::KEY] {
+        hash.update(format!("{:?}", scene.settings.get(&(pid, key.into()))).as_bytes());
+    }
+    for (&area, shape) in &scene.areas {
+        let a = scene.placements.get(&area)?;
+        if a.workspace == p.workspace {
+            let rules = scene
+                .settings_of(area)
+                .filter(|(k, _)| k.starts_with("area."))
+                .collect::<Vec<_>>();
+            hash.update(
+                format!(
+                    "{:?}",
+                    (shape, a.pos, a.natural, a.orientation, a.pin, rules)
+                )
+                .as_bytes(),
+            );
+        }
+    }
+    Some(hash.finalize().to_hex().to_string())
+}
+
+fn held(scene: &Scene, key: &str) -> Option<Held> {
+    let Value::Text(text) = scene.settings.get(&(Pid::NIL, key.into()))? else {
+        return None;
+    };
+    serde_json::from_str(text).ok()
+}
+
 pub(crate) fn pending_layout(
     scene: &Scene,
-    ops: &[SceneOp],
-    request: &str,
-    moved: &[(Pid, u32, u64)],
-) -> Result<Vec<SceneOp>, String> {
-    if moved.is_empty() || ops.is_empty() {
-        return Ok(Vec::new());
+    pid: Pid,
+    row: u32,
+    record: u64,
+    review: &lince_wire::dynamics::CrossingReview,
+) -> Result<SceneOp, String> {
+    let key = layout(row, record);
+    if scene
+        .settings
+        .contains_key(&(Pid::NIL, key.as_str().into()))
+    {
+        return Err("The previous Area crossing still awaits confirmation.".into());
     }
-    let mut pending = Vec::new();
-    let armed = scene
-        .areas
-        .values()
-        .filter(|a| {
-            a.enabled
-                && !matches!(
-                    scene
-                        .settings
-                        .get(&(a.pid, crate::areas::CHANGES_OFF.into())),
-                    Some(Value::Bool(true))
-                )
-                && [crate::areas::ENTER, crate::areas::LEAVE]
-                    .iter()
-                    .any(|&k| scene.settings.contains_key(&(a.pid, k.into())))
-        })
-        .filter_map(|a| scene.placements.get(&a.pid).map(|p| p.workspace))
-        .collect::<std::collections::BTreeSet<_>>();
-    for &(pid, row, record) in moved {
-        let p = scene
-            .placements
-            .get(&pid)
-            .ok_or("Moved Record is no longer present.")?;
-        if !armed.contains(&p.workspace)
-            || !ops
-                .iter()
-                .any(|op| matches!(op, SceneOp::SetPlacement {pid: id, ..} if *id==pid))
-        {
-            continue;
-        }
-        let key = layout(row, record);
-        if scene
-            .settings
-            .contains_key(&(Pid::NIL, key.as_str().into()))
-        {
-            return Err("The previous Area crossing still awaits confirmation.".into());
-        }
-        let id = format!("area_{request}_{row}_{record}");
-        pending.push(marker(&key, Some(&id)));
-    }
-    Ok(pending)
+    let value = serde_json::to_string(&Held {
+        request: review.id().into(),
+        digest: review
+            .digest()
+            .ok_or("An Area crossing needs a preview.")?
+            .into(),
+        placement: pid.0.to_string(),
+        layout: witness(scene, pid).ok_or("The Record or Area disappeared.")?,
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(marker(&key, Some(&value)))
 }
 
 pub(crate) struct Pending(Arc<Mutex<Sender>>);
@@ -85,6 +101,10 @@ fn read<T: Send + 'static>(
     sender.query(Box::new(move |s| {
         let _ = tx.send(f(s));
     }));
+    receive(sender, rx)
+}
+
+fn receive<T>(sender: &mut Sender, rx: mpsc::Receiver<T>) -> Result<T, Arc<str>> {
     let deadline = std::time::Instant::now() + TIMEOUT;
     while !sender.pump() {
         if std::time::Instant::now() >= deadline {
@@ -122,34 +142,54 @@ impl Pending {
 
     pub(super) async fn prepare(
         &self,
-        crossing: Option<(u32, u64)>,
+        crossing: Option<(u32, u64, lince_wire::dynamics::CrossingReview)>,
         preview: &TransitionPreview,
     ) -> Result<String, Arc<str>> {
-        let payload =
-            serde_json::to_vec(preview).map_err(|_| Arc::<str>::from("Invalid Area preview."))?;
-        let digest = nucleus::fact::sha256_hex(&payload);
+        let digest = super::digest(preview)?;
         self.with(move |sender| {
-            let linked = if let Some((row, record)) = crossing {
-                let key = layout(row, record);
-                read(sender, move |scene| {
-                    match scene.settings.get(&(Pid::NIL, key.as_str().into())) {
-                        Some(Value::Text(id)) => Some((key, id.to_string())),
-                        _ => None,
-                    }
-                })?
-            } else {
-                None
-            };
             let mut ops = Vec::new();
-            let id = if let Some((key, id)) = linked {
+            let mut live = None;
+            let mut version = None;
+            let id = if let Some((row, record, review)) = crossing {
+                let key = layout(row, record);
+                let answer = sender.read_version();
+                let (stamp, scene) = receive(sender, answer)?;
+                let entry =
+                    held(&scene, &key).ok_or("The reviewed layout is no longer pending.")?;
+                let pid = Pid(entry
+                    .placement
+                    .parse()
+                    .map_err(|_| "Invalid pending placement.")?);
+                if entry.request != review.id()
+                    || entry.digest != digest
+                    || review.digest() != Some(digest.as_str())
+                    || !review.valid()
+                    || witness(&scene, pid) != Some(entry.layout)
+                {
+                    return Err(
+                        "The approved Area crossing changed. Check the layout and Record.".into(),
+                    );
+                }
                 ops.push(marker(&key, None));
-                id
+                version = Some(stamp);
+                live = Some(review);
+                entry.request
             } else {
                 nucleus::new_uid("area")
             };
             let key = format!("{EFFECT}{id}");
             ops.push(marker(&key, Some(&digest)));
-            sender.push(Batch { group: 0, ops });
+            let batch = Batch { group: 0, ops };
+            if let Some(version) = version {
+                let answer = sender.commit(
+                    version,
+                    Box::new(move || live.is_some_and(|r| r.valid())),
+                    batch,
+                );
+                receive(sender, answer)?.map_err(Arc::<str>::from)?;
+            } else {
+                sender.push(batch);
+            }
             sender
                 .flush_blocking(TIMEOUT)
                 .map_err(|_| Arc::<str>::from("Area journal acknowledgement failed."))?;
@@ -185,13 +225,13 @@ impl Pending {
         }
     }
 
-    pub(crate) async fn released(&self, row: u32, record: u64) {
+    pub(crate) async fn released(&self, row: u32, record: u64, request: String) {
         let key = layout(row, record);
         let lookup = key.clone();
         match self
             .with(move |sender| {
                 read(sender, move |scene| {
-                    scene.settings.contains_key(&(Pid::NIL, lookup.into()))
+                    held(scene, &lookup).is_some_and(|h| h.request == request)
                 })
             })
             .await

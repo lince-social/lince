@@ -817,9 +817,9 @@ impl Adapter {
                 self.text_ops(session, record, field, base.as_deref(), &ops)
                     .await
             }
-            Request::Released { row, record } => {
+            Request::Released { row, record, request } => {
                 if let Some(writer) = &self.area_writer {
-                    writer.released(row, record).await;
+                    writer.released(row, record, request).await;
                 }
             }
             Request::Change {

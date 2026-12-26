@@ -129,6 +129,7 @@ enum Job {
     Carry(Vec<SceneOp>),
     Save(Vec<SceneOp>),
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
+    NativeReview(u64, Box<lince_stage::shell::BoxEdit>, lince_wire::dynamics::CrossingReview, mpsc::Sender<Option<(ItemId, Poster)>>),
     NativeFinished(u64, bool, Option<String>),
     NativeTransfer(lince_stage::shell::moves::WorkspaceMove),
     ShowSketch(Pid, ItemId, Vec<Pid>),
@@ -411,6 +412,16 @@ impl Adder {
         if !movement.placements.is_empty() {
             self.job(Job::NativeTransfer(movement));
         }
+    }
+
+    pub(crate) fn review_drop(
+        &self,
+        serial: u64,
+        edit: lince_stage::shell::BoxEdit,
+        review: lince_wire::dynamics::CrossingReview,
+    ) -> Option<mpsc::Receiver<Option<(ItemId, Poster)>>> {
+        let (reply, answer) = mpsc::channel();
+        self.job(Job::NativeReview(serial, Box::new(edit), review, reply)).then_some(answer)
     }
 
     pub(crate) fn native_finished(&self, serial: u64, accepted: bool, message: Option<String>) {
@@ -1429,6 +1440,12 @@ impl Ext {
                         stage.carry_out_workspace_move(&m);
                         self.moved(stage);
                     }
+                }
+                Job::NativeReview(serial, edit, review, reply) => {
+                    let target = self.content.clone().and_then(|poster| {
+                        stage.review_drop(serial, &edit, review).map(|item| (item, poster))
+                    });
+                    let _ = reply.send(target);
                 }
                 Job::NativeFinished(serial, accepted, message) => {
                     if serial != 0 {

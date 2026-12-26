@@ -406,9 +406,14 @@ pub fn declared(
     settings: &[(Text, Value)],
 ) {
     let Some(kept) = w.ext::<Kept>() else { return };
-    if kept.pids.borrow_mut().insert(item, pid).is_some() {
+    let previous = kept.pids.borrow().get(&item).copied();
+    if previous == Some(pid) {
         return;
     }
+    if previous.is_some() {
+        forget(w, &[item]);
+    }
+    kept.pids.borrow_mut().insert(item, pid);
     kept.spaces.borrow_mut().insert(item, workspace);
     live::declared(&kept, item, kind, settings);
     let own = settings

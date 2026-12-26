@@ -141,6 +141,24 @@ async fn edit(engine: &engine::Engine, pid: Pid, cases: &mut Cases) {
         ),
         (
             "set",
+            "theme-follow",
+            &container,
+            set(Property::Token {
+                token: "background".into(),
+                value: Some("Accent".into()),
+            }),
+        ),
+        (
+            "set",
+            "theme-reset",
+            &container,
+            set(Property::Token {
+                token: "background".into(),
+                value: None,
+            }),
+        ),
+        (
+            "set",
             "add-flow-group",
             &container,
             set(Property::AddFlowGroup),
@@ -212,6 +230,17 @@ async fn edit(engine: &engine::Engine, pid: Pid, cases: &mut Cases) {
                 parent.unwrap().tokens["background"],
                 TokenValue::Color([16, 64, 128, 255])
             ),
+            ("set", "theme-follow") => {
+                let part = parent.unwrap();
+                assert_eq!(part.token_uses["background"], "Accent");
+                assert!(!part.tokens.contains_key("background"));
+            }
+            ("set", "theme-reset") => {
+                let part = parent.unwrap();
+                assert!(part.token_uses.is_empty());
+                assert!(!part.tokens.contains_key("background"));
+                assert_eq!(part.style.dimensions["width"], Measure::Px(240.));
+            }
             ("set", "add-flow-group") => {
                 assert_eq!(edits.added.len(), 1);
                 let (key, added) = edits.added.iter().next().unwrap();
@@ -226,7 +255,8 @@ async fn edit(engine: &engine::Engine, pid: Pid, cases: &mut Cases) {
         if variant.is_empty() || variant == "row" {
             evidence(cases, "component", member, &answer);
         }
-        if !variant.is_empty() && variant != "show-again" {
+        if !variant.is_empty() && !matches!(variant, "show-again" | "theme-follow" | "theme-reset")
+        {
             evidence(cases, "properties", variant, &answer);
         }
         last = current;

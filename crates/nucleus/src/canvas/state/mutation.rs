@@ -9,6 +9,22 @@ use crate::{
     terrain::Anchor,
 };
 
+fn part_paint<'a>(
+    edits: &'a authoring::Edits,
+    name: &str,
+    part: &str,
+) -> Option<(Option<authoring::TokenValue>, Option<&'a str>)> {
+    let edit = edits.parts.get(part)?;
+    let keys: &[&str] = match name {
+        "SandBackground" => &["background", "Background", "BackgroundColor"],
+        "SandBorder" => &["border", "BorderColor"],
+        _ => return None,
+    };
+    let value = keys.iter().find_map(|key| edit.tokens.get(*key)).copied();
+    let usage = edit.token_uses.get(keys[0]).map(String::as_str);
+    (value.is_some() || usage.is_some()).then_some((value, usage))
+}
+
 impl State {
     pub(super) fn apply(
         &self,
@@ -153,6 +169,11 @@ impl State {
                     return Err("This placement belongs to a different workspace.".into());
                 }
                 if let Some(binding) = binding {
+                    if !binding.paused && authoring::edits_ref(&item.component).is_some_and(|edits| {
+                        ["root", "root/0", "face"].iter().any(|part| part_paint(edits, token, part).is_some())
+                    }) {
+                        return Err("Inherit the part color before resuming live paint.".into());
+                    }
                     item.metadata.paint.insert(token.clone(), binding.clone());
                 } else if item.metadata.paint.remove(token).is_none() {
                     return Err("This property has no paint binding.".into());
@@ -256,10 +277,8 @@ impl State {
                 if !selected.metadata.paint.is_empty() {
                     let previous = authoring::edits(&selected.component);
                     for (name, paint) in &mut selected.metadata.paint {
-                        let usage = if name == "SandBackground" { "background" } else { "border" };
-                        if ["root", "root/0"].iter().any(|part| {
-                            previous.parts.get(*part).and_then(|p| p.tokens.get(usage))
-                                != edits.parts.get(*part).and_then(|p| p.tokens.get(usage))
+                        if ["root", "root/0", "face"].iter().any(|part| {
+                            part_paint(&previous, name, part) != part_paint(&edits, name, part)
                         }) {
                             paint.paused = true;
                         }

@@ -69,7 +69,19 @@ fn mount() -> Fixture {
     );
     let json = serde_json::to_string(&declaration).unwrap();
     assert!(crate::theme::live::private(&json));
-    w.add_item(1, "Task", Rc::new(|_, _, _| {}));
+    w.add_item(
+        1,
+        "Task",
+        Rc::new(|w, _, root| {
+            let frame = w.node(
+                root,
+                lince_content::rows::NodeKind::Box,
+                lince_content::style::LayoutStyle::column().fixed(100., 100.),
+                lince_sands::sand::square_visual(),
+            );
+            w.part_key(frame, "square.face");
+        }),
+    );
     crate::areas::placed(w, 1, pid);
     crate::theme::declared(
         w,
@@ -138,6 +150,11 @@ pub(super) fn exercise(cases: &mut Cases) {
     assert_eq!(inspected["source"], "Live binding");
     assert!(inspected["effective"].is_null());
     assert_eq!(inspected["fallback"], fallback.0.display());
+    let face = token_read(w, &pid.ulid(), json!({"scope":"face"})).unwrap();
+    assert!(face["effective"].is_null());
+    assert_eq!(face["reset"]["value"], fallback.0.display());
+    assert_eq!(face["source"], "Live binding");
+    assert!(!face.to_string().contains("#3280C0"));
     assert!(!inspected.to_string().contains("#3280C0"));
     assert!(!themes.item(1).own.0.contains_key(&token));
     assert_eq!(themes.take_unsaved(), Unsaved::default());
@@ -259,4 +276,66 @@ fn profile_tokens(w: &mut World, cases: &mut Cases, pid: Pid) {
     );
     cases.save("desktop-reads","appearance",json!({"kind":"authored and effective values, winning source, consumers and reset",
         "refusal":"a profile reading rejects a placement address and live input colors stay private"}));
+}
+
+#[test]
+fn paint_revoked_by_cell_source_or_replacement_requires_a_new_review() {
+    let mut fixture = mount();
+    let (ws, pid) = (fixture.ws, fixture.pid);
+    let w = fixture.stage.w();
+    let token = Token::SandBackground;
+    let themes = theme::themes(w);
+    let fallback = themes.authored(Some(1), token);
+    let mut paint = desktop(
+        "appearance/paint",
+        json!({"workspace":ws.ulid(),"input":"overdue","value":"#3280C0"}),
+    );
+    paint.subject = pid.ulid();
+    paint.part.push(token.identifier().into());
+    next(w, &paint, "one", 1).unwrap();
+    let stale = handle(w, Intent::Check(paint.clone()), true).unwrap()["guard"].clone();
+    let hints = crate::canvas_host::native_parts::describe(w, 1);
+    assert!(!hints.is_empty());
+    assert!(
+        hints
+            .iter()
+            .flat_map(|p| &p.tokens)
+            .all(|t| !matches!(t.token.as_str(), "background" | "border"))
+    );
+    w.store.cell_sources.insert(1, "practice".into());
+    assert!(handle(w, Intent::Check(paint.clone()), true).is_err());
+    fixture.stage.pump();
+    let w = fixture.stage.w();
+    assert_eq!(themes.resolve(Some(1), token), fallback);
+    w.store.cell_sources.remove(&1);
+    assert!(handle(w, apply(&paint, stale), true).is_err());
+    assert_eq!(
+        handle(w, Intent::Check(paint.clone()), true).unwrap()["review"],
+        true
+    );
+    next(w, &paint, "two", 1).unwrap();
+    let stale = handle(w, Intent::Check(paint.clone()), true).unwrap()["guard"].clone();
+    let replacement = Pid::generate();
+    crate::areas::placed(w, 1, replacement);
+    crate::theme::declared(
+        w,
+        1,
+        replacement,
+        ws,
+        crate::sands::SQUARE,
+        &[(
+            crate::canvas_host::METADATA.into(),
+            Setting::Text(serde_json::to_string(&fixture.declaration).unwrap().into()),
+        )],
+    );
+    assert_eq!(themes.resolve(Some(1), token), fallback);
+    assert!(handle(w, apply(&paint, stale), true).is_err());
+    assert!(handle(w, Intent::Check(paint.clone()), true).is_err());
+    assert!(token_read(w, &pid.ulid(), json!({"scope":"face"})).is_err());
+    paint.subject = replacement.ulid();
+    assert_eq!(
+        handle(w, Intent::Check(paint), true).unwrap()["review"],
+        true
+    );
+    assert_eq!(themes.take_unsaved(), Unsaved::default());
 }

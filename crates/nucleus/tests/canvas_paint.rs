@@ -188,3 +188,77 @@ fn invalid_palettes_wrong_workspaces_and_non_paint_properties_are_atomic_refusal
     );
     assert_eq!(state.snapshot, before);
 }
+
+#[test]
+fn semantic_part_reset_releases_only_that_property_and_requires_deliberate_resume() {
+    use nucleus::canvas::authoring::{Change, PartEdit, TokenValue, edits};
+    let (mut state, id) = state();
+    let bind = |name: &str| Mutation::SetPaint {
+        workspace: 2,
+        placement: id.clone(),
+        token: name.into(),
+        binding: Some(declaration()),
+    };
+    for token in [FILL, "SandBorder"] {
+        mutate(&mut state, bind(token)).unwrap();
+    }
+    let patch = |change| Mutation::Patch {
+        placement: id.clone(),
+        changes: vec![change],
+    };
+    let mut edit = PartEdit::default();
+    edit.tokens.insert("radius".into(), TokenValue::Number(8.));
+    edit.token_uses.insert("background".into(), "Accent".into());
+    let set = |edit| {
+        patch(Change::SetPart {
+            part: "face".into(),
+            edit,
+        })
+    };
+    mutate(&mut state, set(edit.clone())).unwrap();
+    let item = &state.snapshot.placements[0];
+    assert!(item.metadata.paint[FILL].paused);
+    assert!(!item.metadata.paint["SandBorder"].paused);
+    assert_eq!(edits(&item.component).parts["face"], edit);
+    let before = state.snapshot.clone();
+    assert!(mutate(&mut state, bind(FILL)).is_err());
+    for reference in ["background", "border"] {
+        let mut conflicting = edit.clone();
+        conflicting
+            .token_uses
+            .insert("background".into(), reference.into());
+        conflicting
+            .token_uses
+            .insert("border".into(), "background".into());
+        assert!(mutate(&mut state, set(conflicting)).is_err());
+    }
+    let mut conflicting = edit.clone();
+    conflicting
+        .tokens
+        .insert("background".into(), TokenValue::Color([1, 2, 3, 255]));
+    assert!(mutate(&mut state, set(conflicting)).is_err());
+    assert_eq!(state.snapshot, before);
+    let color = |value| {
+        patch(Change::SetToken {
+            part: "face".into(),
+            token: "background".into(),
+            value,
+        })
+    };
+    let receipt = mutate(&mut state, color(Some(TokenValue::Color([1, 2, 3, 255])))).unwrap();
+    let current = edits(&state.snapshot.placements[0].component);
+    assert!(current.parts["face"].token_uses.is_empty());
+    mutate(&mut state, Mutation::UndoChanges { receipt }).unwrap();
+    assert_eq!(
+        edits(&state.snapshot.placements[0].component).parts["face"],
+        edit
+    );
+    mutate(&mut state, color(None)).unwrap();
+    let item = &state.snapshot.placements[0];
+    let reset = edits(&item.component);
+    assert!(reset.parts["face"].token_uses.is_empty());
+    assert_eq!(reset.parts["face"].tokens, edit.tokens);
+    assert!(item.metadata.paint[FILL].paused);
+    mutate(&mut state, bind(FILL)).unwrap();
+    assert!(!state.snapshot.placements[0].metadata.paint[FILL].paused);
+}

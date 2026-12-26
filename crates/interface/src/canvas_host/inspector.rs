@@ -39,7 +39,7 @@ pub(crate) fn connect(w: &mut World, backend: Rc<Backend>) {
     w.set_ext(Rc::new(component::PaintInfo(|w, item, node| {
         if !matches!(
             native_parts::part_id(w, item, node)?.as_str(),
-            "root" | "root/0"
+            "root" | "root/0" | "face"
         ) {
             return None;
         }
@@ -420,7 +420,7 @@ impl Work {
                     | Property::UnbindPaint { token }),
                 ..
             } => {
-                if !matches!(part.as_str(), "root" | "root/0")
+                if !matches!(part.as_str(), "root" | "root/0" | "face")
                     || !matches!(api::authoring::base(&current.component),
                     api::Component::Native { kind, .. } if matches!(kind.as_str(), "square" | "text-sand" | "editable-sand"))
                 {
@@ -468,44 +468,70 @@ impl Work {
                 ..
             } => {
                 let key = native_parts::token_usage(key.trim());
-                if (part == "root"
-                    || (part == "root/0"
-                        && (matches!(key, "SandBackground" | "SandBorder")
-                            || key == "background"
-                                && current.metadata.paint.contains_key("SandBackground")
-                            || key == "border"
-                                && current.metadata.paint.contains_key("SandBorder"))))
-                    && matches!(api::authoring::base(&current.component), api::Component::Native {kind,..} if matches!(kind.as_str(), "square" | "text-sand" | "editable-sand"))
-                    && let Some(key) = (match key {
-                        "background" | "SandBackground" => Some("SandBackground"),
-                        "border" | "SandBorder" => Some("SandBorder"),
-                        "text" => Some("SandInk"),
-                        _ => None,
-                    })
+                let part = if part == "root"
+                    && matches!(key, "background" | "border")
+                    && element.parts.iter().any(|p| p.id == "face")
                 {
-                    let token = lince_controls::theme::Token::from_identifier(key)
-                        .ok_or("Unknown Sand color.")?;
-                    let value = value
-                        .as_ref()
-                        .map(|raw| {
-                            token
-                                .parse(raw.trim())
-                                .map(|v| v.display())
-                                .ok_or("Invalid Sand color.")
+                    edit = edits.parts.get("face").cloned().unwrap_or_default();
+                    "face".to_owned()
+                } else {
+                    part
+                };
+                if let Some(reference) = value
+                    .as_deref()
+                    .map(str::trim)
+                    .and_then(lince_controls::theme::Token::from_identifier)
+                {
+                    native_parts::reference(key, reference)?;
+                    if edit.tokens.contains_key(reference.identifier()) {
+                        return Err("This name already belongs to a local token.".into());
+                    }
+                    edit.tokens.remove(key);
+                    edit.token_uses
+                        .insert(key.to_owned(), reference.identifier().to_owned());
+                    Change::SetPart { part, edit }
+                } else {
+                    if !edit.token_uses.contains_key(key)
+                        && !edit.tokens.contains_key(key)
+                        && (matches!(part.as_str(), "root" | "face")
+                            || (part == "root/0"
+                                && (matches!(key, "SandBackground" | "SandBorder")
+                                    || key == "background"
+                                        && current.metadata.paint.contains_key("SandBackground")
+                                    || key == "border"
+                                        && current.metadata.paint.contains_key("SandBorder"))))
+                        && matches!(api::authoring::base(&current.component), api::Component::Native {kind,..} if matches!(kind.as_str(), "square" | "text-sand" | "editable-sand"))
+                        && let Some(key) = (match key {
+                            "background" | "SandBackground" => Some("SandBackground"),
+                            "border" | "SandBorder" => Some("SandBorder"),
+                            "text" => Some("SandInk"),
+                            _ => None,
                         })
-                        .transpose()?;
-                    return Ok(Some(api::Mutation::SetToken {
-                        workspace: current.workspace,
-                        placement: Some(placement),
-                        theme: None,
+                    {
+                        let token = lince_controls::theme::Token::from_identifier(key)
+                            .ok_or("Unknown Sand color.")?;
+                        let value = value
+                            .as_ref()
+                            .map(|raw| {
+                                token
+                                    .parse(raw.trim())
+                                    .map(|v| v.display())
+                                    .ok_or("Invalid Sand color.")
+                            })
+                            .transpose()?;
+                        return Ok(Some(api::Mutation::SetToken {
+                            workspace: current.workspace,
+                            placement: Some(placement),
+                            theme: None,
+                            token: key.into(),
+                            value,
+                        }));
+                    }
+                    Change::SetToken {
+                        part,
                         token: key.into(),
-                        value,
-                    }));
-                }
-                Change::SetToken {
-                    part,
-                    token: key.into(),
-                    value: value.as_ref().map(|raw| token(key, raw)).transpose()?,
+                        value: value.as_ref().map(|raw| token(key, raw)).transpose()?,
+                    }
                 }
             }
             Command::Set { property: p, .. } => {

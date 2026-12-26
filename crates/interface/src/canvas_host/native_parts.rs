@@ -7,6 +7,7 @@ use lince_content::{
     vocab::ItemId,
     world::World,
 };
+use lince_controls::theme::{self as palette, Token};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, VecDeque},
@@ -58,8 +59,24 @@ fn read_nodes(w: &World, root: NodeIdx, organ: Option<NodeIdx>) -> Nodes {
         ) {
             continue;
         }
+        let face = |node: &NodeIdx| {
+            n == root
+                && matches!(
+                    w.rows.part_keys.get(node).map(AsRef::as_ref),
+                    Some("square.face" | "square.activate")
+                )
+        };
+        let unique = n == root && w.rows.children(n).take(256).filter(face).take(2).count() == 1;
         for (i, child) in w.rows.children(n).take(256).enumerate() {
-            pending.push_back((format!("{path}/{i}"), child));
+            let id = if face(&child) {
+                if !unique {
+                    continue;
+                }
+                "face".to_owned()
+            } else {
+                format!("{path}/{i}")
+            };
+            pending.push_back((id, child));
         }
     }
     found
@@ -115,6 +132,10 @@ pub(crate) fn describe(w: &World, item: ItemId) -> Vec<PartInfo> {
         return vec![];
     }
     let mounted = mounted_nodes(w, item, it.root);
+    let edits = instance(w, item)
+        .map(|state| api::authoring::edits(&state.component.borrow()))
+        .unwrap_or_default();
+    let private = crate::theme::live::bound(w, item);
     let reverse: BTreeMap<_, _> = mounted.iter().map(|(id, n)| (*n, id)).collect();
     mounted
         .iter()
@@ -137,15 +158,32 @@ pub(crate) fn describe(w: &World, item: ItemId) -> Vec<PartInfo> {
                 .into(),
             );
             let mut hints = Vec::new();
+            let edit = edits.parts.get(id);
             for (name, value) in uses {
+                if private && matches!(name.as_str(), "background" | "border") {
+                    continue;
+                }
+                let reference = edit.and_then(|part| part.token_uses.get(&name));
+                let literal = edit
+                    .and_then(|part| {
+                        part.tokens
+                            .iter()
+                            .find(|(key, _)| token_usage(key) == name || reference == Some(*key))
+                    })
+                    .map(|(_, value)| *value);
+                let source = match (reference, literal) {
+                    (Some(key), None) => format!("Theme · {key}"),
+                    (_, Some(_)) => "Part".into(),
+                    _ => "Native".into(),
+                };
                 hints.push(TokenInfo {
                     token: name.clone(),
                     name: name.clone(),
                     range: None,
-                    authored: None,
+                    authored: literal,
                     effective: value,
-                    source: "Native".into(),
-                    source_part: None,
+                    source,
+                    source_part: (literal.is_some() || reference.is_some()).then(|| id.clone()),
                     uses: vec![name],
                 });
             }
@@ -283,6 +321,90 @@ pub(super) fn token_usage(name: &str) -> &str {
     }
 }
 
+pub(crate) enum FacePaint {
+    Inherit,
+    Literal([u8; 4]),
+    Reference(Token),
+}
+
+pub(crate) fn face_paint(w: &World, item: ItemId, token: Token) -> Result<FacePaint, String> {
+    let usage = match token {
+        Token::SandBackground => "background",
+        Token::SandBorder => "border",
+        _ => return Err("Choose SandBackground or SandBorder for the face.".into()),
+    };
+    let root = w
+        .items
+        .get(&item)
+        .filter(|row| row.is_live())
+        .ok_or("Show the Sand first.")?
+        .root;
+    if !mounted_nodes(w, item, root).contains_key("face") {
+        return Err("No mounted public face.".into());
+    }
+    let Some(state) = instance(w, item) else {
+        return Ok(FacePaint::Inherit);
+    };
+    let component = state.component.borrow();
+    let Some(edit) =
+        api::authoring::edits_ref(&component).and_then(|edits| edits.parts.get("face"))
+    else {
+        return Ok(FacePaint::Inherit);
+    };
+    let literal = |value: &TokenValue| match value {
+        TokenValue::Color(color) => Ok(FacePaint::Literal(*color)),
+        _ => Err("Invalid face color.".to_string()),
+    };
+    if let Some(name) = edit.token_uses.get(usage) {
+        if let Some(value) = edit.tokens.get(name) {
+            return literal(value);
+        }
+        let semantic = Token::from_identifier(name).ok_or("Unknown face token.")?;
+        reference(usage, semantic)?;
+        return Ok(FacePaint::Reference(semantic));
+    }
+    if let Some((_, value)) = edit
+        .tokens
+        .iter()
+        .find(|(name, _)| token_usage(name) == usage)
+    {
+        return literal(value);
+    }
+    Ok(FacePaint::Inherit)
+}
+
+pub(super) fn reference(usage: &str, token: Token) -> Result<(), String> {
+    let compatible = match usage {
+        "background" | "border" | "text" => {
+            token.definition().range.is_none()
+                && !token.is_canvas()
+                && !matches!(token, Token::SandBackground | Token::SandBorder)
+        }
+        "font-size" => token == Token::FontSize,
+        "radius" => token == Token::Roundness,
+        "padding" => token == Token::Padding,
+        "spacing" => token == Token::Spacing,
+        _ => false,
+    };
+    compatible
+        .then_some(())
+        .ok_or_else(|| format!("{} cannot supply {usage}.", token.identifier()))
+}
+
+fn literal(usage: &str, value: TokenValue) -> Result<(), String> {
+    let compatible = match (usage, value) {
+        ("background" | "border" | "text", TokenValue::Color(_)) => true,
+        ("font-size", TokenValue::Number(n)) => (1.0..=512.0).contains(&n),
+        ("width" | "height" | "padding" | "spacing" | "radius", TokenValue::Number(n)) => {
+            (0.0..=65_536.0).contains(&n)
+        }
+        _ => false,
+    };
+    compatible
+        .then_some(())
+        .ok_or_else(|| format!("Invalid value for native property {usage}."))
+}
+
 pub(super) fn validate(parts: &[PartInfo], edits: &Edits) -> Result<(), String> {
     parents(parts, edits)?;
     for (id, added) in &edits.added {
@@ -304,32 +426,49 @@ pub(super) fn validate(parts: &[PartInfo], edits: &Edits) -> Result<(), String> 
         {
             return Err("Choose a static text part.".into());
         }
-        for key in e.token_uses.keys().chain(
-            e.tokens
-                .keys()
-                .filter(|k| !e.token_uses.values().any(|used| used == *k)),
-        ) {
-            if !matches!(
-                token_usage(key),
-                "width"
-                    | "height"
-                    | "background"
-                    | "border"
-                    | "spacing"
-                    | "padding"
-                    | "radius"
-                    | "text"
-                    | "font-size"
-            ) {
-                return Err(format!("Unsupported native token usage {key}."));
+        let mut assigned = BTreeSet::new();
+        for (key, value) in &e.tokens {
+            if e.token_uses.values().any(|used| used == key) {
+                continue;
+            }
+            let usage = token_usage(key);
+            if !assigned.insert(usage) {
+                return Err(format!("Choose one value for {usage}."));
+            }
+            literal(usage, *value)?;
+        }
+        for (usage, name) in &e.token_uses {
+            if !assigned.insert(usage) {
+                return Err(format!("Choose one value for {usage}."));
+            }
+            if let Some(value) = e.tokens.get(name) {
+                if Token::from_identifier(name).is_some()
+                    || matches!(
+                        token_usage(name),
+                        "width"
+                            | "height"
+                            | "background"
+                            | "border"
+                            | "text"
+                            | "font-size"
+                            | "padding"
+                            | "spacing"
+                            | "radius"
+                    )
+                {
+                    return Err("Use a distinct name for a local token.".into());
+                }
+                literal(usage, *value)?;
+            } else {
+                let token = Token::from_identifier(name)
+                    .ok_or_else(|| format!("Unknown token {name} for {usage}."))?;
+                reference(usage, token)?;
             }
         }
-        for (usage, token) in &e.token_uses {
-            if !e.tokens.contains_key(token)
-                && hints.is_none_or(|p| !p.tokens.iter().any(|t| &t.token == token))
-            {
-                return Err(format!("Unknown token {token} for {usage}."));
-            }
+        if (assigned.contains("text") || assigned.contains("font-size"))
+            && hints.is_none_or(|p| p.role != "Text")
+        {
+            return Err("Choose a static text part for a text token.".into());
         }
         for (k, v) in &e.style.choices {
             let ok = match k.as_str() {
@@ -357,12 +496,37 @@ fn apply_style(w: &mut World, n: NodeIdx, e: &api::authoring::PartEdit, extent: 
     let mut layout = w.styles.l_src(w.rows.lstyle[i]);
     let mut visual = w.styles.v_src(w.rows.vstyle[i]);
     let mut text = w.rows.text.get(&n).map(|t| w.styles.t_src(t.style));
-    let mut all = tokens(w, n);
-    all.extend(e.tokens.clone());
     let mut usage = e.tokens.clone();
-    for (key, token) in &e.token_uses {
-        if let Some(v) = all.get(token) {
+    for (key, name) in &e.token_uses {
+        if let Some(v) = e.tokens.get(name) {
+            usage.remove(name);
             usage.insert(key.clone(), *v);
+            continue;
+        }
+        let Some(token) = Token::from_identifier(name).filter(|t| reference(key, *t).is_ok())
+        else {
+            continue;
+        };
+        match key.as_str() {
+            "background" => visual.fill = palette::token(token),
+            "border" => {
+                visual.border_colour = palette::token(token);
+                visual.border = visual.border.max(1.);
+            }
+            "text" => {
+                if let Some(t) = &mut text {
+                    t.colour = palette::token(token);
+                }
+            }
+            "font-size" => {
+                if let Some(t) = &mut text {
+                    t.size = lince_content::theme::BASE_FONT;
+                }
+            }
+            "spacing" => layout.gap = [lince_content::theme::BASE_SPACING; 2],
+            "radius" => visual.radius = palette::length(token),
+            "padding" => layout.padding = [palette::size(token); 4],
+            _ => (),
         }
     }
     for (k, v) in usage {
@@ -750,6 +914,10 @@ pub(super) fn structure(c: &api::Component) -> api::authoring::Edits {
             }
             edit.tokens.remove("background");
             edit.tokens.remove("border");
+            if native {
+                edit.token_uses.remove("background");
+                edit.token_uses.remove("border");
+            }
         }
         *edit != Default::default()
     });
@@ -990,3 +1158,7 @@ pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
         }),
     );
 }
+
+#[cfg(test)]
+#[path = "native_refs_tests.rs"]
+mod references;

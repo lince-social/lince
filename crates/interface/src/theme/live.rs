@@ -8,12 +8,13 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 type Key = (ItemId, Token);
+type Generation = (lince_content::rows::NodeIdx, u32);
 type Sources = BTreeMap<String, Paint>;
 
 struct Lease {
     owner: Revision,
     ticket: String,
-    generation: u32,
+    generation: Generation,
     timer: Option<u64>,
 }
 
@@ -170,18 +171,26 @@ impl Live {
     }
 }
 
+pub(super) fn by_pid(w: &World, kept: &Kept, pid: Pid) -> Option<ItemId> {
+    let placed = w.ext::<crate::areas::Placed>()?;
+    let item = placed.item_of(pid)?;
+    (placed.pid_of(item) == Some(pid) && kept.pids.borrow().get(&item) == Some(&pid))
+        .then_some(item)
+}
+
 pub(super) fn editable(w: &World, kept: &Kept, item: ItemId) -> Option<Pid> {
     kept.live.borrow().sources.get(&item)?;
     Some(mounted(w, kept, item)?.0)
 }
 
-fn mounted(w: &World, kept: &Kept, item: ItemId) -> Option<(Pid, u32)> {
+fn mounted(w: &World, kept: &Kept, item: ItemId) -> Option<(Pid, Generation)> {
     let row = w.items.get(&item)?;
     let workspace = kept.spaces.borrow().get(&item).copied()?;
     let placed = w.ext::<crate::areas::Placed>()?;
     let pid = kept.pids.borrow().get(&item).copied()?;
     if w.gated()
         || w.is_inert(item)
+        || w.cell_source(item).is_some()
         || !row.is_live()
         || !w.rows.is_live(row.root)
         || w.private_control_root(row.root, None)
@@ -191,7 +200,7 @@ fn mounted(w: &World, kept: &Kept, item: ItemId) -> Option<(Pid, u32)> {
     {
         return None;
     }
-    Some((workspace, w.rows.ver[row.root as usize]))
+    Some((workspace, (row.root, w.rows.ver[row.root as usize])))
 }
 
 pub(crate) fn release(w: &mut World, owner: Option<&Revision>) -> usize {
@@ -278,7 +287,7 @@ pub(crate) fn describe() -> Value {
         "profile_schemes":theme::ColorScheme::ALL,
         "profile_kinds":theme::SandStyleKind::ALL,
         "appearance_read":schemars::schema_for!(super::inspect::Target),
-        "appearance_inspection":"Read appearance with one token in part and a scope in args. Use an empty subject for profile, the workspace UID for workspace or theme, or a Sand UID for placement. Profile-token writes require a separate local decision. Supply a string or null to reset.",
+        "appearance_inspection":"Read appearance with one token in part and a scope in args. Use an empty subject for profile, the workspace UID for workspace or theme, or a Sand UID for placement or face. For face, inspect SandBackground or SandBorder. Profile-token writes require a separate local decision. Supply a string or null to reset.",
     })
 }
 
@@ -377,10 +386,7 @@ fn invoke(w: &mut World, call: &Call, delivery: Option<Delivery<'_>>) -> Result<
             value,
         } => {
             let pid = Pid::from_ulid(&call.subject).ok_or("Choose a stable Sand placement.")?;
-            let item = w
-                .ext::<crate::areas::Placed>()
-                .and_then(|p| p.item_of(pid))
-                .ok_or("Placement unavailable.")?;
+            let item = by_pid(w, &kept, pid).ok_or("Placement unavailable.")?;
             let [name] = &call.part[..] else {
                 return Err("Choose a single exposed paint property.".into());
             };
@@ -444,7 +450,7 @@ impl Live {
         w: &mut World,
         key: Key,
         delivery: Delivery<'_>,
-        generation: u32,
+        generation: Generation,
         ttl_ms: u32,
         color: Option<TokenValue>,
     ) -> Result<Value, String> {

@@ -87,6 +87,7 @@ impl Edits {
                         | "cursor"
                         | "font-size"
                         | "spacing"
+                        | "radius"
                         | "padding"
                         | "icon-size"
                         | "icon-padding"
@@ -94,6 +95,11 @@ impl Edits {
                     return Err("Unsupported token use.".into());
                 }
                 part_id(token)?;
+                if edit.tokens.contains_key(usage) || edit.token_uses.contains_key(token) {
+                    return Err(
+                        "Use one literal or one direct token reference per property.".into(),
+                    );
+                }
             }
         }
         for (id, part) in &self.added {
@@ -167,19 +173,19 @@ impl Edits {
         match change {
             Change::SetToken { part, token, value } => {
                 if let Some(value) = value {
-                    self.parts
-                        .entry(part.clone())
-                        .or_default()
-                        .tokens
-                        .insert(token.clone(), *value);
+                    let edit = self.parts.entry(part.clone()).or_default();
+                    edit.token_uses.remove(token);
+                    edit.tokens.insert(token.clone(), *value);
                 } else {
                     let edit = self
                         .parts
                         .get_mut(part)
                         .ok_or("No local token value to inherit")?;
-                    edit.tokens
-                        .remove(token)
-                        .ok_or("No local token value to inherit")?;
+                    if edit.tokens.remove(token).is_none()
+                        && edit.token_uses.remove(token).is_none()
+                    {
+                        return Err("No local token value to inherit".into());
+                    }
                     if *edit == Default::default() {
                         self.parts.remove(part);
                     }

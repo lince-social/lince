@@ -9,6 +9,7 @@ pub(super) enum Target {
     Workspace,
     Theme { name: String },
     Placement,
+    Face,
 }
 
 fn parse_kind(name: Option<&str>, token: Token) -> Result<Option<SandStyleKind>, String> {
@@ -146,14 +147,40 @@ pub(crate) fn read(w: &World, call: &Call) -> Result<Json, String> {
                 &ids,
             ))
         }
+        Target::Face => {
+            use crate::canvas_host::native_parts::{FacePaint, face_paint};
+            let item = live::by_pid(w, &kept, subject()?).ok_or("Choose a mounted placement.")?;
+            live::editable(w, &kept, item).ok_or("This Sand cannot be inspected.")?;
+            let reset = themes.authored(Some(item), token);
+            let ids = std::slice::from_ref(&call.subject);
+            let mut result = match face_paint(w, item, token)? {
+                FacePaint::Inherit => {
+                    let mut result = report(None, reset, reset, ids);
+                    if themes.resolve(Some(item), token).1 == "Live binding" {
+                        result["fallback"] = result["effective"].take();
+                        result["source"] = json!("Live binding");
+                    }
+                    result
+                }
+                FacePaint::Literal(rgba) => {
+                    let value = TokenValue::Color(rgba);
+                    report(Some(value), (value, "Part"), reset, ids)
+                }
+                FacePaint::Reference(reference) => {
+                    let actual = themes.authored(Some(item), reference);
+                    let mut result = report(None, actual, reset, ids);
+                    result["authored"] = json!(reference.identifier());
+                    result
+                }
+            };
+            result["part"] = json!("face");
+            Ok(result)
+        }
         Target::Placement => {
             if token.is_canvas() {
                 return Err("A Sand cannot own a canvas token.".into());
             }
-            let item = w
-                .ext::<crate::areas::Placed>()
-                .and_then(|p| p.item_of(Pid::from_ulid(&call.subject)?))
-                .ok_or("Choose a mounted placement.")?;
+            let item = live::by_pid(w, &kept, subject()?).ok_or("Choose a mounted placement.")?;
             live::editable(w, &kept, item).ok_or("This Sand cannot be inspected.")?;
             let mut style = themes.item(item);
             let actual = style.resolve(&profile, token);

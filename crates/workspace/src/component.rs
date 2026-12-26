@@ -540,6 +540,7 @@ fn properties(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>) {
     set(w, row, "No wrap", Property::Wrap(false));
     set(w, row, "Show", Property::Show(true));
     set(w, row, "Hide", Property::Show(false));
+    look::label(w, holder, BODY, INK, "Set background to Accent to follow the theme. Inherit clears one property.");
     let row = look::wrap_row(w, holder);
     let token = look::field(w, row, "Token", "FontSize", 64);
     let value = look::field(w, row, "Value", "16", 64);

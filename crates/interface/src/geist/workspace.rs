@@ -422,7 +422,7 @@ pub(super) fn invoke(
             w.peek(m.last_folders)
                 .and_then(|v| v.get(requester).cloned())
         ),
-        Op::ReloadWorkspaceSettings => json!(m.settings_now(w)),
+        Op::SaveWorkspaceNow => json!(m.settings_now(w)),
         Op::Tutorial(action) => tutorial(w, &m, action)?,
         Op::CreateWorkspace | Op::OpenGallery | Op::AddItem { .. } => Value::Null,
     };
@@ -460,7 +460,7 @@ pub(super) fn invoke(
             false
         }
         Op::OpenGallery
-        | Op::ReloadWorkspaceSettings
+        | Op::SaveWorkspaceNow
         | Op::CreateWorkspace
         | Op::RenameWorkspace { .. }
         | Op::SwitchWorkspace(_)

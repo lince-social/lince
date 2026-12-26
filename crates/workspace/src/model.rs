@@ -205,7 +205,7 @@ impl Setting {
 )]
 pub enum Op {
     Set(Setting),
-    ReloadWorkspaceSettings,
+    SaveWorkspaceNow,
     CreateWorkspace,
     RenameWorkspace {
         id: u32,
@@ -356,7 +356,7 @@ impl Model {
                 (Setting::Inspect(a, _), Setting::Inspect(b, _)) => a == b,
                 _ => std::mem::discriminant(other) == std::mem::discriminant(target),
             },
-            Op::SwitchWorkspace(_) | Op::OpenWorkspace { .. } | Op::ReloadWorkspaceSettings => true,
+            Op::SwitchWorkspace(_) | Op::OpenWorkspace { .. } | Op::SaveWorkspaceNow => true,
             _ => false,
         })
     }

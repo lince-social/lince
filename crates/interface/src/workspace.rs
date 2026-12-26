@@ -1119,7 +1119,7 @@ pub fn install(
                 adder.show(pid, item);
             }
         }
-        Op::ReloadWorkspaceSettings => {
+        Op::SaveWorkspaceNow => {
             if let Some(files)=&shared.feed.borrow().config_files {files.save();}
             let pid = shared.feed.borrow().active;
             config::request(w, &shared, pid, config::Change::Reload);

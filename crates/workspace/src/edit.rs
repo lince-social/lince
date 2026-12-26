@@ -681,7 +681,7 @@ fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     );
     let reload = look::button(w, row, "Save workspace now", {
         let m = m.clone();
-        move |_w| m.push(Op::ReloadWorkspaceSettings)
+        move |_w| m.push(Op::SaveWorkspaceNow)
     });
     let settings = m.settings;
     look::status(w,page,"Workspace file",move |w| w.with(settings, |s| s.workspace_sync.clone()));

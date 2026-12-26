@@ -155,7 +155,7 @@ fn workspace_commands(w:&mut World,cases:&mut Cases) {
         if name=="fade-ms" { cases.save("workspace","set",proof.clone()); }
         cases.save("settings",&name,proof);
     }
-    for op in [Op::OpenGallery,Op::ReloadWorkspaceSettings,Op::CreateWorkspace,
+    for op in [Op::OpenGallery,Op::SaveWorkspaceNow,Op::CreateWorkspace,
         Op::SaveBindings(Bindings::default()), Op::RunCommand("/view/overview".into()),
         Op::FolderChosen{requester:"fixture".into(),folder:"private".into()}]
     {

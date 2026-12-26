@@ -19,6 +19,7 @@ pub(crate) mod program_asks;
 pub(crate) mod recycle;
 pub(crate) mod remove;
 pub(crate) mod saved;
+pub use saved::{BoxEdit, Gesture, LayoutEdit};
 pub(crate) mod scratch;
 pub(crate) mod screen;
 pub(crate) mod select;

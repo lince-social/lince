@@ -4,11 +4,14 @@ pub(crate) mod checkpoint;
 pub(crate) mod balloon;
 pub(crate) mod compose;
 pub(crate) mod desk;
+mod environment;
 mod factories;
 mod history;
 pub(crate) mod inspector;
 mod item;
 pub(crate) mod kanban;
+#[path = "window/native.rs"]
+pub(crate) mod native;
 pub(crate) mod native_parts;
 pub(crate) mod physical;
 mod snapshot;
@@ -90,6 +93,7 @@ pub(crate) fn start(
     )?;
     let mut presentations = cell.engine.subscribe_components();
     let (mut requests, mut approved, mut desktop) = desk::open(&cell.engine, poster, data, uid("canvas",home));
+    let mut local = native::Controller::new(&adder, home);
     let mut host = Host {
         adder,
         writer,
@@ -107,6 +111,7 @@ pub(crate) fn start(
         physical_ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             let request = tokio::select! {
+                event = local.next() => Input::Native(event),
                 Some(call) = requests.recv() => Input::Access(call),
                 Some(work) = approved.recv() => Input::Work(work),
                 Some(done) = desktop.completed.recv() => Input::Completed(done),
@@ -131,27 +136,31 @@ pub(crate) fn start(
                     Input::Ui(topology::Job::Behavior(job))=>topology::behavior::handle(&mut host,job),
                     Input::Ui(topology::Job::Kanban(job))=>kanban::arrange::handle(&mut host,job),
                     Input::Ui(topology::Job::Compose(job))=>compose::handle(&mut host,job),
+                    Input::Native(event) => local.handle(&mut host, event),
                     Input::Tick=>physical::tick(&mut host),
                     Input::Access(call)=>desktop.request(&mut host,call),
                     Input::Work(work)=>desktop.handle(&mut host,work),
                     Input::Completed(done)=>desktop.finish(&mut host, done),
                     Input::Action(call) => {
-                        let response = desktop.authorized(&mut host, &call).unwrap_or_else(|| host.action(&call));
+                        let response = local.authorized(&mut host, &call)
+                            .or_else(|| desktop.authorized(&mut host, &call))
+                            .unwrap_or_else(|| host.action(&call));
                         if let Ok(call) = Arc::try_unwrap(call) { let _ = call.complete(response); }
                     }
                     Input::Present(message) => if let Err(e) = host.present(message) {
                         eprintln!("lince-interface: could not present the component: {e}");
                     },
                 }
-                (host,desktop)
+                (host, desktop, local)
             });
             let Ok(next) = task.await else { return };
-            (host,desktop) = next;
+            (host, desktop, local) = next;
         }
     }))
 }
 
 enum Input {
+    Native(native::Event),
     Access(engine::canvas::WorkspaceCall),
     Work(desk::Work),
     Completed(desk::Completion),
@@ -372,8 +381,19 @@ impl Host {
         &mut self,
         request: api::Request,
         live: Box<dyn FnOnce() -> bool + Send>,
+        input: (View,u64,Scene),
+        reserved: &std::collections::BTreeMap<String,Pid>,
+    ) -> Result<api::Response, String> {
+        self.apply_received_with(request, live, input, reserved, None)
+    }
+
+    fn apply_received_with(
+        &mut self,
+        request: api::Request,
+        live: Box<dyn FnOnce() -> bool + Send>,
         (view, version, scene): (View,u64,Scene),
         reserved: &std::collections::BTreeMap<String,Pid>,
+        native: Option<&native::Plan>,
     ) -> Result<api::Response, String> {
         let mut index = snapshot::Index::new(&scene)?;
         let mut next = self.synchronized(&scene,&view,&index)?;
@@ -455,6 +475,9 @@ impl Host {
                         apply::duplicate_sand(&scene, source, target, &mut changes);
                     }
                 }
+            }
+            if let Some(plan) = native {
+                plan.adjust(&scene, &mut changes)?;
             }
             let mut normalized = scene.clone();
             for op in &changes.ops {

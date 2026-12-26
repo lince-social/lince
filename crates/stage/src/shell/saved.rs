@@ -8,8 +8,44 @@ use lince_scene::{
 use lince_wire::{ItemId, WindowId};
 use std::collections::HashMap;
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoxEdit {
+    pub pid: Pid,
+    pub workspace: Pid,
+    pub row: Row,
+    pub record: Option<u64>,
+    pub start: [f64; 2],
+    pub position: [f64; 2],
+    pub resize: Option<([f32; 2], [f32; 2])>,
+    pub pin: Option<(lince_scene::Pin, lince_scene::Pin)>,
+    pub dynamic: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum LayoutEdit {
+    Boxes(Vec<BoxEdit>),
+    Group {
+        members: Vec<(Pid, Option<Pid>)>,
+        group: Option<Pid>,
+    },
+    Pins(Vec<(Pid, Option<lince_scene::Pin>, Option<WorldPos>)>),
+    Tiling(Pid, Box<lince_scene::Arrangement>),
+    Remove(Vec<Pid>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gesture {
+    pub serial: u64,
+    pub edit: LayoutEdit,
+}
+
+type Submit = Box<dyn FnMut(Gesture) + Send>;
+type Origin = (Row, [f64; 2], Option<[f32; 2]>);
+
 pub(crate) struct Saved {
     sink: Option<Box<dyn BatchSink>>,
+    submit: Option<Submit>,
+    pending: HashMap<Pid, u64>,
     row_pids: Vec<Pid>,
     pid_rows: HashMap<Pid, Row>,
     ws_pids: Vec<Pid>,
@@ -34,6 +70,8 @@ impl Default for Saved {
             .unwrap_or(0);
         Saved {
             sink: None,
+            submit: None,
+            pending: HashMap::new(),
             row_pids: Vec::new(),
             pid_rows: HashMap::new(),
             ws_pids: Vec::new(),
@@ -110,6 +148,48 @@ pub fn scene_colour(literal: u32) -> u32 {
 }
 
 impl<H: Host> Stage<H> {
+    pub fn set_gesture_sink(&mut self, submit: impl FnMut(Gesture) + Send + 'static) {
+        self.saved.submit = Some(Box::new(submit));
+    }
+
+    pub(crate) fn awaits_layout(&self, row: Row) -> bool {
+        self.saved
+            .pid(row)
+            .is_some_and(|p| self.saved.pending.contains_key(&p))
+    }
+
+    pub fn resolve_gesture(&mut self, serial: u64, accepted: bool) {
+        let mut rows = Vec::new();
+        self.saved.pending.retain(|pid, pending| {
+            if *pending > serial {
+                return true;
+            }
+            rows.push(*pid);
+            false
+        });
+        for pid in rows {
+            if let Some(row) = self.saved.row_of(pid)
+                && !self.area_row_in_hand(row)
+            {
+                self.finish_body(row, accepted);
+                let ws = self.shell.placements.workspace[row as usize];
+                self.shell.area_bodies.touch(ws);
+            }
+        }
+    }
+
+    fn submit_layout(&mut self, edit: LayoutEdit) {
+        let serial = self.saved.group();
+        if let LayoutEdit::Boxes(boxes) = &edit {
+            for b in boxes {
+                self.saved.pending.insert(b.pid, serial);
+            }
+        }
+        if let Some(submit) = self.saved.submit.as_mut() {
+            submit(Gesture { serial, edit });
+        }
+    }
+
     pub fn set_batch_sink(&mut self, sink: Box<dyn BatchSink>) {
         self.saved.sink = Some(sink);
     }
@@ -155,12 +235,43 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn placements_changed_by_user(&mut self, rows: &[(Row, bool)]) {
+    pub(crate) fn placements_changed_by_user(&mut self, rows: &[Origin]) {
         let mut ops = Vec::new();
-        for &(row, resized) in rows {
-            self.change_ops(row, resized, &mut ops);
+        let mut boxes = Vec::new();
+        for &(row, start, size) in rows {
+            let ws = self.shell.placements.workspace[row as usize];
+            if self.saved.submit.is_some()
+                && let Some(pid) = self.saved.pid(row)
+                && let Some(workspace) = self.saved.ws_pid(self.screen_canvas(ws).unwrap_or(ws))
+            {
+                let (position, natural) = self.wanted_box(row);
+                let pin = self.row_pin(row).and_then(|from| {
+                    let pin = |p: lince_wire::screen::ScreenPin| lince_scene::Pin {
+                        anchor: p.anchor,
+                        offset: p.offset,
+                        scale: p.scale,
+                    };
+                    self.pinned_moved(row).map(|to| (pin(from), pin(to)))
+                });
+                boxes.push(BoxEdit {
+                    pid,
+                    workspace,
+                    row,
+                    record: self.held_record(row),
+                    dynamic: self.is_graph_body(row),
+                    start,
+                    position,
+                    resize: size.map(|from| (from, natural)),
+                    pin,
+                });
+            } else {
+                self.change_ops(row, size.is_some(), &mut ops);
+            }
             self.scratch_moved(row);
             self.card_dropped(row);
+        }
+        if !boxes.is_empty() {
+            self.submit_layout(LayoutEdit::Boxes(boxes));
         }
         self.save_action(ops);
         self.area_bodies_dropped(rows);
@@ -172,6 +283,19 @@ impl<H: Host> Stage<H> {
         members: &[(Row, Option<Pid>)],
         ended: &[Pid],
     ) {
+        if self.saved.submit.is_some() {
+            let members: Vec<_> = members
+                .iter()
+                .filter_map(|&(row, prior)| Some((self.saved.pid(row)?, prior)))
+                .collect();
+            if !members.is_empty() {
+                self.submit_layout(LayoutEdit::Group {
+                    members,
+                    group: add,
+                });
+            }
+            return;
+        }
         let mut ops = Vec::new();
         if let Some(pid) = add {
             ops.push(SceneOp::AddGroup {
@@ -184,11 +308,11 @@ impl<H: Host> Stage<H> {
                 settings: Vec::new(),
             });
         }
-        for &(row, group) in members {
+        for &(row, _) in members {
             if let Some(pid) = self.saved.pid(row) {
                 ops.push(SceneOp::SetPlacement {
                     pid,
-                    value: PlacementValue::Group(group),
+                    value: PlacementValue::Group(add),
                 });
             }
         }
@@ -206,7 +330,70 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn save_action(&mut self, ops: Vec<SceneOp>) {
+    pub(crate) fn save_action(&mut self, mut ops: Vec<SceneOp>) {
+        if self.saved.submit.is_some() && !ops.is_empty() {
+            if matches!(
+                ops.as_slice(),
+                [SceneOp::SetWorkspace {
+                    value: lince_scene::WorkspaceValue::Arrangement(_),
+                    ..
+                }]
+            ) && let Some(SceneOp::SetWorkspace {
+                pid,
+                value: lince_scene::WorkspaceValue::Arrangement(layout),
+            }) = ops.pop()
+            {
+                self.submit_layout(LayoutEdit::Tiling(pid, layout));
+                return;
+            }
+            if ops
+                .iter()
+                .all(|op| matches!(op, SceneOp::RemovePlacement(_)))
+            {
+                let ids = ops
+                    .into_iter()
+                    .filter_map(|op| match op {
+                        SceneOp::RemovePlacement(pid) => Some(pid),
+                        _ => None,
+                    })
+                    .collect();
+                self.submit_layout(LayoutEdit::Remove(ids));
+                return;
+            }
+            if matches!(
+                ops.first(),
+                Some(SceneOp::SetPlacement {
+                    value: PlacementValue::Pin(_),
+                    ..
+                })
+            ) {
+                let mut pins = Vec::new();
+                for op in &ops {
+                    match *op {
+                        SceneOp::SetPlacement {
+                            pid,
+                            value: PlacementValue::Pin(pin),
+                        } => pins.push((pid, pin, None)),
+                        SceneOp::SetPlacement {
+                            pid,
+                            value: PlacementValue::Pos(pos),
+                        } if pins.last().is_some_and(|(id, ..)| *id == pid) => {
+                            if let Some(last) = pins.last_mut() {
+                                last.2 = Some(pos);
+                            }
+                        }
+                        _ => {
+                            pins.clear();
+                            break;
+                        }
+                    }
+                }
+                if !pins.is_empty() {
+                    self.submit_layout(LayoutEdit::Pins(pins));
+                    return;
+                }
+            }
+        }
         if !ops.is_empty() {
             let group = self.saved.group();
             self.saved.push(Batch { group, ops });
@@ -239,6 +426,9 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn forget_pid(&mut self, row: Row) -> Option<Pid> {
         let pid = self.saved.pid(row)?;
+        if self.saved.pending.remove(&pid).is_some() {
+            self.finish_body(row, false);
+        }
         self.saved.set_pid(row, Pid::NIL);
         Some(pid)
     }

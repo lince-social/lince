@@ -46,6 +46,10 @@ impl AreaBodies {
         }
     }
 
+    pub(crate) fn record(&self, item: ItemId) -> Option<u64> {
+        self.records.get(&item).copied()
+    }
+
     pub(crate) fn is_body(&self, row: Row) -> bool {
         self.rows.contains_key(&row) || self.leaving.contains_key(&row)
     }
@@ -115,7 +119,7 @@ impl<H: Host> Stage<H> {
         )
     }
 
-    fn area_row_in_hand(&self, row: Row) -> bool {
+    pub(crate) fn area_row_in_hand(&self, row: Row) -> bool {
         matches!(self.seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row)
             || self.seat.moving.iter().any(|m| m.0 == row)
             || self.seat.resizing.iter().any(|m| m.0 == row)
@@ -304,7 +308,7 @@ impl<H: Host> Stage<H> {
         let enrolled = self.shell.area_bodies.rows.contains_key(&row);
         let wanted = reached(reaches, &[pl.bx0[i], pl.by0[i], pl.bx1[i], pl.by1[i]])
             && self.area_body_eligible(row, enrolled);
-        if wanted == enrolled || self.area_row_in_hand(row) {
+        if wanted == enrolled || self.area_row_in_hand(row) || self.awaits_layout(row) {
             return;
         }
         if wanted {
@@ -342,12 +346,12 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn area_bodies_dropped(&mut self, rows: &[(Row, bool)]) {
+    pub(crate) fn area_bodies_dropped(&mut self, rows: &[(Row, [f64; 2], Option<[f32; 2]>)]) {
         if self.shell.area_bodies.on.is_empty() {
             return;
         }
         let mut reaches: Option<(u8, Vec<Option<[f64; 4]>>)> = None;
-        for &(row, _) in rows {
+        for &(row, ..) in rows {
             let Some(&ws) = self.shell.placements.workspace.get(row as usize) else {
                 continue;
             };

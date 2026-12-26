@@ -1,0 +1,884 @@
+use super::*;
+use api::{Mutation, Request, Response};
+use lince_scene::{Content, PlacementValue, WorkspaceValue, ZAt};
+use lince_stage::shell::{Gesture, LayoutEdit};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::Instant;
+use tokio::sync::{Notify, oneshot};
+
+const CAPACITY: usize = 64;
+const QUIET: Duration = Duration::from_millis(100);
+const CONTINUOUS: Duration = Duration::from_millis(600);
+
+#[derive(Clone, Debug)]
+pub(crate) struct SettingEdit {
+    pub(crate) pid: Pid,
+    pub(crate) mounted: Arc<AtomicBool>,
+    pub(crate) fields: BTreeMap<Text, (Option<Value>, Option<Value>)>,
+}
+
+#[derive(Debug)]
+enum Edit {
+    Layout(Gesture),
+    Settings(SettingEdit),
+    Rejected(Restore),
+}
+
+#[derive(Debug)]
+pub(super) struct Work {
+    edit: Edit,
+    revoked: Arc<AtomicBool>,
+    queued: Instant,
+    updated: Instant,
+}
+
+impl Work {
+    fn valid(&self, queue: &Queue) -> bool {
+        !self.revoked.load(Ordering::Acquire)
+            && !queue.locked()
+            && !matches!(&self.edit, Edit::Settings(s) if !s.mounted.load(Ordering::Acquire))
+    }
+}
+
+#[derive(Debug, Default)]
+struct Flow {
+    edits: VecDeque<Work>,
+    running: bool,
+    draining: bool,
+    overload: Restore,
+    revoked: Arc<AtomicBool>,
+}
+
+#[derive(Debug, Default)]
+struct Inner {
+    active: AtomicBool,
+    lock: OnceLock<Arc<AtomicBool>>,
+    flow: Mutex<Flow>,
+    ready: Notify,
+    idle: Condvar,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Queue(Arc<Inner>);
+
+impl Queue {
+    fn flow(&self) -> std::sync::MutexGuard<'_, Flow> {
+        self.0
+            .flow
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn attach<H: lince_stage::host::Host>(
+        &self,
+        stage: &mut lince_stage::stage::Stage<H>,
+    ) {
+        self.0.active.store(true, Ordering::Release);
+        let queue = self.clone();
+        stage.set_gesture_sink(move |gesture| {
+            queue.push(Edit::Layout(gesture));
+        });
+    }
+
+    pub(crate) fn set_lock(&self, flag: Arc<AtomicBool>) {
+        let _ = self.0.lock.set(flag);
+        self.check_lock();
+    }
+
+    pub(crate) fn check_lock(&self) {
+        if self.locked() {
+            let mut flow = self.flow();
+            flow.revoked.store(true, Ordering::Release);
+            flow.revoked = Arc::default();
+        }
+    }
+
+    fn locked(&self) -> bool {
+        self.0.lock.get().is_some_and(|l| l.load(Ordering::Acquire))
+    }
+
+    pub(crate) fn enabled(&self) -> bool {
+        self.0.active.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn settings(&self, settings: SettingEdit) -> bool {
+        self.push(Edit::Settings(settings))
+    }
+
+    fn push(&self, edit: Edit) -> bool {
+        let now = Instant::now();
+        let mut flow = self.flow();
+        if let Edit::Settings(new) = &edit {
+            if !self.locked()
+                && let Some(last) = flow.edits.back_mut()
+                && !last.revoked.load(Ordering::Acquire)
+                && let Edit::Settings(old) = &mut last.edit
+                && old.pid == new.pid
+                && Arc::ptr_eq(&old.mounted, &new.mounted)
+            {
+                for (key, (from, to)) in &new.fields {
+                    old.fields
+                        .entry(key.clone())
+                        .or_insert_with(|| (from.clone(), None))
+                        .1
+                        .clone_from(to);
+                }
+                last.updated = now;
+                drop(flow);
+                self.0.ready.notify_one();
+                return true;
+            }
+            if flow.edits.len() >= CAPACITY || !flow.overload.is_empty() {
+                return false;
+            }
+        }
+        if flow.edits.len() >= CAPACITY || !flow.overload.is_empty() {
+            flow.overload.include(&edit);
+        } else {
+            let revoked = if self.locked() {
+                Arc::new(AtomicBool::new(true))
+            } else {
+                flow.revoked.clone()
+            };
+            flow.edits.push_back(Work {
+                edit,
+                revoked,
+                queued: now,
+                updated: now,
+            });
+        }
+        drop(flow);
+        self.0.ready.notify_one();
+        true
+    }
+
+    fn pending(flow: &Flow) -> bool {
+        flow.running || !flow.edits.is_empty() || !flow.overload.is_empty()
+    }
+
+    pub(crate) fn busy(&self) -> bool {
+        Self::pending(&self.flow())
+    }
+
+    pub(crate) fn drain(&self, timeout: Duration) {
+        let mut flow = self.flow();
+        flow.draining = true;
+        self.0.ready.notify_one();
+        let (flow, _) = self
+            .0
+            .idle
+            .wait_timeout_while(flow, timeout, |f| Self::pending(f))
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if Self::pending(&flow) {
+            eprintln!(
+                "lince-interface: the canvas did not acknowledge every pending edit before shutdown"
+            );
+        }
+    }
+
+    fn take(&self) -> Result<Option<Work>, Duration> {
+        let mut flow = self.flow();
+        let now = Instant::now();
+        if !flow.draining
+            && flow.edits.len() == 1
+            && flow.overload.is_empty()
+            && let Some(next) = flow.edits.front()
+            && matches!(next.edit, Edit::Settings(_))
+        {
+            let until = (next.updated + QUIET).min(next.queued + CONTINUOUS);
+            if until > now {
+                return Err(until - now);
+            }
+        }
+        let work = flow.edits.pop_front().or_else(|| {
+            (!flow.overload.is_empty()).then(|| Work {
+                edit: Edit::Rejected(std::mem::take(&mut flow.overload)),
+                revoked: flow.revoked.clone(),
+                queued: now,
+                updated: now,
+            })
+        });
+        flow.running = work.is_some();
+        Ok(work)
+    }
+
+    async fn next(&self) -> Work {
+        loop {
+            let notified = self.0.ready.notified();
+            match self.take() {
+                Ok(Some(work)) => return work,
+                Ok(None) => notified.await,
+                Err(delay) => {
+                    let _ = tokio::time::timeout(delay, notified).await;
+                }
+            }
+        }
+    }
+
+    fn done(&self) {
+        let mut flow = self.flow();
+        flow.running = false;
+        if !Self::pending(&flow) {
+            self.0.idle.notify_all();
+        }
+    }
+}
+
+#[derive(Default, Debug)]
+struct Restore {
+    through: u64,
+    boxes: BTreeSet<Pid>,
+    groups: BTreeSet<Pid>,
+    tiling: BTreeSet<Pid>,
+    removed: BTreeSet<Pid>,
+    settings: BTreeSet<Pid>,
+}
+
+impl Restore {
+    fn is_empty(&self) -> bool {
+        self.through == 0 && self.settings.is_empty()
+    }
+
+    fn include(&mut self, edit: &Edit) {
+        match edit {
+            Edit::Layout(g) => {
+                self.through = self.through.max(g.serial);
+                match &g.edit {
+                    LayoutEdit::Boxes(items) => self.boxes.extend(items.iter().map(|b| b.pid)),
+                    LayoutEdit::Pins(items) => self.boxes.extend(items.iter().map(|v| v.0)),
+                    LayoutEdit::Group { members, .. } => {
+                        self.groups.extend(members.iter().map(|v| v.0))
+                    }
+                    LayoutEdit::Tiling(ws, _) => {
+                        self.tiling.insert(*ws);
+                    }
+                    LayoutEdit::Remove(ids) => self.removed.extend(ids),
+                }
+            }
+            Edit::Settings(change) => {
+                self.settings.insert(change.pid);
+            }
+            Edit::Rejected(_) => {}
+        }
+    }
+
+    fn current(self, scene: &Scene) -> (Vec<SceneOp>, Vec<NewItem>) {
+        let mut ops = Vec::new();
+        for pid in self.boxes {
+            if let Some(p) = scene.placements.get(&pid) {
+                for value in [
+                    PlacementValue::Pin(p.pin),
+                    PlacementValue::Natural(p.natural),
+                    PlacementValue::Pos(p.pos),
+                ] {
+                    ops.push(SceneOp::SetPlacement { pid, value });
+                }
+            }
+        }
+        for pid in self.groups {
+            if let Some(p) = scene.placements.get(&pid) {
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Group(p.group),
+                });
+            }
+        }
+        for pid in self.tiling {
+            if let Some(w) = scene.workspaces.get(&pid) {
+                ops.push(SceneOp::SetWorkspace {
+                    pid,
+                    value: WorkspaceValue::Arrangement(Box::new(w.arrangement.clone())),
+                });
+            }
+        }
+        for pid in self.removed {
+            if let Some(item) = saved(scene, pid) {
+                let below = scene
+                    .workspaces
+                    .get(&item.placement.workspace)
+                    .and_then(|w| w.z_order.iter().take_while(|&&p| p != pid).last().copied());
+                ops.push(SceneOp::AddPlacement(Box::new(lince_scene::NewPlacement {
+                    placement: item.placement,
+                    area: item.area,
+                    settings: item.settings,
+                    at: below.map_or(ZAt::Bottom, ZAt::Above),
+                })));
+            }
+        }
+        (
+            ops,
+            self.settings
+                .into_iter()
+                .filter_map(|pid| saved(scene, pid))
+                .collect(),
+        )
+    }
+}
+
+pub(super) struct Plan {
+    work: Work,
+    request: Request,
+    active: Option<Pid>,
+    version: u64,
+    recovery: Vec<SceneOp>,
+}
+
+pub(super) struct Controller {
+    queue: Queue,
+    canvas: String,
+    pending: Option<(Plan, oneshot::Receiver<Result<api::Receipt, String>>)>,
+}
+
+pub(super) enum Event {
+    Submit(Work),
+    Finished(Result<api::Receipt, String>),
+}
+
+impl Controller {
+    pub(super) fn new(adder: &Adder, home: Pid) -> Self {
+        Self {
+            queue: adder.native.clone(),
+            canvas: uid("canvas", home),
+            pending: None,
+        }
+    }
+
+    pub(super) async fn next(&mut self) -> Event {
+        if let Some((_, result)) = &mut self.pending {
+            Event::Finished(
+                result
+                    .await
+                    .unwrap_or_else(|_| Err("Canvas request interrupted.".into())),
+            )
+        } else {
+            Event::Submit(self.queue.next().await)
+        }
+    }
+
+    pub(super) fn handle(&mut self, host: &mut Host, event: Event) {
+        match event {
+            Event::Submit(work) => match self.prepare(host, &work) {
+                Ok(Some((request, active, version, recovery))) => {
+                    let (reply, answer) = oneshot::channel();
+                    let engine = host.cell.engine.clone();
+                    let canvas = self.canvas.clone();
+                    let action = engine::actions::Action::Canvas {
+                        canvas: Some(canvas),
+                        request: request.clone(),
+                    };
+                    self.pending = Some((
+                        Plan {
+                            work,
+                            request,
+                            active,
+                            version,
+                            recovery,
+                        },
+                        answer,
+                    ));
+                    Handle::current().spawn(async move {
+                        let result = engine
+                            .act(action, None)
+                            .await
+                            .map_err(|e| e.to_string())
+                            .and_then(|outcome| {
+                                let response: Response = serde_json::from_value(
+                                    outcome.data.ok_or("Missing canvas result.")?,
+                                )
+                                .map_err(|e| e.to_string())?;
+                                let Response::Receipt { receipt } = response else {
+                                    return Err("Missing canvas receipt.".into());
+                                };
+                                Ok(receipt)
+                            });
+                        let _ = reply.send(result);
+                    });
+                }
+                Ok(None) => self.finish(host, work, Ok(None)),
+                Err(e) => self.finish(host, work, Err(e)),
+            },
+            Event::Finished(result) => {
+                if let Some((plan, _)) = self.pending.take() {
+                    self.finish(host, plan.work, result.map(Some));
+                }
+            }
+        }
+    }
+
+    fn prepare(
+        &self,
+        host: &mut Host,
+        work: &Work,
+    ) -> Result<Option<(Request, Option<Pid>, u64, Vec<SceneOp>)>, String> {
+        if matches!(work.edit, Edit::Rejected(_)) {
+            return Err("The canvas was busy. The last gesture was cancelled.".into());
+        }
+        if !work.valid(&self.queue) {
+            return Err("The canvas locked or the component closed before the edit.".into());
+        }
+        let (view, version, scene) = host.read()?;
+        let mut recovery = Vec::new();
+        let fields = if let Edit::Settings(settings) = &work.edit {
+            let fields = split_fields(&scene, settings, &mut recovery)?;
+            if fields.is_empty() {
+                if !recovery.is_empty() {
+                    let queue = self.queue.clone();
+                    let mounted = settings.mounted.clone();
+                    let revoked = work.revoked.clone();
+                    let answer = host.writer.commit(
+                        version,
+                        Box::new(move || {
+                            !queue.locked()
+                                && !revoked.load(Ordering::Acquire)
+                                && mounted.load(Ordering::Acquire)
+                        }),
+                        Batch {
+                            group: 0,
+                            ops: recovery,
+                        },
+                    );
+                    host.await_reply(answer)??;
+                }
+                return Ok(None);
+            }
+            fields
+        } else {
+            BTreeMap::new()
+        };
+        let index = snapshot::Index::new(&scene)?;
+        let state = host.synchronized(&scene, &view, &index)?;
+        let changes = match &work.edit {
+            Edit::Layout(gesture) => layout(&scene, &index, &state.snapshot, &gesture.edit)?,
+            Edit::Settings(settings) => configure(&scene, &state.snapshot, settings.pid, fields)?,
+            Edit::Rejected(_) => unreachable!(),
+        };
+        let mutation = match changes.len() {
+            0 => return Ok(None),
+            1 => changes.into_iter().next().unwrap(),
+            _ => Mutation::Batch { mutations: changes },
+        };
+        let request = Request::Mutate {
+            request_id: nucleus::new_uid("request"),
+            expected_revision: state.snapshot.revision,
+            mutation,
+        };
+        request.validate()?;
+        host.state = Some(state);
+        Ok(Some((request, view.active, version, recovery)))
+    }
+
+    pub(super) fn authorized(
+        &self,
+        host: &mut Host,
+        call: &Arc<engine::canvas::Call>,
+    ) -> Option<Result<Response, String>> {
+        let Request::Mutate { request_id, .. } = &call.request else {
+            return None;
+        };
+        let (plan, _) = self.pending.as_ref()?;
+        if !matches!(&plan.request, Request::Mutate {request_id: id, ..} if id == request_id) {
+            return None;
+        }
+        if call.context.origin.is_some()
+            || call.context.actor.is_some()
+            || call.request != plan.request
+            || call.is_cancelled()
+            || !plan.work.valid(&self.queue)
+        {
+            return Some(Err("The local edit expired or changed.".into()));
+        }
+        let call = call.clone();
+        let queue = self.queue.clone();
+        let revoked = plan.work.revoked.clone();
+        let mounted = match &plan.work.edit {
+            Edit::Settings(s) => Some(s.mounted.clone()),
+            _ => None,
+        };
+        Some(host.read().and_then(|input| {
+            if input.0.active != plan.active || input.1 != plan.version {
+                return Err("The workspace changed before this edit could be saved.".into());
+            }
+            host.apply_received_with(
+                call.request.clone(),
+                Box::new(move || {
+                    !call.is_cancelled()
+                        && !queue.locked()
+                        && !revoked.load(Ordering::Acquire)
+                        && mounted.is_none_or(|l| l.load(Ordering::Acquire))
+                }),
+                input,
+                &Default::default(),
+                Some(plan),
+            )
+        }))
+    }
+
+    fn finish(&self, host: &mut Host, work: Work, result: Result<Option<api::Receipt>, String>) {
+        let mut restore = Restore::default();
+        let accepted = result.is_ok();
+        let mut message = match result {
+            Ok(Some(receipt)) if receipt.persistence != api::Persistence::Saved => {
+                Some("Workspace changed. Waiting for the journal.".to_string())
+            }
+            Err(e) => Some(e),
+            _ => None,
+        };
+        let serial = match &work.edit {
+            Edit::Layout(g) => g.serial,
+            Edit::Rejected(r) => r.through,
+            _ => 0,
+        };
+        if !accepted {
+            match work.edit {
+                Edit::Rejected(r) => restore = r,
+                Edit::Settings(s) if !s.mounted.load(Ordering::Acquire) => message = None,
+                edit => restore.include(&edit),
+            }
+        }
+        let mut reconcile = None;
+        if !restore.is_empty() {
+            let read = host.writer.read_scene();
+            match host.await_reply(read) {
+                Ok(scene) => reconcile = Some(restore.current(&scene)),
+                Err(e) => message = Some(format!("Could not restore the accepted layout. {e}")),
+            }
+        }
+        self.queue.done();
+        host.adder.native_finished(serial, accepted, message);
+        if let Some((ops, refresh)) = reconcile {
+            host.adder.canvas_edits(ops, refresh);
+        }
+    }
+}
+
+fn placement<'a>(
+    scene: &Scene,
+    snapshot: &'a api::Snapshot,
+    pid: Pid,
+) -> Result<&'a api::Placement, String> {
+    let id = placement_id(scene, pid);
+    snapshot
+        .placements
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| "This placement is no longer available.".into())
+}
+
+fn metadata_pin(pin: lince_scene::Pin) -> api::Pinned {
+    api::Pinned {
+        anchor: pin.anchor.map(f64::from),
+        offset: pin.offset.map(f64::from),
+        scale: pin.scale.into(),
+    }
+}
+
+fn set_pin(p: &api::Placement, pin: Option<lince_scene::Pin>, changes: &mut Vec<Mutation>) {
+    let pinned = pin.map(metadata_pin);
+    if p.metadata.pinned != pinned {
+        let mut metadata = p.metadata.clone();
+        metadata.pinned = pinned;
+        changes.push(Mutation::SetMetadata {
+            placement: p.id.clone(),
+            metadata,
+        });
+    }
+}
+
+fn layout(
+    scene: &Scene,
+    index: &snapshot::Index,
+    snapshot: &api::Snapshot,
+    edit: &LayoutEdit,
+) -> Result<Vec<Mutation>, String> {
+    let mut changes = Vec::new();
+    match edit {
+        LayoutEdit::Boxes(boxes) => {
+            for b in boxes {
+                let p = placement(scene, snapshot, b.pid)?;
+                if index.spaces.get(&p.workspace) != Some(&b.workspace) {
+                    return Err("The placement moved to another workspace.".into());
+                }
+                if let Some((from, pin)) = b.pin {
+                    if p.metadata.pinned != Some(metadata_pin(from)) {
+                        return Err("The screen pin changed while dragging.".into());
+                    }
+                    set_pin(p, Some(pin), &mut changes);
+                } else if p.metadata.pinned.is_some() {
+                    return Err("The placement was pinned while dragging.".into());
+                } else if b.position != p.geometry.position {
+                    if !b.dynamic && b.start != p.geometry.position {
+                        return Err("The placement moved while dragging.".into());
+                    }
+                    changes.push(Mutation::Move {
+                        placement: p.id.clone(),
+                        workspace: p.workspace,
+                        position: b.position,
+                    });
+                }
+                if let Some((from, size)) = b.resize
+                    && size.map(f64::from) != p.geometry.size
+                {
+                    if from.map(f64::from) != p.geometry.size {
+                        return Err("The placement size changed while dragging.".into());
+                    }
+                    changes.push(Mutation::Resize {
+                        placement: p.id.clone(),
+                        size: size.map(f64::from),
+                    });
+                }
+            }
+        }
+        LayoutEdit::Group { members, group } => {
+            let mut ids = Vec::new();
+            for &(pid, prior) in members {
+                let p = placement(scene, snapshot, pid)?;
+                if scene.placements.get(&pid).is_none_or(|v| v.group != prior) {
+                    return Err("The group membership changed.".into());
+                }
+                ids.push(p.id.clone());
+            }
+            let group = group.map(|pid| format!("{:032x}", pid.0));
+            if group.as_ref().is_some_and(|s| index.groups.contains_key(s)) {
+                return Err("This group identity is already in use.".into());
+            }
+            changes.push(Mutation::Group {
+                placements: ids,
+                group,
+            });
+        }
+        LayoutEdit::Pins(pins) => {
+            for &(pid, pin, position) in pins {
+                let p = placement(scene, snapshot, pid)?;
+                set_pin(p, pin, &mut changes);
+                if let Some(pos) = position {
+                    let [x, y, _] = pos.to_units();
+                    if [x, y] != p.geometry.position {
+                        changes.push(Mutation::Move {
+                            placement: p.id.clone(),
+                            workspace: p.workspace,
+                            position: [x, y],
+                        });
+                    }
+                }
+            }
+        }
+        LayoutEdit::Tiling(pid, arrangement) => {
+            let workspace = snapshot::workspace_id(scene, *pid);
+            if index.spaces.get(&workspace) != Some(pid) {
+                return Err("The tiled workspace closed.".into());
+            }
+            let layout = tiling::capture(scene, arrangement, &index.items);
+            if let Some(layout) = &layout {
+                let count = arrangement
+                    .columns
+                    .iter()
+                    .flat_map(|c| &c.tiles)
+                    .map(|t| t.members.len())
+                    .sum::<usize>();
+                if layout.members().count() != count {
+                    return Err("A tiled member is no longer available.".into());
+                }
+            }
+            changes.push(Mutation::SetTiling { workspace, layout });
+        }
+        LayoutEdit::Remove(ids) => {
+            for &pid in ids {
+                let p = placement(scene, snapshot, pid)?;
+                changes.push(Mutation::Remove {
+                    placement: p.id.clone(),
+                });
+            }
+        }
+    }
+    Ok(changes)
+}
+
+type Fields = BTreeMap<String, serde_json::Value>;
+
+fn split_fields(
+    scene: &Scene,
+    edit: &SettingEdit,
+    recovery: &mut Vec<SceneOp>,
+) -> Result<Fields, String> {
+    use api::declaration::fields;
+    use serde_json::json;
+    let pid = edit.pid;
+    let p = scene.placements.get(&pid).ok_or("This component closed.")?;
+    let kind = match &p.content {
+        Content::Native { kind } => kind.as_ref(),
+        _ => "",
+    };
+    let mut fields = Fields::new();
+    let schema = fields::schema(kind);
+    for (key, (before, value)) in &edit.fields {
+        if key.starts_with("canvas.") || key.starts_with("backend.") {
+            return Err("The component cannot edit a managed setting.".into());
+        }
+        let current = scene.settings.get(&(pid, key.clone()));
+        if value.as_ref() == current {
+            continue;
+        }
+        if before.as_ref() != current {
+            return Err("The component changed elsewhere. The saved value was restored.".into());
+        }
+        let field = fields::keys(kind)
+            .iter()
+            .copied()
+            .find(|name| factories::saved_key(kind, name) == key.as_ref());
+        let Some(name) = field.filter(|_| !snapshot::protected(scene, p)) else {
+            recovery.push(SceneOp::Setting {
+                pid,
+                key: key.clone(),
+                value: value.clone(),
+            });
+            continue;
+        };
+        let v = match value {
+            Some(Value::Bool(b)) => json!(b),
+            Some(Value::Int(i)) => json!(i),
+            Some(Value::Float(n)) if n.is_finite() => json!(n),
+            Some(Value::Text(s)) => json!(s.as_ref()),
+            None => match schema.get(name).ok_or("Unknown component field.")? {
+                api::Setting::Boolean { default } => json!(default),
+                api::Setting::Integer { default, .. } => json!(default),
+                api::Setting::Number { default, .. } => json!(default),
+                api::Setting::Text { default, .. } | api::Setting::Choice { default, .. } => {
+                    json!(default)
+                }
+            },
+            _ => return Err("The component setting has the wrong type.".into()),
+        };
+        fields.insert(name.to_string(), v);
+    }
+    Ok(fields)
+}
+
+fn configure(
+    scene: &Scene,
+    snapshot: &api::Snapshot,
+    pid: Pid,
+    fields: Fields,
+) -> Result<Vec<Mutation>, String> {
+    let p = placement(scene, snapshot, pid)?;
+    if fields.values().all(|v| !v.is_string()) {
+        return Ok(fields
+            .into_iter()
+            .map(|(key, value)| Mutation::SetSetting {
+                placement: p.id.clone(),
+                key,
+                value,
+            })
+            .collect());
+    }
+    let mut component = p.component.clone();
+    let base = match &mut component {
+        api::Component::Authored { base, .. } => base.as_mut(),
+        base => base,
+    };
+    let api::Component::Native { settings, .. } = base else {
+        return Err("Choose a component with registered settings.".into());
+    };
+    settings.extend(fields);
+    Ok(vec![Mutation::Configure {
+        placement: p.id.clone(),
+        component,
+    }])
+}
+
+impl Plan {
+    pub(super) fn adjust(&self, scene: &Scene, changes: &mut apply::Changes) -> Result<(), String> {
+        let Request::Mutate { request_id, .. } = &self.request else {
+            return Err("Expected a local edit.".into());
+        };
+        match &self.work.edit {
+            Edit::Layout(gesture) => {
+                match &gesture.edit {
+                    LayoutEdit::Boxes(boxes) => {
+                        let moved = boxes
+                            .iter()
+                            .filter_map(|b| Some((b.pid, b.row, b.record?)))
+                            .collect::<Vec<_>>();
+                        let pending = crate::adapter::areas::pending_layout(
+                            scene,
+                            &changes.ops,
+                            request_id,
+                            &moved,
+                        )?;
+                        changes.ops.extend(pending);
+                    }
+                    LayoutEdit::Group { members, group } => {
+                        if let Some(pid) = group {
+                            if scene.groups.contains_key(pid) {
+                                return Err("The group already exists.".into());
+                            }
+                            let mut created = None;
+                            for op in &mut changes.ops {
+                                match op {
+                                    SceneOp::AddGroup { group, .. } => {
+                                        created = Some(group.pid);
+                                        group.pid = *pid;
+                                    }
+                                    SceneOp::SetPlacement {
+                                        value: PlacementValue::Group(Some(member)),
+                                        ..
+                                    } if created == Some(*member) => *member = *pid,
+                                    _ => {}
+                                }
+                            }
+                        }
+                        let ended: BTreeSet<_> =
+                            members.iter().filter_map(|(_, prior)| *prior).collect();
+                        for pid in ended {
+                            if !scene.placements.values().any(|p| {
+                                p.group == Some(pid) && !members.iter().any(|m| m.0 == p.pid)
+                            }) {
+                                changes.ops.push(SceneOp::RemoveGroup(pid));
+                            }
+                        }
+                    }
+                    LayoutEdit::Tiling(pid, arrangement) => {
+                        let mut replaced = false;
+                        for op in &mut changes.ops {
+                            if let SceneOp::SetWorkspace {
+                                pid: id,
+                                value: WorkspaceValue::Arrangement(value),
+                            } = op
+                                && id == pid
+                            {
+                                value.clone_from(arrangement);
+                                replaced = true;
+                            }
+                        }
+                        if !replaced
+                            && scene
+                                .workspaces
+                                .get(pid)
+                                .is_some_and(|w| w.arrangement != **arrangement)
+                        {
+                            changes.ops.push(SceneOp::SetWorkspace {
+                                pid: *pid,
+                                value: WorkspaceValue::Arrangement(arrangement.clone()),
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Edit::Settings(change) => {
+                changes.refresh.retain(|n| n.placement.pid != change.pid);
+                changes.ops.retain(|op| match op {
+                    SceneOp::SetPlacement { pid, .. } if *pid == change.pid => false,
+                    SceneOp::Setting { pid, key, .. } if *pid == change.pid => {
+                        key.as_ref() == COMPONENT || change.fields.contains_key(key)
+                    }
+                    _ => true,
+                });
+                changes.ops.extend(self.recovery.iter().cloned());
+            }
+            Edit::Rejected(_) => return Err("This gesture was cancelled.".into()),
+        }
+        Ok(())
+    }
+}

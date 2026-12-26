@@ -3733,13 +3733,13 @@ impl<H: Host> Stage<H> {
                     self.drop_result_rows();
                     return;
                 }
-                self.release_body(row);
+                let mut released = vec![row];
                 if btn != 0 && self.seat.moving.is_empty() && !self.is_spatial(view) {
                     self.portal_sand_drop(row, [start[0], start[1]]);
                 }
                 for k in 0..self.seat.moving.len() {
                     let r = self.seat.moving[k].0;
-                    self.release_body(r);
+                    released.push(r);
                 }
                 if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
                     && self.is_owner(item)
@@ -3749,7 +3749,7 @@ impl<H: Host> Stage<H> {
                 let p = self.shell.placements.resolved[row as usize].pos;
                 let mut changed = Vec::new();
                 if p[0] != start[0] || p[1] != start[1] {
-                    changed.push((row, false));
+                    changed.push((row, start, None));
                 }
                 for (r, _, c0) in std::mem::take(&mut self.seat.moving) {
                     let q = self.shell.placements.resolved[r as usize].pos;
@@ -3759,7 +3759,7 @@ impl<H: Host> Stage<H> {
                         {
                             self.owner_moved(item);
                         }
-                        changed.push((r, false));
+                        changed.push((r, c0, None));
                     }
                 }
                 let tiled: Vec<Row> = changed
@@ -3773,6 +3773,9 @@ impl<H: Host> Stage<H> {
                 }
                 self.tiles_disturbed(&tiled);
                 self.placements_changed_by_user(&changed);
+                for r in released {
+                    self.release_body(r);
+                }
                 self.drop_result_rows();
             }
             Grab::Resize {
@@ -3784,11 +3787,8 @@ impl<H: Host> Stage<H> {
             } => {
                 self.counters.gestures_ended += 1;
                 self.flush_configures(true);
-                self.release_body(row);
-                for k in 0..self.seat.resizing.len() {
-                    let r = self.seat.resizing[k].0;
-                    self.release_body(r);
-                }
+                let mut released = vec![row];
+                released.extend(self.seat.resizing.iter().map(|c| c.0));
                 let mut changed = Vec::new();
                 let figure = std::iter::once((row, [pos[0], pos[1]], size)).chain(
                     std::mem::take(&mut self.seat.resizing)
@@ -3814,7 +3814,7 @@ impl<H: Host> Stage<H> {
                     {
                         self.owner_moved(item);
                     }
-                    changed.push((r, true));
+                    changed.push((r, p0, Some(s0)));
                 }
                 let tiled: Vec<Row> = changed
                     .iter()
@@ -3827,6 +3827,9 @@ impl<H: Host> Stage<H> {
                 }
                 self.tiles_disturbed(&tiled);
                 self.placements_changed_by_user(&changed);
+                for r in released {
+                    self.release_body(r);
+                }
                 self.drop_result_rows();
             }
             Grab::Select { row, view, .. } => {
@@ -4235,7 +4238,7 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             self.move_row(row, to[0], to[1]);
-            changed.push((row, false));
+            changed.push((row, [p[0], p[1]], None));
             if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
                 && self.is_owner(item)
             {

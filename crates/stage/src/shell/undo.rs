@@ -97,6 +97,16 @@ impl<H: Host> Stage<H> {
                     .saved
                     .row_of(*pid)
                     .ok_or(ReplaySkip::UnknownPid(*pid))?;
+                if self.awaits_layout(row)
+                    && matches!(
+                        value,
+                        PlacementValue::Natural(_)
+                            | PlacementValue::Pos(_)
+                            | PlacementValue::Pin(_)
+                    )
+                {
+                    return Ok(());
+                }
                 let before = self.seen(row);
                 self.replay_value(row, value)?;
                 out.touched(before);

@@ -1,5 +1,10 @@
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
@@ -16,7 +21,59 @@ struct Watched {
     pid: Pid,
     read: Reader,
     saved: Settings,
+    raw: BTreeMap<Text, Value>,
+    mounted: Arc<AtomicBool>,
     seen: bool,
+}
+
+impl Drop for Watched {
+    fn drop(&mut self) {
+        self.mounted.store(false, Ordering::Release);
+    }
+}
+
+impl Watched {
+    fn submit(&mut self, now: Settings, queue: &crate::canvas_host::native::Queue) -> bool {
+        self.seen = true;
+        if now == self.saved {
+            return true;
+        }
+        let changed = diff(self.pid, &self.saved, &now);
+        if changed.is_empty() {
+            self.saved = now;
+            return true;
+        }
+        let fields = changed
+            .iter()
+            .filter_map(|op| match op {
+                SceneOp::Setting { key, value, .. } => {
+                    Some((key.clone(), (self.raw.get(key).cloned(), value.clone())))
+                }
+                _ => None,
+            })
+            .collect();
+        if !queue.settings(crate::canvas_host::native::SettingEdit {
+            pid: self.pid,
+            mounted: self.mounted.clone(),
+            fields,
+        }) {
+            return false;
+        }
+        for op in changed {
+            if let SceneOp::Setting { key, value, .. } = op {
+                match value {
+                    Some(v) => {
+                        self.raw.insert(key, v);
+                    }
+                    None => {
+                        self.raw.remove(&key);
+                    }
+                }
+            }
+        }
+        self.saved = now;
+        true
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -42,6 +99,7 @@ fn turn(x: &mut Watched, alive: bool, read: impl FnOnce() -> Settings) -> Turn {
 pub struct Saver {
     watched: RefCell<Vec<Watched>>,
     adder: Option<Adder>,
+    busy: std::cell::Cell<bool>,
 }
 
 impl std::fmt::Debug for Saver {
@@ -83,6 +141,7 @@ pub fn install(w: &mut World, adder: Option<Adder>) {
     let saver = Rc::new(Saver {
         watched: RefCell::new(Vec::new()),
         adder,
+        busy: Default::default(),
     });
     w.set_ext(saver.clone());
     w.on_turn_end(Rc::new(move |w: &mut World| {
@@ -98,6 +157,7 @@ pub fn install(w: &mut World, adder: Option<Adder>) {
             .collect();
         let mut ops = Vec::new();
         let mut gone = Vec::new();
+        let mut busy = false;
         for (i, item, read) in readers {
             let alive = w.items.contains_key(&item);
             let now = alive.then(|| read(w, item)).unwrap_or_default();
@@ -105,11 +165,21 @@ pub fn install(w: &mut World, adder: Option<Adder>) {
             let Some(x) = watched.get_mut(i).filter(|x| x.item == item) else {
                 continue;
             };
+            if alive && let Some(adder) = saver.adder.as_ref().filter(|a| a.native.enabled()) {
+                busy |= !x.submit(now, &adder.native);
+                continue;
+            }
             match turn(x, alive, || now) {
                 Turn::Save(changed) => ops.extend(changed),
                 Turn::Wait => {}
                 Turn::Gone => gone.push(item),
             }
+        }
+        if busy && !saver.busy.replace(busy) {
+            w.notices
+                .push("Canvas busy. Waiting to save component changes.".into());
+        } else if !busy {
+            saver.busy.set(false);
         }
         if !gone.is_empty() {
             saver
@@ -131,10 +201,14 @@ pub fn watch(w: &mut World, item: ItemId, pid: Pid, saved: &[(Text, Value)], rea
         return;
     }
     let now = read(w, item);
-    let saved: Settings = now
-        .iter()
-        .filter_map(|(k, _)| saved.iter().find(|(s, _)| s == k).cloned())
-        .collect();
+    let raw: BTreeMap<_, _> = saved.iter().cloned().collect();
+    let saved: Settings = if saver.adder.as_ref().is_some_and(|a| a.native.enabled()) {
+        now
+    } else {
+        now.iter()
+            .filter_map(|(k, _)| saved.iter().find(|(s, _)| s == k).cloned())
+            .collect()
+    };
     let mut watched = saver.watched.borrow_mut();
     watched.retain(|x| x.item != item);
     watched.push(Watched {
@@ -142,6 +216,8 @@ pub fn watch(w: &mut World, item: ItemId, pid: Pid, saved: &[(Text, Value)], rea
         pid,
         read,
         saved,
+        raw,
+        mounted: Arc::new(AtomicBool::new(true)),
         seen: false,
     });
 }
@@ -208,6 +284,8 @@ mod tests {
             pid,
             read: Rc::new(|_, _| Vec::new()),
             saved: Vec::new(),
+            raw: BTreeMap::new(),
+            mounted: Arc::new(AtomicBool::new(true)),
             seen: false,
         };
         assert_eq!(

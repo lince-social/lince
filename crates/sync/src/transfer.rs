@@ -1124,6 +1124,77 @@ mod tests {
     }
 
     #[test]
+    fn only_the_authorized_receiver_can_replace_an_occurrence_formula() {
+        let kept = Rc::new(RefCell::new(None::<(Signal<Value>, Ctx)>));
+        let k = kept.clone();
+        let edits = Rc::new(RefCell::new(Vec::new()));
+        let submitted = edits.clone();
+        let mut d = double(move |w, item, root| {
+            let submitted = submitted.clone();
+            w.set_ext(Rc::new(Host(Rc::new(move |_, _, request| {
+                if let Request::Transfer(Command::Edit { form, op }) = request {
+                    assert_eq!(op, "submit");
+                    submitted.borrow_mut().push(form);
+                }
+                Err("offline".into())
+            }))));
+            let p = Panel::new(w, item, Page::Transfers);
+            let (snap, generation) = (w.signal(Value::Null), w.signal(0u32));
+            let ctx = build(&p, w, root, snap, generation);
+            *k.borrow_mut() = Some((snap, ctx));
+        });
+        let (snap, ctx) = kept.borrow().clone().unwrap();
+        let mut data = snapshot();
+        data["transfers"][0]["occurrences"] = json!([{
+            "uid":"r_o", "receiver":"r_ana", "quantity":3.0, "revision":5,
+            "settlement_preview":{"person":"r_ana"},
+            "application":{"formula":"incoming()", "version":2, "source":"default"},
+            "capabilities":{"set_application_formula":true}
+        }]);
+        let transfer = &data["transfers"][0];
+        let occurrence = &transfer["occurrences"][0];
+        assert!(model::actions::receiver_formula(transfer, occurrence, "r_other").is_none());
+        d.w().set(snap, data.clone());
+        d.pump();
+        d.click(Role::Button, "Garden tools").unwrap();
+        d.pump();
+        d.click(Role::Button, "Set private formula").unwrap();
+        d.pump();
+        let input = d.find(Role::TextInput, "Receiver formula").unwrap();
+        assert_eq!(d.c.w.field_text(input), Some("incoming()"));
+        d.w().set_field_text(input, "bad(");
+        d.pump();
+        d.click(Role::Button, "Save private formula").unwrap();
+        d.pump();
+        assert!(edits.borrow().is_empty());
+        d.w().set_field_text(input, "incoming() * 2");
+        d.pump();
+        d.click(Role::Button, "Save private formula").unwrap();
+        d.pump();
+        let mut form: Form = serde_json::from_value(edits.borrow()[0].clone()).unwrap();
+        form.commit_fields().unwrap();
+        model::actions::check_receiver_formula(&form, transfer).unwrap();
+        assert_eq!(
+            form.payload().unwrap(),
+            json!({
+                "action":"set-transfer-occurrence-application-formula", "occurrence":"r_o",
+                "person":"r_ana", "request_id":form.request_id, "formula":"incoming() * 2"
+            })
+        );
+        let mut changed = transfer.clone();
+        changed["occurrences"][0]["application"]["version"] = json!(3);
+        assert!(model::actions::check_receiver_formula(&form, &changed).is_err());
+        data["transfers"][0]["occurrences"][0]["capabilities"]["set_application_formula"] =
+            json!(false);
+        d.w().set(snap, data);
+        d.pump();
+        d.click(Role::Button, "Save private formula").unwrap();
+        d.pump();
+        assert_eq!(edits.borrow().len(), 1);
+        assert!(!d.w().get(ctx.form).is_null());
+    }
+
+    #[test]
     fn settlement_and_bulk_completion_wait_for_the_cells_review() {
         let kept = Rc::new(RefCell::new(None::<(Signal<Value>, Ctx)>));
         let k = kept.clone();

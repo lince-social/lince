@@ -293,9 +293,19 @@ pub(super) async fn execute(cell: &CellRuntime, cmd: Command) -> Result<Value, S
                     encoded(f)
                 }
                 "submit" => {
+                    if f.data["action"] == model::actions::RECEIVER_FORMULA && f.transfer.is_none()
+                    {
+                        return Err(
+                            "Reopen the occurrence before saving a receiver formula.".into()
+                        );
+                    }
                     if let Some(uid) = &f.transfer {
                         let snap = snapshot(cell).await?;
-                        if current(&snap, uid)?["revision"].as_u64() != f.revision {
+                        let transfer = current(&snap, uid)?;
+                        if f.data["action"] == model::actions::RECEIVER_FORMULA {
+                            model::actions::check_receiver_formula(&f, transfer)?;
+                        }
+                        if transfer["revision"].as_u64() != f.revision {
                             return Err("The transfer changed. Reopen its current revision before submitting.".into());
                         }
                     }

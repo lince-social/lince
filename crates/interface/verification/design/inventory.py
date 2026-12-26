@@ -1,3 +1,5 @@
+from collections import Counter
+from functools import cache
 import json
 import re
 import sys
@@ -5,31 +7,58 @@ from pathlib import Path
 
 
 crates = Path(__file__).resolve().parents[3]
-interface = crates / "interface"
-organ = crates / "sync/src/organ"
 
 
-def lines(directory, key):
-    needle = f'"{key}"'
-    for path in sorted(directory.glob("*.rs")):
-        if path.name in {"forms.rs", "tests.rs"}:
-            continue
-        code = path.read_text().split("#[cfg(test)]")[0]
-        for index, line in enumerate(code.splitlines(), start=1):
-            if needle in line:
-                yield f"{path.name}:{index}"
+@cache
+def source(path):
+    return (crates / path).read_text()
+
+
+def variants(path, name):
+    body = source(path).split(f"pub enum {name} {{", 1)[1].split("\n}", 1)[0]
+    keys = re.findall(r"^    ([A-Z]\w+)\b", body, re.MULTILINE)
+    if not keys:
+        raise ValueError(f"No {name} variants in {path}")
+    return keys
+
+
+def sources(*patterns):
+    return tuple(sorted({
+        path.relative_to(crates)
+        for pattern in patterns for path in crates.glob(pattern)
+        if not any(part == "tests" or part.endswith("_tests.rs") for part in path.parts)
+        and path.name != "tests.rs"
+    }))
+
+
+def production_lines(path):
+    lines = source(path).splitlines()
+    testing = False
+    for number, line in enumerate(lines, 1):
+        if line.startswith("#[cfg(test)]"):
+            testing = True
+        if not testing:
+            yield number, line
+        if testing and (line == "}" or line.startswith("mod ") and line.endswith(";")):
+            testing = False
+
+
+def matches(paths, needle):
+    pattern = re.compile(needle)
+    for path in paths:
+        for i, line in production_lines(path):
+            if pattern.search(line):
+                yield f"{path}:{i}"
+                break
 
 
 def social_commands():
-    source = (crates / "nucleus/src/social.rs").read_text()
-    variants = source.split("pub enum Command {", 1)[1].split("\n}", 1)[0]
-    for name in re.findall(r"^    ([A-Z]\w+)\b", variants, re.MULTILINE):
+    for name in variants("nucleus/src/social.rs", "Command"):
         yield re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower()
 
 
 def organ_commands():
-    source = (interface / "src/adapter/sync/organ.rs").read_text()
-    groups = source.split("const GROUPS:", 1)[1].split("\n];", 1)[0]
+    groups = source("interface/src/adapter/sync/organ.rs").split("const GROUPS:", 1)[1].split("\n];", 1)[0]
     yield from re.findall(r'"([a-z][a-z-]+)"', groups)
     yield "register-organ"
 
@@ -38,18 +67,128 @@ def references():
     missing = []
     print("## Organ source references\n")
     print("A match identifies a candidate handler. A replay or a live check must still establish reachability, authority and effect.\n")
-    print("| Family | Command | Candidate handlers in `crates/sync/src/organ` |")
+    print("| Family | Command | Candidate handlers under `crates` |")
+    handlers_in = [p for p in sources("sync/src/organ/*.rs") if p.name != "forms.rs"]
     print("|---|---|---|")
     for family, names in [("Organ", organ_commands()), ("Social", social_commands())]:
         for key in sorted(set(names)):
             if key == "import-profile-image-data":
                 handlers = "Internal byte input excluded by the adapter. The file picker uses import-profile-image."
             else:
-                handlers = ", ".join(lines(organ, key))
+                handlers = ", ".join(matches(handlers_in, f'"{re.escape(key)}"'))
                 if not handlers:
                     missing.append(key)
             print(f"| {family} | `{key}` | {handlers or 'Open'} |")
     return missing
+
+
+def command_references():
+    indirect = {
+        ("organ", "Qr"): ("sync/src/organ/pages.rs", "qr::pixels", "Local render of the same invitation"),
+        ("transfer", "Compose"): ("sync/src/transfer.rs", "model::composer", "Local preset composer"),
+        ("actions", "Do"): ("life/src/**/*.rs", "LifeAction::change", "Typed wrapper for the action"),
+    }
+    families = [
+        ("Record", "records/src/actions.rs", "RecordAction", ["records/src/*.rs"]),
+        ("Record query", "records/src/runs.rs", "RecordsRun", ["records/src/*.rs"]),
+        ("Life", "life/src/actions.rs", "LifeAction", ["life/src/**/*.rs"]),
+        ("Life query", "life/src/runs.rs", "LifeRun", ["life/src/**/*.rs"]),
+        ("Configuration", "spaces/src/configuration/model.rs", "Request", ["spaces/src/configuration.rs"]),
+    ]
+    extra = {
+        "directory": ["sync/src/castle/*.rs"],
+        "transfer": ["sync/src/transfer_policy.rs"],
+        "workspace": ["sync/src/remote.rs", "sync/src/organ/identity.rs", "interface/src/store.rs",
+                      "interface/src/canvas_host/kanban/remote.rs"],
+    }
+    for name in ("organ", "directory", "workspace", "blobs", "offers", "location", "plugins", "transfer"):
+        path = f"sync/src/{name}.rs"
+        families.append((name.capitalize(), path, "Command", [path, f"sync/src/{name}/*.rs", *extra.get(name, [])]))
+    print("\n## Native requests\n")
+    print("One candidate per file. A direct reference can also be a handler or a pattern match. Verify the actual trigger before accepting the route.\n")
+    print("| Family | Variant | Candidate or local route under `crates` |")
+    print("|---|---|---|")
+    missing = []
+    for family, path, enum, patterns in families:
+        paths = [p for p in sources(*patterns) if str(p) != path or enum == "Command"]
+        for key in variants(path, enum):
+            route = indirect.get((Path(path).stem, key))
+            if route:
+                pattern, call, label = route
+                locations = list(matches(sources(pattern), re.escape(call)))
+                where = f"{label} · {', '.join(locations[:2])}" if locations else ""
+            else:
+                where = ", ".join(matches(paths, rf"\b{enum}::{key}\b"))
+            if not where:
+                missing.append(f"{family}.{key}")
+            print(f"| {family} | `{key}` | {where or 'Open'} |")
+    return missing
+
+
+def transfer_references():
+    allowed = source("interface/src/adapter/sync/transfers.rs").split("let allowed = matches!(", 1)[1].split(") ||", 1)[0]
+    actions = sorted(set(re.findall(r'"([a-z-]+)"', allowed)))
+    if not actions:
+        raise ValueError("Missing Transfer action allowlist")
+    local = sources("sync/src/transfer.rs", "sync/src/transfer/*.rs", "presentation-models/src/transfers/**/*.rs")
+    projection = sources("protein/src/transfers/**/*.rs")
+    print(f"\n## Transfer actions across {len(actions)} allowlisted keys\n")
+    print("Protein supplies some action payloads conditionally. Verify the matching form, viewer and capability in Transfer details. Identity and supplier matching have separate request checks.\n")
+    print("| Action | Form or detail reference | Projection source |")
+    print("|---|---|---|")
+    receivers = {
+        "apply-transfer-cancellation": '"apply_cancellation"',
+        "begin-transfer-settlement": '"begin"',
+        "compensate-transfer-application": '"compensate" =>',
+        "configure-transfer-delivery": '"configure_recipient" =>',
+        "create-reversing-transfer-draft": '"create_reversing_transfer"',
+        "create-transfer-remainder-draft": '"create_remainder_draft"',
+        "designate-transfer-executor": '"designate_executor" =>',
+        "propose-transfer-cancellation": '"propose_cancellation"',
+        "set-record-stock-limit": '"set_stock_limit" =>',
+        "set-transfer-child-requirement": '"set_requirement"',
+        "set-transfer-delivery-mode": '"set_mode" =>',
+    }
+    missing = []
+    for key in actions:
+        candidate = ", ".join(matches(local, f'"{key}"'))
+        projected = ", ".join(matches(projection, f'"{key}"'))
+        if not candidate and projected:
+            receiver = receivers.get(key)
+            if not receiver and key in {
+                "enqueue-transfer-delivery", "refresh-transfer-delivery",
+                "retry-transfer-delivery", "revoke-transfer-delivery",
+            }:
+                receiver = "fn delivery("
+            if receiver:
+                locations = list(matches(sources("sync/src/transfer/detail.rs"), re.escape(receiver)))
+                if locations:
+                    candidate = f"Projected action · {locations[0]}"
+        if not candidate:
+            missing.append(key)
+        print(f"| `{key}` | {candidate or 'Open'} | {projected or '—'} |")
+    return missing
+
+
+def fiote_references():
+    definitions = source("fiote/src/communication/requests.rs")
+    known = set()
+    for family, variants_block in re.findall(r"variants!\((\w+) \{(.*?)\}\)", definitions, re.S):
+        prefix = "connections" if family == "Connection" else family.lower()
+        known.update(f"{prefix}.{name}" for name in re.findall(r'"([\w-]+)"\s*=>', variants_block))
+    ledger = source("fiote/tests/castle_ledger.rs").split("const LEDGER:", 1)[1].split("\n];", 1)[0]
+    entries = re.findall(r'"(\w+\.[\w-]+)",\s*(Control|Named|Run|Nothing)\(', ledger)
+    counts = Counter(key for key, _ in entries)
+    if not known or not entries:
+        raise ValueError("Missing Fiote requests or ledger")
+    print(f"\n## Fiote ledger across {len(known)} request keys\n")
+    print("See `crates/fiote/tests/castle_ledger.rs` for the exact destinations and reasons. This comparison checks keys only. The native ledger tests check labels.\n")
+    print("| Family | Control | Named | Run | Nothing |")
+    print("|---|---:|---:|---:|---:|")
+    for family in sorted({key.split('.')[0] for key in known}):
+        kinds = Counter(home for key, home in entries if key.startswith(family + "."))
+        print(f"| {family} | {kinds['Control']} | {kinds['Named']} | {kinds['Run']} | {kinds['Nothing']} |")
+    return sorted((known ^ set(counts)) | {k for k, n in counts.items() if n > 1})
 
 
 def catalogue(report):
@@ -59,6 +198,10 @@ def catalogue(report):
          for step in case["steps"] if step["step"] == "components"),
         [],
     )
+    examples = {}
+    for path in sources("interface/cases/*.case", "interface/verification/**/*.case"):
+        for name in re.findall(r'^place "([^"]+)"', source(path), re.MULTILINE):
+            examples.setdefault(name, set()).add(path.name)
     placed = {}
     for case in report["cases"]:
         for step in case.get("steps", []):
@@ -66,22 +209,25 @@ def catalogue(report):
             if match:
                 placed.setdefault(match[1], set()).add(case["case"] + ("" if case["passed"] else " (failed)"))
     print(f"\n## Store placement across {len(components)} registered entries\n")
-    print("Each entry uses the registered size and description. Live controls include labels. A placement without a dedicated case leaves the workflow open.\n")
-    print("| Component | Kind | Size | Registered task | Live controls | Cases placing this entry |")
-    print("|---|---|---|---|---:|---|")
+    print("Each entry uses the registered size and description. Live controls include labels. Existing scripts are leads for review. Only the run column reports actual execution.\n")
+    names = {entry["name"] for entry in components}
+    print(f"\nExplicit placements in this run cover {len(names & placed.keys())} of {len(names)} names. Local case files mention {len(names & examples.keys())} of them.\n")
+    print("| Component | Kind | Size | Registered task | Live controls | Cases placing this entry in this run | Example case on disk |")
+    print("|---|---|---|---|---:|---|---|")
     for entry in components:
         name = entry["name"]
         size = " × ".join(f"{x:g}" for x in entry["size"])
         cases = ", ".join(sorted(placed.get(name, [])))
         task = entry["task"].replace("|", r"\|").replace("\n", " ")
-        print(f"| {name} | `{entry['kind']}` | {size} | {task} | {entry['controls']} | {cases or 'Open'} |")
+        example = min(examples.get(name, []), default="Open")
+        print(f"| {name} | `{entry['kind']}` | {size} | {task} | {entry['controls']} | {cases or 'Open'} | {example} |")
     if not components:
         raise SystemExit("Missing a successful store_components_show case")
 
 
 if __name__ == "__main__":
     print("# Design inventory\n")
-    gaps = references()
+    gaps = references() + command_references() + transfer_references() + fiote_references()
     if len(sys.argv) > 1:
         catalogue(json.loads(Path(sys.argv[1]).read_text()))
     if gaps:

@@ -343,6 +343,19 @@ impl Form {
                     .map_err(|_| "Use an ISO date and time with a timezone for delivery")?;
                 data["request"]["request"]["request"]["expires_at"] = json!(expiry.timestamp());
             }
+            if data["action"] == super::actions::RECEIVER_FORMULA {
+                let formula = data["formula"].as_str().unwrap_or_default().trim();
+                if formula.is_empty() || formula.chars().count() > 2000 {
+                    return Err("Enter a receiver formula of up to 2,000 characters.".into());
+                }
+                let formula = nucleus::transfer::application::validate(formula)
+                    .map_err(|error| error.to_string())?;
+                if let Some(amount) = self.review["quantity"].as_f64() {
+                    nucleus::transfer::application::evaluate(&formula, amount)
+                        .map_err(|error| error.to_string())?;
+                }
+                data["formula"] = json!(formula);
+            }
             if data["action"] == "set-transfer-private-application-policy" {
                 let effects = data["effects"]
                     .as_array_mut()

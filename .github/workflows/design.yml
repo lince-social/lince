@@ -36,6 +36,7 @@ jobs:
             --test components --test composition_stage --test create --test view --test protein --test edit_panel \
             --test karma --test karma_panels --test karma_sim
           cargo test --locked -p lince-stage --lib present::governor::tests
+          cargo test --locked --no-fail-fast -p engine -p lince-fiote --test transfer_agreement --test castle_ledger
   desktop:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -67,7 +68,7 @@ jobs:
             -v "$PWD/crates/interface:/work/crates/interface:ro" \
             -v "$PWD/.github/scripts:/work/.github/scripts:ro" \
             -w /work lince-desktop-test bash .github/scripts/design-checks.sh
-      - name: Reconcile registered components and Organ routes
+      - name: Reconcile Store placements, native requests and Fiote ledger
         if: ${{ !cancelled() && hashFiles('target/design/results.json') != '' }}
         run: python3 -B crates/interface/verification/design/inventory.py target/design/results.json > target/design/inventory.md
       - uses: actions/upload-artifact@v4

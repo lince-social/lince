@@ -1129,6 +1129,19 @@ fn occurrences(c: &Ctx, w: &mut W, parent: Node, t: &Value) {
                 ),
             );
         }
+        if model::capability(o, "set_application_formula") {
+            let person = c.person(w);
+            if let Some(form) = model::actions::receiver_formula(t, o, &person) {
+                open_button(c, w, controls, "Set private formula", form);
+            } else if local && o["receiver"].is_string() {
+                line(
+                    w,
+                    item,
+                    look::SMALL,
+                    "Choose the receiver as Acting Person to set a private formula.",
+                );
+            }
+        }
         if model::capability(o, "confirm_delivery") || model::capability(o, "confirm_receipt") {
             let selected = w.untrack(|w| w.get(c.bulk)).contains(&uid);
             choose(

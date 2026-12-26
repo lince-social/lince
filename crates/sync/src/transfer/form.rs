@@ -11,6 +11,25 @@ fn collect(w: &W, f: &mut Form, inputs: &[(usize, Node)]) {
         }
     }
 }
+fn formula_scope(w: &mut W, parent: Node, form: &Form) {
+    let receiver = model::text(&form.data, "person");
+    let occurrence = model::text(&form.data, "occurrence");
+    look::paragraph(
+        w,
+        parent,
+        look::BODY,
+        look::INK,
+        &format!("Receiver {receiver} · Occurrence {occurrence}"),
+    );
+    look::paragraph(
+        w,
+        parent,
+        look::SMALL,
+        look::MUTED,
+        "Use incoming() for the received quantity. Saving replaces the formula for this occurrence only. An exchange policy takes priority. This does not settle the transfer.",
+    );
+}
+
 fn fresh() -> String {
     nucleus::new_uid("transfer-ui")
 }
@@ -93,6 +112,9 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
             look::INK,
             "Choose the contribution, its unit and who provides it. A Need may request attention or participation so you can contribute. Private Record effects are reviewed separately; this draft grants no agreement, delivery or sharing.",
         );
+    }
+    if f.data["action"] == model::actions::RECEIVER_FORMULA {
+        formula_scope(w, parent, &f);
     }
     if f.mode == "counteroffer-transfer" {
         look::paragraph(
@@ -309,7 +331,11 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
                 },
             );
             if let Some(s) = w.fields.get_mut(&n) {
-                s.field.max_chars = 16384;
+                s.field.max_chars = if f.data["action"] == model::actions::RECEIVER_FORMULA {
+                    2000
+                } else {
+                    16384
+                };
             }
             if !field.value.is_empty() {
                 w.set_field_text(n, &field.value);
@@ -325,6 +351,32 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
                 1024,
             )
         };
+        if field.path == "/formula"
+            && f.data["action"] == model::actions::RECEIVER_FORMULA
+            && let Some(quantity) = f.review["quantity"].as_f64()
+        {
+            look::live_output(
+                w,
+                group,
+                "Formula result",
+                look::text(look::SMALL, look::MUTED),
+                move |w| {
+                    let raw = w.field_value(n).map(|(s, _)| s).unwrap_or_default();
+                    if raw.trim().is_empty() {
+                        return "Enter a formula to see its result.".into();
+                    }
+                    match nucleus::transfer::application::validate(&raw).and_then(|formula| {
+                        nucleus::transfer::application::evaluate(&formula, quantity)
+                    }) {
+                        Ok(result) => {
+                            format!("For an input of {quantity}, the formula gives {result}.")
+                                .into()
+                        }
+                        Err(e) => e.to_string().into(),
+                    }
+                },
+            );
+        }
         inputs.borrow_mut().push((index, n));
         match &field.kind {
             FieldKind::Reference(kind) => {
@@ -452,6 +504,12 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
             }
             let mut f = (*base).clone();
             collect(w, &mut f, &inputs.borrow());
+            if f.data["action"] == model::actions::RECEIVER_FORMULA {
+                let mut check = f.clone();
+                if let Err(error) = check.commit_fields().and_then(|_| check.payload()) {
+                    return c.say(w, &error);
+                }
+            }
             let Ok(edited) = serde_json::to_value(&f) else {
                 return;
             };
@@ -610,6 +668,24 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
             Err(e) => c2.say(w, &e),
         });
         preview(c, w, parent, &f, current);
+    } else if action == model::actions::RECEIVER_FORMULA {
+        let c = c.clone();
+        let s = submit.clone();
+        look::primary_button(w, parent, "Save private formula", move |w| {
+            let current = w.untrack(|w| w.get(c.snap));
+            let transfer = rows(&current, "transfers")
+                .iter()
+                .find(|row| row["uid"].as_str() == f.transfer.as_deref());
+            if f.data["person"] != c.person(w)
+                || transfer.is_none_or(|t| model::actions::check_receiver_formula(&f, t).is_err())
+            {
+                return c.say(
+                    w,
+                    "The occurrence or receiver changed. Reopen the occurrence.",
+                );
+            }
+            s(w, "submit")
+        });
     } else if action == "apply-transfer-application" {
         if f.review.is_array() {
             review(w, parent, &f.review, 0);

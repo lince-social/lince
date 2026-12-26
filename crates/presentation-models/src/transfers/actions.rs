@@ -2,6 +2,62 @@ use serde_json::json;
 
 use super::*;
 
+pub const RECEIVER_FORMULA: &str = "set-transfer-occurrence-application-formula";
+
+fn formula_context(occurrence: &Value) -> Value {
+    json!({
+        "quantity": occurrence["quantity"],
+        "revision": occurrence["revision"],
+        "hash": occurrence["application"]["formula_hash"],
+        "version": occurrence["application"]["version"],
+        "source": occurrence["application"]["source"]
+    })
+}
+
+pub fn receiver_formula(transfer: &Value, occurrence: &Value, person: &str) -> Option<Form> {
+    if person.is_empty()
+        || occurrence["receiver"] != person
+        || !capability(occurrence, "set_application_formula")
+    {
+        return None;
+    }
+    let mut data = action_base(transfer, RECEIVER_FORMULA, person);
+    data["occurrence"] = json!(occurrence["uid"].as_str()?);
+    data["formula"] = if occurrence["settlement_preview"]["person"] == person
+        && occurrence["application"]["source"] == "default"
+    {
+        occurrence["application"]["formula"].clone()
+    } else {
+        Value::Null
+    };
+    let mut form = Form::action("Set private formula", data);
+    form.transfer = Some(transfer["uid"].as_str()?.to_owned());
+    form.revision = Some(transfer["revision"].as_u64()?);
+    form.review = formula_context(occurrence);
+    form.field("/formula", "Receiver formula", FieldKind::Text);
+    Some(form)
+}
+
+pub fn check_receiver_formula(form: &Form, transfer: &Value) -> Result<(), String> {
+    let valid = transfer["uid"].as_str() == form.transfer.as_deref()
+        && form.revision.is_some()
+        && transfer["revision"].as_u64() == form.revision
+        && array(transfer, "occurrences").iter().any(|row| {
+            row["uid"].is_string()
+                && row["uid"] == form.data["occurrence"]
+                && row["receiver"].is_string()
+                && row["receiver"] == form.data["person"]
+                && capability(row, "set_application_formula")
+                && formula_context(row) == form.review
+        });
+    if !valid {
+        return Err(
+            "The occurrence, formula or receiver access changed. Reopen the occurrence.".into(),
+        );
+    }
+    Ok(())
+}
+
 pub fn lifecycle_forms(transfer: &Value, person: &str) -> Vec<Form> {
     let mut forms = Vec::new();
     if capability(transfer, "edit_terms") && transfer["visibility"] == "hidden" {

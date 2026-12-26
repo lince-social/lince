@@ -17,7 +17,7 @@ use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc};
 
 pub(crate) use pages::CREDITS;
-pub(crate) use persistence::{KEY as STATE_KEY, import as import_state};
+pub(crate) use persistence::KEY as STATE_KEY;
 pub(crate) use placement::declare;
 pub(crate) use transport::run;
 pub(crate) const KIND: &str = "spaces.demeter";

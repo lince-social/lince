@@ -489,22 +489,25 @@ fn meal_shares_are_named_whole_percentages_adding_to_a_hundred() {
 }
 
 #[test]
-fn the_previous_interfaces_saved_editor_is_carried_by_the_import() {
-    let mut old = serde_json::to_value(fixture()).unwrap();
-    old["session"] = json!("demeter-editor-old");
-    old["tab"] = json!("Requirements");
+fn restoring_the_editor_validates_settings_and_starts_a_fresh_session() {
+    let restore = |editor: &serde_json::Value| {
+        persistence::restore(&[(
+            STATE_KEY.into(),
+            lince_scene::Value::Text(editor.to_string().into()),
+        )])
+    };
+    let mut editor = serde_json::to_value(fixture()).unwrap();
+    editor["session"] = json!("demeter-editor-old");
+    editor["tab"] = json!("Requirements");
     let plan = nucleus::new_uid("r");
-    old["plan"] = json!(plan);
-    let text = import_state(&old).unwrap();
-    let state = persistence::restore(&[(
-        STATE_KEY.into(),
-        lince_scene::Value::Text(text.as_str().into()),
-    )])
-    .unwrap();
+    editor["plan"] = json!(plan);
+    let state = restore(&editor).unwrap();
     assert_eq!(state.plan.as_deref(), Some(plan.as_str()));
     assert_eq!(state.tab, Tab::Requirements);
     assert_ne!(state.session, "demeter-editor-old");
-    old["budget_ms"] = json!(60_000);
-    assert!(import_state(&old).is_err());
-    assert!(import_state(&json!({"plan":"not a Record"})).is_err());
+    editor["plan"] = json!("not a Record");
+    assert!(restore(&editor).is_err());
+    editor["plan"] = json!(plan);
+    editor["budget_ms"] = json!(60_000);
+    assert!(restore(&editor).is_err());
 }

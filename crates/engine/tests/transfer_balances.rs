@@ -24,6 +24,83 @@ async fn balance(engine: &engine::Engine, record: &str, values: [&str; 3]) {
 }
 
 #[test]
+fn karma_reads_the_record_while_transfer_reserves_and_settles_two_of_five() {
+    support::run_async_test("karma-stock-reading", || async {
+        let engine = support::engine().await;
+        let giver = person(&engine, "orchard").await;
+        let receiver = person(&engine, "market").await;
+        let stock = plain(&engine, "stock", 5.0).await;
+        let mut terms = promise("fruit", &stock, &giver, -2.0);
+        terms.item = Some(TransferItem {
+            title: "Fruit".into(),
+            exchange: Some(ExchangeRoute {
+                uid: "fruit".into(),
+                giver: giver.uid.clone(),
+                receiver: receiver.uid.clone(),
+            }),
+            ..Default::default()
+        });
+        let trade = create_transfer(
+            &engine,
+            &giver,
+            std::slice::from_ref(&receiver),
+            vec![terms],
+            DraftOptions {
+                slug: "stock-trade",
+                agreement: AgreementType::Full,
+                reserve_default: TransferReservePoint::Agreed,
+                require_confirmation: true,
+            },
+        )
+        .await;
+
+        async fn inspect(engine: &engine::Engine, stock: &str, expected: [&str; 3]) {
+            balance(engine, stock, expected).await;
+            let before = engine.store.state_hash().await.unwrap();
+            let reading = engine
+                .act(
+                    Action::PreviewKarmaReading {
+                        source: "@stock".into(),
+                    },
+                    None,
+                )
+                .await
+                .unwrap();
+            assert_eq!(reading.data.unwrap()["value"], expected[0]);
+            assert!(reading.facts.is_empty());
+            assert_eq!(before, engine.store.state_hash().await.unwrap());
+        }
+
+        inspect(&engine, &stock, ["5", "0", "5"]).await;
+        agree(&engine, &trade, &receiver, "receive").await;
+        inspect(&engine, &stock, ["5", "0", "5"]).await;
+        agree(&engine, &trade, &giver, "give").await;
+        inspect(&engine, &stock, ["5", "2", "3"]).await;
+        let item = support::activate(&engine, &trade, &giver, "fruit", "activate").await;
+        support::claim(
+            &engine,
+            &item,
+            &giver,
+            TransferOccurrenceClaimRole::Delivery,
+            "delivered",
+        )
+        .await;
+        support::claim(
+            &engine,
+            &item,
+            &receiver,
+            TransferOccurrenceClaimRole::Receipt,
+            "received",
+        )
+        .await;
+        let preview = support::settlement_preview(&engine, &item, &giver, 2.0).await;
+        inspect(&engine, &stock, ["5", "2", "3"]).await;
+        support::settle_from_preview(&engine, &item, &giver, "settle", &preview).await;
+        inspect(&engine, &stock, ["3", "0", "3"]).await;
+    });
+}
+
+#[test]
 fn remaining_private_obligations_follow_partial_delivery_and_corrections() {
     support::run_async_test("transfer-balances", || async {
         let engine = support::engine().await;

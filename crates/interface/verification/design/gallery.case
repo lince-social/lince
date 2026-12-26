@@ -18,7 +18,9 @@ place "Karma Castle"
 settle 1
 snapshot "karma-castle"
 click button "About Condition"
-wait for label "Rule column help" value "The condition*"
+wait for label "Rule column help" value "The condition*2 reserved, @stock reads 5*Surplus*changes @stock to 3*"
+settle 0.5
+snapshot "stock-reading"
 click button "About Threshold"
 wait for label "Rule column help" value "The threshold*"
 settle 0.5

@@ -47,7 +47,7 @@ pub const OP_PAUSE_RULE: &str = "pause a rule";
 pub const MAX_SAVED_EDITS: usize = 1_000;
 pub const EXECUTION: &str = "karma.execution";
 const ABOUT: [&str; 3] = [
-    "The condition calculates a quantity from numbers, record quantities and frequencies. For example, @balance * freq(@weekly) uses the balance when the weekly frequency fires. startup(@local-cell) is 1 when this Cell starts after boot and 0 otherwise. Behaviors can insert a saved Signal or a fresh calculation into this equation.",
+    "The condition reads current Record quantities. With 5 on hand and 2 reserved, @stock reads 5. Transfer shows 3 as Surplus. Settling a deduction of 2 changes @stock to 3. Use @balance * freq(@weekly) for a weekly check. startup(@local-cell) is 1 when this Cell starts after boot and 0 otherwise. Behaviors can insert a saved Signal or a fresh calculation.",
     "The threshold decides whether the calculated quantity should trigger the consequence. Use >0 for positive values, >=10 for at least ten, !=0 for any nonzero value, or always.",
     "The consequence chooses the record to change. @target sets its quantity to the calculated value; @target: command(\"…\") runs a command on that record.",
 ];

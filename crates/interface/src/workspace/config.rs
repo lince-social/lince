@@ -200,11 +200,14 @@ impl Change {
 pub(crate) const SPLIT: &str = "workspace.checkpoint-split";
 const INTERVAL: &str = "workspace.checkpoint-seconds";
 const SWITCH: &str = "workspace.checkpoint-on-switch";
+const MOVE: &str = "workspace.checkpoint-on-move";
 
 #[derive(Debug, Clone)]
 pub struct Files {
     seconds: Arc<AtomicU64>,
     switch: Arc<AtomicBool>,
+    on_move: Arc<AtomicBool>,
+    overrides: Arc<std::sync::Mutex<std::collections::BTreeMap<Pid, u64>>>,
     root: PathBuf,
     requested: Arc<AtomicBool>,
 }
@@ -217,6 +220,20 @@ impl Files {
         };
         Self {
             seconds: Arc::new(AtomicU64::new(seconds)),
+            on_move: Arc::new(AtomicBool::new(matches!(
+                scene.settings.get(&(Pid::NIL, MOVE.into())),
+                Some(Value::Bool(true))
+            ))),
+            overrides: Arc::new(std::sync::Mutex::new(
+                scene
+                    .workspaces
+                    .keys()
+                    .filter_map(|&pid| match scene.settings.get(&(pid, INTERVAL.into())) {
+                        Some(Value::Int(n @ 2..=60)) => Some((pid, *n as u64)),
+                        _ => None,
+                    })
+                    .collect(),
+            )),
             switch: Arc::new(AtomicBool::new(!matches!(
                 scene.settings.get(&(Pid::NIL, SWITCH.into())),
                 Some(Value::Bool(false))
@@ -234,8 +251,17 @@ impl Files {
             .into()
     }
 
-    pub fn interval(&self) -> std::time::Duration {
-        std::time::Duration::from_secs(self.seconds.load(Ordering::Acquire))
+    pub fn on_move(&self) -> bool {
+        self.on_move.load(Ordering::Acquire)
+    }
+
+    pub fn seconds(&self, pid: Pid) -> u64 {
+        self.overrides
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&pid)
+            .copied()
+            .unwrap_or_else(|| self.seconds.load(Ordering::Acquire))
     }
 
     pub fn switched(&self) {
@@ -294,9 +320,15 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
         } else {
             ""
         };
+        let on_move = if limits.on_move() {
+            " and after moves"
+        } else {
+            ""
+        };
+        let pid = crate::workspace::active(w).unwrap_or(Pid::NIL);
         format!(
-            "{status} Save after 1 s idle or {} s of changes{on_switch}.",
-            limits.interval().as_secs()
+            "{status} Save after 1 s idle or {} s of changes{on_switch}{on_move}.",
+            limits.seconds(pid)
         )
         .into()
     });
@@ -334,6 +366,23 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
             save.save();
         }
     });
+    let options = files.clone();
+    let adder = sh.adder.clone();
+    look::button(w, row, "Toggle save after moves", move |w| {
+        let next = !options.on_move();
+        if !w.gated()
+            && adder.record(vec![SceneOp::Setting {
+                pid: Pid::NIL,
+                key: MOVE.into(),
+                value: Some(Value::Bool(next)),
+            }])
+        {
+            options.on_move.store(next, Ordering::Release);
+            w.notify(version.id);
+        }
+    });
+    lince_sync::note(w, parent, "Default maximum interval");
+    let row = look::wrap_row(w, parent);
     for seconds in [2, 5, 10, 30, 60] {
         let current = files.clone();
         let adder = sh.adder.clone();
@@ -346,6 +395,43 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
                 }])
             {
                 current.seconds.store(seconds as u64, Ordering::Release);
+                w.notify(version.id);
+            }
+        });
+    }
+    lince_sync::note(w, parent, "This workspace");
+    let row = look::wrap_row(w, parent);
+    for seconds in [0u64, 2, 5, 10, 30, 60] {
+        let current = files.clone();
+        let adder = sh.adder.clone();
+        let label = if seconds == 0 {
+            "Use default".into()
+        } else {
+            format!("{seconds} s")
+        };
+        look::button(w, row, &label, move |w| {
+            let Some(pid) = crate::workspace::active(w) else {
+                return;
+            };
+            if !w.gated()
+                && !crate::lesson::temporary_workspace(w, pid)
+                && adder.record(vec![SceneOp::Setting {
+                    pid,
+                    key: INTERVAL.into(),
+                    value: (seconds != 0).then_some(Value::Int(seconds as i64)),
+                }])
+            {
+                {
+                    let mut overrides = current
+                        .overrides
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if seconds == 0 {
+                        overrides.remove(&pid);
+                    } else {
+                        overrides.insert(pid, seconds);
+                    }
+                }
                 w.notify(version.id);
             }
         });

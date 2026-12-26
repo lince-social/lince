@@ -159,6 +159,8 @@ fn publish(
 
 struct Cached {
     definition: Definition,
+    project: Project,
+    digest: String,
     stamps: BTreeMap<String, Stamp>,
     baseline: Stamp,
     split: bool,
@@ -250,7 +252,16 @@ impl Files {
         }
         let mut original = None;
         let mut preserve = false;
-        if let Some(raw) = disk.as_ref() {
+        if let Some(cached) = self.cache.get(&pid)
+            && disk.as_ref() == Some(&cached.project.root)
+            && baseline
+                .as_ref()
+                .is_some_and(|v| nucleus::fact::sha256_hex(v.as_bytes()) == cached.digest)
+            && self.fresh(pid, cached)
+        {
+            live.description.clone_from(&cached.definition.description);
+            original = Some(cached.project.clone());
+        } else if let Some(raw) = disk.as_ref() {
             let (project, incoming) = Project::read(raw.clone(), |path| {
                 if !path.starts_with(&format!("Part-{}-", pid.ulid())) {
                     return Err("This part belongs to a different workspace.".into());
@@ -337,6 +348,8 @@ impl Files {
             pid,
             Cached {
                 definition: live,
+                project: output,
+                digest: nucleus::fact::sha256_hex(raw.as_bytes()),
                 stamps,
                 baseline,
                 split,
@@ -375,6 +388,7 @@ impl Service {
             due |= self.sources.take_request();
             let current = self.reader.workspace_sequence();
             if current != last {
+                due |= self.reader.checkpoint_due(last, self.sources.on_move());
                 if covered == Some(last) {
                     since = Instant::now();
                 }
@@ -388,7 +402,12 @@ impl Service {
             if closing
                 || due
                 || covered != Some(current)
-                    && (quiet.elapsed() >= QUIET || since.elapsed() >= self.sources.interval())
+                    && (quiet.elapsed() >= QUIET
+                        || self.files.cache.keys().any(|&pid| {
+                            covered
+                                .is_none_or(|last| self.reader.workspace_changed_since(pid, last))
+                                && since.elapsed() >= Duration::from_secs(self.sources.seconds(pid))
+                        }))
             {
                 match self.pass(closing, covered) {
                     Ok(()) => {

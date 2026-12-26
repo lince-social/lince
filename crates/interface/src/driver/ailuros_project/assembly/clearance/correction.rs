@@ -81,7 +81,7 @@ impl Proposal {
     pub(super) fn current(&self, session: &Session) -> Result<(), String> {
         if self.project != *session.project()
             || self.generation != session.generation()
-            || self.inputs != session.read_set()
+            || !session.matches_read_set(&self.inputs)
         {
             return Err("The project changed. Preview the correction again.".into());
         }

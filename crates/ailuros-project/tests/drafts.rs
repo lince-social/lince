@@ -49,6 +49,23 @@ fn edit(session: &mut Session, value: &str) {
 }
 
 #[test]
+fn correction_inputs_must_match_every_path_and_digest() {
+    let mut archive = Archive::open_path(std::path::Path::new(STUDY_ARCHIVE)).unwrap();
+    let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();
+    let original = session.read_set();
+    assert!(session.matches_read_set(&original));
+    let mut altered = original.clone();
+    let digest = altered.remove(SHEET_PATH).unwrap();
+    assert!(!session.matches_read_set(&altered));
+    altered.insert("electronics/other.kicad_sch".into(), digest);
+    assert!(!session.matches_read_set(&altered));
+    edit(&mut session, "2k2");
+    assert!(!session.matches_read_set(&original));
+    session.undo().unwrap();
+    assert!(session.matches_read_set(&original));
+}
+
+#[test]
 fn the_opening_revision_keeps_sources_references_and_derived_bytes_after_restart() {
     for name in ["Divider.ailuros", "Divider-study.ailuros"] {
         let archive_path = std::path::Path::new(STUDY_ARCHIVE).with_file_name(name);

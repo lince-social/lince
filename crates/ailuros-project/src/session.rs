@@ -890,6 +890,11 @@ impl Session {
             .collect()
     }
 
+    pub fn matches_read_set(&self, expected: &BTreeMap<String, String>) -> bool {
+        self.staged.len() == expected.len()
+            && self.staged.iter().map(|(path, member)| (path, &member.digest)).eq(expected)
+    }
+
     pub fn read_set_of(&self, discipline: Discipline) -> BTreeMap<String, String> {
         let prefix = directory(discipline);
         self.staged

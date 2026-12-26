@@ -74,7 +74,7 @@ pub(super) struct SavedRevision {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct State {
+struct State<S = BTreeMap<String, SavedRevision>> {
     schema: String,
     project: String,
     display: String,
@@ -84,7 +84,7 @@ struct State {
     exported_at: Option<u64>,
     history: Vec<String>,
     pending: Option<PendingSave>,
-    saved: BTreeMap<String, SavedRevision>,
+    saved: S,
     #[serde(default)]
     observations: BTreeMap<String,String>,
     #[serde(default)]
@@ -587,16 +587,6 @@ impl Session {
         self.write_state()
     }
 
-    pub(super) fn adopted_save(
-        &mut self,
-        revision: &RevisionId,
-        members: &BTreeMap<String, Staged>,
-    ) -> Result<(), Error> {
-        self.record_saved(revision, members, &SourceRoot::new())?;
-        self.pending_save = None;
-        self.write_state()
-    }
-
     pub(super) fn write_state(&self) -> Result<(), Error> {
         self.persist_state(None)
     }
@@ -649,13 +639,13 @@ impl Session {
             exported_at: self.exported_at,
             history: self.history.iter().map(|revision| revision.0.clone()).collect(),
             pending: self.pending_save.clone(),
-            saved: self.saved.clone(),
+            saved: &self.saved,
             origin: self.origin.as_ref().map(|(project, revision)| Origin {
                 project: project.0.clone(),
                 revision: revision.0.clone(),
             }),
         };
-        let bytes = serde_json::to_vec_pretty(&state)
+        let bytes = serde_json::to_vec(&state)
             .map_err(|e| Error::Refused(format!("the draft state cannot be written: {e}")))?;
         let path = self.home.join(STATE);
         let temporary = self.home.join(format!("{STATE}.tmp"));
@@ -664,9 +654,8 @@ impl Session {
         file.sync_all()?;
         drop(file);
         std::fs::rename(&temporary, &path)?;
-        if let Ok(directory) = std::fs::File::open(&self.home) {
-            let _ = directory.sync_all();
-        }
+        #[cfg(unix)]
+        std::fs::File::open(&self.home)?.sync_all()?;
         Ok(())
     }
 }

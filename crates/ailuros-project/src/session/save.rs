@@ -146,6 +146,7 @@ impl Session {
                 )));
             }
         };
+        self.record_saved(&revision, &members, &BTreeMap::new())?;
         self.exported = Some(revision.clone());
         self.exported_members = members;
         if !self.history.contains(&revision) {
@@ -165,8 +166,8 @@ impl Session {
                 blocked,
             },
         };
-        let members = self.exported_members.clone();
-        self.adopted_save(&revision, &members)?;
+        self.pending_save = None;
+        self.write_state()?;
         Ok(outcome)
     }
 

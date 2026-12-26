@@ -365,7 +365,7 @@ pub enum Editor {
     reason = "AddWithMetadata retains its public inline component and metadata"
 )]
 pub enum Mutation {
-    #[schemars(skip)]
+    #[schemars(description = "Only the registered local editor may submit the matching live proposal.")]
     OwnerEdit {
         workspace: u64,
         owner: Editor,

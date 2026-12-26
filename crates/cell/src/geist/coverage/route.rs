@@ -223,6 +223,7 @@ pub(super) fn restriction(family: &str, member: &str) -> Option<&'static str> {
         return Some("Requires direct one-use preparation on the panel. Only null args cross the binding.");
     }
     match (family, member) {
+        ("mutation","owner-edit")=>Some("Requires the registered local editor and its one-use proposal. Unavailable to saved bindings."),
         ("topology","undo")=>Some("Requires a global-scene-history grant and review at the current scene version"),
         ("shortcuts","edit.undo"|"edit.redo")=>Some("Requires explicit global-scene-history authority"),
         ("workspace","run-command")=>Some("Undo and redo require explicit global-scene-history authority"),
@@ -570,7 +571,10 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
                 add("readback","nucleus/src/canvas/state.rs::handle")?;
             }
         }
-        if matches!(family,"mutation"|"canvas-components"|"canvas-settings")
+        if family=="mutation" && member=="owner-edit" {
+            add("registered editor","interface/src/canvas_host/editor.rs::commit_editor")?;
+            add("guard and receipt","nucleus/src/canvas/state.rs::accept_owner_edit")?;
+        } else if matches!(family,"mutation"|"canvas-components"|"canvas-settings")
             || (family=="canvas" && member=="mutate") {
             add("guard and receipt","nucleus/src/canvas/state.rs::mutate")?;
             add("native edit","nucleus/src/canvas/state/mutation.rs::apply")?;

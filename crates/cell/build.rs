@@ -858,7 +858,8 @@ fn handlers(sources: &mut Sources) -> Value {
         ("engine", "karma/src/program/evaluate/node.rs", "evaluate_node boundary_value"),
         ("engine", "engine/src/canvas.rs", "register_canvas canvas_action dispatch"),
         ("engine", "nucleus/src/canvas/validation/requests.rs", "validate"),
-        ("engine", "nucleus/src/canvas/state.rs", "handle mutate"),
+        ("engine", "nucleus/src/canvas/state.rs", "handle mutate accept_owner_edit"),
+        ("engine", "interface/src/canvas_host/editor.rs", "commit_editor"),
         ("engine", "nucleus/src/canvas/state/mutation.rs", "apply"),
         ("engine", "interface/src/canvas_host.rs", "action"),
         ("engine", "interface/src/scene_doc/canvas.rs", "dispatch"),
@@ -1093,6 +1094,8 @@ fn handlers(sources: &mut Sources) -> Value {
             "describe discover handle perform read_project verified",
         ),
         ("desktop", "interface/src/geist.rs", "handle route"),
+        ("desktop", "interface/src/theme/live.rs", "invoke"),
+        ("desktop", "interface/src/theme/inspect.rs", "read"),
         ("desktop", "interface/src/commands.rs",
             "table program_command stage_command stage_bindings unavailable"),
         (

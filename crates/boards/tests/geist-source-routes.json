@@ -739,8 +739,8 @@
     }
   },
   "sources": [
-    {"source":"39593c5b9d66faf86fe31c62c381e332003c07a8f06cbafee206cdfe947f7605","at":"boards/src/assertions/editor.rs::chip_rows#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
-    {"source":"db8e90fa556370f0014b3cd411fd5dfde78c586ac4c61e8419396e8b6d3de502","at":"boards/src/assertions/editor.rs::suggestions#1","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"c66d2bda76c859c28911a093e9be1fd7e9e89d56b700019b4b740f00f2edc21c","at":"boards/src/assertions/editor.rs::chip_rows#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"0852b83452a42b1fa3a4b7d947d00faa28986f8901c995ea17f3353675c08e91","at":"boards/src/assertions/editor.rs::suggestions#1","targets":{"lince_controls::look::make_button":"look.make_button"}},
     {"source":"d8d790319e8952e280827f0234b97cf06e6aac8ac4d55b6e0a1dd98a528b1dce","at":"boards/src/assertions/view.rs::view#0","targets":{"kit::button":"kit.button"}},
     {"source":"2e5f91a1429ee8a3578dab385995500adf12479881cbb8e7df469fd3ee9c85db","at":"boards/src/assertions/view.rs::chooser#1","targets":{"kit::button":"kit.button"}},
     {"source":"94e2f7a190dbdc8a874bac9d496ea06066a17c4c86971f1146eb3259182afe41","at":"boards/src/assertions/view.rs::renumber_button#2","targets":{"kit::button":"kit.button"}},

@@ -136,6 +136,8 @@ fn the_accordion_shows_every_property_in_its_group_and_says_whether_it_is_open()
     let b = d
         .find(Role::Button, "Show properties")
         .expect("the disclosure");
+    let [_, _, width, height] = d.node_rect(b).unwrap();
+    assert!(width >= 24.0 && height >= 24.0, "{width} × {height}");
     assert_eq!(
         d.c.w.rows.semantics.get(&b).and_then(|s| s.expanded),
         Some(false)

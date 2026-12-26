@@ -10,6 +10,7 @@ use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::Mods;
 use lince_content::world::World;
+use lince_controls::look::MIN_TARGET;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -694,7 +695,7 @@ fn chip_rows(w: &mut World, parent: NodeIdx, chip: Chip, st: &Rc<State>) -> Node
             row,
             NodeKind::Box,
             LayoutStyle::default()
-                .fixed(20.0, 24.0)
+                .fixed(MIN_TARGET, MIN_TARGET)
                 .align(Align::Centre, Align::Centre),
             Visual::NONE,
         );

@@ -159,7 +159,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         w.untrack(|w| {
             let b = w.label(
                 meta,
-                LayoutStyle::default().pad_xy(0., 2.),
+                LayoutStyle::default()
+                    .pad_xy(0., 4.)
+                    .min_w(look::MIN_TARGET)
+                    .min_h(look::MIN_TARGET),
                 look::text(look::SMALL, SECONDARY),
                 label,
             );
@@ -188,7 +191,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             };
             let n = w.label(
                 slot,
-                LayoutStyle::default().pad_xy(0., 2.),
+                LayoutStyle::default()
+                    .pad_xy(0., 4.)
+                    .min_w(look::MIN_TARGET)
+                    .min_h(look::MIN_TARGET),
                 look::text(look::SMALL, SECONDARY),
                 name,
             );
@@ -633,7 +639,9 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         LayoutStyle::row()
             .gap(2.)
             .pad_xy(4., 2.)
-            .align(Align::Start, Align::Centre),
+            .min_w(look::MIN_TARGET)
+            .min_h(look::BUTTON_MIN_H)
+            .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
     look::hover_visual(

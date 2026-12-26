@@ -104,6 +104,9 @@ fn chips_show_the_records_assertions_and_follow_renames_in_place() {
     d.wait(Wait::Visible(Role::Label, "#depends-on @project".into()), 3)
         .unwrap();
     assert_eq!(count(&d, Role::Button, "Remove this assertion"), 2);
+    let remove = d.find(Role::Button, "Remove this assertion").unwrap();
+    let [_, _, width, height] = d.node_rect(remove).unwrap();
+    assert!(width >= 24.0 && height >= 24.0, "{width} × {height}");
     let chip = d.find(Role::Label, "#depends-on @project").unwrap();
     assert_eq!(d.readable(chip).verdict, Ok(()));
     patch(&mut d, ROWS, 1, 2, 102, "target", t("projet"));

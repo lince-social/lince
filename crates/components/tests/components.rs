@@ -158,6 +158,9 @@ fn the_record_card_keeps_its_accordion_per_record() {
         d.find(Role::Label, "Planning").is_none(),
         "the accordion starts closed"
     );
+    let b = d.find(Role::Button, "Show or hide properties").unwrap();
+    let [_, _, width, height] = d.node_rect(b).unwrap();
+    assert!(width >= 24.0 && height >= 24.0, "{width} × {height}");
     d.click(Role::Button, "Show or hide properties").unwrap();
     assert!(
         d.find(Role::Label, "Planning").is_some(),

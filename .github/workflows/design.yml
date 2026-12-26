@@ -36,9 +36,9 @@ jobs:
           CARGO_PROFILE_TEST_DEBUG: "0"
         run: |
           source .github/scripts/design-home.sh
-          cargo test --locked --no-fail-fast --lib -p lince-sync -p lince-controls -p lince-records \
+          cargo test --locked --no-fail-fast --lib -p lince-sync -p lince-controls -p lince-records -p lince-boards \
             -p lince-components -p lince-workspace -p lince-sands -p lince-life -p lince-fiote-castle -p lince-i18n -p lince-spaces \
-            --test components --test dynamics --test composition_stage --test null_stage --test controls --test create --test view --test protein --test edit_panel \
+            --test assertions --test components --test dynamics --test composition_stage --test null_stage --test controls --test create --test view --test protein --test edit_panel \
             --test karma --test karma_panels --test karma_sim
           cargo test --locked -p lince-stage --lib present::governor::tests
           cargo test --locked -p lince-laboratory --test workspace_references laminar_channel

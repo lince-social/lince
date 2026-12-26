@@ -528,8 +528,9 @@ fn bar_button(
         parent,
         NodeKind::Box,
         LayoutStyle::row()
+            .min_w(lince_controls::look::MIN_TARGET)
             .min_h(TOOLBAR_MIN_H)
-            .align(Align::Start, Align::Centre),
+            .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
     w.bound_label(b, LayoutStyle::default(), text(size, INK), label);

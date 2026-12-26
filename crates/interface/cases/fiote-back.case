@@ -87,3 +87,5 @@ wait for button "Add" in "Fiote"
 click button "← Where does adding a contact get confusing?" in "Fiote"
 wait for field "Message" in "Fiote" value "An unsent reply"
 tree
+settle 0.5
+snapshot "conversation"

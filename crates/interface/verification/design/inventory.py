@@ -5,6 +5,8 @@ import re
 import sys
 from pathlib import Path
 
+from defaults import targets
+
 
 crates = Path(__file__).resolve().parents[3]
 
@@ -225,10 +227,41 @@ def catalogue(report):
         raise SystemExit("Missing a successful store_components_show case")
 
 
+def replay_targets(report):
+    count = samples = small = overlaps = 0
+    flagged = []
+    for case in report["cases"]:
+        for index, step in enumerate(case["steps"], 1):
+            if step["step"] != "tree":
+                continue
+            tree = step.get("detail", {}).get("tree")
+            if not tree:
+                continue
+            samples += 1
+            measured, tiny, pairs = targets(tree)
+            count += measured
+            small += len(tiny)
+            overlaps += len(pairs)
+            if tiny or pairs:
+                flagged.append((case["case"], index, len(tiny), len(pairs)))
+    print(f"\n## Interactive targets across {samples} control trees\n")
+    print(f"Of {count} target observations, {small} are smaller than 24 × 24. "
+          f"{overlaps} pairs overlap by more than 2 pixels on both axes within the same item and slot. "
+          "The same control can appear in multiple steps. Only explicit tree samples are included.")
+    if flagged:
+        print("\nFind these steps in `results.json` to inspect each target and its coordinates.\n")
+        print("| Case | Step | Small targets | Overlapping pairs |")
+        print("|---|---:|---:|---:|")
+        for name, index, tiny, pairs in flagged:
+            print(f"| `{name}` | {index} | {tiny} | {pairs} |")
+
+
 if __name__ == "__main__":
     print("# Design inventory\n")
     gaps = references() + command_references() + transfer_references() + fiote_references()
     if len(sys.argv) > 1:
-        catalogue(json.loads(Path(sys.argv[1]).read_text()))
+        report = json.loads(Path(sys.argv[1]).read_text())
+        replay_targets(report)
+        catalogue(report)
     if gaps:
         raise SystemExit(f"Review missing source references for {', '.join(gaps)}")

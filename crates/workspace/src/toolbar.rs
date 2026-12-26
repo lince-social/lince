@@ -13,7 +13,7 @@ pub const PAD: f32 = 4.0;
 pub const CONTROL_H: f32 = 40.0;
 pub const EDIT_W: f32 = 40.0;
 pub const ROW_H: f32 = CONTROL_H + 2.0 * PAD;
-pub const CORNER: f32 = 22.0;
+pub const CORNER: f32 = look::MIN_TARGET;
 pub const SIZE: [f32; 2] = [553.0, ROW_H];
 pub const ZOOM_STEP: f64 = 1.2;
 

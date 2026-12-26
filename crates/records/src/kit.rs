@@ -73,6 +73,7 @@ pub fn plain_button(
         parent,
         LayoutStyle::default()
             .pad(look::INPUT_PAD)
+            .min_w(look::MIN_TARGET)
             .min_h(look::BUTTON_MIN_H),
         text(size, SAND_INK),
         label,

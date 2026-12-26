@@ -32,10 +32,9 @@ pub const MAX_FIELD_BYTES: usize = 16_384;
 pub const MAX_FILTER_CHARS: usize = 256;
 const SLUG_REFUSAL: &str = "Use an optional lowercase slug with letters, numbers, hyphens or dots";
 const COLUMNS: [&str; 5] = ["Name", "Slug", "Condition", "Threshold", "Consequence"];
-const HIT: f32 = 24.0;
-const SELECTION: f32 = HIT + 2.0 * look::CASTLE_GAP;
+const SELECTION: f32 = look::MIN_TARGET + 2.0 * look::CASTLE_GAP;
 const CHECK: f32 = 16.0;
-const MARGIN: f32 = HIT + look::CASTLE_GAP;
+const MARGIN: f32 = look::MIN_TARGET + look::CASTLE_GAP;
 const ACTION: f32 = 16.0;
 const INFO: f32 = 14.0;
 const PANEL_FRAME: Visual = Visual::NONE;
@@ -788,7 +787,7 @@ fn icon(
         parent,
         NodeKind::Box,
         LayoutStyle::row()
-            .fixed(HIT, HIT)
+            .fixed(look::MIN_TARGET, look::MIN_TARGET)
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
@@ -807,7 +806,7 @@ fn checkbox(
         parent,
         NodeKind::Box,
         LayoutStyle::row()
-            .fixed(HIT, HIT)
+            .fixed(look::MIN_TARGET, look::MIN_TARGET)
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
@@ -1223,7 +1222,7 @@ fn headings(
                 cell,
                 NodeKind::Box,
                 LayoutStyle::row()
-                    .fixed(HIT, HIT)
+                    .fixed(look::MIN_TARGET, look::MIN_TARGET)
                     .align(Align::Centre, Align::Centre),
                 Visual::NONE,
             );

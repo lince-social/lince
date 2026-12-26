@@ -46,6 +46,7 @@ pub const LINE_HEIGHT: f32 = 1.2;
 pub const ROW_GAP: [f32; 2] = [8.0, 6.0];
 pub const COLUMN_GAP: f32 = 8.0;
 pub const BUTTON_PAD: [f32; 2] = [8.0, 5.0];
+pub const MIN_TARGET: f32 = 24.0;
 pub const BUTTON_MIN_H: f32 = 30.0;
 pub const FOCUS_PAD: f32 = 4.0;
 pub const SECTION: f32 = 18.0;

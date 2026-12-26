@@ -186,8 +186,8 @@
     }
   },
   "sources": [
-    {"source":"62a811285edd9a9aa04a0e619bd0877a4edf3a31c989404411c47c9dfa270596","at":"components/src/card.rs::bar_button#0","targets":{"Action::Fn":"node.click"}},
-    {"source":"f1e52c69788181cff9ed0de776e525b60b72437e2b28d7eff0f1caa4ab9e99e0","at":"components/src/card.rs::record_card_body#1","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"c51e26eb31789a50a1a6975cb98b59dd6ed900f9447371c31da579b0631dc041","at":"components/src/card.rs::bar_button#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"bd70b6ac2a5cafbdcf34adc94c10874bf005a90a79863b8440162174c1ae5d3a","at":"components/src/card.rs::record_card_body#1","targets":{"crate::parts::button":"parts.button"}},
     {"source":"59f505c0c925aa8fd3e4b2c6baa77964197add634c2d3727408928a930dd34d6","at":"components/src/castles.rs::button#1","targets":{"crate::parts::button":"parts.button"}},
     {"source":"c2eb6092d74233a8c62f8a885e3aa0618077d7ed0d0f18cafceee835cc289fdc","at":"components/src/castles.rs::castles_component#2","targets":{"lince_content::rows::Action::Fn":"field.submit.castles_component"}},
     {"source":"a4f1d936a1348f5dfb5404aa878f7690a662301bbe680268ea0d1a4d7a37fcb3","at":"components/src/editor.rs::find_bar#0","targets":{"Action::Fn":"node.click"}},

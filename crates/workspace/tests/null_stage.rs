@@ -169,6 +169,10 @@ fn run() -> Run {
     }
 }
 
+const CORNER_CENTRE: [f64; 2] = [
+    toolbar::CORNER as f64 * 0.5,
+    480.0 - toolbar::CORNER as f64 * 0.5,
+];
 const TOGGLE: [f64; 2] = [
     toolbar::PAD as f64 + toolbar::EDIT_W as f64 * 0.5,
     480.0 - toolbar::PAD as f64 - toolbar::CONTROL_H as f64 * 0.5,
@@ -187,7 +191,7 @@ fn into_edit_mode(r: &mut Run) {
     idle(&mut r.stage, "at start");
     assert_eq!(
         item_box(&mut r.stage, r.corner),
-        Some(([11.0, 469.0], [toolbar::CORNER, toolbar::CORNER])),
+        Some((CORNER_CENTRE, [toolbar::CORNER, toolbar::CORNER])),
         "the corner mark"
     );
     assert_eq!(
@@ -201,7 +205,7 @@ fn into_edit_mode(r: &mut Run) {
         )),
         "the toolbar"
     );
-    pointer(&mut r.stage, [11.0, 469.0], &[PointerCtl::Motion]);
+    pointer(&mut r.stage, CORNER_CENTRE, &[PointerCtl::Motion]);
     wait("the toolbar drawn", || drawn(&mut r.stage, r.bar));
     idle(&mut r.stage, "revealed");
     pointer(&mut r.stage, TOGGLE, &[PointerCtl::Motion]);

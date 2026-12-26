@@ -13,6 +13,7 @@ use lince_content::world::{Builder, FieldBinding, World};
 use lince_controls::look::{self, BODY, INK};
 use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -94,6 +95,7 @@ struct Kept {
     history: Cell<Option<MutationId>>,
     history_rev: Signal<u32>,
     outputs: RefCell<FxHashMap<Arc<str>, MutationId>>,
+    input: RefCell<FxHashMap<Arc<str>, VecDeque<String>>>,
     outputs_rev: Signal<u32>,
     starting: Signal<bool>,
     creating: Signal<bool>,
@@ -137,6 +139,7 @@ impl Store {
             history: Cell::new(None),
             history_rev: w.signal(0),
             outputs: RefCell::default(),
+            input: RefCell::default(),
             outputs_rev: w.signal(0),
             starting: w.signal(false),
             creating: w.signal(false),
@@ -490,7 +493,7 @@ fn paste(
 
 fn send_input(
     w: &mut World,
-    k: &Kept,
+    k: &Rc<Kept>,
     run: &Arc<str>,
     text: String,
     note: Arc<str>,
@@ -499,6 +502,30 @@ fn send_input(
     let Some(record) = w.peek(k.record).flatten() else {
         return;
     };
+    if let Some(queue) = k.input.borrow_mut().get_mut(run) {
+        if let Some(last) = queue.back_mut()
+            && last.len() + text.len() <= MAX_PASTE_BYTES
+        {
+            last.push_str(&text);
+        } else {
+            queue.push_back(text);
+        }
+        return;
+    }
+    k.input.borrow_mut().insert(run.clone(), VecDeque::new());
+    write_input(w, k.clone(), record, run.clone(), text, note, told);
+}
+
+fn write_input(
+    w: &mut World,
+    k: Rc<Kept>,
+    record: RecordId,
+    run: Arc<str>,
+    text: String,
+    note: Arc<str>,
+    told: Signal<Option<(Arc<str>, Arc<str>)>>,
+) {
+    let visit = k.visit.get();
     let id = w.run(
         Some(k.item),
         Some(record),
@@ -509,12 +536,26 @@ fn send_input(
         .spec(),
     );
     w.on_run_end(id, move |w, state| {
+        w.forget_run(id);
+        if visit != k.visit.get() {
+            return;
+        }
+        let next = k
+            .input
+            .borrow_mut()
+            .get_mut(&run)
+            .and_then(VecDeque::pop_front);
+        if matches!(state, RunState::Done(_))
+            && let Some(text) = next
+        {
+            return write_input(w, k, record, run, text, note, told);
+        }
+        k.input.borrow_mut().remove(&run);
         if let RunState::Failed(why) = state
             && w.rt_ref().signal_alive(told.id)
         {
-            w.set(told, Some((note.clone(), why.clone())));
+            w.set(told, Some((note, why.clone())));
         }
-        w.forget_run(id);
     });
 }
 
@@ -625,6 +666,7 @@ fn set_open(w: &mut World, k: &Kept, run: &Arc<str>, on: bool) {
 
 fn show(w: &mut World, k: &Kept, record: Option<RecordId>) {
     k.visit.set(k.visit.get().wrapping_add(1));
+    k.input.borrow_mut().clear();
     if let Some(id) = k.history.take() {
         w.forget_run(id);
     }
@@ -1144,10 +1186,6 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
     let k2 = k.clone();
     let start = look::button(w, title, "Run", move |w| run(w, &k2));
     w.set_layout(start, look::button_layout().h(Sizing::Fixed(LINE_H)));
-    let (starting, runs) = (k.starting, k.runs);
-    look::bind_action_style(w, start, look::ActionStyle::Primary, move |w| {
-        w.get(starting) || w.with(runs, |runs| runs.iter().any(|r| r.finished_ms.is_none()))
-    });
     let expanded = w.signal(false);
     let item = k.item;
     let editor = w.node(
@@ -1309,6 +1347,12 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
     let language = w
         .ext::<Languages>()
         .and_then(|all| all.0.borrow().get(&record).copied());
+    let (starting, runs) = (k.starting, k.runs);
+    look::bind_action_style(w, start, look::ActionStyle::Primary, move |w| {
+        language.is_some_and(|state| !matches!(w.get(state), Ok(Some(_))))
+            || w.get(starting)
+            || w.with(runs, |runs| runs.iter().any(|r| r.finished_ms.is_none()))
+    });
     w.bound_label(
         directory,
         LayoutStyle::default().w(Sizing::Fill(1.0)),
@@ -1734,6 +1778,97 @@ mod finder_tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn sent(d: &StageDouble) -> Vec<(MutationId, Arc<str>, Arc<str>)> {
+        d.c.w
+            .store
+            .out
+            .iter()
+            .filter_map(|request| {
+                let Request::Run { id, spec, .. } = request else {
+                    return None;
+                };
+                match FilesRun::parse(spec)? {
+                    Ok(FilesRun::CommandInput { run, text }) => Some((*id, run, text)),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn enter_waits_for_its_text_and_a_refused_write_discards_the_tail() {
+        let (mut d, store) = finder(SIZE[0]);
+        let k = store.kept.get(&d.c.w, 1).unwrap();
+        show(d.w(), &k, Some(45));
+        let told = d.w().signal(None);
+        let type_text = |d: &mut StageDouble, run: &str, text: &str| {
+            send_input(
+                d.w(),
+                &k,
+                &run.into(),
+                text.into(),
+                "Following".into(),
+                told,
+            );
+        };
+        type_text(&mut d, "one", "o");
+        type_text(&mut d, "one", "k");
+        type_text(&mut d, "one", "\r");
+        type_text(&mut d, "two", "no");
+        type_text(&mut d, "two", "\r");
+        let writes = sent(&d);
+        assert_eq!(writes.len(), 2);
+        assert_eq!(&*writes[0].2, "o");
+        assert_eq!(&*writes[1].2, "no");
+        for (id, result) in [
+            (writes[0].0, Ok(None)),
+            (writes[1].0, Err("Refused".into())),
+        ] {
+            d.w().apply_envelope(&Envelope {
+                stamp: 1,
+                body: Body::Receipt(Receipt::Done { id, result }),
+            });
+        }
+        let writes = sent(&d);
+        assert_eq!(writes.len(), 3);
+        assert_eq!(&*writes[2].1, "one");
+        assert_eq!(&*writes[2].2, "k\r");
+        assert_eq!(&*d.w().peek(told).flatten().unwrap().1, "Refused");
+        type_text(&mut d, "one", "later");
+        show(d.w(), &k, Some(84));
+        d.w().apply_envelope(&Envelope {
+            stamp: 2,
+            body: Body::Receipt(Receipt::Done {
+                id: writes[2].0,
+                result: Ok(None),
+            }),
+        });
+        assert_eq!(sent(&d).len(), 3);
+    }
+
+    #[test]
+    fn run_waits_for_the_selected_language() {
+        let (mut d, store) = finder(SIZE[0]);
+        let k = store.kept.get(&d.c.w, 1).unwrap();
+        let state = language_settings(d.w(), 45);
+        show(d.w(), &k, Some(45));
+        d.pump();
+        let button = d.find(Role::Button, "Run").unwrap();
+        assert!(d.c.w.rows.semantics[&button].disabled);
+        d.w().set(
+            state,
+            Ok(Some(CommandSettings {
+                language: CommandLanguage::Bash,
+                managed: false,
+            })),
+        );
+        d.pump();
+        assert!(!d.c.w.rows.semantics[&button].disabled);
+        d.w().set(state, Err("Unavailable".into()));
+        d.pump();
+        assert!(d.c.w.rows.semantics[&button].disabled);
     }
 
     #[test]

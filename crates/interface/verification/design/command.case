@@ -22,6 +22,8 @@ wait for button "Local echo — @read-token"
 key Enter
 wait for field "Command title" value "Local echo"
 expect button "Show or hide this run's output" absent
+wait for button "Bash" selected
+wait for button "Run" enabled
 click button "Run"
 wait for button "Stop"
 wait for group "Run output"
@@ -34,6 +36,7 @@ type "ok"
 key Enter
 wait for button "Show or hide this run's output" value "*Exit 0*"
 wait gone button "Stop"
+wait for button "Run" enabled
 click button "Run"
 wait for button "Stop"
 edit on

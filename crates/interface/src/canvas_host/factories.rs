@@ -160,6 +160,9 @@ pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String
                 settings.insert("state".into(), json!(state));
                 if let Some(query) = setting(s, p.pid, "kanban.query") {
                     settings.insert("kanban.query".into(), json!(query));
+                    if nucleus::valid_uid(query, "r") {
+                        bindings.push(query.to_owned());
+                    }
                 }
                 bindings.extend(refs);
                 bindings.sort();
@@ -226,6 +229,12 @@ pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String
                             || (key == "kanban.query" && kanban::remote_query(&settings)))
                     {
                         continue;
+                    }
+                    if let Some(s) = value.as_str()
+                        && matches!(key.as_str(), "todo.protein" | "kanban.query")
+                        && nucleus::valid_uid(s, "r")
+                    {
+                        ids.insert(s.to_owned());
                     }
                     if let Some(s) = value.as_str()
                         && let Ok(v) = serde_json::from_str::<Json>(s)
@@ -389,6 +398,11 @@ pub(super) fn build(
                                 {
                                     return Err("Invalid Sand text or text area.".into());
                                 }
+                            }
+                            ("kanban", "kanban.query") | ("todo", "todo.protein")
+                                if nucleus::valid_uid(raw, "r") && !bindings.contains(raw) =>
+                            {
+                                return Err("Include the saved Protein UID in bindings.".into());
                             }
                             ("kanban", "state") => {
                                 kanban::validate(raw, bindings)?;

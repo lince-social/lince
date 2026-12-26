@@ -3,7 +3,7 @@ pub mod fields;
 mod project;
 pub mod tiling;
 pub(super) use copy::CREATED;
-pub use project::Project;
+pub use project::{Input, Project, Template};
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -318,12 +318,19 @@ impl Item {
                     let key =
                         super::fields::key(kind, name).ok_or("Unknown configuration field.")?;
                     if matches!(key, "kanban.query" | "todo.protein") && value != "" {
-                        let query: Value = serde_json::from_str(
-                            value.as_str().ok_or("Choose a saved Protein query.")?,
-                        )
-                        .map_err(|_| "Choose a local Record query.")?;
-                        if query["source"] != "record" || query.get("organ").is_some() {
-                            return Err("Resolve a remote query in its own Castle.".into());
+                        let raw = value.as_str().ok_or("Choose a saved Protein query.")?;
+                        if crate::valid_uid(raw, "r") {
+                            if !self.bindings.iter().any(|uid| uid == raw) {
+                                return Err(
+                                    "Include the saved Protein in the reviewed bindings.".into()
+                                );
+                            }
+                        } else {
+                            let query: Value = serde_json::from_str(raw)
+                                .map_err(|_| "Choose a local Record query.")?;
+                            if query["source"] != "record" || query.get("organ").is_some() {
+                                return Err("Resolve a remote query in its own Castle.".into());
+                            }
                         }
                     }
                     settings.insert(key.to_owned(), value.clone());

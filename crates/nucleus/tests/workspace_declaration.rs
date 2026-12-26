@@ -419,3 +419,24 @@ fn file_token_edits_merge_with_other_edits_to_the_same_inactive_theme() {
         .insert("Accent".into(), "#204081".into());
     assert!(base.external_edit(&live, &file, 7, 4).is_err());
 }
+
+#[test]
+fn a_saved_protein_reference_is_explicitly_bound_before_copy() {
+    let mut file = desk();
+    let protein = nucleus::new_uid("r");
+    file.layout.items[0]
+        .config
+        .insert("protein".into(), protein.clone().into());
+    assert!(file.copy(&nucleus::new_uid("request")).is_err());
+    file.layout.items[0].bindings.push(protein.clone());
+    let Mutation::Batch { mutations } = file.copy(&nucleus::new_uid("request")).unwrap() else {
+        panic!()
+    };
+    assert!(
+        mutations
+            .iter()
+            .any(|m| matches!(m,Mutation::AddWithMetadata {
+        component:nucleus::canvas::Component::Native{settings,bindings,..},..
+    } if settings["todo.protein"]==protein && bindings==std::slice::from_ref(&protein)))
+    );
+}

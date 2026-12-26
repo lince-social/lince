@@ -306,6 +306,7 @@ impl Router {
             }
             DynCmd::Resize { row, size } => self.by_row(row, WorldCmd::Resize { row, size }),
             DynCmd::Move { row, pose } => self.by_row(row, WorldCmd::Move { row, pose }),
+            DynCmd::Restore { row, pose } => self.by_row(row, WorldCmd::Restore { row, pose }),
             DynCmd::SetBody { row, change } => self.by_row(row, WorldCmd::SetBody { row, change }),
             DynCmd::SetArea { world, area, spec } => {
                 if self.worlds.contains_key(&world) {

@@ -119,6 +119,10 @@ pub enum WorldCmd {
         row: Row,
         pose: Pose,
     },
+    Restore {
+        row: Row,
+        pose: Pose,
+    },
     Hold {
         row: Row,
         target: Pose,
@@ -196,6 +200,7 @@ impl WorldCmd {
             WorldCmd::Resize { .. } => "resize",
             WorldCmd::SetBody { .. } => "set-body",
             WorldCmd::Move { .. } => "move",
+            WorldCmd::Restore { .. } => "restore",
             WorldCmd::Hold { .. } => "hold",
             WorldCmd::Release { .. } => "release",
             WorldCmd::SetCardPlane { .. } => "card-plane",
@@ -1077,7 +1082,8 @@ impl World {
                 BodyChange::Kind(k) => self.set_kind(row, k),
                 BodyChange::Flags(f) => self.set_flags(row, f, out),
             },
-            WorldCmd::Move { row, pose } => self.move_body(row, pose, out),
+            WorldCmd::Move { row, pose } => self.move_body(row, pose, true, out),
+            WorldCmd::Restore { row, pose } => self.move_body(row, pose, false, out),
             WorldCmd::Hold { row, target } => self.hold(row, target, out),
             WorldCmd::Release { row, vel, cancel } => self.release(row, vel, cancel, out),
             WorldCmd::SetCardPlane { area, frame, spec } => {
@@ -1579,7 +1585,7 @@ impl World {
         self.eng.wake(h);
     }
 
-    fn move_body(&mut self, row: Row, pose: Pose, out: &mut Outbox) {
+    fn move_body(&mut self, row: Row, pose: Pose, emit: bool, out: &mut Outbox) {
         let Some(s) = self.slot_of(row) else { return };
         if self.slots[s].as_ref().expect("row map").held.is_some() {
             self.hold(row, pose, out);
@@ -1592,7 +1598,7 @@ impl World {
         self.eng.set_linvel(h, [0.0; 3], true);
         self.eng.stop_turning(h);
         self.mark_changed(row);
-        self.update_membership(s, true, out);
+        self.update_membership(s, emit, out);
         self.restart_graphs_of(row, Restart::Moved);
     }
 

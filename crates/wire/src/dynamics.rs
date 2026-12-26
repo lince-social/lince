@@ -657,6 +657,10 @@ pub enum DynCmd {
         row: Row,
         pose: Pose,
     },
+    Restore {
+        row: Row,
+        pose: Pose,
+    },
     SetBody {
         row: Row,
         change: BodyChange,

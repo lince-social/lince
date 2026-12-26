@@ -121,6 +121,27 @@ fn appearing_inside_or_drawing_an_area_over_cards_is_not_a_crossing() {
 }
 
 #[test]
+fn restoring_a_layout_updates_membership_without_a_crossing_or_record_write() {
+    let mut w = world();
+    kanban(&mut w);
+    record_card(&mut w, 10, 0.0, 0.0, 7);
+    let out = apply(
+        &mut w,
+        WorldCmd::Restore {
+            row: 10,
+            pose: Pose::flat(800.0, 0.0),
+        },
+    );
+    assert_eq!(w.inside(10), Some(&[2u32][..]));
+    assert_eq!(w.record_inside(7), vec![2]);
+    assert!(writes(&out).is_empty() && area_changes(&out).is_empty());
+    assert!(out.stage.iter().any(|e| matches!(
+        e,
+        DynEvent::Membership(c) if c.row == 10 && *c.left == [1] && *c.entered == [2]
+    )));
+}
+
+#[test]
 fn a_kanban_move_by_drag_is_one_change_written_once_on_release() {
     let mut w = world();
     kanban(&mut w);

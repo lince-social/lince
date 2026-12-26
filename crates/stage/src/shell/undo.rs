@@ -223,15 +223,9 @@ impl<H: Host> Stage<H> {
     }
 
     fn replay_body(&mut self, row: Row, change: impl FnOnce(&mut Self)) {
-        let body = self.is_graph_body(row);
-        if body {
-            self.hold_body(row);
-        }
         change(self);
-        if body {
-            self.hold_moved(row);
-            self.hold_resized(row);
-            self.release_body(row);
+        if self.is_graph_body(row) {
+            self.restore_body(row);
         }
     }
 

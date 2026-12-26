@@ -997,6 +997,13 @@ impl<H: Host> Stage<H> {
         });
     }
 
+    pub(crate) fn restore_body(&mut self, row: Row) {
+        self.links.dyn_cmd.send(DynCmd::Restore {
+            row,
+            pose: self.shell.placements.resolved[row as usize],
+        });
+    }
+
     pub(crate) fn body_record(&mut self, row: Row, record: Option<u64>) {
         self.links.dyn_cmd.send(DynCmd::SetBody {
             row,

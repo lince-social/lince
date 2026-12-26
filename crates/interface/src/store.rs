@@ -206,6 +206,13 @@ pub const KINDS: &[Entry] = &[
     crate::spaces::components::MAP_ENTRY,
     crate::spaces::components::SIMULATION_ENTRY,
     Entry {
+        kind: "catwalk",
+        name: "Catwalk",
+        description: "Minesweeper. Click to reveal, hold Space to flag, or press Space on a number to clear its neighbours when the flags match.",
+        size: [556.0, 474.0],
+        group: StoreGroup::Castles,
+    },
+    Entry {
         kind: "kanban",
         name: "Kanban",
         description: "Tasks in seven columns: a card dropped in a column takes its quantity and concept.",
@@ -680,6 +687,7 @@ fn component_kind(w: &mut World, kind: &str, settings: &[(Text, Value)]) -> Opti
             ),
         }),
         "castles" => Kind::Castles,
+        "catwalk" => Kind::Catwalk,
         "organ" => Kind::Organ(OrganDef { sub: w.own_sub() }),
         "todo" => Kind::Todo(crate::component_settings::todo_def(settings, w.own_sub())),
         "kanban" => Kind::Kanban(crate::component_settings::kanban_def(settings, w.own_sub())),

@@ -88,6 +88,16 @@ pub fn replace(
     temp: &str,
     write: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> io::Result<()> {
+    replace_checked(parent, name, temp, write, || Ok(()))
+}
+
+pub fn replace_checked(
+    parent: &File,
+    name: &str,
+    temp: &str,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+    check: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
     #[cfg(unix)]
     let mut f = File::from(fs::openat(
         parent,
@@ -104,6 +114,7 @@ pub fn replace(
     let result = (|| {
         write(&mut f)?;
         f.sync_all()?;
+        check()?;
         #[cfg(unix)]
         {
             fs::renameat(parent, temp, parent, name)?;

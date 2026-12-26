@@ -171,7 +171,7 @@ impl Edits {
                         .entry(part.clone())
                         .or_default()
                         .tokens
-                        .insert(token.clone(), value.clone());
+                        .insert(token.clone(), *value);
                 } else {
                     let edit = self
                         .parts

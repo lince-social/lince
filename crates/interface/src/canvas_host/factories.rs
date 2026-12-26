@@ -158,7 +158,7 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
     out
 }
 
-fn saved_key<'a>(kind: &str, key: &'a str) -> &'a str {
+pub(super) fn saved_key<'a>(kind: &str, key: &'a str) -> &'a str {
     match (kind, key) {
         ("spaces.drawing", "state") => "drawing.strokes",
         ("spaces.shader", "slug") => "shader.castle",

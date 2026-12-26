@@ -127,9 +127,20 @@ impl State {
                     Component::Authored { base, .. } => base.as_mut(),
                     base => base,
                 };
-                let Component::Native { settings, .. } = base else {
+                let Component::Native { settings, kind, .. } = base else {
                     return Err("Choose a component with registered settings.".into());
                 };
+                if self
+                    .registry
+                    .iter()
+                    .find(|d| d.kind == *kind)
+                    .and_then(|d| d.settings.get(key))
+                    .is_none_or(|field| matches!(field, crate::canvas::Setting::Text { .. }))
+                {
+                    return Err(
+                        "Use Configure for text and settings that may contain bindings.".into(),
+                    );
+                }
                 settings.insert(key.clone(), value.clone());
                 base.validate(&self.registry, true)?;
                 Ok((vec![placement.clone()], Some(selected.workspace)))

@@ -209,6 +209,7 @@ pub struct Engine {
     pub(crate) root_key_path: std::sync::Mutex<Option<std::path::PathBuf>>,
     pub(crate) sealing_keyring_path: std::sync::Mutex<Option<std::path::PathBuf>>,
     pub(crate) nearby: std::sync::Mutex<Option<wire::Nearby>>,
+    pub(crate) workspace_root: std::sync::OnceLock<std::path::PathBuf>,
     pub(crate) file_sync_pass_lock: tokio::sync::Mutex<()>,
     pub(crate) file_sync_conflicts:
         std::sync::Mutex<std::collections::HashMap<String, Vec<file_sync::FileConflict>>>,
@@ -325,6 +326,7 @@ impl Engine {
             root_key_path: std::sync::Mutex::new(None),
             sealing_keyring_path: std::sync::Mutex::new(None),
             nearby: std::sync::Mutex::new(None),
+            workspace_root: Default::default(),
             file_sync_pass_lock: Default::default(),
             file_sync_conflicts: std::sync::Mutex::new(std::collections::HashMap::new()),
             compaction_checked_seq: Default::default(),

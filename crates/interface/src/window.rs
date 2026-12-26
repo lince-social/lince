@@ -636,7 +636,7 @@ fn run_window(
     let (journal, recovered, mut senders) = Journal::open(
         &config.scene_dir(),
         Options {
-            senders: 3,
+            senders: 4,
             ..Options::default()
         },
     )?;
@@ -859,6 +859,7 @@ fn run_window(
     });
     let castle_reader = senders.pop();
     let canvas_writer = senders.pop();
+    let checkpoint_reader = senders.pop();
     let (topology_ui, topology_jobs) = tokio::sync::mpsc::channel(16);
     let restored_items = crate::store::restorable(
         &scene,
@@ -1918,6 +1919,13 @@ fn run_window(
     } else {
         None
     };
+    let workspace_files = crate::canvas_host::checkpoint::start(
+        &config.data_dir,
+        backend.handle(),
+        backend.cell().engine.clone(),
+        workspace,
+        checkpoint_reader,
+    );
     let canvas_worker = canvas_writer
         .map(|writer| {
             crate::canvas_host::start(
@@ -3153,6 +3161,9 @@ fn run_window(
                 .map(|i| i.state.borrow().executable.clone())
         })
         .flatten();
+    if let Some(worker) = workspace_files {
+        worker.finish();
+    }
     backend.shutdown();
     if let Some(worker) = canvas_worker {
         worker.abort();

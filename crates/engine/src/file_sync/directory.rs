@@ -118,6 +118,23 @@ fn normalized_path(path: &Path) -> Result<PathBuf, EngineError> {
 }
 
 impl Engine {
+    pub fn reserve_workspace_root(&self, root: &Path) -> Result<(), EngineError> {
+        let root = normalized_path(root)?;
+        if self.workspace_root.get_or_init(||root.clone()) != &root {
+            return Err(invalid("This interface already has a workspace root."));
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_workspace_root(&self, path: &Path) -> Result<(), EngineError> {
+        if let Some(root) = self.workspace_root.get()
+            && paths_overlap(root, &normalized_path(path)?)
+        {
+            return Err(invalid("This folder overlaps the private workspace directory."));
+        }
+        Ok(())
+    }
+
     pub(crate) async fn check_legacy_sync_path(&self, config: &Value) -> Result<(), EngineError> {
         let Some(path) = config["path"].as_str().filter(|path| !path.is_empty()) else {
             return Ok(());
@@ -133,6 +150,7 @@ impl Engine {
         if config["enabled"] != true {
             return Ok(());
         }
+        self.check_workspace_root(Path::new(path))?;
         let directories = read(&self.store.pool).await?;
         if directories.is_empty() {
             return Ok(());
@@ -170,6 +188,7 @@ impl Engine {
             return Err(invalid("The sync path is too long"));
         }
         let path = normalized_path(Path::new(settings.path.trim()))?;
+        self.check_workspace_root(&path)?;
         settings.path = path
             .to_str()
             .ok_or_else(|| invalid("The sync path must be UTF-8"))?

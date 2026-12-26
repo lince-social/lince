@@ -15,6 +15,7 @@ pub const MAX_STATE_PLACEMENTS: usize = 16_384;
 
 pub mod appearance;
 pub mod authoring;
+pub mod declaration;
 pub mod room;
 pub mod scene;
 mod state;

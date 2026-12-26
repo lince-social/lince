@@ -224,6 +224,49 @@ pub(super) fn plan(
                 }
             }
         }
+        if rebuild
+            && previous.is_some_and(|p| p.content == item.placement.content)
+            && let Some(old) = b
+            && let Content::Native { kind } = &item.placement.content
+            && let (
+                api::Component::Native {
+                    settings: before,
+                    bindings: left,
+                    ..
+                },
+                api::Component::Native {
+                    settings: after,
+                    bindings: right,
+                    ..
+                },
+            ) = (
+                api::authoring::base(&old.component),
+                api::authoring::base(&a.component),
+            )
+            && left == right
+            && before.keys().all(|key| after.contains_key(key))
+        {
+            let mut merged: Vec<_> = s
+                .settings_of(pid)
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            let changed = after
+                .iter()
+                .filter(|(key, value)| before.get(*key) != Some(*value))
+                .map(|(key, _)| factories::saved_key(kind, key))
+                .collect::<BTreeSet<_>>();
+            if changed
+                .iter()
+                .all(|key| item.settings.iter().any(|(k, _)| k.as_ref() == *key))
+            {
+                for (key, value) in &item.settings {
+                    if key.as_ref() == COMPONENT || changed.contains(key.as_ref()) {
+                        put(&mut merged, key, value.clone());
+                    }
+                }
+                item.settings = merged;
+            }
+        }
         let m = &a.metadata;
         if b.is_none_or(|prev| prev.metadata.tokens != m.tokens) && !m.tokens.is_empty()
             || b.is_some_and(|prev| {

@@ -1,5 +1,6 @@
 mod apply;
 mod authoring;
+pub(crate) mod checkpoint;
 pub(crate) mod balloon;
 pub(crate) mod compose;
 pub(crate) mod desk;
@@ -424,17 +425,15 @@ impl Host {
                 native_parts::validate(&parts, edits)?;
             }
             let mut changes = apply::plan(&scene, &mut index, &before, &next.snapshot)?;
-            if let api::Request::Mutate {
-                mutation:
-                    api::Mutation::Duplicate {
-                        placement, copy, ..
-                    },
-                ..
-            } = &request
-                && let (Some(&source), Some(&target)) =
-                    (index.items.get(placement), index.items.get(copy))
-            {
-                apply::duplicate_sand(&scene, source, target, &mut changes);
+            if let api::Request::Mutate { mutation, .. } = &request {
+                for member in mutation.operations() {
+                    if let api::Mutation::Duplicate { placement, copy, .. } = member
+                        && let (Some(&source), Some(&target)) =
+                            (index.items.get(placement), index.items.get(copy))
+                    {
+                        apply::duplicate_sand(&scene, source, target, &mut changes);
+                    }
+                }
             }
             let mut normalized = scene.clone();
             for op in &changes.ops {

@@ -181,6 +181,7 @@ impl Engine {
         state: &mut FileSyncState,
         binding: Option<&DirectorySync>,
     ) -> Result<FileSyncReport, EngineError> {
+        self.check_workspace_root(dir)?;
         let mut report = FileSyncReport::default();
         let config = match binding {
             Some(item) => Some(item.export_config()),

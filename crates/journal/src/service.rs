@@ -89,6 +89,7 @@ pub enum FlushError {
 
 #[derive(Default)]
 struct Shared {
+    sequence: AtomicU64,
     stop: AtomicBool,
     failed: AtomicBool,
     labels: std::sync::Mutex<(Option<Text>, Option<Text>)>,
@@ -136,6 +137,10 @@ impl std::fmt::Debug for Sender {
 }
 
 impl Sender {
+    pub fn sequence(&self) -> u64 {
+        self.shared.sequence.load(Ordering::Acquire)
+    }
+
     pub fn push(&mut self, batch: Batch) {
         if !batch.ops.is_empty() {
             self.send(Msg::Batch(batch));
@@ -348,6 +353,7 @@ impl Journal {
         let epoch = Instant::now();
         let (core, recovered) = JournalCore::open(storage, options.config.clone(), 0)?;
         let shared = Arc::new(Shared::default());
+        shared.sequence.store(core.next_seq(), Ordering::Release);
         let (event_tx, events) = rtrb::RingBuffer::new(1_024);
         let mut lanes = Vec::new();
         let mut halves = Vec::new();
@@ -781,6 +787,7 @@ fn run<S: Storage>(
             });
             retire(Some(candidates));
         }
+        shared.sequence.store(core.next_seq(), Ordering::Release);
         SCENE_COPIES.fetch_add((versions.len() + reads.len()) as u64, Ordering::Relaxed);
         for (lane, reply) in versions {
             before_work(&mut core, &mut events, &mut waiting);

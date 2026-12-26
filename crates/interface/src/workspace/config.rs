@@ -334,6 +334,12 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
     };
     let parent = look::column(w, parent, look::INPUT_PAD);
     w.part_key(parent, "geist-authority");
+    crate::canvas_host::checkpoint::inspection::controls(
+        w,
+        parent,
+        files.clone(),
+        sh.components.model().settings,
+    );
     import::mount(w, parent);
     super::temporary::controls(w, parent);
     let settings = sh.components.model().settings;

@@ -1,4 +1,5 @@
 mod capture;
+pub(crate) mod inspection;
 #[cfg(test)]
 pub(crate) mod roundtrip;
 

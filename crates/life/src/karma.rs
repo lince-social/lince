@@ -1817,7 +1817,7 @@ fn rule_cells(
         w,
         l.left,
         0.0,
-        move |w| (paused || w.read(actions)).then_some(()),
+        move |w| w.read(actions).then_some(()),
         move |w, slot, ()| {
             let (name, glyph, q) = if paused {
                 ("Resume rule", Icon::Play, Question::Resume(id))

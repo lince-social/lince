@@ -2,7 +2,7 @@ case command_terminal
 tags interface design
 output 1340x1010
 timeout 45
-patience 4
+patience 6
 data "command-terminal"
 place "Command Castle"
 wait for field "Title"
@@ -36,6 +36,27 @@ wait for button "Show or hide this run's output" value "*Exit 0*"
 wait gone button "Stop"
 click button "Run"
 wait for button "Stop"
+edit on
+wait for group "Edit panel"
+click group "Command Castle"
+settle 0.5
+tree
+click button "Delete"
+wait for button "Cancel" focused
+key Tab
+key Enter
+wait gone group "Command Castle"
+edit off
+wait gone group "Edit panel"
+place "Command Castle"
+wait for field "Slug"
+click field "Slug"
+type "read-token"
+wait for button "Local echo — @read-token"
+key Enter
+wait for field "Command title" value "Local echo"
+wait for button "Stop"
+expect button "Run" disabled
 click button "Stop"
 wait gone button "Stop"
 wait for button "Show or hide this run's output" count 2
@@ -43,3 +64,19 @@ wait for label "Command status" value "Stopped by user"
 settle 0.75
 tree
 snapshot "stopped"
+edit on
+wait for group "Edit panel"
+drag group "Command Castle" from 617 6 to 361 6
+settle 0.5
+edit off
+wait gone group "Edit panel"
+settle 0.5
+expect group "Command Castle" width 364 within 2
+expect field "Command title" value "Local echo"
+expect button "Show or hide this run's output" count 2
+expect button "Run" enabled
+click button "Run history size"
+wait for button "Run history size" value "Restore editor"
+settle 0.5
+tree
+snapshot "narrow-command"

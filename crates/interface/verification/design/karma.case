@@ -78,7 +78,8 @@ click button "Pause"
 wait for label "Rule summary" value "2 of 2 rules · 1 enabled · 1 paused*"
 wait for label "Rule state of Orchard" value "Paused"
 expect label "Rule state of Workshop" value "Enabled"
-expect button "Resume rule" shown
+hover button "Select Orchard"
+wait for button "Resume rule"
 expect label "status" in "Karma Castle" absent
 settle 0.6
 snapshot "paused"

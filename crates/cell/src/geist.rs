@@ -1,5 +1,6 @@
 mod activation;
 mod appearance;
+mod canvas_slots;
 mod archive;
 #[cfg(all(feature = "measure", target_os = "linux"))]
 pub mod metering;
@@ -125,44 +126,7 @@ fn engine_selector(call: &Call, path: &str, domain: &nucleus::geist::Domain) -> 
         | ("set-record-stock-limit", Some("person"))
         | ("canvas", Some("canvas")) => true,
         ("add-quantity-group-exact", Some("changes")) => keys.next().is_none(),
-        ("canvas", Some("request")) => match keys.next() {
-            None | Some("operation" | "workspace" | "placement") => true,
-            Some("query") => !matches!(
-                (keys.next(), keys.next(), keys.next()),
-                (Some("edit"), Some("operation"), Some("metres"))
-            ),
-            Some("request_id" | "expected_revision") => true,
-            Some("mutation") => {
-                let mut field = keys.next();
-                if field == Some("mutations") {
-                    if keys.next().is_none_or(|index| index.parse::<usize>().is_err()) {
-                        return true;
-                    }
-                    field = keys.next();
-                }
-                match field {
-                    Some("position" | "size") => !matches!(keys.next(), Some("0" | "1")),
-                    Some("changes") => {
-                        if keys.next().is_none_or(|index| index.parse::<usize>().is_err()) {
-                            return true;
-                        }
-                        !matches!(keys.next(), Some("value")) || keys.next().is_some()
-                            || !matches!(domain,nucleus::geist::Domain::Choice(_))
-                    }
-                    Some("value") if keys.next().is_none() => {
-                        let operation=path.strip_suffix("/value").and_then(|p|call.args.pointer(p))
-                            .and_then(|m|m["operation"].as_str());
-                        match operation {
-                            Some("set-token"|"set-theme") => !matches!(domain,nucleus::geist::Domain::Choice(_)),
-                            Some("set-setting") => false,
-                            _ => true,
-                        }
-                    }
-                    _ => true,
-                }
-            },
-            _ => false,
-        },
+        ("canvas", _) => !canvas_slots::permits(call,path,domain),
         _ => false,
     }
 }
@@ -183,15 +147,7 @@ fn validate_engine_selection(call: &Call) -> Result<(), String> {
         "set-record-stock-limit" => selected("record") && call.args["person"].as_str().is_some_and(uid),
         "add-quantity-group-exact" => call.args["changes"].as_object()
             .is_some_and(|changes| changes.keys().all(|key| uid(key))),
-        "canvas" => {
-            if !call.args["canvas"].as_str().is_some_and(|id| nucleus::valid_uid(id, "canvas"))
-                && serde_json::from_value::<nucleus::canvas::Request>(call.args["request"].clone())
-                    .map_err(error)?.is_mutation()
-            {
-                return Err("Choose a fixed Canvas UID for a saved mutation".into());
-            }
-            true
-        }
+        "canvas" => return canvas_slots::validate(call),
         _ => true,
     };
     if !stable {
@@ -248,6 +204,7 @@ impl Context<'_> {
             {
                 return Err("Choose a fixed behavior and review policy".into());
             }
+            canvas_slots::component(a)?;
             if a.call.owner == "engine" {
                 if a.slots.iter().any(|(path,slot)| engine_selector(&a.call, path,&slot.domain)) {
                     return Err("A model may not rewrite a pinned operation or subject".into());

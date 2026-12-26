@@ -1,4 +1,6 @@
 mod capture;
+#[cfg(test)]
+pub(crate) mod roundtrip;
 
 #[cfg(test)]
 pub(crate) fn record_for_test(scene: &Scene, pid: Pid) -> Result<(u64, Definition), String> {

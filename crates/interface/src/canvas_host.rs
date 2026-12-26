@@ -10,6 +10,8 @@ mod history;
 pub(crate) mod inspector;
 mod item;
 pub(crate) mod kanban;
+#[path = "window/layout.rs"]
+mod layout;
 #[path = "window/native.rs"]
 pub(crate) mod native;
 pub(crate) mod native_parts;
@@ -399,6 +401,12 @@ impl Host {
         native: Option<&native::Plan>,
     ) -> Result<api::Response, String> {
         let mut index = snapshot::Index::new(&scene)?;
+        if let api::Request::Export { placement, .. } = &request
+            && index.items.get(placement).and_then(|p| scene.placements.get(p))
+                .is_some_and(|p| lince_journal::temporary::is(&scene, p.workspace))
+        {
+            return Err("Keep this workspace before exporting its components.".into());
+        }
         let mut next = self.synchronized(&scene,&view,&index)?;
         for (id,pid) in reserved {
             if index.items.insert(id.clone(), *pid).is_some() || scene.placements.contains_key(pid) {
@@ -470,6 +478,13 @@ impl Host {
             }
             let mut changes = apply::plan(&scene, &mut index, &before, &next.snapshot)?;
             if let api::Request::Mutate { mutation, .. } = &request {
+                let api::Response::Receipt { receipt } = &response else {
+                    return Err("Missing canvas receipt.".into());
+                };
+                layout::plan(
+                    &scene, &index, &before, &next.snapshot,
+                    (mutation, receipt), native.is_some(), &mut changes,
+                )?;
                 for member in mutation.operations() {
                     if let api::Mutation::Duplicate { placement, copy, .. } = member
                         && let (Some(&source), Some(&target)) =

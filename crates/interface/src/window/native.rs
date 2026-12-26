@@ -233,6 +233,8 @@ impl Queue {
 struct Restore {
     through: u64,
     boxes: BTreeSet<Pid>,
+    order: BTreeSet<Pid>,
+    flags: BTreeSet<Pid>,
     groups: BTreeSet<Pid>,
     tiling: BTreeSet<Pid>,
     removed: BTreeSet<Pid>,
@@ -250,6 +252,9 @@ impl Restore {
                 self.through = self.through.max(g.serial);
                 match &g.edit {
                     LayoutEdit::Boxes(items) => self.boxes.extend(items.iter().map(|b| b.pid)),
+                    LayoutEdit::Transfer { .. } => (),
+                    LayoutEdit::Stack(items) => self.order.extend(items.iter().map(|v| v.0)),
+                    LayoutEdit::Flags(items) => self.flags.extend(items.iter().map(|v| v.0)),
                     LayoutEdit::Pins(items) => self.boxes.extend(items.iter().map(|v| v.0)),
                     LayoutEdit::Group { members, .. } => {
                         self.groups.extend(members.iter().map(|v| v.0))
@@ -278,6 +283,29 @@ impl Restore {
                 ] {
                     ops.push(SceneOp::SetPlacement { pid, value });
                 }
+            }
+        }
+        if !self.order.is_empty() {
+            for ws in scene.workspaces.values() {
+                let mut previous = None;
+                for &pid in &ws.z_order {
+                    if self.order.contains(&pid) {
+                        ops.push(SceneOp::Stack {
+                            pid,
+                            workspace: ws.pid,
+                            at: previous.map_or(ZAt::Bottom, ZAt::Above),
+                        });
+                    }
+                    previous = Some(pid);
+                }
+            }
+        }
+        for pid in self.flags {
+            if let Some(p) = scene.placements.get(&pid) {
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Flags(p.flags),
+                });
             }
         }
         for pid in self.groups {
@@ -554,6 +582,14 @@ impl Controller {
             Edit::Rejected(r) => r.through,
             _ => 0,
         };
+        if accepted
+            && let Edit::Layout(Gesture {
+                edit: LayoutEdit::Transfer { movement, .. },
+                ..
+            }) = &work.edit
+        {
+            host.adder.native_transfer((**movement).clone());
+        }
         if !accepted {
             match work.edit {
                 Edit::Rejected(r) => restore = r,
@@ -653,6 +689,69 @@ fn layout(
 ) -> Result<Vec<Mutation>, String> {
     let mut changes = Vec::new();
     match edit {
+        LayoutEdit::Transfer { source, movement } => {
+            let to = movement.to_pid.ok_or("No destination workspace.")?;
+            let workspace = snapshot::workspace_id(scene, to);
+            if index.spaces.get(&workspace) != Some(&to) {
+                return Err("The destination workspace closed.".into());
+            }
+            for &(pid, from) in source {
+                let p = placement(scene, snapshot, pid)?;
+                if index.spaces.get(&p.workspace) != Some(&from) || from == to {
+                    return Err("A moving item changed workspaces.".into());
+                }
+                if lince_journal::temporary::is(scene, to)
+                    || lince_journal::temporary::is(scene, from)
+                {
+                    return Err("Keep temporary workspaces before moving their contents.".into());
+                }
+                scene.can_move(pid, to).map_err(|e| e.to_string())?;
+                let position = movement.landing.map_or(p.geometry.position, |landing| {
+                    let [x, y, _] = landing.position.to_units();
+                    [x, y]
+                });
+                changes.push(Mutation::Move {
+                    placement: p.id.clone(),
+                    workspace,
+                    position,
+                });
+            }
+        }
+        LayoutEdit::Stack(items) => {
+            for (pid, workspace, at) in items {
+                let p = placement(scene, snapshot, *pid)?;
+                if index.spaces.get(&p.workspace) != Some(workspace) {
+                    return Err("The placement changed workspaces.".into());
+                }
+                let above = match at {
+                    ZAt::Bottom => None,
+                    ZAt::Above(anchor) => Some(placement(scene, snapshot, *anchor)?.id.clone()),
+                    ZAt::Top => snapshot
+                        .placements
+                        .iter()
+                        .rev()
+                        .find(|other| other.workspace == p.workspace && other.id != p.id)
+                        .map(|other| other.id.clone()),
+                };
+                changes.push(Mutation::Stack {
+                    placement: p.id.clone(),
+                    above,
+                });
+            }
+        }
+        LayoutEdit::Flags(items) => {
+            for &(pid, before, after) in items {
+                let p = placement(scene, snapshot, pid)?;
+                let existing = scene.placements.get(&pid).ok_or("The placement closed.")?;
+                let metadata = super::layout::change(existing.flags, before, after, &p.metadata)?;
+                if metadata != p.metadata {
+                    changes.push(Mutation::SetMetadata {
+                        placement: p.id.clone(),
+                        metadata,
+                    });
+                }
+            }
+        }
         LayoutEdit::Boxes(boxes) => {
             for b in boxes {
                 let p = placement(scene, snapshot, b.pid)?;

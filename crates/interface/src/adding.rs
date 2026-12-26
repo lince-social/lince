@@ -130,6 +130,7 @@ enum Job {
     Save(Vec<SceneOp>),
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
     NativeFinished(u64, bool, Option<String>),
+    NativeTransfer(lince_stage::shell::moves::WorkspaceMove),
     ShowSketch(Pid, ItemId, Vec<Pid>),
     Sketch(u64, Vec<Pid>, mpsc::Sender<([u32; 2], Vec<u8>)>),
     EndSketch(u64),
@@ -402,6 +403,13 @@ impl Adder {
     }
     pub(crate) fn end_sketch(&self, frame: u64) {
         self.job(Job::EndSketch(frame));
+    }
+
+    pub(crate) fn native_transfer(&self, mut movement: lince_stage::shell::moves::WorkspaceMove) {
+        movement.placements.retain(|p| p.pid.is_none());
+        if !movement.placements.is_empty() {
+            self.job(Job::NativeTransfer(movement));
+        }
     }
 
     pub(crate) fn native_finished(&self, serial: u64, accepted: bool, message: Option<String>) {
@@ -731,6 +739,9 @@ impl Ext {
         stage: &mut Stage<H>,
         m: lince_stage::shell::moves::WorkspaceMove,
     ) {
+        if stage.submit_workspace_move(&m) {
+            return;
+        }
         let pids: Vec<Pid> = m.placements.iter().filter_map(|p| p.pid).collect();
         let to = m.to_pid.filter(|_| !pids.is_empty());
         let scene = to.and_then(|_| self.sink.as_mut().and_then(BatchSink::read_scene));
@@ -1410,6 +1421,12 @@ impl Ext {
                             .is_ok()
                     });
                     stage.capture_sketch(frame, items, write);
+                }
+                Job::NativeTransfer(m) => {
+                    if m.to_pid.is_some_and(|id| stage.workspace_of_pid(id) == Some(m.to)) {
+                        stage.carry_out_workspace_move(&m);
+                        self.moved(stage);
+                    }
                 }
                 Job::NativeFinished(serial, accepted, message) => {
                     if serial != 0 {

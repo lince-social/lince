@@ -24,6 +24,18 @@ pub struct BoxEdit {
 #[derive(Clone, Debug, PartialEq)]
 pub enum LayoutEdit {
     Boxes(Vec<BoxEdit>),
+    Transfer {
+        source: Vec<(Pid, Pid)>,
+        movement: Box<super::moves::WorkspaceMove>,
+    },
+    Stack(Vec<(Pid, Pid, ZAt)>),
+    Flags(
+        Vec<(
+            Pid,
+            lince_scene::PlacementFlags,
+            lince_scene::PlacementFlags,
+        )>,
+    ),
     Group {
         members: Vec<(Pid, Option<Pid>)>,
         group: Option<Pid>,
@@ -330,8 +342,84 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    pub fn submit_workspace_move(&mut self, m: &super::moves::WorkspaceMove) -> bool {
+        use super::moves::Moved;
+        if self.saved.submit.is_none() || !m.placements.iter().any(|p| p.pid.is_some()) {
+            return false;
+        }
+        if m.to_pid.is_none() || self.saved.ws_pid(m.to) != m.to_pid || !self.portal_move_current(m)
+        {
+            self.refuse_command(m.command, "The destination workspace changed.");
+            return true;
+        }
+        let mut source = Vec::new();
+        for p in &m.placements {
+            let Some(pid) = p.pid else { continue };
+            let row = match p.what {
+                Moved::Item(item) => self.item_row(item),
+                Moved::Window(window) => self.window_row(window),
+            };
+            let Some(from) = row
+                .filter(|&r| self.saved.pid(r) == Some(pid))
+                .and_then(|r| {
+                    let ws = self.shell.placements.workspace[r as usize];
+                    self.saved.ws_pid(self.screen_canvas(ws).unwrap_or(ws))
+                })
+            else {
+                self.refuse_command(m.command, "A moving placement is no longer available.");
+                return true;
+            };
+            source.push((pid, from));
+        }
+        self.submit_layout(LayoutEdit::Transfer {
+            source,
+            movement: Box::new(m.clone()),
+        });
+        true
+    }
+
+    pub(crate) fn save_layout_flags(&mut self, flags: Vec<(Pid, u32, u32)>) {
+        use lince_scene::PlacementFlags;
+        if flags.is_empty() {
+            return;
+        }
+        if self.saved.submit.is_some()
+            && flags
+                .iter()
+                .all(|(_, old, new)| (old ^ new) & PlacementFlags::CAPTURE_OK == 0)
+        {
+            self.submit_layout(LayoutEdit::Flags(
+                flags
+                    .into_iter()
+                    .map(|(pid, old, new)| (pid, PlacementFlags(old), PlacementFlags(new)))
+                    .collect(),
+            ));
+            return;
+        }
+        self.save_action(
+            flags
+                .into_iter()
+                .map(|(pid, _, new)| SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Flags(PlacementFlags(new)),
+                })
+                .collect(),
+        );
+    }
+
     pub(crate) fn save_action(&mut self, mut ops: Vec<SceneOp>) {
         if self.saved.submit.is_some() && !ops.is_empty() {
+            if ops.iter().all(|op| matches!(op, SceneOp::Stack { .. })) {
+                self.submit_layout(LayoutEdit::Stack(
+                    ops.into_iter()
+                        .filter_map(|op| match op {
+                            SceneOp::Stack { pid, workspace, at } => Some((pid, workspace, at)),
+                            _ => None,
+                        })
+                        .collect(),
+                ));
+                return;
+            }
             if matches!(
                 ops.as_slice(),
                 [SceneOp::SetWorkspace {

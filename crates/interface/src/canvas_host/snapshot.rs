@@ -282,7 +282,7 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
                         .collect()
                 })
                 .unwrap_or_default();
-            meta.follow_slope = p.flags.has(Flags::FOLLOW_SLOPE);
+            layout::project(&mut meta, p.flags);
             meta.pinned = p.pin.map(|pin| api::Pinned {
                 anchor: pin.anchor.map(f64::from),
                 offset: pin.offset.map(f64::from),

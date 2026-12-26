@@ -1,6 +1,6 @@
 use super::*;
 use lince_scene::{
-    Content, Group, NewPlacement, NewWorkspace, Pin, PlacementFlags as Flags, PlacementValue as P,
+    Content, Group, NewPlacement, NewWorkspace, Pin, PlacementValue as P,
     Room, RoomMember, RoomRole, Workspace, WorkspaceValue as W, WorldPos, ZAt,
 };
 use std::collections::BTreeMap;
@@ -452,11 +452,12 @@ pub(super) fn plan(
             offset: pin.offset.map(|n| n as f32),
             scale: pin.scale as f32,
         });
-        p.flags = previous
-            .map_or_else(Flags::default, |p| p.flags)
-            .with(Flags::WORLD_PINNED, m.spatial.world_pinned)
-            .with(Flags::FOLLOW_SLOPE, m.follow_slope)
-            .with(Flags::EVENT_BOUNDARY, !m.event_boundary.is_empty());
+        if m.layout_flags.contains(&api::LayoutFlag::CameraBound)
+            && !matches!(p.content, Content::Area)
+        {
+            return Err("Only a drawn Area can follow the camera.".into());
+        }
+        p.flags = layout::flags(previous.map_or(p.flags, |p| p.flags), m);
         p.group = group;
         p.room = m
             .room_member
@@ -480,6 +481,12 @@ pub(super) fn plan(
         );
         if let Some(prev) = previous {
             if prev.workspace != ws {
+                if lince_journal::temporary::is(s, ws)
+                    || lince_journal::temporary::is(s, prev.workspace)
+                {
+                    return Err("Keep temporary workspaces before moving their contents.".into());
+                }
+                s.can_move(pid, ws).map_err(|e| e.to_string())?;
                 ops.push(SceneOp::Stack {
                     pid,
                     workspace: ws,

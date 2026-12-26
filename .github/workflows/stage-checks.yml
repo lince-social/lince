@@ -18,7 +18,7 @@ on:
         type: string
         default: ''
       long_tests:
-        description: Select nucleus lince-stage together for workspace timings or one package for an extended run. Use lince-resources for Ergon, store for inventory, lince for application counters, lince-cad for six comparison workers, or lince-stage, lince-ecad, lince-journal, lince-worker or lince-interface for release probes.
+        description: Select nucleus lince-stage together for paired timings, lince-interface nucleus for desktop and save timings, or one package for an extended run. Use lince-resources for Ergon, store for inventory, lince for application counters, lince-cad for six comparison workers, or lince-stage, lince-ecad, lince-journal, lince-worker or lince-interface for release probes.
         type: boolean
         default: false
 
@@ -35,7 +35,7 @@ env:
 
 jobs:
   plan:
-    if: ${{ !(inputs.long_tests && (inputs.packages == 'lince-cad' || inputs.packages == 'nucleus lince-stage')) }}
+    if: ${{ !(inputs.long_tests && (inputs.packages == 'lince-cad' || inputs.packages == 'nucleus lince-stage' || inputs.packages == 'lince-interface nucleus')) }}
     runs-on: ubuntu-24.04
     outputs:
       active: ${{ steps.select.outputs.active }}
@@ -54,6 +54,27 @@ jobs:
           REQUESTED: ${{ inputs.packages }}
           LONG_TESTS: ${{ inputs.long_tests || false }}
         run: python3 -IB .github/scripts/stage-plan.py
+
+  workspace-desktop:
+    if: ${{ inputs.long_tests && inputs.packages == 'lince-interface nucleus' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - name: Measure workspace checkpoints and the native Action paths
+        run: bash .github/scripts/workspace-desktop.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workspace-desktop
+          path: target/workspace-desktop/*.log
+          if-no-files-found: ignore
 
   workspace-timing:
     if: ${{ inputs.long_tests && inputs.packages == 'nucleus lince-stage' }}

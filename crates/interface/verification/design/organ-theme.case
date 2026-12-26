@@ -1,0 +1,39 @@
+case theme_organ_draft
+output 2000x1280 scale 1.25
+timeout 30
+patience 6
+provider scripted
+place "Organ Castle"
+wait for label "Organ overview"
+wait for label "Connection" value "Local Organ connected"
+click button "Register Organ"
+wait for field "Name"
+click field "Name"
+type "North test"
+click field "Address"
+type "https://north.example"
+edit on
+wait for group "Edit panel"
+click button "Customization"
+click button "Workspace, canvas and interface"
+settle 0.35
+wait for combo "Theme"
+click combo "Theme"
+wait for button "Moss"
+expect button "Moss" painted
+settle 0.4
+snapshot "theme-popup"
+click button "Moss"
+settle 0.65
+click button "Done editing"
+wait gone group "Edit panel"
+expect field "Name" value "North test"
+expect field "Address" value "https://north.example"
+expect button "Save Organ" enabled
+settle 0.4
+tree
+snapshot "draft"
+click button "Save Organ"
+wait for button "Open registered Organ"
+click button "Organs"
+wait for button "North test"

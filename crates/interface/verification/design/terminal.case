@@ -1,0 +1,23 @@
+case terminal_readback
+output 1340x900
+timeout 25
+patience 5
+provider scripted
+place "terminal"
+wait for button "Open shell"
+click button "Open shell"
+settle 1.1
+drag label "Terminal" from 260 170 to 261 170
+type "printf 'answer=%s' $((73+8))"
+key Enter
+settle 0.9
+click button "Copy screen"
+click button "Close"
+camera 740 0
+settle 0.5
+place "Editable text"
+wait for field "Editable text in Sand"
+click field "Editable text in Sand"
+key Ctrl+A
+key Ctrl+V
+wait for field "Editable text in Sand" value "*answer=81*"

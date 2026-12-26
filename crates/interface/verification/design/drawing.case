@@ -1,0 +1,27 @@
+case drawing_use
+output 1160x790
+timeout 20
+patience 3
+provider scripted
+place "spaces.drawing"
+wait for group "Drawing surface"
+click button "Red"
+click button "Thick"
+drag group "Drawing surface" from 52 245 to 242 104 to 436 291 to 571 58 over 0.5
+settle 0.35
+snapshot "drawn"
+click button "Undo"
+settle 0.35
+snapshot "undo"
+click button "Redo"
+settle 0.35
+snapshot "redo"
+click button "Copy native"
+expect label "Drawing" value "Native drawing copied"
+click button "Clear"
+settle 0.3
+snapshot "cleared"
+click button "Paste native"
+settle 0.65
+tree
+snapshot "pasted"

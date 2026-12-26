@@ -54,6 +54,73 @@ fn placements(layout: &Layout) -> Vec<(String, Vec<String>, String, Geometry)> {
     records
 }
 
+pub(super) fn crossings(
+    before_layout: &Hosted,
+    after_layout: &Hosted,
+    change: &Change,
+) -> Result<BTreeMap<String, RecordChanges>, EngineError> {
+    let changed = match change {
+        Change::Move { element, .. }
+        | Change::Configure { element, .. }
+        | Change::Resize { element, .. } => element.as_str(),
+        Change::Add { element } => &element.id,
+        Change::CreateRecord { placement, .. } | Change::RestoreRecord { placement, .. } => {
+            placement
+        }
+        _ => return Ok(BTreeMap::new()),
+    };
+    let mut crossed: BTreeMap<String, BTreeMap<String, RecordChanges>> = BTreeMap::new();
+    let before_placements = placements(&before_layout.layout);
+    for (root, path, record, geometry) in placements(&after_layout.layout) {
+        geometry.validate().map_err(invalid)?;
+        let previous = before_placements
+            .iter()
+            .find(|(old_root, old_path, old_record, _)| {
+                old_root == &root && old_path == &path && old_record == &record
+            });
+        for (id, recipe) in &after_layout.layout.areas {
+            if after_layout.layout.disabled_areas.contains(id) || root != changed && id != changed {
+                continue;
+            }
+            let area = after_layout
+                .layout
+                .elements
+                .iter()
+                .find(|area| &area.id == id)
+                .ok_or_else(|| invalid("Area missing"))?;
+            let old_area = before_layout
+                .layout
+                .elements
+                .iter()
+                .find(|area| &area.id == id);
+            let was_inside = previous
+                .zip(old_area)
+                .is_some_and(|((_, _, _, previous), area)| {
+                    contains(&area.geometry, previous.position)
+                });
+            if contains(&area.geometry, geometry.position) && !was_inside {
+                crossed
+                    .entry(record.clone())
+                    .or_default()
+                    .insert(id.clone(), recipe.clone());
+            }
+        }
+    }
+    let mut changes = BTreeMap::new();
+    for (record, recipes) in crossed {
+        let mut combined = RecordChanges::default();
+        for recipe in recipes.values() {
+            if !combined.merge(recipe) {
+                return Err(invalid("Overlapping Area effects conflict"));
+            }
+        }
+        if !combined.is_empty() {
+            changes.insert(record, combined);
+        }
+    }
+    Ok(changes)
+}
+
 impl Engine {
     pub(super) async fn workspace_recipe_ceiling(
         &self,
@@ -142,68 +209,7 @@ impl Engine {
         actor: Option<&str>,
         now: DateTime<Utc>,
     ) -> Result<Vec<nucleus::Fact>, EngineError> {
-        let changed = match change {
-            Change::Move { element, .. }
-            | Change::Configure { element, .. }
-            | Change::Resize { element, .. } => element.as_str(),
-            Change::Add { element } => &element.id,
-            Change::CreateRecord { placement, .. } | Change::RestoreRecord { placement, .. } => {
-                placement
-            }
-            _ => return Ok(vec![]),
-        };
-        let mut crossed: BTreeMap<String, BTreeMap<String, RecordChanges>> = BTreeMap::new();
-        let before_placements = placements(&before_layout.layout);
-        for (root, path, record, geometry) in placements(&after_layout.layout) {
-            geometry.validate().map_err(invalid)?;
-            let previous = before_placements
-                .iter()
-                .find(|(old_root, old_path, old_record, _)| {
-                    old_root == &root && old_path == &path && old_record == &record
-                });
-            for (id, recipe) in &after_layout.layout.areas {
-                if after_layout.layout.disabled_areas.contains(id)
-                    || root != changed && id != changed
-                {
-                    continue;
-                }
-                let area = after_layout
-                    .layout
-                    .elements
-                    .iter()
-                    .find(|area| &area.id == id)
-                    .ok_or_else(|| invalid("Area missing"))?;
-                let old_area = before_layout
-                    .layout
-                    .elements
-                    .iter()
-                    .find(|area| &area.id == id);
-                let was_inside =
-                    previous
-                        .zip(old_area)
-                        .is_some_and(|((_, _, _, previous), area)| {
-                            contains(&area.geometry, previous.position)
-                        });
-                if contains(&area.geometry, geometry.position) && !was_inside {
-                    crossed
-                        .entry(record.clone())
-                        .or_default()
-                        .insert(id.clone(), recipe.clone());
-                }
-            }
-        }
-        let mut changes = BTreeMap::new();
-        for (record, recipes) in crossed {
-            let mut combined = RecordChanges::default();
-            for recipe in recipes.values() {
-                if !combined.merge(recipe) {
-                    return Err(invalid("Overlapping Area effects conflict"));
-                }
-            }
-            if !combined.is_empty() {
-                changes.insert(record, combined);
-            }
-        }
+        let changes = crossings(before_layout, after_layout, change)?;
         if changes.is_empty() {
             return Ok(vec![]);
         }

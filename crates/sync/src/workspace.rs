@@ -426,10 +426,12 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                     }
                     if op=="preview" {
                         let rev=w.get(revision);
-                        w.set(reviewed,Some((rev,change.clone(),nucleus::new_uid("request"))));
+                        let request = v["request_id"].as_str().map(str::to_owned).unwrap_or_else(||nucleus::new_uid("request"));
+                        w.set(reviewed,Some((rev,change.clone(),request)));
                         w.set(draft_base,Some(rev));
                     }
-                    if op=="preview_proposal"&&let Some(uid)=&proposal&&let Some(r)=v["base_revision"].as_i64(){w.set(reviewed_proposal,Some((uid.clone(),r,nucleus::new_uid("request"))));}
+                    if op=="preview_proposal"&&let Some(uid)=&proposal&&let Some(r)=v["base_revision"].as_i64(){let request = v["request_id"].as_str().map(str::to_owned).unwrap_or_else(||nucleus::new_uid("request"));
+                        w.set(reviewed_proposal,Some((uid.clone(),r,request)));}
                     if matches!(op,"propose"|"approve"|"reject") {
                         w.set(reviewed,None);
                         w.set(reviewed_proposal,None);

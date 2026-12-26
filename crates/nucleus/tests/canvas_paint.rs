@@ -28,8 +28,8 @@ fn mutate(state: &mut State, mutation: Mutation) -> Result<String, String> {
     Ok(receipt.request_id)
 }
 
-fn state() -> (State, String) {
-    let mut project = Definition::parse(
+fn project() -> Definition {
+    Definition::parse(
         r##"Project desk (@project-desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
 A workspace for Tuesday.
 } r_8C7KHNCDGDCPJB0B0M9WXCX1RM
@@ -47,7 +47,11 @@ Extension @project-desk "lince.workspace" {
 }
 "##,
     )
-    .unwrap();
+    .unwrap()
+}
+
+fn state() -> (State, String) {
+    let mut project = project();
     let original = project.clone();
     project.layout.items[0]
         .metadata
@@ -222,6 +226,13 @@ fn semantic_part_reset_releases_only_that_property_and_requires_deliberate_resum
     assert_eq!(edits(&item.component).parts["face"], edit);
     let before = state.snapshot.clone();
     assert!(mutate(&mut state, bind(FILL)).is_err());
+    for reference in ["undefined", "Padding", "CanvasGrid", "SandBackground"] {
+        let mut incompatible = edit.clone();
+        incompatible
+            .token_uses
+            .insert("background".into(), reference.into());
+        assert!(mutate(&mut state, set(incompatible)).is_err());
+    }
     for reference in ["background", "border"] {
         let mut conflicting = edit.clone();
         conflicting
@@ -261,4 +272,40 @@ fn semantic_part_reset_releases_only_that_property_and_requires_deliberate_resum
     assert!(item.metadata.paint[FILL].paused);
     mutate(&mut state, bind(FILL)).unwrap();
     assert!(!state.snapshot.placements[0].metadata.paint[FILL].paused);
+}
+
+#[test]
+fn workspace_copy_keeps_direct_semantic_assignments_and_rejects_unresolved_inputs() {
+    use nucleus::canvas::authoring::{Edits, edits};
+    let mut doc = project();
+    let mut parts = Edits::default();
+    let face = parts.parts.entry("face".into()).or_default();
+    face.token_uses.insert("background".into(), "Accent".into());
+    face.token_uses.insert("padding".into(), "Padding".into());
+    doc.layout.items[0].parts = Some(serde_json::to_value(&parts).unwrap());
+    let source = doc.render().unwrap();
+    assert_eq!(Definition::parse(&source).unwrap(), doc);
+    let (mut state, _) = state();
+    mutate(&mut state, Mutation::CreateFrom { source }).unwrap();
+    let copied = state
+        .snapshot
+        .placements
+        .iter()
+        .find(|item| item.workspace == 3)
+        .unwrap();
+    assert_eq!(edits(&copied.component), parts);
+    let before = state.snapshot.clone();
+    for name in ["Unknown", "FontSize", "SandBorder"] {
+        parts
+            .parts
+            .get_mut("face")
+            .unwrap()
+            .token_uses
+            .insert("background".into(), name.into());
+        doc.layout.items[0].parts = Some(serde_json::to_value(&parts).unwrap());
+        if let Ok(source) = doc.render() {
+            assert!(mutate(&mut state, Mutation::CreateFrom { source }).is_err());
+        }
+        assert_eq!(state.snapshot, before);
+    }
 }

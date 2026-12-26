@@ -114,6 +114,8 @@ fn file(root: &Path, ws: Pid, id: &str, blocked: bool) -> usize {
                 paused: false,
             },
         );
+    } else {
+        assert!(selected.metadata.paint.remove(FACE).is_some());
     }
     let project = Project::render(&doc, false).unwrap();
     let mut written = 0;

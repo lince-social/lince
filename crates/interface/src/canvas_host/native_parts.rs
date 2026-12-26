@@ -42,6 +42,28 @@ fn nodes(w: &World, root: NodeIdx) -> Nodes {
     read_nodes(w, root, None)
 }
 
+fn face_key(w: &World, node: NodeIdx) -> bool {
+    matches!(
+        w.rows.part_keys.get(&node).map(AsRef::as_ref),
+        Some("square.face" | "square.activate")
+    )
+}
+
+pub(crate) fn face_node(w: &World, root: NodeIdx) -> Result<Option<NodeIdx>, &'static str> {
+    let mut faces = w
+        .rows
+        .children(root)
+        .take(256)
+        .filter(|&node| face_key(w, node));
+    let Some(face) = faces.next() else {
+        return Ok(None);
+    };
+    if faces.next().is_some() || w.private_control_root(face, None) {
+        return Err("Choose a single public face.");
+    }
+    Ok(Some(face))
+}
+
 fn read_nodes(w: &World, root: NodeIdx, organ: Option<NodeIdx>) -> Nodes {
     let mut found = BTreeMap::new();
     let mut pending = VecDeque::from([("root".to_owned(), root)]);
@@ -59,17 +81,14 @@ fn read_nodes(w: &World, root: NodeIdx, organ: Option<NodeIdx>) -> Nodes {
         ) {
             continue;
         }
-        let face = |node: &NodeIdx| {
-            n == root
-                && matches!(
-                    w.rows.part_keys.get(node).map(AsRef::as_ref),
-                    Some("square.face" | "square.activate")
-                )
+        let face = if n == root {
+            face_node(w, root).ok().flatten()
+        } else {
+            None
         };
-        let unique = n == root && w.rows.children(n).take(256).filter(face).take(2).count() == 1;
         for (i, child) in w.rows.children(n).take(256).enumerate() {
-            let id = if face(&child) {
-                if !unique {
+            let id = if n == root && face_key(w, child) {
+                if face != Some(child) {
                     continue;
                 }
                 "face".to_owned()
@@ -374,18 +393,8 @@ pub(crate) fn face_paint(w: &World, item: ItemId, token: Token) -> Result<FacePa
 }
 
 pub(super) fn reference(usage: &str, token: Token) -> Result<(), String> {
-    let compatible = match usage {
-        "background" | "border" | "text" => {
-            token.definition().range.is_none()
-                && !token.is_canvas()
-                && !matches!(token, Token::SandBackground | Token::SandBorder)
-        }
-        "font-size" => token == Token::FontSize,
-        "radius" => token == Token::Roundness,
-        "padding" => token == Token::Padding,
-        "spacing" => token == Token::Spacing,
-        _ => false,
-    };
+    let compatible = api::authoring::semantic_reference(usage, token.identifier())
+        && token.definition().range.is_none() == matches!(usage, "background" | "border" | "text");
     compatible
         .then_some(())
         .ok_or_else(|| format!("{} cannot supply {usage}.", token.identifier()))
@@ -966,6 +975,89 @@ pub(crate) fn refresh(w: &mut World, item: ItemId, new: &NewItem) -> bool {
     true
 }
 
+fn bind_part(w: &mut World, n: NodeIdx, id: &str, edits: &Rc<Edits>, extent: [f32; 2]) {
+    let e = edits.parts.get(id);
+    if let Some(e) = e {
+        apply_style(w, n, e, extent);
+    }
+    let names: BTreeSet<_> = edits
+        .behaviors
+        .values()
+        .filter(|b| b.enabled && b.part == id)
+        .map(|b| b.event.clone())
+        .chain(
+            edits
+                .links
+                .values()
+                .filter(|l| l.enabled && l.from == id)
+                .map(|l| l.event.clone()),
+        )
+        .collect();
+    if e.is_some_and(|e| e.native_actions_enabled == Some(false)) {
+        w.rows.handlers.remove(&n);
+    }
+    for name in names {
+        let routes = edits.clone();
+        let part = id.to_owned();
+        if matches!(name.as_str(), "click" | "pressed" | "activate") {
+            let old = w.rows.handlers.get(&n).and_then(|h| h.click.clone());
+            w.on_click(
+                n,
+                Action::Fn(Rc::new(move |w, n| {
+                    match &old {
+                        Some(Action::Fn(f)) => f(w, n),
+                        Some(Action::Id(id, args)) => {
+                            if let Some(f) = w.actions.get(*id as usize).cloned() {
+                                f(w, n, *args)
+                            }
+                        }
+                        None => (),
+                    }
+                    route(w, &routes, &part, &name);
+                })),
+            );
+        } else {
+            let key = w.rt.event_name(&name);
+            w.listen(key, move |w, _| route(w, &routes, &part, &name));
+        }
+    }
+}
+
+fn face_mounted(w: &mut World, item: ItemId, face: NodeIdx) {
+    let Some(cache) = w.ext::<Mounted>() else {
+        return;
+    };
+    let Some(state) = instance(w, item) else {
+        return;
+    };
+    let Some((root, extent)) = w.items.get(&item).map(|it| (it.root, it.size)) else {
+        return;
+    };
+    {
+        let mut saved = cache.0.borrow_mut();
+        let Some(parts) = saved.get_mut(&item) else {
+            return;
+        };
+        if !w.rows.is_live(root)
+            || parts.get("root") != Some(&(root, w.rows.ver[root as usize]))
+            || face_node(w, root) != Ok(Some(face))
+            || w.rows.item[face as usize] != item
+        {
+            return;
+        }
+        let Some(original) = parts.get_mut("face") else {
+            return;
+        };
+        *original = (face, w.rows.ver[face as usize]);
+    }
+    let edits = Rc::new(api::authoring::edits(&state.component.borrow()));
+    if edits.parts.get("face").is_some_and(|edit| edit.removed) {
+        w.rows.detach(face);
+        return;
+    }
+    bind_part(w, face, "face", &edits, extent);
+}
+
 pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
     let Some(component) = component(new) else {
         return;
@@ -979,6 +1071,7 @@ pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
     let instances = w.ext::<Instances>().unwrap_or_else(|| {
         let instances = Rc::new(Instances::default());
         w.set_ext(instances.clone());
+        w.set_ext(Rc::new(lince_sands::sand::FaceMounted(face_mounted)));
         w.set_ext(Rc::new(lince_components::composition::OnMount(
             mounted_portable,
         )));
@@ -1101,50 +1194,7 @@ pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
                         w.rows.append(parent, n);
                     }
                 }
-                if let Some(e) = e {
-                    apply_style(w, n, e, extent);
-                }
-                let names: BTreeSet<_> = edits
-                    .behaviors
-                    .values()
-                    .filter(|b| b.enabled && b.part == *id)
-                    .map(|b| b.event.clone())
-                    .chain(
-                        edits
-                            .links
-                            .values()
-                            .filter(|l| l.enabled && l.from == *id)
-                            .map(|l| l.event.clone()),
-                    )
-                    .collect();
-                if e.is_some_and(|e| e.native_actions_enabled == Some(false)) {
-                    w.rows.handlers.remove(&n);
-                }
-                for name in names {
-                    let routes = edits.clone();
-                    let part = id.clone();
-                    if matches!(name.as_str(), "click" | "pressed" | "activate") {
-                        let old = w.rows.handlers.get(&n).and_then(|h| h.click.clone());
-                        w.on_click(
-                            n,
-                            Action::Fn(Rc::new(move |w, n| {
-                                match &old {
-                                    Some(Action::Fn(f)) => f(w, n),
-                                    Some(Action::Id(id, args)) => {
-                                        if let Some(f) = w.actions.get(*id as usize).cloned() {
-                                            f(w, n, *args)
-                                        }
-                                    }
-                                    None => (),
-                                }
-                                route(w, &routes, &part, &name);
-                            })),
-                        );
-                    } else {
-                        let key = w.rt.event_name(&name);
-                        w.listen(key, move |w, _| route(w, &routes, &part, &name));
-                    }
-                }
+                bind_part(w, n, id, &edits, extent);
             }
             let snapshot = parts
                 .into_iter()

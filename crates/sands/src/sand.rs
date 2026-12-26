@@ -452,6 +452,9 @@ const SQUARE_RING_OFFSET: f32 = 4.0;
 #[derive(Debug)]
 pub struct Presentation(pub fn(&mut World, ItemId, NodeIdx));
 
+#[derive(Debug)]
+pub struct FaceMounted(pub fn(&mut World, ItemId, NodeIdx));
+
 pub fn sand(store: Rc<Store>, def: SandDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.keep(w, item, &def);
@@ -541,6 +544,9 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>, store: Rc<Sto
     let edit = k.edit;
     for (index, a) in d.areas.iter().enumerate() {
         area(w, frame, k, index, a, edit);
+    }
+    if let Some(hook) = w.ext::<FaceMounted>() {
+        (hook.0)(w, item, frame);
     }
 }
 

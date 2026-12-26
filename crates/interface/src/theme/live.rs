@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 type Key = (ItemId, Token);
-type Generation = (lince_content::rows::NodeIdx, u32);
+type Row = (lince_content::rows::NodeIdx, u32);
+type Generation = (Row, Option<Row>);
 type Sources = BTreeMap<String, Paint>;
 
 struct Lease {
@@ -200,7 +201,10 @@ fn mounted(w: &World, kept: &Kept, item: ItemId) -> Option<(Pid, Generation)> {
     {
         return None;
     }
-    Some((workspace, (row.root, w.rows.ver[row.root as usize])))
+    let face = crate::canvas_host::native_parts::face_node(w, row.root)
+        .ok()?
+        .map(|node| (node, w.rows.ver[node as usize]));
+    Some((workspace, ((row.root, w.rows.ver[row.root as usize]), face)))
 }
 
 pub(crate) fn release(w: &mut World, owner: Option<&Revision>) -> usize {

@@ -95,6 +95,11 @@ impl Edits {
                     return Err("Unsupported token use.".into());
                 }
                 part_id(token)?;
+                if !edit.tokens.contains_key(token) && !super::semantic_reference(usage, token) {
+                    return Err(format!(
+                        "Unknown or incompatible token {token} for {usage}."
+                    ));
+                }
                 if edit.tokens.contains_key(usage) || edit.token_uses.contains_key(token) {
                     return Err(
                         "Use one literal or one direct token reference per property.".into(),

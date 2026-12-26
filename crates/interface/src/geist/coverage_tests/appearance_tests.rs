@@ -315,6 +315,21 @@ fn paint_revoked_by_cell_source_or_replacement_requires_a_new_review() {
     );
     next(w, &paint, "two", 1).unwrap();
     let stale = handle(w, Intent::Check(paint.clone()), true).unwrap()["guard"].clone();
+    let root = w.items[&1].root;
+    let face = crate::canvas_host::native_parts::face_node(w, root)
+        .unwrap()
+        .unwrap();
+    w.rows.rebind(face);
+    fixture.stage.pump();
+    let w = fixture.stage.w();
+    assert_eq!(themes.resolve(Some(1), token), fallback);
+    assert!(handle(w, apply(&paint, stale), true).is_err());
+    assert_eq!(
+        handle(w, Intent::Check(paint.clone()), true).unwrap()["review"],
+        true
+    );
+    next(w, &paint, "three", 1).unwrap();
+    let stale = handle(w, Intent::Check(paint.clone()), true).unwrap()["guard"].clone();
     let replacement = Pid::generate();
     crate::areas::placed(w, 1, replacement);
     crate::theme::declared(

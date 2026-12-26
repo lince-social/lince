@@ -28,29 +28,7 @@ fn native_face_follows_theme_changes_in_place_with_strict_reference_types() {
     edit.token_uses.insert("background".into(), "Accent".into());
     edit.token_uses.insert("radius".into(), "Roundness".into());
     edit.token_uses.insert("padding".into(), "Padding".into());
-    let square = api::Component::Authored {
-        base: Box::new(api::Component::Native {
-            kind: "square".into(),
-            settings: Default::default(),
-            bindings: vec![],
-        }),
-        edits: edits.clone(),
-    };
-    let item = NewItem {
-        placement: crate::adding::new_placement(
-            lince_scene::Content::Native {
-                kind: crate::sands::SQUARE.into(),
-            },
-            [0.; 2],
-            [180.; 2],
-            "Square",
-        ),
-        area: None,
-        settings: vec![(
-            COMPONENT.into(),
-            Value::Text(serde_json::to_string(&square).unwrap().into()),
-        )],
-    };
+    let item = square(edits.clone());
     decorate(stage.w(), 1, &item);
     stage.place(1, [0., 0.], [180., 180.], Lod::Live);
     stage.attach();
@@ -155,4 +133,83 @@ fn native_face_follows_theme_changes_in_place_with_strict_reference_types() {
     let other = w.rows.children(root).find(|n| *n != frame).unwrap();
     w.part_key(other, "square.face");
     assert!(!nodes(w, root).contains_key("face"));
+}
+
+fn square(edits: Edits) -> NewItem {
+    let square = api::Component::Authored {
+        base: Box::new(api::Component::Native {
+            kind: "square".into(),
+            settings: Default::default(),
+            bindings: vec![],
+        }),
+        edits,
+    };
+    NewItem {
+        placement: crate::adding::new_placement(
+            lince_scene::Content::Native {
+                kind: crate::sands::SQUARE.into(),
+            },
+            [0.; 2],
+            [180.; 2],
+            "Square",
+        ),
+        area: None,
+        settings: vec![(
+            COMPONENT.into(),
+            Value::Text(serde_json::to_string(&square).unwrap().into()),
+        )],
+    }
+}
+
+#[test]
+fn square_shape_redraw_preserves_face_theme_and_native_button_behavior() {
+    use lince_sands::sand::{SandDef, Store, sand};
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut stage = StageDouble::new(content, block, [800., 600.]);
+    let store = Rc::new(Store::default());
+    stage
+        .w()
+        .add_item(1, "Square", sand(store.clone(), SandDef::square()));
+    let mut edits = Edits::default();
+    edits
+        .parts
+        .entry("face".into())
+        .or_default()
+        .token_uses
+        .insert("background".into(), "Accent".into());
+    let item = square(edits);
+    decorate(stage.w(), 1, &item);
+    stage.place(1, [0.; 2], [180.; 2], Lod::Live);
+    stage.attach();
+    let mut previous = None;
+    for (event, key, button) in [
+        ("", "square.face", false),
+        ("toggle", "square.activate", true),
+        ("", "square.face", false),
+    ] {
+        assert!(store.change(stage.w(), 1, |d| d.event = event.into()));
+        stage.pump();
+        let w = stage.w();
+        let root = w.items[&1].root;
+        let node = mounted_nodes(w, 1, root)["face"];
+        let generation = (node, w.rows.ver[node as usize]);
+        assert_ne!(previous, Some(generation));
+        previous = Some(generation);
+        assert_eq!(w.rows.part_keys[&node].as_ref(), key);
+        let visual = w.styles.v_src(w.rows.vstyle[node as usize]);
+        assert_eq!(visual.fill, palette::token(Token::Accent));
+        if button {
+            assert!(
+                w.rows
+                    .handlers
+                    .get(&node)
+                    .is_some_and(|h| h.click.is_some())
+            );
+        }
+        assert!(matches!(
+            face_paint(w, 1, Token::SandBackground),
+            Ok(FacePaint::Reference(Token::Accent))
+        ));
+    }
 }

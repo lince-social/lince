@@ -883,12 +883,19 @@ fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
                 continue;
             };
             let boxes: Vec<[f64; 4]> = h.boxes.iter().map(|(_, b)| *b).collect();
+            let held_titles = crate::spaces::pending_titles(w, h.stage);
             for ((item, _), rect) in h
                 .boxes
                 .iter()
                 .zip(crate::overview::fit(&boxes, f64::from(PREVIEW_H)))
             {
-                let name = item_name(w.items.get(item).map_or("", |i| &i.title));
+                let title = w
+                    .items
+                    .get(item)
+                    .map(|i| &*i.title)
+                    .filter(|name| !name.trim().is_empty())
+                    .or_else(|| held_titles.get(item).map(String::as_str));
+                let name = item_name(title.unwrap_or_default());
                 items.push((
                     row as u32,
                     OverviewItem {

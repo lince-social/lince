@@ -625,8 +625,13 @@ fn skeleton(
             );
             let (mm, id, ss) = (m.clone(), r.id, s.clone());
             let t = card_title(r);
-            let tb = w.label(card, title_layout(), look::text(look::BODY, INK), &t);
-            w.set_visual(tb, TITLE_VISUAL);
+            let size = if list_view { 16.0 } else { look::BODY };
+            let tb = w.label(card, title_layout(), look::text(size, INK), &t);
+            if list_view {
+                look::set_button_selected(w, tb, r.active);
+            } else {
+                w.set_visual(tb, TITLE_VISUAL);
+            }
             look::make_button(w, tb, Some(t.as_str().into()), move |w| {
                 mm.push(Op::OpenWorkspace {
                     workspace: id,
@@ -690,11 +695,29 @@ fn skeleton(
                     .total_cmp(&(b[0] + b[2] * 0.5))
                     .then((a[1] + a[3] * 0.5).total_cmp(&(b[1] + b[3] * 0.5)))
             });
-            for (it, rect) in its {
+            let mut counts = std::collections::HashMap::new();
+            if list_view {
+                for (it, _) in &its {
+                    counts.entry(it.name.clone()).or_insert((0, 0)).0 += 1;
+                }
+            }
+            for (mut it, rect) in its {
+                if let Some((count, index)) = counts.get_mut(&it.name)
+                    && *count > 1
+                {
+                    *index += 1;
+                    it.name = format!("{} · {index}", it.name).into();
+                }
                 let fill = if live && !list_view { 0 } else { look::SURFACE };
                 let rest = Visual {
                     fill,
-                    border: if it.focused { 2.0 } else { 1.0 },
+                    border: if it.focused {
+                        2.0
+                    } else if list_view {
+                        0.0
+                    } else {
+                        1.0
+                    },
                     border_colour: if it.focused { ACCENT } else { look::SAND_EDGE },
                     ..Visual::NONE
                 };
@@ -705,7 +728,7 @@ fn skeleton(
                         LayoutStyle::default()
                             .w(Sizing::Fill(1.0))
                             .min_h(32.)
-                            .pad_xy(10., 6.)
+                            .pad_xy(24., 6.)
                     } else {
                         LayoutStyle {
                             free_pos: [rect[0], rect[1]],
@@ -792,6 +815,11 @@ fn skeleton(
                 look::on_key(w, n, move |w, _node, ks, _r| {
                     let stops = s2.stops.borrow().clone();
                     let target = match ks {
+                        keysym::UP if list_view && k > 0 => stops[ci].get(k - 1).copied(),
+                        keysym::UP if list_view && ci > 0 => stops[ci - 1].last().copied(),
+                        keysym::DOWN if list_view && k + 1 < stops[ci].len() => {
+                            stops[ci].get(k + 1).copied()
+                        }
                         keysym::UP if ci > 0 => stops.get(ci - 1).and_then(|c| c.first()).copied(),
                         keysym::DOWN => stops.get(ci + 1).and_then(|c| c.first()).copied(),
                         keysym::LEFT if k > 0 => stops[ci].get(k - 1).copied(),

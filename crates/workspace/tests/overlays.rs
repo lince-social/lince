@@ -492,7 +492,7 @@ fn ov_cards_titles_items_and_the_keyboard() {
 }
 
 #[test]
-fn ov_list_opens_each_of_two_overlapping_items_in_the_same_workspace() {
+fn ov_list_opens_overlapping_items_and_distinguishes_repeated_titles() {
     let (mut rig, ws, items) = start();
     let m = ws.model();
     rig.w().set(
@@ -506,7 +506,7 @@ fn ov_list_opens_each_of_two_overlapping_items_in_the_same_workspace() {
     );
     rig.w().set(
         m.overview_items,
-        [(10, "Notes"), (11, "Plan")]
+        [(10, "Notes"), (11, "Plan"), (12, "Plan")]
             .into_iter()
             .map(|(item, name)| {
                 (
@@ -529,11 +529,15 @@ fn ov_list_opens_each_of_two_overlapping_items_in_the_same_workspace() {
             .node_rect(rig.d.find(Role::Button, name).unwrap())
             .unwrap()
     };
-    let (a, b) = (rect("Notes"), rect("Plan"));
+    let (a, b) = (rect("Notes"), rect("Plan · 1"));
     assert!(a[3] >= 32. && b[3] >= 32. && a[1] + a[3] <= b[1]);
     assert!(rig.focused_is(Role::Button, "Notes"));
+    rig.press(keysym::DOWN);
+    assert!(rig.focused_is(Role::Button, "Plan · 1"));
     rig.press(keysym::RIGHT);
-    assert!(rig.focused_is(Role::Button, "Plan"));
+    assert!(rig.focused_is(Role::Button, "Plan · 2"));
+    rig.press(keysym::UP);
+    assert!(rig.focused_is(Role::Button, "Plan · 1"));
     rig.press(keysym::RETURN);
     assert_eq!(
         m.take_ops(),

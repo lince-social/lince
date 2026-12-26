@@ -525,6 +525,22 @@ pub fn hold(w: &mut World, placed: Placed) {
     pending(w).placed.borrow_mut().insert(placed.stage, placed);
 }
 
+pub(crate) fn pending_titles(w: &World, ws: u8) -> HashMap<ItemId, String> {
+    let Some(pending) = w.ext::<Pending>() else {
+        return HashMap::new();
+    };
+    let held = pending.placed.borrow();
+    let Some(space) = held.get(&ws) else {
+        return HashMap::new();
+    };
+    let defaults = space.elements.iter().map(|e| (e.item, e.title.clone()));
+    let saved = space
+        .restored
+        .iter()
+        .filter_map(|(entry, id)| id.map(|item| (item, entry.placement.summary.title.to_string())));
+    defaults.chain(saved).collect()
+}
+
 pub fn later(w: &mut World, ws: u8, declare: Later) {
     pending(w)
         .later

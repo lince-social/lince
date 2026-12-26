@@ -173,7 +173,19 @@ fn column_help_has_a_click_target_and_switches_without_losing_selected_rules() {
         d.pump();
         let help = d.find(Role::Label, "Rule column help").unwrap();
         assert!(d.c.w.rows.text[&help].text.starts_with(prefix));
+        d.attach();
+        let [_, _, width, height] = d.node_rect(help).unwrap();
+        assert!(width <= 640. && height >= 40., "{name} {width} × {height}");
     }
+    d.resize(1, [360., 620.]);
+    d.pump();
+    d.attach();
+    let help = d.find(Role::Label, "Rule column help").unwrap();
+    let [_, _, width, height] = d.node_rect(help).unwrap();
+    assert!(width <= 336. && height >= 56., "{width} × {height}");
+    d.resize(1, [980., 620.]);
+    d.pump();
+    d.attach();
     d.click(Role::Button, "About Consequence").unwrap();
     d.pump();
     assert!(!has(&mut d, Role::Label, "Rule column help"));

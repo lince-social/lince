@@ -623,6 +623,29 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
                 .scroll_y(),
             Visual::NONE,
         );
+        let help = w.signal(None::<usize>);
+        form::part(
+            w,
+            scroll,
+            look::CASTLE_GAP,
+            move |w| w.get(help),
+            move |w, slot, c| {
+                let hint = look::live_output(
+                    w,
+                    slot,
+                    "Rule column help",
+                    look::text(look::BODY, INK),
+                    move |_| ABOUT[c - 2].into(),
+                );
+                w.set_layout(
+                    hint,
+                    LayoutStyle::default()
+                        .w(Sizing::Fill(1.0))
+                        .max_w(640.0)
+                        .pad_xy(0.0, look::CASTLE_GAP),
+                );
+            },
+        );
         let sheet = w.node(
             scroll,
             NodeKind::Scroll,
@@ -632,7 +655,7 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
             },
             Visual::NONE,
         );
-        headings(w, sheet, &k, shown);
+        headings(w, sheet, &k, shown, help);
         let k6 = k.clone();
         form::part(w, sheet, 0.0, move |w| w.get(k6.creating).then_some(()), {
             let k = k.clone();
@@ -1160,6 +1183,7 @@ fn headings(
     parent: NodeIdx,
     k: &Rc<Kept>,
     shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>,
+    help: Signal<Option<usize>>,
 ) {
     let l = line(w, parent, false);
     let k1 = k.clone();
@@ -1193,7 +1217,6 @@ fn headings(
         }
     });
     look::tip(w, all, "Select all rules", false);
-    let help = w.signal(None::<usize>);
     for (c, name) in COLUMNS.into_iter().enumerate() {
         let cell = w.node(
             l.inner[c],
@@ -1235,21 +1258,6 @@ fn headings(
             look::tip(w, mark, ABOUT[c - 2], false);
         }
     }
-    form::part(
-        w,
-        parent,
-        look::CASTLE_GAP,
-        move |w| w.get(help),
-        move |w, slot, c| {
-            look::live_output(
-                w,
-                slot,
-                "Rule column help",
-                look::text(look::BODY, INK),
-                move |_| ABOUT[c - 2].into(),
-            );
-        },
-    );
     let need = measure(w, &l.inner);
     report(w, k, LineKey::Head, Some(need));
     fit(w, k, LineKey::Head, l.inner);

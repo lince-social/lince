@@ -990,7 +990,7 @@ fn verdict_text(verdict: &Verdict) -> String {
 fn summary(comparison: &Comparison, plate: &Sketch, analytic: &Analytic) -> String {
     let mut parts = vec![plate_text(plate, analytic)];
     if comparison.records.is_empty() {
-        parts.push("No geometry engine returned a result. No engine qualified.".into());
+        parts.push("No engine qualified. Check the comparison adapters beside Lince, including lince-cad-brepkit for Brepkit.".into());
         return parts.join(" · ");
     }
     for (key, record) in &comparison.records {

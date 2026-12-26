@@ -680,27 +680,13 @@ pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Comparison, Stri
 pub fn compare_shapes(shapes: &[Shape<'_>], cancel: &Cancel) -> Result<Comparison, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let root = exe.parent().ok_or("application directory unavailable")?;
-    compare_with(shapes, cancel, |slug| {
-        if slug == RELEASED_DRIVER {
-            exe.clone()
-        } else {
-            worker_path(root, slug)
-        }
-    })
+    compare_shapes_in(root, shapes, cancel)
 }
 
 pub fn compare_shapes_in(
     workers: &Path,
     shapes: &[Shape<'_>],
     cancel: &Cancel,
-) -> Result<Comparison, String> {
-    compare_with(shapes, cancel, |slug| worker_path(workers, slug))
-}
-
-fn compare_with(
-    shapes: &[Shape<'_>],
-    cancel: &Cancel,
-    executable: impl Fn(&str) -> std::path::PathBuf,
 ) -> Result<Comparison, String> {
     if shapes.is_empty() || shapes.len() > 32 {
         return Err("Supply between 1 and 32 shapes to compare".into());
@@ -748,7 +734,7 @@ fn compare_with(
             if cancel.is_cancelled() {
                 return Err("Comparison cancelled".into());
             }
-            let path = executable(slug);
+            let path = worker_path(workers, slug);
             if !path.is_file() {
                 lines.push(format!(
                     "{driver} · adapter absent · unavailable {OPERATIONS:?}"

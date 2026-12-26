@@ -872,8 +872,9 @@ impl Session {
                 preview.summary
             ));
         }
-        let digest = blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0));
-        let entry = library.save_if(&name, &castles::encode(&c.scene), c.items as u32, || {
+        let data = castles::library_data(&c.scene);
+        let digest = blake3::hash(&data.bytes);
+        let entry = library.save_if(&name, &data, c.items as u32, || {
             work.live()
                 && host.read().is_ok_and(|(view, _, latest)| {
                     view.active == Some(self.grant.ws)
@@ -920,10 +921,7 @@ impl Session {
         {
             return Err("That group does not match the saved Castle. Check the source.".into());
         }
-        let c = library.load(&saved.file)?;
-        if blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0)) != saved.digest {
-            return Err("The Castle file changed. Review it by hand.".into());
-        }
+        let c = library.load_checked(&saved.file, Some(saved.digest))?;
         let (items, groups, _) = castles::instantiate(&c.scene);
         if pieces.ids.len() + items.len() > 128 {
             return Err("Too many sketch pieces".into());

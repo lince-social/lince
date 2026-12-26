@@ -1,5 +1,6 @@
+use crate::canvas_host::checkpoint::fragment;
 use std::collections::{BTreeSet, HashMap};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -17,7 +18,7 @@ use lince_scene::{
 
 use crate::adding::{Adder, NewItem, Request, World3d};
 
-pub const DIR: &str = "custom-castles";
+pub const DIR: &str = "workspaces/custom-castles";
 pub const EXT: &str = "castle";
 pub const MAX_FILE: u64 = 4 << 20;
 pub const MAX_FILES: usize = 256;
@@ -265,6 +266,24 @@ pub struct Castle {
     pub scene: Scene,
 }
 
+pub(crate) struct LibraryData {
+    pub bytes: Vec<u8>,
+    extension: &'static str,
+}
+
+pub(crate) fn library_data(castle: &Scene) -> LibraryData {
+    match fragment::encode(castle) {
+        Some(bytes) => LibraryData {
+            bytes,
+            extension: "lingua",
+        },
+        None => LibraryData {
+            bytes: encode(castle),
+            extension: EXT,
+        },
+    }
+}
+
 pub fn encode(castle: &Scene) -> Vec<u8> {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -490,10 +509,12 @@ fn plain_name(file: &str) -> bool {
         && file
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
-        && Path::new(file).extension().is_some_and(|e| e == EXT)
+        && Path::new(file)
+            .extension()
+            .is_some_and(|e| e == EXT || e == "lingua")
 }
 
-fn file_name(name: &str) -> String {
+fn file_name(name: &str, ext: &str) -> String {
     let mut stem: String = name
         .chars()
         .filter_map(|c| {
@@ -510,9 +531,9 @@ fn file_name(name: &str) -> String {
     let stem = stem.trim_matches('-');
     let tail = format!("{:08x}", Pid::generate().0 as u32);
     if stem.is_empty() {
-        format!("castle-{tail}.{EXT}")
+        format!("castle-{tail}.{ext}")
     } else {
-        format!("{stem}-{tail}.{EXT}")
+        format!("{stem}-{tail}.{ext}")
     }
 }
 
@@ -550,14 +571,11 @@ impl Library {
 
     pub fn list(&self) -> io::Result<Vec<CastleEntry>> {
         let mut out = Vec::new();
-        for (file, bytes, path) in self.files()? {
+        for (file, bytes, _) in self.files()? {
             if bytes > MAX_FILE {
                 continue;
             }
-            let Ok(data) = std::fs::read(&path) else {
-                continue;
-            };
-            if let Ok(c) = decode(&data) {
+            if let Ok(c) = self.load(&file) {
                 out.push(CastleEntry {
                     file: Arc::from(file),
                     name: c.name,
@@ -571,16 +589,25 @@ impl Library {
 
     #[cfg(test)]
     pub fn save(&self, name: &Arc<str>, data: &[u8], items: u32) -> Result<CastleEntry, String> {
-        self.save_if(name, data, items, || true)
+        self.save_if(
+            name,
+            &LibraryData {
+                bytes: data.to_vec(),
+                extension: EXT,
+            },
+            items,
+            || true,
+        )
     }
 
     pub(crate) fn save_if(
         &self,
         name: &Arc<str>,
-        data: &[u8],
+        encoded: &LibraryData,
         items: u32,
         live: impl FnOnce() -> bool,
     ) -> Result<CastleEntry, String> {
+        let data = &encoded.bytes;
         if data.len() as u64 > MAX_FILE {
             return Err(format!(
                 "“{name}” would take {} KiB; a Castle file holds at most 4 MiB",
@@ -601,27 +628,31 @@ impl Library {
                 "The Castles would take more than 32 MiB together; delete one first".into(),
             );
         }
-        std::fs::create_dir_all(&self.dir)
-            .map_err(|e| format!("The Castles directory cannot be made: {e}"))?;
-        let file = file_name(name);
-        let path = self.dir.join(&file);
-        let tmp = self.dir.join(format!(".{file}.tmp"));
-        let write = || -> io::Result<()> {
-            let mut f = std::fs::File::create(&tmp)?;
-            f.write_all(data)?;
-            f.sync_all()?;
-            if !live() {
-                return Err(io::Error::other(
-                    "Workspace request expired or the pieces changed",
-                ));
-            }
-            std::fs::rename(&tmp, &path)?;
-            std::fs::File::open(&self.dir)?.sync_all()
-        };
-        if let Err(e) = write() {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(format!("“{name}” could not be written: {e}"));
-        }
+        let root = self.dir.parent().ok_or("Missing Castle directory.")?;
+        std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+        let dir = crate::private::root(root)
+            .and_then(|d| crate::private::create(&d, "custom-castles", false))
+            .map_err(|e| e.to_string())?;
+        let file = file_name(name, encoded.extension);
+        let tmp = format!(".{file}.tmp");
+        crate::private::replace_checked(
+            &dir,
+            &file,
+            &tmp,
+            |f| f.write_all(data),
+            || {
+                if !live() {
+                    return Err(io::Error::other(
+                        "Workspace request expired or the pieces changed",
+                    ));
+                }
+                if crate::private::read(&dir, &file).is_ok() {
+                    return Err(io::Error::other("Castle file name already taken."));
+                }
+                Ok(())
+            },
+        )
+        .map_err(|e| format!("“{name}” could not be written: {e}"))?;
         Ok(CastleEntry {
             file: Arc::from(file),
             name: name.clone(),
@@ -631,23 +662,58 @@ impl Library {
     }
 
     pub fn load(&self, file: &str) -> Result<Castle, String> {
+        self.load_checked(file, None)
+    }
+
+    pub(crate) fn load_checked(
+        &self,
+        file: &str,
+        expected: Option<blake3::Hash>,
+    ) -> Result<Castle, String> {
         if !plain_name(file) {
             return Err("That is not a Castle of this library".into());
         }
-        let path = self.dir.join(file);
-        let meta = std::fs::metadata(&path).map_err(|_| "That Castle is gone".to_string())?;
-        if meta.len() > MAX_FILE {
-            return Err("The Castle file is larger than 4 MiB".into());
+        let root = self.dir.parent().ok_or("Missing library.")?;
+        let source = crate::private::root(root)
+            .and_then(|d| crate::private::subdir(&d, "custom-castles"))
+            .and_then(|d| crate::private::read(&d, file))
+            .map_err(|_| "That Castle is gone.")?;
+        let meta = source.metadata().map_err(|e| e.to_string())?;
+        if !meta.is_file() || meta.len() > MAX_FILE {
+            return Err("Choose a regular Castle file under 4 MiB.".into());
         }
-        let data = std::fs::read(&path).map_err(|e| format!("The Castle cannot be read: {e}"))?;
-        decode(&data)
+        let mut data = Vec::new();
+        source
+            .take(MAX_FILE + 1)
+            .read_to_end(&mut data)
+            .map_err(|e| e.to_string())?;
+        if expected.is_some_and(|hash| blake3::hash(&data) != hash) {
+            return Err("The Castle file changed. Review it by hand.".into());
+        }
+        if file.ends_with(".lingua") {
+            fragment::decode(&data)
+        } else {
+            decode(&data)
+        }
     }
 
     pub fn delete(&self, file: &str) -> Result<(), String> {
         if !plain_name(file) {
             return Err("That is not a Castle of this library".into());
         }
-        match std::fs::remove_file(self.dir.join(file)) {
+        let root = self.dir.parent().ok_or("Missing library.")?;
+        let result = crate::private::root(root)
+            .and_then(|d| crate::private::subdir(&d, "custom-castles"))
+            .and_then(|dir| {
+                #[cfg(unix)]
+                {
+                    rustix::fs::unlinkat(&dir, file, rustix::fs::AtFlags::empty())?;
+                    dir.sync_all()
+                }
+                #[cfg(windows)]
+                cap_primitives::fs::remove_file(&dir, Path::new(file))
+            });
+        match result {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(format!("The Castle could not be deleted: {e}")),
@@ -664,7 +730,7 @@ fn save(
     let scene = read().ok_or("The saved scene could not be read")?;
     let expected = review(&scene, pids)?.digest;
     let c = capture(&scene, pids, name)?;
-    let entry = library.save_if(name, &encode(&c.scene), c.items as u32, || {
+    let entry = library.save_if(name, &library_data(&c.scene), c.items as u32, || {
         read().is_some_and(|latest| review(&latest, pids).is_ok_and(|p| p.digest == expected))
     })?;
     let windows = match c.left_out {
@@ -868,7 +934,7 @@ impl Worker {
                                 let captured = capture(&scene, &pids, &name)?;
                                 let entry = library.save_if(
                                     &name,
-                                    &encode(&captured.scene),
+                                    &library_data(&captured.scene),
                                     captured.items as u32,
                                     || {
                                         read().is_some_and(|latest| {
@@ -1222,7 +1288,32 @@ mod tests {
             r.digest,
             review(&s, &[detail.pid, scan.pid]).unwrap().digest
         );
-        let castle = decode(&encode(&capture(&s, &ids, "Entry").unwrap().scene)).unwrap();
+        let captured = capture(&s, &ids, "Entry").unwrap();
+        let data = library_data(&captured.scene);
+        assert_eq!(data.extension, "lingua");
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::new(dir.path());
+        let name: Arc<str> = Arc::from("Entry");
+        let entry = library.save_if(&name, &data, 2, || true).unwrap();
+        assert!(entry.file.ends_with(".lingua"));
+        let digest = blake3::hash(&data.bytes);
+        let castle = library.load_checked(&entry.file, Some(digest)).unwrap();
+        assert_eq!(*castle.name, *name);
+        assert_eq!(library.list().unwrap(), [entry.clone()]);
+        let mut changed = data.bytes.clone();
+        changed.push(b'\n');
+        std::fs::write(library.dir().join(&*entry.file), changed).unwrap();
+        assert!(library.load_checked(&entry.file, Some(digest)).is_err());
+        let mut invalid = nucleus::canvas::declaration::Definition::parse(
+            std::str::from_utf8(&data.bytes).unwrap(),
+        )
+        .unwrap();
+        invalid.layout.items[0].kind = "program".into();
+        assert!(
+            invalid
+                .render()
+                .map_or(true, |s| fragment::decode(s.as_bytes()).is_err())
+        );
         let make = || {
             let (items, _, _) = instantiate(&castle.scene);
             let (link, to) = items
@@ -1569,8 +1660,12 @@ mod tests {
         );
         let (s, _, [comp, ..]) = scene();
         let c = capture(&s, &[comp], "My Room!").unwrap();
+        assert_eq!(library_data(&c.scene).extension, EXT);
         let name: Arc<str> = Arc::from("My Room!");
-        assert!(lib.save_if(&name, &encode(&c.scene), 1, || false).is_err());
+        assert!(
+            lib.save_if(&name, &library_data(&c.scene), 1, || false)
+                .is_err()
+        );
         assert!(lib.list().unwrap().is_empty());
         assert_eq!(std::fs::read_dir(lib.dir()).unwrap().count(), 0);
         let e = lib.save(&name, &encode(&c.scene), 1).expect("saved");

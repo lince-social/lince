@@ -172,7 +172,7 @@ fn button(
     height: Signal<f32>,
     name: &str,
     action: impl Fn(&mut World) + 'static,
-) {
+) -> NodeIdx {
     let button = w.node(
         bar,
         NodeKind::Box,
@@ -186,10 +186,7 @@ fn button(
         name,
     );
     look::make_button(w, button, Some(name.into()), action);
-    look::hover_visual(w, button, look::button_visual(), look::control_visual());
-    if name == "Hint" {
-        look::tip(w, button, "Reveal a safe square", false);
-    }
+    look::hover_visual(w, button, look::button_visual(), look::option_visual(true));
     w.effect(move |w| {
         w.track_theme();
         let h = w.get(height);
@@ -201,6 +198,7 @@ fn button(
         );
         style(w, label, h * 0.44, INK);
     });
+    button
 }
 
 pub(super) fn toolbar(
@@ -294,12 +292,13 @@ pub(super) fn toolbar(
             });
         } else {
             let hints = hints.clone();
-            button(w, slot, height, "Hint", move |w| {
+            let hint = button(w, slot, height, "Hint", move |w| {
                 let i = hints.game.borrow_mut().hint();
                 w.set_focus(Some(hints.node));
                 w.set(hints.cursor, i);
                 w.notify(hints.changed.id);
             });
+            look::tip(w, hint, "Reveal a safe square", false);
         }
     });
     button(w, bar, height, "Reset", move |w| {

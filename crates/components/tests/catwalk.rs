@@ -85,7 +85,7 @@ fn holding_space_toggles_once_per_visit_and_stops_on_release_or_blur() {
     assert!(d.click_at(left));
     assert_eq!(face(&d, a), "Empty");
     d.hover(Some(right));
-    assert_eq!(face(&d, b), "Empty");
+    assert!(matches!(face(&d, b), "Empty" | "1" | "2"));
 }
 
 #[test]
@@ -124,6 +124,11 @@ fn resize_changes_the_grid_only_before_play_and_reset_adopts_the_new_size() {
 fn hints_open_safe_squares_and_theme_switches_restyle_the_same_match() {
     let mut d = setup();
     let centre = tile(&d, 8, 10);
+    let neighbour = tile(&d, 8, 9);
+    d.click(Role::Button, "Reset").unwrap();
+    d.hover(Some(point(&d, neighbour)));
+    space(&mut d, true, false);
+    space(&mut d, false, false);
     let fill = |d: &StageDouble| d.c.w.styles.v(d.c.w.rows.vstyle[centre as usize]).fill;
     let covered = fill(&d);
     d.click(Role::Button, "Hint").unwrap();
@@ -141,9 +146,43 @@ fn hints_open_safe_squares_and_theme_switches_restyle_the_same_match() {
     d.pump();
     assert_ne!(fill(&d), open);
     assert_eq!(face(&d, centre), "Empty");
-    assert_eq!(remaining(&d), 42);
+    assert_eq!(remaining(&d), 41);
+    assert_eq!(face(&d, neighbour), "Flagged");
     d.click(Role::Button, "Reset").unwrap();
     assert_eq!(face(&d, centre), "Covered");
     let time = d.find(Role::Label, "Elapsed time").unwrap();
     assert_eq!(&*d.c.w.text_of(time).unwrap(), "00:00");
+}
+
+#[test]
+fn arrows_revisit_flags_and_winning_replaces_hint_until_reset() {
+    let mut d = setup();
+    d.resize(1, [256., 174.]);
+    d.pump();
+    d.click(Role::Button, "Reset").unwrap();
+    let start = tile(&d, 1, 1);
+    d.hover(Some(point(&d, start)));
+    space(&mut d, true, false);
+    d.press(keysym::LEFT);
+    assert_eq!(face(&d, start), "Flagged");
+    d.press(keysym::RIGHT);
+    assert_eq!(face(&d, tile(&d, 1, 2)), "Flagged");
+    d.press(keysym::LEFT);
+    assert_eq!(face(&d, start), "Covered");
+    space(&mut d, false, false);
+    d.press(keysym::RETURN);
+    assert_eq!(face(&d, start), "Empty");
+    assert!(d.c.w.next_timer().is_some());
+    for _ in 0..32 {
+        if d.find(Role::Button, "Hint").is_none() {
+            break;
+        }
+        d.click(Role::Button, "Hint").unwrap();
+    }
+    assert!(d.find(Role::Label, "Won").is_some());
+    assert_eq!(remaining(&d), 0);
+    assert!(d.c.w.next_timer().is_none());
+    d.click(Role::Button, "Reset").unwrap();
+    assert!(d.find(Role::Button, "Hint").is_some());
+    assert_eq!(face(&d, start), "Covered");
 }

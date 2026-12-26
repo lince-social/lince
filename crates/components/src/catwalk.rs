@@ -3,7 +3,7 @@ mod paint;
 
 use game::{Game, Grid, Phase};
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{Action, NodeIdx, NodeKind, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;

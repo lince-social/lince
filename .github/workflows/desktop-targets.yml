@@ -3,6 +3,10 @@ name: Desktop targets
 on:
   workflow_dispatch:
     inputs:
+      baseline:
+        description: Supply an earlier commit to prepare a pair of Linux GPU probes instead
+        type: string
+        default: ''
       link:
         description: Link the native debug executables after checking
         type: boolean
@@ -20,6 +24,7 @@ env:
 
 jobs:
   native:
+    if: inputs.baseline == ''
     strategy:
       fail-fast: false
       matrix:
@@ -35,7 +40,6 @@ jobs:
           path: target/debug
           key: desktop-check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: desktop-check-${{ runner.os }}-${{ runner.arch }}-
-          save-always: true
       - run: cargo check --locked -p lince --bin lince
       - if: inputs.link
         run: cargo build --locked -p lince --bin lince
@@ -46,3 +50,35 @@ jobs:
           export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
           export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache"
           target/debug/lince --build-info
+
+  linux-probes:
+    if: inputs.baseline != ''
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        revision: [baseline, current]
+    env:
+      RUSTFLAGS: "-D warnings"
+      LINCE_CI_LINKER: mold
+      LINCE_BUILD_ENVIRONMENT: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision == 'baseline' && inputs.baseline || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-toolchain
+        env:
+          BUILD_TARGET: x86_64-unknown-linux-gnu
+      - uses: ./.github/actions/rust-artifacts
+        with:
+          scope: linux-release
+      - run: |
+          cargo build --locked --release -p lince-stage --features measure --bin stage-proof
+          git rev-parse HEAD > target/release/revision
+          cargo tree --locked -p lince --features instinct,park,facade --prefix none -e normal,build -f "{p} {f}" | sort -u > target/release/dependencies
+          tar -C target/release -czf target/stage-proof.tar.gz stage-proof revision dependencies
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-proof-${{ matrix.revision }}
+          path: target/stage-proof.tar.gz
+          retention-days: 3

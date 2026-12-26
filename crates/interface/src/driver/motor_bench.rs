@@ -172,6 +172,20 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             w.set(status, name.into());
         });
     }
+    let item = w.rows.item[p as usize];
+    look::button(w, resets, "Edit DC shaft model", move |w| {
+        let locked = w.peek(cfg).unwrap_or_default().locked;
+        if let Err(why) = super::mechanism::arm(w, item, Some(locked)) {
+            w.set(status, why.into());
+        }
+    });
+    look::paragraph(
+        w,
+        p,
+        look::SMALL,
+        look::MUTED,
+        "The editable copy keeps shaft inertia and lock state. It uses a DC winding with 1 mΩ leads and omits inductance, drag and opposing load.",
+    );
     let load = look::field(w, p, "Opposing torque (N·m, −0.3 to 0.3)", "0", 18);
     let steps = look::wrap_row(w, p);
     for (name, dt) in [

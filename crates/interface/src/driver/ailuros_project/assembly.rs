@@ -219,6 +219,92 @@ fn scene_of(
     })
 }
 
+fn mechanism(
+    session: &Session,
+    found: &[(String, Result<Design, String>)],
+) -> Result<lince_laboratory::mechanism::Definition, String> {
+    use lince_laboratory::mechanism::{Body, Definition, Joint, JointKind};
+    use lince_scene::doc::mount::MateKind;
+    let scene = scene_of(session, found, &Travel::default())?;
+    let doc = session.scene();
+    let poses = model::poses(doc, scene.placement, &Travel::default())?;
+    let mut data = Definition {
+        name: "Assembly · box approximation".into(),
+        gravity_m_s2: [0., 0., -9.81],
+        ..Definition::default()
+    };
+    let mut ids = BTreeMap::new();
+    for member in &scene.members {
+        let mut bottom = [f64::INFINITY; 3];
+        let mut top = [f64::NEG_INFINITY; 3];
+        for block in scene.boxes.iter().filter(|b| b.slot == member.slot) {
+            for p in block.corners() {
+                for k in 0..3 {
+                    bottom[k] = bottom[k].min(p[k]);
+                    top[k] = top[k].max(p[k]);
+                }
+            }
+        }
+        let id = u32::try_from(member.number)
+            .map_err(|_| "Occurrence number exceeds the model range.")?;
+        ids.insert(member.slot, id);
+        let mut body = Body::block(
+            id,
+            std::array::from_fn(|k| (bottom[k] + top[k]) * 0.0005),
+            std::array::from_fn(|k| (top[k] - bottom[k]) * 0.001),
+        );
+        body.name = member.design.clone();
+        body.fixed = data.bodies.is_empty();
+        data.bodies.push(body);
+    }
+    if data.bodies.is_empty() {
+        return Err("Add an occurrence first.".into());
+    }
+    for (i, m) in doc.placements[&scene.placement].mates.iter().enumerate() {
+        let ([a], [b]) = (m.a.path.as_slice(), m.b.path.as_slice()) else {
+            return Err("Nested mates require separate bodies.".into());
+        };
+        let frame = poses
+            .get(a)
+            .ok_or("Missing first occurrence.")?
+            .compose(&m.a.frame.pose);
+        let kind = match m.kind {
+            MateKind::Fixed => JointKind::Fixed,
+            MateKind::Revolute => JointKind::Revolute,
+            MateKind::Prismatic => JointKind::Prismatic,
+            MateKind::Planar => JointKind::Planar,
+            MateKind::Spherical => JointKind::Spherical,
+            MateKind::Cylindrical => JointKind::Cylindrical,
+            MateKind::Keyed => {
+                return Err("A keyed mate cannot be represented in the mechanism editor.".into());
+            }
+        };
+        let limits = m.kind.travels().then(|| {
+            [m.limits.lower.to_f64(), m.limits.upper.to_f64()].map(|v| {
+                if kind == JointKind::Revolute {
+                    v.to_radians()
+                } else {
+                    v
+                }
+            })
+        });
+        data.joints.push(Joint {
+            id: i as u32 + 1,
+            bodies: [
+                *ids.get(a).ok_or("Missing body A.")?,
+                *ids.get(b).ok_or("Missing body B.")?,
+            ],
+            kind,
+            pivot_m: frame.metres(),
+            axis: lince_scene::doc::rotate(frame.rotation, [0., 0., 1.]),
+            limits,
+            motor: None,
+        });
+    }
+    data.validate()?;
+    Ok(data)
+}
+
 pub(crate) fn open_beside_board(w: &mut World, view: &Rc<Castle>) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open a project first.");
@@ -403,6 +489,21 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         Ok("Framed the whole assembly.".to_owned())
     });
 
+    {
+        let v = view.clone();
+        let built = built.clone();
+        look::button(w, section, "Copy assembly to Mechanism editor", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open a project first.");
+            };
+            let found = built.now(&shared, w.peek(shared.turn).unwrap_or_default());
+            let model = mechanism(&shared.session.borrow(), &found);
+            match model.and_then(|m| crate::driver::mechanism::place(w,v.item,&m)) {
+                Ok(())=>v.say(w,"Requested a separate zero-travel copy with box bounds, 600 kg/m³, first occurrence fixed and ideal joints. Review mass and contact before playing."),
+                Err(why)=>v.say(w,why),
+            }
+        });
+    }
     let key = w.image_canvas([W, H]);
     let image = w.image(
         section,

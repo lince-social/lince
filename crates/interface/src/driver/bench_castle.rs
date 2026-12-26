@@ -60,6 +60,7 @@ pub trait Bench: Send + Sized + 'static {
     const ITEM_SCOPED: bool = true;
     const SELECTION: &'static str;
     const MODEL_TOOLS: Option<ModelTools> = None;
+    fn related(_w: &mut World, _body: NodeIdx, _item: ItemId) {}
     fn model(&mut self) -> Option<&mut lince_journal::model::ModelStore>;
     fn validate_model(_doc: &lince_scene::doc::Document) -> Result<(), String> {
         Ok(())
@@ -211,6 +212,7 @@ fn build<B: Bench>(
             look::paragraph(w, body, look::SMALL, look::MUTED, extra.about);
             tools(w, body, castle, extra.fields, extra.actions);
         }
+        B::related(w, body, castle.item);
         control::build(w, body, castle);
     }
 }

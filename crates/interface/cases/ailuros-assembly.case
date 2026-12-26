@@ -304,3 +304,7 @@ type "0, -100, 0"
 click button "Add occurrence" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 4 (bench)*"
 wait for label "Assembly assumptions" in "Ailuros Project" value "*bench: board: *thickness 8.5 mm assumed for a solderless breadboard*"
+
+click button "Copy assembly to Mechanism editor" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Requested a separate zero-travel copy*"
+wait for label "Model revision" in "Mechanism editor" value "Revision 1 · 4 bodies · 1 joints"

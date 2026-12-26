@@ -1,0 +1,18 @@
+case mechanism_reopen
+after "mechanism_authoring"
+tags interface design
+data "mechanism-design"
+output 1220x920
+timeout 40
+patience 10
+relaunch
+wait for label "Model revision" value "Revision 9 · 5 bodies · 4 joints"
+wait for label "Motion readings" value "Paused · 0.000 s*Brass bob*3.4000 kg*"
+click button "Step"
+wait for label "Motion readings" value "*0.005 s*Joint #4*2.500 A*"
+click button "Model"
+wait for field "Model name" value "Four hinges"
+click button "Place copy"
+wait for group "Mechanism editor" count 2
+wait for label "Motion readings" value "Paused · 0.000 s*"
+snapshot "two-instances"

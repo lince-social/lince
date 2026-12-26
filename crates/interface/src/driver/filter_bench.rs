@@ -125,6 +125,23 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         "drive → R → sense → C → return · initially discharged",
     ));
     let actions = look::wrap_row(w, p);
+    look::button(w, actions, "Copy RC netlist", move |w| {
+        let v = |i| look::field_text(w, i).parse().unwrap_or(f64::NAN);
+        let model = Parameters {
+            ohms_at_298k: v(r),
+            farads: v(c),
+            kelvin: v(k),
+            lux: v(lx),
+        };
+        match model.netlist() {
+            Ok(text) => {
+                w.copy_text(&text);
+                w.set(problem, "".into());
+                w.notices.push("Copied the passive RC subcircuit at this temperature. PWM and light sources are external.".into());
+            }
+            Err(why) => w.set(problem, why.into()),
+        }
+    });
     let run = look::button(w, actions, "Run both placements", move |w| {
         let Ok(duty) = look::field_text(w, d).trim().parse::<u8>() else {
             w.set(

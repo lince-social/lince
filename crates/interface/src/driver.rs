@@ -87,6 +87,7 @@ pub mod requirements;
 pub mod resources;
 pub mod rig;
 pub mod rigid;
+pub mod mechanism;
 pub mod run;
 pub mod scale_entry;
 pub mod scenario_scene;

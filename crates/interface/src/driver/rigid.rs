@@ -278,6 +278,14 @@ impl Rigid {
 }
 
 impl Bench for Rigid {
+    fn related(w: &mut World, body: lince_content::rows::NodeIdx, item: ItemId) {
+        lince_controls::look::button(w, body, "Edit a copy of the starting arm", move |w| {
+            if let Err(why) = super::mechanism::arm(w, item, None) {
+                w.notices.push(why.into());
+            }
+        });
+    }
+
     const SELECTION: &'static str = "Arm";
 
     fn model(&mut self) -> Option<&mut ModelStore> {

@@ -522,7 +522,19 @@ mod tests {
         let store = KeptStore::new(dir.path());
         assert!(store.load().is_empty(), "no file: nothing kept");
         let token = GrantToken::parse("00112233445566778899aabbccddeeff").expect("a token");
-        let odd = PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/caf\xe9 notes.md"));
+        #[cfg(unix)]
+        let odd = {
+            use std::os::unix::ffi::OsStrExt;
+            PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/caf\xe9 notes.md"))
+        };
+        #[cfg(windows)]
+        let odd = {
+            use std::os::windows::ffi::OsStringExt;
+            let mut name: Vec<_> = r"C:\tmp\caf".encode_utf16().collect();
+            name.push(0xd800);
+            name.extend(" notes.md".encode_utf16());
+            PathBuf::from(std::ffi::OsString::from_wide(&name))
+        };
         let kept = vec![
             Kept {
                 token,

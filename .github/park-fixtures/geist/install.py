@@ -221,9 +221,9 @@ replace(view.with_suffix(".rs"), "                    w.set(position, (before + 
 replace(ui / "store.rs", "            e.size,\n            e.name,",
         """            if !crate::driver::run::display::ENABLED.load(std::sync::atomic::Ordering::Acquire) {
                 e.size
-            } else if kind == crate::sands::SQUARE {
+            } else if e.kind == crate::sands::SQUARE {
                 [1920.,1080.]
-            } else if kind == crate::driver::panel::KIND {
+            } else if e.kind == crate::driver::panel::KIND {
                 [744.,1000.]
             } else {
                 e.size

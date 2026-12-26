@@ -1,0 +1,27 @@
+case mechanism_pause
+tags interface design
+output 1350x1010
+timeout 30
+patience 3
+place "Mechanism editor"
+wait for button "Add support"
+click button "Add support"
+click button "Add hinged link"
+wait for label "Model revision" value "Revision 3 · 2 bodies · 1 joint*"
+click button "Apply push"
+click button "Play"
+wait for label "Motion readings" value "Playing*"
+settle 0.4
+camera 6000 0
+settle 1
+camera 0 0
+settle 0.7
+tree
+snapshot "back"
+wait for label "Motion readings" value "Paused*"
+click button "Play"
+wait for label "Motion readings" value "Playing*"
+click button "Bodies"
+click button "Duplicate body"
+wait for label "Motion readings" value "Paused · 0.000 s*"
+wait for label "Model revision" value "Revision 4 · 3 bodies · 1 joint*"

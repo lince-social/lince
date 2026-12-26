@@ -6,7 +6,8 @@ results=${2:-target/design}
 mkdir -p "$results"
 status=0
 cases=(
-  crates/interface/verification/design/{gallery,karma,karma-reopen,command,benches,mechanism,mechanism-reopen,mechanism-many,mechanism-many-reopen,mechanism-presets,mechanism-selection}.case
+  crates/interface/verification/design/{gallery,karma,karma-reopen,command,benches,mechanism,mechanism-reopen,mechanism-many,mechanism-many-reopen,mechanism-presets,mechanism-selection,mechanism-pause}.case
+  crates/interface/verification/design/{record-identity,record-identity-reopen,sands,sands-reopen}.case
   crates/interface/cases/{components,ailuros-assembly,ailuros-protoboard,lingua-command,lingua-command-reopen,design-search,transfers,transfers-reopen}.case
   crates/interface/cases/{edit-panel,edit-panel-narrow,design-selection,design-local,design-reopen,design-operation,design-isolation}.case
 )
@@ -15,7 +16,7 @@ if [[ ${FOCUSED:-false} != true ]]; then
     crates/interface/verification/design/{kanban-move,kanban-reopen,kanban-refused,sync-setup,sync-pt,organ-overview,organ-pages,organ-pt}.case
     crates/interface/verification/design/{26-limit-363,26-limit-364,26-width-big,25-contact-setting,25-record-direct,25-record-esc,26-queue-english,26-queue-pt}.case
     crates/interface/verification/design/{02-paintdark,02-paintlight,02-paintmoss,02-paintcomfypink}.case
-    crates/interface/cases/{ailuros-component-behavior,ailuros-component-behavior-reopen,ailuros-commodity-sheet,protein-filter,protein-lifecycle,design-lamps,design-lamps-reopen}.case
+    crates/interface/cases/{ailuros-component-behavior,ailuros-component-behavior-reopen,ailuros-commodity-sheet,ailuros-simulation-detail,ailuros-simulation-detail-reopen,protein-filter,protein-lifecycle,design-lamps,design-lamps-reopen}.case
     crates/interface/cases/{fiote-frame,fiote-drafts,fiote-back,fiote-settings,fiote-retry,fiote-cross-account,fiote-cross-account-reopen,fiote-organ,fiote-organ-reopen,fiote-workspace,fiote-workspace-reopen}.case
     crates/interface/cases/{design-title-359,design-title-360,design-labels,design-heat,design-garden}.case
     crates/interface/cases/design-system-*.case

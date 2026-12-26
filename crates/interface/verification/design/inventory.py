@@ -220,7 +220,8 @@ def journeys(report):
             "Command": "lingua_command lingua_command_reopen command_terminal",
             "Transfer": "transfer_search_survives_refresh transfer_reopen",
             "Karma": "design_gallery karma_review karma_reopen",
-            "Record": "record-direct record-esc",
+            "Record": "record-direct record-esc record_identity record_identity_reopen",
+            "Simple Sands": "sand_controls sand_controls_reopen",
             "Fiote": "fiote_frame fiote_drafts fiote_back fiote_settings fiote_retry fiote_cross_account fiote_cross_account_reopen fiote_organ fiote_organ_reopen fiote_workspace fiote_workspace_reopen",
             "Edit": "edit_panel_usable_bounds edit_panel_usable_bounds_narrow",
             "Areas and Custom Castles": "design_save_selection design_local_copy design_local_reopen design_operation_completion design_area_isolation",
@@ -229,10 +230,10 @@ def journeys(report):
             "Todo": "queue-english queue-pt",
         },
         "Models built from data": {
-            "Mechanism": "mechanism_authoring mechanism_reopen mechanism_many mechanism_many_reopen mechanism_selection",
+            "Mechanism": "mechanism_authoring mechanism_reopen mechanism_many mechanism_many_reopen mechanism_selection mechanism_pause",
             "Assembly": "ailuros_assembly",
             "Component behavior": "ailuros_component_behavior ailuros_component_behavior_reopen",
-            "Electrical sheet and board": "ailuros_commodity_sheet ailuros_protoboard",
+            "Electrical sheet and board": "ailuros_commodity_sheet ailuros_protoboard ailuros_simulation_detail ailuros_simulation_detail_reopen",
         },
         "Specialist benches and studies": {
             "Bench controls": "design_benches mechanism_presets pipe",

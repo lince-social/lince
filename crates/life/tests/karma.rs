@@ -135,6 +135,17 @@ fn rules_come_from_the_live_query_and_the_filter_narrows_them() {
     d.pump();
     assert!(has(&mut d, Role::Button, "Select Weekly pay"));
     assert!(!has(&mut d, Role::Button, "Select Rent"));
+    d.w().set_field_text(f, "absent");
+    d.pump();
+    d.attach();
+    let select = d.find(Role::Button, "Select all rules").unwrap();
+    assert!(d.c.w.rows.semantics[&select].disabled);
+    d.click(Role::Button, "Clear rule filter").unwrap();
+    d.pump();
+    assert!(has(&mut d, Role::Button, "Select Rent"));
+    assert!(!has(&mut d, Role::Button, "Clear rule filter"));
+    assert!(!d.c.w.rows.semantics[&select].disabled);
+    assert_eq!(d.c.w.focus.map(|(_, node)| node), Some(f));
 }
 
 #[test]

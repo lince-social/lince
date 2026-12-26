@@ -379,19 +379,7 @@ pub(super) fn button(w: &mut World, row: NodeIdx, k: &Rc<Castle>) {
         let open = w.peek(k1.sim.open).unwrap_or(false);
         w.set(k1.sim.open, !open);
     });
-    let k2 = k.clone();
-    w.effect(move |w| {
-        let open = w.get(k2.sim.open);
-        w.semantics(
-            b,
-            Semantics {
-                role: Role::Button,
-                name: Some("Simulation".into()),
-                expanded: Some(open),
-                ..Default::default()
-            },
-        );
-    });
+    super::bind_panel_button(w, b, "Simulation", k.sim.open);
 }
 
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, stale: Memo<bool>) {

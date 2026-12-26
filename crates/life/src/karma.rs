@@ -820,6 +820,11 @@ pub(crate) fn panel_button(w: &mut World, row: NodeIdx, name: &'static str, open
         let now = w.peek(open).unwrap_or(false);
         w.set(open, !now);
     });
+    bind_panel_button(w, b, name, open);
+}
+
+fn bind_panel_button(w: &mut World, b: NodeIdx, name: &'static str, open: Signal<bool>) {
+    w.set_layout(b, look::button_layout());
     look::bind_button_selection(w, b, move |w| w.get(open));
     w.effect(move |w| {
         let on = w.get(open);
@@ -848,7 +853,9 @@ fn header(
     let controls = w.node(
         row,
         NodeKind::Box,
-        LayoutStyle::wrap().gap(look::COLUMN_GAP).align(Align::Start, Align::Centre),
+        LayoutStyle::wrap()
+            .gap(look::COLUMN_GAP)
+            .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
     let k1 = k.clone();
@@ -873,17 +880,7 @@ fn header(
                         w.set(k3.question, Some(Question::Pause(v3.clone())));
                     }
                 });
-                if !can_pause {
-                    w.semantics(
-                        pause,
-                        Semantics {
-                            role: Role::Button,
-                            name: Some("Pause selected".into()),
-                            disabled: true,
-                            ..Default::default()
-                        },
-                    );
-                }
+                look::bind_action_style(w, pause, look::ActionStyle::Normal, move |_| !can_pause);
                 let (k4, v4) = (k.clone(), ids);
                 let delete = look::button(w, controls, "Delete selected", move |w| {
                     w.set(k4.question, Some(Question::Delete(v4.clone())))
@@ -917,14 +914,17 @@ fn header(
     let panels = row;
     panel_button(w, panels, "Scheduled changes", k.schedules.open);
     panel_button(w, panels, "Commands", k.commands.open);
-    if w.ext::<BehaviorEditor>().is_some() { panel_button(w,panels,"Behaviors",k.behaviors); }
+    if w.ext::<BehaviorEditor>().is_some() {
+        panel_button(w, panels, "Behaviors", k.behaviors);
+    }
     panel_button(w, panels, "Ailuros", k.ailuros.open);
     sim::button(w, panels, k);
+    let results = look::wrap_row(w, col);
     let search = w.node(
-        row,
+        results,
         NodeKind::Box,
         LayoutStyle::row()
-            .gap(8.0)
+            .gap(look::COLUMN_GAP)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
@@ -960,26 +960,59 @@ fn header(
         w.untrack(|w| w.set(k2.filter, t.clone()));
         *k2.filter_text.borrow_mut() = t;
     });
+    let query = k.filter;
+    let filtered = w.memo(move |w| !w.get(query).is_empty());
+    w.effect(move |w| {
+        if w.read(filtered) {
+            w.untrack(|w| {
+                icon::icon_button_sized(
+                    w,
+                    search,
+                    Icon::Close,
+                    "Clear rule filter",
+                    16.0,
+                    7.0,
+                    move |w| {
+                        w.set_field_text(filter, "");
+                        w.set_focus(Some(filter));
+                    },
+                );
+            });
+        }
+    });
     let selected = k.selected;
-    let summary = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(look::SMALL, look::MUTED), move |w| {
-        let total = w.read(shown_all).len();
-        let visible = w.read(shown);
-        if total == 0 {
-            return "No rules yet. Create a rule to define a condition and an action.".into();
-        }
-        if visible.is_empty() {
-            return "No rules match this filter. Clear the search to see all rules.".into();
-        }
-        let paused = visible.iter().filter(|r| r.paused).count();
-        let selection = w.get(selected);
-        let count = visible.iter().filter(|r| selection.contains(&r.id)).count();
-        format!("{} of {total} rules · {} enabled · {paused} paused · {count} selected", visible.len(), visible.len() - paused).into()
-    });
-    w.semantics(summary, Semantics {
-        role: Role::Label,
-        name: Some("Rule summary".into()),
-        ..Default::default()
-    });
+    let summary = w.bound_label(
+        results,
+        LayoutStyle::default().w(Sizing::Fill(1.)).min_w(220.),
+        look::text(look::SMALL, look::MUTED),
+        move |w| {
+            let total = w.read(shown_all).len();
+            let visible = w.read(shown);
+            if total == 0 {
+                return "No rules yet. Create a rule to define a condition and an action.".into();
+            }
+            if visible.is_empty() {
+                return "No rules match this filter. Clear the search to see all rules.".into();
+            }
+            let paused = visible.iter().filter(|r| r.paused).count();
+            let selection = w.get(selected);
+            let count = visible.iter().filter(|r| selection.contains(&r.id)).count();
+            format!(
+                "{} of {total} rules · {} enabled · {paused} paused · {count} selected",
+                visible.len(),
+                visible.len() - paused
+            )
+            .into()
+        },
+    );
+    w.semantics(
+        summary,
+        Semantics {
+            role: Role::Label,
+            name: Some("Rule summary".into()),
+            ..Default::default()
+        },
+    );
 }
 
 #[derive(Clone, Copy)]
@@ -1143,9 +1176,19 @@ fn headings(
     let k2 = k.clone();
     look::make_button(w, all, Some("Select all rules".into()), move |w| {
         let ids: Vec<RecordId> = w.untrack(|w| w.read(shown)).iter().map(|r| r.id).collect();
+        if ids.is_empty() {
+            return;
+        }
         let sel = w.peek(k2.selected).unwrap_or_default();
-        let every = !ids.is_empty() && ids.iter().all(|i| sel.contains(i));
+        let every = ids.iter().all(|i| sel.contains(i));
         w.set(k2.selected, Rc::new(if every { Vec::new() } else { ids }));
+    });
+    w.effect(move |w| {
+        let empty = w.read(shown).is_empty();
+        if let Some(control) = w.rows.semantics.get_mut(&all) {
+            control.disabled = empty;
+            w.sem_dirty.insert(all);
+        }
     });
     look::tip(w, all, "Select all rules", false);
     for (c, name) in COLUMNS.into_iter().enumerate() {

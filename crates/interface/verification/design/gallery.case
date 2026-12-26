@@ -17,6 +17,19 @@ camera 12000 0
 place "Karma Castle"
 settle 1
 snapshot "karma-castle"
+click field "Filter rules"
+type "Billing"
+wait for button "Clear rule filter"
+click button "Clear rule filter"
+expect field "Filter rules" value ""
+expect field "Filter rules" focused
+expect button "Clear rule filter" absent
+click button "Simulation"
+wait for label "Simulate unsaved Rules"
+settle 0.5
+snapshot "karma-simulation"
+click button "Simulation"
+wait gone label "Simulate unsaved Rules"
 camera 18000 0
 place "Transfer Castle"
 settle 1

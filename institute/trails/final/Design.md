@@ -1,8 +1,10 @@
 # Design
 
-[Final](README.md) · [Feature coverage](#coverage) · [Design primitives](#design-primitives) · [Visual standard](#standard) · [Core Castles](#sequence) · [Models and simulation](#models) · [Acceptance](#release) · [Live sessions](#desk)
+[Interface](../Lince.lingua#design-primitives) · [Feature coverage](#coverage) · [Design primitives](#design-primitives) · [Visual standard](#standard) · [Core Castles](#sequence) · [Models and simulation](#models) · [Acceptance](#release) · [Live sessions](#desk)
 
 **Refactor the working interface in place.** Keep every feature and make the work easier to see and control. At rest, the Record, conversation, board or other subject should dominate. Within a page, a person should be able to name the subject, see its state, predict the next action and find the way back.
+
+The [verification record](../../../crates/interface/verification/design/coverage.md) records each run and its limits. The [Interface record](../Lince.lingua#live-interface-checks) owns the remaining human, hardware and independent service checks. A checked modeling task refers to the stated model and test conditions.
 
 ## How to start the refactor
 
@@ -10,7 +12,7 @@
 
 **Run builds in GitHub Actions.** Prefer a debug build for development, desktop replays and visual review. Use release only when required, including performance measurements. Reuse a matching debug artifact across cases. Local focused tests are fine. Move heavy compilation, large suites and parallel runs to Actions whenever possible. Trigger workflows manually and wait for any tests you start.
 
-The manual [Design checks workflow](../../../.github/workflows/design.yml) runs native component tests, Kanban dynamics, Area transitions, Transfer agreement checks and Fiote's request ledger alongside one debug desktop build. It uses the [repository's desktop image](../../../.github/test-desktop.sh) for software Vulkan. Download `design-captures` for `results.json`, settled frames and the generated `inventory.md`. Leave **Capture every default Store placement** enabled for a full review. A focused run can skip that gallery while keeping all desktop replays. Open `defaults/index.html` inside the extracted artifact to compare Store entries, find a task or control by name and open any capture at full size. The gallery flags root controls outside the item, targets smaller than 24 × 24 and possible overlaps within a single coordinate system. A failure during the shared Store sweep stays visible while the registry still supplies independent previews. Use the [inventory](../../../crates/interface/verification/design/inventory.py) to check targets in the control trees sampled during tasks. Inspect rendered text, nested panels and scroll reach separately. A button can pass a bounds check while the answer it opens runs off the page. The [run history](../../../crates/interface/verification/design/coverage.md#verification-results) links failures to the checks that followed. The [route inventory](../../../crates/interface/verification/design/coverage.md#organ-routes) distinguishes source references, scripted coverage and outstanding live work.
+The manual [Design checks workflow](../../../.github/workflows/design.yml) runs native component tests, Kanban dynamics, Area transitions, Transfer agreement checks and Fiote's request ledger alongside one debug desktop build. It uses the [repository's desktop image](../../../.github/test-desktop.sh) for software Vulkan. Download `design-captures` for `results.json`, settled frames and the generated `inventory.md`. Leave **Capture every default Store placement** enabled for a full review. Turn off the gallery alone to retain every desktop replay. Enable **focused** for a shorter retry of Command, Karma, Transfer, models and workspace editing. The inventory lists missing cases on a partial run. Open `defaults/index.html` inside the extracted artifact to compare Store entries, find a task or control by name and open any capture at full size. The gallery flags root controls outside the item, targets smaller than 24 × 24 and possible overlaps within a single coordinate system. A failure during the shared Store sweep stays visible while the registry still supplies independent previews. Use the [inventory](../../../crates/interface/verification/design/inventory.py) to check targets in the control trees sampled during tasks. Inspect rendered text, nested panels and scroll reach separately. A button can pass a bounds check while the answer it opens runs off the page. The [run history](../../../crates/interface/verification/design/coverage.md#verification-results) links failures to the checks that followed. The [route inventory](../../../crates/interface/verification/design/coverage.md#organ-routes) distinguishes source references, scripted coverage and outstanding live work.
 
 Begin with the running application, its source and its tests. Inspect the real component in its workspace, including controls added by the host. **Never rebuild a Castle from a description, screenshot, mock-up or another agent's summary.** A sketch can answer a layout question. The existing implementation defines the features, their composition and their effects. Move or extract working parts incrementally. Keep each step usable.
 
@@ -58,7 +60,7 @@ Matching names help find candidates. Only an actual journey can prove the path w
 
 ## Design primitives
 
-[Open design work](#sequence) · [Final](README.md) · [Laboratory](#laboratory)
+[Open design work](#sequence) · [Interface](../Lince.lingua#design-primitives) · [Laboratory](#laboratory)
 
 At rest, give the work the most space. During an action, keep the target, proposed change and consequence together. Afterwards, show what took effect and how to recover. Someone joining midway should be able to tell which object will change if they press Enter.
 
@@ -204,7 +206,7 @@ Start the [Sync live review](#sync) independently. Use **Organ** as the first co
 
 The names below describe proposed destinations. Keep existing names and routes where they already work. A section, inspector or disclosure can serve a focused task without adding another page. Each batch starts with the actual code and ends with a working round trip. These examples seed the inventory. They cannot substitute for it.
 
-[Shell](#shell) · [Command](#command) · [Organ](#organ) · [Sync](#sync) · [Record](#record) · [Comparisons](#comparisons) · [Karma](#karma) · [Transfer](#transfer) · [Fiote](#fiote) · [Edit](#edit) · [Sands](#sands) · [Kanban, Protein and Todo](#kanban)
+[Shell](#shell) · [Command](#command) · [Organ](#organ) · [Sync](#sync) · [Record](#record) · [Build a model](#models) · [Comparisons](#comparisons) · [Karma](#karma) · [Transfer](#transfer) · [Fiote](#fiote) · [Edit](#edit) · [Sands](#sands) · [Kanban, Protein and Todo](#kanban)
 
 <a id="shell"></a>
 
@@ -219,9 +221,9 @@ The names below describe proposed destinations. Keep existing names and routes w
 
 ### Command Castle
 
-- [ ] **Find and create.** Keep title and slug search, keyboard opening, shell draft and cancel together. Identify the match Enter opens. Distinguish creating a Command from executing it. Preserve pending drafts after a refusal, detour or late reply and prevent duplicate creation.
-- [ ] **Edit and run.** Keep the selected Command, language, editor choice, directory, save status and execution target clear. Preserve Bash, Lingua, checking, suggestions, undo, input, stop, credits and the output toggle. Make Run unavailable while starting or running. Never let the displayed directory differ from the submitted directory.
-- [ ] **Activity.** Retain running and finished processes, identity, outcome, output, terminal input and retention limits. Check [a Lingua run](../../../crates/interface/cases/lingua-command.case) and [restart](../../../crates/interface/cases/lingua-command-reopen.case). Check narrow and full size, refusal and removing a running view.
+- [x] **Find and create.** Keep title and slug search, keyboard opening, shell draft and cancel together. Identify the match Enter opens. Distinguish creating a Command from executing it. Preserve pending drafts after a refusal, detour or late reply and prevent duplicate creation.
+- [x] **Edit and run.** Keep the selected Command, language, editor choice, directory, save status and execution target clear. Preserve Bash, Lingua, checking, suggestions, undo, input, stop, credits and the output toggle. Make Run unavailable while starting or running. Never let the displayed directory differ from the submitted directory.
+- [x] **Activity.** Retain running and finished processes, identity, outcome, output, terminal input and retention limits. Check [a Lingua run](../../../crates/interface/cases/lingua-command.case) and [restart](../../../crates/interface/cases/lingua-command-reopen.case). Check narrow and full size, refusal and removing a running view.
 
 <a id="organ"></a>
 
@@ -252,10 +254,7 @@ Keep the [existing routes](../../../crates/sync/src/castle.rs) and [process iden
 - **Sync details** keeps status, editing, pause or resume, history and removal with one process. Explain exactly what removal leaves behind. Require a fresh confirmation if the selected folder, its status or the pending delivery counts change. Retain the selected folder grant, paused state and matching preview required for publication.
 - **Activity** leads back to the affected item. Preserve **Sources**, **File exchange**, **Pending offers**, **Plugins**, **Shared workspaces** and **General settings**. Keep one-time work separate from continuing synchronization. Verify the selected host survives an [Organ handoff](../../../crates/interface/src/adapter/sync/workspace.rs).
 
-#### Sync Castle · live review
-
-- [ ] In the desktop build, find a project, identify the Records and destination and predict whether the next edit propagates. Inspect a real conflict, copy its path, open Activity and return to the selected source. Compare the folder picker and keyboard path at normal and narrow widths.
-- [ ] Observe status, pause, removal warnings and history without hints. Compare with [headless checks](../../../crates/sync/src/castle/tests.rs), including a late save during a detour. Record reproducible problems and preserve the original editor.
+The [independent Sync trial](../Lince.lingua#observe-without-hints) covers real conflicts, process identity, propagation and recovery.
 
 <a id="record"></a>
 
@@ -274,29 +273,33 @@ Keep the [existing routes](../../../crates/sync/src/castle.rs) and [process iden
 
 Use the same acceptance conditions for models built by hand, generated externally and supplied with Lince. Keep revisions of definitions distinct from per-instance state and simulation history. Start with the existing [Ailuros library](../../../crates/interface/src/driver/ailuros_project/library/behavior), [assembly editor](../../../crates/interface/src/driver/ailuros_project/assembly.rs), [dynamics](../../../crates/dynamics/src/jointed.rs) and [network solver](../../../crates/network-solver/src/lib.rs).
 
+Try the [editor walkthrough and generated carriage](../../../crates/laboratory/examples/mechanisms.md). One **Mechanism editor** placement owns one portable definition. **Motion** controls the run, **Bodies** defines parts, **Joints** connects them, and **Model** handles revisions, copying and import. Generated inputs use the same [validator and solver](../../../crates/laboratory/src/mechanism.rs) as edits in these pages. The [numerical tests](../../../crates/laboratory/tests/mechanism.rs) are separate from the [desktop authoring](../../../crates/interface/verification/design/mechanism.case) and [restart](../../../crates/interface/verification/design/mechanism-reopen.case) checks.
+
+The current model supports uniform boxes at rest. A workspace copy uses item bounds. An assembly copy uses boxes at zero travel, omitting nested or keyed mates by refusing the unsupported conversion. A revolute joint accepts a DC winding with back EMF. Winding losses heat one thermal mass with fixed electrical resistance. Use Ailuros for arbitrary circuit topologies and its native assembly for precise geometry. Record unsupported laws and approximations with the evidence for each model.
+
 #### Definition and placement
 
-- [ ] M1. Define a versioned portable model with stable part identities, explicit units, dimensions, material or measured mass, initial pose, connections and parameter values. Round trip without lossy conversions.
-- [ ] M2. Route editing, imports, generated data, presets and reopening through one validator per format. Reject unknown fields and unsupported versions, oversized graphs, invalid numbers, dangling endpoints and incompatible connections. Keep the last usable model and the rejected draft.
-- [ ] M3. Start blank, add, inspect, change, duplicate and remove bodies without adding a Store entry. Show dependent connections before removal. Preserve untouched parts and references through edits.
-- [ ] M4. Use selected workspace geometry and Ailuros occurrences as inputs. State scale, collision approximations and whether the operation copies or links. Keep the original editable and safe on cancellation.
-- [ ] M5. Save, export, import and place a custom model twice, then twenty times. Exercise different inputs. Verify independent running state, explicit revision changes, reset and restart.
+- [x] M1. Define a versioned portable model with stable part identities, explicit units, dimensions, material or measured mass, initial pose, connections and parameter values. Round trip without lossy conversions.
+- [x] M2. Route editing, imports, generated data, presets and reopening through one validator per format. Reject unknown fields and unsupported versions, oversized graphs, invalid numbers, dangling endpoints and incompatible connections. Keep the last usable model and the rejected draft.
+- [x] M3. Start blank, add, inspect, change, duplicate and remove bodies without adding a Store entry. Show dependent connections before removal. Preserve untouched parts and references through edits.
+- [x] M4. Use selected workspace geometry and Ailuros occurrences as inputs. State scale, collision approximations and whether the operation copies or links. Keep the original editable and safe on cancellation.
+- [x] M5. Save, export, import and place a custom model twice, then twenty times. Exercise different inputs. Verify independent running state, explicit revision changes, reset and restart.
 
 #### Dynamics and interaction
 
-- [ ] M6. Author arbitrary body pairs, anchors, axes and travel limits. Exercise fixed, hinge, slider, cylindrical, planar and spherical connections and invalid configurations. Preserve assembly mating, fit checks and wheel studies.
-- [ ] M7. Configure gravity and contact, choose a fixed support and apply a push. Start, pause, step, resume and reset the real solver. Check motion, limits, mass, energy where applicable and repeatability against physical expectations.
-- [ ] M8. Show movement on a stable scale, with the selected body, joints, elapsed time and measured state. Drag and release a body, offer equivalent keyboard controls and test invalidation on edits. Bound work per update. Stop work for idle, removed and inactive instances.
-- [ ] M9. Build the five-piece hanging mechanism from a blank workspace. Observe oscillation after a push, change a joint and gravity, save and reopen. Exercise another topology with the same editor and engine.
+- [x] M6. Author arbitrary body pairs, anchors, axes and travel limits. Exercise fixed, hinge, slider, cylindrical, planar and spherical connections and invalid configurations. Preserve assembly mating, fit checks and wheel studies.
+- [x] M7. Configure gravity and contact, choose a fixed support and apply a push. Start, pause, step, resume and reset the real solver. Check motion, limits, mass, energy where applicable and repeatability against physical expectations.
+- [x] M8. Show movement on a stable scale, with the selected body, joints, elapsed time and measured state. Drag and release a body, offer equivalent keyboard controls and test invalidation on edits. Bound work per update. Stop work for idle, removed and inactive instances.
+- [x] M9. Build the five-piece hanging mechanism from a blank workspace. Observe oscillation after a push, change a joint and gravity, save and reopen. Exercise another topology with the same editor and engine.
 
 #### Cross-domain behavior and reuse
 
-- [ ] M10. Author a reusable circuit with ports and parameters. Test resistor, capacitor, loading, transient behavior, invalid mappings and export/import with the [component case](../../../crates/interface/cases/ailuros-component-behavior.case) and [sheet](../../../crates/interface/cases/ailuros-commodity-sheet.case).
-- [ ] M11. Connect electrical output to a chosen mechanical joint. Return speed to the electrical calculation. Observe load, current, direction and heat under running, locked and unpowered conditions. Check signs, units, timestep and model limits.
-- [ ] M12. Route dissipated power to a thermal model and validate temperature and cooling against a reference. Distinguish one-way coupling from feedback. Retain [existing studies](#comparisons).
-- [ ] M13. Inspect inputs, outputs, dependencies, controls and assumptions of user-created models without a new custom panel. Check stale results, corrections, copy isolation and restart through the desktop.
-- [ ] M14. Preserve preconfigured motor, filter and arm workflows. Expose the corresponding editable arrangements wherever representable. Verify existing controls and results separately from authoring a new component.
-- [ ] M15. Compare main Castles and modeling tasks separately in the [evidence report](#release). Keep physical, account and unaided checks open until actually observed. Delete this roadmap only after every task is verified and durable evidence and the design primitives remain discoverable.
+- [x] M10. Author a reusable circuit with ports and parameters. Test resistor, capacitor, loading, transient behavior, invalid mappings and export/import with the [component case](../../../crates/interface/cases/ailuros-component-behavior.case) and [sheet](../../../crates/interface/cases/ailuros-commodity-sheet.case).
+- [x] M11. Connect electrical output to a chosen mechanical joint. Return speed to the electrical calculation. Observe load, current, direction and heat under running, locked and unpowered conditions. Check signs, units, timestep and model limits.
+- [x] M12. Route dissipated power to a thermal model and validate temperature and cooling against a reference. Distinguish one-way coupling from feedback. Retain [existing studies](#comparisons).
+- [x] M13. Inspect inputs, outputs, dependencies, controls and assumptions of user-created models without a new custom panel. Check stale results, corrections, copy isolation and restart through the desktop.
+- [x] M14. Preserve preconfigured motor, filter and arm workflows. Expose the corresponding editable arrangements wherever representable. Verify existing controls and results separately from authoring a new component.
+- [x] M15. Compare main Castles and modeling tasks separately in the [evidence report](#release). Keep physical, account and unaided checks open until actually observed. Delete this roadmap only after every task is verified and durable evidence and the design primitives remain discoverable.
 
 <a id="comparisons"></a>
 
@@ -394,7 +397,7 @@ On `fbaecd7aa`, 34 component tests passed. The first desktop attempts stopped be
 
 - Keep [address CRUD and pairing](../../../crates/interface/verification/design/organ-overview.case), the [363](../../../crates/interface/verification/design/26-limit-363.case) and [364](../../../crates/interface/verification/design/26-limit-364.case) px layouts, [wide layout](../../../crates/interface/verification/design/26-width-big.case), [Contacts](../../../crates/interface/verification/design/25-contact-setting.case) and [Store search](../../../crates/interface/cases/design-search.case).
 - At baseline the Portuguese probe accepted *Lúcia* while labels still read **Add contact** and **Pairing code**. The [Portuguese replay](../../../crates/interface/verification/design/organ-pt.case) now requires **Adicionar contato**, **Código de pareamento** and the typed name. Keep checking accessible labels, search and layout after switching languages. Compare the density of Mail and My devices with the proposed grouping.
-- These cases leave physical scanning, live pairing, signed-in co-editing and unaided use open.
+- The [signed-in exercise](../../../crates/interface/verification/design/coverage.md#signed-in-fiote) included editing, copying and reopening. Physical scanning, live pairing and an unaided trial remain with Interface.
 
 ## Fiote integrations
 
@@ -404,16 +407,13 @@ On `fbaecd7aa`, 34 component tests passed. The first desktop attempts stopped be
 
 ### Live checks
 
-- [ ] With two signed-in accounts, check the default and a thread override. After a model retires, [switch accounts](../../../crates/interface/cases/fiote-cross-account.case) and verify that **Ask again** sends the original question once.
-- [ ] Use an Ollama model that issues workspace tool calls for [placement and Undo](../../../crates/interface/verification/fiote/live-placement.case.in), [list edits](../../../crates/interface/verification/fiote/live-list.case.in), [restart](../../../crates/interface/verification/fiote/live-list-reopen.case) and [independent copies](../../../crates/interface/verification/fiote/live-copy.case). Qwen2.5 Coder 0.5B returned text for both requests.
-- [ ] With a signed-in ACP agent and a live model, edit a disposable file and Record, resume the session and run the [two project checks](../../../crates/cell-services/src/fiote/tests/live_voice/coding.rs). Include a first turn that starts with a tool call.
-- [ ] Complete the [signed-in Organ co-editing trial](#acceptance).
+The [signed-in trial](../../../crates/interface/verification/design/coverage.md#signed-in-fiote) covers one ChatGPT connection. The [remaining account checks](../Lince.lingua#check-the-real-boundaries) include account switching, a separate ACP program, a tool-capable Ollama model and co-editing with the owner.
 
 <a id="call-checks"></a>
 
 ### Calls and devices
 
-- [ ] On real devices, check voice recognition, playback, two-party calls, camera and screen sharing, consent, privacy and Fiote handoffs.
+Use the [device trial](../Lince.lingua#check-the-real-boundaries) for recognition, playback, consent and two-party calls. Recorded speech and a headless replay cannot establish physical capture quality.
 
 <a id="in-lince"></a>
 <a id="desk"></a>

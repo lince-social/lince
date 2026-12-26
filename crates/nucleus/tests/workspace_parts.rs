@@ -78,6 +78,7 @@ fn a_custom_filename_cannot_claim_reserved_paths_or_another_namespace() {
 fn workspace_file_timings() {
     assert!(!cfg!(debug_assertions));
     for count in [10, 100, 1000, 10000] {
+        style_workload(count, 136);
         let initial = fixture(count);
         for split in [false, true] {
             if !split && Project::requires_split(&initial).unwrap() {
@@ -163,4 +164,143 @@ fn updating_a_split_part_keeps_the_other_sources_and_handwritten_fields() {
     let mut combined = Project::render(&definition, false).unwrap();
     combined.preserve_layout(&next).unwrap();
     assert_eq!(combined.definition().unwrap(), definition);
+}
+
+fn style_workload(count: usize, iterations: u64) {
+    use nucleus::canvas::{
+        Component, Geometry, Mutation, Placement, Request, Response, Snapshot, State, Workspace,
+        authoring::{AddedPart, Change, edits},
+        style::Style,
+    };
+    use nucleus::component::ComponentState;
+    let initial = fixture(1);
+    let snapshot = Snapshot {
+        revision: 0,
+        active_workspace: 1,
+        workspaces: vec![Workspace {
+            id: 1,
+            name: "Color desk".into(),
+            center: [0.; 2],
+            zoom: 1.,
+            view: None,
+            tiling: None,
+            dynamics: Default::default(),
+            environment: Default::default(),
+            style: Style {
+                themes: initial.layout.themes,
+                theme: Some("night".into()),
+                ..Default::default()
+            },
+        }],
+        next_offset: None,
+        placements: (0..count)
+            .map(|i| Placement {
+                id: nucleus::new_uid("placement"),
+                workspace: 1,
+                component: Component::Builtin {
+                    state: ComponentState::Text {
+                        text: format!("Private note {i}"),
+                    },
+                },
+                geometry: Geometry {
+                    position: [(i % 100) as f64 * 160., (i / 100) as f64 * 80.],
+                    size: [160., 80.],
+                },
+                selected: false,
+                group: None,
+                metadata: Default::default(),
+            })
+            .collect(),
+    };
+    let selected = count / 2;
+    let placement = snapshot.placements[selected].id.clone();
+    let mut state = State::new(snapshot, vec![]).unwrap();
+    let part = |id: &str, parent: &str| Change::InsertPart {
+        part: id.into(),
+        definition: AddedPart {
+            parent: parent.into(),
+            component: None,
+            size: [40., 20.],
+        },
+    };
+    let patch = |changes| Mutation::Patch {
+        placement: placement.clone(),
+        changes,
+    };
+    let run = |state: &mut State, mutation| {
+        let revision = state.snapshot.revision;
+        let request = Request::Mutate {
+            request_id: nucleus::new_uid("request"),
+            expected_revision: revision,
+            mutation,
+        };
+        let start = Instant::now();
+        let response = state.handle(&request).unwrap();
+        let elapsed = start.elapsed().as_nanos();
+        assert!(
+            matches!(response, Response::Receipt {receipt} if receipt.revision==revision+1 && receipt.workspace==Some(1))
+        );
+        elapsed
+    };
+    run(
+        &mut state,
+        patch(vec![
+            part("user/tools", "root"),
+            part("user/toggle", "user/tools"),
+        ]),
+    );
+    let mut samples = [Vec::new(), Vec::new(), Vec::new()];
+    for step in 0..iterations {
+        let light = step % 2 == 0;
+        let name = if light { "day" } else { "night" };
+        let color = if light { "#113355" } else { "#331155" };
+        let geometry = Geometry {
+            position: [step as f64, 2.],
+            size: [35., 17.],
+        };
+        let ops = [
+            Mutation::SetTheme {
+                workspace: 1,
+                value: Some(name.into()),
+            },
+            Mutation::SetToken {
+                workspace: 1,
+                placement: None,
+                theme: None,
+                token: "Accent".into(),
+                value: Some(color.into()),
+            },
+            patch(vec![Change::ArrangePart {
+                part: "user/toggle".into(),
+                geometry: Some(geometry.clone()),
+                order: None,
+                parent: None,
+            }]),
+        ];
+        for (times, op) in samples.iter_mut().zip(ops) {
+            let ns = run(&mut state, op);
+            if step >= iterations / 8 {
+                times.push(ns);
+            }
+        }
+        let style = &state.snapshot.workspaces[0].style;
+        assert_eq!(style.theme.as_deref(), Some(name));
+        assert_eq!(style.tokens["Accent"], color);
+        let parts = edits(&state.snapshot.placements[selected].component);
+        assert_eq!(parts.parts["user/toggle"].geometry, Some(geometry));
+        assert_eq!(parts.added["user/toggle"].parent, "user/tools");
+    }
+    state.validate().unwrap();
+    if iterations >= 100 {
+        for (metric, mut samples) in ["theme", "token", "nested"].into_iter().zip(samples) {
+            samples.sort_unstable();
+            let p = |percent: usize| samples[(percent * samples.len()).div_ceil(100) - 1];
+            println!("STYLE {count} {metric} p95_ns={} p99_ns={}", p(95), p(99));
+        }
+    }
+}
+
+#[test]
+fn repeated_style_and_nested_geometry_edits_keep_the_same_owner_and_validate() {
+    style_workload(10, 5);
 }

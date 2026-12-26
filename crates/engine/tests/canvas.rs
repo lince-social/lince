@@ -760,7 +760,10 @@ async fn completed_canvas_requests_cannot_cross_an_origin_revocation_or_host_rep
     };
     let mut state = initial();
     let (first, ()) = tokio::join!(submit(&thread, action.clone()), async {
-        let call = host.recv().await.unwrap();
+        let call = tokio::time::timeout(std::time::Duration::from_secs(5), host.recv())
+            .await
+            .expect("The request must reach the authorized host")
+            .unwrap();
         let answer = state.handle(&call.request);
         call.complete(answer).unwrap();
     });
@@ -768,7 +771,10 @@ async fn completed_canvas_requests_cannot_cross_an_origin_revocation_or_host_rep
     assert!(submit("another-thread", action.clone()).await.is_err());
     assert!(submit("another-thread", receipt.clone()).await.is_err());
     let (locked, ()) = tokio::join!(submit(&thread, action.clone()), async {
-        let call = host.recv().await.unwrap();
+        let call = tokio::time::timeout(std::time::Duration::from_secs(5), host.recv())
+            .await
+            .expect("The request must reach the authorized host")
+            .unwrap();
         assert!(matches!(call.request, Request::Receipt { .. }));
         call.complete(Err("Canvas locked".into())).unwrap();
     });

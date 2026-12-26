@@ -62,6 +62,7 @@ impl Measured {
                 Mutation::Move { placement, .. }
                 | Mutation::Resize { placement, .. }
                 | Mutation::SetSetting { placement, .. }
+                | Mutation::Patch { placement, .. }
                 | Mutation::SetToken {
                     placement: Some(placement),
                     ..

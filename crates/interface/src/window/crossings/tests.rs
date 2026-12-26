@@ -104,18 +104,73 @@ fn an_unreviewed_card_or_area_cannot_cross_an_armed_boundary_even_in_a_batch() {
 enum Case {
     Approved,
     Unresolved,
+    Denied,
     Stale,
     Revoked,
 }
 
 #[tokio::test]
 async fn held_record_release_requires_an_authorized_preview_and_a_matching_journal_receipt() {
-    for case in [Case::Approved, Case::Unresolved, Case::Stale, Case::Revoked] {
+    for case in [
+        Case::Approved,
+        Case::Unresolved,
+        Case::Denied,
+        Case::Stale,
+        Case::Revoked,
+    ] {
         exercise(case).await;
     }
 }
 
+async fn inspect(engine: &engine::Engine, ws: Pid) -> api::Snapshot {
+    let result = engine
+        .act(
+            Action::Canvas {
+                canvas: Some(uid("canvas", ws)),
+                request: api::Request::Inspect {
+                    workspace: None,
+                    selected_only: false,
+                    offset: 0,
+                    limit: 8,
+                },
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let api::Response::Snapshot { snapshot } =
+        serde_json::from_value(result.data.unwrap()).unwrap()
+    else {
+        panic!()
+    };
+    snapshot
+}
+
+async fn mutate(
+    engine: &engine::Engine,
+    ws: Pid,
+    expected_revision: u64,
+    mutation: api::Mutation,
+) -> Result<(), String> {
+    engine
+        .act(
+            Action::Canvas {
+                canvas: Some(uid("canvas", ws)),
+                request: api::Request::Mutate {
+                    request_id: nucleus::new_uid("request"),
+                    expected_revision,
+                    mutation,
+                },
+            },
+            None,
+        )
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 async fn exercise(case: Case) {
+    let refused = matches!(case, Case::Denied | Case::Unresolved);
     let dir = tempfile::tempdir().unwrap();
     let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
     let uid = engine
@@ -236,6 +291,9 @@ async fn exercise(case: Case) {
     feed.placed(ws, 0, Default::default());
     let workspace = lince_workspace::Workspace::install(w, Default::default());
     let _run = crate::workspace::install(w, &workspace, feed, adder.clone());
+    if case == Case::Denied {
+        w.set_crossing_scope(|_| true);
+    }
     assert!(adder.content(w.poster()));
     let (world, zone) = tokio::time::timeout(WAIT, async {
         loop {
@@ -286,6 +344,23 @@ async fn exercise(case: Case) {
     );
     ui.pump();
     tokio::time::sleep(Duration::from_millis(100)).await;
+    if case == Case::Approved {
+        let initial = inspect(&engine, ws).await;
+        let denied = mutate(
+            &engine,
+            ws,
+            initial.revision,
+            api::Mutation::Move {
+                placement: placement_id(&scene, card),
+                workspace: initial.active_workspace,
+                position: [150., 0.],
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(denied.contains("Move the Record directly"), "{denied}");
+        assert_eq!(reader.read_scene().recv_timeout(WAIT).unwrap(), scene);
+    }
     let right = lince_wire::button::RIGHT;
     for (x, kind) in [
         (250., PointerCtl::Motion),
@@ -320,12 +395,32 @@ async fn exercise(case: Case) {
                     ui.w().invalidate_crossings();
                 }
                 if case == Case::Stale {
-                    ui.w().store_patch(&Patch {
-                        record,
-                        rev: 2,
-                        field: crate::fields::QUANTITY,
-                        value: crate::bus::Value::Int(2),
-                    });
+                    let data = engine
+                        .act(
+                            Action::PreviewAreaTransition {
+                                target: uid.clone(),
+                                changes: engine::area_transition::RecordChanges {
+                                    quantity: Some("+=2".into()),
+                                    ..Default::default()
+                                },
+                                constraints: Default::default(),
+                            },
+                            None,
+                        )
+                        .await
+                        .unwrap()
+                        .data
+                        .unwrap();
+                    engine
+                        .act(
+                            Action::ApplyAreaTransition {
+                                request_id: nucleus::new_uid("area"),
+                                preview: serde_json::from_value(data).unwrap(),
+                            },
+                            None,
+                        )
+                        .await
+                        .unwrap();
                 }
             }
             if matches!(event, DynContentEvent::ReviewedRelease { .. }) {
@@ -344,12 +439,45 @@ async fn exercise(case: Case) {
                 receipt = Some(result);
             }
         }
-        if released && (matches!(case, Case::Unresolved | Case::Revoked) || receipt.is_some()) {
+        if released
+            && (refused || case == Case::Revoked || receipt.is_some())
+            && !reader
+                .read_scene()
+                .recv_timeout(WAIT)
+                .unwrap()
+                .settings_of(Pid::NIL)
+                .any(|(k, _)| k.starts_with("workspace.pending-"))
+        {
             break;
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     let saved = reader.read_scene().recv_timeout(WAIT).unwrap();
+    if case == Case::Approved && seen == 1 && receipt.as_ref().is_some_and(|r| r.is_ok()) {
+        let current = inspect(&engine, ws).await;
+        let receipt = saved
+            .settings_of(Pid::NIL)
+            .find_map(|(k, _)| k.strip_prefix(history::RECEIPT))
+            .unwrap()
+            .to_owned();
+        mutate(
+            &engine,
+            ws,
+            current.revision,
+            api::Mutation::UndoChanges { receipt },
+        )
+        .await
+        .unwrap();
+        let undo = reader.read_scene().recv_timeout(WAIT).unwrap();
+        assert_eq!(undo.placements[&card].pos, scene.placements[&card].pos);
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        while let Some(event) = ends.dyn_rx.recv() {
+            assert!(!matches!(
+                event,
+                DynContentEvent::ReviewedWrite { .. } | DynContentEvent::Write { .. }
+            ));
+        }
+    }
     service.abort();
     let _ = service.await;
     runner.stop().unwrap();
@@ -366,13 +494,14 @@ async fn exercise(case: Case) {
     );
     assert_eq!(
         saved.placements[&card].pos.to_units()[0],
-        if case == Case::Unresolved {
-            -150.
-        } else {
-            150.
-        }
+        if refused { -150. } else { 150. }
     );
-    assert_eq!(seen, usize::from(case != Case::Unresolved));
+    assert_eq!(seen, usize::from(!refused), "{case:?}");
+    assert!(
+        !saved
+            .settings_of(Pid::NIL)
+            .any(|(k, _)| k.starts_with("workspace.pending-"))
+    );
     assert_eq!(
         receipt.as_ref().is_some_and(|r| r.is_ok()),
         case == Case::Approved,
@@ -383,5 +512,13 @@ async fn exercise(case: Case) {
         .unwrap()
         .unwrap()
         .to_string();
-    assert_eq!(quantity, if case == Case::Approved { "1" } else { "0" });
+    assert_eq!(
+        quantity,
+        match case {
+            Case::Approved => "1",
+            Case::Stale => "2",
+            _ => "0",
+        },
+        "{case:?}"
+    );
 }

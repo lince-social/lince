@@ -294,10 +294,7 @@ impl State {
             }
             Request::InspectElement { placement, .. } => self.inspect_element(placement),
             Request::Export { placement, name } => self.export(placement, name),
-            Request::Registry => Ok(Response::Registry {
-                components: self.registry.as_ref().clone(),
-                contracts: self.registry.iter().map(|d| (d.kind.clone(), d.contract())).collect(),
-            }),
+            Request::Registry => Response::registry(&self.registry),
             Request::Inspect {
                 workspace,
                 selected_only,

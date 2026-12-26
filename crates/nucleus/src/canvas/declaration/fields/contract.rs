@@ -157,3 +157,17 @@ impl api::Descriptor {
         }
     }
 }
+
+impl api::Response {
+    pub fn registry(components: &[api::Descriptor]) -> Result<Self, String> {
+        let answer = Self::Registry {
+            components: components.to_vec(),
+            contracts: components
+                .iter()
+                .map(|d| (d.kind.clone(), d.contract()))
+                .collect(),
+        };
+        api::bounded(&answer)?;
+        Ok(answer)
+    }
+}

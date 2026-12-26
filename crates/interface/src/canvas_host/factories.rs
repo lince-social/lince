@@ -730,3 +730,6 @@ pub(super) mod area {
         Ok((a, options, spec.name.to_string()))
     }
 }
+
+#[cfg(test)]
+mod tests;

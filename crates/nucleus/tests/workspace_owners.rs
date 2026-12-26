@@ -1,0 +1,198 @@
+use nucleus::canvas::{
+    Component, Descriptor, Mutation,
+    declaration::{Definition, Template, fields},
+};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+fn desk(kind: &str) -> Definition {
+    let mut d = Definition::parse(
+        r#"Owner tests (@owners: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+} r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+
+Extension @owners "lince.workspace" {
+    version 1
+    physics false
+    items [{ id "placement_8C7KHNCDGDCPJB0B0M9WXCX1RM" kind "todo" center [28 10] size [300 250] }]
+}
+"#,
+    )
+    .unwrap();
+    d.layout.items[0].kind = kind.into();
+    d
+}
+
+fn component(d: &Definition) -> Component {
+    d.copy(&nucleus::new_uid("request"))
+        .unwrap()
+        .operations()
+        .iter()
+        .find_map(|m| match m {
+            Mutation::AddWithMetadata { component, .. } => Some(component.clone()),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn owner_contract_describes_config_state_and_the_restricted_file_write_set() {
+    let mut d = Descriptor {
+        kind: "boards--calendar".into(),
+        name: "Calendar".into(),
+        description: "".into(),
+        settings: fields::schema("boards.calendar"),
+        max_bindings: 0,
+        placeable: true,
+        configurable: true,
+        composable: false,
+        unavailable_reason: None,
+    };
+    let c = d.contract();
+    assert_eq!(c.version, 1);
+    assert_eq!(c.fields["month"].section, fields::Section::State);
+    assert!(c.fields["year"].file_write && !c.fields["zone"].file_write);
+    assert!(c.owner_only_by_default);
+    assert_eq!(
+        serde_json::from_value::<fields::Contract>(serde_json::to_value(&c).unwrap()).unwrap(),
+        c
+    );
+    d.kind = "unknown-without-an-adapter".into();
+    d.settings.clear();
+    assert_eq!(d.contract().adapter, fields::Adapter::OwnerManaged);
+    assert!(d.contract().fields.is_empty());
+}
+
+#[test]
+fn calendar_state_checks_owner_ranges_and_preserves_disjoint_file_changes() {
+    let mut d = desk("boards--calendar");
+    let item = &mut d.layout.items[0];
+    item.state = BTreeMap::from([("year".into(), json!(2026)), ("month".into(), json!(6))]);
+    item.config.insert("zone".into(), json!("Etc/UTC"));
+    let saved = Definition::parse(&d.render().unwrap()).unwrap();
+    assert_eq!(saved, d);
+    let Component::Native { settings, .. } = component(&saved) else {
+        panic!()
+    };
+    assert_eq!(settings["calendar.year"], 2026);
+    assert_eq!(settings["calendar.month"], 6);
+    let mut local = d.clone();
+    local.layout.items[0]
+        .state
+        .insert("year".into(), json!(2027));
+    let mut incoming = d.clone();
+    incoming.layout.items[0]
+        .state
+        .insert("month".into(), json!(7));
+    let nucleus::canvas::Request::Mutate { mutation, .. } =
+        d.external_edit(&local, &incoming, 12, 88).unwrap().unwrap()
+    else {
+        panic!()
+    };
+    assert!(
+        matches!(mutation.operations(),[Mutation::SetSetting{key,value,..}] if key=="calendar.month" && value==7)
+    );
+    for bad in [json!(0), json!(13), json!(2.5), json!("1")] {
+        incoming.layout.items[0].state.insert("month".into(), bad);
+        let message = incoming.validate().unwrap_err();
+        assert!(message.contains("placement_") && message.contains("month"));
+    }
+}
+
+#[test]
+fn protein_queries_are_structured_and_bounded_and_retain_their_field_types() {
+    let mut d = desk("todo");
+    let query = json!({"source":"record","where":[{"quantity_eq":"8007199254740993"}],"limit":20});
+    d.layout.items[0]
+        .config
+        .insert("protein".into(), query.clone());
+    let source = d.render().unwrap();
+    assert!(!source.contains("todo.protein") && !source.contains("\\\"source\\\""));
+    let parsed = Definition::parse(&source).unwrap();
+    assert_eq!(parsed, d);
+    let Component::Native { settings, .. } = component(&parsed) else {
+        panic!()
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(settings["todo.protein"].as_str().unwrap()).unwrap(),
+        query
+    );
+    for invalid in [
+        json!(query.to_string()),
+        json!({"source":"record","organ":"remote"}),
+        json!({"source":"record","where":["x".repeat(1024)]}),
+        json!("x".repeat(1025)),
+    ] {
+        d.layout.items[0].config.insert("protein".into(), invalid);
+        assert!(d.copy(&nucleus::new_uid("request")).is_err());
+    }
+}
+
+#[test]
+fn kanban_projects_nested_area_filters_as_fields_and_disarms_imported_effects() {
+    let query = json!({"source":"record","limit":10});
+    let configuration = json!({"area.filter":query.to_string(),"area.name":"One","shape":"box","changes":{"enter":{"quantity":"5"}}});
+    let state = json!({"areas":[{"id":"test","settings":{"configuration":configuration.to_string(),"activate":true}}]});
+    let file = fields::board_fields(&state, true).unwrap();
+    assert_eq!(
+        file["areas"][0]["settings"]["configuration"]["filter"],
+        query
+    );
+    assert!(!file.to_string().contains("area."));
+    let copy = fields::board_fields(&file, false).unwrap();
+    assert_eq!(copy["areas"][0]["settings"]["activate"], false);
+    assert_eq!(
+        serde_json::from_str::<Value>(
+            copy["areas"][0]["settings"]["configuration"]
+                .as_str()
+                .unwrap()
+        )
+        .unwrap(),
+        configuration
+    );
+}
+
+#[test]
+fn unsupported_owners_or_versions_retain_an_inactive_slot_without_a_live_binding() {
+    for (kind, version) in [("foreign-panel", 1), ("todo", 200)] {
+        let mut d = desk(kind);
+        d.layout.items[0].schema = version;
+        let parsed = Definition::parse(&d.render().unwrap()).unwrap();
+        assert_eq!(parsed, d);
+        let Component::Native {
+            kind: slot,
+            settings,
+            bindings,
+        } = component(&parsed)
+        else {
+            panic!()
+        };
+        assert!(slot == "unavailable" && bindings.is_empty());
+        assert_eq!(settings["owner"], kind);
+        assert_eq!(settings["version"], version);
+        assert!(Template::export(&parsed).is_err());
+        d.layout.items[0].bindings.push(nucleus::new_uid("r"));
+        assert!(d.copy(&nucleus::new_uid("request")).is_err());
+    }
+}
+
+#[test]
+fn unclassified_settings_credentials_and_secret_links_do_not_become_file_fields() {
+    for value in [
+        json!({"grant":"abc"}),
+        json!({"nested":[{"access_token":"abc"}]}),
+        json!({"path":"file:0123456789abcdef0123456789abcdef"}),
+    ] {
+        assert!(fields::for_file("state", &json!(value.to_string())).is_err());
+    }
+    assert!(fields::safe_link("https://example.invalid/docs"));
+    assert!(!fields::safe_link(
+        "https://user:private@example.invalid/docs"
+    ));
+    assert!(!fields::safe_link("https://example.invalid/?auth=private"));
+    let mut d = desk("todo");
+    d.layout.items[0]
+        .config
+        .insert("new-task".into(), json!("private"));
+    assert!(d.validate().is_err());
+    assert!(d.check_transfer().is_err());
+}

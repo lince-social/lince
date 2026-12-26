@@ -637,7 +637,12 @@ impl Engine {
             .map_err(EngineError::Consequence)?;
         if let Request::Registry = request {
             return Ok(ActionOutcome {
-                data: Some(serde_json::json!({"result":"registry","components":registry})),
+                data: Some(
+                    serde_json::to_value(
+                        Response::registry(&registry).map_err(EngineError::Consequence)?,
+                    )
+                    .map_err(EngineError::Json)?,
+                ),
                 ..Default::default()
             });
         }

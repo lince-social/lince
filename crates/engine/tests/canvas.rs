@@ -602,3 +602,42 @@ Extension @desk "lince.workspace" {
     assert!(!state.snapshot.workspaces[1].dynamics.physics);
     assert_eq!(state.snapshot.placements.len(), 1);
 }
+
+#[tokio::test]
+async fn registry_exposes_public_contracts_without_opening_live_components() {
+    let engine = Engine::open_memory().await.unwrap();
+    let descriptor = nucleus::canvas::Descriptor {
+        kind: "todo".into(),
+        name: "Tasks".into(),
+        description: "Task queue".into(),
+        settings: nucleus::canvas::declaration::fields::schema("todo"),
+        max_bindings: 32,
+        placeable: true,
+        configurable: true,
+        composable: false,
+        unavailable_reason: None,
+    };
+    let _host = engine
+        .register_canvas(nucleus::new_uid("canvas"), "Desktop".into(), vec![descriptor.clone()])
+        .unwrap();
+    let result = engine
+        .act(
+            Action::Canvas {
+                canvas: None,
+                request: Request::Registry,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    let Response::Registry { components, contracts } = serde_json::from_value(result).unwrap() else {
+        panic!()
+    };
+    assert_eq!(contracts["todo"], descriptor.contract());
+    assert_eq!(components, [descriptor]);
+    assert!(contracts["todo"].fields["show-ids"].file_write);
+    assert!(!contracts["todo"].fields["protein"].file_write);
+    assert!(!contracts["todo"].fields.contains_key("new-task"));
+}

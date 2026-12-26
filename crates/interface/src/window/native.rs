@@ -707,7 +707,15 @@ fn layout(
                 }
                 scene.can_move(pid, to).map_err(|e| e.to_string())?;
                 let position = movement.landing.map_or(p.geometry.position, |landing| {
-                    let [x, y, _] = landing.position.to_units();
+                    let [x, y, elevation] = landing.position.to_units();
+                    if elevation != p.metadata.spatial.elevation {
+                        let mut metadata = p.metadata.clone();
+                        metadata.spatial.elevation = elevation;
+                        changes.push(Mutation::SetMetadata {
+                            placement: p.id.clone(),
+                            metadata,
+                        });
+                    }
                     [x, y]
                 });
                 changes.push(Mutation::Move {

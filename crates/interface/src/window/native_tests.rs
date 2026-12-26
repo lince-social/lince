@@ -235,6 +235,101 @@ async fn settled(queue: &Queue) {
 
 #[tokio::test]
 async fn native_edits_use_the_engine_host_and_real_journal_receipts() {
+    exercise_host(None).await;
+}
+
+#[tokio::test]
+#[ignore = "optimized native gesture to journal timing"]
+async fn accepted_native_gesture_timing() {
+    assert!(
+        !cfg!(debug_assertions),
+        "Use an optimized desktop test binary."
+    );
+    for items in [10, 100, 1000, 10_000] {
+        exercise_host(Some(items)).await;
+    }
+}
+
+fn journal_size(path: &std::path::Path) -> u64 {
+    std::fs::read_dir(path)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("journal-"))
+        .map(|entry| entry.metadata().unwrap().len())
+        .sum()
+}
+
+async fn timed_drags(
+    queue: Queue,
+    reader: &mut Sender,
+    ws: Pid,
+    pid: Pid,
+    count: usize,
+    path: &std::path::Path,
+) {
+    let initial = journal_size(path);
+    let copies = reader.scene_copies();
+    let mut timing = tokio::task::spawn_blocking(move || {
+        let mut ns = Vec::with_capacity(120);
+        for n in 0..136u64 {
+            let edit = Edit::Layout(Gesture {
+                serial: n + 1,
+                edit: LayoutEdit::Boxes(vec![BoxEdit {
+                    pid,
+                    workspace: ws,
+                    row: 1,
+                    record: None,
+                    start: [n as f64, 0.],
+                    position: [(n + 1) as f64, 0.],
+                    resize: None,
+                    pin: None,
+                    dynamic: false,
+                }]),
+            });
+            let start = Instant::now();
+            assert!(queue.push(edit));
+            let (guard, _) = queue
+                .0
+                .idle
+                .wait_timeout_while(queue.flow(), Duration::from_secs(15), |f| Queue::pending(f))
+                .unwrap();
+            assert!(!Queue::pending(&guard));
+            let elapsed = start.elapsed().as_nanos();
+            if n >= 16 {
+                ns.push(elapsed);
+            }
+        }
+        ns
+    })
+    .await
+    .unwrap();
+    reader.flush_blocking(Duration::from_secs(5)).unwrap();
+    let bytes = journal_size(path).checked_sub(initial).unwrap();
+    let read_copies = reader.scene_copies() - copies;
+    let scene = reader
+        .read_scene()
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(scene.placements.len(), count);
+    assert_eq!(scene.placements[&pid].pos.to_units(), [136., 0., 0.]);
+    for item in scene.placements.values().filter(|p| p.pid != pid) {
+        assert_eq!(item.pos, WorldPos::ORIGIN);
+        assert_eq!(scene.settings_of(item.pid).count(), 1);
+    }
+    let saved = scene
+        .settings_of(Pid::NIL)
+        .filter(|(k, _)| k.starts_with(history::RECEIPT))
+        .count();
+    assert!(saved > 0);
+    timing.sort_unstable();
+    println!(
+        "NATIVE accepted {count} p95_ns={} p99_ns={} journal_bytes={} copies={read_copies}",
+        timing[113], timing[118], bytes
+    );
+    assert!(bytes > 0 && bytes < 136 * 1024);
+}
+
+async fn exercise_host(profile: Option<usize>) {
     use lince_journal::{Journal, Options};
     let dir = tempfile::tempdir().unwrap();
     let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
@@ -249,14 +344,14 @@ async fn native_edits_use_the_engine_host_and_real_journal_receipts() {
         fiote: None,
     };
     let path = dir.path().join("scene");
-    let (journal, _, mut senders) = Journal::open(
-        &path,
-        Options {
-            senders: 3,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let mut options = Options {
+        senders: 3,
+        ..Default::default()
+    };
+    if profile.is_some() {
+        options.config.autosave = Duration::from_secs(3600);
+    }
+    let (journal, _, mut senders) = Journal::open(&path, options).unwrap();
     let mut writer = senders.pop().unwrap();
     let mut reader = senders.pop().unwrap();
     let lane = crate::adding::SharedSink::new(Box::new(senders.pop().unwrap()));
@@ -266,7 +361,17 @@ async fn native_edits_use_the_engine_host_and_real_journal_receipts() {
         group: 0,
         ops: seed(ws, pid, "todo"),
     });
-    writer.flush_blocking(Duration::from_secs(5)).unwrap();
+    if let Some(count) = profile {
+        for offset in (1..count).step_by(256) {
+            writer.push(Batch {
+                group: 0,
+                ops: (offset..(offset + 256).min(count))
+                    .map(|_| placement_op(ws, Pid::generate(), "todo"))
+                    .collect(),
+            });
+        }
+    }
+    writer.flush_blocking(Duration::from_secs(10)).unwrap();
     let (runner, _, adder) =
         lince_stage::harness::spawn_null_with(Default::default(), stage, move |stage| {
             let canvas = stage.add_workspace();
@@ -296,6 +401,15 @@ async fn native_edits_use_the_engine_host_and_real_journal_receipts() {
         None,
     )
     .unwrap();
+    if let Some(count) = profile {
+        timed_drags(queue, &mut reader, ws, pid, count, &path).await;
+        drop(reader);
+        service.abort();
+        let _ = service.await;
+        runner.stop().unwrap();
+        journal.close();
+        return;
+    }
     queue.push(drag(ws, pid, 30., 1));
     let mounted = Arc::new(AtomicBool::new(true));
     assert!(queue.settings(setting(
@@ -381,3 +495,6 @@ async fn native_edits_use_the_engine_host_and_real_journal_receipts() {
     drop(senders);
     journal.close();
 }
+
+#[path = "native_roundtrips.rs"]
+mod roundtrips;

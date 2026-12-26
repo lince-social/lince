@@ -66,6 +66,7 @@ DOMAIN = ["lince-ecad", "lince-network-solver", "lince-network-instruments", "li
 # product decides it: on the application, on the interface, and on every crate their own `measure`
 # feature forwards to ([`measured`]).
 OFF_ON = {
+    "lince-laboratory": {"cad-comparison"},
     "lince": {"measure", "heap-audit", "jemalloc"},
     "lince-interface": {"measure", "heap-audit", "jemalloc", "test-clock", "placement-test"},
 }
@@ -220,6 +221,9 @@ def self_test():
         "the application lacks the session": (
             {**whole, "lince-interface": ["lince-ailuros", "lince-worker"]}, {}, workflow,
             "the application does not build lince-ailuros-project"),
+        "the application includes the comparison adapter": (
+            {**whole, "lince-laboratory": []}, {"lince-laboratory": ["cad-comparison"]}, workflow,
+            "lince-laboratory is built with `cad-comparison`"),
         "the interface is built with measure": (
             whole, {"lince-interface": ["measure"]}, workflow,
             "lince-interface is built with `measure`"),

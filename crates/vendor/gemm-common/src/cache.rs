@@ -264,7 +264,7 @@ fn cache_info() -> Option<[CacheInfo; 3]> {
                     }
                 }
             }
-            #[cfg(target_vendor = "apple")]
+            #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
             {
                 use sysctl::Ctl;
                 use sysctl::Sysctl;

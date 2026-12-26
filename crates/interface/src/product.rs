@@ -205,7 +205,7 @@ pub fn drive(arguments: Vec<String>) -> ExitCode {
 pub fn bounded_worker() -> ExitCode {
     let mut methods = lince_laboratory::METHODS.to_vec();
     methods.extend_from_slice(crate::WORKER_METHODS);
-    methods.extend_from_slice(lince_laboratory::bracket::brepkit::METHODS);
+    methods.extend_from_slice(lince_laboratory::bracket::CAD_METHODS);
     lince_worker::child::main_with(&methods)
 }
 

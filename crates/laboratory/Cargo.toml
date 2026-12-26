@@ -24,9 +24,10 @@ harness = false
 
 [[example]]
 name = "lince-cad-brepkit"
-required-features = ["cad"]
+required-features = ["cad-comparison"]
 
 [features]
+cad-comparison = ["cad"]
 cad = [
     "dep:brepkit-math",
     "dep:brepkit-topology",

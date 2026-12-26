@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use brepkit_algo::{bop::BooleanOp as Bop, gfa::boolean_with_face_origins};
+use brepkit_algo::{bop::BooleanOp as Bop, gfa::{FaceOriginIndices, boolean_with_face_origins}};
 use brepkit_math::{
     curves::Circle3D,
     mat::Mat4,
@@ -25,6 +25,7 @@ use lince_world::cad::solid::{
 
 pub(crate) type Attempt<T> = Result<T, Box<dyn Error>>;
 
+pub(super) const Z: Vec3 = Vec3::new(0., 0., 1.);
 pub(crate) const TOL: f64 = brepkit_math::tolerance::Tolerance::new().linear;
 pub(crate) const FINE: f64 = 0.001;
 const COARSE: f64 = 0.01;
@@ -45,12 +46,8 @@ impl SolidKernel for Brepkit {
     }
 
     fn run(&mut self, program: &Program) -> Result<Evaluation, String> {
-        let bodies = self.build(program)?;
+        let (bodies, measures) = self.build_measured(program)?;
         let m = &mut self.topo;
-        let mut measures = Vec::with_capacity(bodies.len());
-        for (key, &solid) in &bodies {
-            measures.push(measured(m, key, solid).map_err(|e| format!("body {key}: {e}"))?);
-        }
         let mut sections = Vec::new();
         for plane in &program.sections {
             for (key, &solid) in &bodies {
@@ -81,7 +78,19 @@ impl SolidKernel for Brepkit {
 }
 
 impl Brepkit {
-    pub(crate) fn build(&mut self, program: &Program) -> Result<BTreeMap<String, SolidId>, String> {
+    pub(super) fn build_measured(
+        &mut self,
+        program: &Program,
+    ) -> Result<(BTreeMap<String, SolidId>, Vec<BodyMeasure>), String> {
+        let bodies = self.build(program)?;
+        let mut measures = Vec::with_capacity(bodies.len());
+        for (key, &solid) in &bodies {
+            measures.push(measured(&mut self.topo, key, solid).map_err(|e| format!("body {key}: {e}"))?);
+        }
+        Ok((bodies, measures))
+    }
+
+    fn build(&mut self, program: &Program) -> Result<BTreeMap<String, SolidId>, String> {
         let mut bodies: BTreeMap<String, SolidId> = BTreeMap::new();
         for (i, step) in program.steps.iter().enumerate() {
             self.step(step, &mut bodies)
@@ -151,7 +160,7 @@ impl Brepkit {
                     BooleanOp::Subtract => Bop::Cut,
                     BooleanOp::Intersect => Bop::Intersect,
                 };
-                let out = boolean(m, op, a, b)?;
+                let (out, _) = boolean(m, op, a, b)?;
                 bodies.remove(target);
                 bodies.remove(tool);
                 bodies.insert(body.clone(), out);
@@ -181,7 +190,7 @@ impl Brepkit {
                 let cutter = primitives::make_cylinder(m, diameter_mm / 2., length)?;
                 let start: [f64; 3] = std::array::from_fn(|i| origin[i] - LEAD_MM * direction[i]);
                 ops::transform::transform_solid(m, cutter, &placing(start, *direction))?;
-                let out = boolean(m, Bop::Cut, solid, cutter)?;
+                let (out, _) = boolean(m, Bop::Cut, solid, cutter)?;
                 bodies.insert(body.clone(), out);
             }
             Step::Fillet {
@@ -356,19 +365,31 @@ pub(crate) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-pub(crate) fn validated(m: &Topology, body: SolidId) -> Attempt<()> {
-    if !ops::validate::validate_solid(m, body)?.is_valid() {
-        return Err("the solid failed brepkit's topology validation".into());
+pub(super) fn validated(m: &Topology, body: SolidId) -> Attempt<()> {
+    let report = ops::validate::validate_solid(m, body)?;
+    if !report.is_valid() {
+        let issue = report
+            .issues
+            .iter()
+            .find(|i| i.severity == ops::validate::Severity::Error)
+            .map(|i| i.description.as_str())
+            .unwrap_or("unspecified issue");
+        return Err(format!("Solid failed native topology validation: {issue}").into());
     }
     Ok(())
 }
 
-fn boolean(m: &mut Topology, op: Bop, a: SolidId, b: SolidId) -> Attempt<SolidId> {
-    let (out, _) = boolean_with_face_origins(m, op, a, b)?;
+pub(super) fn boolean(
+    m: &mut Topology,
+    op: Bop,
+    a: SolidId,
+    b: SolidId,
+) -> Attempt<(SolidId, FaceOriginIndices)> {
+    let (out, origins) = boolean_with_face_origins(m, op, a, b)?;
     heal::remove_degenerate_edges(m, out, TOL)?;
     heal::remove_wire_spurs(m, out)?;
     validated(m, out)?;
-    Ok(out)
+    Ok((out, origins))
 }
 
 fn placing(start: [f64; 3], direction: [f64; 3]) -> Mat4 {

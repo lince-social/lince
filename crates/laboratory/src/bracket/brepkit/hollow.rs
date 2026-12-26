@@ -1,14 +1,14 @@
-use super::{
-    Attempt, FaceId, FaceSurface, SolidId, TOL, Topology, Z, boolean, measure, ops, primitives,
-    solid_faces, validated,
-};
+use super::solids::{Attempt, TOL, Z, boolean, validated};
+use brepkit_operations::{self as ops, measure, primitives};
 use brepkit_algo::bop::BooleanOp;
 use brepkit_math::mat::Mat4;
 use brepkit_topology::{
     OrientedEdge,
-    face::Face,
+    Topology,
+    explorer::solid_faces,
+    face::{Face, FaceId, FaceSurface},
     shell::Shell,
-    solid::Solid,
+    solid::{Solid, SolidId},
     wire::{Wire, WireId},
 };
 

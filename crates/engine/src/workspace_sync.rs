@@ -2041,6 +2041,9 @@ impl Engine {
                         condition.as_deref(),
                     )
                     .await?;
+                } else {
+                    approval::confirm(&mut tx, &hosted, actor, actor, request_id, None, None)
+                        .await?;
                 }
                 (change, author, proposal.clone(), true, *approve)
             }

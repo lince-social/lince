@@ -2468,6 +2468,12 @@ async fn host_effect_previews_bind_exact_change_caller_record_version_and_review
     let pending = propose(&engine, &workspace, change("+=1"), None).await;
     let proposal = pending["proposal"].as_str().unwrap();
     let review = decision(&engine, &workspace, proposal, true).await.unwrap();
+    let mut altered = review.clone();
+    let Command::Review { approve, .. } = &mut altered else {
+        unreachable!()
+    };
+    *approve = false;
+    assert!(act(&engine, altered, None).await.is_err());
     engine
         .write_record_text(&record, Some("Revised after review"), None)
         .await
@@ -2505,6 +2511,10 @@ async fn host_effect_previews_bind_exact_change_caller_record_version_and_review
     };
     *id = proposal.to_owned();
     assert!(act(&engine, other, None).await.is_err());
+    let reject = decision(&engine, &workspace, proposal, false).await.unwrap();
+    let rejected = act(&engine, reject.clone(), None).await.unwrap();
+    assert_eq!(rejected.data.as_ref().unwrap()["state"], "rejected");
+    assert_eq!(rejected.data, act(&engine, reject, None).await.unwrap().data);
     let saved = act(&engine, approved.clone(), None).await.unwrap();
     assert_eq!(saved.data, act(&engine, approved, None).await.unwrap().data);
     assert_eq!(revision(&engine, &workspace).await, prior + 1);

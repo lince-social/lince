@@ -306,6 +306,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         let baseline = w.signal(Value::Null);
         let reviewed = w.signal(None::<(i64,Value,String)>);
         let reviewed_proposal = w.signal(None::<(String,i64,String)>);
+        let confirm_rejection = toggle(w,root,"Confirm rejection without a current preview",false);
         let confirm = toggle(w,root,"Confirm deletion",false);
         let target = host.clone();
         let ws = workspace.clone();
@@ -406,8 +407,17 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                     "preview_policy"=>{let Ok(parsed)=serde_json::from_str(&value(w,policy))else{return;};v["policy"]=parsed;}
                     "preview_proposal"=>v["proposal"]=json!(value(w,proposal)),
                     "approve"|"reject"=>{let uid=value(w,proposal);let revision=w.get(revision);
-                        let Some((_,_,id)) = w.get(reviewed_proposal).filter(|(proposal,rev,_)| *proposal==uid && *rev == revision) else {w.set(feedback,"Review this proposal at the current host revision first".into());return;};
-                        v["request_id"]=json!(id);
+                        let reviewed=w.get(reviewed_proposal).filter(|(proposal,rev,_)| *proposal==uid && *rev == revision);
+                        if op=="approve" {
+                            let Some((_,_,id))=reviewed else {w.set(feedback,"Review this proposal at the current host revision first".into());return;};
+                            v["request_id"]=json!(id);
+                        } else {
+                            if reviewed.is_none() && !w.get(confirm_rejection) {
+                                w.set(feedback,"Review this proposal or confirm rejection without a preview.".into());
+                                return;
+                            }
+                            w.set(confirm_rejection,false);
+                        }
                         v["operation"]=json!("review");v["proposal"]=json!(uid);v["expected_revision"]=json!(revision);v["approve"]=json!(op=="approve");}
                     "delete"=>{if !w.get(confirm){return;}v["expected_revision"]=json!(base);}
                     _=>{}

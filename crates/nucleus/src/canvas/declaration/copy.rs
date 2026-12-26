@@ -146,30 +146,54 @@ impl Definition {
 
 impl Item {
     fn component(&self) -> Result<Component, String> {
+        let base = self.base()?;
+        let Some(parts) = &self.parts else {
+            return Ok(base);
+        };
+        let edits: crate::canvas::authoring::Edits =
+            serde_json::from_value(parts.clone()).map_err(|e| e.to_string())?;
+        if !edits.defaults.is_empty()
+            || !edits.behaviors.is_empty()
+            || edits.links.values().any(|link| link.enabled)
+            || edits.added.values().any(|p| p.component.is_some())
+            || edits
+                .parts
+                .values()
+                .any(|p| p.native_actions_enabled.is_some() || !p.settings.is_empty())
+        {
+            return Err("Review control wiring and embedded components with their owner.".into());
+        }
+        edits.validate(&[])?;
+        Ok(Component::Authored {
+            base: Box::new(base),
+            edits,
+        })
+    }
+
+    fn base(&self) -> Result<Component, String> {
         use crate::component::ComponentState;
         let native = |kind: &str, settings| Component::Native {
             kind: kind.into(),
             settings,
             bindings: self.bindings.clone(),
         };
-        if self.parts.is_some() {
-            return Err("Copying part edits needs a component owner.".into());
-        }
-        let (allowed, state): (&[&str], &[&str]) = match self.kind.as_str() {
-            "record" => (&["mode"], &[]),
-            "text" => (&[], &["text"]),
-            "note" | "text-sand" | "editable-sand" | "square" => {
-                (&["name", "hover", "event", "toggles"], &["text", "areas"])
-            }
-            "boards--calendar" | "calendar" => (&["year", "month", "zone"], &[]),
-            "todo" => (&["show-ids"], &[]),
-            "document" => (&["zoom"], &[]),
-            "explorer" => (&["grid", "ignored"], &[]),
-            "program" => (&["app_id", "restore"], &[]),
-            _ => (&[], &[]),
+        let allowed: &[&str] = match self.kind.as_str() {
+            "record" => &["mode"],
+            "program" => &["app_id", "restore"],
+            "import" => &["asset", "splat"],
+            _ => &[],
         };
-        if self.config.keys().any(|k| !allowed.contains(&k.as_str()))
-            || self.state.keys().any(|k| !state.contains(&k.as_str()))
+        let state: &[&str] = match self.kind.as_str() {
+            "text" => &["text"],
+            "note" | "text-sand" | "editable-sand" | "square" => &["text", "areas"],
+            "drawing" | "simulation" | "recorder" | "kanban" => &["data"],
+            _ => &[],
+        };
+        if self.config.keys().any(|k| {
+            !allowed.contains(&k.as_str())
+                && super::fields::key(&self.kind, k)
+                    .is_none_or(|key| matches!(key, "state" | "sand.areas"))
+        }) || self.state.keys().any(|k| !state.contains(&k.as_str()))
             || self.state.len() > 1
             || self.config.get("restore").is_some_and(|v| v != "match")
             || self.kind == "text" && !self.bindings.is_empty()
@@ -239,25 +263,31 @@ impl Item {
                     settings,
                 ));
             }
-            "boards--calendar" | "calendar" | "todo" | "explorer" | "document" => {
-                let (kind, prefix) = match self.kind.as_str() {
-                    "boards--calendar" | "calendar" => ("boards--calendar", "calendar"),
-                    kind => (kind, kind),
-                };
-                for (key, value) in &self.config {
-                    if !matches!(
-                        (prefix, key.as_str()),
-                        ("calendar", "year" | "month" | "zone")
-                            | ("todo", "show-ids")
-                            | ("document", "zoom")
-                            | ("explorer", "grid" | "ignored")
-                    ) {
-                        return Err("Resolve workspace inputs locally before copying.".into());
+            kind if super::fields::owner(kind).is_some() => {
+                let owner = super::fields::owner(kind).ok_or("Unknown component owner.")?;
+                for (name, value) in &self.config {
+                    let key =
+                        super::fields::key(kind, name).ok_or("Unknown configuration field.")?;
+                    if matches!(key, "kanban.query" | "todo.protein") && value != "" {
+                        let query: Value = serde_json::from_str(
+                            value.as_str().ok_or("Choose a saved Protein query.")?,
+                        )
+                        .map_err(|_| "Choose a local Record query.")?;
+                        if query["source"] != "record" || query.get("organ").is_some() {
+                            return Err("Resolve a remote query in its own Castle.".into());
+                        }
                     }
-                    settings.insert(format!("{prefix}.{key}"), value.clone());
+                    settings.insert(key.to_owned(), value.clone());
                 }
-                return Ok(native(kind, settings));
+                if let Some(value) = self.state.get("data") {
+                    if !(value.is_object() || value.is_array()) {
+                        return Err("Expected a structured component state.".into());
+                    }
+                    settings.insert("state".into(), json!(value.to_string()));
+                }
+                return Ok(native(&super::fields::slug(owner), settings));
             }
+            "import" => settings.clone_from(&self.config),
             "light" | "room" => {}
             "program" => {
                 let app = self

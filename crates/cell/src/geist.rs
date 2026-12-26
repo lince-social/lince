@@ -116,7 +116,8 @@ impl Host {
     }
 }
 
-fn engine_selector(member: &str, path: &str) -> bool {
+fn engine_selector(call: &Call, path: &str, domain: &nucleus::geist::Domain) -> bool {
+    let member=call.member.as_str();
     let mut keys = path.split('/').skip(1);
     match (member, keys.next()) {
         (_, Some("action" | "target" | "subject" | "record" | "uid"))
@@ -144,9 +145,18 @@ fn engine_selector(member: &str, path: &str) -> bool {
                         if keys.next().is_none_or(|index| index.parse::<usize>().is_err()) {
                             return true;
                         }
-                        !matches!(keys.next(), Some("value"))
+                        !matches!(keys.next(), Some("value")) || keys.next().is_some()
+                            || !matches!(domain,nucleus::geist::Domain::Choice(_))
                     }
-                    Some("value") => false,
+                    Some("value") if keys.next().is_none() => {
+                        let operation=path.strip_suffix("/value").and_then(|p|call.args.pointer(p))
+                            .and_then(|m|m["operation"].as_str());
+                        match operation {
+                            Some("set-token"|"set-theme") => !matches!(domain,nucleus::geist::Domain::Choice(_)),
+                            Some("set-setting") => false,
+                            _ => true,
+                        }
+                    }
                     _ => true,
                 }
             },
@@ -234,7 +244,7 @@ impl Context<'_> {
                 return Err("Choose a fixed behavior and review policy".into());
             }
             if a.call.owner == "engine" {
-                if a.slots.keys().any(|path| engine_selector(&a.call.member, path)) {
+                if a.slots.iter().any(|(path,slot)| engine_selector(&a.call, path,&slot.domain)) {
                     return Err("A model may not rewrite a pinned operation or subject".into());
                 }
                 validate_engine_selection(&a.call)?;

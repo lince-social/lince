@@ -398,6 +398,12 @@ impl State {
                 affected.extend(room::detach_descendants(&mut next.placements, placement));
                 next.placements.retain(|p| &p.id != placement);
                 for item in &mut next.placements {
+                    if matches!(&item.metadata.visibility,Some(crate::canvas::declaration::Visibility::Reveal{trigger,..}) if trigger==placement)
+                    {
+                        item.metadata.visibility =
+                            Some(crate::canvas::declaration::Visibility::OnDemand);
+                        affected.push(item.id.clone());
+                    }
                     if item.metadata.target.as_ref() == Some(placement) {
                         item.metadata.target = None;
                         affected.push(item.id.clone());
@@ -410,6 +416,8 @@ impl State {
                         affected.push(item.id.clone());
                     }
                 }
+                affected.sort_unstable();
+                affected.dedup();
                 Ok((affected, Some(workspace)))
             }
             Mutation::CreateWorkspace { name } => {

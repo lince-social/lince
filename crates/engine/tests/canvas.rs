@@ -17,7 +17,8 @@ fn initial() -> State {
                 name: "Main".into(),
                 center: [0.0, 0.0],
                 zoom: 1.0,
-                dynamics: Default::default(), style: Default::default(),
+                dynamics: Default::default(),
+                style: Default::default(),
                 view: None,
             }],
             placements: Vec::<Placement>::new(),
@@ -534,4 +535,70 @@ fn reads_and_writes_have_separate_canvas_review_and_authorization_classes() {
     };
     assert!(!mutating.is_read_only());
     assert!(mutating.requires_behavior_review());
+}
+
+#[tokio::test]
+async fn only_local_authorized_workspace_sources_reach_canvas_as_checked_operations() {
+    let engine = Arc::new(Engine::open_memory().await.unwrap());
+    let mut receiver = engine
+        .register_canvas(nucleus::new_uid("canvas"), "Local".into(), vec![])
+        .unwrap();
+    let source = r#"Desk (@desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+} r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+
+Extension @desk "lince.workspace" {
+    version 1
+    physics true
+    items [{ id "message" kind "text" center [20 40] size [180 90] state {text "Welcome"} }]
+}
+"#;
+    let build = |source: &str| Action::Canvas {
+        canvas: None,
+        request: Request::Mutate {
+            request_id: nucleus::new_uid("request"),
+            expected_revision: 0,
+            mutation: Mutation::CreateFrom {
+                source: source.into(),
+            },
+        },
+    };
+    assert!(
+        engine
+            .act(build(source), Some("guest".into()))
+            .await
+            .is_err()
+    );
+    assert!(
+        engine
+            .act(build(&source.replace("version 1", "version 2")), None)
+            .await
+            .is_err()
+    );
+    assert!(
+        engine
+            .act(
+                build(&source.replace("kind \"text\"", "kind \"unknown-owner\"")),
+                None
+            )
+            .await
+            .is_err()
+    );
+    assert!(!receiver.has_pending());
+    let action = build(source);
+    let worker = tokio::spawn(async move {
+        let mut state = initial();
+        let call = receiver.recv().await.unwrap();
+        assert!(
+            matches!(&call.request,Request::Mutate{mutation:Mutation::Batch{mutations},..} if matches!(mutations.first(),Some(Mutation::CreateWorkspace{..})))
+        );
+        let reply = state.handle(&call.request);
+        call.complete(reply).unwrap();
+        state
+    });
+    engine.act(action, None).await.unwrap();
+    let state = worker.await.unwrap();
+    assert_eq!(state.snapshot.active_workspace, 2);
+    assert!(state.snapshot.workspaces[1].dynamics.rules.paused);
+    assert!(!state.snapshot.workspaces[1].dynamics.physics);
+    assert_eq!(state.snapshot.placements.len(), 1);
 }

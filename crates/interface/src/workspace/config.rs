@@ -1,3 +1,5 @@
+mod import;
+
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -277,6 +279,9 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
     let Some(files) = sh.feed.borrow().config_files.clone() else {
         return;
     };
+    let parent = look::column(w, parent, look::INPUT_PAD);
+    w.part_key(parent, "geist-authority");
+    import::mount(w, parent);
     let settings = sh.components.model().settings;
     let version = w.signal(0u32);
     let limits = files.clone();

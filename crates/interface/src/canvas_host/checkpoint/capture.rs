@@ -175,9 +175,7 @@ fn item(
                         .unwrap_or_else(|| value.clone());
                     result.state.insert("data".into(), state);
                 } else {
-                    let key = name
-                        .split_once('.')
-                        .map_or(name.as_str(), |(_, suffix)| suffix);
+                    let key = api::declaration::fields::field(name);
                     result.config.insert(key.into(), value.clone());
                 }
             }

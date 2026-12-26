@@ -233,6 +233,20 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
     ] {
         refuse_selector(&engine, "canvas", &args, path, replacement).await;
     }
+    let mut palette=args.clone();
+    palette["request"]["mutation"]=json!(Mutation::Batch{mutations:vec![
+        Mutation::SetToken{workspace:1,placement:Some(placement.clone()),theme:None,
+            token:"SandBackground".into(),value:Some("#1155AA".into())},
+        Mutation::SetDynamics{workspace:1,value:Default::default()},
+    ]});
+    for (path,other) in [
+        ("/request/mutation/mutations/0/token",json!("SandInk")),
+        ("/request/mutation/mutations/0/placement",json!(other)),
+        ("/request/mutation/mutations/1/value/rules/paused",json!(true)),
+        ("/request/expected_revision",json!(3)),
+    ] {
+        refuse_selector(&engine,"canvas",&palette,path,other).await;
+    }
     let motion = |args: &Value| engine_slot("canvas", args, "/request/mutation/position/0",
         json!({"number":{"min":-500.0,"max":500.0,"unit":"px"}}));
     let implicit = motion(&json!({"request":args["request"]}));

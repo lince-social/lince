@@ -1,4 +1,5 @@
 mod copy;
+pub mod fields;
 pub(super) use copy::CREATED;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -413,27 +414,12 @@ impl Definition {
                 if old.config.get(key) == Some(value) {
                     continue;
                 }
-                if !matches!(
-                    (item.kind.as_str(), key.as_str()),
-                    ("todo", "show-ids")
-                        | ("boards--calendar", "year" | "month")
-                        | ("document", "zoom")
-                        | ("explorer", "grid" | "ignored")
-                        | ("square", "hover")
-                ) {
-                    return Err("This component change requires review.".into());
-                }
+                let field = fields::automatic(&item.kind, key)
+                    .ok_or("This component change requires review.")?;
                 if changed(&old.config.get(key), &item.config.get(key), &Some(value))? {
                     mutations.push(Mutation::SetSetting {
                         placement: placement.clone(),
-                        key: format!(
-                            "{}.{key}",
-                            match item.kind.as_str() {
-                                "boards--calendar" => "calendar",
-                                "square" => "sand",
-                                k => k,
-                            }
-                        ),
+                        key: field.into(),
                         value: value.clone(),
                     });
                 }

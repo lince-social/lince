@@ -705,18 +705,32 @@ mod tests {
         );
         assert!(row["contact"].is_null());
         assert_ne!(row["slug"], "local-organ");
-        run(json!({"action":"edit-record-text","target":id,"head":"East","body":"https://east.example"})).await.unwrap();
+        let address = |row: &Value| json!({"head":row["head"],"body":row["body"]});
+        let reviewed = address(row);
+        run(json!({
+            "action":"edit-record-text","target":id,"head":"East","body":"https://east.example",
+            "expected_address":reviewed
+        }))
+        .await
+        .unwrap();
         let data = organ::snapshot(&cell).await.unwrap();
-        assert!(
-            data["organs"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|r| r["uid"] == id
-                    && r["head"] == "East"
-                    && r["body"] == "https://east.example")
+        let updated = data["organs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["uid"] == id)
+            .unwrap();
+        assert_eq!(
+            address(updated),
+            json!({"head":"East","body":"https://east.example"})
         );
-        run(json!({"action":"delete-record","target":id}))
+        assert_eq!(
+            run(json!({"action":"delete-record","target":id,"expected_address":reviewed}))
+                .await
+                .unwrap_err(),
+            "The address changed. Review it again."
+        );
+        run(json!({"action":"delete-record","target":id,"expected_address":address(updated)}))
             .await
             .unwrap();
         let data = organ::snapshot(&cell).await.unwrap();

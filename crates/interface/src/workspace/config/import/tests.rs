@@ -366,6 +366,26 @@ async fn setup_rechecks_authorized_protein_and_canvas_then_preserves_user_edits_
     assert_eq!(kept.placements.len(), 1);
     assert_eq!(kept.workspaces.len(), 2);
     assert_eq!(kept.placements[0].geometry.position, position);
+    canvas(
+        &engine,
+        None,
+        api::Request::Mutate {
+            expected_revision: kept.revision,
+            request_id: nucleus::new_uid("request"),
+            mutation: api::Mutation::Remove {
+                placement: kept.placements[0].id.clone(),
+            },
+        },
+    )
+    .await
+    .unwrap();
+    let result = setup::preview(&engine, again, values, approvals).await;
+    assert!(
+        matches!(result, Err(message) if message.contains("No binding changes") && message.contains("queue"))
+    );
+    let empty = state.lock().await.snapshot.clone();
+    assert!(empty.placements.is_empty());
+    assert_eq!(empty.workspaces.len(), 2);
     task.abort();
 }
 

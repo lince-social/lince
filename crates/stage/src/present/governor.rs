@@ -36,7 +36,7 @@ impl FlatGovernor {
     pub fn observe(&mut self, gpu_ns: u32) -> bool {
         if gpu_ns > self.target_ns {
             self.under = 0;
-            self.over += 1;
+            self.over = self.over.saturating_add(1);
             if self.over >= 2 && self.tier + 1 < FLAT_TIERS {
                 self.tier += 1;
                 self.over = 0;
@@ -46,7 +46,7 @@ impl FlatGovernor {
         } else {
             self.over = 0;
             if (gpu_ns as f64) < 0.7 * self.target_ns as f64 {
-                self.under += 1;
+                self.under = self.under.saturating_add(1);
                 if self.under >= 60 && self.tier > 0 {
                     self.tier -= 1;
                     self.under = 0;
@@ -118,6 +118,21 @@ mod tests {
             assert!(!g.observe(8_000_000));
         }
         assert_eq!(g.tier, 2);
+    }
+
+    #[test]
+    fn long_streaks_at_either_limit_still_allow_recovery() {
+        let mut g = FlatGovernor::new(P, 1.0);
+        for _ in 0..300 {
+            g.observe(50_000_000);
+        }
+        assert_eq!(g.tier, FLAT_TIERS - 1);
+        for _ in 0..66_000 {
+            g.observe(1);
+        }
+        assert_eq!(g.tier, 0);
+        assert!(!g.observe(50_000_000));
+        assert!(g.observe(50_000_000));
     }
 
     #[test]

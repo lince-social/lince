@@ -37,13 +37,31 @@ fn check(definition: &Definition) -> Result<(), String> {
 }
 
 pub(crate) fn encode(scene: &Scene) -> Option<Vec<u8>> {
-    if scene.groups.values().any(|g|g.parent.is_some() || g.orientation.is_some() || g.name.is_some())
+    if scene
+        .groups
+        .values()
+        .any(|g| g.parent.is_some() || g.orientation.is_some() || g.name.is_some())
         || scene.placements.values().any(|p| {
-            !matches!(&p.content,Content::Native{kind} if matches!(kind.as_ref(),sands::SQUARE|sands::TEXT|sands::EDITABLE|"composition"))
-            || scene.settings_of(p.pid).any(|(key,_)| !matches!(key.as_ref(),
-                sands::key::AREAS|sands::key::NAME|sands::key::LOCAL_TARGET|sands::key::TOGGLES
-                |sands::key::HOVER|sands::key::EVENT|crate::theme::ITEM_KEY|crate::store::COMPOSITION_BODY
-                |super::super::SAVED_ID|super::super::COMPONENT|super::super::METADATA))
+            !matches!(&p.content,Content::Native{kind}
+                if matches!(kind.as_ref(),sands::SQUARE|sands::TEXT|sands::EDITABLE|"composition")
+                || (kind.as_ref() == super::super::balloon::KIND
+                    && crate::store::restorable_interaction(scene, p.pid)))
+                || scene.settings_of(p.pid).any(|(key, _)| {
+                    !matches!(
+                        key.as_ref(),
+                        sands::key::AREAS
+                            | sands::key::NAME
+                            | sands::key::LOCAL_TARGET
+                            | sands::key::TOGGLES
+                            | sands::key::HOVER
+                            | sands::key::EVENT
+                            | crate::theme::ITEM_KEY
+                            | crate::store::COMPOSITION_BODY
+                            | super::super::SAVED_ID
+                            | super::super::COMPONENT
+                            | super::super::METADATA
+                    )
+                })
         })
     {
         return None;
@@ -104,4 +122,63 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Castle, String> {
     let scene = castles::capture(&scene, &ids, &name)?.scene;
     scene.check().map_err(|e| e.to_string())?;
     Ok(Castle { name, scene })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_scene::{NewPlacement, Placement, SceneOp, Value, WorldPos, ZAt};
+
+    #[test]
+    fn passive_compositions_survive_reopening_and_repacking_with_their_original_contents() {
+        let mut scene = Scene::new();
+        let home = Pid::generate();
+        scene
+            .workspaces
+            .insert(home, Workspace::new(home, "Desk", 0));
+        let item = Pid::generate();
+        scene
+            .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+                placement: Placement::new(
+                    item,
+                    home,
+                    Content::Native {
+                        kind: "composition".into(),
+                    },
+                    WorldPos::ORIGIN,
+                    [1000., 900.],
+                ),
+                settings: crate::store::starting_settings("composition"),
+                area: None,
+                at: ZAt::Top,
+            })))
+            .unwrap();
+        let original = castles::capture(&scene, &[item], "Room").unwrap();
+        let mut restored = decode(&encode(&original.scene).unwrap()).unwrap().scene;
+        let ws = *restored.workspaces.keys().next().unwrap();
+        let loaded = crate::store::restorable(&restored, ws, Pid::NIL);
+        assert_eq!(loaded.len(), 1);
+        let pid = loaded[0].placement.pid;
+        let body = (pid, crate::store::COMPOSITION_BODY.into());
+        assert_eq!(
+            restored.settings[&body],
+            Value::Text(crate::store::starter_composition().as_ref().into())
+        );
+        let copy = decode(&encode(&restored).unwrap()).unwrap();
+        let copy_ws = *copy.scene.workspaces.keys().next().unwrap();
+        assert_eq!(
+            crate::store::restorable(&copy.scene, copy_ws, Pid::NIL).len(),
+            1
+        );
+        restored
+            .settings
+            .insert((pid, "backend.slot".into()), Value::Text("private".into()));
+        assert!(crate::store::restorable(&restored, ws, Pid::NIL).is_empty());
+        restored.settings.remove(&(pid, "backend.slot".into()));
+        let other =
+            crate::store::starter_composition().replace("A new composition", "Other content");
+        restored.settings.insert(body, Value::Text(other.into()));
+        assert!(crate::store::restorable(&restored, ws, Pid::NIL).is_empty());
+        assert!(encode(&restored).is_none());
+    }
 }

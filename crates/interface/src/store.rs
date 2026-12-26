@@ -1006,6 +1006,42 @@ fn hand_over(
     )
 }
 
+pub(crate) fn restorable_interaction(scene: &Scene, pid: Pid) -> bool {
+    use nucleus::canvas::{Component, declaration::passive_bindings};
+    use nucleus::component::{ComponentState, Document};
+    if scene.settings.contains_key(&(pid, "backend.slot".into())) {
+        return false;
+    }
+    let Some(Value::Text(body)) = scene.settings.get(&(pid, COMPOSITION_BODY.into())) else {
+        return false;
+    };
+    let Some(Value::Text(owner)) = scene
+        .settings
+        .get(&(pid, crate::canvas_host::COMPONENT.into()))
+    else {
+        return false;
+    };
+    let Ok(document) = Document::decode(body) else {
+        return false;
+    };
+    let composition = document.composition;
+    let matches = match serde_json::from_str::<Component>(owner) {
+        Ok(Component::Builtin {
+            state: ComponentState::Composition { composition: saved },
+        }) => saved == composition,
+        Ok(Component::Builtin { state }) => {
+            matches!(composition.parts.as_slice(), [part] if part.component == state)
+        }
+        Ok(Component::Native { kind, bindings, .. })
+            if kind == "unavailable" && bindings.is_empty() =>
+        {
+            matches!(composition.parts.as_slice(), [part] if matches!(part.component, ComponentState::Text { .. }))
+        }
+        _ => false,
+    };
+    matches && passive_bindings(&ComponentState::Composition { composition }).is_ok()
+}
+
 pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
     let Some(w) = scene.workspaces.get(&ws) else {
         return Vec::new();
@@ -1036,6 +1072,8 @@ pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
         .filter(|p| match &p.content {
             Content::Native { kind } => {
                 KINDS.iter().any(|e| e.kind == &**kind)
+                    || (kind.as_ref() == crate::canvas_host::balloon::KIND
+                        && restorable_interaction(scene, p.pid))
                     || kind.as_ref() == crate::canvas_host::kanban::HEADER_KIND
                     || COMPONENTS
                         .iter()

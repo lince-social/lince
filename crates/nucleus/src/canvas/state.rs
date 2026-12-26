@@ -237,6 +237,17 @@ impl State {
 
     pub fn handle(&mut self, request: &Request) -> Result<Response, String> {
         request.validate()?;
+        if matches!(
+            request,
+            Request::Mutate {
+                mutation: Mutation::CreateFrom { .. },
+                ..
+            }
+        ) {
+            let mut request = request.clone();
+            request.expand_workspace()?;
+            return self.handle(&request);
+        }
         match request {
             Request::Scene { .. } => {
                 Err("Open a published document in the native scene inspector.".into())
@@ -322,7 +333,10 @@ impl State {
             affected_count,
             workspace,
         };
-        if matches!(mutation, Mutation::CreateWorkspace { .. }) {
+        if matches!(
+            mutation.operations().first(),
+            Some(Mutation::CreateWorkspace { .. })
+        ) {
             self.next_workspace_id = self
                 .next_workspace_id
                 .checked_add(1)

@@ -291,6 +291,8 @@ pub struct Metadata {
 #[serde(deny_unknown_fields)]
 pub struct Workspace {
     #[serde(default)]
+    pub dynamics: declaration::Dynamics,
+    #[serde(default)]
     pub style: style::Style,
     pub id: u64,
     pub name: String,
@@ -328,6 +330,13 @@ pub struct Snapshot {
     reason = "AddWithMetadata retains its public inline component and metadata"
 )]
 pub enum Mutation {
+    CreateFrom {
+        source: String,
+    },
+    SetDynamics {
+        workspace: u64,
+        value: declaration::Dynamics,
+    },
     SetTheme {
         workspace: u64,
         value: Option<String>,

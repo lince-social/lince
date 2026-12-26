@@ -1,3 +1,6 @@
+mod copy;
+pub(super) use copy::CREATED;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -11,6 +14,39 @@ use super::{
 pub const NAMESPACE: &str = "lince.workspace";
 pub const PART_NAMESPACE: &str = "lince.workspace.part";
 pub const MAX_SOURCE: usize = 4 << 20;
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Rules {
+    pub paused: bool,
+    pub max_pending: u8,
+    pub max_repeats: u8,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            paused: false,
+            max_pending: 64,
+            max_repeats: 4,
+        }
+    }
+}
+
+impl Rules {
+    pub fn valid(self) -> bool {
+        (1..=64).contains(&self.max_pending) && (2..=16).contains(&self.max_repeats)
+    }
+}
+
+#[derive(
+    Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq, schemars::JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct Dynamics {
+    pub physics: bool,
+    pub rules: Rules,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Definition {
@@ -26,6 +62,8 @@ pub struct Definition {
 pub struct Layout {
     pub version: u32,
     pub physics: bool,
+    #[serde(default)]
+    pub rules: Rules,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub themes: BTreeMap<String, Theme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -64,6 +102,14 @@ pub struct Item {
     pub visibility: Option<Value>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub metadata: Metadata,
+}
+
+pub fn application_id(app: &str) -> bool {
+    !app.is_empty()
+        && app.len() <= 255
+        && app
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
 fn is_default(metadata: &Metadata) -> bool {
@@ -128,6 +174,7 @@ impl Definition {
         if !crate::valid_uid(&self.uid, "r")
             || !crate::valid_slug(&self.slug)
             || self.layout.version != 1
+            || !self.layout.rules.valid()
             || self.layout.items.len() > 4096
             || !(Style {
                 themes: self.layout.themes.clone(),
@@ -140,12 +187,21 @@ impl Definition {
         }
         let mut ids = BTreeSet::new();
         for item in &self.layout.items {
-            super::placement_id(&item.id)?;
+            if item.id.len() > 80
+                || item.id.is_empty()
+                || !item
+                    .id
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            {
+                return Err("Choose a stable workspace item name.".into());
+            }
             if !ids.insert(&item.id)
                 || item.kind.is_empty()
                 || item.kind.len() > 128
                 || !item.metadata.validate()
                 || !item.metadata.tokens.is_empty()
+                || item.metadata.target.is_some()
                 || !super::style::valid_tokens(&item.tokens)
                 || item.bindings.len() > 256
                 || item.bindings.iter().any(|id| !crate::valid_uid(id, "r"))
@@ -248,6 +304,29 @@ impl Definition {
         }
         accepted.name.clone_from(&incoming.name);
         let (base, live, file) = (&self.layout, &current.layout, &incoming.layout);
+        let physics = changed(&base.physics, &live.physics, &file.physics)?;
+        let rules = changed(&base.rules, &live.rules, &file.rules)?;
+        if physics || rules {
+            if physics && file.physics
+                || rules
+                    && (live.rules.paused && !file.rules.paused
+                        || file.rules.max_pending > live.rules.max_pending
+                        || file.rules.max_repeats > live.rules.max_repeats)
+            {
+                return Err(
+                    "Enable physics or expand rule execution from the workspace controls.".into(),
+                );
+            }
+            mutations.push(Mutation::SetDynamics {
+                workspace,
+                value: Dynamics {
+                    physics: if physics { file.physics } else { live.physics },
+                    rules: if rules { file.rules } else { live.rules },
+                },
+            });
+        }
+        accepted.layout.physics = file.physics;
+        accepted.layout.rules = file.rules;
         if changed(&base.theme, &live.theme, &file.theme)? {
             mutations.push(Mutation::SetTheme {
                 workspace,

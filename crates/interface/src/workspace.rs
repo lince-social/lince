@@ -40,6 +40,7 @@ mod key {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
+    canvas_id: u64,
     pub pid: Pid,
     order: i32,
     pub name: Arc<str>,
@@ -76,7 +77,8 @@ impl Saved {
                 _ => None,
             },
             physics: ws.physics,
-            config: config::Config::new(ws.physics),
+            canvas_id: crate::canvas_host::workspace_id(scene,ws.pid),
+            config: config::Config::from_saved(config::saved(scene,ws.pid,ws.physics)),
             config_error: None,
             config_requested: false,
             tiling: matches!(
@@ -804,19 +806,22 @@ pub(crate) fn canvas_changed(
     let Some(sh) = w.ext::<Shared>() else { return };
     {
         let mut feed = sh.feed.borrow_mut();
-        for update in updates {
+        for update in &updates {
             if let Some(current) = feed
                 .workspaces
                 .iter_mut()
                 .find(|entry| entry.pid == update.pid)
             {
-                current.name = update.name;
+                current.name.clone_from(&update.name);
                 current.order = update.order;
                 current.trashed = update.trashed;
             } else {
-                feed.workspaces.push(update);
+                feed.workspaces.push(update.clone());
             }
         }
+    }
+    for update in updates {
+        config::apply(w,&sh,update.pid,update.config);
     }
     for space in created {
         placed(w, space);
@@ -1104,6 +1109,7 @@ pub fn install(
             }
         }
         Op::ReloadWorkspaceSettings => {
+            if let Some(files)=&shared.feed.borrow().config_files {files.save();}
             let pid = shared.feed.borrow().active;
             config::request(w, &shared, pid, config::Change::Reload);
         }

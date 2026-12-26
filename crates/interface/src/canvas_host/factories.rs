@@ -31,7 +31,13 @@ fn keys(kind: &str) -> &'static [&'static str] {
         "boards.calendar" => &["calendar.year", "calendar.month", "calendar.zone"],
         "todo" => &["todo.protein", "todo.show-ids"],
         "kanban" => &["kanban.query", "state"],
-        "sands.square" => &["sand.name", "sand.event", "sand.toggles", "sand.hover", "sand.areas"],
+        "sands.square" => &[
+            "sand.name",
+            "sand.event",
+            "sand.toggles",
+            "sand.hover",
+            "sand.areas",
+        ],
         "sands.text" | "sands.editable" => &["sand.areas"],
         "spaces.drawing" => &["state"],
         "spaces.shader" => &["slug"],
@@ -114,10 +120,18 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
         ("area", "Area"),
         ("import", "Imported resource"),
         ("surface", "Canvas placement"),
+        ("program", "External application slot"),
         ("room", "Room"),
         ("light", "Light"),
     ] {
         let settings = match kind {
+            "program" => BTreeMap::from([(
+                "app_id".into(),
+                api::Setting::Text {
+                    default: String::new(),
+                    max_bytes: 255,
+                },
+            )]),
             "area" => BTreeMap::from([
                 (
                     "configuration".into(),
@@ -147,7 +161,7 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
             settings,
             max_bindings: 0,
             placeable: kind != "surface",
-            configurable: kind != "surface",
+            configurable: !matches!(kind, "surface" | "program"),
             composable: false,
             unavailable_reason: (kind == "surface")
                 .then(|| "This placement is managed by its owner.".into()),
@@ -369,6 +383,22 @@ pub(super) fn build(
             p = item.placement;
             settings = item.settings;
             area = item.area;
+        }
+        api::Component::Native {
+            kind,
+            settings: fields,
+            ..
+        } if kind == "program" => {
+            let app_id = fields
+                .get("app_id")
+                .and_then(Json::as_str)
+                .filter(|app| api::declaration::application_id(app))
+                .ok_or("Choose an application id.")?;
+            p.content = Content::Program {
+                app_id: app_id.into(),
+                command: None,
+            };
+            p.summary.title = app_id.into();
         }
         api::Component::Native { kind, .. } if kind == "room" || kind == "light" => {
             if kind == "light" {

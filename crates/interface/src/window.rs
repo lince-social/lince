@@ -737,6 +737,10 @@ fn run_window(
         .map(|w| w.pid)
         .collect();
     for ws in every {
+        for op in crate::workspace::config::migrate(&config.data_dir,&scene,ws) {
+            scene.apply(&op).map_err(|e|io::Error::other(e.to_string()))?;
+            seeded_others.push(op);
+        }
         for op in crate::store::seed_components(&scene, ws) {
             scene.apply(&op).map_err(|e| {
                 io::Error::other(format!("seeding the components' default elements: {e}"))
@@ -763,7 +767,8 @@ fn run_window(
         crate::commands::table(),
         crate::commands::bindings_path(&config.data_dir),
     );
-    feed.config_files = Some(crate::workspace::config::Files::open(&config.data_dir)?);
+    let workspace_sources = crate::workspace::config::Files::open(&config.data_dir);
+    feed.config_files = Some(workspace_sources.clone());
     let folders_file = config.data_dir.join(crate::folders::KEPT_FILE);
     feed.folders = crate::folders::Kept::read(&folders_file);
     feed.undo = Some(journal.undo_labels());
@@ -1925,6 +1930,7 @@ fn run_window(
         backend.cell().engine.clone(),
         workspace,
         checkpoint_reader,
+        workspace_sources,
     );
     let canvas_worker = canvas_writer
         .map(|writer| {

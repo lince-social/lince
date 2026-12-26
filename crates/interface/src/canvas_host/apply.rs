@@ -111,12 +111,19 @@ pub(super) fn plan(
             })));
             ops.extend(crate::elements::seed_ops(pid));
         }
-        if before
-            .workspaces
-            .iter()
-            .find(|old| old.id == ws.id)
-            .is_some_and(|old| old.style != ws.style)
-        {
+        let old = before.workspaces.iter().find(|old| old.id == ws.id);
+        let previous = old.map(|old| old.dynamics).unwrap_or_default();
+        if previous != ws.dynamics {
+            ops.extend(crate::workspace::config::operations(
+                i.spaces[&ws.id],
+                previous,
+                ws.dynamics,
+            )?);
+        }
+        if old.map_or_else(
+            || ws.style != api::style::Style::default(),
+            |old| old.style != ws.style,
+        ) {
             crate::theme::layer(&ws.style)?;
             let json = serde_json::to_string(&ws.style).map_err(|e| e.to_string())?;
             ops.push(SceneOp::Setting {

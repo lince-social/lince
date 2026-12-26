@@ -93,6 +93,7 @@ impl Snapshot {
         for space in &self.workspaces {
             workspace_name(&space.name)?;
             if space.id == 0
+                || !space.dynamics.rules.valid()
                 || !space.style.valid()
                 || !spaces.insert(space.id)
                 || space.center.iter().any(|n| !n.is_finite())

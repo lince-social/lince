@@ -95,7 +95,7 @@ fn state() -> Result<State, String> {
                 name: "Main".into(),
                 center: [0.0; 2],
                 zoom: 1.0,
-                style: Default::default(),
+                dynamics: Default::default(), style: Default::default(),
                 view: None,
             }],
             placements: hierarchy(),

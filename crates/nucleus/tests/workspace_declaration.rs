@@ -74,3 +74,129 @@ fn disjoint_updates_are_one_request_conflicts_and_wiring_are_inert() {
     file.layout.items.clear();
     assert!(a.external_edit(&a, &file, 43, 12).is_err());
 }
+
+#[test]
+fn copy_remaps_local_links_is_paused_replays_and_undoes_once() {
+    use nucleus::canvas::{Descriptor, Response, Snapshot, State, Workspace};
+    let mut definition = desk();
+    let switch = &mut definition.layout.items[0];
+    switch.kind = "square".into();
+    switch.id = "toggle".into();
+    switch.config.clear();
+    switch.group = Some("pair".into());
+    let mut note = switch.clone();
+    note.id = "message".into();
+    note.kind = "editable-sand".into();
+    switch.target = Some(note.id.clone());
+    definition.layout.items.push(note);
+    definition.layout.physics = true;
+    let registry = ["square", "editable-sand"]
+        .map(|kind| Descriptor {
+            kind: kind.into(),
+            name: kind.into(),
+            description: String::new(),
+            settings: Default::default(),
+            max_bindings: 0,
+            placeable: true,
+            configurable: true,
+            composable: false,
+            unavailable_reason: None,
+        })
+        .to_vec();
+    let mut state = State::new(
+        Snapshot {
+            revision: 0,
+            active_workspace: 1,
+            workspaces: vec![Workspace {
+                id: 1,
+                name: "Main".into(),
+                center: [0., 0.],
+                zoom: 1.,
+                style: Default::default(),
+                dynamics: Default::default(),
+                view: None,
+            }],
+            placements: vec![],
+            next_offset: None,
+        },
+        registry,
+    )
+    .unwrap();
+    let request_id = nucleus::new_uid("request");
+    let request = Request::Mutate {
+        request_id: request_id.clone(),
+        expected_revision: 0,
+        mutation: Mutation::CreateFrom {
+            source: definition.render().unwrap(),
+        },
+    };
+    let response = state.handle(&request).unwrap();
+    assert!(matches!(&response,Response::Receipt{receipt} if receipt.revision==1));
+    assert_eq!(state.handle(&request).unwrap(), response);
+    assert_eq!(state.snapshot.workspaces.len(), 2);
+    assert!(state.snapshot.workspaces[1].dynamics.rules.paused);
+    assert!(!state.snapshot.workspaces[1].dynamics.physics);
+    assert_eq!(
+        state.snapshot.workspaces[1].style.theme.as_deref(),
+        Some("day")
+    );
+    assert_eq!(state.next_workspace_id(), 3);
+    let items = &state.snapshot.placements;
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].metadata.target.as_ref(), Some(&items[1].id));
+    assert!(items[0].group.is_some());
+    assert_eq!(items[0].group, items[1].group);
+    assert!(
+        items
+            .iter()
+            .all(|i| i.workspace == 2 && nucleus::valid_uid(&i.id, "placement"))
+    );
+    let mut invalid = definition.copy(&request_id).unwrap();
+    invalid.operations_mut()[1] = Mutation::RenameWorkspace {
+        workspace: 1,
+        name: "Tampered".into(),
+    };
+    assert!(
+        state
+            .handle(&Request::Mutate {
+                request_id: nucleus::new_uid("request"),
+                expected_revision: 1,
+                mutation: invalid
+            })
+            .is_err()
+    );
+    state
+        .handle(&Request::Mutate {
+            request_id: nucleus::new_uid("request"),
+            expected_revision: 1,
+            mutation: Mutation::Undo {
+                receipt: request_id,
+            },
+        })
+        .unwrap();
+    assert_eq!(state.snapshot.workspaces.len(), 1);
+    assert!(state.snapshot.placements.is_empty());
+}
+
+#[test]
+fn copies_cannot_launch_commands_and_file_edits_only_restrict_rules() {
+    let mut file = desk();
+    file.layout.items[0].kind = "program".into();
+    file.layout.items[0].config =
+        std::collections::BTreeMap::from([("app_id".into(), "org.example.Reader".into())]);
+    let key = nucleus::new_uid("request");
+    file.copy(&key).unwrap();
+    file.layout.items[0]
+        .config
+        .insert("command".into(), "run".into());
+    assert!(file.copy(&key).is_err());
+    let mut paused = desk();
+    paused.layout.rules.paused = true;
+    assert!(
+        desk()
+            .external_edit(&desk(), &paused, 1, 0)
+            .unwrap()
+            .is_some()
+    );
+    assert!(paused.external_edit(&paused, &desk(), 1, 0).is_err());
+}

@@ -12,6 +12,7 @@ pub(crate) mod kanban;
 pub(crate) mod native_parts;
 pub(crate) mod physical;
 mod snapshot;
+pub(crate) use snapshot::workspace_id;
 #[cfg(test)]
 pub(crate) mod mounted_tests;
 pub(crate) mod topology;
@@ -260,7 +261,7 @@ impl Host {
                 SceneOp::SetWorkspace { pid, .. } => {
                     updated.insert(*pid);
                 }
-                SceneOp::Setting { pid, key, .. } if key.as_ref() == crate::workspace::TRASHED => {
+                SceneOp::Setting { pid, key, .. } if matches!(key.as_ref(),crate::workspace::TRASHED|crate::workspace::config::RULES) => {
                     updated.insert(*pid);
                 }
                 _ => (),

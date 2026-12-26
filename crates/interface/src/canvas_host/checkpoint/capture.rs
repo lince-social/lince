@@ -101,11 +101,7 @@ fn item(
         };
         if let Content::Program { app_id, .. } = &p.content {
             result.kind = "program".into();
-            if app_id.len() <= 255
-                && app_id
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-            {
+            if api::declaration::application_id(app_id) {
                 result
                     .config
                     .insert("app_id".into(), json!(app_id.as_ref()));
@@ -242,7 +238,12 @@ pub(super) fn definitions(scene: &Scene) -> Result<Vec<(Pid, u64, Definition)>, 
     let mut definitions = Vec::new();
     for workspace in snapshot.workspaces {
         let pid = index.spaces[&workspace.id];
-        let placements = by_space.remove(&workspace.id).unwrap_or_default();
+        let protected: BTreeSet<_> = crate::elements::saved(scene, pid)
+            .into_iter()
+            .map(|e| e.pid)
+            .collect();
+        let mut placements = by_space.remove(&workspace.id).unwrap_or_default();
+        placements.retain(|p| !protected.contains(&index.items[&p.id]));
         let included: BTreeSet<_> = placements.iter().map(|p| index.items[&p.id]).collect();
         let items = placements
             .into_iter()
@@ -258,7 +259,8 @@ pub(super) fn definitions(scene: &Scene) -> Result<Vec<(Pid, u64, Definition)>, 
                 description: String::new(),
                 layout: Layout {
                     version: 1,
-                    physics: scene.workspaces[&pid].physics,
+                    physics: workspace.dynamics.physics,
+                    rules: workspace.dynamics.rules,
                     themes: workspace.style.themes,
                     theme: workspace.style.theme,
                     tokens: workspace.style.tokens,

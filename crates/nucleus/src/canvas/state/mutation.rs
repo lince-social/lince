@@ -37,7 +37,25 @@ impl State {
         if let Mutation::Batch { mutations } = mutation {
             let mut affected = std::collections::BTreeSet::new();
             let mut workspaces = std::collections::BTreeSet::new();
+            let creating = matches!(mutations.first(), Some(Mutation::CreateWorkspace { .. }));
             for member in mutations {
+                let mut resolved;
+                let member = if creating {
+                    resolved = member.clone();
+                    match &mut resolved {
+                        Mutation::SetTheme { workspace, .. }
+                        | Mutation::SetDynamics { workspace, .. }
+                        | Mutation::DefineTheme { workspace, .. }
+                        | Mutation::SetToken { workspace, .. }
+                        | Mutation::AddWithMetadata { workspace, .. } => {
+                            *workspace = self.next_workspace_id
+                        }
+                        _ => (),
+                    }
+                    &resolved
+                } else {
+                    member
+                };
                 let (placements, workspace) = self.apply(next, member)?;
                 affected.extend(placements);
                 workspaces.extend(workspace);
@@ -65,6 +83,17 @@ impl State {
         };
         match mutation {
             Mutation::Batch { .. } => unreachable!(),
+            Mutation::CreateFrom { .. } => {
+                return Err("Expand the workspace definition before activation.".into());
+            }
+            Mutation::SetDynamics { workspace, value } => {
+                next.workspaces
+                    .iter_mut()
+                    .find(|space| space.id == *workspace)
+                    .ok_or("Workspace unavailable.")?
+                    .dynamics = *value;
+                Ok((vec![], Some(*workspace)))
+            }
             Mutation::SetTheme { workspace, value } => {
                 next.style_mut(*workspace)?.theme = value.clone();
                 Ok((vec![], Some(*workspace)))
@@ -384,6 +413,7 @@ impl State {
                     name: name.trim().into(),
                     center: [0.0, 0.0],
                     zoom: 1.0,
+                    dynamics: Default::default(),
                     style: Default::default(),
                     view: None,
                 });

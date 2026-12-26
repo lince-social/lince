@@ -41,6 +41,7 @@ pub(crate) fn start(
     engine: Arc<Engine>,
     home: Pid,
     reader: Option<Sender>,
+    sources: crate::workspace::config::Files,
 ) -> Option<Worker> {
     let reader = reader?;
     let files = match Files::open(data) {
@@ -66,6 +67,7 @@ pub(crate) fn start(
     let (end, stop) = mpsc::channel();
     let (done, closed) = mpsc::channel();
     let service = Service {
+        sources,
         files,
         reader,
         runtime,
@@ -231,6 +233,7 @@ impl Files {
 }
 
 struct Service {
+    sources: crate::workspace::config::Files,
     files: Files,
     reader: Sender,
     engine: Arc<Engine>,
@@ -253,6 +256,7 @@ impl Service {
                     stop.recv_timeout(Duration::from_millis(200)),
                     Err(mpsc::RecvTimeoutError::Timeout)
                 );
+            due |= self.sources.take_request();
             let current = self.reader.sequence();
             if current != last {
                 if covered == Some(last) {
@@ -388,7 +392,8 @@ fn safe_edit(scene: &Scene, ws: Pid, request: &api::Request) -> io::Result<()> {
                 ..
             }
             | Mutation::SetSetting { placement, .. } => placement,
-            Mutation::RenameWorkspace { .. }
+            Mutation::SetDynamics { .. }
+            | Mutation::RenameWorkspace { .. }
             | Mutation::SetTheme { .. }
             | Mutation::DefineTheme { .. }
             | Mutation::SetToken {

@@ -22,16 +22,55 @@ impl Mutation {
         }
     }
 
-    fn validate_operations(&self) -> Result<(), String> {
+    pub(in crate::canvas) fn validate_operations(&self) -> Result<(), String> {
         let operations = self.operations();
         if operations.is_empty() || operations.len() > MAX_PLACEMENTS {
             return Err("Submit 1–256 canvas operations.".into());
         }
-        for mutation in operations {
-            if matches!(self, Self::Batch { .. })
+        let creation = matches!(operations.first(), Some(Self::CreateWorkspace { .. }));
+        let mut allocated = BTreeSet::new();
+        for (index, mutation) in operations.iter().enumerate() {
+            if creation && index > 0 {
+                use super::super::declaration::CREATED;
+                match mutation {
+                    Mutation::AddWithMetadata {
+                        workspace: CREATED,
+                        placement,
+                        ..
+                    } => {
+                        if !allocated.insert(placement) {
+                            return Err("Duplicate placement in copy.".into());
+                        }
+                    }
+                    Mutation::SetDynamics {
+                        workspace: CREATED, ..
+                    }
+                    | Mutation::SetTheme {
+                        workspace: CREATED, ..
+                    }
+                    | Mutation::DefineTheme {
+                        workspace: CREATED, ..
+                    }
+                    | Mutation::SetToken {
+                        workspace: CREATED,
+                        placement: None,
+                        ..
+                    } => {}
+                    Mutation::Group { placements, .. }
+                        if placements.iter().all(|id| allocated.contains(id)) => {}
+                    _ => {
+                        return Err(
+                            "Workspace creation only accepts new items and local appearance."
+                                .into(),
+                        );
+                    }
+                }
+            } else if !creation
+                && matches!(self, Self::Batch { .. })
                 && matches!(
                     mutation,
-                    Self::CreateWorkspace { .. }
+                    Self::CreateFrom { .. }
+                        | Self::CreateWorkspace { .. }
                         | Self::SwitchWorkspace { .. }
                         | Self::RemoveWorkspace { .. }
                         | Self::Undo { .. }
@@ -49,6 +88,17 @@ impl Mutation {
         let mutation = self;
         match mutation {
             Mutation::Batch { .. } => return Err("Canvas batches cannot be nested.".into()),
+            Mutation::CreateFrom { source } => {
+                if source.is_empty() || source.len() > super::super::MAX_BYTES {
+                    return Err("Provide a bounded workspace definition.".into());
+                }
+            }
+            Mutation::SetDynamics { workspace, value } => {
+                workspace_id(*workspace)?;
+                if !value.rules.valid() {
+                    return Err("Invalid workspace rule processing limits.".into());
+                }
+            }
             Mutation::SetTheme { workspace, value } => {
                 workspace_id(*workspace)?;
                 if value

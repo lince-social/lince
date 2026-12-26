@@ -7,7 +7,7 @@ pub(super) struct Index {
     pub items: BTreeMap<String, Pid>,
     pub groups: BTreeMap<String, Pid>,
 }
-pub(super) fn workspace_id(s: &Scene, pid: Pid) -> u64 {
+pub(crate) fn workspace_id(s: &Scene, pid: Pid) -> u64 {
     match s.settings.get(&(pid, "canvas.workspace-id".into())) {
         Some(Value::Int(id)) if *id > 0 => *id as u64,
         _ => (pid.0 as u64 & ((1 << 52) - 1)).max(1),
@@ -194,6 +194,7 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
             glam::Quat::from_array(rotation(cam.orient.map(f64::from)).map(|x| x as f32));
         let (yaw, pitch, _) = rotation.to_euler(glam::EulerRot::YXZ);
         workspaces.push(api::Workspace {
+            dynamics: crate::workspace::config::saved(s, ws.pid, ws.physics),
             style: crate::theme::workspace(s, ws.pid)?,
 
             id,

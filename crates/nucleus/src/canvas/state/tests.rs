@@ -15,6 +15,7 @@ fn state() -> State {
                 name: "Main".into(),
                 center: [0.0, 0.0],
                 zoom: 1.0,
+                dynamics: Default::default(),
                 style: Default::default(),
                 view: None,
             }],

@@ -25,6 +25,10 @@ pub(crate) fn install(w: &mut World, backend: crate::scene_doc::network::Backend
     );
 }
 
+pub(crate) fn backend(w: &World) -> Option<(Handle,Arc<engine::Engine>)> {
+    (w.ext::<Inspector>()?.backend)()
+}
+
 pub(crate) fn connect(w: &mut World, backend: Rc<Backend>) {
     w.set_ext(Rc::new(Inspector {
         backend,

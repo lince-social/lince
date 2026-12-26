@@ -205,7 +205,7 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
     };
     let mut state = State::new(Snapshot {
         revision: 0, active_workspace: 1, next_offset: None,
-        workspaces: vec![Workspace { id: 1, name: "Main".into(), center: [0.; 2], zoom: 1., style: Default::default(), view: None }],
+        workspaces: vec![Workspace { id: 1, name: "Main".into(), center: [0.; 2], zoom: 1., dynamics: Default::default(), style: Default::default(), view: None }],
         placements: vec![tile(&placement), tile(&other)],
     }, Vec::<Descriptor>::new()).unwrap();
     let task = tokio::spawn(async move {

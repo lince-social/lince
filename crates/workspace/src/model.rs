@@ -122,7 +122,7 @@ impl Default for Settings {
         Settings {
             always_controls: false,
             physics: true,
-            settings_path: Arc::from("workspace.toml"),
+            settings_path: Arc::from("Workspace.lingua"),
             settings_error: None,
             tiling: false,
             inspect: [false; 5],

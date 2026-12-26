@@ -630,6 +630,7 @@ impl Engine {
         }
         let preparation = crate::performance::Span::new("canvas-command-preparation-await");
         request.validate().map_err(EngineError::Consequence)?;
+        request.expand_workspace().map_err(EngineError::Consequence)?;
         let (id, registry, sender, live) = self
             .canvas
             .target(target.as_deref())

@@ -17,6 +17,14 @@ camera 12000 0
 place "Karma Castle"
 settle 1
 snapshot "karma-castle"
+click button "About Condition"
+wait for label "Rule column help" value "The condition*"
+click button "About Threshold"
+wait for label "Rule column help" value "The threshold*"
+settle 0.5
+snapshot "rule-help"
+click button "About Threshold"
+wait gone label "Rule column help"
 click field "Filter rules"
 type "Billing"
 wait for button "Clear rule filter"

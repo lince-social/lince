@@ -191,16 +191,21 @@ impl Castle {
                     ));
                     continue;
                 };
-                let line = Self::row(w, body);
-                look::label(w, line, crate::parts::CAPTION, look::INK, label);
+                let line = Self::setup_row(w, body, label);
                 let p = p.clone();
                 let c = p.clone();
                 let b = w.node(
                     line,
                     NodeKind::Box,
                     LayoutStyle::row()
-                        .w(Sizing::Fixed(420.))
-                        .pad_xy(LINE_PAD, 0.),
+                        .w(Sizing::Fill(1.))
+                        .min_w(220.)
+                        .min_h(look::BUTTON_MIN_H)
+                        .pad(look::INPUT_PAD)
+                        .align(
+                            lince_content::style::Align::Start,
+                            lince_content::style::Align::Centre,
+                        ),
                     Self::editor_visual(),
                 );
                 w.bound_label(
@@ -358,13 +363,13 @@ impl Castle {
         })
     }
     pub(super) fn editor_visual() -> Visual {
-        Visual {
-            fill: 0,
-            border: look::EDGE,
-            border_colour: look::ACCENT,
-            radius: 0.,
-            shadow: None,
-        }
+        look::field_visual()
+    }
+    fn setup_row(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
+        let line = Self::row(w, parent);
+        let label = look::label(w, line, crate::parts::CAPTION, look::INK, name);
+        w.set_layout(label, LayoutStyle::default().w(Sizing::Fixed(300.)));
+        line
     }
     pub(super) fn row(w: &mut World, parent: NodeIdx) -> NodeIdx {
         w.node(
@@ -442,13 +447,14 @@ impl Castle {
             ),
         ]
         .map(|(name, value)| {
-            let line = Self::row(w, if name == "Seed Cell" { cell } else { rest });
-            look::label(w, line, crate::parts::CAPTION, look::INK, name);
+            let line = Self::setup_row(w, if name == "Seed Cell" { cell } else { rest }, name);
             let f = w.field(
                 line,
                 LayoutStyle::default()
-                    .w(Sizing::Fixed(420.))
-                    .pad_xy(LINE_PAD, 0.),
+                    .w(Sizing::Fill(1.))
+                    .min_w(220.)
+                    .min_h(look::BUTTON_MIN_H)
+                    .pad(look::INPUT_PAD),
                 Self::editor_visual(),
                 look::text(EDITOR_TEXT, look::INK),
                 FieldBinding::Local,
@@ -499,7 +505,8 @@ impl Castle {
             line,
             LayoutStyle::default()
                 .w(Sizing::Fixed(width))
-                .pad_xy(LINE_PAD, 0.),
+                .min_h(look::BUTTON_MIN_H)
+                .pad(look::INPUT_PAD),
             Self::editor_visual(),
             look::text(EDITOR_TEXT, look::INK),
             FieldBinding::Local,

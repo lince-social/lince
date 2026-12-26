@@ -1004,8 +1004,7 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
                 NodeKind::Box,
                 LayoutStyle::row()
                     .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fixed(ROW_H))
-                    .pad_xy(8.0, 6.0),
+                    .h(Sizing::Fixed(ROW_H)),
                 Visual::NONE,
             );
             let label = move |w: &mut World| -> Arc<str> {
@@ -1028,7 +1027,10 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
             let button = kit::text_button(
                 w,
                 r,
-                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                LayoutStyle::default()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0))
+                    .pad_xy(8.0, 6.0),
                 kit::text(kit::BODY, kit::INK),
                 label,
                 move |w| {

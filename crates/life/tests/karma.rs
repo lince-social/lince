@@ -149,6 +149,38 @@ fn rules_come_from_the_live_query_and_the_filter_narrows_them() {
 }
 
 #[test]
+fn column_help_has_a_click_target_and_switches_without_losing_selected_rules() {
+    let (mut d, _) = castle();
+    d.click(Role::Button, "Select Rent").unwrap();
+    d.pump();
+    for label in [
+        "Select all rules",
+        "Select Rent",
+        "About Condition",
+        "About Threshold",
+        "About Consequence",
+    ] {
+        let n = d.find(Role::Button, label).unwrap();
+        let [_, _, width, height] = d.node_rect(n).unwrap();
+        assert!(width >= 24. && height >= 24., "{label} {width} × {height}");
+    }
+    for (name, prefix) in [
+        ("About Condition", "The condition"),
+        ("About Threshold", "The threshold"),
+        ("About Consequence", "The consequence"),
+    ] {
+        d.click(Role::Button, name).unwrap();
+        d.pump();
+        let help = d.find(Role::Label, "Rule column help").unwrap();
+        assert!(d.c.w.rows.text[&help].text.starts_with(prefix));
+    }
+    d.click(Role::Button, "About Consequence").unwrap();
+    d.pump();
+    assert!(!has(&mut d, Role::Label, "Rule column help"));
+    assert!(has(&mut d, Role::Button, "Delete selected"));
+}
+
+#[test]
 fn creating_checks_the_slug_then_sends_the_rule_and_its_receipt_closes_the_row() {
     let (mut d, _life) = castle();
     d.click(Role::Button, "Create a rule").unwrap();

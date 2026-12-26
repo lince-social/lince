@@ -32,9 +32,10 @@ pub const MAX_FIELD_BYTES: usize = 16_384;
 pub const MAX_FILTER_CHARS: usize = 256;
 const SLUG_REFUSAL: &str = "Use an optional lowercase slug with letters, numbers, hyphens or dots";
 const COLUMNS: [&str; 5] = ["Name", "Slug", "Condition", "Threshold", "Consequence"];
-const SELECTION: f32 = 28.0;
+const HIT: f32 = 24.0;
+const SELECTION: f32 = HIT + 2.0 * look::CASTLE_GAP;
 const CHECK: f32 = 16.0;
-const MARGIN: f32 = 22.0;
+const MARGIN: f32 = HIT + look::CASTLE_GAP;
 const ACTION: f32 = 16.0;
 const INFO: f32 = 14.0;
 const PANEL_FRAME: Visual = Visual::NONE;
@@ -787,7 +788,7 @@ fn icon(
         parent,
         NodeKind::Box,
         LayoutStyle::row()
-            .fixed(size, size)
+            .fixed(HIT, HIT)
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
@@ -805,7 +806,9 @@ fn checkbox(
     let b = w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle::row().fixed(CHECK, CHECK),
+        LayoutStyle::row()
+            .fixed(HIT, HIT)
+            .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
     w.effect(move |w| {
@@ -1191,6 +1194,7 @@ fn headings(
         }
     });
     look::tip(w, all, "Select all rules", false);
+    let help = w.signal(None::<usize>);
     for (c, name) in COLUMNS.into_iter().enumerate() {
         let cell = w.node(
             l.inner[c],
@@ -1218,14 +1222,35 @@ fn headings(
             let mark = w.node(
                 cell,
                 NodeKind::Box,
-                LayoutStyle::row().fixed(INFO, INFO),
+                LayoutStyle::row()
+                    .fixed(HIT, HIT)
+                    .align(Align::Centre, Align::Centre),
                 Visual::NONE,
             );
             icon::glyph(w, mark, Icon::Info, INFO, INK);
-            look::make_button(w, mark, Some(format!("About {name}").into()), |_w| {});
+            look::make_button(w, mark, Some(format!("About {name}").into()), move |w| {
+                let show = w.peek(help).flatten() != Some(c);
+                w.set(help, show.then_some(c));
+            });
+            look::bind_button_selection(w, mark, move |w| w.get(help) == Some(c));
             look::tip(w, mark, ABOUT[c - 2], false);
         }
     }
+    form::part(
+        w,
+        parent,
+        look::CASTLE_GAP,
+        move |w| w.get(help),
+        move |w, slot, c| {
+            look::live_output(
+                w,
+                slot,
+                "Rule column help",
+                look::text(look::BODY, INK),
+                move |_| ABOUT[c - 2].into(),
+            );
+        },
+    );
     let need = measure(w, &l.inner);
     report(w, k, LineKey::Head, Some(need));
     fit(w, k, LineKey::Head, l.inner);

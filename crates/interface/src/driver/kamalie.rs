@@ -65,13 +65,14 @@ fn declare(
             w.rows.handlers.entry(handle).or_default().drag = true;
             let close = w.label(
                 bar,
-                LayoutStyle::default(),
-                look::text(look::LEAD, look::ACCENT),
+                look::button_layout(),
+                look::text(look::BODY, look::INK),
                 "Close",
             );
             look::make_button(w, close, Some("Close Kamalie".into()), move |w| {
                 w.remove(&[item])
             });
+            look::bind_action_style(w, close, look::ActionStyle::Normal, |_| false);
             let obstacle = w.signal(None);
             let board = draw(w, panel, 351., move |w| {
                 Some((w.get(room), w.get(obstacle).into_iter().collect()))

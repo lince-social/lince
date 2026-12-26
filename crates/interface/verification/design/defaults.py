@@ -69,12 +69,45 @@ def bounds(tree):
     return measured, outside
 
 
+def targets(tree):
+    measured = 0
+    small = []
+    overlaps = []
+    slots = {}
+    for line in tree.splitlines():
+        if line.startswith("item "):
+            slots.clear()
+            continue
+        if not line.lstrip().startswith(("button ", "field ", "combo ", "check ", "slider ", "link ")):
+            continue
+        rect = re.search(r" \[([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)\] slot (\d+)$", line)
+        if not rect:
+            continue
+        x, y, width, height = map(float, rect.groups()[:4])
+        if not width or not height:
+            continue
+        measured += 1
+        label = line.strip()
+        if min(width, height) < 24:
+            small.append(label)
+        peers = slots.setdefault(rect[5], [])
+        right, bottom = x + width, y + height
+        for left, top, r, b, peer in peers:
+            if min(right, r) - max(x, left) > 2 and min(bottom, b) - max(y, top) > 2:
+                overlaps.append(f"{peer}\n{label}")
+        peers.append((x, y, right, bottom, label))
+    return measured, small, overlaps
+
+
 def gallery(folder, labels, report):
     cases = {case["case"]: case for case in report["cases"]}
     cards = []
     missing = []
     total = 0
     flagged = 0
+    measured_targets = 0
+    undersized = 0
+    overlapping = 0
     for key, item in labels.items():
         case = cases.get(key, {})
         path = f"frames/{key}/default.png"
@@ -87,9 +120,14 @@ def gallery(folder, labels, report):
         measured, outside = bounds(controls)
         total += measured
         flagged += len(outside)
+        count, small, overlaps = targets(controls)
+        measured_targets += count
+        undersized += len(small)
+        overlapping += len(overlaps)
         warning = ""
-        if outside:
-            warning = f'<details open><summary>Check bounds</summary><pre>{escape(chr(10).join(outside))}</pre></details>'
+        for heading, rows in [("Check bounds", outside), ("Small targets", small), ("Possible overlap", overlaps)]:
+            if rows:
+                warning += f'<details open><summary>{heading}</summary><pre>{escape(chr(10).join(rows))}</pre></details>'
         size = " × ".join(f"{x:g}" for x in item["size"])
         tree_text = escape(controls or "No new item in the sampled control tree")
         cards.append(f"""<article>
@@ -118,6 +156,7 @@ input {{font:inherit;padding:6px 10px;min-width:0;flex:1;max-width:32rem}}
 <p>{len(labels)-len(missing)} of {len(labels)} captures · Default size · Scripted provider</p>
 <p>Open a frame for the original image. The control tree can include offscreen rows. See the <a href="../inventory.md">inventory</a> for separate interaction cases.</p>
 <p>{flagged} of {total} measured controls extend beyond their item by over 2 pixels. This check excludes scroll content and nested coordinate systems.</p>
+<p>{undersized} of {measured_targets} measured targets are smaller than 24 × 24. {overlapping} pairs overlap by more than 2 pixels on both axes. Only targets within the same item and coordinate system are compared.</p>
 <form role="search" hidden>
 <label for="query">Find a component, task or control</label>
 <input id="query" type="search" autocomplete="off">

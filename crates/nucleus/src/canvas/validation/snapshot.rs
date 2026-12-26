@@ -81,16 +81,26 @@ impl Metadata {
 impl Snapshot {
     pub fn validate(&self) -> Result<(), String> {
         self.validate_with_limits(MAX_PLACEMENTS, MAX_BYTES, false)
+            .map(|_| ())
     }
     pub(in crate::canvas) fn validate_full(&self) -> Result<(), String> {
+        self.measure_full().map(|_| ())
+    }
+    pub(in crate::canvas) fn measure_full(&self) -> Result<usize, String> {
         self.validate_with_limits(MAX_STATE_PLACEMENTS, MAX_STATE_BYTES, true)
+    }
+    pub(in crate::canvas) fn check_size(bytes: usize) -> Result<(), String> {
+        if bytes > MAX_STATE_BYTES {
+            return Err("Canvas snapshot exceeds its byte limit.".into());
+        }
+        Ok(())
     }
     fn validate_with_limits(
         &self,
         placements: usize,
         bytes: usize,
         complete: bool,
-    ) -> Result<(), String> {
+    ) -> Result<usize, String> {
         if self.workspaces.is_empty()
             || self.workspaces.len() > 64
             || self.placements.len() > placements
@@ -186,9 +196,10 @@ impl Snapshot {
             }
             checked.extend(path);
         }
-        if encoded_len(self).map_err(|error| error.to_string())? > bytes {
+        let length = encoded_len(self).map_err(|error| error.to_string())?;
+        if length > bytes {
             return Err("Canvas snapshot exceeds its byte limit.".into());
         }
-        Ok(())
+        Ok(length)
     }
 }

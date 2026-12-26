@@ -11,6 +11,8 @@ use crate::{
     performance::{self, Span},
 };
 
+mod measured;
+use measured::Measured;
 mod mutation;
 mod query;
 mod undo;
@@ -70,6 +72,8 @@ impl SavedReceipt {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct State {
+    #[serde(skip)]
+    measured: Option<Measured>,
     pub snapshot: Arc<Snapshot>,
     next_workspace_id: u64,
     registry: Arc<Vec<Descriptor>>,
@@ -87,14 +91,16 @@ impl State {
                 "Initialize canvas state from a complete snapshot, not an inspection page.".into(),
             );
         }
-        snapshot.validate_full()?;
+        let bytes = snapshot.measure_full()?;
         room::project(&mut snapshot.placements)?;
         validate_registry(&registry)?;
         validate_components(&snapshot, &registry)?;
         let next_workspace_id = next_workspace_after(&snapshot)?;
+        let snapshot = Arc::new(snapshot);
         Ok(Self {
             next_workspace_id,
-            snapshot: Arc::new(snapshot),
+            measured: Measured::new(&snapshot, bytes),
+            snapshot,
             registry,
             receipts: Vec::new(),
         })
@@ -111,7 +117,12 @@ impl State {
             .revision
             .checked_add(1)
             .ok_or("Canvas revision overflow.")?;
+        let old_revision = state.snapshot.revision;
         Arc::make_mut(&mut state.snapshot).revision = revision;
+        if let Some(measured) = &mut state.measured {
+            measured.rebase(&state.snapshot, old_revision);
+            Snapshot::check_size(measured.bytes)?;
+        }
         state.next_workspace_id = state.next_workspace_id.max(head.next_workspace_id);
         let mut ids = BTreeSet::new();
         for kept in kept.into_iter().rev() {
@@ -157,8 +168,22 @@ impl State {
     }
 
     pub fn normalize_applied_snapshot(&mut self, mut snapshot: Snapshot) -> Result<(), String> {
-        self.prepare_snapshot(&mut snapshot)?;
+        snapshot.revision = self.snapshot.revision;
+        if self.current_measure().is_some() && snapshot == *self.snapshot {
+            if let Some(receipt) = self.receipts.last() {
+                for id in &receipt.receipt.affected_placements {
+                    if let Some(index) = self.current_measure().and_then(|m| m.index(id)) {
+                        snapshot.placements[index]
+                            .component
+                            .validate_snapshot(&self.registry)?;
+                    }
+                }
+            }
+            return Ok(());
+        }
+        let bytes = self.prepare_snapshot(&mut snapshot)?;
         self.snapshot = Arc::new(snapshot);
+        self.measured = Measured::new(&self.snapshot, bytes);
         if let Some(receipt) = self.receipts.last_mut()
             && receipt.receipt.revision == self.snapshot.revision
         {
@@ -172,6 +197,9 @@ impl State {
         registry: impl Into<Arc<Vec<Descriptor>>>,
     ) -> Result<(), String> {
         let registry = registry.into();
+        if Arc::ptr_eq(&registry, &self.registry) && self.current_measure().is_some() {
+            return Ok(());
+        }
         validate_registry(&registry)?;
         validate_components(&self.snapshot, &registry)?;
         self.registry = registry;
@@ -179,14 +207,26 @@ impl State {
     }
 
     pub fn synchronize(&mut self, mut snapshot: Snapshot) -> Result<(), String> {
-        self.prepare_snapshot(&mut snapshot)?;
+        snapshot.revision = self.snapshot.revision;
+        if self.current_measure().is_some() && snapshot == *self.snapshot {
+            return Ok(());
+        }
+        let bytes = self.prepare_snapshot(&mut snapshot)?;
         if snapshot != *self.snapshot {
             snapshot.revision = snapshot
                 .revision
                 .checked_add(1)
                 .ok_or("Canvas revision overflow.")?;
-            self.next_workspace_id = self.next_workspace_id.max(next_workspace_after(&snapshot)?);
-            self.snapshot = Arc::new(snapshot);
+            let next_workspace_id = self.next_workspace_id.max(next_workspace_after(&snapshot)?);
+            let snapshot = Arc::new(snapshot);
+            let mut measured = Measured::new(&snapshot, bytes);
+            if let Some(measured) = &mut measured {
+                measured.rebase(&snapshot, self.snapshot.revision);
+                Snapshot::check_size(measured.bytes)?;
+            }
+            self.next_workspace_id = next_workspace_id;
+            self.measured = measured;
+            self.snapshot = snapshot;
         }
         Ok(())
     }
@@ -335,8 +375,26 @@ impl State {
             .revision
             .checked_add(1)
             .ok_or("Canvas revision overflow.")?;
-        snapshot.validate_full()?;
-        room::project(&mut snapshot.placements)?;
+        let previous = self.current_measure();
+        let measured = match previous
+            .map(|m| m.edit(&before, snapshot, mutation))
+            .transpose()?
+            .flatten()
+        {
+            Some(mut m) => {
+                performance::add("canvas-validated-delta", 1);
+                m.rebase(&next, next.revision);
+                Some(m)
+            }
+            None => {
+                let bytes = snapshot.measure_full()?;
+                room::project(&mut snapshot.placements)?;
+                Measured::new(&next, bytes)
+            }
+        };
+        let encoded_bytes = previous
+            .zip(measured.as_ref())
+            .map(|(a, b)| a.bytes + b.bytes + 3);
 
         let request_id = request_id.to_owned();
         let receipt = Receipt {
@@ -357,6 +415,7 @@ impl State {
                 .ok_or("Workspace identity overflow.")?;
         }
         self.snapshot = next;
+        self.measured = measured;
         self.receipts.push(SavedReceipt {
             id: request_id,
             hash,
@@ -364,7 +423,7 @@ impl State {
             before,
             after: Arc::clone(&self.snapshot),
             restored: false,
-            encoded_bytes: None,
+            encoded_bytes,
         });
         self.prune_receipts()?;
         Ok(receipt)
@@ -396,12 +455,13 @@ impl State {
         self.receipts.iter().find(|receipt| receipt.id == id)
     }
 
-    fn prepare_snapshot(&self, snapshot: &mut Snapshot) -> Result<(), String> {
+    fn prepare_snapshot(&self, snapshot: &mut Snapshot) -> Result<usize, String> {
         snapshot.revision = self.snapshot.revision;
         snapshot.next_offset = None;
-        snapshot.validate_full()?;
+        let bytes = snapshot.measure_full()?;
         room::project(&mut snapshot.placements)?;
-        validate_components(snapshot, &self.registry)
+        validate_components(snapshot, &self.registry)?;
+        Ok(bytes)
     }
 
     pub fn mark_saved_through(&mut self, revision: u64) {

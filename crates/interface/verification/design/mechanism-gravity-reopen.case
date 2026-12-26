@@ -1,0 +1,30 @@
+case chain_change_reopen
+after "chain_change"
+tags interface design
+data "model-change"
+output 1290x950
+timeout 45
+patience 4
+relaunch
+wait for label "Model revision" value "Revision 8 · 5 bodies · 4 joints"
+expect field "Gravity in X, Y, Z (m/s²)" value "0, -1.62, 0"
+expect label "Motion readings" value "Paused · 0.000 s*"
+click button "Joints"
+expect field "Lower, upper limits" value "-0.35, 0.35"
+click button "Play"
+wait for label "Motion readings" value "Playing*"
+edit on
+wait for group "Edit panel"
+click group "Mechanism editor"
+settle 0.5
+click button "Delete"
+wait for button "Cancel" focused
+key Tab
+key Enter
+wait gone group "Mechanism editor"
+edit off
+wait gone group "Edit panel"
+place "Mechanism editor"
+wait for label "Model revision" value "Revision 1 · 0 bodies · 0 joints"
+settle 0.6
+expect label "Motion readings" value "Paused · 0.000 s*"

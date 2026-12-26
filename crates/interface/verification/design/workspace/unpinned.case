@@ -30,5 +30,11 @@ click button "Save selected group as a custom Castle"
 settle 0.9
 tree
 snapshot "saved"
-expect label "Select the items to save first" shown
-expect button "Add Audit probe" absent
+wait for label "Saved “Audit probe”: 2 items"
+wait for button "Add Audit probe"
+expect field "Custom Castle name" value ""
+camera -135 221
+settle 0.6
+click button "Add Audit probe"
+wait for field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #2 value "Sketch 01"

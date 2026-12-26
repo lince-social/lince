@@ -1,0 +1,36 @@
+case chain_change
+tags interface design
+data "model-change"
+output 1290x950
+timeout 45
+patience 4
+place "Mechanism editor"
+wait for button "Add support"
+click button "Add support"
+click button "Add hinged link"
+click button "Add hinged link"
+click button "Add hinged link"
+click button "Add hinged link"
+wait for label "Model revision" value "Revision 6 · 5 bodies · 4 joints"
+click button "Bodies"
+wait for label "Attached joints #4*"
+expect button "Delete body" disabled
+click button "Joints"
+click field "Lower, upper limits"
+key Ctrl+A
+type "-0.35, 0.35"
+click button "Apply joint"
+wait for label "Model revision" value "Revision 7 · 5 bodies · 4 joints"
+click button "Motion"
+click field "Gravity in X, Y, Z (m/s²)"
+key Ctrl+A
+type "0, -1.62, 0"
+click button "Apply gravity"
+wait for label "Model revision" value "Revision 8 · 5 bodies · 4 joints"
+click button "Apply push"
+click button "Play"
+wait for label "Motion readings" value "Playing*"
+settle 0.7
+click button "Pause"
+settle 0.4
+snapshot "swing"

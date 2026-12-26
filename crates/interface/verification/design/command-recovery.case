@@ -1,0 +1,60 @@
+case command_recovery
+tags interface design
+output 1210x985
+timeout 35
+patience 4
+place "Command Castle"
+wait for field "Title"
+click field "Slug"
+type "preserve-form"
+click field "Shell script"
+type "printf 'done'"
+click button "Create"
+wait for label "Command status" value "Type the new Command's title first"
+expect button "Run" absent
+settle 0.5
+snapshot "empty"
+expect field "Shell script" value "printf 'done'"
+expect field "Slug" value "preserve-form"
+click field "Title"
+type "Sample"
+click button "Create"
+wait for field "Command title" value "Sample"
+wait for button "Bash" selected
+click field "Working directory"
+key Ctrl+A
+type "~/no-such-test-directory"
+click button "Run"
+wait for label "Command status" value "Choose an existing absolute directory, or ~ for home"
+expect button "Run" enabled
+expect button "Show or hide this run's output" absent
+expect field "Working directory" value "~/no-such-test-directory"
+expect field "Command script" value "printf 'done'"
+settle 0.5
+tree
+snapshot "blocked"
+click field "Working directory"
+key Ctrl+A
+type "~"
+click button "Run"
+wait for button "Show or hide this run's output" value "*Exit 0*"
+settle 0.5
+tree
+snapshot "retry"
+click button "Find Command"
+wait for field "Title"
+click field "Title"
+type "Next draft"
+click field "Slug"
+type "next"
+click field "Shell script"
+type "printf 'next'"
+click button "Cancel"
+wait for field "Command title" value "Sample"
+expect field "Command slug" value "preserve-form"
+wait for button "Show or hide this run's output" value "*Exit 0*"
+click button "Find Command"
+wait for field "Title" value "Next draft"
+expect field "Slug" value "next"
+expect field "Shell script" value "printf 'next'"
+expect button "Run" absent

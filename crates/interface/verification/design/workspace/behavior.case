@@ -37,6 +37,9 @@ settle 0.6
 click field "Square name"
 type "Scan options"
 expect field "Square name" value "Scan options"
+choose combo "Local target" "All matching names"
+wait for label "Show or hide" value "Show or hide · all matching names"
+wait for field "Shows or hides Squares named"
 click field "Shows or hides Squares named"
 type "audit-camera-016"
 settle 0.4

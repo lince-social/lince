@@ -55,6 +55,12 @@ click button "Save selected group as a custom Castle"
 settle 0.9
 tree
 snapshot "saved"
+wait for label "Contents changed. Review 2 items · Local library before saving."
+expect button "Add Audit probe" absent
+click button "Save selected group as a custom Castle"
+wait for label "2 items · Local library"
+expect button "Add Audit probe" absent
+click button "Save selected group as a custom Castle"
 wait for button "Add Audit probe"
 camera -135 221
 settle 0.6

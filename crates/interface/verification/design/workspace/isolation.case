@@ -1,5 +1,4 @@
 case design-area-isolation
-# Baseline on 6b62be13b975. This test reproduces the defect, including the zero counts.
 # Original above, added copy below. Each pair has the same text and Square target.
 # Date containment is a separate control. Restore it before exercising Area immunity.
 output 2380x1200
@@ -37,6 +36,9 @@ settle 0.6
 click field "Square name"
 type "Scan options"
 expect field "Square name" value "Scan options"
+choose combo "Local target" "All matching names"
+wait for label "Show or hide" value "Show or hide · all matching names"
+wait for field "Shows or hides Squares named"
 click field "Shows or hides Squares named"
 type "audit-camera-016"
 settle 0.4
@@ -169,17 +171,22 @@ click button "Scan options" #1
 settle 0.5
 tree
 snapshot "inside"
+expect group "audit-camera-016" showing 1
+click button "Scan options" #2
+settle 0.5
 expect group "audit-camera-016" showing 0
 click button "Scan options" #1
 settle 0.5
+expect group "audit-camera-016" showing 1
+click button "Scan options" #2
+settle 0.5
 expect group "audit-camera-016" showing 2
 
-# The outside trigger reaches the inside as well.
 click button "Scan options" #2
 settle 0.5
 tree
 snapshot "outside"
-expect group "audit-camera-016" showing 0
+expect group "audit-camera-016" showing 1
 click button "Scan options" #2
 settle 0.5
 expect group "audit-camera-016" showing 2

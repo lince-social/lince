@@ -592,7 +592,7 @@ async fn explicit_refresh_updates_only_the_reviewed_stable_inputs_and_preserves_
         .unwrap()
         .created
         .unwrap();
-    let filter = |id: &str| json!({"source":"record", "where":[{"uid_eq":id}]});
+    let filter = |id: &str| json!({"source":"record", "where":[{"all":[{"uid_eq":id}]}]});
     let original = engine
         .act(save("original", filter(&one)), None)
         .await

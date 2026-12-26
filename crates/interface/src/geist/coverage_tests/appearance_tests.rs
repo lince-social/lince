@@ -19,7 +19,18 @@ fn next(w: &mut World, call: &Call, ticket: &str, revision: u64) -> Result<Value
     handle(w, command, true)
 }
 
-pub(super) fn exercise(cases: &mut Cases) {
+mod acceptance;
+
+struct Fixture {
+    stage: StageDouble,
+    dir: tempfile::TempDir,
+    _inbox: crate::adding::Ext,
+    ws: Pid,
+    pid: Pid,
+    declaration: Metadata,
+}
+
+fn mount() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let (content, block) =
         headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
@@ -73,7 +84,21 @@ pub(super) fn exercise(cases: &mut Cases) {
     );
     stage.place(1, [0., 0.], [248., 184.], Lod::Live);
     stage.attach();
-    let w = stage.w();
+    Fixture {
+        stage,
+        dir,
+        _inbox,
+        ws,
+        pid,
+        declaration,
+    }
+}
+
+pub(super) fn exercise(cases: &mut Cases) {
+    let mut fixture = mount();
+    let (ws, pid) = (fixture.ws, fixture.pid);
+    let token = Token::SandBackground;
+    let w = fixture.stage.w();
     let themes = theme::themes(w);
     let fallback = themes.resolve(Some(1), token);
     let mut paint = desktop(

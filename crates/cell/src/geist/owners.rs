@@ -224,6 +224,7 @@ pub(super) async fn read(
     actor: Option<&str>,
     call: &Call,
 ) -> Result<Value, String> {
+    workspace_consent(call)?;
     let result = read_owner(engine, actor, call).await;
     #[cfg(all(geist_owner_audit, debug_assertions))]
     coverage::evidence::observe(actor, "read", call, result.is_ok());
@@ -363,11 +364,22 @@ pub(super) async fn check_action(
     Ok(checked)
 }
 
+pub(super) fn workspace_consent(call: &Call) -> Result<(), String> {
+    if engine::operation_origin::is_fiote()
+        && (matches!(call.owner.as_str(), "desktop" | "design")
+            || call.owner == "engine" && matches!(call.member.as_str(), "canvas" | "inspect-canvases"))
+    {
+        return Err("Request the operator's workspace permission through lince_workspace.".into());
+    }
+    Ok(())
+}
+
 pub(super) async fn check(
     engine: &Engine,
     actor: Option<&str>,
     call: &Call,
 ) -> Result<(Prepared, bool), String> {
+    workspace_consent(call)?;
     let result = check_owner(engine, actor, call).await;
     #[cfg(all(geist_owner_audit, debug_assertions))]
     coverage::evidence::observe(actor, "check", call, result.is_ok());
@@ -415,6 +427,7 @@ pub(super) async fn apply(
     t: &Trace,
     index: usize,
 ) -> Result<Value, String> {
+    workspace_consent(call)?;
     let result = apply_owner(engine, actor, prepared, call, t, index).await;
     #[cfg(all(geist_owner_audit, debug_assertions))]
     coverage::evidence::observe(actor, "apply", call, result.is_ok());

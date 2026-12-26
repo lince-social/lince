@@ -103,6 +103,7 @@ impl Context<'_> {
             return Err("Resolve the pending decision first".into());
         }
         let t = Trace {
+            initiator: engine::operation_origin::current_fiote(),
             children: Vec::new(), usage: None, admitted:false,
             ephemeral: false,
             destinations: None,

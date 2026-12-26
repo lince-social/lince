@@ -80,7 +80,8 @@ pub(crate) fn install(w: &mut World) {
 #[async_trait::async_trait]
 impl Owner for Desktop {
     async fn handle(&self, actor: Option<&str>, intent: Intent) -> Result<Value, String> {
-        if actor.is_some() {
+        if actor.is_some() || (engine::operation_origin::is_fiote()
+            && !matches!(&intent, Intent::Describe(_))) {
             return Err("This presentation belongs to the local operator".into());
         }
         if files::handles(&intent) {

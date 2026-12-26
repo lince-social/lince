@@ -1,3 +1,5 @@
+mod appearance;
+
 use super::super::{api, apply, factories};
 use super::*;
 use crate::adding::new_placement;

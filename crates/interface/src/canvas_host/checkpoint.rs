@@ -1,5 +1,15 @@
 mod capture;
 
+#[cfg(test)]
+pub(crate) fn record_for_test(scene: &Scene, pid: Pid) -> Result<(u64, Definition), String> {
+    capture::changed(scene, |id| pid == id)?
+        .into_iter()
+        .find(|(id, _, _)| *id == pid)
+        .map(|(_, workspace, record)| (workspace, record))
+        .ok_or_else(|| "Missing checkpoint workspace.".into())
+}
+pub(crate) mod fragment;
+
 use super::{api, snapshot, uid};
 use crate::private;
 use api::declaration::{Definition, MAX_SOURCE, Project};

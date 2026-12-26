@@ -215,6 +215,9 @@ impl Context<'_> {
     async fn validate_access(&self, draft: &Draft, preflight:bool) -> Result<String, String> {
         draft.validate_routes()?;
         appearance::validate(draft, self.actor)?;
+        for call in draft.reads.values().chain(draft.actions.iter().map(|a| &a.call)) {
+            owners::workspace_consent(call)?;
+        }
         if nucleus::json::encoded_len(draft).map_err(error)? > 4 << 20 {
             return Err("Keep large artifacts outside the draft".into());
         }
@@ -553,7 +556,10 @@ impl engine::geist::Host for Host {
             #[cfg(not(target_os="linux"))]
             Read { call } if lab::is_kernel(&call) => ctx.kernel(call).await,
             Read { call } => owners::read(engine, actor, &call).await,
-            Offer { call, write } => owners::offer(engine, actor, call, write).await,
+            Offer { call, write } => {
+                owners::workspace_consent(&call)?;
+                owners::offer(engine, actor, call, write).await
+            }
             Plan { draft } => nucleus::geist::graph::explain(&draft),
             Rehearse { draft, snapshot } => nucleus::geist::graph::rehearse(&draft, *snapshot),
             RevisionPlan { binding, draft } => ctx.revision_plan(&binding,&draft).await,

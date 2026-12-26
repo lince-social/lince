@@ -123,6 +123,8 @@ pub(super) struct Destination {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Trace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiator: Option<(String, String)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Destination>,
     #[serde(default)]

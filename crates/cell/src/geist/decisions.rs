@@ -90,7 +90,8 @@ impl Context<'_> {
         if observation.as_ref().is_some_and(|o|o.epoch!=h.epoch) {
             return Err("The observed binding was retired".into());
         }
-        let fingerprint = digest(&(&id, &event, review, karma.map(|r| &r.input_digest)))?;
+        let fingerprint = digest(&(&id, &event, review, karma.map(|r| &r.input_digest),
+            engine::operation_origin::current_fiote()))?;
         if let Some(t) = self.store.trace(&id, &ticket)? {
             if t.fingerprint != fingerprint {
                 return Err("Ticket already used for another decision".into());
@@ -145,6 +146,7 @@ impl Context<'_> {
         fresh(expires)?;
         endpoints.current(self.engine)?;
         let mut trace = Trace {
+            initiator: engine::operation_origin::current_fiote(),
             children: Vec::new(), usage: None, admitted:false,
             ephemeral: matches!(&h.draft.runtime, Runtime::Graph(g) if !g.retain),
             destinations: None,
@@ -574,6 +576,11 @@ impl Context<'_> {
             return Err("Renew the proposal with its live owner identities".into());
         }
         h.endpoints.current(self.engine)?;
+        if let Some((agent, thread)) = engine::operation_origin::current_fiote()
+            && !h.draft.fiotes.iter().any(|id| id == &agent || id == &thread)
+        {
+            return Err("The initiating conversation no longer has this binding.".into());
+        }
         let grant = self.validate_access(&h.draft,false).await?;
         if h.grant.as_ref() != Some(&grant) {
             return Err("The grant changed".into());
@@ -727,7 +734,14 @@ impl Context<'_> {
         karma: Option<&Invocation>,
         direct_event: bool,
     ) -> Result<Trace, String> {
-        if let Err(e) = self.dispatch(&h, &mut t, reviewed, karma, direct_event).await {
+        let initiator = t.initiator.clone();
+        let dispatch = self.dispatch(&h, &mut t, reviewed, karma, direct_event);
+        let outcome = if let Some((agent, thread)) = initiator {
+            engine::operation_origin::fiote(&agent, &thread, dispatch).await
+        } else {
+            dispatch.await
+        };
+        if let Err(e) = outcome {
             if t.status == "dispatching" || t.unresolved().is_some() {
                 t.status = "uncertain".into();
                 t.reason = Some(e.clone());

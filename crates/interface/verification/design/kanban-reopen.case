@@ -14,6 +14,7 @@ expect label "WIP count" value "0 records"
 expect label "Review count" value "1 record"
 expect label "WIP entry changes" value "On entry*#wip*On exit*#wip"
 settle 0.6
+expect field "title" left 1494 within 2
 snapshot "reopened"
 camera -1360 0
 wait for label "Backlog count" value "0 records"

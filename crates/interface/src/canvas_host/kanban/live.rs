@@ -590,7 +590,7 @@ pub(crate) fn declare_region(w: &mut World, item: ItemId, n: &NewItem, ws: u8) -
             .any(|(k, _)| k.as_ref() == crate::practice::KEY)
     {
         w.within(scope, |w| {
-            super::gesture::attach(w, item, *owner, n.placement.pid, ws, entry.standing)
+            super::gesture::attach(w, item, *owner, n.placement.pid, ws)
         });
     }
     w.within(scope, |w| {

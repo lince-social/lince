@@ -187,14 +187,7 @@ fn boundary(w: &World, state: &BoardState, p: &CardPoint) -> Option<(ItemId, Bou
     found
 }
 
-pub(super) fn attach(
-    w: &mut World,
-    item: ItemId,
-    board: Pid,
-    pid: Pid,
-    ws: u8,
-    standing: lince_content::reactive::Signal<Standing>,
-) {
+pub(super) fn attach(w: &mut World, item: ItemId, board: Pid, pid: Pid, ws: u8) {
     let Some(adder) = w
         .ext::<crate::store::Placing>()
         .and_then(|p| p.adder.clone())
@@ -217,25 +210,22 @@ pub(super) fn attach(
     );
     let poster = w.poster();
     let observing = alive.clone();
-    let observer: lince_stage::stage::KanbanObserver = Arc::new(move |event| {
-        let observing = observing.clone();
-        poster.post(move |w| {
-            if observing.load(Ordering::Acquire) && event.point.owner == item {
-                gesture(w, ws, board, event);
-            }
-        });
-    });
+    let observer = lince_stage::stage::KanbanObserver {
+        contains: |area, centre| {
+            lince_dynamics::areas::AreaRt::new(area.id, area.spec.clone()).in_shape(centre, false)
+        },
+        post: Arc::new(move |event| {
+            let observing = observing.clone();
+            poster.post(move |w| {
+                if observing.load(Ordering::Acquire) && event.point.owner == item {
+                    gesture(w, ws, board, event);
+                }
+            });
+        }),
+    };
     adder.desktop(Box::new(move |stage| {
         stage.watch_kanban_column(item, board, Some(observer))
     }));
-    let rollback = adder.clone();
-    w.effect(move |w| {
-        if w.get(standing) == Standing::Refused {
-            rollback.desktop(Box::new(move |stage| {
-                stage.restore_refused_kanban_card(item)
-            }));
-        }
-    });
     w.on_cleanup(move |w| {
         alive.store(false, Ordering::Release);
         if !gates

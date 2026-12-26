@@ -50,3 +50,33 @@ click button "Resume Record changes"
 wait for label "WIP entry changes" value "On entry*#unregistered-task-phase*"
 expect field "quantity" value "−4"
 expect label "#unregistered-task-phase" absent
+click field "On entry · Add Assertions"
+key Ctrl+A
+type "wip"
+key Enter
+wait for label "WIP entry changes" value "On entry*#wip*"
+click button "Done editing"
+wait gone group "Edit panel"
+settle 0.5
+click button "Configure the Review column and all its behaviors"
+wait for combo "Selected Area" value "Review"
+settle 0.6
+click button "Record changes"
+wait for button "Resume Record changes"
+click button "Resume Record changes"
+wait for label "Review entry changes" value "On entry*#review*"
+click button "Done editing"
+wait gone group "Edit panel"
+settle 0.6
+press Super+F11
+drag field "title" from 70 16 to -610 16 over 0.55
+release F11
+wait for label "WIP count" value "1 record"
+wait for label "Review count" value "0 records"
+wait for field "quantity" value "−3"
+wait for label "#wip"
+expect label "#review" absent
+expect label "#unregistered-task-phase" absent
+settle 0.6
+expect field "title" left 814 within 2
+snapshot "retried"

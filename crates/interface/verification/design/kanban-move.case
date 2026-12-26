@@ -31,6 +31,7 @@ wait for field "quantity" value "−4"
 wait for label "#review"
 expect label "#task" count 1
 expect label "#wip" absent
+expect field "title" left 1494 within 2
 snapshot "review"
 click button "Configure the WIP column and all its behaviors"
 wait for combo "Selected Area" value "WIP"

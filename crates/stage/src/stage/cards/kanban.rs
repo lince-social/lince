@@ -39,7 +39,10 @@ pub struct CardGesture {
     pub deadline: Instant,
 }
 
-pub type Observer = Arc<dyn Fn(CardGesture) + Send + Sync>;
+pub struct Observer {
+    pub contains: fn(&ColumnArea, [f64; 3]) -> bool,
+    pub post: Arc<dyn Fn(CardGesture) + Send + Sync>,
+}
 
 struct Column {
     board: Pid,
@@ -60,7 +63,7 @@ pub(super) struct Watch {
     flat_edges: HashMap<ItemId, bool>,
     held_plane: Option<spatial::HeldPlane>,
     drag: Option<Drag>,
-    released: Option<Drag>,
+    released: Option<(Pid, u32, Arc<AtomicBool>)>,
 }
 
 impl std::fmt::Debug for Watch {
@@ -84,7 +87,7 @@ impl<H: Host> Stage<H> {
                 .kanban
                 .released
                 .as_ref()
-                .is_some_and(|r| r.board == board)
+                .is_some_and(|r| r.0 == board)
         {
             self.cancel_kanban_drag();
         }
@@ -110,7 +113,7 @@ impl<H: Host> Stage<H> {
                 .kanban
                 .released
                 .as_ref()
-                .is_some_and(|r| r.view == view)
+                .is_some_and(|r| r.1 == view)
         {
             self.cancel_kanban_drag();
         }
@@ -123,37 +126,13 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn cancel_kanban_drag(&mut self) {
-        if let Some(released) = self.cards.kanban.released.take() {
-            released.gesture.alive.store(false, Ordering::Release);
+        if let Some((_, _, alive)) = self.cards.kanban.released.take() {
+            alive.store(false, Ordering::Release);
         }
         if let Some(drag) = self.cards.kanban.drag.take() {
             drag.gesture.alive.store(false, Ordering::Release);
             self.restore_kanban_plane();
         }
-    }
-
-    pub fn restore_refused_kanban_card(&mut self, owner: ItemId) {
-        let Some(released) = &self.cards.kanban.released else {
-            return;
-        };
-        let origin = &released.gesture.point;
-        if origin.owner != owner
-            || origin.picked.is_some()
-            || self.item_row(origin.item) != Some(origin.row)
-            || self.cards.owner_of.get(&origin.item) != Some(&owner)
-            || !self.cards.owners.get(&owner).is_some_and(|group| {
-                group.cards.iter().any(|c| {
-                    c.item == origin.item && c.key == origin.key && c.record == origin.record
-                })
-            })
-        {
-            return;
-        }
-        let (item, row, centre) = (origin.item, origin.row, origin.centre);
-        self.cancel_kanban_drag();
-        self.stop_row_slide(row);
-        self.move_item(item, centre[0], centre[1]);
-        self.layout_moved(item);
     }
 
     fn kanban_point(&self, row: Row, view: u32) -> Option<(Pid, CardPoint)> {
@@ -323,7 +302,7 @@ impl<H: Host> Stage<H> {
             alive: Arc::new(AtomicBool::new(true)),
             deadline: Instant::now() + Duration::from_secs(30),
         };
-        (self.cards.kanban.columns[&gesture.point.owner].observe)(gesture.clone());
+        (self.cards.kanban.columns[&gesture.point.owner].observe.post)(gesture.clone());
         self.cards.kanban.drag = Some(Drag {
             view,
             row,
@@ -333,7 +312,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn kanban_released(&mut self, row: Row, view: u32, output: usize, pos: [f64; 2]) {
-        let Some(drag) = self.cards.kanban.drag.take() else {
+        let Some(mut drag) = self.cards.kanban.drag.take() else {
             return;
         };
         let next = self.kanban_point(row, view).and_then(|(board, mut p)| {
@@ -359,15 +338,30 @@ impl<H: Host> Stage<H> {
                     && p.centre != drag.gesture.point.centre
             });
         if accepted && let Some((_, point)) = next {
-            let observe = &self.cards.kanban.columns[&point.owner].observe;
-            observe(CardGesture {
-                press: drag.gesture.press,
-                point,
-                released: true,
-                alive: drag.gesture.alive.clone(),
-                deadline: drag.gesture.deadline,
-            });
-            self.cards.kanban.released = Some(drag);
+            if point.picked.is_none()
+                && point.areas.iter().any(|area| {
+                    area.key == 0
+                        && area.owner != point.owner
+                        && self
+                            .cards
+                            .kanban
+                            .columns
+                            .get(&area.owner)
+                            .is_some_and(|column| {
+                                column.board == drag.board
+                                    && (column.observe.contains)(area, point.centre)
+                            })
+                })
+            {
+                let [x, y, _] = drag.gesture.point.centre;
+                self.stop_row_slide(row);
+                self.move_item(point.item, x, y);
+            }
+            drag.gesture.released = true;
+            drag.gesture.point = point;
+            self.cards.kanban.released = Some((drag.board, view, drag.gesture.alive.clone()));
+            let observe = &self.cards.kanban.columns[&drag.gesture.point.owner].observe;
+            (observe.post)(drag.gesture);
         } else {
             drag.gesture.alive.store(false, Ordering::Release);
         }

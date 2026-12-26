@@ -6,28 +6,10 @@ use lince_scene::{Group, NewPlacement, PlacementValue, Value as Setting, WorldPo
 
 pub(super) trait Canvas {
     fn read(&mut self) -> Result<(View, u64, Scene), String>;
-    fn commit(
-        &mut self,
-        version: u64,
-        ops: Vec<SceneOp>,
-        refresh: Vec<NewItem>,
-        scene: &Scene,
-        live: Box<dyn FnOnce() -> bool + Send>,
-    ) -> Result<bool, String>;
 }
 impl Canvas for Host {
     fn read(&mut self) -> Result<(View, u64, Scene), String> {
         Host::read(self)
-    }
-    fn commit(
-        &mut self,
-        version: u64,
-        ops: Vec<SceneOp>,
-        refresh: Vec<NewItem>,
-        scene: &Scene,
-        live: Box<dyn FnOnce() -> bool + Send>,
-    ) -> Result<bool, String> {
-        Host::commit(self, version, ops, refresh, scene, live)
     }
 }
 
@@ -925,11 +907,45 @@ impl Session {
         Ok(ops)
     }
 
-    pub(super) fn change(
+    pub(super) fn needs_action(&self, request: &Value) -> bool {
+        matches!(
+            request["op"].as_str(),
+            Some("edit" | "undo" | "add" | "place")
+        ) && request["request_id"]
+            .as_str()
+            .is_none_or(|id| !self.receipts.contains_key(id))
+    }
+
+    pub(super) fn proposed_ops(
+        &self,
+        scene: &Scene,
+        pieces: &mut Pieces,
+        work: &Work,
+        library: &castles::Library,
+    ) -> Result<Vec<SceneOp>, String> {
+        let r = &work.call.request;
+        match r["op"].as_str() {
+            Some("edit") => self.plan(scene, pieces, r["pieces"].clone()),
+            Some("add") => self.copy(scene, library, pieces, r),
+            Some("place") => {
+                let (anchor, entry) = work
+                    .placement
+                    .ok_or("Confirm this Store placement first.")?;
+                if store_castle(r)? != entry {
+                    return Err("The requested Castle changed. Ask again.".into());
+                }
+                let item = place_right(scene, self.grant.ws, anchor, &entry)?;
+                pieces.placed.insert(item.placement.pid);
+                Ok(vec![add(item)])
+            }
+            _ => Err("Choose a workspace operation".into()),
+        }
+    }
+
+    pub(super) fn save_or_replay(
         &mut self,
         host: &mut impl Canvas,
         work: &Work,
-        version: u64,
         scene: &Scene,
         library: &castles::Library,
     ) -> Answer {
@@ -973,8 +989,11 @@ impl Session {
                 for key in ["status", "receipt", "flushed"] {
                     live[key] = receipt.result[key].clone();
                 }
-                live["verified"] = json!(!receipt.undone && receipt.result["verified"] == true
-                    && live["revision"] == receipt.result["revision"]);
+                live["verified"] = json!(
+                    !receipt.undone
+                        && receipt.result["verified"] == true
+                        && live["revision"] == receipt.result["revision"]
+                );
                 live
             } else {
                 receipt.result.clone()
@@ -990,126 +1009,10 @@ impl Session {
             return Err(WorkspaceCall::CHANGED.into());
         }
         self.inspect(scene)?;
-        let mut pieces = self.pieces.clone();
-        let mut inverse = Vec::new();
-        let mut created = BTreeMap::new();
-        let mut undo = None;
-        let op = r["op"].as_str().ok_or("Choose a workspace operation")?;
-        let mut result = if op == "save" {
-            self.save(host, work, scene, library)?
-        } else {
-            let ops = match op {
-                "edit" => self.plan(scene, &mut pieces, r["pieces"].clone())?,
-                "add" => self.copy(scene, library, &mut pieces, r)?,
-                "place" => {
-                    let (anchor, entry) = work
-                        .placement
-                        .ok_or("Confirm this Store placement first.")?;
-                    if store_castle(r)? != entry {
-                        return Err("The requested Castle changed. Ask again.".into());
-                    }
-                    let item = place_right(scene, self.grant.ws, anchor, &entry)?;
-                    pieces.placed.insert(item.placement.pid);
-                    vec![add(item)]
-                }
-                "undo" => {
-                    let id = r["receipt"].as_str().ok_or("Choose the edit receipt")?;
-                    let prev = self
-                        .receipts
-                        .get(id)
-                        .filter(|p| !p.undone && !p.inverse.is_empty())
-                        .ok_or("Choose a completed canvas edit")?;
-                    if prev
-                        .created
-                        .iter()
-                        .any(|(&pid, d)| fingerprint(scene, pid) != *d)
-                    {
-                        return Err("A person changed a created piece. Keep their edits.".into());
-                    }
-                    let mut check = scene.clone();
-                    for g in &prev.inverse {
-                        if !check.holds(&g.expect) {
-                            return Err("The edited property changed since that operation".into());
-                        }
-                        check.apply(&g.op).map_err(|e| e.to_string())?;
-                    }
-                    pieces
-                        .ids
-                        .retain(|_, pid| check.placements.contains_key(pid));
-                    pieces
-                        .placed
-                        .retain(|pid| check.placements.contains_key(pid));
-                    pieces
-                        .written
-                        .retain(|pid, _| check.placements.contains_key(pid));
-                    pieces
-                        .groups
-                        .retain(|_, pid| check.groups.contains_key(pid));
-                    undo = Some(id);
-                    prev.inverse.iter().map(|v| v.op.clone()).collect()
-                }
-                _ => return Err("Choose inspect, navigate, edit, place, save, add or undo".into()),
-            };
-            let mut after = scene.clone();
-            let mut refresh = BTreeSet::new();
-            for op in &ops {
-                let mut changes = after.apply(op).map_err(|e| e.to_string())?;
-                changes.append(&mut inverse);
-                inverse = changes;
-                match op {
-                    SceneOp::Setting { pid, key, .. } => {
-                        refresh.insert(*pid);
-                        if &**key == sands::key::AREAS {
-                            pieces.remember_note(&after, *pid);
-                        }
-                    }
-                    SceneOp::AddPlacement(n) => {
-                        created.insert(n.placement.pid, fingerprint(&after, n.placement.pid));
-                        pieces.remember_note(&after, n.placement.pid);
-                    }
-                    _ => {}
-                }
-            }
-            let refresh = refresh
-                .into_iter()
-                .filter_map(|id| saved(&after, id))
-                .collect();
-            if !work.live() {
-                return Err("Stopped before editing".into());
-            }
-            let flushed =
-                ops.is_empty() || host.commit(version, ops, refresh, scene, work.guard())?;
-            self.pieces = pieces;
-            if let Some(id) = undo {
-                self.receipts.get_mut(id).unwrap().undone = true;
-            }
-            let mut result = match host.read() {
-                Ok((view, _, current)) if view.active == Some(self.grant.ws) && work.live() => {
-                    let mut current_result = self.inspect(&current).unwrap_or_else(|_| json!({}));
-                    current_result["verified"] =
-                        json!(self.revision(&current) == self.revision(&after));
-                    current_result
-                }
-                _ => json!({"verified":false}),
-            };
-            result["status"] = json!(match op {
-                _ if result["verified"] != true => "Edit applied · inspect again before continuing",
-                "undo" => "Edit undone",
-                "add" => "Copy added",
-                _ => "Sketch updated",
-            });
-            if let Some((_, entry)) = work.placement
-                && result["verified"] == true
-            {
-                result["status"] = json!(format!(
-                    "Placed {} to the right of the conversation",
-                    entry.name
-                ));
-                result["placed"] = json!({"name":entry.name, "kind":entry.kind, "side":"right"});
-            }
-            result["flushed"] = json!(flushed);
-            result
-        };
+        if r["op"] != "save" {
+            return Err("Choose a workspace operation".into());
+        }
+        let mut result = self.save(host, work, scene, library)?;
         result["receipt"] = json!(request_id);
         self.receipts.insert(
             request_id.into(),
@@ -1117,9 +1020,8 @@ impl Session {
                 hash,
                 canvas: None,
                 result: result.clone(),
-                inverse,
-                created,
-                anchor: work.placement.map(|(id, _)| (id, fingerprint(scene, id))),
+                created: Default::default(),
+                anchor: None,
                 undone: false,
             },
         );

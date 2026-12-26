@@ -13,7 +13,7 @@ pub(crate) use access::{
 };
 use engine::canvas::WorkspaceCall;
 use lince_content::jobs::Poster;
-use lince_scene::{Content, Guarded, Pid, Scene, SceneOp};
+use lince_scene::{Content, Pid, Scene, SceneOp};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -92,7 +92,6 @@ struct Receipt {
     canvas: Option<String>,
     hash: blake3::Hash,
     result: Value,
-    inverse: Vec<Guarded>,
     created: BTreeMap<Pid, blake3::Hash>,
     anchor: Option<(Pid, blake3::Hash)>,
     undone: bool,
@@ -454,7 +453,7 @@ impl Desk {
                     .iter()
                     .map(|(id, r)| json!({
                         "id":id,"status":r.result["status"],"undone":r.undone,
-                        "can_undo":!r.undone && (!r.inverse.is_empty() || r.canvas.is_some())
+                        "can_undo":!r.undone && r.canvas.is_some()
                     }))
                     .collect::<Vec<_>>()
             );
@@ -492,22 +491,13 @@ impl Desk {
             });
             return;
         }
-        if (op == "edit"
-            || (op == "undo"
-                && work.call.request["receipt"]
-                    .as_str()
-                    .and_then(|id| s.receipts.get(id))
-                    .is_some_and(|r| r.canvas.is_some())))
-            && work.call.request["request_id"]
-                .as_str()
-                .is_none_or(|id| !s.receipts.contains_key(id))
-        {
+        if s.needs_action(&work.call.request) {
             return self.submit(host, work, view, version, scene);
         }
         let result = if op == "view" {
             s.view(host, &work, &scene, poster)
         } else {
-            s.change(host, &work, version, &scene, &self.library)
+            s.save_or_replay(host, &work, &scene, &self.library)
         };
         let status = match &result {
             Ok(v) => v["status"].as_str().unwrap_or("Updated").to_owned(),

@@ -1,9 +1,11 @@
+use super::super::{api, apply, factories};
 use super::*;
-use crate::adding::{NewItem, new_placement};
+use crate::adding::new_placement;
 use lince_scene::{NewPlacement, NewWorkspace, PlacementValue, Value as Setting, Workspace, ZAt};
 
 struct Desktop {
     scene: Scene,
+    state: Option<api::State>,
     view: View,
     version: u64,
     interrupt: Option<Arc<AtomicBool>>,
@@ -11,27 +13,6 @@ struct Desktop {
 impl edits::Canvas for Desktop {
     fn read(&mut self) -> Result<(View, u64, Scene), String> {
         Ok((self.view.clone(), self.version, self.scene.clone()))
-    }
-    fn commit(
-        &mut self,
-        version: u64,
-        ops: Vec<SceneOp>,
-        _: Vec<NewItem>,
-        _: &Scene,
-        live: Box<dyn FnOnce() -> bool + Send>,
-    ) -> Result<bool, String> {
-        if let Some(stop) = self.interrupt.take() {
-            stop.store(false, Ordering::Release);
-        }
-        if !live() || version != self.version {
-            return Err("interrupted".into());
-        }
-        for op in ops {
-            self.scene.apply(&op).unwrap();
-        }
-        self.scene.check().unwrap();
-        self.version += 1;
-        Ok(true)
     }
 }
 fn setup() -> (Desktop, Session) {
@@ -90,6 +71,7 @@ fn setup() -> (Desktop, Session) {
             scene,
             view,
             version: 1,
+            state: None,
             interrupt: None,
         },
         session,
@@ -124,7 +106,50 @@ fn change_with_placement(
         generation: s.grant.generation.load(Ordering::Acquire),
     };
     let scene = d.scene.clone();
-    s.change(d, &work, d.version, &scene, lib)
+    if !s.needs_action(&work.call.request) {
+        return s.save_or_replay(d, &work, &scene, lib);
+    }
+    let mut index = snapshot::Index::new(&scene)?;
+    let before = snapshot::capture(&scene, &index, &d.view)?;
+    let mut state = match d.state.clone() {
+        Some(mut state) => {
+            state.synchronize(before)?;
+            state
+        }
+        None => api::State::new(before, factories::registry())?,
+    };
+    let before = state.snapshot.clone();
+    let plan = s.prepare(&scene, &d.view, &work, &before, lib)?;
+    index.items.extend(plan.created.clone());
+    let request = api::Request::Mutate {
+        request_id: nucleus::new_uid("request"),
+        expected_revision: before.revision,
+        mutation: plan.mutation.clone(),
+    };
+    request.validate()?;
+    let api::Response::Receipt { mut receipt } = state.handle(&request)? else {
+        panic!("missing receipt")
+    };
+    let changes = apply::plan(&scene, &mut index, &before, &state.snapshot)?;
+    let mut next = scene;
+    for op in changes.ops {
+        next.apply(&op).map_err(|e| e.to_string())?;
+    }
+    next.check().unwrap();
+    let index = snapshot::Index::new(&next)?;
+    state.normalize_applied_snapshot(snapshot::capture(&next, &index, &d.view)?)?;
+    if let Some(stop) = d.interrupt.take() {
+        stop.store(false, Ordering::Release);
+    }
+    if !work.guard()() {
+        return Err("interrupted".into());
+    }
+    d.scene = next;
+    d.version += 1;
+    state.mark_saved(&receipt.request_id)?;
+    receipt.persistence = api::Persistence::Saved;
+    d.state = Some(state);
+    s.accept(&d.scene, &index, plan, &work, receipt, true)
 }
 
 fn add_fiote(d: &mut Desktop, at: [f64; 2]) -> Pid {
@@ -1661,7 +1686,8 @@ fn explicit_selection_disambiguates_two_castles_without_revealing_a_neighbor() {
 
 #[test]
 fn approved_sketch_becomes_one_durable_canvas_batch_with_native_targets_and_tokens() {
-    use super::super::{api, apply, factories};
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
     let (mut d, s) = setup();
     let (reply, _rx) = tokio::sync::oneshot::channel();
     let work = Work {
@@ -1682,7 +1708,7 @@ fn approved_sketch_becomes_one_durable_canvas_batch_with_native_targets_and_toke
     };
     let mut index = snapshot::Index::new(&d.scene).unwrap();
     let before = snapshot::capture(&d.scene, &index, &d.view).unwrap();
-    let plan = s.prepare(&d.scene, &d.view, &work, &before).unwrap();
+    let plan = s.prepare(&d.scene, &d.view, &work, &before, &lib).unwrap();
     assert!(matches!(plan.mutation, api::Mutation::Batch { .. }));
     let mut state = api::State::new(before.clone(), factories::registry()).unwrap();
     let id = nucleus::new_uid("request");

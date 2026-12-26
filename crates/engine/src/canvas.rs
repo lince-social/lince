@@ -1,5 +1,5 @@
-pub mod scene_edits;
 mod editor;
+pub mod scene_edits;
 pub use editor::Editor;
 
 use crate::{Engine, EngineError, actions::ActionOutcome};
@@ -164,6 +164,60 @@ type ResultWatch = watch::Sender<Option<Result<Response, String>>>;
 struct Receipt {
     hash: [u8; 32],
     result: ResultWatch,
+    authority: Authority,
+    valid: Arc<AtomicBool>,
+}
+
+#[derive(Clone)]
+struct Authority {
+    host: std::sync::Weak<AtomicBool>,
+    grant: Option<std::sync::Weak<AtomicBool>>,
+    actor: Option<String>,
+    origin: Option<nucleus::component::composition::Origin>,
+    external: Option<String>,
+}
+
+impl Authority {
+    fn new(host: &Arc<AtomicBool>, context: &Context) -> Self {
+        Self {
+            host: Arc::downgrade(host),
+            grant: WORKSPACE_EDIT
+                .try_with(|(work, _)| Arc::downgrade(work))
+                .ok(),
+            actor: context.actor.clone(),
+            origin: context.origin.clone(),
+            external: crate::operation_origin::external_agent().map(|agent| agent.id),
+        }
+    }
+
+    fn live(&self) -> bool {
+        let active = |token: &std::sync::Weak<AtomicBool>| {
+            token.upgrade().is_some_and(|v| v.load(Ordering::Acquire))
+        };
+        active(&self.host) && self.grant.as_ref().is_none_or(active)
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        self.host.ptr_eq(&other.host)
+            && self.actor == other.actor
+            && self.origin == other.origin
+            && self.external == other.external
+            && match (&self.grant, &other.grant) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.ptr_eq(b),
+                _ => false,
+            }
+    }
+}
+
+impl Receipt {
+    fn check(&self, viewer: &Authority) -> Result<(), String> {
+        if self.valid.load(Ordering::Acquire) && self.authority.matches(viewer) && viewer.live() {
+            Ok(())
+        } else {
+            Err("The canvas receipt is unavailable for this session.".into())
+        }
+    }
 }
 
 #[derive(Default)]
@@ -278,6 +332,21 @@ impl Broker {
     }
 
     pub(crate) fn revoke(&self, agent: &str, thread: &str) {
+        for receipt in self
+            .receipts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+        {
+            if receipt
+                .authority
+                .origin
+                .as_ref()
+                .is_some_and(|o| o.agent == agent && o.thread == thread)
+            {
+                receipt.valid.store(false, Ordering::Release);
+            }
+        }
         let mut pending = self
             .pending
             .lock()
@@ -300,19 +369,29 @@ impl Broker {
     async fn dispatch(
         &self,
         id: &str,
-        request: Request,
+        mut request: Request,
         context: Context,
         sender: mpsc::Sender<Call>,
         canvas_live: Arc<AtomicBool>,
     ) -> Result<Response, String> {
-        let key = if let Request::Mutate { request_id, .. } = &request {
-            Some(format!(
-                "{id}:{}:{}:{request_id}",
-                context.actor.as_deref().unwrap_or("local"),
-                serde_json::to_string(&context.origin).map_err(|e| e.to_string())?
-            ))
-        } else {
-            None
+        let authority = Authority::new(&canvas_live, &context);
+        let key = match &request {
+            Request::Mutate { request_id, .. } => Some(format!("{id}:{request_id}")),
+            Request::Receipt { request_id } => {
+                let receipts = self
+                    .receipts
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                match receipts.get(&format!("{id}:{request_id}")) {
+                    Some(receipt) => receipt.check(&authority)?,
+                    None if authority.origin.is_some() || authority.external.is_some() => {
+                        return Err("No receipt for this caller.".into());
+                    }
+                    None => (),
+                }
+                None
+            }
+            _ => None,
         };
         let mut result_watch = None;
         if let Some(key) = &key {
@@ -323,13 +402,29 @@ impl Broker {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 if let Some(receipt) = receipts.get(key) {
+                    receipt.check(&authority)?;
                     if receipt.hash != hash {
                         return Err(
                             "This canvas request ID was already used for different parameters."
                                 .into(),
                         );
                     }
-                    Some(receipt.result.subscribe())
+                    if matches!(*receipt.result.borrow(), Some(Ok(_)))
+                        && authority.grant.is_none()
+                        && let Request::Mutate {
+                            request_id,
+                            mutation,
+                            ..
+                        } = &request
+                        && !matches!(mutation, Mutation::OwnerEdit { .. })
+                    {
+                        request = Request::Receipt {
+                            request_id: request_id.clone(),
+                        };
+                        None
+                    } else {
+                        Some((receipt.result.subscribe(), receipt.valid.clone()))
+                    }
                 } else {
                     if receipts.len() >= 256 {
                         let oldest = receipts
@@ -341,13 +436,24 @@ impl Broker {
                     }
                     let (result, _) = watch::channel(None);
                     result_watch = Some(result.clone());
-                    receipts.insert(key.clone(), Receipt { hash, result });
+                    receipts.insert(
+                        key.clone(),
+                        Receipt {
+                            hash,
+                            result,
+                            authority: authority.clone(),
+                            valid: Arc::new(AtomicBool::new(true)),
+                        },
+                    );
                     None
                 }
             };
-            if let Some(mut cached) = cached {
+            if let Some((mut cached, valid)) = cached {
                 loop {
                     if let Some(result) = cached.borrow_and_update().clone() {
+                        if !valid.load(Ordering::Acquire) || !authority.live() {
+                            return Err("This canvas request was revoked.".into());
+                        }
                         return result;
                     }
                     tokio::time::timeout(Duration::from_secs(15), cached.changed()).await.map_err(|_| "The earlier canvas request is unresolved. Inspect actual state before retrying.")?.map_err(|_| "The earlier canvas caller disconnected. Inspect actual state before retrying.")?;
@@ -625,14 +731,20 @@ impl Engine {
         mut request: Request,
         actor: Option<&str>,
     ) -> Result<ActionOutcome, EngineError> {
-        if actor.is_some() {
+        if actor.is_some()
+            || (self.workspace_attached()
+                && crate::operation_origin::external_agent().is_some()
+                && !matches!(request, Request::Registry))
+        {
             return Err(EngineError::Forbidden(
                 "Canvas layout Actions currently require the local interface session.".into(),
             ));
         }
         let preparation = crate::performance::Span::new("canvas-command-preparation-await");
         request.validate().map_err(EngineError::Consequence)?;
-        request.expand_workspace().map_err(EngineError::Consequence)?;
+        request
+            .expand_workspace()
+            .map_err(EngineError::Consequence)?;
         let (id, registry, sender, live) = self
             .canvas
             .target(target.as_deref())
@@ -649,7 +761,13 @@ impl Engine {
             });
         }
         let origin = crate::operation_origin::component_origin();
-        let sender = if matches!(&request, Request::Mutate { mutation: Mutation::OwnerEdit { .. }, .. }) {
+        let sender = if matches!(
+            &request,
+            Request::Mutate {
+                mutation: Mutation::OwnerEdit { .. },
+                ..
+            }
+        ) {
             editor::admit(&request, &live)
                 .filter(|_| origin.is_none())
                 .ok_or_else(|| EngineError::Forbidden("Use the registered local editor.".into()))?
@@ -669,6 +787,11 @@ impl Engine {
         } else {
             false
         };
+        if origin.is_some() && !scoped && self.workspace_attached() {
+            return Err(EngineError::Forbidden(
+                "Use the approved workspace session for this canvas.".into(),
+            ));
+        }
         if let Request::Mutate { mutation, .. } = &mut request {
             for mutation in mutation.operations_mut() {
                 let configuring = matches!(mutation, Mutation::Configure { .. });

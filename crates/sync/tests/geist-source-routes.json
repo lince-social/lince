@@ -70,9 +70,9 @@
     {"source":"2efce5cedf5afcd30dd1ba03048f5ad7a888030d45c43116026dfbbc53c4bfa8","at":"sync/src/organ/overview.rs::details#1","targets":{"look::button":"look.button"}},
     {"source":"64b77e2ae94548932c7ac5cbd960d65470523575f7cf7895f47b1ce3af83082b","at":"sync/src/organ/pairing.rs::scanner#0","targets":{"look::make_button":"look.make_button"}},
     {"source":"56a66e4d34b5725e2755881322674bbbad82c0054326ba1de172de4433236fd7","at":"sync/src/organ/pairing.rs::scanner#1","targets":{"look::button":"look.button"}},
-    {"source":"dda1b014dd36339797d0c70a7430a6fcb2c7c0b23627d82cdf5e199db06ce60b","at":"sync/src/transfer.rs::controls#1","targets":{"look::button":"look.button"}},
-    {"source":"065d6da50c4d70237dc0b0819b1a7412a1cd792646dbc670597f6719d81ed3a7","at":"sync/src/transfer.rs::controls#2","targets":{"look::button":"look.button"}},
-    {"source":"f35a9a2227e37512f326b7cbc298d1b2882e1e416471a14eb8bbd52e3c59b2a1","at":"sync/src/transfer.rs::summary#3","targets":{"look::button":"look.button"}},
-    {"source":"d0c1dcf1f8a2c5087b7c557596eab47f10177f334aef7a294d8e6bdb989a5fad","at":"sync/src/transfer.rs::cards#4","targets":{"look::make_button":"look.make_button"}}
+    {"source":"65504760f61c185cc110fa6be567590baade3842aea9473bbef61689d09aa497","at":"sync/src/transfer.rs::controls#1","targets":{"look::button":"look.button"}},
+    {"source":"2d79837c45efff905b4258f3c99d7f55623cfd5897a430c979768a5c0286a886","at":"sync/src/transfer.rs::controls#2","targets":{"look::button":"look.button"}},
+    {"source":"c4fb47c340a576318c3addce6244fd3c42b19ad9f3ae97a04d2002fb5d912256","at":"sync/src/transfer.rs::summary#3","targets":{"look::button":"look.button"}},
+    {"source":"c4bb968da6d1a505b06cb4b51ce06d10748565f6708d7fbf17b56b5edaca66d6","at":"sync/src/transfer.rs::cards#4","targets":{"look::make_button":"look.make_button"}}
   ]
 }

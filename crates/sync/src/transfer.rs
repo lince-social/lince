@@ -260,8 +260,20 @@ fn build(
     look::label(w, headings, look::STATUS, look::MUTED, "COMMITMENTS");
     look::heading(w, headings, "Transfers");
     acting_person(&ctx, w, header);
+    let unavailable = w.signal(true);
+    w.effect(move |w| {
+        let allowed = w.with(snap, |data| model::capability(&data["context"], "create"));
+        w.set(unavailable, !allowed);
+    });
     let c = ctx.clone();
-    look::primary_button(w, header, "+ New transfer", move |w| c.compose(w, ""));
+    look::action_button(
+        w,
+        header,
+        "+ New transfer",
+        unavailable,
+        look::ActionStyle::Primary,
+        move |w| c.compose(w, ""),
+    );
     let preset = look::form_column(w, header, 156.);
     let c = ctx.clone();
     dropdown::dropdown(
@@ -307,6 +319,23 @@ fn build(
         let n = w.peek(generation).unwrap_or(0);
         w.set(generation, n.wrapping_add(1));
     });
+    let (mine, facet) = (ctx.mine, ctx.facet);
+    let filtered = w.memo(move |w| {
+        w.get(mine) || w.get(facet) != "all" || w.with(query, |q| !q.is_empty())
+    });
+    w.effect(move |w| {
+        if w.read(filtered) {
+            w.untrack(|w| {
+                look::named_button(w, find, "Reset filters", "Reset transfer filters", move |w| {
+                    w.set_field_text(search, "");
+                    w.set(mine, false);
+                    w.set(facet, "all".into());
+                    w.set(page, 0);
+                    w.set_focus(Some(search));
+                });
+            });
+        }
+    });
     controls(&ctx, w, root, find);
     summary(&ctx, w, root);
     let status = p.status;
@@ -321,7 +350,7 @@ fn build(
             } else if w.with(snap, Value::is_null) {
                 "Connecting to the Cell…".into()
             } else if !w.with(snap, |d| model::capability(&d["context"], "create")) {
-                "Connected · Connect a Person signer to create transfers.".into()
+                "Connect a Person signer to create transfers.".into()
             } else {
                 "Connected · live transfers".into()
             }
@@ -720,7 +749,11 @@ fn summary(ctx: &Ctx, w: &mut W, root: Node) {
         let data = w.get(c.snap);
         let own = w.get(c.mine);
         w.untrack(|w| {
-            let (_, _, counts) = counts(rows(&data, "transfers"), own);
+            let transfers = rows(&data, "transfers");
+            if transfers.is_empty() {
+                return;
+            }
+            let (_, _, counts) = counts(transfers, own);
             for (label, n) in ["Total", "Awaiting me", "Active", "Completed"]
                 .into_iter()
                 .zip([counts[0], counts[1], counts[3], counts[4]])
@@ -796,6 +829,7 @@ fn board(ctx: &Ctx, w: &mut W, place: Node) {
                 .find(|r| model::display_ref(&r["uid"]) == uid.as_str())
             {
                 Some(row) => detail::render(&c, w, detail, row, &data),
+                None if rows(&data, "transfers").is_empty() => {}
                 None => {
                     look::paragraph(
                         w,
@@ -837,8 +871,10 @@ fn cards(
             look::INK,
             if data.is_null() {
                 "Waiting for transfers…"
-            } else if all.is_empty() {
+            } else if all.is_empty() && model::capability(&data["context"], "create") {
                 "No transfers yet. Create your first commitment."
+            } else if all.is_empty() {
+                "No transfers yet."
             } else {
                 "No transfers match this view."
             },
@@ -931,6 +967,41 @@ mod tests {
                 "parties":[{"uid":"r_p","actor":"r_ana","actor_head":"Ana","level":1,"level_label":"Checked","capabilities":{"commit":true}}],
                 "promises":[{"uid":"r_pr","head":"Spade","delta":-1.0,"unit_name":"unit","state":"open","capabilities":{"activate":true}}],
                 "occurrences":[]}]})
+    }
+
+    #[test]
+    fn creation_follows_the_signer_and_reset_restores_the_list_and_keyboard_focus() {
+        let data = Rc::new(RefCell::new(None));
+        let kept = data.clone();
+        let mut d = double(move |w, item, root| {
+            let panel = Panel::new(w, item, Page::Transfers);
+            let (snap, generation) = (w.signal(Value::Null), w.signal(0_u32));
+            build(&panel, w, root, snap, generation);
+            *kept.borrow_mut() = Some(snap);
+        });
+        let snap = data.borrow().unwrap();
+        let create = d.find(Role::Button, "+ New transfer").unwrap();
+        assert!(d.c.w.rows.semantics[&create].disabled);
+        d.w().set(snap, snapshot());
+        d.pump();
+        assert!(!d.c.w.rows.semantics[&create].disabled);
+        let search = d.find(Role::TextInput, "Search transfers").unwrap();
+        d.w().set_field_text(search, "unrelated");
+        d.pump();
+        d.attach();
+        assert!(d.find(Role::Button, "Garden tools").is_none());
+        d.click(Role::Button, "Reset transfer filters").unwrap();
+        d.pump();
+        d.attach();
+        assert_eq!(d.w().field_text(search), Some(""));
+        assert_eq!(d.c.w.focus.map(|(_, node)| node), Some(search));
+        assert!(d.find(Role::Button, "Garden tools").is_some());
+        assert!(d.find(Role::Button, "Reset transfer filters").is_none());
+        let mut revoked = snapshot();
+        revoked["context"]["capabilities"]["create"] = json!(false);
+        d.w().set(snap, revoked);
+        d.pump();
+        assert!(d.c.w.rows.semantics[&create].disabled);
     }
 
     #[test]

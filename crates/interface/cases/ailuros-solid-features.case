@@ -2,7 +2,7 @@
 # extrusion, revolution, Boolean operations, drilling, rounding, shelling and patterns. Support
 # several bodies, named datums and sections. Extend the sheet metal tools to relate a folded
 # carrier and its flat drawing to the same bends and stock."), through the installed controls
-# alone, evaluated by `lince-cad-brepkit` beside the installed `lince`.
+# alone.
 #
 # Tagged `ailuros-installed` only: `.github/ailuros-installed.sh` runs it on the packaged archive
 # (`--suite ailuros-installed`). `ailuros-solids.case` covers the sheet metal readouts in every

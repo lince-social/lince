@@ -627,7 +627,7 @@ fn kernel_controls(
     };
     use lince_worker::{Cancel, Launcher};
     use std::io::Read;
-    let result=w.signal(Arc::<str>::from("Kernel selection pending · OCCT, truck, monstertruck, SolidCraft with truck patches, arris and brepkit require installed adapters. IFC exchange is separate."));
+    let result=w.signal(Arc::<str>::from("Brepkit is built into the Linux desktop. Comparing it with OCCT, truck, monstertruck, SolidCraft or arris requires their adapters. IFC exchange is separate."));
     let row = look::wrap_row(w, body);
     let path = look::input(
         w,

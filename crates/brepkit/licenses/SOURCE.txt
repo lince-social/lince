@@ -1,0 +1,12 @@
+The Linux desktop executable links brepkit 4.12.9 through crates/brepkit.
+The combined executable is distributed under AGPL-3.0-only. The full licence
+is in LICENSE.txt. Lince's MIT source licence is included in the archive.
+
+For the corresponding source, replace REVISION in this address with the
+commit from the archive's revision file or the output of lince --build-info.
+
+https://github.com/lince-social/lince/archive/REVISION.tar.gz
+
+Cargo.lock records the exact dependencies from crates.io, including Brepkit.
+The build scripts and toolchain definitions are in the source archive.
+Run nix develop .#interface -c cargo xtask release from the source directory.

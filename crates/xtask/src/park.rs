@@ -182,7 +182,7 @@ pub(super) fn release(arguments: &[OsString]) -> Result<()> {
     if cached {
         checked(std::process::Command::new(release_dir(target).join("lince")).arg("--build-info"))?;
     }
-    released_kernel(target)
+    Ok(())
 }
 
 fn rustc_print(what: &str) -> Result<String> {
@@ -267,35 +267,6 @@ fn release_command() -> std::process::Command {
         command.env("CARGO_PROFILE_RELEASE_LTO", "thin");
     }
     command
-}
-
-const RELEASED_KERNEL: &str = "brepkit";
-
-fn released_kernel(target: &OsString) -> Result<()> {
-    let program = format!("lince-cad-{RELEASED_KERNEL}");
-    let mut command = release_command();
-    command
-        .args(["build", "--locked", "--release", "--manifest-path"])
-        .arg(format!(
-            "crates/laboratory/cad-workers/{RELEASED_KERNEL}/Cargo.toml"
-        ))
-        .arg("--target")
-        .arg(target)
-        .args(["--target-dir", "target/cad"]);
-    checked(&mut command)?;
-    let built = std::path::Path::new("target/cad")
-        .join(target)
-        .join("release")
-        .join(&program);
-    let beside = release_dir(target).join(&program);
-    std::fs::copy(&built, &beside).map_err(|error| {
-        format!(
-            "could not place {} beside the application at {}: {error}",
-            built.display(),
-            beside.display()
-        )
-    })?;
-    Ok(())
 }
 
 #[cfg(test)]

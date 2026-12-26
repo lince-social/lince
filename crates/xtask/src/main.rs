@@ -299,7 +299,7 @@ fn dispatch() -> Result<()> {
             );
             println!("design help lists the commands of focused HTML studies and theme tokens.");
             println!(
-                "check type-checks the desktop. fast builds it for testing. release builds the optimized desktop and CAD worker."
+                "check type-checks the desktop. fast builds it for testing. release builds the optimized desktop with built-in CAD."
             );
             println!(
                 "release --desktop-only builds just the binary. Add --cached for native Linux ThinLTO caching."

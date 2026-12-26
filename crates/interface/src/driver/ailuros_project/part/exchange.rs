@@ -23,7 +23,7 @@ use lince_world::cad::solid::{Axis, Frame, Program, Step};
 use super::super::{Castle, caption, value};
 use super::{Editor, Proposal, current, field, status};
 
-const PRODUCER: &str = "lince-cad-brepkit cad.exchange/1";
+const PRODUCER: &str = "Lince brepkit cad.exchange/1";
 
 struct Exchange {
     report: Signal<Arc<str>>,

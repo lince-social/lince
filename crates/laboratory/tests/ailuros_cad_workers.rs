@@ -199,7 +199,7 @@ fn the_released_kernel_is_selected_on_the_trials_of_all_six_workers() {
 }
 
 #[test]
-#[ignore = "needs the released CI CAD worker, with its cad.solids/1 method, in LINCE_CAD_WORKERS"]
+#[ignore = "needs the Brepkit comparison adapter, with its cad.solids/1 method, in LINCE_CAD_WORKERS"]
 fn the_released_kernel_builds_the_solid_features_to_their_closed_forms() {
     use lince_laboratory::bracket::solids;
     use lince_world::cad::edit::{self, Change};
@@ -270,7 +270,7 @@ fn the_released_kernel_builds_the_solid_features_to_their_closed_forms() {
     let built = cad::rebuild(&part).expect("the part rebuilds");
 
     let cancel = Cancel::new().expect("a cancel handle");
-    let e = solids::evaluate_in(&workers, &built.program, &cancel)
+    let e = solids::evaluate_with(&worker_path(&workers, RELEASED_DRIVER), &built.program, &cancel)
         .expect("the released kernel evaluates every step");
     assert_eq!(e.kernel, RELEASED_DRIVER);
 
@@ -303,7 +303,7 @@ fn the_released_kernel_builds_the_solid_features_to_their_closed_forms() {
 }
 
 #[test]
-#[ignore = "needs the released CI CAD worker in LINCE_CAD_WORKERS"]
+#[ignore = "needs the Brepkit comparison adapter in LINCE_CAD_WORKERS"]
 fn a_bored_plate_keeps_both_rims_when_either_cap_is_opened() {
     use lince_laboratory::bracket::solids;
     use lince_world::cad::{history::rebuild, solid::Step};
@@ -319,7 +319,7 @@ fn a_bored_plate_keeps_both_rims_when_either_cap_is_opened() {
             face_normal: [0., 0., if z == 8. { 1. } else { -1. }],
             thickness_mm: wall,
         });
-        solids::evaluate_in(&workers, &program, &cancel)
+        solids::evaluate_with(&worker_path(&workers, RELEASED_DRIVER), &program, &cancel)
     };
     let original = 8. * (80. * 40. - 81. * PI);
     let removed = 6.5 * (77. * 37. - 10.5 * 10.5 * PI);
@@ -336,12 +336,13 @@ fn a_bored_plate_keeps_both_rims_when_either_cap_is_opened() {
 
 #[test]
 fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
-    let manifest = include_str!("../cad-workers/brepkit/Cargo.toml");
-    let licence = include_str!("../cad-workers/brepkit/licenses/brepkit-AGPL-3.0-only.txt");
-    let offer = include_str!("../cad-workers/brepkit/licenses/SOURCE.txt");
-    let note = include_str!("../cad-workers/brepkit/licenses/RELEASE-NOTE.md");
-    let workflow = include_str!("../../../.github/workflows/build.yml");
-    let program = format!("lince-cad-{RELEASED_DRIVER}");
+    let manifest = include_str!("../../brepkit/Cargo.toml");
+    let licence = include_str!("../../brepkit/licenses/brepkit-AGPL-3.0-only.txt");
+    let offer = include_str!("../../brepkit/licenses/SOURCE.txt");
+    let note = include_str!("../../brepkit/licenses/RELEASE-NOTE.md");
+    let workflow = include_str!("../../../.github/workflows/release-linux.yml");
+    let publish = include_str!("../../../.github/workflows/release-publish.yml");
+    let program = format!("lince-{RELEASED_DRIVER}");
     assert!(manifest.contains(&format!("name = \"{program}\"")), "{manifest}");
     assert!(manifest.contains("license = \"AGPL-3.0-only\""), "{manifest}");
     let pins: Vec<&str> = manifest
@@ -358,10 +359,10 @@ fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
     );
     for (name, text) in [("SOURCE.txt", offer), ("RELEASE-NOTE.md", note)] {
         for needed in [
-            program.as_str(),
+            "Linux",
             "AGPL-3.0-only",
             &format!("brepkit {version}"),
-            "crates/laboratory/cad-workers/brepkit",
+            "crates/brepkit",
             "revision",
         ] {
             assert!(text.contains(needed), "{name} does not state {needed:?}");
@@ -372,12 +373,14 @@ fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
     for needed in [
         "brepkit-AGPL-3.0-only.txt:share/licenses/brepkit/LICENSE.txt",
         "licenses/SOURCE.txt:share/licenses/brepkit/SOURCE.txt",
-        &format!("$root/bin/{program}"),
+        "$root/bin/lince",
     ] {
-        assert!(workflow.contains(needed), "build.yml does not package {needed:?}");
+        assert!(workflow.contains(needed), "release-linux.yml does not package {needed:?}");
     }
+    assert!(!workflow.contains("cad-workers"));
+    assert!(!workflow.contains("lince-cad-brepkit"));
     assert_eq!(
-        workflow.matches("cad-workers/brepkit/licenses/RELEASE-NOTE.md").count(),
+        publish.matches("crates/brepkit/licenses/RELEASE-NOTE.md").count(),
         3,
         "each of the three releases carries the licence note"
     );
@@ -390,7 +393,7 @@ fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
 }
 
 #[test]
-#[ignore = "needs the released CI CAD worker, with its cad.solids/1 method, in LINCE_CAD_WORKERS"]
+#[ignore = "needs the Brepkit comparison adapter, with its cad.solids/1 method, in LINCE_CAD_WORKERS"]
 fn the_released_kernel_reports_a_split_face_and_the_chosen_descendant() {
     use lince_laboratory::bracket::solids;
     use lince_world::cad::edit::{self, Change};
@@ -442,7 +445,7 @@ fn the_released_kernel_reports_a_split_face_and_the_chosen_descendant() {
         built.program.faces.iter().map(|w| w.reference.as_str()).collect::<Vec<_>>(),
         ["3/face:top"]
     );
-    let e = solids::evaluate_in(&workers, &built.program, &cancel)
+    let e = solids::evaluate_with(&worker_path(&workers, RELEASED_DRIVER), &built.program, &cancel)
         .expect("the released kernel evaluates every step");
     let m = e.face("3/face:top").expect("the top is answered");
     assert!(matches!(m.matched(), Match::Split(ref s) if s.len() == 2), "{m:?}");
@@ -468,7 +471,7 @@ fn the_released_kernel_reports_a_split_face_and_the_chosen_descendant() {
     .expect("a point on the right descendant");
     let built = cad::evaluate(&chosen).expect("it evaluates");
     assert_eq!(built.anchor_mm(&top), Some(right.point_mm));
-    let e = solids::evaluate_in(&workers, &built.program, &cancel).expect("evaluated again");
+    let e = solids::evaluate_with(&worker_path(&workers, RELEASED_DRIVER), &built.program, &cancel).expect("evaluated again");
     assert_eq!(e.face("3/face:top").expect("answered").chosen, Some(1));
 }
 
@@ -541,7 +544,7 @@ fn numbers(text: &str) -> Vec<f64> {
 }
 
 #[test]
-#[ignore = "needs the released CI CAD worker and the OCCT reference in LINCE_CAD_WORKERS"]
+#[ignore = "needs the Brepkit comparison adapter and the OCCT reference in LINCE_CAD_WORKERS"]
 fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() {
     use lince_laboratory::bracket::solids;
     use lince_world::cad::exchange::{self as x, BuildSettings, ExportRequest};
@@ -562,7 +565,7 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
         step: true,
         build: Some(BuildSettings::parse("0.01", "+x", "production, materials").expect("settings")),
     };
-    let answer = solids::export_in(&workers, &request, &cancel).expect("the plate exports");
+    let answer = solids::export_with(&worker_path(&workers, RELEASED_DRIVER), &request, &cancel).expect("the plate exports");
     assert_eq!(answer.kernel, RELEASED_DRIVER);
     let [body] = answer.bodies.as_slice() else {
         panic!("one body: {:?}", answer.bodies);
@@ -646,7 +649,7 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
         build: None,
         ..request
     };
-    let answer = solids::export_in(&workers, &again, &cancel).expect("the wider bore exports");
+    let answer = solids::export_with(&worker_path(&workers, RELEASED_DRIVER), &again, &cancel).expect("the wider bore exports");
     let text = &answer.step.as_ref().expect("STEP").text;
     assert_eq!(x::revision_of(text), Some(wider.revision()));
     let wider_exact = (3_200. - 36. * PI) * 8.;
@@ -654,7 +657,7 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
 }
 
 #[test]
-#[ignore = "needs the released CI CAD worker in LINCE_CAD_WORKERS"]
+#[ignore = "needs the Brepkit comparison adapter in LINCE_CAD_WORKERS"]
 fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
     use lince_laboratory::bracket::solids;
     use lince_world::cad::edit::{self, Change};
@@ -667,7 +670,7 @@ fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
     let cancel = Cancel::new().expect("a cancel handle");
     let exact = (3_200. - 25. * PI) * 8.;
     let file = "mechanical/imports/carrier-occt.step";
-    let report = solids::import_in(&workers, file, STEP, &cancel).expect("the import runs");
+    let report = solids::import_with(&worker_path(&workers, RELEASED_DRIVER), file, STEP, &cancel).expect("the import runs");
     println!("{}", report.summary());
     let imported = report.imported.clone().expect("the plate imports");
     assert!(report.unsupported.is_empty() && report.missing.is_empty());
@@ -706,7 +709,7 @@ fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
     program
         .attach(&|f: &str| (f == file).then(|| (STEP.to_vec(), x::hex(&Sha256::digest(STEP)))))
         .expect("the recorded version attaches");
-    let e = solids::evaluate_in(&workers, &program, &cancel).expect("the kernel builds on the import");
+    let e = solids::evaluate_with(&worker_path(&workers, RELEASED_DRIVER), &program, &cancel).expect("the kernel builds on the import");
     let drilled = e.body(&cad::body_key(FeatureId(2))).expect("the imported body").volume_mm3;
     assert!(
         (drilled - (exact - 9. * PI * 8.)).abs() <= VOLUME_MM3,
@@ -717,7 +720,7 @@ fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
     let text = std::str::from_utf8(STEP).expect("text");
     assert!(text.contains("#32 = PLANE('',#33);"));
     let offset = text.replace("#32 = PLANE('',#33);", "#32 = OFFSET_SURFACE('',#33,1.,.F.);");
-    let report = solids::import_in(&workers, file, offset.as_bytes(), &cancel).expect("it runs");
+    let report = solids::import_with(&worker_path(&workers, RELEASED_DRIVER), file, offset.as_bytes(), &cancel).expect("it runs");
     assert!(report.imported.is_none());
     assert!(report.unsupported.iter().any(|u| u.starts_with("OFFSET_SURFACE")), "{}", report.summary());
 
@@ -725,7 +728,7 @@ fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
         #1=COORDINATES_LIST('',3,((0.,0.,0.),(1.,0.,0.),(0.,1.,0.)));\n\
         #2=TRIANGULATED_FACE('',#1,0,(),$,(1,2,3),((1,2,3)));\n\
         #3=TESSELLATED_SHELL('',(#2),$);\nENDSEC;\nEND-ISO-10303-21;\n";
-    let report = solids::import_in(&workers, file, mesh_only.as_bytes(), &cancel).expect("it runs");
+    let report = solids::import_with(&worker_path(&workers, RELEASED_DRIVER), file, mesh_only.as_bytes(), &cancel).expect("it runs");
     assert!(report.imported.is_none());
     assert!(report.missing.iter().any(|m| m.contains("closed solid")), "{}", report.summary());
 }

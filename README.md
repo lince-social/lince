@@ -24,14 +24,14 @@ Build locally with `nix develop .#interface -c cargo fast` and reuse `target/deb
 | Build `target/debug/lince` | `nix develop .#interface -c cargo fast` |
 | Run the development desktop | `nix develop .#interface -c cargo xtask dev` |
 | Exercise the development desktop | `nix develop .#interface -c cargo xtask test-interface protein` |
-| Build the optimized desktop and CAD worker | `nix develop .#interface -c cargo xtask release` |
-| Build just the optimized desktop | `nix develop .#interface -c cargo xtask release --desktop-only` |
+| Build the optimized desktop with built-in CAD | `nix develop .#interface -c cargo xtask release` |
+| Build without running the optimized desktop | `nix develop .#interface -c cargo xtask release --desktop-only` |
 | Try cached release links on native GNU/Linux | `nix develop .#interface -c cargo xtask release --desktop-only --cached` |
 | Measure local desktop rebuilds on native GNU/Linux | `nix develop .#interface -c python3 -B .github/scripts/build-local.py` |
 
 The development commands share the desktop features and incremental build directory. Debug assertions stay enabled. SQLite builds at level 1 for faster database setup. Model loading and graph code use the default development level 0, while the numerical kernels, text shaping and physics keep level 2. Set `CARGO_PROFILE_DEV_DEBUG=line-tables-only` for source locations in backtraces. The release command uses optimization level 3 and ThinLTO like the published Linux build. It writes to `target/<host-triple>/release/`.
 
-`--desktop-only` skips running the binary and building the separate CAD worker. Use the full command for CAD testing. The experimental `--cached` option reuses regular release dependencies and sends just the final link through Clang and Rust's bundled LLD. It stores ThinLTO objects in `target/<host-triple>/release/thinlto/`. Both modes write the same executable path. Run the standard release command again before measuring shipping performance.
+`--desktop-only` skips running the binary to print its build information. The experimental `--cached` option reuses regular release dependencies and sends just the final link through Clang and Rust's bundled LLD. It stores ThinLTO objects in `target/<host-triple>/release/thinlto/`. Both modes write the same executable path. Run the standard release command again before measuring shipping performance.
 
 The pinned Rust compiler can use up to four frontend threads for Engine, Cell Services, Cell and Interface library builds. Cargo still controls the overall job budget. Set `LINCE_RUSTC_FRONTEND_JOBS=1` to use the serial frontend. Use separate build directories under `target/` for timing comparisons because changing this setting alone can reuse existing artifacts.
 
@@ -103,4 +103,7 @@ Lince embeds required licenses of dependencies, check in the interface on the Li
 
 # License
 
-[MIT](LICENSE)
+Lince source is [MIT licensed](LICENSE) except where indicated. The Linux desktop links
+[Brepkit](crates/brepkit) and the combined executable is distributed under
+[AGPL-3.0-only](crates/brepkit/licenses/brepkit-AGPL-3.0-only.txt).
+[Get the source for a released build](crates/brepkit/licenses/SOURCE.txt).

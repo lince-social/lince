@@ -83,6 +83,7 @@ members = [
     "crates/av",
     "crates/worker",
     "crates/laboratory",
+    "crates/brepkit",
     "crates/ailuros-package",
     "crates/ailuros-project",
     "crates/vendor/laya",

@@ -990,10 +990,7 @@ fn verdict_text(verdict: &Verdict) -> String {
 fn summary(comparison: &Comparison, plate: &Sketch, analytic: &Analytic) -> String {
     let mut parts = vec![plate_text(plate, analytic)];
     if comparison.records.is_empty() {
-        parts.push(format!(
-            "no kernel worker of the {} is installed beside the application: nothing is qualified",
-            kernels::DRIVERS.len()
-        ));
+        parts.push("No geometry engine returned a result. No engine qualified.".into());
         return parts.join(" · ");
     }
     for (key, record) in &comparison.records {
@@ -2067,6 +2064,6 @@ mod tests {
             text.starts_with("plate 100 × 40 × 8 mm, Ø10 mm bore · closed form 31371.68"),
             "{text}"
         );
-        assert!(text.contains("nothing is qualified"), "{text}");
+        assert!(text.contains("No engine qualified"), "{text}");
     }
 }

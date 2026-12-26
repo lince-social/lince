@@ -87,10 +87,13 @@ pub struct DeviceShared {
     pub(crate) queue: Mutex<vk::Queue>,
     pub(crate) queue_family: u32,
     pub(crate) mem_props: vk::PhysicalDeviceMemoryProperties,
+    #[cfg(target_os = "linux")]
     pub(crate) fence_fd: ash::khr::external_fence_fd::Device,
+    #[cfg(target_os = "linux")]
     pub(crate) semaphore_fd: Option<ash::khr::external_semaphore_fd::Device>,
     pub(crate) host_copy: Option<ash::ext::host_image_copy::Device>,
     pub(crate) surface_ext: Option<ash::khr::surface::Instance>,
+    #[cfg(target_os = "linux")]
     pub(crate) wayland_ext: Option<ash::khr::wayland_surface::Instance>,
     pub(crate) swapchain_ext: Option<ash::khr::swapchain::Device>,
     pub info: DeviceInfo,
@@ -183,6 +186,7 @@ impl Gpu {
             .unwrap_or(vk::API_VERSION_1_0);
         let has_direct = loader_version >= vk::make_api_version(0, 1, 3, 235);
         match super::loader::choose(drm_node, has_direct) {
+            #[cfg(target_os = "linux")]
             super::loader::Choice::Direct(drivers) => {
                 let names = drivers
                     .paths
@@ -221,7 +225,19 @@ impl Gpu {
         let mut inst_exts: Vec<*const i8> = Vec::new();
         if cfg.wsi {
             inst_exts.push(ash::khr::surface::NAME.as_ptr());
+            #[cfg(target_os = "linux")]
             inst_exts.push(ash::khr::wayland_surface::NAME.as_ptr());
+        }
+        #[cfg(target_os = "macos")]
+        {
+            inst_exts.push(ash::khr::portability_enumeration::NAME.as_ptr());
+            if cfg.wsi {
+                inst_exts.push(ash::ext::metal_surface::NAME.as_ptr());
+            }
+        }
+        #[cfg(target_os = "windows")]
+        if cfg.wsi {
+            inst_exts.push(ash::khr::win32_surface::NAME.as_ptr());
         }
         let validation_layer = c"VK_LAYER_KHRONOS_validation";
         let mut layers: Vec<*const i8> = Vec::new();
@@ -258,6 +274,10 @@ impl Gpu {
             .application_info(&app)
             .enabled_extension_names(&inst_exts)
             .enabled_layer_names(&layers);
+        #[cfg(target_os = "macos")]
+        {
+            inst_info = inst_info.flags(vk::InstanceCreateFlags::ENUMERATE_PORTABILITY_KHR);
+        }
         if direct.is_some() {
             inst_info = inst_info.push_next(&mut list);
         }
@@ -275,7 +295,14 @@ impl Gpu {
             }
         };
 
+        #[cfg(target_os = "linux")]
         let mut dev_exts: Vec<*const i8> = vec![ash::khr::external_fence_fd::NAME.as_ptr()];
+        #[cfg(not(target_os = "linux"))]
+        let mut dev_exts = Vec::new();
+        #[cfg(target_os = "macos")]
+        if picked.portability {
+            dev_exts.push(ash::khr::portability_subset::NAME.as_ptr());
+        }
         if picked.info.dmabuf_import {
             for n in DMABUF_EXTENSIONS {
                 dev_exts.push(n.as_ptr());
@@ -303,7 +330,7 @@ impl Gpu {
             .shader_storage_buffer_array_non_uniform_indexing(true)
             .shader_sampled_image_array_non_uniform_indexing(picked.info.sampled_image_non_uniform)
             .runtime_descriptor_array(picked.info.sampled_image_non_uniform)
-            .timeline_semaphore(picked.info.timeline_export);
+            .timeline_semaphore(picked.info.timeline_export || cfg!(not(target_os = "linux")));
         let f13 = vk::PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
             .synchronization2(true);
@@ -380,7 +407,9 @@ impl Gpu {
         // SAFETY: plain query on a valid physical device.
         let mem_props = unsafe { instance.get_physical_device_memory_properties(picked.pdev) };
 
+        #[cfg(target_os = "linux")]
         let fence_fd = ash::khr::external_fence_fd::Device::new(&instance, &device);
+        #[cfg(target_os = "linux")]
         let semaphore_fd = picked
             .info
             .timeline_export
@@ -389,6 +418,7 @@ impl Gpu {
             .info
             .host_image_copy
             .then(|| ash::ext::host_image_copy::Device::new(&instance, &device));
+        #[cfg(target_os = "linux")]
         let (surface_ext, wayland_ext, swapchain_ext) = if cfg.wsi {
             (
                 Some(ash::khr::surface::Instance::new(&entry, &instance)),
@@ -399,6 +429,14 @@ impl Gpu {
             (None, None, None)
         };
 
+        #[cfg(not(target_os = "linux"))]
+        let surface_ext = cfg
+            .wsi
+            .then(|| ash::khr::surface::Instance::new(&entry, &instance));
+        #[cfg(not(target_os = "linux"))]
+        let swapchain_ext = cfg
+            .wsi
+            .then(|| ash::khr::swapchain::Device::new(&instance, &device));
         let mut info = picked.info;
         info.validation = validation;
         info.queue_priority = granted.into();
@@ -426,10 +464,13 @@ impl Gpu {
                 queue: Mutex::new(queue),
                 queue_family: picked.queue_family,
                 mem_props,
+                #[cfg(target_os = "linux")]
                 fence_fd,
+                #[cfg(target_os = "linux")]
                 semaphore_fd,
                 host_copy,
                 surface_ext,
+                #[cfg(target_os = "linux")]
                 wayland_ext,
                 swapchain_ext,
                 info,
@@ -452,6 +493,8 @@ impl Gpu {
 }
 
 struct Picked {
+    #[cfg(target_os = "macos")]
+    portability: bool,
     pdev: vk::PhysicalDevice,
     queue_family: u32,
     incremental_present: bool,
@@ -543,6 +586,8 @@ fn check_device(
         f12.shader_storage_buffer_array_non_uniform_indexing,
         "shaderStorageBufferArrayNonUniformIndexing",
     );
+    #[cfg(not(target_os = "linux"))]
+    need(f12.timeline_semaphore, "timelineSemaphore");
     need(f13.dynamic_rendering, "dynamicRendering");
     need(f13.synchronization2, "synchronization2");
     need(
@@ -557,6 +602,7 @@ fn check_device(
         exts.iter()
             .any(|e| e.extension_name_as_c_str().ok() == Some(n))
     };
+    #[cfg(target_os = "linux")]
     if !has(ash::khr::external_fence_fd::NAME) {
         missing.push("VK_KHR_external_fence_fd");
     }
@@ -564,7 +610,10 @@ fn check_device(
         missing.push("VK_KHR_swapchain");
     }
     let incremental_present = cfg.wsi && has(ash::khr::incremental_present::NAME);
+    #[cfg(target_os = "linux")]
     let dmabuf_import = DMABUF_EXTENSIONS.iter().all(|n| has(n));
+    #[cfg(not(target_os = "linux"))]
+    let dmabuf_import = false;
     let global_priority =
         has(ash::khr::global_priority::NAME) || has(ash::ext::global_priority::NAME);
     let priority_ext_khr = has(ash::khr::global_priority::NAME);
@@ -582,20 +631,25 @@ fn check_device(
         }
     }
 
-    let fence_info = vk::PhysicalDeviceExternalFenceInfo::default()
-        .handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
-    let mut fence_props = vk::ExternalFenceProperties::default();
-    // SAFETY: see above.
-    unsafe {
-        instance.get_physical_device_external_fence_properties(pdev, &fence_info, &mut fence_props)
-    };
-    if !fence_props
-        .external_fence_features
-        .contains(vk::ExternalFenceFeatureFlags::EXPORTABLE)
-    {
-        missing.push("exportable SYNC_FD fences");
-    }
-    let timeline_export =
+    #[cfg(target_os = "linux")]
+    let timeline_export = {
+        let fence_info = vk::PhysicalDeviceExternalFenceInfo::default()
+            .handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+        let mut fence_props = vk::ExternalFenceProperties::default();
+        // SAFETY: see above.
+        unsafe {
+            instance.get_physical_device_external_fence_properties(
+                pdev,
+                &fence_info,
+                &mut fence_props,
+            )
+        };
+        if !fence_props
+            .external_fence_features
+            .contains(vk::ExternalFenceFeatureFlags::EXPORTABLE)
+        {
+            missing.push("exportable SYNC_FD fences");
+        }
         has(ash::khr::external_semaphore_fd::NAME) && f12.timeline_semaphore == vk::TRUE && {
             let mut ty =
                 vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
@@ -614,8 +668,10 @@ fn check_device(
             sem_props
                 .external_semaphore_features
                 .contains(vk::ExternalSemaphoreFeatureFlags::EXPORTABLE)
-        };
-
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let timeline_export = false;
     let host_image_copy = has(ash::ext::host_image_copy::NAME)
         && {
             let mut hic = vk::PhysicalDeviceHostImageCopyFeaturesEXT::default();
@@ -722,6 +778,8 @@ fn check_device(
     Ok((
         rank,
         Picked {
+            #[cfg(target_os = "macos")]
+            portability: has(ash::khr::portability_subset::NAME),
             pdev,
             queue_family: queue_family as u32,
             incremental_present,

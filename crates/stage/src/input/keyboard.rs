@@ -1,7 +1,14 @@
 use crate::time::Ns;
 use lince_wire::{Keysym, Mods};
 use std::sync::Arc;
+#[cfg(target_os = "linux")]
 use xkbcommon::xkb;
+
+#[cfg(not(target_os = "linux"))]
+#[path = "native_keyboard.rs"]
+mod native;
+#[cfg(not(target_os = "linux"))]
+pub use native::Keyboard;
 
 pub const KEY_ESCAPE: Keysym = 0xff1b;
 
@@ -41,6 +48,7 @@ pub struct Resolved {
     pub masks: [u32; 4],
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug)]
 struct ModIdx {
     shift: xkb::ModIndex,
@@ -51,6 +59,7 @@ struct ModIdx {
     num: xkb::ModIndex,
 }
 
+#[cfg(target_os = "linux")]
 struct Compiled {
     keymap: xkb::Keymap,
     state: xkb::State,
@@ -58,6 +67,7 @@ struct Compiled {
     idx: ModIdx,
 }
 
+#[cfg(target_os = "linux")]
 pub struct Keyboard {
     ctx: xkb::Context,
     compiled: Option<Compiled>,
@@ -69,6 +79,7 @@ pub struct Keyboard {
     repeating: Option<(u32, Ns)>,
 }
 
+#[cfg(target_os = "linux")]
 impl std::fmt::Debug for Keyboard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Keyboard")
@@ -80,12 +91,14 @@ impl std::fmt::Debug for Keyboard {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl Default for Keyboard {
     fn default() -> Self {
         Keyboard::new()
     }
 }
 
+#[cfg(target_os = "linux")]
 fn mod_idx(keymap: &xkb::Keymap) -> ModIdx {
     ModIdx {
         shift: keymap.mod_get_index(xkb::MOD_NAME_SHIFT),
@@ -97,10 +110,12 @@ fn mod_idx(keymap: &xkb::Keymap) -> ModIdx {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn printable(s: String) -> Option<Box<str>> {
     (!s.is_empty() && !s.chars().any(char::is_control)).then(|| s.into_boxed_str())
 }
 
+#[cfg(target_os = "linux")]
 fn locale() -> std::ffi::OsString {
     for var in ["LC_ALL", "LC_CTYPE", "LANG"] {
         if let Some(v) = std::env::var_os(var).filter(|v| !v.is_empty()) {
@@ -110,6 +125,7 @@ fn locale() -> std::ffi::OsString {
     "C".into()
 }
 
+#[cfg(target_os = "linux")]
 impl Keyboard {
     pub fn new() -> Keyboard {
         let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);

@@ -1,5 +1,8 @@
 use std::fs::File;
+#[cfg(unix)]
 use std::os::unix::fs::FileExt;
+#[cfg(windows)]
+use std::os::windows::fs::FileExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static RECORD: AtomicBool = AtomicBool::new(false);
@@ -63,6 +66,9 @@ impl GpuFreq {
 
 fn read_mhz(f: &File) -> u16 {
     let mut buf = [0u8; 16];
+    #[cfg(windows)]
+    let n = f.seek_read(&mut buf, 0).unwrap_or(0);
+    #[cfg(unix)]
     let n = f.read_at(&mut buf, 0).unwrap_or(0);
     parse_mhz(&buf[..n])
 }

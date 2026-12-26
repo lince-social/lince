@@ -1,11 +1,18 @@
 use super::device::DeviceShared;
 use super::frame::{AcquireWait, PresentWait};
 use super::target::{TargetFormat, TargetImage};
-use super::wsi::{SurfaceTap, WaylandWindow};
+#[cfg(not(target_os = "linux"))]
+use super::wsi::NativeWindow as SurfaceWindow;
+#[cfg(target_os = "linux")]
+use super::wsi::{SurfaceTap, WaylandWindow as SurfaceWindow};
 use super::{Gpu, GpuError, GpuResult, VkCtx};
 use crate::geom::IRect;
-use crate::sync::{Receiver, Sender, ThreadStats, Wake};
-use crate::time::{Ns, now_ns};
+#[cfg(target_os = "linux")]
+use crate::sync::ThreadStats;
+use crate::sync::{Receiver, Sender, Wake};
+use crate::time::Ns;
+#[cfg(target_os = "linux")]
+use crate::time::now_ns;
 use ash::vk;
 use std::sync::Arc;
 
@@ -45,7 +52,7 @@ pub enum PresentEvt {
 
 pub struct Swapchain {
     shared: Arc<DeviceShared>,
-    window: WaylandWindow,
+    window: SurfaceWindow,
     surface: vk::SurfaceKHR,
     handle: vk::SwapchainKHR,
     format: vk::SurfaceFormatKHR,
@@ -79,7 +86,7 @@ pub struct SwapchainInfo {
 }
 
 impl Swapchain {
-    pub fn new(gpu: &Gpu, window: WaylandWindow, width: u32, height: u32) -> GpuResult<Swapchain> {
+    pub fn new(gpu: &Gpu, window: SurfaceWindow, width: u32, height: u32) -> GpuResult<Swapchain> {
         let shared = gpu.shared.clone();
         let (Some(surface_ext), Some(_)) =
             (shared.surface_ext.as_ref(), shared.swapchain_ext.as_ref())
@@ -127,7 +134,7 @@ impl Swapchain {
                 "an 8-bit UNORM surface format".into(),
             )));
         };
-        let mode = if modes.contains(&vk::PresentModeKHR::MAILBOX) {
+        let mode = if cfg!(target_os = "linux") && modes.contains(&vk::PresentModeKHR::MAILBOX) {
             vk::PresentModeKHR::MAILBOX
         } else {
             vk::PresentModeKHR::FIFO
@@ -160,11 +167,11 @@ impl Swapchain {
         }
     }
 
-    pub fn window(&self) -> &WaylandWindow {
+    pub fn window(&self) -> &SurfaceWindow {
         &self.window
     }
 
-    fn create(&mut self, width: u32, height: u32) -> GpuResult<()> {
+    pub(crate) fn create(&mut self, width: u32, height: u32) -> GpuResult<()> {
         let shared = self.shared.clone();
         let (Some(surface_ext), Some(sc_ext)) =
             (shared.surface_ext.as_ref(), shared.swapchain_ext.as_ref())
@@ -286,7 +293,10 @@ impl Swapchain {
         self.images.clear();
     }
 
-    fn acquire(&mut self, timeout_ns: u64) -> GpuResult<Option<(TargetImage, AcquireWait)>> {
+    pub(crate) fn acquire(
+        &mut self,
+        timeout_ns: u64,
+    ) -> GpuResult<Option<(TargetImage, AcquireWait)>> {
         let shared = self.shared.clone();
         let Some(ext) = shared.swapchain_ext.as_ref() else {
             return Err(GpuError::Missing("swapchain extension".into()));
@@ -327,7 +337,12 @@ impl Swapchain {
         }
     }
 
-    fn present(&mut self, index: u32, wait: PresentWait, damage: &[IRect]) -> GpuResult<()> {
+    pub(crate) fn present(
+        &mut self,
+        index: u32,
+        wait: PresentWait,
+        damage: &[IRect],
+    ) -> GpuResult<()> {
         let shared = self.shared.clone();
         let Some(ext) = shared.swapchain_ext.as_ref() else {
             return Err(GpuError::Missing("swapchain extension".into()));
@@ -421,6 +436,7 @@ pub struct PresentLinks {
     pub acquire: Arc<AcquireStats>,
 }
 
+#[cfg(target_os = "linux")]
 pub fn present_thread(
     mut swapchain: Swapchain,
     tap: SurfaceTap,

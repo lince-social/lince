@@ -1,5 +1,8 @@
 use std::fs::File;
+#[cfg(unix)]
 use std::os::unix::fs::FileExt;
+#[cfg(windows)]
+use std::os::windows::fs::FileExt;
 
 const SLOWEST: f64 = 2.4;
 const FASTER_POWER: f64 = 0.75;
@@ -33,6 +36,9 @@ impl GpuClock {
 
     pub(crate) fn requested_mhz(&self) -> u32 {
         let mut buf = [0u8; 16];
+        #[cfg(windows)]
+        let n = self.requested.seek_read(&mut buf, 0).unwrap_or(0);
+        #[cfg(unix)]
         let n = self.requested.read_at(&mut buf, 0).unwrap_or(0);
         buf[..n]
             .iter()

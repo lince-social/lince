@@ -77,15 +77,25 @@ use proto::{
     ChunkPatch, DynCmd, DynEvent, FreeMsg, ItemId, PropPatch, ShellRequest, StageCtl, Txn, UiEvent,
     ViewProbe,
 };
+#[cfg(target_os = "linux")]
 use rustix::event::epoll;
+#[cfg(target_os = "linux")]
 use rustix::time::{
     Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
     timerfd_settime,
 };
 use std::collections::VecDeque;
+#[cfg(target_os = "linux")]
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+#[cfg(target_os = "linux")]
+type Timer = OwnedFd;
+#[cfg(not(target_os = "linux"))]
+mod native;
+#[cfg(not(target_os = "linux"))]
+use native::{Timer, set_timer};
 
 pub const MAX_OUTPUTS: usize = 4;
 
@@ -246,6 +256,7 @@ impl StageStatus {
 }
 
 struct InFlight {
+    #[cfg(target_os = "linux")]
     fd: Option<OwnedFd>,
     serial: u64,
     output: usize,
@@ -358,7 +369,7 @@ pub struct OutputState {
     lock: LockFrame,
     pub desc: OutputDesc,
     pub clock: FrameClock,
-    timer: OwnedFd,
+    timer: Timer,
     pub damage: OutputDamage,
     pub views: Vec<u32>,
     pub governor: FlatGovernor,
@@ -373,7 +384,7 @@ pub struct OutputState {
 }
 
 impl OutputState {
-    fn new(desc: &OutputDesc, timer: OwnedFd, unpaced: bool) -> Self {
+    fn new(desc: &OutputDesc, timer: Timer, unpaced: bool) -> Self {
         let mut clock = FrameClock::new(desc.period_ns, desc.phase);
         clock.present_latency_ns = desc.present_latency_ns;
         clock.at_once_when_idle = desc.shows_at_once_when_idle;
@@ -591,8 +602,10 @@ pub struct Stage<H: Host> {
 
     links: StageLinks,
 
+    #[cfg(target_os = "linux")]
     epoll: OwnedFd,
     in_flight: [Option<InFlight>; FRAME_SLOTS],
+    #[cfg(target_os = "linux")]
     host_source_count: usize,
     clock_step: Option<compose::ClockStep>,
 
@@ -668,11 +681,17 @@ impl HbLabels {
     }
 }
 
+#[cfg(target_os = "linux")]
 const TOK_WAKE: u64 = 1;
+#[cfg(target_os = "linux")]
 const TOK_TIMER: u64 = 0x100;
+#[cfg(target_os = "linux")]
 const TOK_HOST: u64 = 0x200;
+#[cfg(target_os = "linux")]
 const TOK_FENCE: u64 = 0x300;
+#[cfg(target_os = "linux")]
 const TOK_TIMELINE: u64 = 0x380;
+#[cfg(target_os = "linux")]
 const TIMELINE_RANG: u32 = 1 << 16;
 
 const STYLE_CAPACITY: u32 = 4096;
@@ -680,6 +699,7 @@ const FONT_INST_CAPACITY: u32 = crate::scene::types::MAX_FONT_INST;
 const CONTENT_GLYPHS: u32 = 16_384;
 const GLYPH_CAPACITY: u32 = CONTENT_GLYPHS + titles::STAGE_GLYPHS;
 
+#[cfg(target_os = "linux")]
 fn set_timer(fd: &OwnedFd, action: TimerAction) {
     let at = match action {
         TimerAction::Keep => return,
@@ -699,6 +719,7 @@ fn set_timer(fd: &OwnedFd, action: TimerAction) {
     let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
 }
 
+#[cfg(target_os = "linux")]
 fn io_err(what: &str, e: rustix::io::Errno) -> GpuError {
     GpuError::Platform(format!("{what}: {e}"))
 }
@@ -870,52 +891,62 @@ impl<H: Host> Stage<H> {
         let mut arena_alloc = RangeAlloc::new();
         arena_alloc.add_block_of(0, stage_prims);
 
-        let epoll =
-            epoll::create(epoll::CreateFlags::CLOEXEC).map_err(|e| io_err("epoll_create", e))?;
-        if let Some(fd) = links.wake.fd() {
-            epoll::add(
-                &epoll,
-                fd,
-                epoll::EventData::new_u64(TOK_WAKE),
-                epoll::EventFlags::IN,
-            )
-            .map_err(|e| io_err("epoll_ctl", e))?;
-        }
-        let sources = host.sources();
-        let host_source_count = sources.len();
-        for (i, fd) in sources.into_iter().enumerate() {
-            epoll::add(
-                &epoll,
-                fd,
-                epoll::EventData::new_u64(TOK_HOST + i as u64),
-                epoll::EventFlags::IN,
-            )
-            .map_err(|e| io_err("epoll_ctl", e))?;
-        }
-        if let Some(fd) = gfx.fence_fd() {
-            epoll::add(
-                &epoll,
-                fd,
-                epoll::EventData::new_u64(TOK_TIMELINE),
-                epoll::EventFlags::IN | epoll::EventFlags::ET,
-            )
-            .map_err(|e| io_err("epoll_ctl", e))?;
-        }
+        #[cfg(target_os = "linux")]
+        let (epoll, host_source_count) = {
+            let epoll = epoll::create(epoll::CreateFlags::CLOEXEC)
+                .map_err(|e| io_err("epoll_create", e))?;
+            if let Some(fd) = links.wake.fd() {
+                epoll::add(
+                    &epoll,
+                    fd,
+                    epoll::EventData::new_u64(TOK_WAKE),
+                    epoll::EventFlags::IN,
+                )
+                .map_err(|e| io_err("epoll_ctl", e))?;
+            }
+            let sources = host.sources();
+            let host_source_count = sources.len();
+            for (i, fd) in sources.into_iter().enumerate() {
+                epoll::add(
+                    &epoll,
+                    fd,
+                    epoll::EventData::new_u64(TOK_HOST + i as u64),
+                    epoll::EventFlags::IN,
+                )
+                .map_err(|e| io_err("epoll_ctl", e))?;
+            }
+            if let Some(fd) = gfx.fence_fd() {
+                epoll::add(
+                    &epoll,
+                    fd,
+                    epoll::EventData::new_u64(TOK_TIMELINE),
+                    epoll::EventFlags::IN | epoll::EventFlags::ET,
+                )
+                .map_err(|e| io_err("epoll_ctl", e))?;
+            }
 
+            (epoll, host_source_count)
+        };
         let mut outputs = Vec::new();
         for (i, desc) in host.outputs().iter().enumerate() {
-            let timer = timerfd_create(
-                TimerfdClockId::Monotonic,
-                TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-            )
-            .map_err(|e| io_err("timerfd_create", e))?;
-            epoll::add(
-                &epoll,
-                &timer,
-                epoll::EventData::new_u64(TOK_TIMER + i as u64),
-                epoll::EventFlags::IN,
-            )
-            .map_err(|e| io_err("epoll_ctl", e))?;
+            #[cfg(target_os = "linux")]
+            let timer = {
+                let timer = timerfd_create(
+                    TimerfdClockId::Monotonic,
+                    TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+                )
+                .map_err(|e| io_err("timerfd_create", e))?;
+                epoll::add(
+                    &epoll,
+                    &timer,
+                    epoll::EventData::new_u64(TOK_TIMER + i as u64),
+                    epoll::EventFlags::IN,
+                )
+                .map_err(|e| io_err("epoll_ctl", e))?;
+                timer
+            };
+            #[cfg(not(target_os = "linux"))]
+            let timer = Timer::default();
             outputs.push(OutputState::new(desc, timer, cfg.unpaced));
             if let Some(idle) = status.idle.get(i) {
                 idle.store(true, Ordering::Relaxed);
@@ -967,8 +998,10 @@ impl<H: Host> Stage<H> {
             #[cfg(feature = "measure")]
             overruns: Vec::new(),
             links,
+            #[cfg(target_os = "linux")]
             epoll,
             in_flight: std::array::from_fn(|_| None),
+            #[cfg(target_os = "linux")]
             host_source_count,
             clock_step: None,
             snaps: [None, None],
@@ -1441,6 +1474,7 @@ impl<H: Host> Stage<H> {
         self.run_with(&mut crate::surfaces::NoExtension)
     }
 
+    #[cfg(target_os = "linux")]
     pub fn run_with<E: crate::surfaces::StageExtension<H>>(&mut self, ext: &mut E) -> StageReport {
         self.stats.register();
         let ext_count = {
@@ -1657,6 +1691,7 @@ impl<H: Host> Stage<H> {
         self.report()
     }
 
+    #[cfg(target_os = "linux")]
     fn host_wants_poll(&self) -> bool {
         self.host.wants_poll()
     }
@@ -1677,7 +1712,9 @@ impl<H: Host> Stage<H> {
             if timers & (1 << o) == 0 {
                 continue;
             }
+            #[cfg(target_os = "linux")]
             let mut buf = [0u8; 8];
+            #[cfg(target_os = "linux")]
             let _ = rustix::io::read(&self.outputs[o].timer, &mut buf);
             let now = now_ns();
             if self.outputs[o].clock.on_timer(now) {
@@ -1871,6 +1908,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn on_fences(&mut self, fences: u32) {
         let reached = if fences & TIMELINE_RANG != 0 {
             self.gfx.timeline_reached()
@@ -1894,6 +1932,7 @@ impl<H: Host> Stage<H> {
         ready[..n].sort_unstable();
         for &(_, slot) in &ready[..n] {
             if let Some(f) = self.in_flight[slot].take() {
+                #[cfg(target_os = "linux")]
                 if let Some(fd) = &f.fd {
                     let _ = epoll::delete(&self.epoll, fd);
                 }
@@ -3469,6 +3508,7 @@ impl<H: Host> Stage<H> {
         self.gfx.wait_idle();
         for slot in 0..FRAME_SLOTS {
             if let Some(f) = self.in_flight[slot].take() {
+                #[cfg(target_os = "linux")]
                 if let Some(fd) = &f.fd {
                     let _ = epoll::delete(&self.epoll, fd);
                 }
@@ -3506,10 +3546,11 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn register_fence(
         &mut self,
         slot: usize,
-        fd: Option<OwnedFd>,
+        #[cfg(target_os = "linux")] fd: Option<OwnedFd>,
         serial: u64,
         output: usize,
         class: FrameClass,
@@ -3559,6 +3600,7 @@ mod tests {
     #[test]
     fn a_damaged_same_turn_reuses_slack_only_under_full_redraw_pressure() {
         use super::{ArmCtx, FrameClass, OutputDesc, OutputState, TimerAction};
+        #[cfg(target_os = "linux")]
         use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
 
         const P: u64 = 16_666_667;
@@ -3632,6 +3674,7 @@ mod tests {
     #[test]
     fn a_pending_same_turn_repaint_reserves_the_parent_slot_without_a_press() {
         use super::{ArmCtx, FrameClass, OutputDesc, OutputState, TimerAction};
+        #[cfg(target_os = "linux")]
         use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
 
         const P: u64 = 16_666_667;

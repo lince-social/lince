@@ -95,6 +95,7 @@ pub enum SurfaceCtl {
     CancelCapture {
         frame: u64,
     },
+    #[cfg(target_os = "linux")]
     CommitExplicit {
         surface: u64,
         commit: Commit,

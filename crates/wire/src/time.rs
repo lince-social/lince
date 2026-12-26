@@ -1,3 +1,4 @@
+#[cfg(target_os = "linux")]
 use rustix::time::{ClockId, clock_gettime};
 
 pub type Ns = u64;
@@ -16,6 +17,7 @@ pub fn now_ns() -> Ns {
     real_ns()
 }
 
+#[cfg(target_os = "linux")]
 #[inline]
 pub fn real_ns() -> Ns {
     let ts = clock_gettime(ClockId::Monotonic);
@@ -29,6 +31,21 @@ pub fn timer_ns(at: Ns) -> Ns {
         return real_ns().saturating_add(at.saturating_sub(now));
     }
     at
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn real_ns() -> Ns {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_nanos() as Ns
+        + NS_PER_SEC
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn thread_cpu_ns() -> Ns {
+    0
 }
 
 pub mod test_clock {
@@ -87,6 +104,7 @@ pub mod test_clock {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[inline]
 pub fn thread_cpu_ns() -> Ns {
     let ts = clock_gettime(ClockId::ThreadCPUTime);

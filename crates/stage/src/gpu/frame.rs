@@ -8,6 +8,7 @@ use crate::geom::IRect;
 use crate::scene::types::DrawCmd;
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
+#[cfg(target_os = "linux")]
 use std::os::fd::{BorrowedFd, FromRawFd, OwnedFd};
 use std::sync::Arc;
 
@@ -125,6 +126,7 @@ pub struct SubmitInfo {
 #[derive(Debug)]
 pub enum FrameFence {
     Done,
+    #[cfg(target_os = "linux")]
     SyncFile(OwnedFd),
     Timeline,
 }
@@ -271,10 +273,16 @@ impl FramePool {
         // SAFETY: valid create info; the pool is used by the Stage thread only.
         let cmd_pool =
             unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
+        #[cfg(target_os = "linux")]
         let watch = super::fence::FenceWatch::new(&shared);
+        #[cfg(target_os = "linux")]
         let deadlines = watch
             .as_ref()
             .map_or_else(|| super::fence::deadlines_for(None), |w| w.deadlines);
+        #[cfg(not(target_os = "linux"))]
+        let watch = Some(super::fence::FenceWatch::new(&shared)?);
+        #[cfg(not(target_os = "linux"))]
+        let deadlines = false;
         let mut this = FramePool {
             gpu: gpu.clone(),
             shared: shared.clone(),
@@ -325,10 +333,14 @@ impl FramePool {
             });
         }
         for cb in cbs {
+            #[cfg(target_os = "linux")]
             let mut export = vk::ExportFenceCreateInfo::default()
                 .handle_types(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+            #[cfg(target_os = "linux")]
             let fence_info = vk::FenceCreateInfo::default().push_next(&mut export);
             // SAFETY: valid create info; SYNC_FD export was verified at device selection.
+            #[cfg(not(target_os = "linux"))]
+            let fence_info = vk::FenceCreateInfo::default();
             let fence = unsafe { dev.create_fence(&fence_info, None) }.ctx("vkCreateFence")?;
             // SAFETY: valid create info.
             let semaphore =
@@ -448,6 +460,7 @@ impl FramePool {
         (self.fast_replays, self.fast_records)
     }
 
+    #[cfg(target_os = "linux")]
     pub fn fence_fd(&self) -> Option<BorrowedFd<'_>> {
         self.watch.as_ref().map(|w| w.fd())
     }
@@ -456,6 +469,7 @@ impl FramePool {
         self.watch.as_mut().map_or(0, |w| w.reached())
     }
 
+    #[cfg(target_os = "linux")]
     pub fn fence_deadline(&self, serial: u64, deadline_ns: u64) {
         if let Some(w) = &self.watch {
             w.set_deadline(serial, deadline_ns);
@@ -2760,7 +2774,7 @@ impl<'a> FrameEncoder<'a> {
         let slot = &self.pool.slots[self.slot];
         let (fence, semaphore) = (slot.fence, slot.semaphore);
         let timeline = self.pool.watch.as_ref().map(|w| w.timeline());
-        let by_eventfd = timeline.is_some() && !info.sync_file;
+        let by_eventfd = timeline.is_some() && (!cfg!(target_os = "linux") || !info.sync_file);
         let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(self.cb)];
         let mut signals = [vk::SemaphoreSubmitInfo::default(); 2];
         let mut signal_count = 0;
@@ -2837,6 +2851,16 @@ impl<'a> FrameEncoder<'a> {
         }
 
         let fence = match self.pool.watch.as_mut() {
+            #[cfg(not(target_os = "linux"))]
+            None => return Err(GpuError::Missing("GPU completion timeline".into())),
+            #[cfg(not(target_os = "linux"))]
+            Some(w) => {
+                if !w.arm(self.serial) {
+                    return Err(GpuError::Platform("GPU completion thread stopped".into()));
+                }
+                FrameFence::Timeline
+            }
+            #[cfg(target_os = "linux")]
             Some(w) if by_eventfd => {
                 if w.arm(self.serial) {
                     FrameFence::Timeline
@@ -2845,6 +2869,7 @@ impl<'a> FrameEncoder<'a> {
                     FrameFence::Done
                 }
             }
+            #[cfg(target_os = "linux")]
             _ => {
                 let get = vk::FenceGetFdInfoKHR::default()
                     .fence(fence)

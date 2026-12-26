@@ -3,9 +3,12 @@ use crate::stage::Stage;
 use crate::stage::input::ProgramEv;
 use crate::time::{Ns, now_ns};
 use lince_wire::{InputSeq, ItemId, UiEvent};
+#[cfg(target_os = "linux")]
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(target_os = "linux")]
+use std::time::Instant;
 
 pub const PASTE_LIMIT: usize = 64 << 20;
 
@@ -36,7 +39,10 @@ enum Owner {
 
 #[derive(Debug)]
 enum Waiter {
+    #[cfg(target_os = "linux")]
     Program(OwnedFd),
+    #[cfg(not(target_os = "linux"))]
+    Desktop,
     Paste {
         item: ItemId,
         seq: InputSeq,
@@ -103,6 +109,7 @@ fn desktop_mime(offered: &[Box<str>], requested: &str) -> Option<Box<str>> {
         .cloned()
 }
 
+#[cfg(target_os = "linux")]
 pub fn read_within(fd: OwnedFd, limit: usize, idle: Duration, total: Duration) -> Option<Vec<u8>> {
     use rustix::event::{PollFd, PollFlags, poll};
     use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
@@ -138,6 +145,7 @@ pub fn read_within(fd: OwnedFd, limit: usize, idle: Duration, total: Duration) -
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn write_within(fd: OwnedFd, data: &[u8], idle: Duration, total: Duration) -> bool {
     use rustix::event::{PollFd, PollFlags, poll};
     use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
@@ -232,6 +240,7 @@ impl<H: Host> Stage<H> {
                     }
                 }
             }
+            #[cfg(target_os = "linux")]
             ClipboardEvent::Send { id, mime, fd } => {
                 if let Owner::Native { id: current, mimes } = owner
                     && *current == id
@@ -268,7 +277,17 @@ impl<H: Host> Stage<H> {
         }
         let offered: Arc<[Box<str>]> = mimes.clone().into();
         c.owners[k] = Owner::Native { id, mimes };
-        if c.shared {
+        #[cfg(not(target_os = "linux"))]
+        if !primary && let Some(mime) = desktop_mime(&offered, "text/plain") {
+            c.waiting.push(Waiting {
+                id,
+                mime: mime.clone(),
+                who: Waiter::Desktop,
+                until: now_ns() + NATIVE_WAIT_NS,
+            });
+            self.send_ui(UiEvent::SelectionRequest { id, mime });
+        }
+        if self.shell.clipboard.shared {
             self.tell_glue(ProgramEv::Selection {
                 primary,
                 mimes: Some(offered),
@@ -331,6 +350,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub fn selection_requested(&mut self, primary: bool, mime: &str, fd: OwnedFd) {
         let Owner::Native { id, .. } = self.shell.clipboard.owners[usize::from(primary)] else {
             return;
@@ -359,11 +379,20 @@ impl<H: Host> Stage<H> {
             return;
         };
         match self.shell.clipboard.waiting.remove(k).who {
+            #[cfg(target_os = "linux")]
             Waiter::Program(fd) => {
                 self.shell.clipboard.counts[2] += 1;
                 let _ = std::thread::Builder::new()
                     .name("selection-write".into())
                     .spawn(move || write_within(fd, &data, PIPE_IDLE, PIPE_TOTAL));
+            }
+            #[cfg(not(target_os = "linux"))]
+            Waiter::Desktop => {
+                if matches!(&self.shell.clipboard.owners[0], Owner::Native { id: owner, .. } if *owner == id)
+                    && let Ok(text) = std::str::from_utf8(&data)
+                {
+                    self.host.set_clipboard_text(text);
+                }
             }
             Waiter::Paste { item, seq, asked } => self.answer_paste(item, seq, Some((asked, data))),
         }

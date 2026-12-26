@@ -1,12 +1,17 @@
+#[cfg(target_os = "linux")]
 use rustix::event::{EventfdFlags, eventfd};
 use std::collections::VecDeque;
+#[cfg(target_os = "linux")]
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::thread::Thread;
 
 enum Waker {
+    #[cfg(target_os = "linux")]
     Eventfd(OwnedFd),
+    #[cfg(not(target_os = "linux"))]
+    Callback(Box<dyn Fn() + Send + Sync>),
     Parked(OnceLock<Thread>),
 }
 
@@ -26,6 +31,7 @@ impl std::fmt::Debug for Wake {
 }
 
 impl Wake {
+    #[cfg(target_os = "linux")]
     pub fn eventfd() -> std::io::Result<Arc<Wake>> {
         let fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?;
         Ok(Arc::new(Wake {
@@ -36,6 +42,7 @@ impl Wake {
         }))
     }
 
+    #[cfg(target_os = "linux")]
     pub fn eventfd_always() -> std::io::Result<Arc<Wake>> {
         let fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?;
         Ok(Arc::new(Wake {
@@ -44,6 +51,21 @@ impl Wake {
             waker: Waker::Eventfd(fd),
             sent: AtomicU64::new(0),
         }))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn eventfd() -> std::io::Result<Arc<Wake>> {
+        Ok(Self::parked())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn callback(wake: impl Fn() + Send + Sync + 'static) -> Arc<Wake> {
+        Arc::new(Wake {
+            armed: AtomicBool::new(false),
+            always: true,
+            waker: Waker::Callback(Box::new(wake)),
+            sent: AtomicU64::new(0),
+        })
     }
 
     pub fn parked() -> Arc<Wake> {
@@ -66,8 +88,10 @@ impl Wake {
         })
     }
 
+    #[cfg(target_os = "linux")]
     pub fn fd(&self) -> Option<BorrowedFd<'_>> {
         match &self.waker {
+            #[cfg(target_os = "linux")]
             Waker::Eventfd(fd) => Some(fd.as_fd()),
             Waker::Parked(_) => None,
         }
@@ -87,6 +111,7 @@ impl Wake {
     }
 
     pub fn drain(&self) {
+        #[cfg(target_os = "linux")]
         if let Waker::Eventfd(fd) = &self.waker {
             let mut buf = [0u8; 8];
             let _ = rustix::io::read(fd, &mut buf);
@@ -108,9 +133,12 @@ impl Wake {
 
     fn fire(&self) {
         match &self.waker {
+            #[cfg(target_os = "linux")]
             Waker::Eventfd(fd) => {
                 let _ = rustix::io::write(fd, &1u64.to_ne_bytes());
             }
+            #[cfg(not(target_os = "linux"))]
+            Waker::Callback(callback) => callback(),
             Waker::Parked(cell) => {
                 if let Some(t) = cell.get() {
                     t.unpark();
@@ -409,7 +437,9 @@ impl ThreadStats {
     }
 
     pub fn register(&self) {
+        #[cfg(target_os = "linux")]
         let tid = rustix::thread::gettid();
+        #[cfg(target_os = "linux")]
         self.tid
             .store(tid.as_raw_nonzero().get() as u32, Ordering::Relaxed);
     }

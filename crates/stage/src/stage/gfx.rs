@@ -1,6 +1,7 @@
+#[cfg(target_os = "linux")]
+use crate::gpu::FrameFence;
 use crate::gpu::{
-    BlockGrant, FrameFence, FramePool, FrameTimes, Gpu, GpuError, GpuResult, PipelineSet,
-    SceneBindings,
+    BlockGrant, FramePool, FrameTimes, Gpu, GpuError, GpuResult, PipelineSet, SceneBindings,
 };
 use crate::scene::table::VecSink;
 use crate::scene::types::{BLOCK_PRIMS, MAX_BLOCKS, Prim};
@@ -16,11 +17,14 @@ pub(crate) struct VulkanGfx {
 
 #[derive(Debug, Default)]
 pub(crate) struct NullGpu {
+    #[cfg(target_os = "linux")]
     pub script: std::collections::VecDeque<u64>,
+    #[cfg(target_os = "linux")]
     pub steady: u64,
     pub done_at: [u64; crate::gpu::frame::FRAME_SLOTS],
 }
 
+#[cfg(target_os = "linux")]
 impl NullGpu {
     pub fn next(&mut self) -> u64 {
         self.script.pop_front().unwrap_or(self.steady)
@@ -49,6 +53,7 @@ impl Gfx {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn fence_fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
         match self {
             Gfx::Vulkan(v) => v.frames.fence_fd(),
@@ -63,6 +68,7 @@ impl Gfx {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn fence_deadline(&self, fence: &FrameFence, serial: u64, deadline_ns: u64) {
         let Gfx::Vulkan(v) = self else {
             return;

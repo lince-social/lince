@@ -5,6 +5,7 @@ use super::{Gpu, GpuError, GpuResult, VkCtx};
 use crate::surfaces::{DmabufDesc, DmabufFormats, ImportError, drm_format};
 use ash::vk;
 use std::collections::BTreeMap;
+#[cfg(target_os = "linux")]
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::ptr::NonNull;
 use std::sync::Arc;
@@ -250,6 +251,19 @@ pub(crate) fn verify_formats(shared: &DeviceShared) -> BTreeMap<u32, Vec<Verifie
     out
 }
 
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn import_dmabuf_image(
+    _: &DeviceShared,
+    _: &ash::khr::external_memory_fd::Device,
+    _: &DmabufDesc,
+    _: vk::Format,
+    _: bool,
+    _: vk::ImageUsageFlags,
+) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView, Counted), String> {
+    Err("DMA-BUF import requires Linux".into())
+}
+
+#[cfg(target_os = "linux")]
 pub(crate) fn import_dmabuf_image(
     shared: &DeviceShared,
     mem_fd: &ash::khr::external_memory_fd::Device,

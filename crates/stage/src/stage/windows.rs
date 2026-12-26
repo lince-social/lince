@@ -6,20 +6,28 @@ use crate::scene::alloc::ArenaRange;
 use crate::scene::types::{Kind, Prim, SurfaceGpu, prim_flags, surface_flags};
 use crate::shell::placements::{Authority, ContentRef, Pose, Row};
 use crate::shell::view::{Lod, VisRow};
+#[cfg(target_os = "linux")]
+use crate::surfaces::ExplicitSync;
 use crate::surfaces::{
-    Attach, Commit, ContentType, DmabufDesc, DmabufFormats, ExplicitSync, ImportError,
-    PresentationHint, ShmCopy, ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface,
-    drm_format, presentation_flags,
+    Attach, Commit, ContentType, DmabufDesc, DmabufFormats, ImportError, PresentationHint, ShmCopy,
+    ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface, drm_format, presentation_flags,
 };
 use crate::sync::{Receiver, Sender, Wake, mailbox};
 use crate::time::{Ns, now_ns};
+#[cfg(target_os = "linux")]
 use rustix::event::epoll;
 use std::collections::{HashMap, VecDeque};
+#[cfg(not(target_os = "linux"))]
+use std::fs::File as OwnedFd;
+#[cfg(target_os = "linux")]
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 
+#[cfg(target_os = "linux")]
 pub(crate) const TOK_READY: u64 = 0x400;
+#[cfg(target_os = "linux")]
 pub(crate) const MAX_WATCHES: usize = 1024;
+#[cfg(target_os = "linux")]
 pub(crate) const TOK_EXT: u64 = 0x1_0000;
 
 #[derive(Debug)]
@@ -114,7 +122,9 @@ struct BufferEntry {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PendState {
+    #[cfg(target_os = "linux")]
     Held(usize),
+    #[cfg(target_os = "linux")]
     Waiting(usize),
     Ready,
     Queued,
@@ -224,6 +234,7 @@ pub(crate) struct Surfaces {
     pub(crate) window_zoom: Vec<f64>,
     free_slots: Vec<u32>,
     next_slot: u32,
+    #[cfg(target_os = "linux")]
     watches: Vec<Option<(u64, OwnedFd)>>,
     held_latched: u64,
     held_watched: u64,
@@ -238,6 +249,7 @@ pub(crate) struct Surfaces {
     pub(crate) images: super::images::Images,
     pub(crate) captures: super::capture::Captures,
     pub(crate) media: super::media::Streams,
+    #[cfg(target_os = "linux")]
     drm: Option<crate::gpu::syncobj::DrmSync>,
     timelines: HashMap<usize, (Arc<OwnedFd>, u32)>,
     timeline_imports: u64,
@@ -254,6 +266,7 @@ pub(crate) struct Surfaces {
     copying: Vec<u64>,
     reading: Vec<u64>,
     foreign_refs: HashMap<u32, (u32, usize)>,
+    #[cfg(target_os = "linux")]
     free_watches: Vec<usize>,
     cursors: HashMap<u64, (u64, crate::host::CursorImage)>,
     cursor_serial: u64,
@@ -688,7 +701,9 @@ pub(crate) fn callbacks_at_frames_phase() -> bool {
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_CALLBACK_PHASE").map_or(true, |v| v != "late"))
 }
 
+#[cfg(target_os = "linux")]
 fn fence_signalled(fd: &OwnedFd) -> bool {
+    #[cfg(target_os = "linux")]
     use rustix::event::{PollFd, PollFlags, poll};
     let mut fds = [PollFd::new(fd, PollFlags::IN)];
     let zero = rustix::time::Timespec {
@@ -943,6 +958,7 @@ impl<H: Host> Stage<H> {
         self.commit_with_release(surface, commit, None);
     }
 
+    #[cfg(target_os = "linux")]
     pub fn commit_explicit(
         &mut self,
         surface: u64,
@@ -975,6 +991,7 @@ impl<H: Host> Stage<H> {
         self.commit_with_release(surface, commit, release);
     }
 
+    #[cfg(target_os = "linux")]
     fn sync_device(&mut self) -> Option<&crate::gpu::syncobj::DrmSync> {
         if self.surfaces.drm.is_none() {
             let minor = self
@@ -990,11 +1007,13 @@ impl<H: Host> Stage<H> {
         self.surfaces.drm.as_ref()
     }
 
+    #[cfg(target_os = "linux")]
     fn timeline_handle(&mut self, timeline: &Arc<OwnedFd>) -> Option<u32> {
         let key = Arc::as_ptr(timeline) as usize;
         if let Some(&(_, handle)) = self.surfaces.timelines.get(&key) {
             return Some(handle);
         }
+        #[cfg(target_os = "linux")]
         self.sweep_timelines();
         let handle = self
             .sync_device()?
@@ -1007,6 +1026,7 @@ impl<H: Host> Stage<H> {
         Some(handle)
     }
 
+    #[cfg(target_os = "linux")]
     fn sweep_timelines(&mut self) {
         let Surfaces { timelines, drm, .. } = &mut self.surfaces;
         let Some(drm) = drm.as_ref() else {
@@ -1021,6 +1041,7 @@ impl<H: Host> Stage<H> {
         });
     }
 
+    #[cfg(target_os = "linux")]
     fn signal_release(&mut self, p: &SyncPoint) {
         let ok = self.timeline_handle(&p.timeline).is_some_and(|h| {
             self.surfaces
@@ -1040,6 +1061,11 @@ impl<H: Host> Stage<H> {
         {
             drm.destroy(handle);
         }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn signal_release(&mut self, _: &SyncPoint) {
+        self.surfaces.sync_errors += 1;
     }
 
     fn release_point_after(&mut self, p: SyncPoint, last: u64) {
@@ -1252,24 +1278,32 @@ impl<H: Host> Stage<H> {
             merge_rects(&mut s.shm_damage, &rects);
             PendState::Queued
         } else {
-            let shown = self
-                .surfaces
-                .surfaces
-                .get(&surface)
-                .and_then(|s| s.window)
-                .and_then(|w| self.surfaces.windows.get(w as usize))
-                .is_some_and(|w| w.mapped && w.views != 0);
-            match ready {
-                Some(fd) if fence_signalled(&fd) => PendState::Ready,
-                Some(fd) if shown => match self.hold_fence(surface, fd) {
-                    Some(i) => PendState::Held(i),
+            #[cfg(target_os = "linux")]
+            {
+                let shown = self
+                    .surfaces
+                    .surfaces
+                    .get(&surface)
+                    .and_then(|s| s.window)
+                    .and_then(|w| self.surfaces.windows.get(w as usize))
+                    .is_some_and(|w| w.mapped && w.views != 0);
+                match ready {
+                    Some(fd) if fence_signalled(&fd) => PendState::Ready,
+                    Some(fd) if shown => match self.hold_fence(surface, fd) {
+                        Some(i) => PendState::Held(i),
+                        None => PendState::Ready,
+                    },
+                    Some(fd) => match self.watch(surface, fd) {
+                        Some(i) => PendState::Waiting(i),
+                        None => PendState::Ready,
+                    },
                     None => PendState::Ready,
-                },
-                Some(fd) => match self.watch(surface, fd) {
-                    Some(i) => PendState::Waiting(i),
-                    None => PendState::Ready,
-                },
-                None => PendState::Ready,
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                debug_assert!(ready.is_none());
+                PendState::Ready
             }
         };
         let s = self
@@ -1293,6 +1327,7 @@ impl<H: Host> Stage<H> {
                 self.surfaces.to_latch.push(surface);
                 self.damage_surface_pending(surface);
             }
+            #[cfg(target_os = "linux")]
             PendState::Held(_) => {
                 self.surfaces.to_latch.push(surface);
                 self.dirty_surface_outputs(surface);
@@ -1453,6 +1488,7 @@ impl<H: Host> Stage<H> {
             let h = self.shell.placements.half_ext[win.row as usize];
             self.set_window_tree(w, [2.0 * h[0], 2.0 * h[1]], &tree);
         }
+        #[cfg(target_os = "linux")]
         self.sweep_timelines();
     }
 
@@ -1718,6 +1754,7 @@ impl<H: Host> Stage<H> {
             }
             C::DestroyBuffer { buffer } => self.destroy_buffer(buffer),
             C::Commit { surface, commit } => self.commit(surface, commit),
+            #[cfg(target_os = "linux")]
             C::CommitExplicit {
                 surface,
                 commit,
@@ -1779,6 +1816,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn watch(&mut self, surface: u64, fd: OwnedFd) -> Option<usize> {
         let w = &mut self.surfaces.watches;
         let i = match self.surfaces.free_watches.pop() {
@@ -1804,6 +1842,7 @@ impl<H: Host> Stage<H> {
         Some(i)
     }
 
+    #[cfg(target_os = "linux")]
     fn hold_fence(&mut self, surface: u64, fd: OwnedFd) -> Option<usize> {
         let w = &mut self.surfaces.watches;
         let i = match self.surfaces.free_watches.pop() {
@@ -1818,6 +1857,7 @@ impl<H: Host> Stage<H> {
         Some(i)
     }
 
+    #[cfg(target_os = "linux")]
     fn recheck_held(&mut self, surface: u64, i: usize) {
         let Some(Some((_, fd))) = self.surfaces.watches.get(i) else {
             return;
@@ -1853,6 +1893,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn release_hold(&mut self, i: usize) {
         if let Some(entry) = self.surfaces.watches.get_mut(i)
             && entry.take().is_some()
@@ -1861,6 +1902,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn unwatch(&mut self, i: usize) {
         if let Some((_, fd)) = self.surfaces.watches.get_mut(i).and_then(Option::take) {
             let _ = epoll::delete(&self.epoll, &fd);
@@ -1868,6 +1910,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn on_surface_ready(&mut self, i: usize) {
         let Some((surface, fd)) = self.surfaces.watches.get_mut(i).and_then(Option::take) else {
             return;
@@ -1906,7 +1949,9 @@ impl<H: Host> Stage<H> {
             self.surfaces.owing.push(surface);
         }
         match p.state {
+            #[cfg(target_os = "linux")]
             PendState::Waiting(i) => self.unwatch(i),
+            #[cfg(target_os = "linux")]
             PendState::Held(i) => self.release_hold(i),
             _ => {}
         }
@@ -2106,6 +2151,7 @@ impl<H: Host> Stage<H> {
             if holding && self.latch_held(surface) {
                 continue;
             }
+            #[cfg(target_os = "linux")]
             if let Some(PendState::Held(i)) = self
                 .surfaces
                 .surfaces

@@ -27,9 +27,11 @@ use crate::shell::{DynState, Shell, Stream};
 use crate::stage::proto::UiEvent;
 use crate::stage::{GlidePolicy, set_timer};
 use crate::text::exact::{TextTables, UPLOAD_BUDGET_BYTES};
+#[cfg(target_os = "linux")]
+use crate::time::NS_PER_SEC;
 #[cfg(feature = "measure")]
 use crate::time::thread_cpu_ns;
-use crate::time::{NS_PER_SEC, Ns, now_ns};
+use crate::time::{Ns, now_ns};
 use bytemuck::Pod;
 use std::sync::atomic::Ordering;
 
@@ -278,6 +280,7 @@ pub(crate) struct ClockStep {
 
 const CLOCK_STEP_AGAIN: u8 = 4;
 
+#[cfg(target_os = "linux")]
 fn simulated_fence(at: Ns) -> Option<std::os::fd::OwnedFd> {
     use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
     let fd = timerfd_create(
@@ -288,6 +291,7 @@ fn simulated_fence(at: Ns) -> Option<std::os::fd::OwnedFd> {
     arm_simulated_fence(&fd, at).then_some(fd)
 }
 
+#[cfg(target_os = "linux")]
 fn arm_simulated_fence(fd: &std::os::fd::OwnedFd, at: Ns) -> bool {
     use rustix::time::{Itimerspec, TimerfdTimerFlags, Timespec, timerfd_settime};
     let at = crate::time::timer_ns(at).max(1);
@@ -1103,8 +1107,10 @@ impl<H: Host> Stage<H> {
             let view = &mut self.shell.views[vf.id as usize];
             view.drawn_camera = Some(view.camera);
         }
+        #[cfg(target_os = "linux")]
         self.gfx
             .fence_deadline(&recorded.submitted.fence, serial, target_vblank);
+        #[cfg(target_os = "linux")]
         if let FrameFence::SyncFile(fd) = &recorded.submitted.fence {
             self.host
                 .render_done(o, serial, std::os::fd::AsFd::as_fd(fd));
@@ -1192,13 +1198,26 @@ impl<H: Host> Stage<H> {
         });
         let slot = recorded.submitted.slot;
         match recorded.submitted.fence {
+            #[cfg(target_os = "linux")]
             FrameFence::SyncFile(fd) => {
                 self.counters.fence_sync_files += 1;
                 self.register_fence(slot, Some(fd), serial, o, class, predicted);
             }
             FrameFence::Timeline => {
-                self.counters.fence_eventfds += 1;
-                self.register_fence(slot, None, serial, o, class, predicted);
+                #[cfg(target_os = "linux")]
+                {
+                    self.counters.fence_eventfds += 1;
+                    self.register_fence(slot, None, serial, o, class, predicted);
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    self.in_flight[slot] = Some(super::InFlight {
+                        serial,
+                        output: o,
+                        class,
+                        predicted_ns: predicted,
+                    });
+                }
             }
             FrameFence::Done => self.frame_completed(serial, slot, o, class, predicted),
         }
@@ -2662,6 +2681,7 @@ impl<H: Host> Stage<H> {
         }
         null.last_submitted = serial;
         let staging_bytes = null.sink.0.len() as u64;
+        #[cfg(target_os = "linux")]
         let (slot, fence) = match null.gpu.next() {
             0 => (0, FrameFence::Done),
             ns => {
@@ -2676,6 +2696,8 @@ impl<H: Host> Stage<H> {
                 }
             }
         };
+        #[cfg(not(target_os = "linux"))]
+        let (slot, fence) = (0, FrameFence::Done);
         Ok(Recorded {
             item_table_bytes: 0,
             surface_table_bytes: 0,
@@ -2701,6 +2723,7 @@ impl<H: Host> Stage<H> {
         self.serial
     }
 
+    #[cfg(target_os = "linux")]
     pub fn simulate_gpu_ns(&mut self, script: &[u64], steady: u64) {
         if let Gfx::Null(null) = &mut self.gfx {
             null.gpu = super::gfx::NullGpu {
@@ -2712,6 +2735,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn virtual_due(&mut self, mut timers: u32, fences: u32) -> (u32, u32) {
+        #[cfg(target_os = "linux")]
         let fences = self.simulated_fences(fences);
         if lince_wire::time::test_clock::current().is_none() {
             return (timers, fences);
@@ -2816,6 +2840,7 @@ impl<H: Host> Stage<H> {
         next
     }
 
+    #[cfg(target_os = "linux")]
     fn simulated_fences(&mut self, mut fences: u32) -> u32 {
         let Gfx::Null(null) = &mut self.gfx else {
             return fences;

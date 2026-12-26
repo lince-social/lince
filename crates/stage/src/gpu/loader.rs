@@ -1,6 +1,9 @@
 use ash::vk;
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::path::Path;
+use std::path::PathBuf;
 
+#[cfg(target_os = "linux")]
 const LOADER_DRIVER_VARIABLES: [&str; 5] = [
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
@@ -9,6 +12,7 @@ const LOADER_DRIVER_VARIABLES: [&str; 5] = [
     "VK_LOADER_DRIVERS_DISABLE",
 ];
 
+#[cfg(target_os = "linux")]
 pub(crate) fn library_for(kernel_driver: &str) -> Option<&'static str> {
     Some(match kernel_driver {
         "i915" | "xe" => "libvulkan_intel.so",
@@ -26,6 +30,7 @@ pub(crate) fn library_for(kernel_driver: &str) -> Option<&'static str> {
 }
 
 pub(crate) struct DirectDrivers {
+    #[cfg(target_os = "linux")]
     pub libraries: Vec<libloading::Library>,
     pub entries: Vec<vk::PFN_vkGetInstanceProcAddr>,
     pub paths: Vec<PathBuf>,
@@ -41,9 +46,16 @@ impl std::fmt::Debug for DirectDrivers {
 
 pub(crate) enum Choice {
     Loader(String),
+    #[cfg(target_os = "linux")]
     Direct(DirectDrivers),
 }
 
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn choose(_: Option<(i64, i64)>, _: bool) -> Choice {
+    Choice::Loader("system".into())
+}
+
+#[cfg(target_os = "linux")]
 pub(crate) fn choose(drm_node: Option<(i64, i64)>, loader_has_extension: bool) -> Choice {
     let forced = std::env::var_os("LINCE_STAGE_VULKAN_DRIVER").filter(|v| !v.is_empty());
     if forced.as_deref().is_some_and(|v| v == "loader") {
@@ -131,6 +143,7 @@ pub(crate) fn choose(drm_node: Option<(i64, i64)>, loader_has_extension: bool) -
     }
 }
 
+#[cfg(target_os = "linux")]
 fn kernel_drivers(drm_node: Option<(i64, i64)>) -> Vec<String> {
     let driver_of = |dev: &Path| {
         std::fs::read_link(dev.join("driver"))
@@ -165,6 +178,7 @@ fn kernel_drivers(drm_node: Option<(i64, i64)>) -> Vec<String> {
     out
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn search_dirs() -> Vec<PathBuf> {
     let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let home = var("HOME").map(PathBuf::from);
@@ -196,6 +210,7 @@ pub(crate) fn search_dirs() -> Vec<PathBuf> {
         .collect()
 }
 
+#[cfg(target_os = "linux")]
 fn manifests_in(dirs: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for d in dirs {
@@ -213,6 +228,7 @@ fn manifests_in(dirs: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn manifest_library(manifest: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(manifest).ok()?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -225,7 +241,7 @@ pub(crate) fn manifest_library(manifest: &Path) -> Option<PathBuf> {
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 

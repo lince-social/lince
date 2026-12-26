@@ -1,12 +1,19 @@
+#[cfg(target_os = "linux")]
 pub mod headless;
+#[cfg(not(target_os = "linux"))]
+pub mod native;
+#[cfg(target_os = "linux")]
 pub mod nested;
+#[cfg(target_os = "linux")]
 pub mod null;
+#[cfg(target_os = "linux")]
 pub mod seat;
 
 use crate::gpu::{PresentWait, TargetImage};
 use crate::input::InputClass;
 use crate::scene::damage::Region;
 use crate::time::Ns;
+#[cfg(target_os = "linux")]
 use std::os::fd::BorrowedFd;
 
 pub use lince_wire::input::{AbsolutePreference, AbsolutePreferences};
@@ -165,6 +172,15 @@ pub enum HostEvent {
         code: u32,
         t_dev: Ns,
     },
+    #[cfg(not(target_os = "linux"))]
+    NativeKey {
+        code: u32,
+        symbol: u32,
+        pressed: bool,
+        repeat: bool,
+        text: Option<char>,
+        t_dev: Ns,
+    },
     Key { code: u32, pressed: bool, t_dev: Ns },
     Modifiers { masks: [u32; 4] },
     Keymap,
@@ -206,6 +222,7 @@ pub enum HostEvent {
 pub enum ClipboardEvent {
     Selection(Vec<Box<str>>),
     Cancelled(u32),
+    #[cfg(target_os = "linux")]
     Send {
         id: u32,
         mime: Box<str>,
@@ -218,6 +235,10 @@ pub enum ClipboardEvent {
 }
 
 pub trait Host {
+    #[cfg(not(target_os = "linux"))]
+    fn set_clipboard_text(&mut self, text: &str);
+    #[cfg(not(target_os = "linux"))]
+    fn wake_deadline(&self) -> Option<Ns>;
     fn offer_clipboard(&mut self, _id: u32, _mimes: &[Box<str>]) {}
     fn clipboard_event(&mut self) -> Option<ClipboardEvent> {
         None
@@ -228,6 +249,7 @@ pub trait Host {
 
     fn outputs(&self) -> &[OutputDesc];
 
+    #[cfg(target_os = "linux")]
     fn sources(&self) -> Vec<BorrowedFd<'_>>;
 
     fn target_formats(&self) -> Vec<crate::gpu::target::TargetFormat>;
@@ -236,6 +258,7 @@ pub trait Host {
 
     fn present(&mut self, o: OutputId, frame: PresentInfo, damage: &Region, cursor: CursorUpdate);
 
+    #[cfg(target_os = "linux")]
     fn render_done(&mut self, o: OutputId, serial: u64, fence: std::os::fd::BorrowedFd<'_>) {
         let _ = (o, serial, fence);
     }

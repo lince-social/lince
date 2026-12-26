@@ -5279,6 +5279,27 @@ impl<H: Host> Stage<H> {
                 height,
             } if known(output, n) => self.on_resize(output, width, height),
             HostEvent::Input { class, code, t_dev } => self.on_input(class, code, t_dev),
+            #[cfg(not(target_os = "linux"))]
+            HostEvent::NativeKey {
+                code,
+                symbol,
+                pressed,
+                repeat,
+                text,
+                t_dev,
+            } => {
+                let symbol = self.seat.keyboard.resolve(code, symbol, pressed);
+                self.route_key(
+                    InputClass::Key,
+                    symbol,
+                    code,
+                    pressed,
+                    repeat,
+                    self.seat.mods,
+                    text.map(|c| c.to_string().into_boxed_str()),
+                    t_dev,
+                );
+            }
             HostEvent::Key {
                 code,
                 pressed,

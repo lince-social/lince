@@ -6,6 +6,7 @@ pub mod cache_file;
 pub mod capture;
 pub mod device;
 pub mod driver_env;
+#[cfg_attr(not(target_os = "linux"), path = "native_fence.rs")]
 pub mod fence;
 pub mod frame;
 pub mod freq;
@@ -15,15 +16,19 @@ pub mod ledger;
 pub(crate) mod loader;
 pub mod memory;
 pub mod pipelines;
+#[cfg(target_os = "linux")]
 pub mod producer;
+#[cfg(target_os = "linux")]
 pub mod scanout;
 pub mod shaders;
 pub mod staging;
 pub mod swapchain;
+#[cfg(target_os = "linux")]
 pub mod syncobj;
 pub mod target;
 pub mod textures;
 pub mod world;
+#[cfg_attr(not(target_os = "linux"), path = "native_wsi.rs")]
 pub mod wsi;
 
 use ash::vk;

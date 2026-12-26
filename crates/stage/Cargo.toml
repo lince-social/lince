@@ -35,15 +35,9 @@ naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
 bytemuck = { version = "=1.25.2", features = ["derive"] }
 # threads and rings
 rtrb = "=0.3.5"
-rustix = { version = "=1.1.6", features = ["event", "time", "thread", "fs"] }
 # nested host
-winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen"] }
 raw-window-handle = "=0.6.2"
-wayland-client = "=0.31.15"
-wayland-backend = { version = "=0.3.17", features = ["client_system"] }
-wayland-protocols = { version = "=0.32.13", features = ["client", "unstable", "staging"] }
 # the keyboard: the Stage's xkb state, keymap and compose (input::keyboard)
-xkbcommon = { version = "=0.8.0", default-features = false }
 # labels: shaping and exact-size hinted raster
 parley = { version = "=0.11.1", default-features = false, features = ["std"] }
 swash = "=0.2.10"
@@ -55,9 +49,25 @@ image = { workspace = true, features = ["webp"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 
-[dev-dependencies]
-# A private desktop socket for the nested seat clipboard test.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "=1.1.6", features = ["event", "time", "thread", "fs"] }
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen"] }
+wayland-client = "=0.31.15"
+wayland-backend = { version = "=0.3.17", features = ["client_system"] }
+wayland-protocols = { version = "=0.32.13", features = ["client", "unstable", "staging"] }
+xkbcommon = { version = "=0.8.0", default-features = false }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06"] }
+arboard = { version = "=3.7.0", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+raw-window-metal = "=1.1.0"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
 wayland-server = "=0.31.14"
+
+[dev-dependencies]
 # the tests' virtual clock (shell's DS-79: `lince_wire::time::test_clock`), never in the product
 lince-wire = { path = "../wire", features = ["test-clock"] }
 

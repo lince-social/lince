@@ -2,6 +2,9 @@ use crate::host::Host;
 use crate::stage::Stage;
 use crate::time::Ns;
 use std::collections::BTreeMap;
+#[cfg(not(target_os = "linux"))]
+use std::fs::File as OwnedFd;
+#[cfg(target_os = "linux")]
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
@@ -399,6 +402,7 @@ impl std::fmt::Display for ImportError {
 impl std::error::Error for ImportError {}
 
 pub trait StageExtension<H: Host> {
+    #[cfg(target_os = "linux")]
     fn sources(&self) -> Vec<BorrowedFd<'_>>;
 
     fn dispatch(&mut self, stage: &mut Stage<H>, now: Ns);
@@ -422,6 +426,7 @@ pub trait StageExtension<H: Host> {
 pub struct NoExtension;
 
 impl<H: Host> StageExtension<H> for NoExtension {
+    #[cfg(target_os = "linux")]
     fn sources(&self) -> Vec<BorrowedFd<'_>> {
         Vec::new()
     }

@@ -553,3 +553,76 @@ fn guarded_token_undo_keeps_later_overrides_and_refuses_a_conflict() {
         "#333333"
     );
 }
+
+#[test]
+fn delta_measurements_match_full_validation_and_expire_on_snapshot_replacement() {
+    let mut state = state();
+    let id = crate::new_uid("placement");
+    let add = mutate(
+        &state,
+        Mutation::Add {
+            placement: id.clone(),
+            workspace: 1,
+            component: Component::Builtin {
+                state: ComponentState::Text {
+                    text: "Snow 雪".into(),
+                },
+            },
+            geometry: Geometry {
+                position: [1., 1.],
+                size: [80., 80.],
+            },
+        },
+    );
+    state.handle(&add).unwrap();
+    for i in 1..105 {
+        let x = f64::from(i);
+        let request = mutate(
+            &state,
+            Mutation::Batch {
+                mutations: vec![
+                    Mutation::Move {
+                        placement: id.clone(),
+                        workspace: 1,
+                        position: [-x * 1.25, 1. / x],
+                    },
+                    Mutation::Resize {
+                        placement: id.clone(),
+                        size: [x + 80., 100.],
+                    },
+                    Mutation::SetToken {
+                        workspace: 1,
+                        placement: (i % 2 == 0).then(|| id.clone()),
+                        theme: None,
+                        token: "SandInk".into(),
+                        value: ((i - 1) % 4 < 2).then(|| "#112233".into()),
+                    },
+                ],
+            },
+        );
+        state.handle(&request).unwrap();
+        let bytes = state.current_measure().unwrap().bytes;
+        assert_eq!(bytes, state.snapshot.measure_full().unwrap());
+        let receipt = state.receipts.last().unwrap();
+        assert_eq!(
+            receipt.encoded_bytes,
+            Some(super::encoded_len(&(&receipt.before, &receipt.after)).unwrap())
+        );
+        if i == 38 {
+            state = serde_json::from_value(serde_json::to_value(&state).unwrap()).unwrap();
+            assert!(state.current_measure().is_none());
+        }
+    }
+    let request = mutate(
+        &state,
+        Mutation::Move {
+            placement: id,
+            workspace: 1,
+            position: [30., 20.],
+        },
+    );
+    Arc::make_mut(&mut state.snapshot).active_workspace = 999;
+    assert!(state.current_measure().is_none());
+    assert!(state.handle(&request).is_err());
+    assert_eq!(state.snapshot.revision, 105);
+}

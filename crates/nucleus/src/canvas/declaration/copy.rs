@@ -154,6 +154,12 @@ impl Definition {
 
 impl Item {
     fn component(&self) -> Result<Component, String> {
+        if self.requires_owner {
+            return Err(format!(
+                "Review {} in its owner before copying. Its local setup is incomplete in this file.",
+                self.id
+            ));
+        }
         let base = self.base()?;
         let Some(parts) = &self.parts else {
             return Ok(base);

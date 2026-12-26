@@ -500,3 +500,56 @@ fn token_patch_only_changes_the_named_value() {
     edits.apply(&set(None)).unwrap();
     assert_eq!(edits, before);
 }
+
+#[test]
+fn guarded_token_undo_keeps_later_overrides_and_refuses_a_conflict() {
+    let mut state = state();
+    let id = crate::new_uid("placement");
+    let add = mutate(
+        &state,
+        Mutation::Add {
+            placement: id.clone(),
+            workspace: 1,
+            component: Component::Builtin {
+                state: ComponentState::Text {
+                    text: "Note".into(),
+                },
+            },
+            geometry: Geometry {
+                position: [1., 1.],
+                size: [80., 80.],
+            },
+        },
+    );
+    state.handle(&add).unwrap();
+    let paint = |state: &mut State, token: &str, value: &str| {
+        let request = mutate(
+            state,
+            Mutation::SetToken {
+                workspace: 1,
+                placement: Some(id.clone()),
+                theme: None,
+                token: token.into(),
+                value: Some(value.into()),
+            },
+        );
+        let Response::Receipt { receipt } = state.handle(&request).unwrap() else {
+            panic!()
+        };
+        receipt.request_id
+    };
+    let blue = paint(&mut state, "SandBackground", "#1155AA");
+    let ink = paint(&mut state, "SandInk", "#101010");
+    let undo = mutate(&state, Mutation::UndoChanges { receipt: blue });
+    state.handle(&undo).unwrap();
+    let tokens = &state.snapshot.placements[0].metadata.tokens;
+    assert!(!tokens.contains_key("SandBackground"));
+    assert_eq!(tokens["SandInk"], "#101010");
+    paint(&mut state, "SandInk", "#333333");
+    let undo = mutate(&state, Mutation::UndoChanges { receipt: ink });
+    assert!(state.handle(&undo).is_err());
+    assert_eq!(
+        state.snapshot.placements[0].metadata.tokens["SandInk"],
+        "#333333"
+    );
+}

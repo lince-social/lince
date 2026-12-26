@@ -656,6 +656,32 @@ mod tests {
     }
 
     #[test]
+    fn an_omitted_private_target_does_not_become_an_unwired_button() {
+        let (mut scene, _) = desk();
+        let note = scene.placements.values().find(|p|matches!(&p.content,Content::Native{kind} if kind.as_ref()==crate::sands::EDITABLE)).unwrap().pid;
+        scene.settings.insert(
+            (note, crate::practice::KEY.into()),
+            Value::Text("private".into()),
+        );
+        let definition = capture::definitions(&scene).unwrap().remove(0).2;
+        let button = definition
+            .layout
+            .items
+            .iter()
+            .find(|p| p.kind == "square")
+            .unwrap();
+        assert!(button.target.is_none() && button.requires_owner);
+        let source = definition.render().unwrap();
+        assert!(!source.contains("Milk"));
+        assert!(
+            Definition::parse(&source)
+                .unwrap()
+                .copy(&nucleus::new_uid("request"))
+                .is_err()
+        );
+    }
+
+    #[test]
     fn copied_workspace_restores_native_content_local_controls_and_inert_programs() {
         use super::super::{View, apply, factories};
         let (mut scene, ws) = desk();

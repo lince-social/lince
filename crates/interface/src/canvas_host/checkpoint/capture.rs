@@ -9,6 +9,8 @@ fn capture_composition(item: &mut Item, state: &nucleus::component::ComponentSta
     if let Ok(records) = api::declaration::passive_bindings(state) {
         item.bindings = records;
         item.state.insert("data".into(), json!(state));
+    } else {
+        item.requires_owner = true;
     }
 }
 
@@ -20,15 +22,16 @@ fn item(
 ) -> Result<Item, String> {
     let native = scene.placements.get(&pid);
     placement.metadata.target = None;
+    let mut requires_owner = false;
     let mut visibility = placement.metadata.visibility.take();
-    if matches!(
-        visibility,
-        Some(api::declaration::Visibility::Reveal { .. })
-    ) && !matches!(native.map(|p|p.visibility),Some(lince_scene::Visibility::Reveal {trigger,..}) if included.contains(&trigger))
+    if let Some(lince_scene::Visibility::Reveal { trigger, .. }) = native.map(|p| p.visibility)
+        && !included.contains(&trigger)
     {
+        requires_owner = true;
         visibility = Some(api::declaration::Visibility::OnDemand);
     }
     let mut result = Item {
+        requires_owner,
         id: placement.id,
         center: placement.geometry.position,
         size: placement.geometry.size,
@@ -44,6 +47,13 @@ fn item(
         target: None,
     };
     if let Some(p) = native {
+        if matches!(p.content, Content::Area)
+            && [crate::areas::ENTER, crate::areas::LEAVE]
+                .iter()
+                .any(|key| scene.settings.contains_key(&(pid, (*key).into())))
+        {
+            result.requires_owner = true;
+        }
         if let Content::Program { app_id, .. } = &p.content {
             result.kind = "program".into();
             if api::declaration::application_id(app_id) {
@@ -83,10 +93,13 @@ fn item(
             if let Some(Value::Pid(target)) = scene
                 .settings
                 .get(&(pid, crate::sands::key::LOCAL_TARGET.into()))
-                && included.contains(target)
-                && *target != pid
+                && *target != Pid::NIL
             {
-                result.target = Some(placement_id(scene, *target));
+                if included.contains(target) && *target != pid {
+                    result.target = Some(placement_id(scene, *target));
+                } else {
+                    result.requires_owner = true;
+                }
             }
         }
     }
@@ -96,6 +109,9 @@ fn item(
         return Ok(result);
     }
     if let Some(edits) = api::authoring::edits_ref(component) {
+        result.requires_owner |= !edits.behaviors.is_empty()
+            || edits.added.values().any(|p| p.component.is_some())
+            || edits.parts.values().any(|p| !p.settings.is_empty());
         let mut public = edits.clone();
         public.defaults.clear();
         public.behaviors.clear();
@@ -138,7 +154,12 @@ fn item(
         api::Component::Builtin { state } => {
             use nucleus::component::ComponentState as State;
             match state {
-                State::Record { record, mode, .. } => {
+                State::Record {
+                    record,
+                    mode,
+                    start_call,
+                } => {
+                    result.requires_owner |= start_call.is_some();
                     result.kind = "record".into();
                     result.bindings.push(record.clone());
                     result.config.insert("mode".into(), json!(mode));

@@ -15,6 +15,39 @@ fn undo_field<T: Clone + PartialEq>(before: &T, after: &T, current: &mut T) -> R
     Ok(())
 }
 
+fn undo_tokens(
+    before: &crate::canvas::style::Tokens,
+    after: &crate::canvas::style::Tokens,
+    current: &mut crate::canvas::style::Tokens,
+) -> Result<(), String> {
+    if before == after {
+        return Ok(());
+    }
+    for token in before
+        .keys()
+        .chain(after.keys())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let original = before.get(token);
+        let applied = after.get(token);
+        if original == applied {
+            continue;
+        }
+        if current.get(token) != applied {
+            return Err("Undo conflicts with a later edit to the same token.".into());
+        }
+        match original {
+            Some(value) => {
+                current.insert(token.clone(), value.clone());
+            }
+            None => {
+                current.remove(token);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn same_authored_binding(left: Option<&SpatialBinding>, right: Option<&SpatialBinding>) -> bool {
     match (left, right) {
         (None, None) => true,
@@ -154,7 +187,7 @@ pub(super) fn undo_placements(
             &after.metadata.target,
             &mut found.metadata.target,
         )?;
-        undo_field(
+        undo_tokens(
             &before.metadata.tokens,
             &after.metadata.tokens,
             &mut found.metadata.tokens,

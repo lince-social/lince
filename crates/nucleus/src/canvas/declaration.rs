@@ -90,6 +90,8 @@ pub enum Visibility {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub requires_owner: bool,
     pub id: String,
     pub kind: String,
     pub center: [f64; 2],

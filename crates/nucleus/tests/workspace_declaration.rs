@@ -363,3 +363,12 @@ fn reading_desk_is_a_valid_private_copy_with_one_relinked_control() {
         definition
     );
 }
+
+#[test]
+fn a_copy_cannot_quietly_drop_its_owners_private_behavior() {
+    let mut definition = desk();
+    definition.layout.items[0].requires_owner = true;
+    let recovered = Definition::parse(&definition.render().unwrap()).unwrap();
+    let err = recovered.copy(&nucleus::new_uid("request")).unwrap_err();
+    assert!(err.contains("in its owner"));
+}

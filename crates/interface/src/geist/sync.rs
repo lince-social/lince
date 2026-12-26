@@ -60,7 +60,7 @@ pub(super) fn describe()->Value {
     schema["sync_address"] = json!({
         "subject":"Mounted Sync, Transfer, Location, Access or Organ panel UID. No part.",
         "direct":"Use sync-<family>/<Command> with its named arguments. Use enabled for Enable, uid for Remove, id for Stop and record for CancelMove. Existing directories use their saved folder. Binding only updates an existing UID.",
-        "wrapper":"Use sync-request/<Request> with command and args. Watch takes page. Capture takes an empty object.",
+        "wrapper":"Use sync-request/<Request> with command and args. Watch takes page. Capture takes selected_only. Use true to capture only selected items.",
         "private":"For files, camera, private forms or credentials choose Prepare next action on that panel. Confirm there, use null arguments for the prepared command, then review the decision within 60 seconds. Keep private arguments out of behavior drafts.",
         "stream":"A new reviewed subscription replaces the previous behavior subscription. Stop watching on the panel or release the binding.",
         "pages":["Directory","Files","Offers","Plugins","Workspace","Access","Transfers","Location","Organs"]

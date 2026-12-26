@@ -48,7 +48,7 @@ pub(super) fn pages()->Vec<(Page,Vec<Native>)> {
             Offer(O::Transfer{id:"move".into(),transfer:"transfer".into(),person:"recipient".into(),revision:4,accept:true}),
             Plugin(P::Install(hidden())),
             Plugin(P::Operation(json!({"operation":"inspect"}))),
-            Workspace(W::Capture),
+            Workspace(W::Capture{selected_only:true}),
             Workspace(W::Connect{host:"host".into(),catalogue:true}),
             Workspace(W::Login{host:"host".into(),username:"test".into(),password:hidden(),catalogue:false}),
             Workspace(W::Logout{host:"host".into()}),
@@ -178,7 +178,7 @@ pub(super) fn unpack(request:Native)->Trial {
             G::Nearby{..}=>("Nearby",Value::Null),
         }),
         Workspace(cmd)=>("Workspace","sync-workspace",match cmd {
-            W::Capture=>("Capture",json!({})),
+            W::Capture{selected_only}=>("Capture",json!({"selected_only":selected_only})),
             W::Connect{host,catalogue}=>named!(Connect{host,catalogue}),
             W::Logout{host}=>named!(Logout{host}),
             W::BoardFeed{host,query}=>named!(BoardFeed{host,query}),

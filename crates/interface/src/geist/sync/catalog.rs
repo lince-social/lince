@@ -143,9 +143,10 @@ declarations! {
             Nearby{node:String,name:String,pair:bool}];
     }
     "sync-workspace" => Workspace(workspace,Workspace) {
-        units [Capture];
+        units [];
         tuples [];
         named [
+            Capture{selected_only:bool},
             BoardFeed{host:String,query:Value},
             EditBoardField{host:String,lease:String,uid:String,field:String,baseline:Value,value:String},
             FollowProtein{host:String,query:Value},

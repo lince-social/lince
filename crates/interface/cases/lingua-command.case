@@ -15,6 +15,7 @@ click field "Slug" in "Command Castle"
 type "test-lingua"
 click field "Shell script" in "Command Castle"
 type "print( 42 );"
+snapshot "new-command"
 click button "Create" in "Command Castle"
 wait for button "Lingua" in "Command Castle"
 expect button "Bash" in "Command Castle" selected
@@ -47,7 +48,9 @@ click button "Plain editor" in "Command Castle"
 wait for field "Command script" in "Command Castle" value "print(quantity(@fresh-fruit));"
 expect group "Run output" in "Command Castle" absent
 
+snapshot "edit-command"
 click button "Run" in "Command Castle"
 wait for button "Show or hide this run's output" in "Command Castle" value "*Exit 0*"
 wait for label "Run output status" in "Command Castle" value "End of saved output*"
 expect button "Show or hide this run's output" in "Command Castle" count 1
+snapshot "command-history"

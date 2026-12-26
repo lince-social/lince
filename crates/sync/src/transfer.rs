@@ -16,6 +16,7 @@ pub struct Kept {
     pub mine: bool,
     pub facet: String,
     pub sort: String,
+    pub tree: bool,
     pub transport: bool,
     pub workflow: Value,
     pub form: Value,
@@ -250,7 +251,7 @@ fn build(
         } else {
             initial.sort
         }),
-        tree: w.signal(false),
+        tree: w.signal(initial.tree),
         transport: w.signal(initial.transport),
         page: w.signal(0usize),
     };
@@ -439,6 +440,7 @@ fn build(
             mine: w.get(c.mine),
             facet: w.get(c.facet),
             sort: w.get(c.sort),
+            tree: w.get(c.tree),
             transport: w.get(c.transport),
             workflow: w.get(workflow),
             form: if f["step"].is_number() {
@@ -573,7 +575,10 @@ fn counts(all: &[Value], mine: bool) -> (usize, usize, [usize; 7]) {
 }
 
 fn controls(ctx: &Ctx, w: &mut W, root: Node, find: Node) {
+    let ownership = look::wrap_row(w, root);
+    look::label(w, ownership, SMALL, look::MUTED, "Participation");
     let row = look::wrap_row(w, root);
+    look::label(w, row, SMALL, look::MUTED, "Stage");
     let c = ctx.clone();
     w.effect(move |w| {
         let data = w.get(c.snap);
@@ -585,7 +590,7 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node, find: Node) {
                 let (mine, page) = (c.mine, c.page);
                 let choice = look::button(
                     w,
-                    row,
+                    ownership,
                     &format!("{}{label} {n}", if own == key { "● " } else { "" }),
                     move |w| {
                         w.set(mine, key);
@@ -643,11 +648,10 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node, find: Node) {
         },
         move |w, i| w.set(sort, sorts[i].to_owned()),
     );
-    let mode = find;
     let tree = ctx.tree;
-    look::bound_button(
+    let view = look::bound_button(
         w,
-        mode,
+        find,
         "List or tree",
         move |w| {
             if w.get(tree) {
@@ -661,6 +665,7 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node, find: Node) {
             w.set(tree, !on);
         },
     );
+    look::bind_button_selection(w, view, move |w| w.get(tree));
 }
 
 fn acting_person(ctx: &Ctx, w: &mut W, root: Node) {

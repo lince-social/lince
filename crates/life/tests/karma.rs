@@ -671,3 +671,36 @@ fn pointing_at_a_field_shows_its_readings_and_they_follow_until_the_pointer_leav
     d.pump();
     assert_eq!(readings_asked(&d).len(), 1, "nothing new");
 }
+
+#[test]
+fn filtered_batch_commands_only_change_visible_rules_and_report_hidden_selection() {
+    let (mut d, _) = castle();
+    d.click(Role::Button, "Select Rent").unwrap();
+    let f = d.find(Role::TextInput, "Filter rules").unwrap();
+    d.w().set_field_text(f, "weekly");
+    d.pump();
+    assert!(!has(&mut d, Role::Button, "Delete selected"));
+    let summary = d.find(Role::Label, "Rule summary").unwrap();
+    assert!(
+        d.c.w
+            .text_of(summary)
+            .unwrap()
+            .contains("1 selected outside this filter")
+    );
+    d.click(Role::Button, "Select all rules").unwrap();
+    d.pump();
+    assert!(has(&mut d, Role::Button, "Delete selected"));
+    assert!(
+        d.c.w
+            .text_of(summary)
+            .unwrap()
+            .contains("1 selected · 1 selected outside")
+    );
+    d.click(Role::Button, "Select all rules").unwrap();
+    d.pump();
+    assert!(!has(&mut d, Role::Button, "Delete selected"));
+    d.click(Role::Button, "Clear rule filter").unwrap();
+    d.pump();
+    assert!(d.c.w.text_of(summary).unwrap().ends_with("1 selected"));
+    assert!(actions(&d).is_empty());
+}

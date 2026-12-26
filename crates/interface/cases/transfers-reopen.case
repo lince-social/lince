@@ -3,8 +3,10 @@ tags interface transfers input
 output 2000x1250 scale 1.25
 data "transfer-demo"
 expect field "Search transfers" value "Garden tools for the community orchard and the greenhouse shared with neighbours"
+wait for button "List or tree" selected
 wait for button "Reset transfer filters"
 click button "Reset transfer filters"
 wait for field "Search transfers" value ""
 expect field "Search transfers" focused
 expect button "Reset transfer filters" absent
+expect button "List or tree" selected

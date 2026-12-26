@@ -23,7 +23,7 @@ pub const COMMANDS: &str = r#"{"source":"record","where":[{"kind_eq":"command"}]
 const TERM_FG: u32 = rgba(220, 222, 228, 255);
 const TERM_BG: u32 = rgba(0, 0, 0, 255);
 const READY: &str = "Ready · removing this Castle keeps commands running";
-const FIND_HINT: &str = "Type a title or slug to find a saved Command. Enter opens the selected match. Create saves a new Command.";
+const FIND_HINT: &str = "Search by title or slug. Enter opens the first match. Create saves a new Command without running it.";
 const NOTE: f32 = look::SMALL;
 const STATUS: f32 = 12.0;
 const EDITOR: f32 = 22.0;
@@ -93,7 +93,9 @@ struct Kept {
     history_rev: Signal<u32>,
     outputs: RefCell<FxHashMap<Arc<str>, MutationId>>,
     outputs_rev: Signal<u32>,
-    starting: Cell<bool>,
+    starting: Signal<bool>,
+    creating: Signal<bool>,
+    visit: Cell<u64>,
     find_text: RefCell<Arc<str>>,
     find_slug: RefCell<Arc<str>>,
     find_script: RefCell<Arc<str>>,
@@ -134,7 +136,9 @@ impl Store {
             history_rev: w.signal(0),
             outputs: RefCell::default(),
             outputs_rev: w.signal(0),
-            starting: Cell::new(false),
+            starting: w.signal(false),
+            creating: w.signal(false),
+            visit: Cell::new(0),
             find_text: RefCell::new(Arc::from("")),
             find_slug: RefCell::new(Arc::from("")),
             find_script: RefCell::new(Arc::from("")),
@@ -326,7 +330,7 @@ fn run(w: &mut World, k: &Rc<Kept>) {
     {
         return say(w, k, "Wait for the Command language to load before running");
     }
-    if k.starting.get()
+    if w.peek(k.starting) != Some(false)
         || w.peek(k.runs)
             .is_some_and(|r| r.iter().any(|r| r.finished_ms.is_none()))
     {
@@ -348,6 +352,13 @@ fn run(w: &mut World, k: &Rc<Kept>) {
         return say(w, k, "The Command body is unavailable");
     };
     let cwd = k.cwd.borrow().clone();
+    if cwd.len() > MAX_CWD_BYTES {
+        return say(
+            w,
+            k,
+            format!("Shorten the working directory to {MAX_CWD_BYTES} bytes or less."),
+        );
+    }
     let id = w.run(
         Some(k.item),
         Some(record),
@@ -357,11 +368,13 @@ fn run(w: &mut World, k: &Rc<Kept>) {
         }
         .spec(),
     );
-    k.starting.set(true);
+    w.set(k.starting, true);
     say(w, k, "Sending…");
     let k = k.clone();
     w.on_run_end(id, move |w, state| {
-        k.starting.set(false);
+        if w.rt_ref().signal_alive(k.starting.id) {
+            w.set(k.starting, false);
+        }
         if !w.rt_ref().signal_alive(k.status.id) || w.peek(k.record).flatten() != Some(record) {
             w.forget_run(id);
             return;
@@ -609,6 +622,7 @@ fn set_open(w: &mut World, k: &Kept, run: &Arc<str>, on: bool) {
 }
 
 fn show(w: &mut World, k: &Kept, record: Option<RecordId>) {
+    k.visit.set(k.visit.get().wrapping_add(1));
     if let Some(id) = k.history.take() {
         w.forget_run(id);
     }
@@ -777,7 +791,9 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
         look::label(w, col, FORM_CAPTION, INK, s);
         col
     };
-    let col = caption(w, content, "Title");
+    let identity = look::wrap_row(w, content);
+    let col = look::form_column(w, identity, 174.);
+    look::label(w, col, FORM_CAPTION, INK, "Title");
     let initial = k.find_text.borrow().clone();
     let pair = look::column(w, col, 0.0);
     let title = look::input(
@@ -790,13 +806,8 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
         &initial,
         256,
     );
-    let list = w.node(
-        pair,
-        NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
-        Visual::NONE,
-    );
-    let col = caption(w, content, "Slug");
+    let col = look::form_column(w, identity, 150.);
+    look::label(w, col, FORM_CAPTION, INK, "Slug");
     let initial = k.find_slug.borrow().clone();
     let slug = look::input(
         w,
@@ -807,6 +818,12 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
         "Slug",
         &initial,
         256,
+    );
+    let list = w.node(
+        content,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+        Visual::NONE,
     );
     let col = caption(w, content, "Shell script");
     let mono = TextStyle {
@@ -991,7 +1008,14 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
     );
     let row = look::row(w, parent, 8.0);
     let k1 = k.clone();
-    look::button(w, row, "Create", move |w| create(w, &k1));
+    look::action_button(
+        w,
+        row,
+        "Create",
+        k.creating,
+        look::ActionStyle::Primary,
+        move |w| create(w, &k1),
+    );
     let (k6, store) = (k.clone(), store.clone());
     look::button(w, row, look::tr(look::Tr::Cancel), move |w| {
         match k6.previous.take() {
@@ -1002,7 +1026,13 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
 }
 
 fn create(w: &mut World, k: &Rc<Kept>) {
-    let head = k.find_text.borrow().trim().to_string();
+    if w.peek(k.creating) != Some(false) || w.peek(k.record) != Some(None) {
+        return;
+    }
+    let visit = k.visit.get();
+    let title = k.find_text.borrow().clone();
+    let original_slug = k.find_slug.borrow().clone();
+    let head = title.trim().to_string();
     if head.is_empty() {
         return say(w, k, "Type the new Command's title first");
     }
@@ -1015,10 +1045,13 @@ fn create(w: &mut World, k: &Rc<Kept>) {
         None,
         &FilesRun::CommandNew { head: head.into() }.spec(),
     );
+    w.set(k.creating, true);
     say(w, k, "Creating…");
     let k = k.clone();
     w.on_run_end(id, move |w, state| {
         if w.rt_ref().signal_alive(k.status.id) {
+            w.set(k.creating, false);
+            let here = visit == k.visit.get() && w.peek(k.record) == Some(None);
             match state {
                 RunState::Done(reply) => match reply.as_ref().and_then(|r| r.get::<Created>()) {
                     Some(made) => {
@@ -1028,14 +1061,35 @@ fn create(w: &mut World, k: &Rc<Kept>) {
                                 w.mutate(record, field, Value::Text(text.as_str().into()));
                             }
                         }
-                        *k.find_text.borrow_mut() = Arc::from("");
-                        *k.find_slug.borrow_mut() = Arc::from("");
-                        *k.find_script.borrow_mut() = Arc::from("");
-                        show(w, &k, Some(record));
+                        if here
+                            && *k.find_text.borrow() == title
+                            && *k.find_slug.borrow() == original_slug
+                            && &**k.find_script.borrow() == script
+                        {
+                            *k.find_text.borrow_mut() = Arc::from("");
+                            *k.find_slug.borrow_mut() = Arc::from("");
+                            *k.find_script.borrow_mut() = Arc::from("");
+                            show(w, &k, Some(record));
+                        } else if here {
+                            say(
+                                w,
+                                &k,
+                                format!(
+                                    "Created {}. Your newer draft is still here.",
+                                    title.trim()
+                                ),
+                            );
+                        }
                     }
-                    None => say(w, &k, "The Command was created; find it by its title"),
+                    None if here => say(w, &k, "The Command was created. Find it by its title."),
+                    None => {}
                 },
-                RunState::Failed(why) => say(w, &k, why.clone()),
+                RunState::Failed(why) if here => say(w, &k, why.clone()),
+                RunState::Stopped(_) if here => say(
+                    w,
+                    &k,
+                    "Creation interrupted. Check saved Commands before retrying.",
+                ),
                 _ => {}
             }
         }
@@ -1049,7 +1103,7 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
         w.schema.id("slug"),
         w.schema.id("body"),
     );
-    let title = look::row(w, parent, 8.0);
+    let title = look::wrap_row(w, parent);
     if let Some(head) = head {
         let f = w.field(
             title,
@@ -1084,13 +1138,17 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
         move |w| show(w, &k1, None),
     );
     let k2 = k.clone();
-    look::boxed_button(
+    let start = look::boxed_button(
         w,
         title,
         look::button_layout().h(Sizing::Fixed(LINE_H)),
         "Run",
         move |w| run(w, &k2),
     );
+    let (starting, runs) = (k.starting, k.runs);
+    look::bind_action_style(w, start, look::ActionStyle::Primary, move |w| {
+        w.get(starting) || w.with(runs, |runs| runs.iter().any(|r| r.finished_ms.is_none()))
+    });
     let identity = look::column(w, parent, 4.0);
     look::label(w, identity, NOTE, INK, "Slug");
     if let Some(slug) = slug {
@@ -1217,12 +1275,20 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
         });
     }
     let directory = look::column(w, parent, 4.0);
-    look::paragraph(
-        w,
+    let language = w
+        .ext::<Languages>()
+        .and_then(|all| all.0.borrow().get(&record).copied());
+    w.bound_label(
         directory,
-        NOTE,
-        INK,
-        "Bash working directory (~ is your home) · Lingua reads this Lince",
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(NOTE, look::MUTED),
+        move |w| match language.map(|s| w.get(s)) {
+            Some(Ok(Some(CommandSettings {
+                language: CommandLanguage::Lingua,
+                ..
+            }))) => "Lingua runs in this Lince · The directory applies to Bash only".into(),
+            _ => "Bash working directory on this machine · ~ is your home".into(),
+        },
     );
     let initial = k.cwd.borrow().clone();
     let cwd = look::input(
@@ -1236,7 +1302,7 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
     let k5 = k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(cwd).map(|(t, _)| t).unwrap_or_default();
-        if t.len() <= MAX_CWD_BYTES && *k5.cwd.borrow() != t {
+        if *k5.cwd.borrow() != t {
             *k5.cwd.borrow_mut() = t;
             w.untrack(|w| bump(w, k5.cwd_rev));
         }
@@ -1264,7 +1330,7 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
         w,
         parent,
         NOTE,
-        INK,
+        look::MUTED,
         "Recent runs · 10 finished runs retained · 256 MiB output limit per run",
     );
     let k8 = k.clone();
@@ -1587,5 +1653,97 @@ mod tests {
             time_text(1_795_824_000_000 + 20 * 3_600_000, 19_800),
             "2026-11-29 01:30:00"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::bus::{Body, Envelope, Receipt, Reply, Request};
+    use lince_content::harness::{StageDouble, headless_content};
+    use lince_content::vocab::Lod;
+
+    fn finder(width: f32) -> (StageDouble, Rc<Store>) {
+        let mut fonts = lince_content::text::FontDb::default();
+        let lato = include_bytes!("../../../institute/assets/fonts/Lato/Lato-Regular.ttf");
+        fonts.push(lince_content::text::face_from_bytes(Arc::new(lato.to_vec()), 0).unwrap());
+        let (content, block) = headless_content(Arc::new(fonts)).unwrap();
+        let mut d = StageDouble::new(content, block, [1280., 900.]);
+        let store = Rc::new(Store::default());
+        d.w().add_item(
+            1,
+            "Command",
+            command(store.clone(), CommandDef::new(None, 31)),
+        );
+        d.place(1, [0., 0.], [width, SIZE[1]], Lod::Live);
+        d.pump();
+        d.attach();
+        (d, store)
+    }
+
+    fn creates(d: &StageDouble) -> Vec<MutationId> {
+        d.c.w
+            .store
+            .out
+            .iter()
+            .filter_map(|r| match r {
+                Request::Run { id, spec, .. } if spec.contains("command-new") => Some(*id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_finder_wraps_without_displacing_its_commit() {
+        for (width, same_line) in [(320., false), (SIZE[0], true)] {
+            let (d, _) = finder(width);
+            let title = d
+                .node_rect(d.find(Role::TextInput, "Title").unwrap())
+                .unwrap();
+            let slug = d
+                .node_rect(d.find(Role::TextInput, "Slug").unwrap())
+                .unwrap();
+            assert_eq!((title[1] - slug[1]).abs() < 1., same_line);
+            assert!(d.visible(d.find(Role::Button, "Create").unwrap()));
+        }
+    }
+
+    #[test]
+    fn a_delayed_create_leaves_a_later_draft_and_other_records_alone() {
+        for navigate in [false, true] {
+            let (mut d, store) = finder(SIZE[0]);
+            let field = d.find(Role::TextInput, "Title").unwrap();
+            d.w().set_field_text(field, "First");
+            d.pump();
+            let k = store.kept.get(&d.c.w, 1).unwrap();
+            create(d.w(), &k);
+            create(d.w(), &k);
+            d.pump();
+            let ids = creates(&d);
+            assert_eq!(ids.len(), 1);
+            let button = d.find(Role::Button, "Create").unwrap();
+            assert!(d.c.w.rows.semantics[&button].disabled);
+            d.w().set_field_text(field, "Second");
+            d.pump();
+            if navigate {
+                show(d.w(), &k, Some(45));
+            }
+            d.w().apply_envelope(&Envelope {
+                stamp: 1,
+                body: Body::Receipt(Receipt::Done {
+                    id: ids[0],
+                    result: Ok(Some(Reply::new(Created(87)))),
+                }),
+            });
+            d.pump();
+            assert_eq!(d.w().peek(k.record), Some(navigate.then_some(45)));
+            assert_eq!(&**k.find_text.borrow(), "Second");
+            assert_eq!(d.w().peek(k.creating), Some(false));
+            if !navigate {
+                assert_eq!(d.w().field_text(field), Some("Second"));
+                create(d.w(), &k);
+                assert_eq!(creates(&d).len(), 2);
+            }
+        }
     }
 }

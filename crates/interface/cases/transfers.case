@@ -4,6 +4,8 @@ output 2000x1250 scale 1.25
 data "transfer-demo"
 place "Transfer Castle"
 wait for field "Search transfers"
+click button "List or tree"
+wait for button "List or tree" selected
 click field "Search transfers"
 expect field "Search transfers" focused
 type "Garden tools for the community orchard and the greenhouse shared with neighbours"

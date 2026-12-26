@@ -874,7 +874,7 @@ fn header(
     shown_all: lince_content::reactive::Memo<Rc<Vec<Rule>>>,
 ) {
     let row = look::wrap_row(w, col);
-    look::heading(w, row, "Karma");
+    look::heading(w, row, "Karma rules");
     let controls = w.node(
         row,
         NodeKind::Box,
@@ -936,7 +936,7 @@ fn header(
             }
         });
     });
-    let panels = row;
+    let panels = look::wrap_row(w, col);
     panel_button(w, panels, "Scheduled changes", k.schedules.open);
     panel_button(w, panels, "Commands", k.commands.open);
     if w.ext::<BehaviorEditor>().is_some() {
@@ -1016,14 +1016,18 @@ fn header(
             if total == 0 {
                 return "No rules yet. Create a rule to define a condition and an action.".into();
             }
-            if visible.is_empty() {
-                return "No rules match this filter. Clear the search to see all rules.".into();
-            }
-            let paused = visible.iter().filter(|r| r.paused).count();
             let selection = w.get(selected);
             let count = visible.iter().filter(|r| selection.contains(&r.id)).count();
+            let hidden = match selection.len().saturating_sub(count) {
+                0 => String::new(),
+                n => format!(" · {n} selected outside this filter"),
+            };
+            if visible.is_empty() {
+                return format!("No rules match this filter. Clear the search to see all rules.{hidden}").into();
+            }
+            let paused = visible.iter().filter(|r| r.paused).count();
             format!(
-                "{} of {total} rules · {} enabled · {paused} paused · {count} selected",
+                "{} of {total} rules · {} enabled · {paused} paused · {count} selected{hidden}",
                 visible.len(),
                 visible.len() - paused
             )
@@ -1207,7 +1211,12 @@ fn headings(
         }
         let sel = w.peek(k2.selected).unwrap_or_default();
         let every = ids.iter().all(|i| sel.contains(i));
-        w.set(k2.selected, Rc::new(if every { Vec::new() } else { ids }));
+        let mut next = sel.as_ref().clone();
+        next.retain(|id| !ids.contains(id));
+        if !every {
+            next.extend(ids);
+        }
+        w.set(k2.selected, Rc::new(next));
     });
     w.effect(move |w| {
         let empty = w.read(shown).is_empty();

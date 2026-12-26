@@ -8,7 +8,7 @@ use lince_content::list::ListDef;
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::store::ReceiptState;
-use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{ItemId, Mods, PopupSide, layer};
@@ -478,6 +478,12 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     let add = |w: &mut World, parent: NodeIdx, i: Input| {
         let col = kit::column(w, parent, look::INPUT_PAD);
         let caption_row = look::row(w, col, look::INPUT_PAD);
+        if matches!(i, Input::Start | Input::Due | Input::Estimate) {
+            w.set_layout(
+                caption_row,
+                w.layout_of(caption_row).min_h(look::BUTTON_MIN_H),
+            );
+        }
         caption(w, caption_row, i.label_in(mode));
         let f = input(
             w,
@@ -542,6 +548,10 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
         add(w, fields, Input::Description);
         look::section_heading(w, fields, "Planning");
         let properties = look::wrap_row(w, fields);
+        w.set_layout(
+            properties,
+            w.layout_of(properties).align(Align::Start, Align::End),
+        );
         for i in [Input::Start, Input::Due, Input::Estimate] {
             let cell = w.node(
                 properties,
@@ -952,7 +962,7 @@ fn open_matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, anchor: Node
         anchor,
         PopupDef {
             title: "Matches".into(),
-            size: [LIST_SIZE[0], (ROW_H * count as f32 + 42.).min(LIST_SIZE[1])],
+            size: [LIST_SIZE[0], (ROW_H * (count + 1) as f32).min(LIST_SIZE[1])],
             side: PopupSide::Below,
             layer: layer::MENU,
         },

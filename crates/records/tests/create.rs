@@ -360,7 +360,7 @@ fn a_hosted_date_popup_writes_the_day_chosen_into_start_and_due() {
               chosen: Chosen| {
             w.label(
                 parent,
-                lince_content::style::LayoutStyle::default(),
+                lince_content::style::LayoutStyle::default().min_h(28.0),
                 lince_content::style::TextStyle {
                     face: 0,
                     size: 13.0,
@@ -392,6 +392,13 @@ fn a_hosted_date_popup_writes_the_day_chosen_into_start_and_due() {
         ["Start date", "Due date"],
         "one beside each date field, nowhere else"
     );
+    let [start, due, estimate] = ["Start", "Due", "Estimate (minutes)"].map(|name| {
+        let field = d.find(Role::TextInput, name).unwrap();
+        let [_, top, _, height] = d.node_rect(field).unwrap();
+        (top, height)
+    });
+    assert_eq!(start, due);
+    assert_eq!(start, estimate);
     let (current, chosen) = {
         let c = calls.borrow();
         (c[1].1.clone(), c[1].2.clone())

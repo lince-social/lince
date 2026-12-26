@@ -268,7 +268,7 @@ async fn timed_drags(
     path: &std::path::Path,
 ) {
     let initial = journal_size(path);
-    let copies = reader.scene_copies();
+    let copies = lince_journal::service::scene_copies();
     let mut timing = tokio::task::spawn_blocking(move || {
         let mut ns = Vec::with_capacity(120);
         for n in 0..136u64 {
@@ -305,7 +305,7 @@ async fn timed_drags(
     .unwrap();
     reader.flush_blocking(Duration::from_secs(5)).unwrap();
     let bytes = journal_size(path).checked_sub(initial).unwrap();
-    let read_copies = reader.scene_copies() - copies;
+    let read_copies = lince_journal::service::scene_copies() - copies;
     let scene = reader
         .read_scene()
         .recv_timeout(Duration::from_secs(5))
@@ -498,3 +498,51 @@ async fn exercise_host(profile: Option<usize>) {
 
 #[path = "native_roundtrips.rs"]
 mod roundtrips;
+
+#[test]
+fn exact_native_boxes_change_only_geometry_and_round_trip_without_projection_drift() {
+    let (mut scene, view, ws, pid) = setup("todo");
+    let other = Pid::generate();
+    scene.apply(&placement_op(ws, other, "todo")).unwrap();
+    let index = snapshot::Index::new(&scene).unwrap();
+    let before = snapshot::capture(&scene, &index, &view).unwrap();
+    let mut state = api::State::new(before, factories::registry()).unwrap();
+    let edit = drag(ws, pid, 20., 1);
+    let Edit::Layout(g) = &edit else {
+        unreachable!()
+    };
+    let operations = layout(&scene, &index, &state.snapshot, &g.edit).unwrap();
+    let request = Request::Mutate {
+        request_id: nucleus::new_uid("request"),
+        expected_revision: state.snapshot.revision,
+        mutation: Mutation::Batch {
+            mutations: operations,
+        },
+    };
+    let queue = Queue::default();
+    assert!(queue.push(edit));
+    let plan = Plan {
+        request,
+        work: queue.take().unwrap().unwrap(),
+        prepared: None,
+        recovery: Vec::new(),
+        reuse: None,
+    };
+    let before = state.snapshot.clone();
+    state.handle(&plan.request).unwrap();
+    let mut changes = plan
+        .geometry(&scene, &index, &before, &state.snapshot)
+        .unwrap();
+    plan.adjust(&scene, &mut changes).unwrap();
+    assert_eq!(changes.ops.len(), 2);
+    assert!(changes.refresh.is_empty());
+    for op in changes.ops {
+        assert!(matches!(op, SceneOp::SetPlacement { pid: id, .. } if id == pid));
+        scene.apply(&op).unwrap();
+    }
+    let mut projected = snapshot::capture(&scene, &index, &view).unwrap();
+    projected.revision = state.snapshot.revision;
+    assert_eq!(projected, *state.snapshot);
+    assert_eq!(scene.settings_of(pid).count(), 1);
+    assert_eq!(scene.placements[&other].pos, WorldPos::ORIGIN);
+}

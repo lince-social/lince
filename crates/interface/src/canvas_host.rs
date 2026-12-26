@@ -7,6 +7,7 @@ pub(crate) mod desk;
 mod environment;
 mod editor;
 mod factories;
+pub(crate) use factories::area_effects::review as review_area_crossing;
 mod history;
 pub(crate) mod inspector;
 mod item;
@@ -208,12 +209,17 @@ impl Host {
         }
     }
 
-    fn read(&mut self) -> Result<(View, u64, Scene), String> {
+    fn view(&mut self) -> Result<View, String> {
         let view = self.adder.canvas_view().ok_or("The canvas is closed.")?;
         let view = self.await_reply(view)?;
         if view.locked {
             return Err("Unlock the canvas to use it.".into());
         }
+        Ok(view)
+    }
+
+    fn read(&mut self) -> Result<(View, u64, Scene), String> {
+        let view = self.view()?;
         let answer = self.writer.read_version();
         let (version, scene) = self.await_reply(answer)?;
         Ok((view, version, scene))
@@ -401,16 +407,23 @@ impl Host {
         live: Box<dyn FnOnce() -> bool + Send>,
         (view, version, scene): (View,u64,Scene),
         reserved: &std::collections::BTreeMap<String,Pid>,
-        native: Option<&native::Plan>,
+        prepared: Option<(&mut native::Plan, snapshot::Index)>,
     ) -> Result<api::Response, String> {
-        let mut index = snapshot::Index::new(&scene)?;
+        let (native, mut index) = match prepared {
+            Some((plan, index)) => (Some(plan), index),
+            None => (None, snapshot::Index::new(&scene)?),
+        };
         if let api::Request::Export { placement, .. } = &request
             && index.items.get(placement).and_then(|p| scene.placements.get(p))
                 .is_some_and(|p| lince_journal::temporary::is(&scene, p.workspace))
         {
             return Err("Keep this workspace before exporting its components.".into());
         }
-        let mut next = self.synchronized(&scene,&view,&index)?;
+        let mut next = if native.is_some() {
+            self.state.clone().ok_or("The local canvas was closed.")?
+        } else {
+            self.synchronized(&scene, &view, &index)?
+        };
         for (id,pid) in reserved {
             if index.items.insert(id.clone(), *pid).is_some() || scene.placements.contains_key(pid) {
                 return Err("The proposed placement identity is no longer available.".into());
@@ -479,7 +492,13 @@ impl Host {
                 }
                 native_parts::validate(&parts, edits)?;
             }
-            let mut changes = apply::plan(&scene, &mut index, &before, &next.snapshot)?;
+            let geometry = native.as_deref()
+                .and_then(|plan| plan.geometry(&scene, &index, &before, &next.snapshot));
+            let direct = geometry.is_some();
+            let mut changes = match geometry {
+                Some(changes) => changes,
+                None => apply::plan(&scene, &mut index, &before, &next.snapshot)?,
+            };
             if let api::Request::Mutate { mutation, .. } = &request {
                 let api::Response::Receipt { receipt } = &response else {
                     return Err("Missing canvas receipt.".into());
@@ -506,27 +525,33 @@ impl Host {
                     }
                 }
             }
-            if let Some(plan) = native {
+            if let Some(plan) = native.as_deref() {
                 plan.adjust(&scene, &mut changes)?;
             }
-            let mut normalized = scene.clone();
-            for op in &changes.ops {
-                normalized.apply(op).map_err(|e| e.to_string())?;
+            if !direct {
+                let mut normalized = scene.clone();
+                for op in &changes.ops {
+                    normalized.apply(op).map_err(|e| e.to_string())?;
+                }
+                let normalized_index = snapshot::Index::new(&normalized)?;
+                let active = changes.show.or(view.active);
+                let normalized_view = View {
+                    active,
+                    selected: view.selected.clone(),
+                    locked: false,
+                };
+                next.normalize_applied_snapshot(snapshot::capture(
+                    &normalized,
+                    &normalized_index,
+                    &normalized_view,
+                )?)?;
             }
-            let normalized_index = snapshot::Index::new(&normalized)?;
-            let active = changes.show.or(view.active);
-            let normalized_view = View {
-                active,
-                selected: view.selected.clone(),
-                locked: false,
-            };
-            next.normalize_applied_snapshot(snapshot::capture(
-                &normalized,
-                &normalized_index,
-                &normalized_view,
-            )?)?;
             changes.ops.extend(history::record(&scene, &next));
+            let committed = version.checked_add(changes.ops.len() as u64);
             let durable = self.commit(version, changes.ops, changes.refresh, &scene, live)?;
+            if direct && let (Some(plan), Some(stamp)) = (native, committed) {
+                plan.remember(view, stamp, index, &next);
+            }
             if let Some(ws) = changes.show {
                 self.adder.show(ws, None);
             }

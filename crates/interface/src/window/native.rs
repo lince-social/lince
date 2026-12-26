@@ -348,17 +348,44 @@ impl Restore {
     }
 }
 
+struct Prepared {
+    view: View,
+    version: u64,
+    scene: Scene,
+    index: snapshot::Index,
+}
+
+struct Reuse {
+    view: View,
+    version: u64,
+    snapshot: std::sync::Weak<api::Snapshot>,
+    index: snapshot::Index,
+}
+
+impl Reuse {
+    fn matches(&self, host: &Host, view: &View, version: u64) -> bool {
+        self.version == version
+            && self.view.active == view.active
+            && self.view.selected == view.selected
+            && host
+                .state
+                .as_ref()
+                .is_some_and(|state| self.snapshot.ptr_eq(&Arc::downgrade(&state.snapshot)))
+    }
+}
+
 pub(super) struct Plan {
     work: Work,
     request: Request,
-    active: Option<Pid>,
-    version: u64,
+    prepared: Option<Prepared>,
+    reuse: Option<Reuse>,
     recovery: Vec<SceneOp>,
 }
 
 pub(super) struct Controller {
     queue: Queue,
     canvas: String,
+    reuse: Option<Reuse>,
     pending: Option<(Plan, oneshot::Receiver<Result<api::Receipt, String>>)>,
 }
 
@@ -372,6 +399,7 @@ impl Controller {
         Self {
             queue: adder.native.clone(),
             canvas: uid("canvas", home),
+            reuse: None,
             pending: None,
         }
     }
@@ -391,7 +419,7 @@ impl Controller {
     pub(super) fn handle(&mut self, host: &mut Host, event: Event) {
         match event {
             Event::Submit(mut work) => match self.prepare(host, &mut work) {
-                Ok(Some((request, active, version, recovery))) => {
+                Ok(Some((request, prepared, recovery))) => {
                     let (reply, answer) = oneshot::channel();
                     let engine = host.cell.engine.clone();
                     let canvas = self.canvas.clone();
@@ -403,8 +431,8 @@ impl Controller {
                         Plan {
                             work,
                             request,
-                            active,
-                            version,
+                            prepared: Some(prepared),
+                            reuse: None,
                             recovery,
                         },
                         answer,
@@ -432,6 +460,9 @@ impl Controller {
             },
             Event::Finished(result) => {
                 if let Some((plan, _)) = self.pending.take() {
+                    if result.is_ok() {
+                        self.reuse = plan.reuse;
+                    }
                     self.finish(host, plan.work, result.map(Some));
                 }
             }
@@ -439,10 +470,10 @@ impl Controller {
     }
 
     fn prepare(
-        &self,
+        &mut self,
         host: &mut Host,
         work: &mut Work,
-    ) -> Result<Option<(Request, Option<Pid>, u64, Vec<SceneOp>)>, String> {
+    ) -> Result<Option<(Request, Prepared, Vec<SceneOp>)>, String> {
         if matches!(work.edit, Edit::Rejected(_)) {
             return Err("The canvas was busy. The last gesture was cancelled.".into());
         }
@@ -481,8 +512,18 @@ impl Controller {
         } else {
             BTreeMap::new()
         };
-        let index = snapshot::Index::new(&scene)?;
-        let state = host.synchronized(&scene, &view, &index)?;
+        let index = if let Some(cache) = self
+            .reuse
+            .take()
+            .filter(|c| c.matches(host, &view, version))
+        {
+            cache.index
+        } else {
+            let index = snapshot::Index::new(&scene)?;
+            host.state = Some(host.synchronized(&scene, &view, &index)?);
+            index
+        };
+        let state = host.state.as_ref().ok_or("No local canvas state.")?;
         let changes = match &work.edit {
             Edit::Layout(gesture) => layout(&scene, &index, &state.snapshot, &gesture.edit)?,
             Edit::Settings(settings) => configure(&scene, &state.snapshot, settings.pid, fields)?,
@@ -499,19 +540,24 @@ impl Controller {
             mutation,
         };
         request.validate()?;
-        host.state = Some(state);
-        Ok(Some((request, view.active, version, recovery)))
+        let prepared = Prepared {
+            view,
+            version,
+            scene,
+            index,
+        };
+        Ok(Some((request, prepared, recovery)))
     }
 
     pub(super) fn authorized(
-        &self,
+        &mut self,
         host: &mut Host,
         call: &Arc<engine::canvas::Call>,
     ) -> Option<Result<Response, String>> {
         let Request::Mutate { request_id, .. } = &call.request else {
             return None;
         };
-        let (plan, _) = self.pending.as_ref()?;
+        let (plan, _) = self.pending.as_mut()?;
         if !matches!(&plan.request, Request::Mutate {request_id: id, ..} if id == request_id) {
             return None;
         }
@@ -530,8 +576,17 @@ impl Controller {
             Edit::Settings(s) => Some(s.mounted.clone()),
             _ => None,
         };
-        Some(host.read().and_then(|input| {
-            if input.0.active != plan.active || input.1 != plan.version {
+        Some(host.view().and_then(|current| {
+            let Prepared {
+                view,
+                version,
+                scene,
+                index,
+            } = plan
+                .prepared
+                .take()
+                .ok_or("This local action was already submitted.")?;
+            if current.active != view.active || host.writer.sequence() != version {
                 return Err("The workspace changed before this edit could be saved.".into());
             }
             host.apply_received_with(
@@ -542,9 +597,9 @@ impl Controller {
                         && !revoked.load(Ordering::Acquire)
                         && mounted.is_none_or(|l| l.load(Ordering::Acquire))
                 }),
-                input,
+                (view, version, scene),
                 &Default::default(),
-                Some(plan),
+                Some((plan, index)),
             )
         }))
     }
@@ -1018,6 +1073,93 @@ fn configure(
 }
 
 impl Plan {
+    pub(super) fn remember(
+        &mut self,
+        view: View,
+        version: u64,
+        index: snapshot::Index,
+        state: &api::State,
+    ) {
+        self.reuse = Some(Reuse {
+            view,
+            version,
+            index,
+            snapshot: Arc::downgrade(&state.snapshot),
+        });
+    }
+
+    pub(super) fn geometry(
+        &self,
+        scene: &Scene,
+        index: &snapshot::Index,
+        before: &api::Snapshot,
+        after: &api::Snapshot,
+    ) -> Option<apply::Changes> {
+        let Edit::Layout(Gesture {
+            edit: LayoutEdit::Boxes(items),
+            ..
+        }) = &self.work.edit
+        else {
+            return None;
+        };
+        if items.iter().any(|b| b.pin.is_some() || b.record.is_some())
+            || before.workspaces != after.workspaces
+            || before.placements.len() != after.placements.len()
+            || !scene.rooms.is_empty()
+        {
+            return None;
+        }
+        let mut ops = Vec::with_capacity(items.len() * 2);
+        for (old, new) in before.placements.iter().zip(&after.placements) {
+            if old == new {
+                continue;
+            }
+            if old.id != new.id
+                || old.workspace != new.workspace
+                || old.component != new.component
+                || old.metadata != new.metadata
+                || old.group != new.group
+                || old.selected != new.selected
+            {
+                return None;
+            }
+            let &pid = index.items.get(&new.id)?;
+            let p = scene.placements.get(&pid)?;
+            if !matches!(p.content, Content::Native { .. })
+                || !items.iter().any(|item| item.pid == pid)
+            {
+                return None;
+            }
+            if old.geometry.position != new.geometry.position {
+                let [x, y] = new.geometry.position;
+                let target = [x, y, p.pos.to_units()[2]];
+                let pos = lince_scene::WorldPos::from_units(target);
+                if pos.to_units() != target {
+                    return None;
+                }
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Pos(pos),
+                });
+            }
+            if old.geometry.size != new.geometry.size {
+                let natural = new.geometry.size.map(|n| n as f32);
+                if natural.map(f64::from) != new.geometry.size {
+                    return None;
+                }
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Natural(natural),
+                });
+            }
+        }
+        (!ops.is_empty()).then_some(apply::Changes {
+            ops,
+            refresh: Vec::new(),
+            show: None,
+        })
+    }
+
     pub(super) fn adjust(&self, scene: &Scene, changes: &mut apply::Changes) -> Result<(), String> {
         let Request::Mutate { request_id, .. } = &self.request else {
             return Err("Expected a local edit.".into());

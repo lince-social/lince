@@ -23,6 +23,38 @@ pub struct Theme {
     pub tokens: Tokens,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Paint {
+    pub input: String,
+    pub choices: Vec<String>,
+    pub ttl_ms: u32,
+    pub paused: bool,
+}
+
+impl Paint {
+    pub fn valid(&self, property: &str) -> bool {
+        matches!(property, "SandBackground" | "SandBorder")
+            && !self.input.is_empty()
+            && self.input.len() <= 64
+            && self.input.as_bytes()[0].is_ascii_alphabetic()
+            && self
+                .input
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            && (100..=300_000).contains(&self.ttl_ms)
+            && (1..=16).contains(&self.choices.len())
+            && self.choices.iter().enumerate().all(|(i, value)| {
+                value.len() == 7
+                    && value.starts_with('#')
+                    && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
+                    && !self.choices[..i]
+                        .iter()
+                        .any(|v| value.eq_ignore_ascii_case(v))
+            })
+    }
+}
+
 pub(super) fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 80

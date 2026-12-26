@@ -141,6 +141,23 @@ impl State {
                 }
                 Ok((vec![], Some(*workspace)))
             }
+            Mutation::SetPaint {
+                workspace,
+                placement,
+                token,
+                binding,
+            } => {
+                let item = find(next, placement)?;
+                if item.workspace != *workspace {
+                    return Err("This placement belongs to a different workspace.".into());
+                }
+                if let Some(binding) = binding {
+                    item.metadata.paint.insert(token.clone(), binding.clone());
+                } else if item.metadata.paint.remove(token).is_none() {
+                    return Err("This property has no paint binding.".into());
+                }
+                Ok((vec![placement.clone()], Some(*workspace)))
+            }
             Mutation::SetToken {
                 workspace,
                 placement,
@@ -152,6 +169,9 @@ impl State {
                     let item = find(next, id)?;
                     if item.workspace != *workspace {
                         return Err("This placement belongs to a different workspace.".into());
+                    }
+                    if let Some(paint) = item.metadata.paint.get_mut(token) {
+                        paint.paused = true;
                     }
                     &mut item.metadata.tokens
                 } else {
@@ -232,6 +252,18 @@ impl State {
                 for change in changes {
                     edits.apply(change)?;
                 }
+                if !selected.metadata.paint.is_empty() {
+                    let previous = authoring::edits(&selected.component);
+                    for (name, paint) in &mut selected.metadata.paint {
+                        let usage = if name == "SandBackground" { "background" } else { "border" };
+                        if ["root", "root/0"].iter().any(|part| {
+                            previous.parts.get(*part).and_then(|p| p.tokens.get(usage))
+                                != edits.parts.get(*part).and_then(|p| p.tokens.get(usage))
+                        }) {
+                            paint.paused = true;
+                        }
+                    }
+                }
                 if let Some(geometry) = edits
                     .parts
                     .get("root")
@@ -284,6 +316,9 @@ impl State {
                 }
                 duplicate.group = None;
                 duplicate.metadata.target = None;
+                for paint in duplicate.metadata.paint.values_mut() {
+                    paint.paused = true;
+                }
                 if matches!(
                     duplicate.metadata.visibility,
                     Some(crate::canvas::declaration::Visibility::Reveal { .. })
@@ -375,7 +410,17 @@ impl State {
                     selected.metadata.spatial.elevation,
                     selected.metadata.spatial.rotation,
                 );
-                selected.metadata = metadata.clone();
+                if selected.metadata.paint != metadata.paint {
+                    return Err("Use SetPaint to change one paint binding.".into());
+                }
+                let previous = std::mem::replace(&mut selected.metadata, metadata.clone());
+                for (token, paint) in &mut selected.metadata.paint {
+                    if previous.paint.contains_key(token)
+                        && previous.tokens.get(token) != metadata.tokens.get(token)
+                    {
+                        paint.paused = true;
+                    }
+                }
                 if selected.metadata.room_member.is_some() {
                     selected.metadata.spatial.elevation = projected_pose.0;
                     selected.metadata.spatial.rotation = projected_pose.1;

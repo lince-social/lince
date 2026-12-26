@@ -15,10 +15,10 @@ fn undo_field<T: Clone + PartialEq>(before: &T, after: &T, current: &mut T) -> R
     Ok(())
 }
 
-fn undo_tokens(
-    before: &crate::canvas::style::Tokens,
-    after: &crate::canvas::style::Tokens,
-    current: &mut crate::canvas::style::Tokens,
+fn undo_tokens<T: Clone + PartialEq>(
+    before: &BTreeMap<String, T>,
+    after: &BTreeMap<String, T>,
+    current: &mut BTreeMap<String, T>,
 ) -> Result<(), String> {
     if before == after {
         return Ok(());
@@ -102,6 +102,7 @@ pub(super) fn undo_placements(
             if found.component != added.component
                 || found.metadata.visibility != added.metadata.visibility
                 || found.metadata.tokens != added.metadata.tokens
+                || found.metadata.paint != added.metadata.paint
                 || found.metadata.target != added.metadata.target
                 || found.metadata.room != added.metadata.room
                 || found.metadata.room_member != added.metadata.room_member
@@ -186,6 +187,11 @@ pub(super) fn undo_placements(
             &before.metadata.target,
             &after.metadata.target,
             &mut found.metadata.target,
+        )?;
+        undo_tokens(
+            &before.metadata.paint,
+            &after.metadata.paint,
+            &mut found.metadata.paint,
         )?;
         undo_tokens(
             &before.metadata.tokens,

@@ -74,6 +74,14 @@ impl Queue {
         }
     }
 
+    pub(super) fn previous(&self, item: ItemId) -> TokenOverrides {
+        self.pending
+            .get(&item)
+            .or_else(|| self.saved.get(&item))
+            .cloned()
+            .unwrap_or_default()
+    }
+
     pub(super) fn queue(&mut self, item: ItemId, own: TokenOverrides) {
         self.pending.insert(item, own);
     }

@@ -5,6 +5,7 @@ use lince_workspace::{Workspace, keys::Bindings, model::{Op,Setting}};
 use nucleus::geist::{Request,Revision};
 use std::{collections::BTreeMap, sync::Mutex};
 mod controls_tests;
+mod appearance_tests;
 mod component_tests;
 mod bench_tests;
 mod studio_tests;
@@ -410,6 +411,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
         }};
     }
     group!(controls,out,controls_tests::exercise(&mut out));
+    group!(appearance,out,appearance_tests::exercise(&mut out));
     group!(insight,out,Box::pin(insight_tests::exercise(&mut out)).await);
     group!(voice,out,voice_tests::exercise(&mut out));
     group!(placement,out,Box::pin(placement_tests::exercise(&mut out)).await);

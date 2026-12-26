@@ -353,6 +353,9 @@ pub(super) async fn check_action(
     engine:&Engine, actor:Option<&str>, call:&Call, action:&nucleus::geist::Action,
 )->Result<(Prepared,bool),String> {
     let checked=check(engine,actor,call).await?;
+    if action.call.owner == "desktop" && action.call.member.starts_with("appearance/") {
+        super::appearance::choices(action, &checked.0.guard())?;
+    }
     if !action.slots.is_empty() && action.call.owner=="desktop" && action.call.member.starts_with("bench/") {
         let Prepared::Client(_,_,guard)=&checked.0 else {return Err("Choose the current physical owner".into());};
         nucleus::geist::mechanics::validate(action,Some(guard))?;

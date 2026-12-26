@@ -1,0 +1,190 @@
+use nucleus::canvas::{
+    Descriptor, Mutation, Request, Response, Snapshot, State, Workspace, declaration::Definition,
+    style::Paint,
+};
+
+const FILL: &str = "SandBackground";
+
+fn declaration() -> Paint {
+    Paint {
+        input: "overdue".into(),
+        choices: vec!["#BC4434".into(), "#118833".into()],
+        ttl_ms: 10000,
+        paused: false,
+    }
+}
+
+fn mutate(state: &mut State, mutation: Mutation) -> Result<String, String> {
+    let request = Request::Mutate {
+        request_id: nucleus::new_uid("request"),
+        expected_revision: state.snapshot.revision,
+        mutation,
+    };
+    let reply = state.handle(&request)?;
+    assert_eq!(state.handle(&request).unwrap(), reply);
+    let Response::Receipt { receipt } = reply else {
+        panic!()
+    };
+    Ok(receipt.request_id)
+}
+
+fn state() -> (State, String) {
+    let mut project = Definition::parse(
+        r##"Project desk (@project-desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+A workspace for Tuesday.
+} r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+
+Extension @project-desk "lince.workspace" {
+    version 1
+    physics false
+    items [{
+        id "card"
+        kind "square"
+        center [20 40]
+        size [240 160]
+        tokens { SandBackground "#913838" }
+    }]
+}
+"##,
+    )
+    .unwrap();
+    let original = project.clone();
+    project.layout.items[0]
+        .metadata
+        .paint
+        .insert(FILL.into(), declaration());
+    assert!(original.external_edit(&original, &project, 1, 0).is_err());
+    let source = project.render().unwrap();
+    assert_eq!(Definition::parse(&source).unwrap(), project);
+    let mut state = State::new(
+        Snapshot {
+            revision: 0,
+            active_workspace: 1,
+            next_offset: None,
+            placements: vec![],
+            workspaces: vec![Workspace {
+                id: 1,
+                name: "Main".into(),
+                center: [0.; 2],
+                zoom: 1.,
+                view: None,
+                tiling: None,
+                dynamics: Default::default(),
+                environment: Default::default(),
+                style: Default::default(),
+            }],
+        },
+        vec![Descriptor {
+            kind: "square".into(),
+            name: "Square".into(),
+            description: String::new(),
+            settings: Default::default(),
+            max_bindings: 0,
+            placeable: true,
+            configurable: true,
+            composable: false,
+            unavailable_reason: None,
+        }],
+    )
+    .unwrap();
+    mutate(&mut state, Mutation::CreateFrom { source }).unwrap();
+    let item = &state.snapshot.placements[0];
+    assert!(item.metadata.paint[FILL].paused);
+    assert_eq!(item.metadata.tokens[FILL], "#913838");
+    let id = item.id.clone();
+    (state, id)
+}
+
+#[test]
+fn declaration_copies_paused_manual_override_pauses_one_property_and_undo_is_guarded() {
+    let (mut state, id) = state();
+    let bind = |token: &str| Mutation::SetPaint {
+        workspace: 2,
+        placement: id.clone(),
+        token: token.into(),
+        binding: Some(declaration()),
+    };
+    for token in [FILL, "SandBorder"] {
+        mutate(&mut state, bind(token)).unwrap();
+    }
+    let set = |value: &str| Mutation::SetToken {
+        workspace: 2,
+        placement: Some(id.clone()),
+        theme: None,
+        token: FILL.into(),
+        value: Some(value.into()),
+    };
+    let first = mutate(&mut state, set("#334455")).unwrap();
+    let paint = &state.snapshot.placements[0].metadata.paint;
+    assert!(paint[FILL].paused);
+    assert!(!paint["SandBorder"].paused);
+    mutate(&mut state, Mutation::UndoChanges { receipt: first }).unwrap();
+    assert!(!state.snapshot.placements[0].metadata.paint[FILL].paused);
+    let copy = nucleus::new_uid("placement");
+    mutate(
+        &mut state,
+        Mutation::Duplicate {
+            placement: id.clone(),
+            copy,
+            workspace: 2,
+            position: [512., 0.],
+        },
+    )
+    .unwrap();
+    assert!(
+        state.snapshot.placements[1]
+            .metadata
+            .paint
+            .values()
+            .all(|p| p.paused)
+    );
+    let receipt = mutate(&mut state, set("#334455")).unwrap();
+    mutate(&mut state, bind(FILL)).unwrap();
+    let previous = state.snapshot.clone();
+    assert!(mutate(&mut state, Mutation::UndoChanges { receipt }).is_err());
+    assert_eq!(state.snapshot, previous);
+}
+
+#[test]
+fn invalid_palettes_wrong_workspaces_and_non_paint_properties_are_atomic_refusals() {
+    let (mut state, id) = state();
+    let before = state.snapshot.clone();
+    for (workspace, token, color, ttl_ms) in [
+        (2, FILL, "#00000000", 1000),
+        (2, FILL, "#000000", 0),
+        (2, FILL, "#000000", 300001),
+        (2, "Padding", "#000000", 1000),
+        (1, FILL, "#000000", 1000),
+    ] {
+        let binding = Paint {
+            choices: vec![color.into()],
+            ttl_ms,
+            ..declaration()
+        };
+        assert!(
+            mutate(
+                &mut state,
+                Mutation::SetPaint {
+                    workspace,
+                    placement: id.clone(),
+                    token: token.into(),
+                    binding: Some(binding)
+                }
+            )
+            .is_err()
+        );
+    }
+    let mut metadata = before.placements[0].metadata.clone();
+    metadata.paint.clear();
+    assert!(
+        mutate(
+            &mut state,
+            Mutation::SetMetadata {
+                placement: id,
+                metadata
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(state.snapshot, before);
+}

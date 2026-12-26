@@ -311,6 +311,13 @@ pub(super) fn plan(
             }
         }
         let m = &a.metadata;
+        if !m.paint.is_empty()
+            && (!matches!(&item.placement.content, Content::Native {kind}
+                if crate::theme::live::supported(kind))
+                || previous.is_some_and(|p| snapshot::protected(s, p)))
+        {
+            return Err("Bind paint only on a locally editable Sand.".into());
+        }
         if b.and_then(|old| old.metadata.target.as_ref()) != m.target.as_ref() {
             if !matches!(&item.placement.content, Content::Native {kind} if kind.as_ref()==crate::sands::SQUARE)
                 || previous.is_some_and(|p| snapshot::protected(s, p))

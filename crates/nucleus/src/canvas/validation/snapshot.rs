@@ -46,6 +46,7 @@ impl Metadata {
             .as_deref()
             .is_none_or(|target| super::placement_id(target).is_ok())
             && super::super::style::valid_tokens(&self.tokens)
+            && self.paint.iter().all(|(name, paint)| paint.valid(name))
             && self.room.as_ref().is_none_or(room::Room::valid)
             && self.room_member.as_ref().is_none_or(room::Member::valid)
             && !(self.room.is_some() && self.room_member.is_some())
@@ -133,6 +134,12 @@ impl Snapshot {
         for placement in &self.placements {
             placement_id(&placement.id)?;
             placement.geometry.validate()?;
+            if !placement.metadata.paint.is_empty()
+                && !matches!(super::super::authoring::base(&placement.component),
+                    super::super::Component::Native {kind,..} if matches!(kind.as_str(), "square" | "text-sand" | "editable-sand"))
+            {
+                return Err("Only an editable Sand exposes a paint input.".into());
+            }
             if !placement.metadata.validate() {
                 return Err("Invalid canvas placement metadata.".into());
             }

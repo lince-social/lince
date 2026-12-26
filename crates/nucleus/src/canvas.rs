@@ -271,6 +271,8 @@ pub struct Metadata {
     pub target: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tokens: style::Tokens,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub paint: BTreeMap<String, style::Paint>,
     #[serde(default)]
     pub room: Option<room::Room>,
     #[serde(default)]
@@ -361,6 +363,12 @@ pub enum Mutation {
         workspace: u64,
         name: String,
         theme: Option<style::Theme>,
+    },
+    SetPaint {
+        workspace: u64,
+        placement: String,
+        token: String,
+        binding: Option<style::Paint>,
     },
     SetToken {
         workspace: u64,

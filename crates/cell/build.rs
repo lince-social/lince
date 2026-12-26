@@ -439,6 +439,7 @@ fn main() {
         ("desktop-opening", "desktop-settings/src/opening/model.rs", "Ask"),
         ("desktop-mode", "desktop-settings/src/model.rs", "ModeAsk"),
         ("desktop-session", "interface/src/geist/preferences.rs", "Session"),
+        ("appearance", "interface/src/theme/live.rs", "Operation"),
         ("board-arrangement", "interface/src/canvas_host/kanban/arrange.rs", "Op"),
         ("topology", "interface/src/canvas_host/topology.rs", "Op"),
         ("area-drawing", "workspace/src/areas.rs", "Tool"),

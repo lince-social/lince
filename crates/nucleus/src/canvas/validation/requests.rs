@@ -140,6 +140,20 @@ impl Mutation {
                     return Err("Invalid workspace theme.".into());
                 }
             }
+            Mutation::SetPaint {
+                workspace,
+                placement,
+                token,
+                binding,
+            } => {
+                workspace_id(*workspace)?;
+                placement_id(placement)?;
+                if !matches!(token.as_str(), "SandBackground" | "SandBorder")
+                    || binding.as_ref().is_some_and(|paint| !paint.valid(token))
+                {
+                    return Err("Use a bounded color palette and a named paint input.".into());
+                }
+            }
             Mutation::SetToken {
                 workspace,
                 placement,

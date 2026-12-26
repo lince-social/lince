@@ -36,6 +36,15 @@ pub(crate) fn connect(w: &mut World, backend: Rc<Backend>) {
         history: Default::default(),
         applying: Default::default(),
     }));
+    w.set_ext(Rc::new(component::PaintInfo(|w, item, node| {
+        if !matches!(
+            native_parts::part_id(w, item, node)?.as_str(),
+            "root" | "root/0"
+        ) {
+            return None;
+        }
+        crate::theme::live::panel(w, item)
+    })));
     w.set_ext(Rc::new(component::Host {
         run: Rc::new(|w, id, command| {
             submit(w, id, command, Request::Manual, None).map_err(Arc::<str>::from)?;
@@ -312,7 +321,10 @@ fn property(edit: &mut PartEdit, property: &Property) -> Result<(), String> {
                 .dimensions
                 .insert("height".into(), pixels(height)?);
         }
-        Property::Token { .. } => return Err("Set a token with its own patch".into()),
+        Property::BindPaint { .. }
+        | Property::PausePaint { .. }
+        | Property::UnbindPaint { .. }
+        | Property::Token { .. } => return Err("Set a token with its own patch".into()),
         Property::AddFlowGroup => return Err("Insert the group as its own part".into()),
     }
     Ok(())
@@ -398,15 +410,71 @@ impl Work {
                 },
             },
             Command::Set {
+                property:
+                    property @ (Property::BindPaint { token, .. }
+                    | Property::PausePaint { token, .. }
+                    | Property::UnbindPaint { token }),
+                ..
+            } => {
+                if !matches!(part.as_str(), "root" | "root/0")
+                    || !matches!(api::authoring::base(&current.component),
+                    api::Component::Native { kind, .. } if matches!(kind.as_str(), "square" | "text-sand" | "editable-sand"))
+                {
+                    return Err("Select the root of an editable Sand.".into());
+                }
+                let binding = match property {
+                    Property::BindPaint {
+                        input,
+                        choices,
+                        ttl_ms,
+                        ..
+                    } => Some(api::style::Paint {
+                        input: input.clone(),
+                        choices: choices.clone(),
+                        ttl_ms: *ttl_ms,
+                        paused: false,
+                    }),
+                    Property::PausePaint { paused, .. } => {
+                        let mut binding = current
+                            .metadata
+                            .paint
+                            .get(token)
+                            .cloned()
+                            .ok_or("Choose a bound paint property.")?;
+                        binding.paused = *paused;
+                        Some(binding)
+                    }
+                    _ => None,
+                };
+                if binding.as_ref().is_some_and(|paint| !paint.valid(token)) {
+                    return Err(
+                        "Choose a named input, 1 to 16 opaque #RRGGBB colors and 100 to 300000 ms."
+                            .into(),
+                    );
+                }
+                return Ok(Some(api::Mutation::SetPaint {
+                    workspace: current.workspace,
+                    placement,
+                    token: token.clone(),
+                    binding,
+                }));
+            }
+            Command::Set {
                 property: Property::Token { token: key, value },
                 ..
             } => {
                 let key = native_parts::token_usage(key.trim());
-                if part == "root"
-                    && matches!(api::authoring::base(&current.component), api::Component::Native {kind,..} if kind=="square")
+                if (part == "root"
+                    || (part == "root/0"
+                        && (matches!(key, "SandBackground" | "SandBorder")
+                            || key == "background"
+                                && current.metadata.paint.contains_key("SandBackground")
+                            || key == "border"
+                                && current.metadata.paint.contains_key("SandBorder"))))
+                    && matches!(api::authoring::base(&current.component), api::Component::Native {kind,..} if matches!(kind.as_str(), "square" | "text-sand" | "editable-sand"))
                     && let Some(key) = (match key {
-                        "background" => Some("SandBackground"),
-                        "border" => Some("SandBorder"),
+                        "background" | "SandBackground" => Some("SandBackground"),
+                        "border" | "SandBorder" => Some("SandBorder"),
                         "text" => Some("SandInk"),
                         _ => None,
                     })

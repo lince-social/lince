@@ -12,7 +12,7 @@ fn entries<'a>(v: &'a Value, name: &str) -> impl Iterator<Item = &'a Value> {
 }
 
 const NAMED: &[&str] = &[
-    "desktop-preferences", "desktop-opening", "desktop-mode", "desktop-session",
+    "desktop-preferences", "desktop-opening", "desktop-mode", "desktop-session", "appearance",
     "board-arrangement", "topology", "area-drawing",
     "insight", "insight-control", "insight-panel", "insight-update",
 ];
@@ -83,6 +83,8 @@ impl Catalogue {
         }
         let subject = if family == "topology" && member == "undo" {
             "global-scene-history"
+        } else if family == "appearance" && member == "profile" {
+            ""
         } else {
             uid
         };

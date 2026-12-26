@@ -209,6 +209,7 @@ impl ItemStyle {
 pub struct Themes {
     settings: RefCell<ThemeSettings>,
     items: RefCell<FxHashMap<ItemId, ItemStyle>>,
+    paint: RefCell<FxHashMap<ItemId, TokenOverrides>>,
     changed: Signal<u32>,
     classes: RefCell<Vec<ItemStyle>>,
     unsaved_theme: Cell<bool>,
@@ -239,6 +240,7 @@ pub fn themes(w: &mut World) -> Rc<Themes> {
     let t = Rc::new(Themes {
         settings: RefCell::new(ThemeSettings::default()),
         items: RefCell::new(FxHashMap::default()),
+        paint: RefCell::default(),
         changed,
         classes: RefCell::new(Vec::new()),
         unsaved_theme: Cell::new(false),
@@ -310,6 +312,11 @@ impl Themes {
         if self.items.borrow().get(&item) == Some(&style) {
             return true;
         }
+        if let Some(live) = self.paint.borrow_mut().get_mut(&item) {
+            let old = self.item(item).own;
+            live.0
+                .retain(|key, _| old.0.get(key) == style.own.0.get(key));
+        }
         if style == ItemStyle::default() {
             self.items.borrow_mut().remove(&item);
         } else {
@@ -343,12 +350,20 @@ impl Themes {
 
     pub fn forget(&self, items: &[ItemId]) {
         self.items.borrow_mut().retain(|i, _| !items.contains(i));
+        self.paint.borrow_mut().retain(|i, _| !items.contains(i));
         self.unsaved_items
             .borrow_mut()
             .retain(|i| !items.contains(i));
     }
 
     pub fn resolve(&self, item: Option<ItemId>, t: Token) -> (TokenValue, &'static str) {
+        if let Some(value) = item.and_then(|i| self.paint.borrow().get(&i)?.0.get(&t).copied()) {
+            return (value, "Live binding");
+        }
+        self.authored(item, t)
+    }
+
+    pub fn authored(&self, item: Option<ItemId>, t: Token) -> (TokenValue, &'static str) {
         let style = item.map(|i| self.item(i)).unwrap_or_default();
         style.resolve(&self.settings.borrow(), t)
     }
@@ -393,8 +408,47 @@ impl Themes {
         w.set_themes(shared, &classes);
     }
 
+    pub fn paint(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        token: Token,
+        color: Option<TokenValue>,
+    ) -> bool {
+        if !matches!(token, Token::SandBackground | Token::SandBorder)
+            || color.is_some_and(|v| !matches!(v, TokenValue::Color([_, _, _, 255])))
+            || !w.items.contains_key(&item)
+        {
+            return false;
+        }
+        let mut paint = self.paint.borrow_mut();
+        if paint.get(&item).and_then(|v| v.0.get(&token)).copied() == color {
+            return true;
+        }
+        if let Some(value) = color {
+            if !paint.entry(item).or_default().set(token, value) {
+                return false;
+            }
+        } else if let Some(live) = paint.get_mut(&item) {
+            live.0.remove(&token);
+            if live.0.is_empty() {
+                paint.remove(&item);
+            }
+        }
+        drop(paint);
+        self.apply_item(w, item);
+        self.mark(w);
+        true
+    }
+
     fn apply_item(&self, w: &mut World, item: ItemId) {
-        let style = self.item(item);
+        let mut style = self.item(item);
+        if let Some(paint) = self.paint.borrow().get(&item) {
+            style
+                .own
+                .0
+                .extend(paint.0.iter().map(|(&key, &value)| (key, value)));
+        }
         if style == ItemStyle::default() {
             w.set_item_theme(item, None);
             return;

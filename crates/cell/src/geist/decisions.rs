@@ -130,8 +130,16 @@ impl Context<'_> {
             return Err("Binding or provider changed. Reauthorize the behavior".into());
         }
         self.scheduled_source(&h, &ticket).await?;
-        let reads = owners::complete_sample(self.engine, self.actor, &h.draft,
-            observation.map(|o|o.reads).unwrap_or_default()).await?;
+        let reads = match owners::complete_sample(self.engine, self.actor, &h.draft,
+            observation.map(|o|o.reads).unwrap_or_default()).await {
+            Ok(reads) => reads,
+            Err(error) => {
+                if super::appearance::paints(&h.draft) {
+                    owners::release(self.engine, self.actor, &h).await?;
+                }
+                return Err(error);
+            }
+        };
         events::validate(&h,&ticket,&event,&reads,self.engine,&mut expires)?;
         composition::charge(nucleus::json::encoded_len(&(&reads,&event)).map_err(error)?)?;
         fresh(expires)?;

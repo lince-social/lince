@@ -100,6 +100,9 @@ impl Definition {
             }
             let mut metadata = item.metadata.clone();
             metadata.tokens.clone_from(&item.tokens);
+            for paint in metadata.paint.values_mut() {
+                paint.paused = true;
+            }
             metadata.visibility.clone_from(&item.visibility);
             if let Some(super::Visibility::Reveal { trigger, .. }) = &mut metadata.visibility {
                 *trigger = resolve(trigger)?;

@@ -61,6 +61,19 @@ pub struct Part {
 pub enum Property {
     #[schemars(description = "Its children flow in a row (`true`) or a column.")]
     Row(bool),
+    BindPaint {
+        token: String,
+        input: String,
+        choices: Vec<String>,
+        ttl_ms: u32,
+    },
+    PausePaint {
+        token: String,
+        paused: bool,
+    },
+    UnbindPaint {
+        token: String,
+    },
     Wrap(bool),
     Show(bool),
     #[schemars(description = "A token's value for this part; `None` inherits it again.")]
@@ -111,6 +124,9 @@ pub enum Command {
     },
 }
 
+#[derive(Debug)]
+pub struct PaintInfo(pub fn(&World, ItemId, NodeIdx) -> Option<Vec<String>>);
+
 pub type Run = dyn Fn(&mut World, ItemId, Command) -> Result<Arc<str>, Arc<str>>;
 
 #[derive(Clone)]
@@ -160,8 +176,11 @@ pub fn state(w: &mut World) -> Rc<State> {
 pub fn parts(w: &World, item: ItemId) -> Vec<Part> {
     let mut out: Vec<Part> = Vec::new();
     for (&n, s) in &w.rows.semantics {
-        if w.rows.item[n as usize] != item || !w.rows.is_live(n)
-            || s.secret || w.fields.get(&n).is_some_and(|field|field.field.secret) {
+        if w.rows.item[n as usize] != item
+            || !w.rows.is_live(n)
+            || s.secret
+            || w.fields.get(&n).is_some_and(|field| field.field.secret)
+        {
             continue;
         }
         let text: Option<Arc<str>> = w.text_of(n).map(|t| Arc::from(&*t));
@@ -430,8 +449,73 @@ fn draw(w: &mut World, holder: NodeIdx, st: &Rc<State>, target: ItemId, offset: 
             );
             st.editor.set(Some(editor));
             properties(w, holder, &st, p.name.clone());
+            if let Some(info) = w.ext::<PaintInfo>()
+                && let Some(lines) = (info.0)(w, target, p.node)
+            {
+                paint(w, holder, &st, p.name.clone(), lines);
+            }
         });
     });
+}
+
+fn paint(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>, lines: Vec<String>) {
+    let holder = look::column(w, holder, 4.0);
+    w.part_key(holder, "geist-authority");
+    look::label(w, holder, BODY, INK, "Live paint");
+    for line in lines {
+        look::paragraph(w, holder, SMALL, MUTED, &line);
+    }
+    look::paragraph(
+        w,
+        holder,
+        SMALL,
+        MUTED,
+        "Choose SandBackground or SandBorder. A local Geist approval lets the named input select one of these colors until timeout. Setting the token pauses the binding.",
+    );
+    let token = look::field(w, holder, "Paint token", "SandBackground", 32);
+    let input = look::field(w, holder, "Input", "overdue", 64);
+    let colors = look::field(
+        w,
+        holder,
+        "Allowed colors, separated by commas",
+        "#BA372D",
+        160,
+    );
+    let duration = look::field(w, holder, "Duration in milliseconds", "10000", 6);
+    let row = look::wrap_row(w, holder);
+    for label in ["Bind", "Pause", "Resume", "Unbind"] {
+        let (s, part) = (st.clone(), part.clone());
+        look::button(w, row, label, move |w| {
+            let token = look::field_text(w, token).trim().to_owned();
+            let property = match label {
+                "Bind" => Property::BindPaint {
+                    token,
+                    input: look::field_text(w, input).trim().to_owned(),
+                    choices: look::field_text(w, colors)
+                        .split(',')
+                        .map(|s| s.trim().to_owned())
+                        .collect(),
+                    ttl_ms: look::field_text(w, duration)
+                        .trim()
+                        .parse()
+                        .unwrap_or_default(),
+                },
+                "Unbind" => Property::UnbindPaint { token },
+                _ => Property::PausePaint {
+                    token,
+                    paused: label == "Pause",
+                },
+            };
+            act(
+                w,
+                &s,
+                Command::Set {
+                    part: part.clone(),
+                    property,
+                },
+            );
+        });
+    }
 }
 
 fn properties(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>) {

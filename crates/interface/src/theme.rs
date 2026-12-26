@@ -1,4 +1,5 @@
 mod edits;
+pub(crate) mod live;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -33,6 +34,7 @@ pub struct Saved {
 
 pub struct Kept {
     edits: RefCell<edits::Queue>,
+    live: RefCell<live::Live>,
     adder: Option<Adder>,
     pids: RefCell<BTreeMap<ItemId, Pid>>,
     spaces: RefCell<BTreeMap<ItemId, Pid>>,
@@ -190,7 +192,12 @@ pub(crate) fn replay(poster: Option<&lince_content::jobs::Poster>, ops: &[SceneO
     let changes: Vec<_> = ops
         .iter()
         .filter(|op| match op {
-            SceneOp::Setting { key, .. } => matches!(key.as_ref(), WORKSPACE_KEY | ITEM_KEY),
+            SceneOp::Setting { key, .. } => {
+                matches!(
+                    key.as_ref(),
+                    WORKSPACE_KEY | ITEM_KEY | crate::canvas_host::METADATA
+                ) || live::access_key(key)
+            }
             SceneOp::Stack { .. } => true,
             _ => false,
         })
@@ -225,6 +232,16 @@ pub(crate) fn replay(poster: Option<&lince_content::jobs::Poster>, ops: &[SceneO
             };
             let mut style = themes.item(item);
             match op {
+                SceneOp::Setting { key, value, .. }
+                    if key.as_ref() == crate::canvas_host::METADATA =>
+                {
+                    kept.live.borrow_mut().replace(w, item, value);
+                    continue;
+                }
+                SceneOp::Setting { key, .. } if live::access_key(&key) => {
+                    kept.live.borrow_mut().forget(w, item);
+                    continue;
+                }
                 SceneOp::Setting { value, .. } => {
                     style.own = match value {
                         Some(Value::Text(text)) => tokens_of(&text).unwrap_or_default(),
@@ -233,7 +250,9 @@ pub(crate) fn replay(poster: Option<&lince_content::jobs::Poster>, ops: &[SceneO
                     style.own = kept.edits.borrow_mut().restore(item, style.own);
                 }
                 SceneOp::Stack { workspace, .. } => {
-                    kept.spaces.borrow_mut().insert(item, workspace);
+                    if kept.spaces.borrow_mut().insert(item, workspace) != Some(workspace) {
+                        kept.live.borrow_mut().moved(w, item);
+                    }
                     style.workspace = kept.layers.borrow().get(&workspace).cloned();
                 }
                 _ => continue,
@@ -298,6 +317,7 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
     }
     let kept = Rc::new(Kept {
         edits: RefCell::default(),
+        live: RefCell::default(),
         adder,
         pids: RefCell::new(BTreeMap::new()),
         spaces: RefCell::default(),
@@ -326,6 +346,7 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
     }));
     let k = kept.clone();
     w.on_turn_end(Rc::new(move |w: &mut World| {
+        k.live.borrow_mut().prune(w, &k);
         let unsaved = themes.take_unsaved();
         let asks = page.take_asks();
         if !unsaved.theme && unsaved.items.is_empty() && asks.is_empty() {
@@ -345,7 +366,12 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
         }
         for item in unsaved.items {
             if k.pids.borrow().contains_key(&item) {
-                k.edits.borrow_mut().queue(item, themes.item(item).own);
+                let own = themes.item(item).own;
+                let mut edits = k.edits.borrow_mut();
+                k.live
+                    .borrow_mut()
+                    .manual(w, item, &edits.previous(item), &own);
+                edits.queue(item, own);
             }
         }
         for ask in asks {
@@ -394,6 +420,7 @@ pub fn declared(
         return;
     }
     kept.spaces.borrow_mut().insert(item, workspace);
+    live::declared(&kept, item, kind, settings);
     let own = settings
         .iter()
         .find(|(k, _)| &**k == ITEM_KEY)
@@ -422,6 +449,9 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(kept) = w.ext::<Kept>() else { return };
     kept.pids.borrow_mut().retain(|i, _| !items.contains(i));
     kept.spaces.borrow_mut().retain(|i, _| !items.contains(i));
+    for &item in items {
+        kept.live.borrow_mut().forget(w, item);
+    }
     kept.edits.borrow_mut().forget(items);
     theme::themes(w).forget(items);
 }

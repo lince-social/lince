@@ -1,4 +1,5 @@
 mod activation;
+mod appearance;
 mod archive;
 #[cfg(all(feature = "measure", target_os = "linux"))]
 pub mod metering;
@@ -213,6 +214,7 @@ impl Context<'_> {
 
     async fn validate_access(&self, draft: &Draft, preflight:bool) -> Result<String, String> {
         draft.validate_routes()?;
+        appearance::validate(draft, self.actor)?;
         if nucleus::json::encoded_len(draft).map_err(error)? > 4 << 20 {
             return Err("Keep large artifacts outside the draft".into());
         }

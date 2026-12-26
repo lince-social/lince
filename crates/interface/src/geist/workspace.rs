@@ -49,6 +49,9 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         .collect();
     let mut offer = features::describe();
     offer.as_object_mut().expect("feature schemas").extend(
+        crate::theme::live::describe().as_object().expect("appearance schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
         voice::describe().as_object().expect("Fiote voice schemas").clone()
     );
     offer.as_object_mut().expect("feature schemas").extend(
@@ -176,6 +179,7 @@ pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
     });
     Ok(
         json!({"uid":uid,"kind":kind,"title":it.title,"size":it.size,"mounted":it.is_live(),
+        "paint":crate::theme::live::discover(w,id),
         "file_roots":files::discover(w,id)?,
         "media":media::available(w,id),"bench":bench,"area":area::available(w,id),
         "simulation":simulation,

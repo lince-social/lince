@@ -89,6 +89,34 @@ async fn edit(engine: &engine::Engine, pid: Pid, cases: &mut Cases) {
     for (member, variant, part, args) in [
         ("apply", "", &label, json!({"text":"Ready"})),
         ("reset", "", &label, json!({})),
+        (
+            "set",
+            "bind-paint",
+            &container,
+            set(Property::BindPaint {
+                token: "SandBackground".into(),
+                input: "overdue".into(),
+                choices: vec!["#104080".into()],
+                ttl_ms: 10000,
+            }),
+        ),
+        (
+            "set",
+            "pause-paint",
+            &container,
+            set(Property::PausePaint {
+                token: "SandBackground".into(),
+                paused: true,
+            }),
+        ),
+        (
+            "set",
+            "unbind-paint",
+            &container,
+            set(Property::UnbindPaint {
+                token: "SandBackground".into(),
+            }),
+        ),
         ("set", "row", &container, set(Property::Row(true))),
         ("set", "wrap", &container, set(Property::Wrap(true))),
         ("set", "show", &container, set(Property::Show(false))),
@@ -165,6 +193,14 @@ async fn edit(engine: &engine::Engine, pid: Pid, cases: &mut Cases) {
             ("apply", _) => assert_eq!(edits.parts["root/0/0"].text.as_deref(), Some("Ready")),
             ("reset", _) => assert!(!edits.parts.contains_key("root/0/0")),
             ("remove", _) => assert!(edits.parts["root/0/0"].removed),
+            ("set", "bind-paint") => assert_eq!(
+                current.placements[0].metadata.paint["SandBackground"].input,
+                "overdue"
+            ),
+            ("set", "pause-paint") => {
+                assert!(current.placements[0].metadata.paint["SandBackground"].paused)
+            }
+            ("set", "unbind-paint") => assert!(current.placements[0].metadata.paint.is_empty()),
             ("set", "row") => assert_eq!(parent.unwrap().style.choices["direction"], "row"),
             ("set", "wrap") => assert_eq!(parent.unwrap().style.choices["wrap"], "wrap"),
             ("set", "show") => assert_eq!(parent.unwrap().style.choices["display"], "none"),

@@ -129,7 +129,7 @@ fn client(name: &str) -> Result<&'static str, String> {
         | "properties" | "shortcuts" | "items" | "builders" | "bench" | "media" | "desktop-reads" | "desktop-events" | "motions" | "group-selectors" => "desktop",
         "organ" | "castle" | "placement" | "transfer-simulation" | "mesh" => "desktop",
         "studio" | "controller" | "controller-file" | "controller-service" => "desktop",
-        "desktop-preferences" | "desktop-opening" | "desktop-mode" | "desktop-session" => "desktop",
+        "desktop-preferences" | "desktop-opening" | "desktop-mode" | "desktop-session" | "appearance" => "desktop",
         "board-arrangement" | "topology" | "area-drawing" => "desktop",
         "insight"|"insight-control"|"insight-panel"|"insight-update" => "desktop",
         "space-configuration"|"space-map"|"space-navigation"|"space-view"

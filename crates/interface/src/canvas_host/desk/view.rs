@@ -1,3 +1,4 @@
+use super::super::{METADATA, setting};
 use super::*;
 use base64::{Engine, prelude::BASE64_STANDARD};
 
@@ -72,7 +73,10 @@ impl Session {
             let Some(p) = scene.placements.get(&id) else {
                 continue;
             };
-            if p.workspace != self.grant.ws || snapshot::protected(scene, p) {
+            if p.workspace != self.grant.ws
+                || snapshot::protected(scene, p)
+                || setting(scene, id, METADATA).is_some_and(crate::theme::live::private)
+            {
                 continue;
             }
             if Some(id) == self.grant.subject || self.grant.existing.ids.values().any(|p| *p == id)

@@ -2,6 +2,7 @@
 name = "lince-controls"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Shared controls built on the content core — dropdown, slider, colour picker, question form, schedule editor — ordinary components any component composes."
 

@@ -9,7 +9,7 @@ repository = "https://github.com/Studio-Sadola/flexaudio"
 description = "Flexaudio microphone adapter updated for Lince's shared CPAL."
 
 [dependencies]
-flexaudio-core = { git = "https://github.com/Studio-Sadola/flexaudio", rev = "e36ca9fe8151cd821a35a13aa8fbf55c999e64ce", version = "=0.3.0" }
+flexaudio-core.workspace = true
 cpal.workspace = true
 
 [lints]

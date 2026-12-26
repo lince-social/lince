@@ -94,6 +94,7 @@ impl Facade {
             .await
             .map_err(|(_, message)| io::Error::other(message))?;
         let router = Router::new()
+            .route("/source", get(source))
             .route("/session", get(auth::session))
             .route(
                 "/geist",
@@ -165,6 +166,14 @@ impl Drop for Facade {
     }
 }
 
+async fn source() -> axum::Json<serde_json::Value> {
+    axum::Json(serde_json::json!({
+        "revision": utils::build_info::revision(),
+        "license": "AGPL-3.0-only",
+        "source": utils::build_info::source_url(),
+    }))
+}
+
 async fn security_headers(
     axum::extract::State(state): axum::extract::State<State>,
     request: axum::extract::Request,
@@ -180,6 +189,7 @@ async fn security_headers(
             Err(_) => axum::http::StatusCode::REQUEST_TIMEOUT.into_response(),
         };
     for (name, value) in [
+        ("link", r#"</source>; rel="describedby"; title="Corresponding source""#),
         ("cache-control", "no-store"),
         ("x-content-type-options", "nosniff"),
         ("referrer-policy", "same-origin"),

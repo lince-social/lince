@@ -2,6 +2,7 @@
 name = "lince-desktop-settings"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The Park desktop's settings editors on the content core: window focus, the keyboard, the pointer, Overview, gestures, touch and tablets, external commands, session programs and displays."
 

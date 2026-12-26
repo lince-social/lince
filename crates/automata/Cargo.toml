@@ -2,6 +2,7 @@
 name = "lince-automata"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Cellular automata as an ordinary activity (stage 046a): typed rules checked by the event kernel's one checker, stepped over a sparse field on the one stencil kernel, advanced by the one master."
 

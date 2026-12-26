@@ -2,7 +2,7 @@
 name = "lince-laboratory"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "MIT AND AGPL-3.0-only"
 publish = false
 description = "Laboratory studies of a standalone specimen (Workspace stage 135): a structure measurement and elastic-network normal modes against the file's B-factors, run in a bounded worker."
 
@@ -22,7 +22,29 @@ name = "bracket_worker_failures"
 path = "tests/bracket_worker_failures.rs"
 harness = false
 
+[[example]]
+name = "lince-cad-brepkit"
+required-features = ["cad"]
+
+[features]
+cad = [
+    "dep:brepkit-math",
+    "dep:brepkit-topology",
+    "dep:brepkit-operations",
+    "dep:brepkit-io",
+    "dep:brepkit-algo",
+    "dep:rayon",
+    "dep:zip",
+]
+
 [dependencies]
+brepkit-math = { version = "=4.12.9", optional = true }
+brepkit-topology = { version = "=4.12.9", optional = true }
+brepkit-operations = { version = "=4.12.9", optional = true }
+brepkit-io = { version = "=4.12.9", optional = true }
+brepkit-algo = { version = "=4.12.9", optional = true }
+rayon = { version = "1.12", optional = true }
+zip = { workspace = true, optional = true }
 # Geist runs inside the same confined method registry as the other studies.
 flate2 = "=1.1.11"
 geist = { path = "../geist" }

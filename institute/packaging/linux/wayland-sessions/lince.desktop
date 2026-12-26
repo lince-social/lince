@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Lince (Park)
 Comment=Lince Wayland desktop
-Exec=lince-park-session
+Exec=dbus-run-session -- lince --park
 Type=Application
 DesktopNames=Lince

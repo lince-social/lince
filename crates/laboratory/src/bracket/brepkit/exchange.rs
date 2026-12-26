@@ -15,7 +15,7 @@ use brepkit_topology::{
     solid::SolidId,
     wire::WireId,
 };
-use lince_laboratory::bracket::solids::ExchangeKernel;
+use crate::bracket::solids::ExchangeKernel;
 use lince_world::cad::exchange::{
     self as x, BuildExport, BuildSettings, ExportAnswer, ExportRequest, ImportReport,
     ImportRequest, Imported, ImportedCylinder, ImportedEdge, ImportedFace, Layer, Measured, Mesh,
@@ -23,7 +23,7 @@ use lince_world::cad::exchange::{
 };
 use lince_world::cad::solid::{BodyMeasure, Frame, Loop, Region, Segment};
 
-use crate::solids::{
+use super::solids::{
     Attempt, Brepkit, FINE, NAME, TOL, VERSION, array, cross, dot, edge_samples, interior,
     measured, ring, section_area, validated,
 };

@@ -83,19 +83,12 @@ members = [
     "crates/av",
     "crates/worker",
     "crates/laboratory",
-    "crates/brepkit",
     "crates/ailuros-package",
     "crates/ailuros-project",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",
 ]
 
-# `cargo build` / `cargo run` operate on `default-members` (the lince binary),
-# which pulls the Cell runtime always and the interface (`lince-interface`'s library)
-# behind the default `ui` feature. The interface links Wayland/Vulkan system libs,
-# so a UI build wants `nix develop .#interface`; `cargo build -p lince
-# --no-default-features` is the headless server binary. Core crates are checked
-# with `-p`.
 default-members = ["crates/lince"]
 
 [workspace.package]
@@ -106,6 +99,12 @@ repository = "https://github.com/lince-social/lince"
 homepage = "https://lince.social"
 
 [workspace.dependencies]
+best-tts = { git = "https://github.com/studio-ransom/best-tts-rust", rev = "5f9280c761a5c147bb682321f3f019482fab3e7b", default-features = false }
+flexaudio = { git = "https://github.com/Studio-Sadola/flexaudio", rev = "e36ca9fe8151cd821a35a13aa8fbf55c999e64ce" }
+flexaudio-core = { git = "https://github.com/Studio-Sadola/flexaudio", rev = "e36ca9fe8151cd821a35a13aa8fbf55c999e64ce", version = "=0.3.0" }
+galileo = { git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6", default-features = false, features = ["wgpu", "geojson", "rustybuzz", "image"] }
+galileo-mvt = { git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6" }
+galileo-types = { git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6" }
 lince-i18n = { version = "=0.8.0", path = "crates/i18n" }
 lince-ithkuil = { version = "=0.8.0", path = "crates/ithkuil" }
 tnil = "=0.1.3"

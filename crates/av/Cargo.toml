@@ -2,6 +2,7 @@
 name = "lince-av"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Media on the interface core: one media thread per source, frames latched by the source's clock, audio out and in, shared acquisition."
 

@@ -1,0 +1,8 @@
+Lince is distributed under AGPL-3.0-only. The full terms are in
+share/licenses/lince/AGPL-3.0-only.txt. Lince's original MIT terms are in
+LICENSE. Individual components retain their own terms and notices.
+
+Run lince --source for this build's source URL. The revision file identifies
+the exact commit. GitHub Releases include lince-source.tar.gz with the Rust
+dependencies, local modifications, native sources and build instructions.
+The Linux executable includes Brepkit 4.12.9 in crates/laboratory.

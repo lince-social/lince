@@ -61,6 +61,9 @@ def check(executable, root):
                 time.sleep(0.2)
         else:
             raise RuntimeError(f"The institute server exited with {server.returncode}")
+        source, _ = request("/source", 200, proxy)
+        assert source["source"] == subprocess.check_output([executable, "--source"], env=env, text=True).strip()
+        assert source["license"] == "AGPL-3.0-only"
         request("/session", 403, {"Host": host})
         headers = {**proxy, "Origin": origin, "Content-Type": "application/json"}
         credentials = json.dumps({"username": "user", "password": password})

@@ -11,12 +11,10 @@ keywords = ["registry", "automation", "self-hosted"]
 
 [features]
 measure = ["cell/measure", "engine/measure", "lince-interface?/measure", "nucleus/measure", "protein/measure", "store/measure"]
-default = ["ui"]
+default = ["ui", "instinct", "park", "facade"]
 # The handbook's backend (the import, the daily habit helper). The interface's Instinct components
 # are always part of it.
 instinct = ["cell/instinct"]
-# The native window (Linux: the interface is `lince-interface`'s library). Off for a headless server
-# build: `cargo build -p lince --no-default-features`.
 ui = ["dep:lince-interface"]
 # Park: the same interface as the desktop session (`--park`) and that session inside the
 # running desktop (`--park-nested`). Linux only.

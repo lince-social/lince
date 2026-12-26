@@ -2,6 +2,7 @@
 name = "lince-instinct"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Instinct on the content core: the handbook reader, the handbook import and the daily habit helper."
 

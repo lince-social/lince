@@ -2,6 +2,7 @@
 name = "lince-worker"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The one way foreign code runs (Workspace M8): a process under kernel limits, and a small WebAssembly runner for importers."
 

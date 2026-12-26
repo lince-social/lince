@@ -1385,6 +1385,12 @@ async fn facade_serves_apis_without_the_html_frontend() {
     let server = Facade::start(state.cell, "127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", server.address);
     let client = reqwest::Client::new();
+    let response = client.get(format!("{origin}/source")).send().await.unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let source = response.json::<Value>().await.unwrap();
+    assert_eq!(source["revision"], utils::build_info::revision());
+    assert_eq!(source["source"], utils::build_info::source_url());
+    assert_eq!(source["license"], "AGPL-3.0-only");
     for path in ["/", "/records/example", "/licenses/datastar", "/credits"] {
         let response = client.get(format!("{origin}{path}")).send().await.unwrap();
         assert_eq!(
@@ -1399,5 +1405,6 @@ async fn facade_serves_apis_without_the_html_frontend() {
         .await
         .unwrap();
     assert_eq!(response.status(), axum::http::StatusCode::OK);
+    assert!(response.headers()["link"].to_str().unwrap().contains("</source>"));
     assert_eq!(response.json::<Value>().await.unwrap()["ready"], false);
 }

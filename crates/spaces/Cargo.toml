@@ -2,6 +2,7 @@
 name = "lince-spaces"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Space components on the Lince content core"
 

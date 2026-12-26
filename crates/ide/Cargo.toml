@@ -2,6 +2,7 @@
 name = "lince-ide"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The IDE on the content core: tabs of files in the code editor, a project's folders and search, saving and disk changes, and the language tools (server, formatter, linter)."
 

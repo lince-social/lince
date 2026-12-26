@@ -2,6 +2,7 @@
 name = "lince-components"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The built-in components of the interface, on the content core."
 

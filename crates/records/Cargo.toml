@@ -2,6 +2,7 @@
 name = "lince-records"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The Record components on the content core: the full Record view, extensions and creation, the relation and Protein castles, the description editor, message content, the source view, information, inspection and the influence report."
 

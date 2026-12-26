@@ -42,7 +42,7 @@ APPLICATION_REACHES = [
     "lince-ailuros-package",
     "lince-ailuros",
     "lince-worker",
-    "lince-brepkit",
+    "brepkit-operations",
 ]
 UI = ["lince-interface", "lince-content", "lince-controls", "lince-workspace", "lince-components",
       "lince-stage", "lince-compositor"]
@@ -194,8 +194,8 @@ def self_test():
     whole = {name: [] for name in DOMAIN}
     whole.update({
         "lince": ["lince-interface"],
-        "lince-interface": ["lince-ailuros-project", "lince-ailuros", "lince-worker", "lince-brepkit"],
-        "lince-brepkit": [],
+        "lince-interface": ["lince-ailuros-project", "lince-ailuros", "lince-worker", "brepkit-operations"],
+        "brepkit-operations": [],
         "lince-ailuros-project": ["lince-ailuros-package"],
     })
     workflow = "lince-interface lince-ailuros-project lince-ailuros-package ailuros-installed.sh"
@@ -216,7 +216,7 @@ def self_test():
             "lince-worker depends on lince-interface: it must build without the Castle"),
         "the desktop lacks built-in CAD": (
             {**whole, "lince-interface": ["lince-ailuros-project", "lince-ailuros", "lince-worker"]}, {}, workflow,
-            "the application does not build lince-brepkit"),
+            "the application does not build brepkit-operations"),
         "the application lacks the session": (
             {**whole, "lince-interface": ["lince-ailuros", "lince-worker"]}, {}, workflow,
             "the application does not build lince-ailuros-project"),

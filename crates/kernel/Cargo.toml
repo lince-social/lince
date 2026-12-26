@@ -2,6 +2,7 @@
 name = "lince-kernel"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The one time and event kernel (Workspace M5): event order, timers, the one typed form and its checker, activities, the causal trace and the master that advances every simulation domain."
 

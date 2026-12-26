@@ -58,7 +58,7 @@ if [[ -f $destination/$receipt ]]; then
 fi
 
 if [[ $installed_digest == "$digest" && -x $destination/bin/lince &&
-      -x $destination/bin/lince-park-session && -f $destination/$session_template ]]; then
+      -f $destination/$session_template ]]; then
     printf '%s\n' 'Lince is up to date.'
 else
     staging=$(mktemp -d /opt/.lince-install.XXXXXXXX)
@@ -70,7 +70,7 @@ else
     tar --extract --gzip --file "$staging/$archive" --directory "$staging" --no-same-owner
 
     candidate=$staging/lince
-    [[ -x $candidate/bin/lince && -x $candidate/bin/lince-park-session &&
+    [[ -x $candidate/bin/lince &&
        -f $candidate/$session_template ]] || fail 'The release is missing Park files.'
     timeout 10 "$candidate/bin/lince" --build-info >/dev/null
     printf '%s\n' "$digest" > "$candidate/$receipt"
@@ -87,10 +87,12 @@ else
     fi
 fi
 
-if [[ -e $session || -L $session || -e $local_session || -L $local_session ]]; then
+if [[ -f $session && ! -L $session ]] && grep -Fxq "Exec=$destination/bin/lince-park-session" "$session"; then
+    sed -i "s|^Exec=.*|Exec=dbus-run-session -- $destination/bin/lince --park|" "$session"
+elif [[ -e $session || -L $session || -e $local_session || -L $local_session ]]; then
     printf '%s\n' 'The Lince session entry already exists.'
 else
-    sed "s|^Exec=.*|Exec=$destination/bin/lince-park-session|" "$destination/$session_template" |
+    sed "s|^Exec=.*|Exec=dbus-run-session -- $destination/bin/lince --park|" "$destination/$session_template" |
         install -Dm644 /dev/stdin "$session"
     printf '%s\n' 'Added Lince (Park) to the Wayland session chooser.'
 fi

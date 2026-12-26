@@ -2,6 +2,7 @@
 name = "lince-trust"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The Trust Castle on the content core: signed contacts, contact paths, evidence analysis, asking around, Organ roots, evidence sharing, custody, claims and publication recipes."
 

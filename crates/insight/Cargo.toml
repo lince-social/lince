@@ -2,6 +2,7 @@
 name = "lince-insight"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Components that explain the running program on the content core: Information, Inspection, the influence report and the Source view."
 

@@ -19,6 +19,21 @@ pub fn revision() -> &'static str {
     REVISION.get().copied().unwrap_or("unknown")
 }
 
+pub fn source_url() -> &'static str {
+    static URL: OnceLock<String> = OnceLock::new();
+    URL.get_or_init(|| {
+        if let Some(url) = option_env!("LINCE_SOURCE_URL").filter(|url| !url.is_empty()) {
+            return url.to_owned();
+        }
+        let revision = revision();
+        if revision.len() == 40 && revision.bytes().all(|b| b.is_ascii_hexdigit()) {
+            format!("https://github.com/lince-social/lince/archive/{revision}.tar.gz")
+        } else {
+            "https://github.com/lince-social/lince".to_owned()
+        }
+    })
+}
+
 pub fn stamped_revision() -> Option<&'static str> {
     revision_is_stamped().then(revision)
 }

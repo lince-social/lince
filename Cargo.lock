@@ -7286,22 +7286,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lince-brepkit"
-version = "0.8.0"
-dependencies = [
- "brepkit-algo",
- "brepkit-io",
- "brepkit-math",
- "brepkit-operations",
- "brepkit-topology",
- "lince-laboratory",
- "lince-worker",
- "lince-world",
- "rayon",
- "zip",
-]
-
-[[package]]
 name = "lince-cell"
 version = "0.8.0"
 dependencies = [
@@ -7778,7 +7762,6 @@ dependencies = [
  "lince-automata",
  "lince-av",
  "lince-boards",
- "lince-brepkit",
  "lince-cell",
  "lince-circuit-review",
  "lince-component-hosts",
@@ -7911,6 +7894,11 @@ name = "lince-laboratory"
 version = "0.8.0"
 dependencies = [
  "blake3",
+ "brepkit-algo",
+ "brepkit-io",
+ "brepkit-math",
+ "brepkit-operations",
+ "brepkit-topology",
  "flate2",
  "geist",
  "getrandom 0.4.3",
@@ -7928,6 +7916,7 @@ dependencies = [
  "lince-worker",
  "lince-world",
  "prost 0.14.4",
+ "rayon",
  "rustix 1.1.6",
  "schemars 1.2.3",
  "serde",
@@ -7936,6 +7925,7 @@ dependencies = [
  "tempfile",
  "tract-onnx",
  "uds_windows",
+ "zip",
 ]
 
 [[package]]

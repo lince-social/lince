@@ -70,6 +70,7 @@ mod tests {
         stage.place(1, [0., 0.], [900., 800.], Lod::Live);
         stage.attach();
         stage.pump();
+        assert!(stage.find(Role::Label, "Accepted study").is_none());
         let hold = super::super::science_study::hold;
         let first = hold().unwrap();
         let second = hold().unwrap();
@@ -79,8 +80,7 @@ mod tests {
         stage.pump();
         let status = stage.find(Role::Label, "Study status").unwrap();
         assert_eq!(stage.w().rows.text[&status].text.as_ref(), refused);
-        let accepted = stage.find(Role::Label, "Accepted study").unwrap();
-        assert!(stage.w().rows.text[&accepted].text.is_empty());
+        assert!(stage.find(Role::Label, "Accepted study").is_none());
         drop(first);
         let retry = hold().unwrap();
         assert_eq!(retry.memory(), second.memory());

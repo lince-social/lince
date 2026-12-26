@@ -34,8 +34,8 @@ use tokio::{runtime::Handle, task::JoinHandle};
 
 const STATE: &str = "canvas.action-history";
 pub(crate) const SAVED_ID: &str = "canvas.placement-id";
-const COMPONENT: &str = "canvas.component";
-const METADATA: &str = "canvas.metadata";
+pub(crate) const COMPONENT: &str = "canvas.component";
+pub(crate) const METADATA: &str = "canvas.metadata";
 
 #[derive(Clone)]
 pub(crate) struct View {
@@ -55,7 +55,7 @@ fn setting<'a>(scene: &'a Scene, pid: Pid, key: &str) -> Option<&'a str> {
     }
 }
 
-fn saved(scene: &Scene, pid: Pid) -> Option<NewItem> {
+pub(crate) fn saved(scene: &Scene, pid: Pid) -> Option<NewItem> {
     Some(NewItem {
         placement: scene.placements.get(&pid)?.clone(),
         area: scene.areas.get(&pid).cloned(),

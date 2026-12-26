@@ -33,6 +33,8 @@ pub struct DeviceInfo {
     pub pipeline_statistics: bool,
     pub dmabuf_import: bool,
     pub sampled_image_non_uniform: bool,
+    #[cfg(not(target_os = "linux"))]
+    pub update_after_bind_pool: bool,
     pub timeline_export: bool,
     pub drm_primary: Option<(i64, i64)>,
     pub drm_render: Option<(i64, i64)>,
@@ -67,6 +69,8 @@ impl DeviceInfo {
             pipeline_statistics: false,
             dmabuf_import: false,
             sampled_image_non_uniform: false,
+            #[cfg(not(target_os = "linux"))]
+            update_after_bind_pool: false,
             timeline_export: false,
             drm_primary: None,
             drm_render: None,
@@ -331,6 +335,14 @@ impl Gpu {
             .shader_sampled_image_array_non_uniform_indexing(picked.info.sampled_image_non_uniform)
             .runtime_descriptor_array(picked.info.sampled_image_non_uniform)
             .timeline_semaphore(picked.info.timeline_export || cfg!(not(target_os = "linux")));
+        #[cfg(not(target_os = "linux"))]
+        let f12 = if picked.info.update_after_bind_pool {
+            f12.descriptor_indexing(true)
+                .descriptor_binding_storage_buffer_update_after_bind(true)
+                .descriptor_binding_sampled_image_update_after_bind(true)
+        } else {
+            f12
+        };
         let f13 = vk::PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
             .synchronization2(true);
@@ -587,7 +599,18 @@ fn check_device(
         "shaderStorageBufferArrayNonUniformIndexing",
     );
     #[cfg(not(target_os = "linux"))]
-    need(f12.timeline_semaphore, "timelineSemaphore");
+    {
+        need(f12.timeline_semaphore, "timelineSemaphore");
+        need(f12.runtime_descriptor_array, "runtimeDescriptorArray");
+        need(
+            f12.shader_sampled_image_array_non_uniform_indexing,
+            "shaderSampledImageArrayNonUniformIndexing",
+        );
+        need(
+            f10.shader_sampled_image_array_dynamic_indexing,
+            "shaderSampledImageArrayDynamicIndexing",
+        );
+    }
     need(f13.dynamic_rendering, "dynamicRendering");
     need(f13.synchronization2, "synchronization2");
     need(
@@ -609,6 +632,36 @@ fn check_device(
     if cfg.wsi && !has(ash::khr::swapchain::NAME) {
         missing.push("VK_KHR_swapchain");
     }
+    #[cfg(not(target_os = "linux"))]
+    let update_after_bind_pool = {
+        let limits = &props.limits;
+        let buffers = crate::scene::types::MAX_BLOCKS + 12;
+        let images = super::textures::MAX_TEXTURES + 1;
+        let large = limits.max_per_stage_descriptor_storage_buffers < buffers
+            || limits.max_descriptor_set_storage_buffers < buffers
+            || limits.max_per_stage_descriptor_sampled_images < images
+            || limits.max_descriptor_set_sampled_images < images
+            || limits.max_per_stage_resources < images + 4;
+        if large {
+            let mut indexed = vk::PhysicalDeviceDescriptorIndexingProperties::default();
+            let mut props = vk::PhysicalDeviceProperties2::default().push_next(&mut indexed);
+            unsafe { instance.get_physical_device_properties2(pdev, &mut props) };
+            if f12.descriptor_indexing == vk::FALSE
+                || f12.descriptor_binding_storage_buffer_update_after_bind == vk::FALSE
+                || f12.descriptor_binding_sampled_image_update_after_bind == vk::FALSE
+                || indexed.max_per_stage_descriptor_update_after_bind_storage_buffers < buffers
+                || indexed.max_descriptor_set_update_after_bind_storage_buffers < buffers
+                || indexed.max_per_stage_descriptor_update_after_bind_sampled_images < images
+                || indexed.max_descriptor_set_update_after_bind_sampled_images < images
+                || indexed.max_per_stage_update_after_bind_resources < images + 4
+            {
+                return Err(format!(
+                    "{name}: the scene needs {buffers} storage buffers and {images} sampled images per set, including through descriptor indexing"
+                ));
+            }
+        }
+        large
+    };
     let incremental_present = cfg.wsi && has(ash::khr::incremental_present::NAME);
     #[cfg(target_os = "linux")]
     let dmabuf_import = DMABUF_EXTENSIONS.iter().all(|n| has(n));
@@ -762,6 +815,8 @@ fn check_device(
         sampled_image_non_uniform: f12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE
             && f12.runtime_descriptor_array == vk::TRUE
             && f10.shader_sampled_image_array_dynamic_indexing == vk::TRUE,
+        #[cfg(not(target_os = "linux"))]
+        update_after_bind_pool,
         timeline_export,
         drm_primary,
         drm_render,

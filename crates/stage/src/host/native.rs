@@ -393,6 +393,7 @@ pub struct NativeHost {
     clipboard: VecDeque<ClipboardEvent>,
     frame: u64,
     images: Vec<u64>,
+    submitted: Option<u64>,
     pending: Option<HostEvent>,
     resize: bool,
     lost: bool,
@@ -438,6 +439,7 @@ impl NativeHost {
             clipboard: VecDeque::new(),
             frame: 0,
             images: vec![0; info.images as usize],
+            submitted: None,
             pending: None,
             resize: false,
             lost: false,
@@ -556,24 +558,25 @@ impl Host for NativeHost {
         } else {
             &rects[..count]
         };
-        self.pending = Some(match self.swapchain.present(index, wait, rects) {
+        match self.swapchain.present(index, wait, rects) {
             Ok(()) => {
                 self.frame += 1;
                 self.images[index as usize] = self.frame;
-                HostEvent::Flip {
-                    output,
-                    serial,
-                    ts: now_ns(),
-                }
+                self.submitted = Some(serial);
             }
             Err(e) => {
                 self.failed(e);
-                HostEvent::Discarded { output, serial }
+                self.pending = Some(HostEvent::Discarded { output, serial });
             }
-        });
+        }
     }
 
-    fn frame_completed(&mut self, _: usize, _: u64, _: Ns) {}
+    fn frame_completed(&mut self, output: usize, serial: u64, ts: Ns) {
+        if self.submitted == Some(serial) {
+            self.submitted = None;
+            self.pending = Some(HostEvent::Flip { output, serial, ts });
+        }
+    }
 
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
         events.extend(self.pending.take());

@@ -194,7 +194,10 @@ struct SetPool {
     empty_since: Option<u64>,
 }
 
-fn create_pool(dev: &ash::Device) -> GpuResult<vk::DescriptorPool> {
+fn create_pool(
+    dev: &ash::Device,
+    #[cfg(not(target_os = "linux"))] update_after_bind_pool: bool,
+) -> GpuResult<vk::DescriptorPool> {
     let storage_buffers = MAX_BLOCKS + 12;
     let sizes = [
         vk::DescriptorPoolSize {
@@ -218,6 +221,12 @@ fn create_pool(dev: &ash::Device) -> GpuResult<vk::DescriptorPool> {
         .max_sets(SETS_PER_POOL)
         .pool_sizes(&sizes)
         .flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET);
+    #[cfg(not(target_os = "linux"))]
+    let pool_info = if update_after_bind_pool {
+        pool_info.flags(pool_info.flags | vk::DescriptorPoolCreateFlags::UPDATE_AFTER_BIND)
+    } else {
+        pool_info
+    };
     // SAFETY: valid create info; destroyed when idle or with the bindings.
     unsafe { dev.create_descriptor_pool(&pool_info, None) }.ctx("vkCreateDescriptorPool")
 }
@@ -232,7 +241,9 @@ impl SceneBindings {
     ) -> GpuResult<SceneBindings> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
+        #[cfg(target_os = "linux")]
         let storage_buffers = MAX_BLOCKS + 12;
+        #[cfg(target_os = "linux")]
         if shared.info.max_per_stage_descriptor_storage_buffers < storage_buffers {
             return Err(GpuError::Missing(format!(
                 "{storage_buffers} storage buffers per stage"
@@ -243,6 +254,7 @@ impl SceneBindings {
                 "non-uniform indexing of sampled image arrays".into(),
             ));
         }
+        #[cfg(target_os = "linux")]
         if shared.info.max_per_stage_descriptor_sampled_images < MAX_TEXTURES + 1 {
             return Err(GpuError::Missing(format!(
                 "{} sampled images per stage",
@@ -273,10 +285,20 @@ impl SceneBindings {
 
         let bindings = layout_bindings();
         let layout_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
+        #[cfg(not(target_os = "linux"))]
+        let layout_info = if shared.info.update_after_bind_pool {
+            layout_info.flags(vk::DescriptorSetLayoutCreateFlags::UPDATE_AFTER_BIND_POOL)
+        } else {
+            layout_info
+        };
         // SAFETY: valid create info; destroyed in Drop or on the error paths below.
         let layout = unsafe { dev.create_descriptor_set_layout(&layout_info, None) }
             .ctx("vkCreateDescriptorSetLayout")?;
-        let pool = match create_pool(dev) {
+        let pool = match create_pool(
+            dev,
+            #[cfg(not(target_os = "linux"))]
+            shared.info.update_after_bind_pool,
+        ) {
             Ok(p) => p,
             Err(e) => {
                 // SAFETY: the layout is unused.
@@ -538,7 +560,11 @@ impl SceneBindings {
                 Err(e) => return Err(GpuError::Vk(e, "vkAllocateDescriptorSets")),
             }
         }
-        let pool = create_pool(dev)?;
+        let pool = create_pool(
+            dev,
+            #[cfg(not(target_os = "linux"))]
+            self.shared.info.update_after_bind_pool,
+        )?;
         let alloc = vk::DescriptorSetAllocateInfo::default()
             .descriptor_pool(pool)
             .set_layouts(&layouts);

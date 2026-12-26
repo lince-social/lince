@@ -85,6 +85,8 @@ impl<H: Host> Stage<H> {
             self.input_tick();
             self.compose_due();
             ext.dispatch(self, now_ns());
+            self.arm_dirty(now_ns());
+            self.compose_due();
             self.on_mail();
             self.compose_due();
             if !self.surfaces.events.is_empty() {

@@ -108,10 +108,12 @@ CASES = {
         paint_uses_only_approved_colors_and_falls_back_without_authoring_changes
         withdrawing_a_profile_token_decision_preserves_existing_settings
         invalid_palettes_wrong_workspaces_and_non_paint_properties_are_atomic_refusals
+        paint_and_undo_preserve_the_original_optional_placement_orientation
         repeated_style_and_nested_geometry_edits_keep_the_same_owner_and_validate
     """,
     "J Collaboration": """
         workspace_sharing_requires_direct_review_and_prevents_delegated_replay
+        disjoint_card_crossings_keep_the_reviewed_base_and_target
         current_access_is_independent_of_presence_and_workspace_revision
         pending_proposals_do_not_survive_revoked_and_regranted_organ_authentication
         review_and_preview_recheck_the_original_author_without_borrowing_manager_authority

@@ -25,7 +25,7 @@ Dispatch the manual Stage checks workflow on a single branch revision with all a
 python3 -B .github/scripts/workspace-acceptance.py "$tests" "$paired" "$desktop"
 ```
 
-The [checker](.github/scripts/workspace-acceptance.py) requires successful runs from one commit, all six debug test jobs, 104 named regression tests, paired baseline data and measurements from each of the five routes before and after undo. A missing or skipped required test fails the check. Review remaining ignored targets and advisory Clippy separately.
+The [checker](.github/scripts/workspace-acceptance.py) requires successful runs from one commit, all six debug test jobs, 106 named regression tests, paired baseline data and measurements from each of the five routes before and after undo. A missing or skipped required test fails the check. Review remaining ignored targets and advisory Clippy separately.
 
 ## Measurements
 
@@ -41,5 +41,5 @@ The [initial paired run](https://github.com/lince-social/lince/actions/runs/5201
 ## Run log
 
 - [Earlier integrated tests](https://github.com/lince-social/lince/actions/runs/52020162596) ran 4,353 passing and seven failing desktop and dependency tests. Engine shards ran 1,727 passing tests with one catalog newline failure. The failing cases are tracked above and in the subsequent runs.
-- [Expanded integration](https://github.com/lince-social/lince/actions/runs/52022611738) includes the catalog round-trip fix. Both storage shards passed 578 tests with one ignored test. Remaining jobs pending.
-- [Geist inventory](https://github.com/lince-social/lince/actions/runs/52024162316) and [optimized desktop](https://github.com/lince-social/lince/actions/runs/52022911159) are separate checks.
+- [Expanded integration](https://github.com/lince-social/lince/actions/runs/52022611738) includes the catalog round-trip fix. Both storage shards passed 578 tests and three engine shards passed 1,732. The desktop and dependencies had 4,533 passing and ten failing tests. The failures included orientation drift on reopen, paint lease revocation and concurrent Record proposals.
+- [Geist inventory](https://github.com/lince-social/lince/actions/runs/52024162316) and [optimized desktop](https://github.com/lince-social/lince/actions/runs/52022911159) both stopped at a compile warning in the delegation check. The warning was fixed in `935d4ffd2`.

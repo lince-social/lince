@@ -41,6 +41,20 @@ Starting from zero knowledge, one needs to play with ideas and the real world le
 - [ ] Composition: Carbon for structure and photon for state and energy transmission.
 - [ ] Energy: charged by anything we can think of. From movement of users, to sun, wind, batteries and nuclear (micro-fission reactor)
 - [ ] Form: smallest fragments possible (if useful), connectable to other parts of it physically.
+
+## Build the first Ailuros machine
+
+Keep a Lince session working across desks and repairs. Set limits before each [physical trial](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Trials.lingua). Record the revision, units, conditions, readings and uncertainty.
+
+- [ ] Benchmark Lince, 256 lamps and meter response on an idle reference computer.
+- [ ] Reproduce the divider with another builder. Check the sensor, knob and component models against fresh measurements.
+- [ ] Compare live camera and sensor capture with replay while saving. Measure the assembly and swap heads with power off.
+- [ ] Verify wired firmware against simulation. Have another builder change, install and recover it with their own keys.
+- [ ] Transfer the session to RISC-V. Swap compute and storage separately, preserving edits and history.
+- [ ] Have a second workshop reproduce the kit and another builder assemble and inspect it. Program any adopted FPGA.
+- [ ] Check vibration, airflow, pressure, wireless performance and calibration. Compare current, speed and temperature with predictions.
+- [ ] Test the real controller with a simulated drive, then both pods on a restrained rig. Check faults and stops.
+- [ ] Measure stopping independently on a supervised course. Resume work and have another builder replace a pod without vendor activation. Repeat the course and retest failures after repairs.
 }
 
 Lince, the philosophy (@philosophy: 1, is #chapter, #instinct: 1, #done) { r_0DAKH4X8QJ9YY10HT787TJ7FGS
@@ -712,7 +726,7 @@ Open **Laboratory → Design system** for [isolated controls](../../crates/inter
 ## Adoption
 
 1. Reproduce the smallest current failure. Prioritize wrong targets, lost work and misleading success, then legibility, discovery and space for the subject. Historical captures suggest questions. Current behavior decides the fix.
-2. Keep shared examples independent of accounts, devices and network access. Verify a second caller, such as [Protein](../../crates/records/src/protein.rs) and [Theme](../../crates/workspace/src/customization.rs) for selection. Preserve the nearest working case. Include the [Ailuros checks](final/Ailuros.md) when affected.
+2. Keep shared examples independent of accounts, devices and network access. Verify a second caller, such as [Protein](../../crates/records/src/protein.rs) and [Theme](../../crates/workspace/src/customization.rs) for selection. Preserve the nearest working case. Include the [Ailuros checks](../../.github/workflows/ailuros.yml) when affected.
 3. Check default placement, narrow and wide sizes, larger type, English and Brazilian Portuguese, Dark, Light, Moss and Comfy Pink. Exercise pointer and keyboard, empty and populated states, loading, refusal, retry and return.
 4. Pair a behavioral assertion with a settled rendered frame at the same size, camera and input. Check clipped edges and legibility against the actual background. Record revision, reproduction, outcome and any untested condition. A control tree alone cannot establish visual quality.
 5. Correct a broken invariant independently. If two arrangements both preserve the task, take the smallest remaining choice to the [live session](final/Design.md#desk).

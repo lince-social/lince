@@ -189,12 +189,15 @@ impl Item {
             "record" => &["mode"],
             "program" => &["app_id", "restore"],
             "import" => &["asset", "splat"],
+            "area" => &["activate", "configuration"],
             _ => &[],
         };
         let state: &[&str] = match self.kind.as_str() {
             "text" => &["text"],
             "note" | "text-sand" | "editable-sand" | "square" => &["text", "areas"],
-            "drawing" | "simulation" | "recorder" | "kanban" => &["data"],
+            "drawing" | "simulation" | "recorder" | "kanban" | "builtin" | "composition" => {
+                &["data"]
+            }
             _ => &[],
         };
         if self.config.keys().any(|k| {
@@ -210,6 +213,38 @@ impl Item {
         }
         let mut settings = BTreeMap::new();
         match self.kind.as_str() {
+            "composition" | "builtin" => {
+                let state: ComponentState = serde_json::from_value(
+                    self.state
+                        .get("data")
+                        .cloned()
+                        .ok_or("Review this component in its owner before copying.")?,
+                )
+                .map_err(|e| e.to_string())?;
+                if (self.kind == "composition")
+                    != matches!(state, ComponentState::Composition { .. })
+                    || matches!(
+                        state,
+                        ComponentState::Text { .. } | ComponentState::Record { .. }
+                    )
+                {
+                    return Err("The component type does not match its state.".into());
+                }
+                let records = super::passive_bindings(&state)?;
+                if records != self.bindings {
+                    return Err("Review every Record referenced by this component.".into());
+                }
+                return Ok(Component::Builtin { state });
+            }
+            "area" if self.bindings.is_empty() => {
+                let config = self
+                    .config
+                    .get("configuration")
+                    .filter(|v| v.is_object())
+                    .ok_or("Expected Area geometry and settings.")?;
+                settings.insert("configuration".into(), json!(config.to_string()));
+                settings.insert("activate".into(), json!(false));
+            }
             "record" if self.bindings.len() == 1 => {
                 let mode = self
                     .config

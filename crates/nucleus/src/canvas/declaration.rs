@@ -114,6 +114,40 @@ pub struct Item {
     pub metadata: Metadata,
 }
 
+pub fn passive_bindings(state: &crate::component::ComponentState) -> Result<Vec<String>, String> {
+    use crate::component::ComponentState;
+    state.validate()?;
+    state.visit(&mut |member| match member {
+        ComponentState::Composition { composition }
+            if composition.origin.is_some()
+                || composition.parts.iter().any(|p| {
+                    !p.events.is_empty()
+                        || p.settings
+                            .keys()
+                            .any(|k| !matches!(k.as_str(), "text" | "label"))
+                }) =>
+        {
+            Err("Review embedded actions, settings and origins in their owner.".into())
+        }
+        ComponentState::Button { .. }
+        | ComponentState::Record {
+            start_call: Some(_),
+            ..
+        } => Err("Review interactive controls in their owner.".into()),
+        ComponentState::Record { record, .. } if !crate::valid_uid(record, "r") => {
+            Err("Resolve the Record before saving its binding.".into())
+        }
+        _ => Ok(()),
+    })?;
+    Ok(state
+        .records()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect())
+}
+
 pub fn application_id(app: &str) -> bool {
     !app.is_empty()
         && app.len() <= 255

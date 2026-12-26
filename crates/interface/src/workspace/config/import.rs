@@ -81,7 +81,7 @@ fn summarize(raw: &[u8]) -> Result<String, String> {
         .collect::<Vec<_>>()
         .join(", ");
     Ok(format!(
-        "Create a private copy of “{}” with {} items ({kinds}). {} Rules start paused. Application slots wait for matching windows. The selected file stays separate.",
+        "Create a private copy of “{}” with {} items ({kinds}). {} Rules and Areas start paused. Application slots wait for matching windows. The selected file stays separate.",
         definition.name,
         definition.layout.items.len(),
         if records.is_empty() {

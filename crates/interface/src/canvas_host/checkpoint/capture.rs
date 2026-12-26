@@ -4,6 +4,14 @@ use lince_scene::{Content, Pid, Scene, Value};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
+fn capture_composition(item: &mut Item, state: &nucleus::component::ComponentState) {
+    item.kind = "composition".into();
+    if let Ok(records) = api::declaration::passive_bindings(state) {
+        item.bindings = records;
+        item.state.insert("data".into(), json!(state));
+    }
+}
+
 fn item(
     scene: &Scene,
     pid: Pid,
@@ -91,6 +99,9 @@ fn item(
         let mut public = edits.clone();
         public.defaults.clear();
         public.behaviors.clear();
+        for edit in public.parts.values_mut() {
+            edit.settings.clear();
+        }
         public.added.retain(|_, part| part.component.is_none());
         result.parts = Some(serde_json::to_value(public).map_err(|e| e.to_string())?);
     }
@@ -106,7 +117,13 @@ fn item(
                 if name == "sand.areas" {
                     continue;
                 }
-                if name == "state" {
+                if kind == "area" && name == "configuration" {
+                    result.config.insert(
+                        name.clone(),
+                        serde_json::from_str(value.as_str().ok_or("Invalid Area configuration.")?)
+                            .map_err(|e| e.to_string())?,
+                    );
+                } else if name == "state" {
                     let state = value
                         .as_str()
                         .and_then(|raw| serde_json::from_str(raw).ok())
@@ -134,14 +151,23 @@ fn item(
                     result.kind = "button".into();
                     result.state.insert("label".into(), json!(label));
                 }
-                State::Composition { .. } => result.kind = "composition".into(),
+                State::Composition { .. } => capture_composition(&mut result, state),
                 _ => {
                     result.kind = "builtin".into();
                     result.state.insert("data".into(), json!(state));
                 }
             }
         }
-        api::Component::Composition { .. } => result.kind = "composition".into(),
+        base @ api::Component::Composition { .. } => {
+            result.kind = "composition".into();
+            if let Ok(composition) = super::super::authoring::composition(base, &placement.geometry)
+            {
+                capture_composition(
+                    &mut result,
+                    &nucleus::component::ComponentState::Composition { composition },
+                );
+            }
+        }
         api::Component::Authored { .. } => {
             return Err("Nested authoring layers cannot be checkpointed.".into());
         }

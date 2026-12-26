@@ -272,3 +272,94 @@ fn split_projects_resolve_once_preserve_order_and_never_follow_user_paths() {
     *value = value.replace("lince.workspace.part", "lince.workspace");
     assert!(wrong.definition().is_err());
 }
+
+#[test]
+fn composition_import_keeps_nested_layout_and_rechecks_all_links() {
+    let mut d = desk();
+    let item = &mut d.layout.items[0];
+    item.kind = "composition".into();
+    item.config.clear();
+    let uid = nucleus::new_uid("r");
+    item.state.insert("data".into(),serde_json::json!({
+        "kind":"composition","composition":{
+            "name":"Reading","parts":[
+                {"id":"caption","position":[17,21],"size":[120,40],"component":{"kind":"text","text":"Today"}},
+                {"id":"card","position":[0,90],"size":[200,100],"component":{"kind":"record","record":uid}}
+            ]
+        }
+    }));
+    let request = nucleus::new_uid("request");
+    assert!(d.copy(&request).is_err());
+    d.layout.items[0].bindings.push(uid);
+    let restored = Definition::parse(&d.render().unwrap()).unwrap();
+    let Mutation::Batch { mutations } = restored.copy(&request).unwrap() else {
+        panic!()
+    };
+    let state = mutations
+        .into_iter()
+        .find_map(|m| match m {
+            Mutation::AddWithMetadata {
+                component: nucleus::canvas::Component::Builtin { state },
+                ..
+            } => Some(state),
+            _ => None,
+        })
+        .unwrap();
+    let nucleus::component::ComponentState::Composition { composition } = state else {
+        panic!()
+    };
+    assert_eq!(composition.parts[0].position, [17, 21]);
+    assert_eq!(composition.parts[1].id, "card");
+    let body = d.layout.items[0].state.get_mut("data").unwrap();
+    body["composition"]["parts"][0]["events"] =
+        serde_json::json!([{"event":"click","action":{"action":"delete-record"}}]);
+    assert!(d.copy(&request).is_err());
+}
+
+#[test]
+fn area_import_keeps_the_shape_and_never_arms_it() {
+    let mut d = desk();
+    let item = &mut d.layout.items[0];
+    item.kind = "area".into();
+    item.config.clear();
+    item.config.insert("activate".into(), true.into());
+    item.config.insert(
+        "configuration".into(),
+        serde_json::json!({"shape":"ellipse"}),
+    );
+    let Mutation::Batch { mutations } = d.copy(&nucleus::new_uid("request")).unwrap() else {
+        panic!()
+    };
+    assert!(mutations.iter().any(|m|matches!(m,Mutation::AddWithMetadata {
+        component:nucleus::canvas::Component::Native {kind,settings,..},..
+    } if kind=="area" && settings["activate"]==false && settings["configuration"]=="{\"shape\":\"ellipse\"}")));
+}
+
+#[test]
+fn reading_desk_is_a_valid_private_copy_with_one_relinked_control() {
+    let source = include_str!("../examples/Workspace.lingua");
+    let definition = Definition::parse(source).unwrap();
+    let Mutation::Batch { mutations } = definition.copy(&nucleus::new_uid("request")).unwrap()
+    else {
+        panic!()
+    };
+    let items = mutations
+        .iter()
+        .filter_map(|m| match m {
+            Mutation::AddWithMetadata {
+                placement,
+                metadata,
+                ..
+            } => Some((placement, metadata)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0].1.target.as_ref(), Some(items[1].0));
+    assert_ne!(items[1].0, "notes");
+    assert_eq!(items[0].1.tokens["SandBackground"], "#25508C");
+    assert_eq!(
+        Definition::parse(&definition.render().unwrap()).unwrap(),
+        definition
+    );
+}

@@ -11,6 +11,10 @@ on:
         type: boolean
         description: Capture every default Store placement in a separate workspace
         default: true
+      focused:
+        type: boolean
+        description: Run a focused desktop pass on Command, Karma, Transfer, models and workspace editing
+        default: false
 
 permissions:
   actions: read
@@ -79,10 +83,11 @@ jobs:
       - name: Capture and exercise the desktop
         env:
           STORE_GALLERY: ${{ inputs.store_gallery }}
+          FOCUSED: ${{ inputs.focused }}
         run: |
           bash .github/test-desktop.sh --image-only
           mkdir -p target/design
-          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_MIN_STACK -e STORE_GALLERY \
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_MIN_STACK -e STORE_GALLERY -e FOCUSED \
             -v "$PWD/target/debug/lince:/work/target/debug/lince:ro" \
             -v "$PWD/target/design:/work/target/design" \
             -v "$PWD/crates/interface:/work/crates/interface:ro" \

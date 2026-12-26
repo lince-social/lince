@@ -217,9 +217,9 @@ def journeys(report):
         "Everyday Castles and Sands": {
             "Organ": "organ-overview organ-pages organ-pt contact-setting limit-363 limit-364 width-big",
             "Sync": "sync_setup sync_portuguese",
-            "Command": "lingua_command lingua_command_reopen",
+            "Command": "lingua_command lingua_command_reopen command_terminal",
             "Transfer": "transfer_search_survives_refresh transfer_reopen",
-            "Karma": "design_gallery",
+            "Karma": "design_gallery karma_review karma_reopen",
             "Record": "record-direct record-esc",
             "Fiote": "fiote_frame fiote_drafts fiote_back fiote_settings fiote_retry fiote_cross_account fiote_cross_account_reopen fiote_organ fiote_organ_reopen fiote_workspace fiote_workspace_reopen",
             "Edit": "edit_panel_usable_bounds edit_panel_usable_bounds_narrow",
@@ -229,7 +229,7 @@ def journeys(report):
             "Todo": "queue-english queue-pt",
         },
         "Models built from data": {
-            "Mechanism": "mechanism_authoring mechanism_reopen",
+            "Mechanism": "mechanism_authoring mechanism_reopen mechanism_selection",
             "Assembly": "ailuros_assembly",
             "Component behavior": "ailuros_component_behavior ailuros_component_behavior_reopen",
             "Electrical sheet": "ailuros_commodity_sheet",

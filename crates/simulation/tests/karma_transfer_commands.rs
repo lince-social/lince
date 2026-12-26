@@ -1,24 +1,12 @@
 #![cfg(test)]
 
+mod runtime;
+
 use engine::actions::Action;
 use nucleus::karma::{Cadence, Consequence};
 use nucleus::simulation::{Predicate, ReplayStatus, Verdict};
+use runtime::run;
 use simulation::scenario::{Check, Event, Input, Invocation, Scenario};
-
-fn run(test: impl std::future::Future<Output = ()> + Send + 'static) {
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(|| {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(test);
-        })
-        .unwrap()
-        .join()
-        .unwrap();
-}
 
 fn add(case: &mut Scenario, id: &str, event: Event) {
     let at_ms = case.inputs.iter().map(|input| input.at_ms).max().unwrap() + 20;

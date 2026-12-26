@@ -41,17 +41,6 @@ pub(super) fn restore(settings: &[(Text, Value)]) -> Result<DemeterCastle, Strin
     Ok(state)
 }
 
-pub(crate) fn import(castle: &serde_json::Value) -> Result<String, String> {
-    use serde::Deserialize;
-    let state = DemeterCastle::deserialize(castle).map_err(|error| error.to_string())?;
-    validate(&state)?;
-    let raw = serde_json::to_string(&state).map_err(|error| error.to_string())?;
-    if raw.len() > MAX_BYTES {
-        return Err("The saved Demeter editor is too large".into());
-    }
-    Ok(raw)
-}
-
 pub(super) fn save(state: &DemeterCastle) -> Result<Settings, String> {
     validate(state)?;
     let raw = serde_json::to_string(state)

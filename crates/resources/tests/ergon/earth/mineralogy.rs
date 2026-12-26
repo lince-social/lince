@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lince_resources::{Library, publication::Publication};
 
 use crate::ergon::fixture::{
-    all_records, assert_local_targets, external_references, learning_edges, load, reachable_nodes,
-    records_by_slug, relocate, selected_nodes, trails,
+    all_records, assert_local_targets, checked_entries, external_references, learning_edges,
+    reachable_nodes, records_by_slug, relocate, selected_nodes, trails,
 };
 
 pub(crate) fn run() {
@@ -23,33 +23,18 @@ pub(crate) fn run() {
     .sum::<usize>();
     let temporary = tempfile::tempdir().unwrap();
     let library = Library::new(temporary.path().join("library"));
-    let audit = Publication::audit(&library, &directory, &[]).unwrap();
-    assert!(audit.issues.is_empty(), "{:?}", audit.issues);
-    assert!(
-        !audit
-            .unchecked
-            .iter()
-            .any(|issue| issue.contains("directed navigation path")),
-        "{:?}",
-        audit.unchecked
-    );
-    for entry in [
+    let publication = checked_entries(
+        &library,
+        &directory,
+        expected_documents,
         "Mineralogy-and-petrology.lingua",
-        "crystals/Space-groups-settings-and-structural-models.lingua",
-        "analysis/An-inspectable-oxide-normalization.lingua",
-        "research/Advanced-metamorphic-model-and-petrochronology-study.lingua",
-        "sources/Guide-to-Thin-Section-Microscopy.lingua",
-    ] {
-        let publication = load(&library, &directory.join(entry));
-        assert_eq!(publication.documents.len(), expected_documents, "{entry}");
-        assert!(publication.parameters.is_empty());
-        assert!(publication.instances.is_empty());
-        assert!(publication.resources().unwrap().is_empty());
-        assert!(publication.documents.iter().all(|document| {
-            document.project.frequencies.is_empty() && document.project.rules.is_empty()
-        }));
-    }
-    let publication = load(&library, &directory.join("Mineralogy-and-petrology.lingua"));
+        &[
+            "crystals/Space-groups-settings-and-structural-models.lingua",
+            "analysis/An-inspectable-oxide-normalization.lingua",
+            "research/Advanced-metamorphic-model-and-petrochronology-study.lingua",
+            "sources/Guide-to-Thin-Section-Microscopy.lingua",
+        ],
+    );
     let records = records_by_slug(&publication);
     assert_eq!(
         records["mineralogy-and-petrology"].uid,

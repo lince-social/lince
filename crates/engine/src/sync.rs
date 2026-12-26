@@ -545,6 +545,7 @@ impl Engine {
         };
         let pool = &self.store.pool;
         let from = Some(batch.from_organ.as_str());
+        let accepted_links = sync_ops::resolve_link_scope(pool, accept.as_deref()).await?;
         let mut applied = 0usize;
         let mut touched: Vec<String> = Vec::new();
         let mut received_parents = std::collections::BTreeMap::new();
@@ -564,7 +565,14 @@ impl Engine {
                 }
                 continue;
             }
-            if !store::sync_ops::op_in_scope(&op.tbl, &op.kind, &op.field, accept.as_deref()) {
+            if !sync_ops::op_in_scope_with_links(
+                &op.tbl,
+                &op.kind,
+                &op.field,
+                accept.as_deref(),
+                op.value.as_deref(),
+                &accepted_links,
+            ) {
                 continue;
             }
             if let Some(refusal) = self.inadmissible(batch, op).await? {
@@ -1179,7 +1187,7 @@ impl Engine {
         };
         let mut sent = 0usize;
         let mut index = 0usize;
-        while index < due.len() {
+        'contacts: while index < due.len() {
             let contact_uid = due[index].contact_organ.clone();
             let mut rows = Vec::new();
             while index < due.len() && due[index].contact_organ == contact_uid {
@@ -1213,6 +1221,7 @@ impl Engine {
                 }
                 crate::share::reconcile_contact(self, &contact).await?;
             }
+            let links = sync_ops::resolve_link_scope(pool, contact.scope_fields.as_deref()).await?;
             let feed = crate::share::open_feed(self, &contact).await?;
             let mut holdings = crate::share::Holdings::default();
             let mut log_rows = Vec::new();
@@ -1272,11 +1281,13 @@ impl Engine {
                     }
                     Some(op)
                         if op.replica_root.is_none()
-                            && !store::sync_ops::op_in_scope(
+                            && !sync_ops::op_in_scope_with_links(
                                 &op.tbl,
                                 op.kind.as_str(),
                                 &op.field,
                                 contact.scope_fields.as_deref(),
+                                op.value.as_deref(),
+                                &links,
                             ) =>
                     {
                         sync_ops::outbox_delete(pool, &row).await?;
@@ -1370,6 +1381,12 @@ impl Engine {
                             break 'roots;
                         }
                     };
+                    if root.is_none()
+                        && (current.scope_version != contact.scope_version
+                            || current.scope_fields != contact.scope_fields)
+                    {
+                        continue 'contacts;
+                    }
                     let hidden = self.outgoing_hidden_from_organ(&contact_uid).await?;
                     for op in &batch.ops {
                         if !(op.fact.is_none()
@@ -1490,26 +1507,21 @@ impl Engine {
     ) -> Result<Vec<OpenPromiseExport>, EngineError> {
         let visible = store::visibility::visible_targets(&self.store.pool, subject).await?;
         let mut out = Vec::new();
-        for p in store::misc::list_promises(&self.store.pool).await? {
-            if p.state != nucleus::PromiseState::Open || p.party_uid.is_none() {
+        for p in store::misc::matchable_promises(&self.store.pool).await? {
+            if !p
+                .record_uid
+                .as_ref()
+                .is_some_and(|uid| visible.contains(uid))
+            {
                 continue;
             }
-            let Some(record_uid) = &p.record_uid else {
-                continue;
-            };
-            if !visible.contains(record_uid) {
-                continue;
-            }
-            let record = store::records::get(&self.store.pool, record_uid).await?;
             out.push(OpenPromiseExport {
-                promise_uid: p.uid.clone(),
-                concept: record
-                    .as_ref()
-                    .and_then(|r| r.identity_predicate_uid.clone()),
-                unit: record.as_ref().and_then(|r| r.unit_uid.clone()),
+                promise_uid: p.uid,
+                concept: p.concept_uid,
+                unit: p.unit_uid,
                 delta: p.delta,
-                window_start: None,
-                window_end: p.window_end.clone(),
+                window_start: p.window_start,
+                window_end: p.window_end,
                 confidence: 0.5,
             });
         }

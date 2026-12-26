@@ -1,65 +1,11 @@
 #![cfg(test)]
 
+pub mod network;
+
 use engine::Engine;
 use engine::actions::Action;
-use engine::sync::Delivery;
-use engine::trust::Signer;
-use nucleus::RecordKind;
-use store::records::NewRecord;
+use network::{cell, pair, plain, wire_push};
 use store::sync_ops;
-
-async fn cell(base_url: &str) -> (Engine, String) {
-    let e = Engine::open_memory().await.expect("engine opens");
-    let organ = store::organs::ensure_local(&e.store.pool, base_url)
-        .await
-        .expect("local organ")
-        .uid;
-    e.set_signer(Signer::generate(&organ, "k1"))
-        .await
-        .expect("signer");
-    (e, organ)
-}
-
-async fn plain(e: &Engine, slug: &str, head: &str, body: &str) -> String {
-    store::records::create(
-        &e.store.pool,
-        NewRecord {
-            slug: Some(slug),
-            kind: RecordKind::Plain,
-            head,
-            body,
-            quantity: store::exact::zero(),
-        },
-    )
-    .await
-    .map(|r| r.uid)
-    .expect("record")
-}
-
-async fn pair_both_ways(a: &Engine, a_organ: &str, b: &Engine, b_organ: &str) {
-    let a_intro = a.introduction().await.unwrap();
-    let b_intro = b.introduction().await.unwrap();
-    b.adopt_introduction(&a_intro, 1).await.unwrap();
-    a.adopt_introduction(&b_intro, 1).await.unwrap();
-    store::organs::set_sync_policy(&a.store.pool, b_organ, true, true)
-        .await
-        .unwrap();
-    store::organs::set_sync_policy(&b.store.pool, a_organ, true, true)
-        .await
-        .unwrap();
-}
-
-async fn wire_push(from: &Engine, to: &Engine) -> usize {
-    from.drain_outbox(|_contact, root, batch| async move {
-        match root {
-            Some(root) => to.import_grant_batch(&root, &batch).await,
-            None => to.import_op_batch(&batch).await,
-        }
-        .map_or_else(|e| Delivery::Failed(e.to_string()), |_| Delivery::Sent)
-    })
-    .await
-    .expect("drain")
-}
 
 async fn edit(e: &Engine, uid: &str, head: Option<&str>, body: Option<&str>) {
     e.act(
@@ -111,7 +57,7 @@ async fn text_edits_are_crdt_ops_not_set_ops() {
 async fn concurrent_text_edits_converge_on_both_cells() {
     let (a, a_organ) = cell("http://cell-a").await;
     let (b, b_organ) = cell("http://cell-b").await;
-    pair_both_ways(&a, &a_organ, &b, &b_organ).await;
+    pair(&a, &a_organ, &b, &b_organ).await;
 
     let note = plain(&a, "shared", "shared", "hello world").await;
     wire_push(&a, &b).await;
@@ -141,7 +87,7 @@ async fn concurrent_text_edits_converge_on_both_cells() {
 async fn offline_burst_queues_one_cumulative_op() {
     let (a, a_organ) = cell("http://cell-a").await;
     let (b, b_organ) = cell("http://cell-b").await;
-    pair_both_ways(&a, &a_organ, &b, &b_organ).await;
+    pair(&a, &a_organ, &b, &b_organ).await;
 
     let note = plain(&a, "burst", "burst", "v0").await;
     wire_push(&a, &b).await;
@@ -165,7 +111,7 @@ async fn offline_burst_queues_one_cumulative_op() {
 async fn deleted_record_freezes_its_doc() {
     let (a, a_organ) = cell("http://cell-a").await;
     let (b, b_organ) = cell("http://cell-b").await;
-    pair_both_ways(&a, &a_organ, &b, &b_organ).await;
+    pair(&a, &a_organ, &b, &b_organ).await;
 
     let note = plain(&a, "doomed", "doomed", "original").await;
     edit(&a, &note, None, Some("edited")).await;

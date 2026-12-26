@@ -1,19 +1,8 @@
 #![cfg(test)]
 
-fn run(work: impl Future<Output = ()> + Send + 'static) {
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(work)
-        })
-        .unwrap()
-        .join()
-        .unwrap();
-}
+mod runtime;
+
+use runtime::run;
 
 #[test]
 fn campaign_check_selection_has_an_independent_cursor_and_unverified_results() {

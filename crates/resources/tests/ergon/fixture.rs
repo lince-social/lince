@@ -20,6 +20,63 @@ pub(super) fn load(library: &Library, path: &Path) -> Publication {
         .unwrap_or_else(|error| panic!("could not load {uri}: {error}"))
 }
 
+#[track_caller]
+pub(super) fn checked_entries(
+    library: &Library,
+    directory: &Path,
+    expected_documents: usize,
+    root: &str,
+    alternatives: &[&str],
+) -> Publication {
+    let audit = Publication::audit(library, directory, &[]).unwrap();
+    assert!(audit.issues.is_empty(), "{:?}", audit.issues);
+    assert!(
+        !audit
+            .unchecked
+            .iter()
+            .any(|issue| issue.contains("directed navigation path")),
+        "{:?}",
+        audit.unchecked
+    );
+    let check = |entry: &str| {
+        let publication = load(library, &directory.join(entry));
+        assert_eq!(publication.documents.len(), expected_documents, "{entry}");
+        assert!(publication.parameters.is_empty());
+        assert!(publication.instances.is_empty());
+        assert!(publication.resources().unwrap().is_empty());
+        assert!(publication.documents.iter().all(|document| {
+            document.project.frequencies.is_empty() && document.project.rules.is_empty()
+        }));
+        publication
+    };
+    let publication = check(root);
+    for entry in alternatives {
+        check(entry);
+    }
+    publication
+}
+
+pub(super) fn python_examples(
+    publication: &Publication,
+    examples: &[(&str, &str)],
+) -> BTreeMap<String, String> {
+    all_records(publication)
+        .filter_map(|record| {
+            let slug = record.slug.as_deref()?;
+            let &(_, file) = examples.iter().find(|(name, _)| *name == slug)?;
+            let source = record
+                .body
+                .split(&format!("```python file={file}\n"))
+                .nth(1)
+                .unwrap_or_else(|| panic!("missing example {file} in {slug}"))
+                .split("\n```")
+                .next()
+                .unwrap();
+            Some((file.to_owned(), source.to_owned()))
+        })
+        .collect()
+}
+
 pub(super) fn relocate(
     publication: &Publication,
     library: &Library,

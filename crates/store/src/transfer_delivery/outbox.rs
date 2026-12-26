@@ -129,10 +129,15 @@ pub async fn outbox_due(
     sqlx::query(
         "SELECT o.* FROM transfer_delivery_outbox o
          JOIN transfer_delivery_policy p ON p.uid = o.delivery_uid
+         LEFT JOIN record_extension executor ON executor.record_uid = p.transfer_uid AND executor.namespace = ?
          WHERE o.status IN ('queued', 'failed') AND o.next_attempt_at <= ? AND p.state = 'active'
+           AND (json_extract(executor.fds, '$.cell') IS NULL
+                OR json_extract(executor.fds, '$.cell') = (SELECT uid FROM record WHERE slug = ? AND kind = 'device'))
          ORDER BY o.next_attempt_at, o.created_at, o.uid LIMIT ?",
     )
+    .bind(crate::executor::NAMESPACE)
     .bind(now.to_rfc3339())
+    .bind(crate::cells::LOCAL_CELL_SLUG)
     .bind(i64::from(limit.max(1)))
     .try_map(map_outbox)
     .fetch_all(pool)

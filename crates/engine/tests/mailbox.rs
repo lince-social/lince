@@ -1,4 +1,7 @@
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+pub mod network;
+mod support;
+
+use network::{introduce, loopback, mailable, secret, shared_cell as cell};
 use std::sync::Arc;
 
 use engine::Engine;
@@ -6,45 +9,6 @@ use engine::roster::{CellEntry, SignedRoster};
 use engine::sync::{OpBatch, WireOp};
 use engine::trust::Signer;
 use engine::wire::{ALPN_MAILBOX, ALPN_SYNC, Reach, Wire, WireRequest, WireResponse};
-use iroh::{EndpointAddr, SecretKey};
-
-async fn cell(base_url: &str) -> (Arc<Engine>, String) {
-    let e = Engine::open_memory().await.expect("engine opens");
-    let organ = store::organs::ensure_local(&e.store.pool, base_url)
-        .await
-        .expect("local organ")
-        .uid;
-    e.set_signer(Signer::generate(&organ, "k1"))
-        .await
-        .expect("signer");
-    (Arc::new(e), organ)
-}
-
-fn scratch(who: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "lince-pickup-{}-{}-{who}",
-        std::process::id(),
-        uuid::Uuid::new_v4()
-    ));
-    std::fs::create_dir_all(&dir).expect("scratch dir");
-    dir
-}
-
-fn secret(seed: u8) -> SecretKey {
-    SecretKey::from_bytes(&[seed; 32])
-}
-
-fn loopback(wire: &Wire) -> EndpointAddr {
-    let port = wire
-        .endpoint()
-        .bound_sockets()
-        .into_iter()
-        .map(|addr| addr.port())
-        .next()
-        .expect("endpoint is bound");
-    EndpointAddr::new(wire.node_id())
-        .with_ip_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port))
-}
 
 fn entry(cell_uid: &str, node_id: &str, sealing: Option<engine::seal::SealingKey>) -> CellEntry {
     CellEntry {
@@ -624,61 +588,6 @@ async fn an_operator_can_see_and_change_what_this_cell_carries() {
     );
 }
 
-async fn mailable(
-    base_url: &str,
-    keyring_dir: &std::path::Path,
-    node_id: &str,
-) -> (Arc<Engine>, String, Signer) {
-    let (engine, organ) = cell(base_url).await;
-    engine.set_root_key_path(keyring_dir.join("root.key"));
-    let organ_signer = Signer::generate(&organ, "organ");
-    engine
-        .set_organ_signer(organ_signer.clone())
-        .await
-        .expect("organ signer");
-    store::cells::set_config(
-        &engine.store.pool,
-        "lince.social",
-        &serde_json::json!({"mailbox_copies":1}),
-    )
-    .await
-    .expect("single-carrier policy");
-    engine.set_sealing_keyring_path(keyring_dir.join("keyring.json"));
-    let sealing = engine
-        .published_sealing_key()
-        .await
-        .expect("keyring")
-        .expect("a fresh keyring generates one");
-    let cell_uid = store::cells::local(&engine.store.pool)
-        .await
-        .expect("cell")
-        .expect("a local Cell")
-        .uid;
-    let root = Signer::load_or_create(
-        &keyring_dir.join("root.key"),
-        &organ,
-        engine::roster::ROOT_KEY_ID,
-    )
-    .expect("root key on disk");
-    engine.publish_root_key(&root).await.expect("root key");
-    engine
-        .publish_roster(
-            &root,
-            vec![CellEntry {
-                cell_uid: cell_uid.clone(),
-                node_id: node_id.into(),
-                label: "device".into(),
-                operational_key: organ_signer.public_key_b64(),
-                sealing_key: Some(sealing),
-                front_door: false,
-                capabilities: engine::roster::full_capabilities(),
-            }],
-        )
-        .await
-        .expect("roster");
-    (engine, organ, root)
-}
-
 async fn local_cell(engine: &Engine) -> String {
     store::cells::local(&engine.store.pool)
         .await
@@ -703,27 +612,9 @@ async fn know(engine: &Engine, organ_uid: &str) {
         .expect("trust");
 }
 
-async fn introduce(a: &Engine, a_organ: &str, a_root: &Signer, b: &Engine) {
-    engine::trust::adopt_key(
-        &b.store,
-        a_organ,
-        engine::roster::ROOT_KEY_ID,
-        &a_root.public_key_b64(),
-    )
-    .await
-    .expect("pairing");
-    let roster = a.roster_of(a_organ).await.expect("roster").expect("signed");
-    assert_eq!(
-        b.adopt_roster(&roster).await.expect("adopt"),
-        engine::roster::RosterOutcome::Accepted
-    );
-}
-
 #[tokio::test]
-async fn mail_reaches_a_recipient_through_the_pickup_point_it_published() {
-    let carrier_dir = scratch("carrier");
-    let sender_dir = scratch("sender");
-    let recipient_dir = scratch("recipient");
+async fn published_pickup_delivers_mail_between_nonoverlapping_connections() {
+    let keys = tempfile::tempdir().unwrap();
 
     let (carrier, _carrier_organ) = cell("http://carrier.test").await;
     let carrier_wire =
@@ -733,10 +624,9 @@ async fn mail_reaches_a_recipient_through_the_pickup_point_it_published() {
     let carrier_node = carrier_wire.node_id().to_string();
     let carrier_addr = loopback(&carrier_wire);
     let _serving = tokio::spawn(async move { carrier_wire.serve().await });
-    let _ = carrier_dir;
 
     let (sender, sender_organ, sender_root) =
-        mailable("http://sender.test", &sender_dir, "node-sender").await;
+        mailable("http://sender.test", &keys, "node-sender").await;
     let sender_cell = local_cell(&sender).await;
     let sender_wire =
         Wire::bind_with_discovery(sender.clone(), secret(62), Reach::Local, None, false)
@@ -744,31 +634,12 @@ async fn mail_reaches_a_recipient_through_the_pickup_point_it_published() {
             .expect("sender binds");
     sender_wire.remember_addr(carrier_addr.clone());
 
-    let (recipient_engine, recipient_organ, recipient_root) =
-        mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
-    let recipient_wire = Wire::bind_with_discovery(
-        recipient_engine.clone(),
-        secret(63),
-        Reach::Local,
-        None,
-        false,
+    let (recipient_engine, recipient_organ, recipient_root) = mailable(
+        "http://recipient.test",
+        &keys,
+        &secret(63).public().to_string(),
     )
-    .await
-    .expect("recipient binds");
-    recipient_wire.remember_addr(carrier_addr.clone());
-    let mut cells = recipient_engine
-        .roster_of(&recipient_organ)
-        .await
-        .expect("roster")
-        .expect("signed")
-        .roster
-        .cells;
-    cells[0].node_id = recipient_wire.node_id().to_string();
-    recipient_engine
-        .publish_roster(&recipient_root, cells)
-        .await
-        .expect("republish");
-
+    .await;
     introduce(
         &recipient_engine,
         &recipient_organ,
@@ -817,7 +688,20 @@ async fn mail_reaches_a_recipient_through_the_pickup_point_it_published() {
     assert_eq!(held.len(), 1);
     assert!(!held[0].body.contains("left with a carrier"));
 
+    sender_wire.endpoint().close().await;
+    drop(sender_wire);
+    let recipient_wire = Wire::bind_with_discovery(
+        recipient_engine.clone(),
+        secret(63),
+        Reach::Local,
+        None,
+        false,
+    )
+    .await
+    .expect("recipient binds");
+    recipient_wire.remember_addr(carrier_addr);
     let imported = recipient_wire.collect_own_mail().await.expect("collect");
+    assert_eq!(recipient_wire.collect_own_mail().await.unwrap(), 0);
     assert!(imported > 0, "the mailed batch was imported");
     assert!(
         store::records::get(&recipient_engine.store.pool, "r-mailed")
@@ -830,8 +714,8 @@ async fn mail_reaches_a_recipient_through_the_pickup_point_it_published() {
 
 #[tokio::test]
 async fn a_pickup_point_the_root_did_not_sign_is_refused() {
-    let dir = scratch("only");
-    let (them, their_organ, their_root) = mailable("http://them.test", &dir, "node-them").await;
+    let keys = tempfile::tempdir().unwrap();
+    let (them, their_organ, their_root) = mailable("http://them.test", &keys, "node-them").await;
     let genuine = them
         .set_pickup_points(
             &their_root,
@@ -856,8 +740,7 @@ async fn a_pickup_point_the_root_did_not_sign_is_refused() {
 
 #[tokio::test]
 async fn a_sender_falls_through_to_the_second_pickup_point() {
-    let sender_dir = scratch("sender");
-    let recipient_dir = scratch("recipient");
+    let keys = tempfile::tempdir().unwrap();
 
     let (stranger, _) = cell("http://stranger.test").await;
     let stranger_wire = Wire::bind(stranger.clone(), secret(64), Reach::Local)
@@ -876,7 +759,7 @@ async fn a_sender_falls_through_to_the_second_pickup_point() {
     let _serving = tokio::spawn(async move { carrier_wire.serve().await });
 
     let (sender, sender_organ, _sender_root) =
-        mailable("http://sender.test", &sender_dir, "node-sender").await;
+        mailable("http://sender.test", &keys, "node-sender").await;
     let sender_cell = local_cell(&sender).await;
     let sender_wire = Wire::bind(sender.clone(), secret(66), Reach::Local)
         .await
@@ -884,7 +767,7 @@ async fn a_sender_falls_through_to_the_second_pickup_point() {
     sender_wire.remember_addr(stranger_addr);
     sender_wire.remember_addr(carrier_addr);
     let (recipient_engine, recipient_organ, recipient_root) =
-        mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
+        mailable("http://recipient.test", &keys, "node-recipient").await;
 
     store::mailbox::register(
         &carrier.store.pool,
@@ -939,16 +822,14 @@ async fn a_sender_falls_through_to_the_second_pickup_point() {
 
 #[tokio::test]
 async fn an_organ_with_no_published_box_cannot_be_mailed() {
-    let sender_dir = scratch("sender");
-    let recipient_dir = scratch("recipient");
-    let (sender, sender_organ, _) =
-        mailable("http://sender.test", &sender_dir, "node-sender").await;
+    let keys = tempfile::tempdir().unwrap();
+    let (sender, sender_organ, _) = mailable("http://sender.test", &keys, "node-sender").await;
     let sender_cell = local_cell(&sender).await;
     let sender_wire = Wire::bind(sender.clone(), secret(67), Reach::Local)
         .await
         .expect("binds");
     let (recipient_engine, recipient_organ, recipient_root) =
-        mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
+        mailable("http://recipient.test", &keys, "node-recipient").await;
 
     assert_eq!(
         sender_wire
@@ -980,8 +861,8 @@ async fn an_organ_with_no_published_box_cannot_be_mailed() {
 
 #[tokio::test]
 async fn a_republished_roster_keeps_the_pickup_points() {
-    let dir = scratch("only");
-    let (them, their_organ, their_root) = mailable("http://them.test", &dir, "node-them").await;
+    let keys = tempfile::tempdir().unwrap();
+    let (them, their_organ, their_root) = mailable("http://them.test", &keys, "node-them").await;
     them.set_pickup_points(
         &their_root,
         vec![engine::roster::PickupPoint {
@@ -1010,7 +891,7 @@ async fn a_republished_roster_keeps_the_pickup_points() {
 
 #[tokio::test]
 async fn publishing_a_pickup_point_is_refused_by_a_box_that_does_not_carry_for_us() {
-    let dir = scratch("only");
+    let keys = tempfile::tempdir().unwrap();
     let (stranger, _) = cell("http://stranger.test").await;
     let stranger_wire = Wire::bind(stranger.clone(), secret(68), Reach::Local)
         .await
@@ -1018,7 +899,7 @@ async fn publishing_a_pickup_point_is_refused_by_a_box_that_does_not_carry_for_u
     let stranger_node = stranger_wire.node_id().to_string();
     let _serving = tokio::spawn(async move { stranger_wire.serve().await });
 
-    let (us, our_organ, our_root) = mailable("http://us.test", &dir, "node-us").await;
+    let (us, our_organ, our_root) = mailable("http://us.test", &keys, "node-us").await;
     let our_wire = Arc::new(
         Wire::bind(us.clone(), secret(69), Reach::Local)
             .await
@@ -1087,9 +968,7 @@ async fn publishing_a_pickup_point_is_refused_by_a_box_that_does_not_carry_for_u
 
 #[tokio::test]
 async fn mail_is_left_only_after_the_retry_window_has_passed() {
-    let carrier_dir = scratch("window-carrier");
-    let sender_dir = scratch("window-sender");
-    let recipient_dir = scratch("window-recipient");
+    let keys = tempfile::tempdir().unwrap();
 
     let (carrier, _carrier_organ) = cell("http://carrier.test").await;
     let carrier_wire = Wire::bind(carrier.clone(), secret(71), Reach::Local)
@@ -1098,17 +977,16 @@ async fn mail_is_left_only_after_the_retry_window_has_passed() {
     let carrier_node = carrier_wire.node_id().to_string();
     let carrier_addr = loopback(&carrier_wire);
     let _serving = tokio::spawn(async move { carrier_wire.serve().await });
-    let _ = carrier_dir;
 
     let (sender, sender_organ, sender_root) =
-        mailable("http://sender.test", &sender_dir, "node-sender").await;
+        mailable("http://sender.test", &keys, "node-sender").await;
     let sender_wire = Wire::bind(sender.clone(), secret(72), Reach::Local)
         .await
         .expect("sender binds");
     sender_wire.remember_addr(carrier_addr);
 
     let (recipient_engine, recipient_organ, recipient_root) =
-        mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
+        mailable("http://recipient.test", &keys, "node-recipient").await;
     introduce(
         &recipient_engine,
         &recipient_organ,
@@ -1209,9 +1087,7 @@ async fn mail_is_left_only_after_the_retry_window_has_passed() {
 
 #[tokio::test]
 async fn leaving_mail_does_not_move_the_retention_floor() {
-    let carrier_dir = scratch("floor-carrier");
-    let sender_dir = scratch("floor-sender");
-    let recipient_dir = scratch("floor-recipient");
+    let keys = tempfile::tempdir().unwrap();
 
     let (carrier, _carrier_organ) = cell("http://carrier.test").await;
     let carrier_wire = Wire::bind(carrier.clone(), secret(73), Reach::Local)
@@ -1220,16 +1096,15 @@ async fn leaving_mail_does_not_move_the_retention_floor() {
     let carrier_node = carrier_wire.node_id().to_string();
     let carrier_addr = loopback(&carrier_wire);
     let _serving = tokio::spawn(async move { carrier_wire.serve().await });
-    let _ = carrier_dir;
 
     let (sender, sender_organ, sender_root) =
-        mailable("http://sender.test", &sender_dir, "node-sender").await;
+        mailable("http://sender.test", &keys, "node-sender").await;
     let sender_wire = Wire::bind(sender.clone(), secret(74), Reach::Local)
         .await
         .expect("sender binds");
     sender_wire.remember_addr(carrier_addr);
     let (recipient_engine, recipient_organ, recipient_root) =
-        mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
+        mailable("http://recipient.test", &keys, "node-recipient").await;
     introduce(
         &recipient_engine,
         &recipient_organ,
@@ -1325,14 +1200,13 @@ async fn leaving_mail_does_not_move_the_retention_floor() {
 
 #[tokio::test]
 async fn a_mailed_conversation_batch_lands_in_its_root_and_nowhere_else() {
-    let sender_dir = scratch("root-sender");
-    let recipient_dir = scratch("root-recipient");
+    let keys = tempfile::tempdir().unwrap();
 
     let (sender, sender_organ, sender_root) =
-        mailable("http://sender.test", &sender_dir, "node-sender").await;
+        mailable("http://sender.test", &keys, "node-sender").await;
     let sender_cell = local_cell(&sender).await;
     let (recipient_engine, recipient_organ, recipient_root) =
-        mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
+        mailable("http://recipient.test", &keys, "node-recipient").await;
     introduce(
         &recipient_engine,
         &recipient_organ,
@@ -1403,12 +1277,10 @@ async fn a_mailed_conversation_batch_lands_in_its_root_and_nowhere_else() {
 
 #[tokio::test]
 async fn a_contact_can_ask_to_be_carried_and_a_stranger_can_spend_an_invite() {
-    let carrier_dir = scratch("ask-carrier");
-    let asker_dir = scratch("ask-asker");
-    let stranger_dir = scratch("ask-stranger");
+    let keys = tempfile::tempdir().unwrap();
 
     let (carrier, carrier_organ, _carrier_root) =
-        mailable("http://carrier.test", &carrier_dir, "node-carrier").await;
+        mailable("http://carrier.test", &keys, "node-carrier").await;
     let carrier_wire = Wire::bind(carrier.clone(), secret(81), Reach::Local)
         .await
         .expect("carrier binds");
@@ -1416,15 +1288,14 @@ async fn a_contact_can_ask_to_be_carried_and_a_stranger_can_spend_an_invite() {
     let carrier_node = carrier_wire.node_id().to_string();
     let _serving = tokio::spawn(async move { carrier_wire.serve().await });
 
-    let (asker, asker_organ, asker_root) =
-        mailable("http://asker.test", &asker_dir, "node-asker").await;
+    let (asker, asker_organ, asker_root) = mailable("http://asker.test", &keys, "node-asker").await;
     let asker_wire = Wire::bind(asker.clone(), secret(82), Reach::Local)
         .await
         .expect("asker binds");
     asker_wire.remember_addr(carrier_addr.clone());
 
     let (stranger, stranger_organ, _stranger_root) =
-        mailable("http://stranger.test", &stranger_dir, "node-stranger").await;
+        mailable("http://stranger.test", &keys, "node-stranger").await;
     let stranger_wire = Wire::bind(stranger.clone(), secret(83), Reach::Local)
         .await
         .expect("stranger binds");
@@ -1525,10 +1396,7 @@ async fn a_contact_can_ask_to_be_carried_and_a_stranger_can_spend_an_invite() {
 
 #[tokio::test]
 async fn an_expiry_notice_reaches_the_sender_that_left_it_and_nobody_else() {
-    let carrier_dir = scratch("expiry-carrier");
-    let one_dir = scratch("expiry-one");
-    let two_dir = scratch("expiry-two");
-    let recipient_dir = scratch("expiry-recipient");
+    let keys = tempfile::tempdir().unwrap();
 
     let (carrier, _carrier_organ) = cell("http://carrier.test").await;
     let carrier_wire = Wire::bind(carrier.clone(), secret(91), Reach::Local)
@@ -1537,10 +1405,9 @@ async fn an_expiry_notice_reaches_the_sender_that_left_it_and_nobody_else() {
     let carrier_node = carrier_wire.node_id().to_string();
     let carrier_addr = loopback(&carrier_wire);
     let _serving = tokio::spawn(async move { carrier_wire.serve().await });
-    let _ = carrier_dir;
 
     let (recipient_engine, recipient_organ, recipient_root) =
-        mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
+        mailable("http://recipient.test", &keys, "node-recipient").await;
     store::mailbox::register(
         &carrier.store.pool,
         &recipient_organ,
@@ -1562,12 +1429,12 @@ async fn an_expiry_notice_reaches_the_sender_that_left_it_and_nobody_else() {
         .await
         .expect("publish pickup");
 
-    let (one, one_organ, _one_root) = mailable("http://one.test", &one_dir, "node-one").await;
+    let (one, one_organ, _one_root) = mailable("http://one.test", &keys, "node-one").await;
     let one_wire = Wire::bind(one.clone(), secret(92), Reach::Local)
         .await
         .expect("one binds");
     one_wire.remember_addr(carrier_addr.clone());
-    let (two, two_organ, _two_root) = mailable("http://two.test", &two_dir, "node-two").await;
+    let (two, two_organ, _two_root) = mailable("http://two.test", &keys, "node-two").await;
     let two_wire = Wire::bind(two.clone(), secret(93), Reach::Local)
         .await
         .expect("two binds");
@@ -1673,4 +1540,142 @@ async fn an_expiry_notice_reaches_the_sender_that_left_it_and_nobody_else() {
         .is_empty(),
         "an unrecognised uid alarms nobody"
     );
+}
+
+#[tokio::test]
+async fn an_awake_sibling_serves_the_sleeping_laptops_change_without_mail() {
+    let laptop = Arc::new(support::engine().await);
+    let server = Arc::new(support::engine().await);
+    let phone = Arc::new(support::engine().await);
+    let keys = tempfile::tempdir().unwrap();
+    for (index, node) in [&laptop, &server, &phone].iter().enumerate() {
+        node.set_sealing_keyring_path(keys.path().join(format!("keyring-{index}.json")));
+    }
+    let (organ, _, root) = network::enrol(&laptop, &[&server, &phone], true).await;
+    let local =
+        |node, index| Wire::bind_with_discovery(node, secret(index), Reach::Local, None, false);
+    let laptop_wire = local(laptop.clone(), 0).await.unwrap();
+    let server_wire = local(server.clone(), 1).await.unwrap();
+    let serving = tokio::spawn({
+        let wire = server_wire.clone();
+        async move { wire.serve().await }
+    });
+    laptop_wire.remember_addr(loopback(&server_wire));
+    let note = support::plain(&laptop, "written.on.laptop", 0.0).await;
+    laptop_wire.sync_siblings().await.unwrap();
+    assert!(
+        store::records::get(&server.store.pool, &note)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    laptop_wire.endpoint().close().await;
+    assert!(
+        store::records::get(&phone.store.pool, &note)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    let (carrier, carrier_id) = cell("http://carrier.test").await;
+    let carrier_wire = local(carrier.clone(), 3).await.unwrap();
+    let (contact, contact_id, contact_root) = mailable(
+        "http://contact.test",
+        &keys,
+        &secret(4).public().to_string(),
+    )
+    .await;
+    let contact_wire = local(contact.clone(), 4).await.unwrap();
+    contact_wire.remember_addr(loopback(&carrier_wire));
+    contact_wire.remember_addr(loopback(&server_wire));
+    store::mailbox::register(
+        &carrier.store.pool,
+        &organ,
+        &root.public_key_b64(),
+        "carrier",
+        engine::mailbox::DEFAULT_QUOTA_BYTES,
+    )
+    .await
+    .unwrap();
+    server
+        .set_pickup_points(
+            &root,
+            vec![engine::roster::PickupPoint {
+                organ_uid: carrier_id,
+                node_id: carrier_wire.node_id().to_string(),
+                label: "carrier".into(),
+            }],
+        )
+        .await
+        .unwrap();
+    let carrying = tokio::spawn(async move { carrier_wire.serve().await });
+    introduce(&server, &organ, &root, &contact).await;
+    introduce(&contact, &contact_id, &contact_root, &server).await;
+    know(&contact, &organ).await;
+    server
+        .adopt_introduction(&contact.introduction().await.unwrap(), 1)
+        .await
+        .unwrap();
+    store::organs::set_trust(&server.store.pool, &contact_id, "known")
+        .await
+        .unwrap();
+    store::organs::set_node_id(
+        &server.store.pool,
+        &contact_id,
+        Some(&contact_wire.node_id().to_string()),
+    )
+    .await
+    .unwrap();
+    store::organs::set_sync_policy(&server.store.pool, &contact_id, false, true)
+        .await
+        .unwrap();
+    store::organs::set_sync_policy(&contact.store.pool, &organ, true, false)
+        .await
+        .unwrap();
+    let past = (chrono::Utc::now() - Wire::MAIL_AFTER - chrono::Duration::minutes(1)).to_rfc3339();
+    store::organs::backdate_unreachable(&contact.store.pool, &organ, &past)
+        .await
+        .unwrap();
+    let incoming = support::plain(&contact, "incoming", 0.0).await;
+    assert_eq!(contact_wire.push_outbox().await.unwrap(), 1);
+    assert!(
+        store::records::get(&server.store.pool, &incoming)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let phone_wire = local(phone.clone(), 2).await.unwrap();
+    phone_wire.remember_addr(loopback(&server_wire));
+    phone_wire.sync_siblings().await.unwrap();
+    let routes = store::peer_delivery::list(&phone.store.pool, &organ)
+        .await
+        .unwrap();
+    let sources: Vec<_> = routes
+        .iter()
+        .filter(|route| route.succeeded_at.is_some())
+        .map(|route| route.node_id.clone())
+        .collect();
+    assert_eq!(sources, [server_wire.node_id().to_string()], "{routes:?}");
+    assert!(
+        store::records::get(&phone.store.pool, &note)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        store::mailbox::for_recipient(&carrier.store.pool, &organ, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        store::organs::contact(&contact.store.pool, &organ)
+            .await
+            .unwrap()
+            .unwrap()
+            .mailed_at
+            .is_none()
+    );
+    serving.abort();
+    carrying.abort();
 }

@@ -207,6 +207,31 @@ pub async fn list_promises(pool: &SqlitePool) -> Result<Vec<PromiseRow>, StoreEr
         .collect())
 }
 
+pub async fn matchable_promises(pool: &SqlitePool) -> Result<Vec<PromiseRow>, StoreError> {
+    let rows = query(
+        "SELECT p.*, r.unit_uid AS record_unit,
+                (SELECT predicate_uid FROM record_assertion a
+                 WHERE a.subject_uid = r.uid AND a.role = 'identity'
+                   AND a.retracted_at IS NULL) AS record_concept
+         FROM promise p JOIN record r ON r.uid = p.record_uid
+         WHERE p.state = 'open' AND p.party_uid IS NOT NULL AND r.deleted_at IS NULL
+         ORDER BY p.created_at",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|row| {
+            let unit = row.get("record_unit");
+            let concept = row.get("record_concept");
+            let mut promise = map_promise(row)?;
+            promise.unit_uid = promise.unit_uid.or(unit);
+            promise.concept_uid = promise.concept_uid.or(concept);
+            Some(promise)
+        })
+        .collect())
+}
+
 #[derive(Debug)]
 pub struct PromiseProjection {
     pub record_uid: Option<String>,

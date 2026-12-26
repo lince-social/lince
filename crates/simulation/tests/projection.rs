@@ -1,5 +1,8 @@
 #![cfg(test)]
 
+mod runtime;
+
+use runtime::run;
 use std::sync::{Arc, atomic::Ordering};
 
 use engine::actions::Action;
@@ -417,21 +420,6 @@ fn concurrent_calendars_share_one_window_without_recomputing_each_other() {
         );
         engine.store.pool.close().await;
     });
-}
-
-fn run(work: impl Future<Output = ()> + Send + 'static) {
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(work)
-        })
-        .unwrap()
-        .join()
-        .unwrap();
 }
 
 async fn authorize_projection(node: &simulation::world::Node) {

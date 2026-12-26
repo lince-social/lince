@@ -177,3 +177,88 @@ async fn concept_dag_lets_a_specific_offer_meet_a_general_need() {
         "apple (specific) meets the fruit (general) Need via the DAG"
     );
 }
+
+#[tokio::test]
+async fn offers_are_ranked_in_the_promised_unit_and_must_overlap_in_time() {
+    let e = engine().await;
+    let pool = &e.store.pool;
+    let apple = concept(&e, "apple", vec![]).await;
+    concept(&e, "mass", vec![]).await;
+    let kg = concept(&e, "kg", vec!["mass".into()]).await;
+    let g = concept(&e, "g", vec!["mass".into()]).await;
+    let oz = concept(&e, "oz", vec!["mass".into()]).await;
+    let litre = concept(&e, "litre", vec![]).await;
+    store::concepts::set_conversion_exact(pool, &kg, &g, 1000, 1)
+        .await
+        .unwrap();
+    let need = open_need(&e, "my.apples", "apple", -3.0).await;
+    let record = store::records::resolve(pool, "my.apples")
+        .await
+        .unwrap()
+        .unwrap()
+        .uid;
+    store::records::set_unit(pool, &record, Some(&litre))
+        .await
+        .unwrap();
+    store::visibility::grant(pool, "public", None, &record)
+        .await
+        .unwrap();
+    let export = e.open_promise_export("neighbor").await.unwrap();
+    assert_eq!(export[0].unit.as_ref(), Some(&litre));
+    let start = "2026-07-08T00:00:00Z";
+    store::sqlx::query("UPDATE promise SET unit_uid = ?, window_start = ? WHERE uid = ?")
+        .bind(&kg)
+        .bind(start)
+        .bind(&need)
+        .execute(pool)
+        .await
+        .unwrap();
+    let export = e.open_promise_export("neighbor").await.unwrap();
+    assert_eq!(export[0].unit.as_ref(), Some(&kg));
+    assert_eq!(export[0].window_start.as_deref(), Some(start));
+
+    let offer = |id: &str, unit: Option<&String>, delta| RemoteOpen {
+        promise_uid: id.into(),
+        organ: "neighbor".into(),
+        proximity: 1,
+        concept: Some(apple.clone()),
+        unit: unit.cloned(),
+        delta,
+        window_start: None,
+        window_end: None,
+        confidence: 1.0,
+    };
+    let mut early = offer("early", Some(&kg), 3.0);
+    early.window_end = Some("2026-07-08T00:30:00+01:00".into());
+    let mut late = offer("late", Some(&kg), 3.0);
+    late.window_start = Some("2026-07-10T00:00:01Z".into());
+    let cache = [
+        offer("partial", Some(&g), 3.0),
+        offer("unknown", Some(&oz), 3.0),
+        offer("incompatible", Some(&litre), 3.0),
+        offer("converted", Some(&g), 3000.0),
+        offer("same", Some(&kg), 3.0),
+        offer("unspecified", None, 2.0),
+        early,
+        late,
+    ];
+    let drafts = e.senses_match(&MatchRule::default(), &cache).await.unwrap();
+    assert_eq!(
+        drafts
+            .iter()
+            .map(|d| d.remote_promise.as_str())
+            .collect::<Vec<_>>(),
+        ["converted", "same", "unspecified", "partial"]
+    );
+    assert_eq!(drafts[0].score, drafts[1].score);
+
+    open_need(&e, "private.apples", "apple", -1.0).await;
+    let shared = e.open_promise_export("neighbor").await.unwrap();
+    assert_eq!(shared.len(), 1);
+    assert_eq!(shared[0].promise_uid, need);
+    assert!(store::records::mark_deleted(pool, &record).await.unwrap());
+    assert!(e.open_promise_export("neighbor").await.unwrap().is_empty());
+    let remaining = store::misc::matchable_promises(pool).await.unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_ne!(remaining[0].uid, need);
+}

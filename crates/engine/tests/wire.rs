@@ -1,3 +1,6 @@
+pub mod network;
+
+use network::{loopback, secret, shared_cell as cell};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
@@ -8,34 +11,6 @@ use engine::wire::{ALPN_SYNC, Reach, Wire, WireRequest, WireResponse};
 use iroh::{EndpointAddr, SecretKey};
 use nucleus::RecordKind;
 use store::records::NewRecord;
-
-async fn cell(base_url: &str) -> (Arc<Engine>, String) {
-    let e = Engine::open_memory().await.expect("engine opens");
-    let organ = store::organs::ensure_local(&e.store.pool, base_url)
-        .await
-        .expect("local organ")
-        .uid;
-    e.set_signer(Signer::generate(&organ, "k1"))
-        .await
-        .expect("signer");
-    (Arc::new(e), organ)
-}
-
-fn secret(seed: u8) -> SecretKey {
-    SecretKey::from_bytes(&[seed; 32])
-}
-
-fn loopback(wire: &Wire) -> EndpointAddr {
-    let port = wire
-        .endpoint()
-        .bound_sockets()
-        .into_iter()
-        .map(|addr| addr.port())
-        .next()
-        .expect("endpoint is bound");
-    EndpointAddr::new(wire.node_id())
-        .with_ip_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port))
-}
 
 async fn know(us: &Engine, organ_uid: &str, node_id: &str) {
     store::organs::add_contact(&us.store.pool, organ_uid, None, "peer", "", 0)
@@ -1263,4 +1238,158 @@ async fn cursor_presence_crosses_authenticated_wire_and_clears_on_departure() {
     serving.abort();
     aw.shutdown().await;
     bw.shutdown().await;
+}
+
+#[tokio::test]
+async fn relay_only_peers_exchange_changes_across_a_relay_restart() {
+    use iroh_relay::server::{RelayConfig, Server, ServerConfig};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    const MARKER: &str = "private contents of the relay-only record";
+
+    async fn start(address: SocketAddr) -> Server {
+        let mut config = ServerConfig::default();
+        config.relay = Some(RelayConfig::new(address));
+        Server::spawn(config).await.unwrap()
+    }
+
+    async fn bind(node: Arc<Engine>, key: SecretKey, relay: iroh::RelayUrl) -> Wire {
+        let builder = iroh::Endpoint::builder(iroh::endpoint::presets::N0)
+            .clear_ip_transports()
+            .clear_address_lookup()
+            .relay_mode(iroh::RelayMode::custom([relay]));
+        let wire = Wire::bind_with_endpoint_builder(node, key, Reach::Relay, builder)
+            .await
+            .unwrap();
+        assert!(wire.endpoint().bound_sockets().is_empty());
+        wire.endpoint().online().await;
+        wire
+    }
+
+    async fn write(engine: &Engine, slug: &str) -> String {
+        store::records::create(
+            &engine.store.pool,
+            NewRecord {
+                slug: Some(slug),
+                kind: RecordKind::Plain,
+                head: MARKER,
+                body: "",
+                quantity: store::exact::zero(),
+            },
+        )
+        .await
+        .unwrap()
+        .uid
+    }
+
+    async fn push(from: &Wire, to: &Wire, recipient: &str) {
+        let connection = from
+            .endpoint()
+            .connect(to.endpoint().addr(), ALPN_SYNC)
+            .await
+            .unwrap();
+        from.remember_live_connection(recipient, &connection);
+        assert_eq!(from.push_outbox().await.unwrap(), 1);
+        assert!(!connection.paths().is_empty());
+        assert!(connection.paths().iter().all(|p| p.is_relay()));
+        connection.close(0u32.into(), b"done");
+    }
+
+    tokio::time::timeout(std::time::Duration::from_secs(45), async {
+        let relay = start(([127, 0, 0, 1], 0).into()).await;
+        let upstream = relay.http_addr().unwrap();
+        let tap = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let url: iroh::RelayUrl = format!("http://{}", tap.local_addr().unwrap())
+            .parse()
+            .unwrap();
+        let streams = Arc::new(std::sync::Mutex::new(Vec::<Vec<u8>>::new()));
+        let observed = streams.clone();
+        let monitor = tokio::spawn(async move {
+            while let Ok((mut client, _)) = tap.accept().await {
+                let streams = observed.clone();
+                tokio::spawn(async move {
+                    let Ok(mut server) = TcpStream::connect(upstream).await else {
+                        return;
+                    };
+                    let index = {
+                        let mut bytes = streams.lock().unwrap();
+                        bytes.push(Vec::new());
+                        bytes.len() - 1
+                    };
+                    let (mut input, mut output) = client.split();
+                    let (mut responses, mut requests) = server.split();
+                    let forward = async {
+                        let mut buffer = [0u8; 8192];
+                        while let Ok(n @ 1..) = responses.read(&mut buffer).await {
+                            streams.lock().unwrap()[index].extend_from_slice(&buffer[..n]);
+                            if output.write_all(&buffer[..n]).await.is_err() {
+                                break;
+                            }
+                        }
+                    };
+                    tokio::select! {
+                        _ = tokio::io::copy(&mut input, &mut requests) => {}
+                        _ = forward => {}
+                    }
+                });
+            }
+        });
+        let (a, first) = cell("http://a.test").await;
+        let (b, second) = cell("http://b.test").await;
+        let left = bind(a.clone(), secret(93), url.clone()).await;
+        let right = bind(b.clone(), secret(94), url).await;
+        for (node, peer, wire) in [(&a, &second, &right), (&b, &first, &left)] {
+            know(node, peer, &wire.node_id().to_string()).await;
+            store::organs::set_sync_policy(&node.store.pool, peer, true, true)
+                .await
+                .unwrap();
+        }
+        let serving = [left.clone(), right.clone()]
+            .map(|wire| tokio::spawn(async move { wire.serve().await }));
+        let before = write(&a, "before").await;
+        push(&left, &right, &second).await;
+        assert_eq!(
+            store::records::get(&b.store.pool, &before)
+                .await
+                .unwrap()
+                .unwrap()
+                .head,
+            MARKER
+        );
+        relay.shutdown().await.unwrap();
+        let left_id = write(&a, "left").await;
+        let right_id = write(&b, "right").await;
+        let relay = start(upstream).await;
+        push(&left, &right, &second).await;
+        push(&right, &left, &first).await;
+        for (node, uid) in [(&a, right_id), (&b, left_id)] {
+            assert_eq!(
+                store::records::get(&node.store.pool, &uid)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .head,
+                MARKER
+            );
+        }
+        {
+            let streams = streams.lock().unwrap();
+            assert!(streams.iter().filter(|s| !s.is_empty()).count() >= 4);
+            assert!(
+                streams
+                    .iter()
+                    .all(|s| !s.windows(MARKER.len()).any(|w| w == MARKER.as_bytes()))
+            );
+        }
+        for task in serving {
+            task.abort();
+        }
+        left.endpoint().close().await;
+        right.endpoint().close().await;
+        relay.shutdown().await.unwrap();
+        monitor.abort();
+    })
+    .await
+    .expect("relay-only sync recovers");
 }

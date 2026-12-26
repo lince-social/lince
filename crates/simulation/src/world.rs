@@ -1257,11 +1257,12 @@ impl World {
                         let mut messages = Vec::new();
                         let mut cancelled_commands = Vec::new();
                         for row in rows {
-                            let (recipient, request) = node
+                            if let Some((recipient, request)) = node
                                 .execution
                                 .scope(cell::transfer::prepare_envelope(node.cell.runtime(), &row))
-                                .await?;
-                            if recipient == remote.uid {
+                                .await?
+                                && recipient == remote.uid
+                            {
                                 messages.push(Payload::Transfer(request));
                             }
                         }

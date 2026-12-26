@@ -5,6 +5,7 @@ use engine::Engine;
 use nucleus::karma::{Cadence, Consequence};
 use nucleus::{Cause, NewFact, RecordKind};
 
+pub mod network;
 mod support;
 use store::records::NewRecord;
 use store::sqlx::Row;
@@ -313,4 +314,64 @@ fn initial_quantity(r: &store::records::RecordRow, log: &[nucleus::Fact]) -> nuc
     )
     .expect("exact fold");
     store::exact::difference(r.quantity, played).expect("exact difference")
+}
+
+#[tokio::test]
+async fn concurrent_sibling_writes_survive_an_hour_of_skew_and_a_backward_jump() {
+    use network::{deliver_to_sibling, members};
+    use nucleus::execution::Execution;
+    let start = at("2030-01-01T00:00:00Z").timestamp_millis();
+    let a = Execution::new([41; 32], start).unwrap();
+    let b = Execution::new([42; 32], start).unwrap();
+    let (left, right, organ) = a.scope(members()).await;
+    let uid = a.scope(plain(&left, "shared", 0.0)).await;
+    b.scope(deliver_to_sibling(&left, &right, &organ)).await;
+    for minute in 0..60 {
+        let now = start + minute * 60_000;
+        a.set_time(now).unwrap();
+        b.set_time(now + if minute < 30 { 90_000 } else { -90_000 })
+            .unwrap();
+        let (first, second) = tokio::join!(
+            a.scope(left.append_user(&uid, 1.0)),
+            b.scope(right.append_user(&uid, 2.0))
+        );
+        first.unwrap();
+        second.unwrap();
+    }
+    let mut identities = std::collections::HashMap::new();
+    for node in [&left, &right] {
+        let (ops, _) = node.ops_after(0, 1000).await.unwrap();
+        let writes: Vec<_> = ops.iter().filter(|op| op.tbl == "fact").collect();
+        assert_eq!(writes.len(), 60);
+        assert!(writes.windows(2).all(|pair| pair[0].hlc < pair[1].hlc));
+        for op in writes {
+            assert!(
+                identities
+                    .insert((op.actor_cell.clone(), op.hlc), op.uid.clone())
+                    .is_none()
+            );
+        }
+    }
+    for _ in 0..2 {
+        a.scope(deliver_to_sibling(&right, &left, &organ)).await;
+        b.scope(deliver_to_sibling(&left, &right, &organ)).await;
+    }
+    for node in [&left, &right] {
+        assert_eq!(
+            store::records::quantity(&node.store.pool, &uid)
+                .await
+                .unwrap()
+                .unwrap()
+                .to_f64(),
+            180.0
+        );
+        let (ops, _) = node.ops_after(0, 1000).await.unwrap();
+        let mut received = std::collections::HashMap::new();
+        for op in ops.into_iter().filter(|op| op.tbl == "fact") {
+            let fact = op.fact.unwrap();
+            assert_eq!(fact.record_uid, uid);
+            assert!(received.insert((op.actor_cell, op.hlc), fact.uid).is_none());
+        }
+        assert_eq!(received, identities);
+    }
 }

@@ -1,114 +1,10 @@
 #![cfg(test)]
 
+pub mod network;
+
 use engine::Engine;
 use engine::sync::Delivery;
-use engine::trust::Signer;
-
-async fn cell() -> (Engine, String) {
-    let engine = Engine::open_memory().await.expect("engine opens");
-    let organ = store::organs::ensure_local(&engine.store.pool, "http://cell.test")
-        .await
-        .expect("local organ")
-        .uid;
-    engine
-        .set_signer(Signer::generate(&organ, "k1"))
-        .await
-        .expect("signer");
-    (engine, organ)
-}
-
-async fn become_sibling_of(engine: &Engine, organ_uid: &str) {
-    let existing = store::organs::local(&engine.store.pool)
-        .await
-        .unwrap()
-        .expect("local organ")
-        .uid;
-    let mut tx = store::write_tx(&engine.store.pool).await.unwrap();
-    store::sqlx::query("UPDATE record SET slug = NULL WHERE uid = ?")
-        .bind(&existing)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    let assigned = store::sqlx::query(
-        "UPDATE record SET slug = ? WHERE uid = ? AND kind = 'organ' AND deleted_at IS NULL",
-    )
-    .bind(store::organs::LOCAL_ORGAN_SLUG)
-    .bind(organ_uid)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    assert_eq!(assigned.rows_affected(), 1);
-    for statement in [
-        "UPDATE record SET organ_uid = ? WHERE organ_uid = ?",
-        "UPDATE sync_op SET organ_uid = ? WHERE organ_uid = ?",
-    ] {
-        store::sqlx::query(statement)
-            .bind(organ_uid)
-            .bind(&existing)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-    }
-    tx.commit().await.unwrap();
-    assert_eq!(
-        store::organs::local(&engine.store.pool)
-            .await
-            .unwrap()
-            .unwrap()
-            .uid,
-        organ_uid
-    );
-    assert_eq!(
-        store::cells::local(&engine.store.pool)
-            .await
-            .unwrap()
-            .unwrap()
-            .organ_uid,
-        organ_uid
-    );
-    assert!(
-        store::records::get(&engine.store.pool, &existing)
-            .await
-            .unwrap()
-            .is_some()
-    );
-}
-
-async fn pair(from: &Engine, from_organ: &str, to: &Engine, to_organ: &str) {
-    let from_intro = from.introduction().await.unwrap();
-    let to_intro = to.introduction().await.unwrap();
-    to.adopt_introduction(&from_intro, 1).await.unwrap();
-    from.adopt_introduction(&to_intro, 1).await.unwrap();
-    store::organs::set_sync_policy(&from.store.pool, to_organ, true, true)
-        .await
-        .unwrap();
-    store::organs::set_sync_policy(&to.store.pool, from_organ, true, true)
-        .await
-        .unwrap();
-}
-
-async fn deliver_to_sibling(from: &Engine, to: &Engine, organ: &str) {
-    let (ops, _head) = from.ops_after(0, 1_000).await.unwrap();
-    to.import_op_batch(&engine::sync::OpBatch {
-        from_organ: organ.to_string(),
-        ops,
-    })
-    .await
-    .expect("import");
-}
-
-async fn deliver(from: &Engine, to: &Engine) {
-    let target = to;
-    from.drain_outbox(|_contact, root, batch| async move {
-        match root {
-            Some(root) => target.import_grant_batch(&root, &batch).await,
-            None => target.import_op_batch(&batch).await,
-        }
-        .map_or_else(|e| Delivery::Failed(e.to_string()), |_| Delivery::Sent)
-    })
-    .await
-    .expect("drain");
-}
+use network::{cell, deliver_to_sibling, members, pair, wire_push};
 
 async fn person(engine: &Engine, slug: &str) -> String {
     store::records::create(
@@ -128,10 +24,7 @@ async fn person(engine: &Engine, slug: &str) -> String {
 
 #[tokio::test]
 async fn deactivating_someone_reaches_this_organs_other_cell() {
-    let (a, organ) = cell().await;
-    let (b, b_organ) = cell().await;
-    pair(&a, &organ, &b, &b_organ).await;
-    become_sibling_of(&b, &organ).await;
+    let (a, b, organ) = members().await;
 
     let uid = person(&a, "maria").await;
     deliver_to_sibling(&a, &b, &organ).await;
@@ -165,10 +58,7 @@ async fn deactivating_someone_reaches_this_organs_other_cell() {
 
 #[tokio::test]
 async fn reactivating_reaches_the_other_cell_too() {
-    let (a, organ) = cell().await;
-    let (b, b_organ) = cell().await;
-    pair(&a, &organ, &b, &b_organ).await;
-    become_sibling_of(&b, &organ).await;
+    let (a, b, organ) = members().await;
 
     let uid = person(&a, "joao").await;
     store::people::deactivate(&a.store.pool, &uid, "2026-08-15T12:00:00Z", None)
@@ -190,8 +80,8 @@ async fn reactivating_reaches_the_other_cell_too() {
 
 #[tokio::test]
 async fn a_contacts_feed_never_carries_a_persons_standing() {
-    let (a, organ) = cell().await;
-    let (b, b_organ) = cell().await;
+    let (a, organ) = cell("http://cell.test").await;
+    let (b, b_organ) = cell("http://cell.test").await;
     pair(&a, &organ, &b, &b_organ).await;
 
     let uid = person(&a, "maria").await;
@@ -232,12 +122,12 @@ async fn a_contacts_feed_never_carries_a_persons_standing() {
 
 #[tokio::test]
 async fn a_contact_cannot_deactivate_one_of_our_people() {
-    let (a, organ) = cell().await;
-    let (b, b_organ) = cell().await;
+    let (a, organ) = cell("http://cell.test").await;
+    let (b, b_organ) = cell("http://cell.test").await;
     pair(&a, &organ, &b, &b_organ).await;
 
     let uid = person(&a, "maria").await;
-    deliver(&a, &b).await;
+    wire_push(&a, &b).await;
 
     let hostile = engine::sync::OpBatch {
         from_organ: b_organ.clone(),

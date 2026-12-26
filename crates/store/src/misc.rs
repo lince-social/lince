@@ -15,7 +15,7 @@ pub use effects::{
 pub(crate) use promises::map_promise as map_promise_pub;
 pub use promises::{
     NewPromise, PromiseProjection, PromiseRow, expired_promises, get_promise, insert_promise,
-    list_promises, promise_party, promise_projections, promise_state, promises_for_record,
-    promises_for_records, set_promise_delta, set_promise_state,
+    list_promises, matchable_promises, promise_party, promise_projections, promise_state,
+    promises_for_record, promises_for_records, set_promise_delta, set_promise_state,
 };
 pub use signals::{NewSignal, SignalRow, create_signal, create_signal_for, list_signals};

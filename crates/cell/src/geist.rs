@@ -489,10 +489,10 @@ impl engine::geist::Host for Host {
             ctx.permit_assistant(&agent, &thread, &request)?;
         }
         if (engine::operation_origin::is_delegated() || composition::delegated())
-            && let (Invoke { binding, .. } | Review { binding, .. } | Redeliver { binding, .. }
+            && let Invoke { binding, .. } | Review { binding, .. } | Redeliver { binding, .. }
                 | Reconcile { binding, .. } | History { binding, .. } | Replay { binding, .. }
                 | Inspect { binding } | Change { binding, .. } | Rule { binding, .. }
-                | LinkRule { binding, .. } | OutputSignal { binding, .. }) = &request
+                | LinkRule { binding, .. } | OutputSignal { binding, .. } = &request
             && owners::shares_workspace(&ctx.store.get(binding)?.draft)
         {
             return Err("Workspace sharing requires direct participant review.".into());

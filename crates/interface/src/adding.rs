@@ -223,6 +223,7 @@ enum Job {
 
 #[derive(Clone, Debug)]
 pub struct Adder {
+    pub(crate) setup: crate::workspace::setup::Approvals,
     pub(crate) native: crate::canvas_host::native::Queue,
     tx: mpsc::Sender<Job>,
     #[cfg(target_os = "linux")]
@@ -922,6 +923,7 @@ impl Ext {
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder {
+            setup: Default::default(),
             native: Default::default(),
             tx,
             #[cfg(target_os = "linux")]

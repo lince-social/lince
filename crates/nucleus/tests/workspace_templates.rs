@@ -135,6 +135,11 @@ fn reject_undeclared_wrong_ambiguous_and_executable_inputs() {
         SOURCE.replace("input \"tasks\"", "input \"other\""),
         SOURCE.replace("input \"tasks\"", "input \"tasks\" grant \"automatic\""),
         SOURCE.replace("inputs {", "inputs { unused { type \"record\" }"),
+        SOURCE.replace("physics true", "physics true setup_bindings {}"),
+        SOURCE.replace(
+            "kind \"todo\"",
+            "kind \"todo\" metadata { setup \"trusted\" }",
+        ),
         SOURCE.replace(
             "bindings { application",
             "config { app_id \"bad\" } bindings { application",

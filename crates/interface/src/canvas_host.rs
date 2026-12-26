@@ -404,7 +404,7 @@ impl Host {
     fn apply_received_with(
         &mut self,
         request: api::Request,
-        live: Box<dyn FnOnce() -> bool + Send>,
+        mut live: Box<dyn FnOnce() -> bool + Send>,
         (view, version, scene): (View,u64,Scene),
         reserved: &std::collections::BTreeMap<String,Pid>,
         prepared: Option<(&mut native::Plan, snapshot::Index)>,
@@ -431,6 +431,9 @@ impl Host {
         }
         let before = next.snapshot.clone();
         let mut response = next.handle(&request)?;
+        if matches!(&request, api::Request::Inspect {workspace: None, offset: 0, ..}) {
+            self.adder.setup.observe(&scene, &index.spaces, before.revision);
+        }
         if let (
             api::Request::InspectElement { offset, limit, .. },
             api::Response::Element { element },
@@ -503,6 +506,12 @@ impl Host {
                 let api::Response::Receipt { receipt } = &response else {
                     return Err("Missing canvas receipt.".into());
                 };
+                if let Some(setup) = self.adder.setup.record(
+                    &scene, &index.spaces, before.active_workspace, &request, receipt,
+                )? {
+                    changes.ops.push(setup.operation);
+                    live = Box::new(move || live() && (setup.live)());
+                }
                 layout::plan(
                     &scene, &index, &before, &next.snapshot,
                     (mutation, receipt), native.is_some(), &mut changes,

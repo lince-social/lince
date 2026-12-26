@@ -7,6 +7,7 @@ mod tests;
 use super::*;
 use crate::canvas_host::inspector;
 use crate::workspace::lifecycle::canvas;
+use crate::workspace::setup as journal;
 use engine::file_grants::Scope;
 use files::Source;
 use lince_content::{
@@ -34,6 +35,7 @@ struct Proposal {
     selection: Arc<Selection>,
     values: BTreeMap<String, String>,
     proof: [u8; 32],
+    edit: Option<setup::Edit>,
     request: api::Request,
     summary: String,
     export: Result<Export, String>,
@@ -89,11 +91,17 @@ async fn open(
     if !selection.template.inputs().is_empty() {
         return Ok(Step::Setup(selection));
     }
-    let proposal = setup::preview(engine, selection, BTreeMap::new()).await?;
+    let proposal = setup::preview(engine, selection, BTreeMap::new(), Default::default()).await?;
     Ok(Step::Review(Arc::new(proposal)))
 }
 
 impl Proposal {
+    fn refreshing(&self) -> bool {
+        self.edit
+            .as_ref()
+            .is_some_and(|edit| edit.plan.before.is_some())
+    }
+
     async fn check(&self, engine: &engine::Engine) -> Result<(), String> {
         let selection = &self.selection;
         let (template, digest) = selection.source.read(engine).await?;
@@ -109,14 +117,13 @@ impl Proposal {
         else {
             return Err("Missing workspace request.".into());
         };
-        let revision = setup::inspect(
-            engine,
-            &selection.canvas,
-            selection.active,
-            &Default::default(),
-        )
-        .await?;
-        if *expected_revision != revision {
+        let placements = self
+            .edit
+            .as_ref()
+            .map(setup::Edit::placements)
+            .unwrap_or_default();
+        let live = setup::inspect(engine, &selection.canvas, selection.active, &placements).await?;
+        if *expected_revision != live.revision {
             return Err("The workspace changed. Review it again.".into());
         }
         if setup::resolve(engine, &template, &self.values, false)
@@ -126,12 +133,33 @@ impl Proposal {
         {
             return Err("A Record or saved Protein changed. Review setup again.".into());
         }
+        if let Some(edit) = &self.edit {
+            edit.check(engine, &live).await?;
+        }
         selection.source.check(engine)?;
         Ok(())
     }
 
     async fn create(&self, engine: &engine::Engine) -> Result<Step, String> {
         self.check(engine).await?;
+        let _permit = self
+            .edit
+            .as_ref()
+            .map(|edit| {
+                let source = &self.selection.source;
+                let token = source
+                    .grant
+                    .strip_prefix("file:")
+                    .and_then(engine::file_grants::GrantToken::parse)
+                    .ok_or("Choose the template file again.")?;
+                edit.plan.approve(
+                    &self.request,
+                    &engine.file_grants,
+                    token,
+                    source.check(engine)?,
+                )
+            })
+            .transpose()?;
         let api::Response::Receipt { receipt } = canvas(
             engine,
             Some(self.selection.canvas.clone()),
@@ -142,9 +170,13 @@ impl Proposal {
             return Err("Missing workspace receipt.".into());
         };
         if receipt.persistence != api::Persistence::Saved {
-            return Err("Copy created. Journal confirmation is pending.".into());
+            return Err("Workspace changed. Journal confirmation is pending.".into());
         }
-        Ok(Step::Done("Private workspace created."))
+        Ok(Step::Done(if self.refreshing() {
+            "Workspace bindings refreshed."
+        } else {
+            "Private workspace created."
+        }))
     }
 
     async fn export(
@@ -235,7 +267,7 @@ impl Panel {
             look::BODY,
             look::INK,
             &format!(
-                "Set up “{}”. Enter local slugs or Record UIDs for data inputs. Preview reads up to 21 matching IDs per saved Protein.",
+                "Set up “{}” or refresh its existing bindings. Enter local slugs or Record UIDs for data inputs. Preview reads up to 21 matching IDs per saved Protein.",
                 selection.template.name()
             ),
         );
@@ -276,12 +308,16 @@ impl Panel {
                 .iter()
                 .map(|(name, n)| (name.clone(), lince_sync::value(w, *n)))
                 .collect();
+            let Some(shared) = w.ext::<Shared>() else {
+                return;
+            };
+            let approvals = shared.adder.setup.clone();
             let selection = selection.clone();
             self.run(w, Some(&step), move |engine, _| async move {
                 if selection.source.read(&engine).await?.1 != selection.digest {
                     return Err("The template changed. Review it again.".into());
                 }
-                let review = setup::preview(&engine, selection, values).await?;
+                let review = setup::preview(&engine, selection, values, approvals).await?;
                 Ok(Step::Review(Arc::new(review)))
             });
         });
@@ -297,7 +333,12 @@ impl Panel {
         look::paragraph(w, parent, look::BODY, look::INK, &proposal.summary);
         let selected = step.clone();
         let copy = proposal.clone();
-        look::button(w, parent, "Create private copy", move |w| {
+        let action = if copy.refreshing() {
+            "Apply reviewed refresh"
+        } else {
+            "Create private copy"
+        };
+        look::button(w, parent, action, move |w| {
             if self.active(w) != Some(copy.selection.active) {
                 return;
             }
@@ -306,6 +347,9 @@ impl Panel {
                 proposal.create(&engine).await
             });
         });
+        if proposal.refreshing() {
+            return;
+        }
         match &proposal.export {
             Ok(export) => {
                 lince_sync::note(

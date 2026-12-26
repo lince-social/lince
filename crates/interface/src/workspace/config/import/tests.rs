@@ -26,6 +26,7 @@ fn proposal(picked: Source, template: Template, digest: [u8; 32]) -> Proposal {
             canvas: nucleus::new_uid("canvas"),
         }),
         proof: [0; 32],
+        edit: None,
         request: api::Request::Mutate {
             request_id: nucleus::new_uid("request"),
             expected_revision: 0,
@@ -145,6 +146,7 @@ fn host(
 ) -> (
     Arc<tokio::sync::Mutex<api::State>>,
     tokio::task::JoinHandle<()>,
+    journal::Approvals,
 ) {
     let registry = vec![api::Descriptor {
         kind: "todo".into(),
@@ -181,18 +183,36 @@ fn host(
         .register_canvas(nucleus::new_uid("canvas"), "Test".into(), registry)
         .unwrap();
     let live = state.clone();
+    let approvals = journal::Approvals::default();
+    let observed = approvals.clone();
     let task = tokio::spawn(async move {
+        let mut scene = Scene::new();
+        let mut spaces = BTreeMap::new();
         while let Some(call) = receiver.recv().await {
             let mut state = live.lock().await;
+            let active = state.snapshot.active_workspace;
             let mut result = state.handle(&call.request);
+            for space in &state.snapshot.workspaces {
+                spaces.entry(space.id).or_insert_with(Pid::generate);
+            }
+            if matches!(result, Ok(api::Response::Snapshot { .. })) {
+                observed.observe(&scene, &spaces, state.snapshot.revision);
+            }
             if let Ok(api::Response::Receipt { receipt }) = &mut result {
+                if let Some(save) = observed
+                    .record(&scene, &spaces, active, &call.request, receipt)
+                    .unwrap()
+                {
+                    assert!((save.live)());
+                    scene.apply(&save.operation).unwrap();
+                }
                 state.mark_saved(&receipt.request_id).unwrap();
                 receipt.persistence = api::Persistence::Saved;
             }
             call.complete(result).unwrap();
         }
     });
-    (state, task)
+    (state, task, approvals)
 }
 
 const TEMPLATE: &str = r#"Desk (@desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
@@ -215,7 +235,7 @@ Extension @desk "lince.workspace" {
 #[tokio::test]
 async fn setup_rechecks_authorized_protein_and_canvas_then_preserves_user_edits_on_repeat() {
     let engine = engine::Engine::open_memory().await.unwrap();
-    let (state, task) = host(&engine);
+    let (state, task, approvals) = host(&engine);
     let data = tempfile::tempdir().unwrap();
     let path = data.path().join("Desk.lingua");
     std::fs::write(&path, TEMPLATE).unwrap();
@@ -230,9 +250,14 @@ async fn setup_rechecks_authorized_protein_and_canvas_then_preserves_user_edits_
     assert!(state.lock().await.snapshot.placements.is_empty());
     let values = BTreeMap::from([("tasks".into(), "my-queue".into())]);
     assert!(
-        setup::preview(&engine, selection.clone(), values.clone())
-            .await
-            .is_err()
+        setup::preview(
+            &engine,
+            selection.clone(),
+            values.clone(),
+            approvals.clone()
+        )
+        .await
+        .is_err()
     );
     let save = |limit| Action::SaveProtein {
         slug: "my-queue".into(),
@@ -240,16 +265,26 @@ async fn setup_rechecks_authorized_protein_and_canvas_then_preserves_user_edits_
         ast: json!({"source":"record","limit":limit}),
     };
     let uid = engine.act(save(3), None).await.unwrap().created.unwrap();
-    let stale = setup::preview(&engine, selection.clone(), values.clone())
-        .await
-        .unwrap();
+    let stale = setup::preview(
+        &engine,
+        selection.clone(),
+        values.clone(),
+        approvals.clone(),
+    )
+    .await
+    .unwrap();
     assert!(stale.summary.contains(&uid));
     assert!(stale.summary.contains("currently matches"));
     engine.act(save(1), None).await.unwrap();
     assert!(stale.check(&engine).await.unwrap_err().contains("changed"));
-    let moved = setup::preview(&engine, selection.clone(), values.clone())
-        .await
-        .unwrap();
+    let moved = setup::preview(
+        &engine,
+        selection.clone(),
+        values.clone(),
+        approvals.clone(),
+    )
+    .await
+    .unwrap();
     canvas(
         &engine,
         None,
@@ -266,7 +301,7 @@ async fn setup_rechecks_authorized_protein_and_canvas_then_preserves_user_edits_
     .unwrap();
     assert!(moved.check(&engine).await.unwrap_err().contains("changed"));
     assert!(state.lock().await.snapshot.placements.is_empty());
-    let reviewed = setup::preview(&engine, selection, values.clone())
+    let reviewed = setup::preview(&engine, selection, values.clone(), approvals.clone())
         .await
         .unwrap();
     let output = data.path().join("Shared.lingua");
@@ -325,7 +360,7 @@ async fn setup_rechecks_authorized_protein_and_canvas_then_preserves_user_edits_
     else {
         panic!()
     };
-    let result = setup::preview(&engine, again, values).await;
+    let result = setup::preview(&engine, again.clone(), values.clone(), approvals.clone()).await;
     assert!(matches!(result, Err(message) if message.contains("already been set up")));
     let kept = state.lock().await.snapshot.clone();
     assert_eq!(kept.placements.len(), 1);
@@ -337,7 +372,7 @@ async fn setup_rechecks_authorized_protein_and_canvas_then_preserves_user_edits_
 #[tokio::test]
 async fn accepted_renamed_definition_can_be_revisited_or_explicitly_copied() {
     let engine = engine::Engine::open_memory().await.unwrap();
-    let (state, worker) = host(&engine);
+    let (state, worker, _) = host(&engine);
     let target = state.lock().await.snapshot.active_workspace;
     let file = tempfile::tempdir().unwrap();
     let managed = file.path().join("workspaces");
@@ -431,7 +466,7 @@ async fn accepted_renamed_definition_can_be_revisited_or_explicitly_copied() {
 #[tokio::test]
 async fn picked_folder_revisits_only_a_selected_matching_split_project_and_rechecks_all_parts() {
     let engine = engine::Engine::open_memory().await.unwrap();
-    let (state, worker) = host(&engine);
+    let (state, worker, _) = host(&engine);
     let target = state.lock().await.snapshot.active_workspace;
     let data = tempfile::tempdir().unwrap();
     let managed = data.path().join("workspaces");
@@ -500,4 +535,170 @@ async fn picked_folder_revisits_only_a_selected_matching_split_project_and_reche
     assert!(existing.focus(&engine).await.is_err());
     assert_eq!(state.lock().await.snapshot.revision, 0);
     worker.abort();
+}
+
+#[tokio::test]
+async fn explicit_refresh_updates_only_the_reviewed_stable_inputs_and_preserves_local_overrides() {
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let (state, task, approvals) = host(&engine);
+    let data = tempfile::tempdir().unwrap();
+    let path = data.path().join("Desk.lingua");
+    let text = TEMPLATE
+        .replace(r#"tasks { type "protein" }"#, r#"tasks { type "protein" } chosen { type "record" select "get(query(\"tasks\"), 0)" }"#)
+        .replace("    }]", r#"    }
+        { id "manual" kind "todo" center [400 90] size [220 180] bindings { protein { input "tasks" } } }
+        { id "result" kind "record" center [800 90] size [220 180] bindings { record { input "chosen" } } }
+    ]"#);
+    std::fs::write(&path, text).unwrap();
+    let token = engine
+        .file_grants
+        .mint(&path, Mode::Read, Scope::File, Origin::Picked, false)
+        .unwrap();
+    let grant = source(&token.source(""), Scope::File);
+    let save = |slug: &str, ast| Action::SaveProtein {
+        slug: slug.into(),
+        head: slug.into(),
+        ast,
+    };
+    let one = engine
+        .act(save("one", json!({"source":"record"})), None)
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let two = engine
+        .act(save("two", json!({"source":"record"})), None)
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let filter = |id: &str| json!({"source":"record", "where":[{"uid_eq":id}]});
+    let original = engine
+        .act(save("original", filter(&one)), None)
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let changed = engine
+        .act(save("changed", filter(&two)), None)
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let values = |slug: &str| BTreeMap::from([("tasks".into(), slug.into())]);
+    let Step::Setup(initial) = open(&engine, grant.clone(), 1, None).await.unwrap() else {
+        panic!()
+    };
+    let first = setup::preview(&engine, initial, values("original"), approvals.clone())
+        .await
+        .unwrap();
+    assert!(!first.refreshing());
+    first.create(&engine).await.unwrap();
+    let made = state.lock().await.snapshot.clone();
+    let queue = &made.placements[0];
+    let manual = &made.placements[1];
+    let result = &made.placements[2];
+    assert_eq!(result.component.records(), vec![one.as_str()]);
+    canvas(
+        &engine,
+        None,
+        api::Request::Mutate {
+            expected_revision: made.revision,
+            request_id: nucleus::new_uid("request"),
+            mutation: api::Mutation::Batch {
+                mutations: vec![
+                    api::Mutation::Move {
+                        workspace: made.active_workspace,
+                        placement: queue.id.clone(),
+                        position: [99., 73.],
+                    },
+                    api::Mutation::SetSetting {
+                        placement: queue.id.clone(),
+                        key: "todo.show-ids".into(),
+                        value: json!(true),
+                    },
+                    api::Mutation::Configure {
+                        placement: manual.id.clone(),
+                        component: api::Component::Native {
+                            kind: "todo".into(),
+                            settings: BTreeMap::from([("todo.protein".into(), json!(one))]),
+                            bindings: vec![one.clone()],
+                        },
+                    },
+                ],
+            },
+        },
+    )
+    .await
+    .unwrap();
+    let Step::Setup(current) = open(&engine, grant, made.active_workspace, None)
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    let preview = || {
+        setup::preview(
+            &engine,
+            current.clone(),
+            values("changed"),
+            approvals.clone(),
+        )
+    };
+    let stale = preview().await.unwrap();
+    assert!(stale.refreshing());
+    for name in [
+        "queue", "manual", "result", &queue.id, &result.id, &original, &changed, &one, &two,
+    ] {
+        assert!(stale.summary.contains(name));
+    }
+    let before = state.lock().await.snapshot.clone();
+    assert_eq!(before.placements[2].component.records(), vec![one.as_str()]);
+    engine
+        .act(save("changed", filter(&one)), None)
+        .await
+        .unwrap();
+    assert!(stale.create(&engine).await.is_err());
+    engine
+        .act(save("changed", filter(&two)), None)
+        .await
+        .unwrap();
+    let stale = preview().await.unwrap();
+    engine
+        .act(save("original", filter(&two)), None)
+        .await
+        .unwrap();
+    assert!(stale.create(&engine).await.is_err());
+    assert_eq!(before, state.lock().await.snapshot);
+    let fresh = preview().await.unwrap();
+    fresh.create(&engine).await.unwrap();
+    let after = state.lock().await.snapshot.clone();
+    assert_eq!(after.revision, before.revision + 1);
+    assert_eq!(after.workspaces, before.workspaces);
+    assert_eq!(after.placements.len(), 3);
+    assert_eq!(after.placements[1], before.placements[1]);
+    assert_eq!(after.placements[2].component.records(), vec![two.as_str()]);
+    assert_eq!(after.placements[2].id, result.id);
+    assert_eq!(after.placements[0].id, queue.id);
+    assert_eq!(after.placements[0].geometry.position, [99., 73.]);
+    let api::Component::Native {
+        settings, bindings, ..
+    } = &after.placements[0].component
+    else {
+        panic!()
+    };
+    assert_eq!(settings["todo.protein"], changed);
+    assert_eq!(bindings, std::slice::from_ref(&changed));
+    assert_eq!(settings["todo.show-ids"], true);
+    assert!(
+        matches!(preview().await, Err(message) if message.contains("No binding changes") && message.contains("manual"))
+    );
+    assert_eq!(after, state.lock().await.snapshot);
+    let revoked = setup::preview(&engine, current, values("original"), approvals)
+        .await
+        .unwrap();
+    engine.file_grants.revoke(token);
+    assert!(revoked.create(&engine).await.is_err());
+    assert_eq!(after, state.lock().await.snapshot);
+    task.abort();
 }

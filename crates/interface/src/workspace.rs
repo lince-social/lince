@@ -2,6 +2,7 @@ pub mod config;
 pub mod interface;
 pub mod layout_panel;
 pub(crate) mod lifecycle;
+pub(crate) mod setup;
 pub(crate) mod temporary;
 
 use std::cell::RefCell;

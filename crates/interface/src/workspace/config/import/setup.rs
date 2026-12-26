@@ -1,5 +1,7 @@
+mod refresh;
 use super::*;
 use protein::{ExtensionInclude, Include, Predicate, Protein};
+pub(super) use refresh::Edit;
 use serde_json::Value as Json;
 use std::collections::BTreeSet;
 
@@ -350,12 +352,18 @@ pub(super) fn summary(definition: &Definition) -> String {
     )
 }
 
+pub(super) struct Inspection {
+    pub revision: u64,
+    items: BTreeMap<String, api::Placement>,
+}
+
 pub(super) async fn inspect(
     engine: &engine::Engine,
     target: &str,
     active: u64,
     placements: &BTreeSet<String>,
-) -> Result<u64, String> {
+) -> Result<Inspection, String> {
+    let mut items = BTreeMap::new();
     let mut offset = 0;
     let mut revision = None;
     loop {
@@ -376,26 +384,16 @@ pub(super) async fn inspect(
         if snapshot.active_workspace != active || revision.is_some_and(|r| r != snapshot.revision) {
             return Err("The active workspace changed. Review again.".into());
         }
-        if placements.is_empty() {
-            return Ok(snapshot.revision);
+        for item in snapshot.placements {
+            if placements.contains(&item.id) {
+                items.insert(item.id.clone(), item);
+            }
         }
-        if let Some(item) = snapshot
-            .placements
-            .iter()
-            .find(|p| placements.contains(&p.id))
-        {
-            let name = snapshot
-                .workspaces
-                .iter()
-                .find(|s| s.id == item.workspace)
-                .map(|s| s.name.as_str())
-                .unwrap_or("the existing workspace");
-            return Err(format!(
-                "This template has already been set up in “{name}”. The existing items and your edits were kept."
-            ));
-        }
-        let Some(next) = snapshot.next_offset else {
-            return Ok(snapshot.revision);
+        let Some(next) = snapshot.next_offset.filter(|_| !placements.is_empty()) else {
+            return Ok(Inspection {
+                revision: snapshot.revision,
+                items,
+            });
         };
         if next <= offset {
             return Err("Unable to verify the existing setup.".into());
@@ -409,20 +407,36 @@ pub(super) async fn preview(
     engine: &engine::Engine,
     selection: Arc<Selection>,
     values: BTreeMap<String, String>,
+    approvals: journal::Approvals,
 ) -> Result<Proposal, String> {
     selection.source.check(engine)?;
     let bound = resolve(engine, &selection.template, &values, true).await?;
-    let request_id = selection.template.setup_request(&selection.canvas)?;
-    let key = request_id.clone();
-    let is_setup = !selection.template.inputs().is_empty();
-    let (summary, source, placements, export) = tokio::task::spawn_blocking(move || {
+    let key = selection.template.setup_request(&selection.canvas)?;
+    let seed = key.clone();
+    let template = selection.template.clone();
+    let is_setup = !template.inputs().is_empty();
+    let (summary, copy, placements, labels, export) = tokio::task::spawn_blocking(move || {
         let definition = &bound.definition;
-        let expanded = definition.copy(&key)?;
+        let expanded = definition.copy(&seed)?;
         let mut placements = BTreeSet::new();
+        let mut labels = BTreeMap::new();
         if is_setup {
-            for action in expanded.operations() {
-                if let api::Mutation::AddWithMetadata { placement, .. } = action {
-                    placements.insert(placement.clone());
+            let destinations = template
+                .inputs()
+                .keys()
+                .flat_map(|name| template.destinations(name))
+                .collect::<BTreeSet<_>>();
+            let added = expanded
+                .operations()
+                .iter()
+                .filter_map(|operation| match operation {
+                    api::Mutation::AddWithMetadata { placement, .. } => Some(placement),
+                    _ => None,
+                });
+            for (placement, item) in added.zip(&definition.layout.items) {
+                placements.insert(placement.clone());
+                if destinations.contains(item.id.as_str()) {
+                    labels.insert(placement.clone(), item.id.clone());
                 }
             }
         }
@@ -449,18 +463,36 @@ pub(super) async fn preview(
         });
         Ok::<_, String>((
             summary(definition),
-            definition.render()?,
+            if is_setup {
+                expanded
+            } else {
+                api::Mutation::CreateFrom {
+                    source: definition.render()?,
+                }
+            },
             placements,
+            labels,
             export,
         ))
     })
     .await
     .map_err(|e| e.to_string())??;
-    let revision = inspect(engine, &selection.canvas, selection.active, &placements).await?;
+    let live = inspect(engine, &selection.canvas, selection.active, &placements).await?;
+    let (mutation, summary, edit) = if is_setup {
+        let (mutation, diff, edit) =
+            refresh::review(engine, approvals, &selection, &live, key, copy, labels).await?;
+        (
+            mutation,
+            diff.unwrap_or_else(|| format!("{summary} {}", bound.summary)),
+            Some(edit),
+        )
+    } else {
+        (copy, format!("{summary} {}", bound.summary), None)
+    };
     let request = api::Request::Mutate {
-        request_id,
-        expected_revision: revision,
-        mutation: api::Mutation::CreateFrom { source },
+        request_id: nucleus::new_uid("request"),
+        expected_revision: live.revision,
+        mutation,
     };
     request.validate()?;
     selection.source.check(engine)?;
@@ -469,7 +501,8 @@ pub(super) async fn preview(
         values,
         proof: bound.proof,
         request,
-        summary: format!("{summary} {}", bound.summary),
+        summary,
+        edit,
         export,
     })
 }

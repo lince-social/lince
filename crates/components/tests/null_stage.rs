@@ -69,6 +69,7 @@ struct Rig {
     content: JoinHandle<Facts>,
     bus: lince_wire::Sender<Envelope>,
     requests: Arc<Mutex<Vec<Request>>>,
+    done_buttons: mpsc::Receiver<[f64; 2]>,
     item: ItemId,
     _dynamics: Option<lince_wire::DynamicsEnds>,
 }
@@ -108,6 +109,7 @@ fn start_with(
     let (bus, bus_rx) = lince_content::bus::bus_ring(&content_ends.wake, 64);
     let requests: Arc<Mutex<Vec<Request>>> = Arc::default();
     let r2 = requests.clone();
+    let (buttons, done_buttons) = mpsc::channel();
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
         c.w.schema = catalogue();
@@ -119,12 +121,25 @@ fn start_with(
             };
         }
         let components = Components::install(&mut c.w);
+        let todo = matches!(kind, Kind::Todo(_));
         c.w.add_item(item, "Component", components.builder(kind));
         let ends = BusEnds {
             rx: bus_rx,
             req: Box::new(move |r| r2.lock().unwrap().push(r)),
             acked: None,
-            access: None,
+            access: if todo {
+                Some(Box::new(move |update| {
+                    for (_, node) in update.nodes {
+                        if node.label() == Some("Done")
+                            && let Some(b) = node.bounds().filter(|b| !b.is_empty())
+                        {
+                            let _ = buttons.send([(b.x0 + b.x1) * 0.5, (b.y0 + b.y1) * 0.5]);
+                        }
+                    }
+                }))
+            } else {
+                None
+            },
             access_actions: None,
         };
         let c = c.run(content_ends, Some(ends));
@@ -160,6 +175,7 @@ fn start_with(
         content,
         bus,
         requests,
+        done_buttons,
         item,
         _dynamics,
     }
@@ -288,13 +304,20 @@ fn a_click_and_the_wheel_on_a_todo_through_the_real_stage() {
             .collect(),
     );
     rig.settle();
-    let done_at = [236.0, 225.0];
+    let button = rig
+        .done_buttons
+        .try_iter()
+        .min_by(|a, b| a[1].total_cmp(&b[1]))
+        .expect("a laid-out Done button in the queue");
+    let (centre, size) = rig.item_box(rig.item).unwrap();
+    let done_at = std::array::from_fn(|i| centre[i] - f64::from(size[i]) * 0.5 + button[i]);
     rig.click(done_at);
     assert!(
         wait(|| rig.completed(1)),
         "a real click on row 0's Done completed Task 1 (quantity exactly 0)"
     );
     rig.settle();
+    assert!(!(2..=60).any(|r| rig.completed(r)));
     let frames = rig.stage.status.frames[0].load(Ordering::Relaxed);
     rig.stage.send(StageCtl::Pointer {
         output: 0,

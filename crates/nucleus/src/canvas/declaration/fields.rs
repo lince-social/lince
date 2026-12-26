@@ -1,11 +1,11 @@
+mod area;
 mod contract;
 mod projection;
+pub use area::{area_fields, board_fields};
 pub use contract::{
     Adapter, Contract, Field, Projection, Section, Write, projection, reviewed_copy, section,
 };
-pub use projection::{
-    accepts, area_fields, board_fields, for_canvas, for_file, safe_link, validate_item,
-};
+pub use projection::{accepts, for_canvas, for_file, safe_link, validate_item};
 
 pub const TASK_QUERY_BYTES: usize = 1024;
 

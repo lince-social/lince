@@ -152,6 +152,11 @@ pub(super) fn public_text(kind: &str, key: &str, raw: &str) -> Option<String> {
             .get("slug")?
             .as_str()
             .map(str::to_owned),
+        ("spaces.drawing", "state") => {
+            let drawing: nucleus::drawing::Drawing = serde_json::from_str(raw).ok()?;
+            drawing.validate().ok()?;
+            Some(raw.to_owned())
+        }
         ("spaces.simulation", "state") => {
             use lince_spaces::simulation::{Draft, Folder};
             let mut state: Draft = serde_json::from_str(raw).ok()?;
@@ -590,6 +595,8 @@ pub(super) fn build(
     })
 }
 
+pub(super) mod area_effects;
+
 pub(super) mod area {
     use super::*;
     use crate::areas::*;
@@ -710,6 +717,17 @@ pub(super) mod area {
                 "right_edge_outside" => {
                     a.right_edge_outside = v.as_bool().ok_or("Expected edge exclusion flag.")?
                 }
+                ENTER | LEAVE => {
+                    if a.enabled {
+                        return Err("Review and enable Record changes with the Area owner.".into());
+                    }
+                    options.push((k.as_str().into(), area_effects::decode(v)?));
+                }
+                CHANGES_OFF => {
+                    if v != true {
+                        return Err("Review and enable Record changes with the Area owner.".into());
+                    }
+                }
                 NAME | FORCE | SORT | IMMUNITY | FILTER => options.push((
                     k.as_str().into(),
                     Value::Text(v.as_str().ok_or("Expected Area text.")?.into()),
@@ -725,6 +743,9 @@ pub(super) mod area {
                 }
                 _ => return Err(format!("Unknown or owned Area field {k}.")),
             }
+        }
+        if [ENTER, LEAVE, CHANGES_OFF].iter().any(|key| cfg.get(*key).is_some()) {
+            options.push((CHANGES_OFF.into(), Value::Bool(true)));
         }
         let spec = from_saved("Area", size, Some(&a), &options);
         Ok((a, options, spec.name.to_string()))

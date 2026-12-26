@@ -1,7 +1,6 @@
 use super::{Projection, Section, api, field, key, owner, projection, schema, section, version};
 use crate::canvas::declaration::Item;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 pub fn safe_link(address: &str) -> bool {
     address.is_empty()
@@ -16,9 +15,46 @@ pub fn safe_link(address: &str) -> bool {
             }))
 }
 
+fn text_areas(value: &Value) -> bool {
+    let Some(areas) = value.as_array().filter(|a| a.len() <= 128) else {
+        return false;
+    };
+    areas.iter().all(|area| {
+        area.get("text")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.contains('\0') && s.chars().count() <= 4096)
+            && area.as_object().is_some_and(|fields| {
+                fields.iter().all(|(key, value)| match key.as_str() {
+                    "text" => true,
+                    "editable" | "wrap" => value.is_boolean(),
+                    "overflow" => matches!(value.as_str(), Some("grow" | "scroll")),
+                    "size" => value.as_f64().is_some_and(|v| (4.0..=256.0).contains(&v)),
+                    "rect" => {
+                        value.is_null()
+                            || value.as_array().is_some_and(|rect| {
+                                rect.len() == 4
+                                    && rect.iter().enumerate().all(|(i, n)| {
+                                        n.as_f64().is_some_and(|v| {
+                                            let min = if i < 2 { 0. } else { 1. };
+                                            (min..=100_000.).contains(&v)
+                                        })
+                                    })
+                            })
+                    }
+                    _ => false,
+                })
+            })
+    })
+}
+
 pub fn accepts(key: &str, setting: &api::Setting, value: &Value) -> bool {
     setting.accepts(value)
         && match key {
+            "sand.areas" => value
+                .as_str()
+                .and_then(|raw| serde_json::from_str(raw).ok())
+                .as_ref()
+                .is_some_and(text_areas),
             "ide.autosave" => matches!(value.as_i64(), Some(0 | 2 | 5)),
             "calendar.zone" | "castle.zone" => value
                 .as_str()
@@ -33,6 +69,9 @@ pub fn accepts(key: &str, setting: &api::Setting, value: &Value) -> bool {
 
 pub fn for_file(key: &str, value: &Value) -> Result<Value, String> {
     let value = decoded(key, value)?;
+    if key == "sand.areas" && !text_areas(&value) {
+        return Err("Invalid Sand text area.".into());
+    }
     if super::super::project::safety::private(&value) {
         return Err("This field contains private credentials or a file grant.".into());
     }
@@ -84,6 +123,9 @@ pub fn for_canvas(key: &str, value: &Value) -> Result<Value, String> {
             }
             Ok(json!(value.to_string()))
         }
+        Projection::Structured if key == "sand.areas" && !text_areas(value) => {
+            Err("Invalid Sand text area.".into())
+        }
         Projection::Structured if value.is_object() || value.is_array() => {
             Ok(json!(value.to_string()))
         }
@@ -134,77 +176,4 @@ pub fn validate_item(item: &Item) -> Result<(), String> {
         return Err(format!("Item {} declares text twice.", item.id));
     }
     Ok(())
-}
-
-pub fn area_fields(value: &Value, to_file: bool) -> Result<Value, String> {
-    let mut data = BTreeMap::new();
-    for (key, v) in value.as_object().ok_or("Expected an Area object.")? {
-        let name = if to_file {
-            key.strip_prefix("area.").unwrap_or(key).to_owned()
-        } else if matches!(
-            key.as_str(),
-            "name" | "force" | "target" | "sort" | "scale" | "immunity" | "filter"
-        ) {
-            format!("area.{key}")
-        } else {
-            key.clone()
-        };
-        let v = match (to_file, name.as_str()) {
-            (true, "filter") => {
-                if let Some(raw) = v.as_str().filter(|s| s.trim_start().starts_with('{')) {
-                    serde_json::from_str(raw).map_err(|_| "Invalid Area filter.")?
-                } else {
-                    v.clone()
-                }
-            }
-            (false, "area.filter") if v.is_object() => json!(v.to_string()),
-            _ => v.clone(),
-        };
-        if data.insert(name, v).is_some() {
-            return Err("Duplicate Area property.".into());
-        }
-    }
-    Ok(Value::Object(data.into_iter().collect()))
-}
-
-pub fn board_fields(value: &Value, to_file: bool) -> Result<Value, String> {
-    let mut data = value.clone();
-    if data.as_object().is_some_and(|o| o.is_empty()) {
-        return Ok(data);
-    }
-    let regions = data
-        .get_mut("areas")
-        .and_then(Value::as_array_mut)
-        .ok_or("Missing Kanban Areas.")?;
-    for region in regions {
-        let settings = region
-            .get_mut("settings")
-            .and_then(Value::as_object_mut)
-            .ok_or("Missing Kanban settings.")?;
-        let value = settings
-            .get_mut("configuration")
-            .ok_or("Missing Kanban Area configuration.")?;
-        if to_file {
-            let cfg = for_file("configuration", value)?;
-            if cfg
-                .get("protein")
-                .and_then(|p| p.get("source"))
-                .is_some_and(|v| v != "Local")
-            {
-                return Err("Remote Kanban inputs require their owner.".into());
-            }
-            *value = area_fields(&cfg, true)?;
-        } else {
-            if value
-                .get("protein")
-                .and_then(|p| p.get("source"))
-                .is_some_and(|v| v != "Local")
-            {
-                return Err("Reconnect Kanban inputs with their owner.".into());
-            }
-            *value = json!(area_fields(value, false)?.to_string());
-            settings.insert("activate".into(), Value::Bool(false));
-        }
-    }
-    Ok(data)
 }

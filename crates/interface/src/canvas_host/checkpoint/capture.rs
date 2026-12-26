@@ -48,13 +48,6 @@ fn item(
         target: None,
     };
     if let Some(p) = native {
-        if matches!(p.content, Content::Area)
-            && [crate::areas::ENTER, crate::areas::LEAVE]
-                .iter()
-                .any(|key| scene.settings.contains_key(&(pid, (*key).into())))
-        {
-            result.requires_owner = true;
-        }
         if let Content::Program { app_id, .. } = &p.content {
             result.kind = "program".into();
             if api::declaration::application_id(app_id) {
@@ -161,7 +154,16 @@ fn item(
                     continue;
                 };
                 if kind == "area" && name == "configuration" {
-                    value = fields::area_fields(&value, true)?;
+                    let Ok(mut configuration) = fields::area_fields(&value, true) else {
+                        result.requires_owner = true;
+                        continue;
+                    };
+                    result.requires_owner |= !super::super::factories::area_effects::project(
+                        scene,
+                        pid,
+                        &mut configuration,
+                    );
+                    value = configuration;
                 }
                 if kind == "kanban" && name == "state" {
                     let Ok(board) = fields::board_fields(&value, true) else {

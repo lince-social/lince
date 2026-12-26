@@ -196,3 +196,71 @@ fn unclassified_settings_credentials_and_secret_links_do_not_become_file_fields(
     assert!(d.validate().is_err());
     assert!(d.check_transfer().is_err());
 }
+
+#[test]
+fn unsupported_or_malformed_sand_text_fields_cannot_be_serialized_or_mounted() {
+    let mut d = desk("editable-sand");
+    let good = json!([{"text":"one","editable":true,"wrap":false,"overflow":"scroll","rect":[0,4,220,140],"size":22}]);
+    d.layout.items[0].state.insert("areas".into(), good.clone());
+    assert_eq!(Definition::parse(&d.render().unwrap()).unwrap(), d);
+    assert!(d.copy(&nucleus::new_uid("request")).is_ok());
+    for invalid in [
+        json!([{"text":"one","secret":"private"}]),
+        json!([{"text":"one","editable":"yes"}]),
+        json!([{"text":"one","rect":[1,2,0,4]}]),
+        json!([{"text":"one","overflow":"ignore"}]),
+        json!([{"text":"one","size":1}]),
+        json!([{"text":"one","wrap":1}]),
+        json!([{"text":"é".repeat(4097)}]),
+        json!(vec![json!({"text":"one"}); 129]),
+    ] {
+        let wire = json!(invalid.to_string());
+        assert!(fields::for_file("sand.areas", &wire).is_err());
+        assert!(!fields::accepts(
+            "sand.areas",
+            &fields::schema("sands.editable")["sand.areas"],
+            &wire
+        ));
+        d.layout.items[0].state.insert("areas".into(), invalid);
+        assert!(d.copy(&nucleus::new_uid("request")).is_err());
+    }
+}
+
+#[test]
+fn advanced_kanban_areas_preserve_projected_overrides_and_reject_hidden_private_sources() {
+    let board = |cfg: Value| json!({"areas":[{"settings":{"configuration":cfg.to_string(),"activate":true}}]});
+    let query = json!({"source":"record","limit":5});
+    let configuration = json!({
+        "area.name":"Raw",
+        "name":"Column",
+        "area.filter":query.to_string(),
+        "filter":{"source":"Local","draft":{"query":query}},
+        "scene_area":{"area.filter":query.to_string(),"area.changes.off":true,"area.scale":0.5}
+    });
+    let file = fields::board_fields(&board(configuration.clone()), true).unwrap();
+    let cfg = &file["areas"][0]["settings"]["configuration"];
+    assert_eq!(cfg["name"], "Raw");
+    assert_eq!(cfg["column_name"], "Column");
+    assert_eq!(cfg["overrides"]["changes_off"], true);
+    assert_eq!(cfg["overrides"]["filter"], query);
+    assert_eq!(cfg["column_filter"]["draft"]["query"], query);
+    assert!(!file.to_string().contains("area."));
+    let restored = fields::board_fields(&file, false).unwrap();
+    let restored: Value = serde_json::from_str(
+        restored["areas"][0]["settings"]["configuration"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(restored, configuration);
+    for invalid in [
+        json!({"filter":{"source":{"Organ":"private"}}}),
+        json!({"change_filter":{"source":{"Organ":"private"}}}),
+        json!({"area.filter":json!({"command":"run"}).to_string()}),
+        json!({"scene_area":{"area.creation.origin":"file:///home/private"}}),
+        json!({"scene_area":{"unknown":true}}),
+        json!({"plugin":"unclassified"}),
+    ] {
+        assert!(fields::board_fields(&board(invalid), true).is_err());
+    }
+}

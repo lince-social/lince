@@ -33,6 +33,9 @@ impl Request {
 
 impl Definition {
     pub fn copy(&self, request_id: &str) -> Result<Mutation, String> {
+        if self.layout.items.len().saturating_add(2) > crate::canvas::MAX_PLACEMENTS {
+            return Err("A private copy must fit 256 atomic Canvas operations.".into());
+        }
         self.validate()?;
         crate::canvas::request_identifier(request_id)?;
         let mut mutations = vec![Mutation::CreateWorkspace {
@@ -305,7 +308,13 @@ impl Item {
                     .get("configuration")
                     .filter(|v| v.is_object())
                     .ok_or("Expected Area geometry and settings.")?;
-                let config = super::fields::area_fields(config, false)?;
+                let mut config = super::fields::area_fields(config, false)?;
+                if ["area.changes.enter", "area.changes.leave", "area.changes.off"]
+                    .iter()
+                    .any(|key| config.get(*key).is_some())
+                {
+                    config["area.changes.off"] = json!(true);
+                }
                 settings.insert("configuration".into(), json!(config.to_string()));
                 settings.insert("activate".into(), json!(false));
             }

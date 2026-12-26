@@ -326,3 +326,83 @@ fn simulation_folders_and_untrusted_recorder_paths_stay_with_the_owner() {
         .unwrap();
     assert!(recorder.requires_owner && recorder.state.is_empty());
 }
+
+fn area_with_crossing(assignee: &str) -> Definition {
+    let (mut s, ws) = desk();
+    let id = Pid::generate();
+    let mut area = lince_scene::Area::new(id);
+    area.enabled = true;
+    let spec = NewItem {
+        placement: Placement::new(id, ws, Content::Area, WorldPos::ORIGIN, [300., 260.]),
+        area: Some(area),
+        settings: vec![
+            (crate::areas::DRAWN.into(), Value::Bool(true)),
+            (crate::areas::NAME.into(), Value::Text("Waiting".into())),
+            (
+                crate::areas::ENTER.into(),
+                Value::List(
+                    ["+=0.125", "waiting", "done", assignee, ""]
+                        .map(|s| Value::Text(s.into()))
+                        .into(),
+                ),
+            ),
+            (
+                crate::areas::LEAVE.into(),
+                Value::List(
+                    ["0", "done", "waiting", "", ""]
+                        .map(|s| Value::Text(s.into()))
+                        .into(),
+                ),
+            ),
+        ],
+    };
+    add(&mut s, ws, spec);
+    let snapshot = capture(&s, &s.placements[&id]).unwrap();
+    assert!(!serde_json::to_string(&snapshot).unwrap().contains("0.125"));
+    checked(&s, ws)
+}
+
+#[test]
+fn private_area_declarations_round_trip_disabled_and_require_owner_review_to_enable() {
+    let original = area_with_crossing("");
+    let area = &original.layout.items[0];
+    let config = &area.config["configuration"];
+    assert_eq!(config["enter"]["quantity"], "+=0.125");
+    assert_eq!(config["leave"]["assert"], json!(["done"]));
+    assert_eq!(area.config["activate"], true);
+    assert!(!original.render().unwrap().contains("area.changes"));
+    let mut component = copy_component(&original);
+    let restored = remount(&component);
+    let restored_area = &restored.layout.items[0];
+    let after = &restored_area.config["configuration"];
+    assert_eq!(after["enter"], config["enter"]);
+    assert_eq!(after["leave"], config["leave"]);
+    assert_eq!(after["changes_off"], true);
+    assert_eq!(restored_area.config["activate"], false);
+    let mut edited = restored.clone();
+    edited.layout.items[0]
+        .config
+        .get_mut("configuration")
+        .unwrap()["changes_off"] = json!(false);
+    assert!(restored.external_edit(&restored, &edited, 1, 7).is_err());
+    assert!(api::declaration::Template::export(&original).is_err());
+    let api::Component::Native { settings, .. } = &mut component else {
+        panic!()
+    };
+    settings.insert("activate".into(), json!(true));
+    let geometry = api::Geometry {
+        position: [0., 0.],
+        size: [300., 260.],
+    };
+    assert!(build(&component, Pid::generate(), Pid::generate(), &geometry).is_err());
+}
+
+#[test]
+fn private_area_assignments_are_neither_exported_nor_silently_dropped_from_a_copy() {
+    let original = area_with_crossing("private-string");
+    let area = &original.layout.items[0];
+    assert!(area.requires_owner);
+    assert!(area.config["configuration"].get("enter").is_none());
+    assert!(original.copy(&nucleus::new_uid("request")).is_err());
+    assert!(api::declaration::Template::export(&original).is_err());
+}

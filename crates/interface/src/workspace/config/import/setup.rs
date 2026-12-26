@@ -162,6 +162,20 @@ impl Access {
                         inline += 1;
                     }
                 }
+                "area" => {
+                    if let Some(cfg) = item.config.get("configuration") {
+                        for key in ["enter", "leave"] {
+                            if let Some(value) = cfg.get(key) {
+                                let rule = crate::canvas_host::review_area_crossing(value)?;
+                                self.details.push(format!(
+                                    "Area {} on {key} would change matching Records ({}). This rule stays off until you review it in the Area.",
+                                    item.id,
+                                    rule.describe()
+                                ));
+                            }
+                        }
+                    }
+                }
                 "program" => {
                     if let Some(id) = item.config.get("app_id").and_then(Json::as_str) {
                         self.details

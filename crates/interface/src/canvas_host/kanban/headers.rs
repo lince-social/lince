@@ -109,7 +109,11 @@ fn header(
         strip,
         NodeKind::Box,
         cell_style(in_strip.then_some(super::COLUMN[0])),
-        look::castle_visual(),
+        Visual {
+            border: look::EDGE,
+            border_colour: look::DIVIDER,
+            ..look::castle_visual()
+        },
     );
     w.semantics(
         cell,
@@ -210,20 +214,15 @@ fn header(
                 return "".into();
             };
             w.with(column.spec, |spec| {
-                let changes = &spec.changes.enter;
-                let value = changes.quantity.trim();
-                let mut effects = Vec::new();
-                if !value.is_empty() {
-                    effects.push(format!("Quantity {value}"));
+                if !spec.enabled {
+                    return "Area off".into();
                 }
-                for (sign, concepts) in [("+", &changes.assert), ("−", &changes.retract)] {
-                    effects.extend(concepts.iter().map(|tag| format!("{sign}{tag}")));
+                if !spec.changes_on {
+                    return "Record changes off".into();
                 }
-                if effects.is_empty() {
-                    "".into()
-                } else {
-                    format!("On entry · {}", effects.join(" · ")).into()
-                }
+                lince_workspace::areas::changes::summary(spec)
+                    .join("   ·   ")
+                    .into()
             })
         },
     );

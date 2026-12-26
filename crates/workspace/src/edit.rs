@@ -235,7 +235,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         let title = w.label(
             head,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            look::text(BODY, INK),
+            look::text(look::TITLE, INK),
             look::tr(look::Tr::Edit),
         );
         w.semantics(
@@ -246,17 +246,8 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
                 ..Default::default()
             },
         );
-        let tabs_row = w.node(
-            frame,
-            NodeKind::Box,
-            LayoutStyle::row()
-                .w(Sizing::Fill(1.0))
-                .gap(TAB_GAP)
-                .align(Align::Start, Align::Start),
-            Visual::NONE,
-        );
         let strip = w.node(
-            tabs_row,
+            frame,
             NodeKind::Box,
             LayoutStyle::wrap()
                 .w(Sizing::Fill(1.0))
@@ -283,6 +274,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
             let tab = st.tab;
             w.effect(move |w| {
                 let on = w.get(tab) == t;
+                look::set_button_selected(w, b, on);
                 if let Some(sem) = w.rows.semantics.get_mut(&b) {
                     sem.checked = Some(on);
                 }
@@ -293,7 +285,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         *st.tabs.borrow_mut() = tabs;
         let close = icon::icon_button(
             w,
-            tabs_row,
+            head,
             Icon::Close,
             look::tr(look::Tr::CloseEditMode),
             |w| w.set_edit_mode(false),
@@ -902,31 +894,6 @@ fn window_layout(w: &mut World, parent: NodeIdx, st: &Rc<PanelState>) {
 }
 
 fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Signal<Tab>) {
-    always_controls(w, page, m);
-    workspace_settings(w, page, m);
-    tiling(w, page, m);
-    let (m1, m2) = (m.clone(), m.clone());
-    let view = look::toggle(
-        w,
-        page,
-        move |w| {
-            Arc::from(if m1.is_spatial(w, workspace) {
-                VIEW_3D
-            } else {
-                VIEW_FLAT
-            })
-        },
-        move |w| {
-            let spatial = w.untrack(|w| m2.is_spatial(w, workspace));
-            m2.push(Op::SetSpatial {
-                workspace,
-                spatial: !spatial,
-            });
-        },
-    );
-    w.set_navigates(view, true);
-    let toggles = look::column(w, page, 4.0);
-    shader(w, page, m);
     look::section_heading(w, page, "Selection");
     let holder = look::column(w, page, 4.0);
     let m1 = m.clone();
@@ -963,18 +930,34 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
             },
         );
         for &item in sel.iter().take(SHOWN) {
-            let name: Arc<str> = placed
-                .iter()
-                .find(|p| p.item == item)
+            let entry = placed.iter().find(|p| p.item == item);
+            let name: Arc<str> = entry
                 .map(|p| p.name.clone())
                 .or_else(|| w.items.get(&item).map(|i| i.title.clone()))
                 .unwrap_or_else(|| format!("Item {item}").into());
+            let row = look::row(w, list, look::COLUMN_GAP);
             let l = w.label(
-                list,
+                row,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                look::text(SMALL, INK),
+                look::text(look::BODY, INK),
                 &cut(&name, 48),
             );
+            if let Some(entry) = entry {
+                let fallback = entry.size;
+                w.bound_label(
+                    row,
+                    LayoutStyle::default(),
+                    look::text(SMALL, MUTED),
+                    move |w| {
+                        let [width, height] = if w.items.contains_key(&item) {
+                            w.item_size(item)
+                        } else {
+                            fallback
+                        };
+                        format!("{width:.0} × {height:.0}").into()
+                    },
+                );
+            }
             w.semantics(
                 l,
                 Semantics {
@@ -1032,11 +1015,7 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
                 &format!("and {} more windows", wins.len() - SHOWN),
             );
         }
-        let row = look::row(w, holder, 8.0);
-        look::button(w, row, DELETE_SELECTION, |w| {
-            w.stage_command(command::DELETE_SELECTION)
-        });
-        let groups = look::row(w, holder, 8.0);
+        let groups = look::wrap_row(w, holder);
         look::button(w, groups, GROUP, |w| {
             w.stage_command(command::GROUP);
             w.report_operation(0, "compose a Castle");
@@ -1046,6 +1025,10 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
             w.report_operation(0, "ungroup a Castle");
         });
         look::button(w, groups, DETACH, |w| w.stage_command(command::DETACH));
+        let delete = look::button(w, groups, DELETE_SELECTION, |w| {
+            w.stage_command(command::DELETE_SELECTION)
+        });
+        look::bind_action_style(w, delete, look::ActionStyle::Destructive, |_| false);
         if let [item] = sel[..] {
             let (a, b) = (m1.clone(), m1.clone());
             look::button(w, holder, look::tr(look::Tr::EditComponent), move |_w| {
@@ -1073,6 +1056,32 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
             ..Default::default()
         },
     );
+    look::section_heading(w, page, look::tr(look::Tr::Workspace));
+    always_controls(w, page, m);
+    workspace_settings(w, page, m);
+    tiling(w, page, m);
+    let (m1, m2) = (m.clone(), m.clone());
+    let view = look::toggle(
+        w,
+        page,
+        move |w| {
+            Arc::from(if m1.is_spatial(w, workspace) {
+                VIEW_3D
+            } else {
+                VIEW_FLAT
+            })
+        },
+        move |w| {
+            let spatial = w.untrack(|w| m2.is_spatial(w, workspace));
+            m2.push(Op::SetSpatial {
+                workspace,
+                spatial: !spatial,
+            });
+        },
+    );
+    w.set_navigates(view, true);
+    let toggles = look::column(w, page, 4.0);
+    shader(w, page, m);
     look::section_heading(w, page, INFLUENCE);
     look::paragraph(
         w,

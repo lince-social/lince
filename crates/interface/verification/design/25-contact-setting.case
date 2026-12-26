@@ -3,6 +3,11 @@ output 655x625
 timeout 3
 place "Configuration"
 settle 0.5
+expect button "Cancel preparation" absent
+click button "Prepare configuration action"
+wait for button "Cancel preparation"
+click button "Cancel preparation"
+wait gone button "Cancel preparation"
 click button "Contacts"
 settle 0.65
 tree

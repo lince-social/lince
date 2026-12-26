@@ -44,6 +44,8 @@ snapshot "electrothermal-feedback"
 camera 54000 0
 place "Kanban"
 settle 1
+wait for label "WIP entry changes" value "On entry*#wip*On exit*#wip"
+expect button "Configure the WIP column and all its behaviors" painted
 snapshot "kanban"
 camera 60000 0
 place "Editable text"

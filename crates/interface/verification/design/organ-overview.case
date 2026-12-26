@@ -55,6 +55,7 @@ type "Luna"
 click button "Scan with camera"
 expect field "Camera number" value "0"
 settle 0.6
+expect button "List cameras" painted
 snapshot "camera"
 click button "Cancel"
 expect field "Camera number" absent

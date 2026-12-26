@@ -508,7 +508,6 @@ impl Panel {
             } else {
                 crate::parts::sand_frame(w, root, look::tr(Tr::Configuration))
             };
-            crate::behavior::mount(w, panel.item, frame, &panel);
             let row = crate::parts::row(w, frame);
             for (page, tr) in [
                 (Page::Cell, Tr::Cell),
@@ -525,7 +524,6 @@ impl Panel {
                 });
                 look::bind_button_selection(w, tab, move |w| w.get(sig) == page);
             }
-            panel.button(w, row, look::tr(Tr::Refresh), |_, _| Ok(Request::Refresh));
             if !local && w.ext::<lince_component_hosts::MapSettings>().is_some() {
                 let sig = panel.page;
                 let tab = crate::parts::button(w, row, "Map Settings", false, move |w| {
@@ -540,13 +538,17 @@ impl Panel {
                 });
                 look::bind_button_selection(w, tab, move |w| w.get(sig) == Page::Fiote);
             }
+            let feedback = look::row(w, frame, look::COLUMN_GAP);
             let status = panel.status;
             let n = w.bound_label(
-                frame,
+                feedback,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
                 look::text(look::SMALL, look::MUTED),
                 move |w| w.get(status),
             );
+            panel.button(w, feedback, look::tr(Tr::Refresh), |_, _| {
+                Ok(Request::Refresh)
+            });
             let body = w.node(
                 frame,
                 NodeKind::Scroll,
@@ -565,6 +567,7 @@ impl Panel {
                     ..Default::default()
                 },
             );
+            crate::behavior::mount(w, panel.item, frame, &panel);
             let this = panel.clone();
             w.effect(move |w| {
                 let page = w.get(this.page);

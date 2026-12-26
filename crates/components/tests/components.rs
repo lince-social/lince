@@ -429,6 +429,8 @@ fn the_todo_completes_at_once_and_undoes() {
     d.pump();
     d.wait(Wait::Visible(Role::Button, "Task 1".into()), 5)
         .unwrap();
+    let undo = d.find(Role::Button, "Undo completion").unwrap();
+    assert!(d.c.w.rows.semantics[&undo].disabled);
     d.click(Role::Button, "Task 1").unwrap();
     let list = d.find(Role::List, "tasks").unwrap();
     d.w().set_focus(Some(list));
@@ -444,7 +446,10 @@ fn the_todo_completes_at_once_and_undoes() {
         d.find(Role::Button, "Task 2").is_none(),
         "the row left the list at once"
     );
+    assert!(!d.c.w.rows.semantics[&undo].disabled);
     d.click(Role::Button, "Undo completion").unwrap();
+    d.pump();
+    assert!(d.c.w.rows.semantics[&undo].disabled);
     assert_eq!(
         d.c.w.store.peek(2, 3),
         Value::Int(-1),

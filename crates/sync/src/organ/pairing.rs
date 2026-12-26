@@ -6,7 +6,11 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node, show: Signal<Opt
     w.part_key(invite, "organ-pairing-code");
     scanner(p, w, root, invite, show);
     let name = field(w, root, look::tr_text("Local contact name"), "", 256);
-    note(w, root, look::tr_text("Only add a code from someone you trust."));
+    note(
+        w,
+        root,
+        look::tr_text("Only add a code from someone you trust."),
+    );
     let panel = p.clone();
     let answer = w.signal(Value::Null);
     let submitted = w.signal((String::new(), String::new()));
@@ -21,7 +25,10 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node, show: Signal<Opt
             let code = value(w, invite);
             let label = value(w, name);
             if code.trim().is_empty() {
-                w.set(status, look::tr_text("Paste a pairing code or read a QR code.").into());
+                w.set(
+                    status,
+                    look::tr_text("Paste a pairing code or read a QR code.").into(),
+                );
                 w.set_focus(Some(invite));
                 return;
             }
@@ -75,16 +82,25 @@ fn read(
             return;
         }
         if value(w, target) != original {
-            w.set(status, look::tr_text("Code edited during scan. Kept your draft.").into());
+            w.set(
+                status,
+                look::tr_text("Code edited during scan. Kept your draft.").into(),
+            );
             return;
         }
         let code = string(v, "scanned");
         if code.is_empty() {
-            w.set(status, look::tr_text("No code found. Try another image.").into());
+            w.set(
+                status,
+                look::tr_text("No code found. Try another image.").into(),
+            );
             return;
         }
         w.set_field_text(target, code);
-        w.set(status, look::tr_text("Code filled. Review before submitting.").into());
+        w.set(
+            status,
+            look::tr_text("Code filled. Review before submitting.").into(),
+        );
         w.set(close, None);
         if w.focus_order(w.rows.item[target as usize])
             .contains(&target)
@@ -130,10 +146,15 @@ pub(super) fn scanner(
         look::tr_text("Scan with camera"),
     );
     w.set_visual(trigger, look::button_visual());
-    look::make_button(w, trigger, Some(look::tr_text("Scan with camera").into()), move |w| {
-        let open = w.peek(show).flatten() != Some(trigger);
-        w.set(show, open.then_some(trigger));
-    });
+    look::make_button(
+        w,
+        trigger,
+        Some(look::tr_text("Scan with camera").into()),
+        move |w| {
+            let open = w.peek(show).flatten() != Some(trigger);
+            w.set(show, open.then_some(trigger));
+        },
+    );
     let area = look::column(w, root, 0.);
     let panel = p.clone();
     let status = p.feedback();
@@ -150,15 +171,33 @@ pub(super) fn scanner(
                 fields,
                 look::tr_text("Camera number"),
                 "0",
-                4,
-                look::FieldWidth::Columns(4),
+                10,
+                look::FieldWidth::Columns(10),
             );
             let actions = look::wrap_row(w, fields);
             let p = panel.clone();
             let source = w.current_scope();
             let scan = Rc::new(Cell::new(None));
+            let listing = scan.clone();
+            let devices = w.signal(Value::Null);
+            let list_panel = panel.clone();
+            look::guarded_button(
+                w,
+                actions,
+                look::tr_text("List cameras"),
+                p.busy,
+                move |w| {
+                    w.set(devices, Value::Null);
+                    list_panel.call(w, Request::Organ(Command::Cameras), move |w, reply| {
+                        if w.rt.scope_alive(source) {
+                            w.set(devices, reply.clone());
+                        }
+                    });
+                    listing.set(list_panel.pending.get());
+                },
+            );
             let scanning = scan.clone();
-            look::guarded_button(w, actions, look::tr_text("Scan"), p.busy, move |w| {
+            let start = look::guarded_button(w, actions, look::tr_text("Scan"), p.busy, move |w| {
                 let Ok(index) = value(w, camera).trim().parse::<u32>() else {
                     w.set(status, look::tr_text("Enter a camera number.").into());
                     w.set_focus(Some(camera));
@@ -178,6 +217,34 @@ pub(super) fn scanner(
             button(w, actions, look::tr_text("Cancel"), move |w| {
                 w.set(show, None);
                 w.set_focus(Some(trigger));
+            });
+            w.effect(move |w| {
+                let reply = w.get(devices);
+                let Some(rows) = reply.as_array() else { return };
+                if rows.is_empty() {
+                    note(
+                        w,
+                        fields,
+                        look::tr_text("No cameras found. Enter a number or read a QR image."),
+                    );
+                    return;
+                }
+                for row in rows {
+                    let Some(index) = row["index"].as_u64().and_then(|i| u32::try_from(i).ok())
+                    else {
+                        continue;
+                    };
+                    let label = format!("{} · {index}", string(row, "name"));
+                    let choice = look::button(w, fields, &label, move |w| {
+                        w.set_field_text(camera, &index.to_string());
+                        w.set_focus(Some(start));
+                    });
+                    look::bind_button_selection(w, choice, move |w| {
+                        w.field_value(camera)
+                            .and_then(|(s, _)| s.trim().parse().ok())
+                            == Some(index)
+                    });
+                }
             });
             w.set_focus(Some(camera));
             w.reveal_after_layout(actions);

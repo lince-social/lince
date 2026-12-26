@@ -44,7 +44,7 @@ struct Kept {
     selected_rec: Cell<Option<RecordId>>,
     status: Signal<Arc<str>>,
     last_change: Signal<Option<(RecordId, FieldId)>>,
-    completions: RefCell<Vec<(RecordId, Value)>>,
+    completions: Signal<Vec<(RecordId, Value)>>,
     protein_text: RefCell<Arc<str>>,
     new_task: RefCell<Arc<str>>,
     fields: Cell<Option<(NodeIdx, NodeIdx)>>,
@@ -65,7 +65,7 @@ impl TodoStore {
             selected_rec: Cell::new(None),
             status: w.signal(Arc::<str>::from(CONNECTING)),
             last_change: w.signal(None),
-            completions: RefCell::new(Vec::new()),
+            completions: w.signal(Vec::new()),
             protein_text: RefCell::new(def.protein.clone()),
             new_task: RefCell::new(def.new_task.clone()),
             fields: Cell::new(None),
@@ -169,13 +169,12 @@ fn complete(w: &mut World, st: &State, rec: Option<RecordId>) {
         _ => return say(w, k, "Task quantity is invalid"),
     }
     w.mutate(r, q, Value::Int(0));
-    {
-        let mut c = k.completions.borrow_mut();
-        c.push((r, before));
-        if c.len() > 100 {
-            c.remove(0);
-        }
+    let mut history = w.peek(k.completions).unwrap_or_default();
+    history.push((r, before));
+    if history.len() > 100 {
+        history.remove(0);
     }
+    w.set(k.completions, history);
     w.set(k.last_change, Some((r, q)));
     say(w, k, "");
     w.report_operation(st.item, OP_COMPLETE);
@@ -186,10 +185,11 @@ fn undo(w: &mut World, st: &State) {
     if !w.operation_allowed(OP_UNDO) {
         return say(w, k, "The tutorial does not allow undoing a completion now");
     }
-    let last = k.completions.borrow_mut().pop();
-    match (last, w.schema.id("quantity")) {
+    let mut history = w.peek(k.completions).unwrap_or_default();
+    match (history.pop(), w.schema.id("quantity")) {
         (Some((r, before)), Some(q)) => {
             w.mutate(r, q, before);
+            w.set(k.completions, history);
             w.set(k.last_change, Some((r, q)));
             say(w, k, "");
             w.report_operation(st.item, OP_UNDO);
@@ -226,7 +226,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         let protein = w.peek(k.protein).unwrap_or_default();
         let d = demand(w);
         w.open_query(item, sub, query_of(&protein), d);
-        let k1 = k.clone();
+        let history = k.completions;
         let open = w.memo(move |w| {
             let keys = w.sub_keys(sub);
             let recs = w
@@ -235,7 +235,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                 .get(&sub)
                 .map(|s| s.records.clone())
                 .unwrap_or_default();
-            let done: Vec<RecordId> = k1.completions.borrow().iter().map(|c| c.0).collect();
+            let done: Vec<RecordId> = w.with(history, |rows| rows.iter().map(|c| c.0).collect());
             keys.into_iter()
                 .map(|key| (key, recs.get(&key).copied().unwrap_or(key)))
                 .filter(|&(_, r)| {
@@ -275,13 +275,16 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             },
         );
         let s5 = st.clone();
-        parts::named_button(
+        let undo_button = parts::named_button(
             w,
             queue,
             crate::look::tr(crate::look::Tr::UndoCompletion),
             "Undo completion",
             move |w| undo(w, &s5),
         );
+        look::bind_action_style(w, undo_button, look::ActionStyle::Normal, move |w| {
+            w.with(history, Vec::is_empty)
+        });
         let k6 = k.clone();
         let status = w.bound_label(
             col,

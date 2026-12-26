@@ -123,6 +123,7 @@ struct Endpoint {
     generation: Cell<u64>,
     view: View,
     armed: Cell<Option<Instant>>,
+    preparing: Signal<bool>,
     pending: RefCell<Option<Pending>>,
     timer: Cell<Option<u64>>,
     note: Signal<Arc<str>>,
@@ -135,6 +136,9 @@ impl Endpoint {
         }
         self.pending.take();
         self.armed.take();
+        if w.rt.signal_alive(self.preparing.id) {
+            w.set(self.preparing, false);
+        }
         self.generation.set(self.generation.get().saturating_add(1));
     }
     fn status(&self, w: &mut World, message: &str) {
@@ -175,6 +179,7 @@ fn mount(w: &mut World, id: ItemId, parent: NodeIdx, view: View) {
         instance: Pid::generate().ulid(),
         generation: Cell::new(0),
         armed: Cell::new(None),
+        preparing: w.signal(false),
         pending: RefCell::default(),
         timer: Cell::new(None),
         note: w.signal(Arc::from("")),
@@ -185,9 +190,10 @@ fn mount(w: &mut World, id: ItemId, parent: NodeIdx, view: View) {
     let row = look::wrap_row(w, parent);
     w.part_key(row, "geist-authority");
     let prepare = slot.clone();
-    look::button(w, row, label, move |w| {
+    look::text_button(w, row, look::tr_text(label), move |w| {
         prepare.reset(w);
         prepare.armed.set(Some(Instant::now()));
+        w.set(prepare.preparing, true);
         let weak = Rc::downgrade(&prepare);
         prepare.timer.set(Some(w.after(60_000_000_000, move |w| {
             if let Some(live) = weak.upgrade() {
@@ -201,10 +207,15 @@ fn mount(w: &mut World, id: ItemId, parent: NodeIdx, view: View) {
             "Choose one private action here within 60 seconds. It will wait for review.",
         );
     });
-    let cancel = slot.clone();
-    look::button(w, row, "Cancel preparation", move |w| {
-        cancel.reset(w);
-        cancel.status(w, "Preparation cleared");
+    let state = slot.clone();
+    w.effect(move |w| {
+        if w.get(state.preparing) {
+            let cancel = state.clone();
+            look::button(w, row, look::tr_text("Cancel preparation"), move |w| {
+                cancel.reset(w);
+                cancel.status(w, "Preparation cleared");
+            });
+        }
     });
     let note = slot.note;
     w.bound_label(

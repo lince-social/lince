@@ -179,6 +179,41 @@ fn pairing_preserves_the_draft_and_only_submits_on_explicit_commit() {
 }
 
 #[test]
+fn listing_cameras_keeps_manual_entry_and_requires_a_separate_scan() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "Add contact");
+    click(&mut d, "Scan with camera");
+    let camera = d.find(Role::TextInput, "Camera number").unwrap();
+    d.w().set_field_text(camera, "2");
+    click(&mut d, "List cameras");
+    assert!(matches!(
+        &calls.borrow().last().unwrap().1,
+        Request::Organ(Command::Cameras)
+    ));
+    finish(&mut d, &calls, json!([]));
+    assert_eq!(d.c.w.field_text(camera), Some("2"));
+    click(&mut d, "List cameras");
+    finish(
+        &mut d,
+        &calls,
+        json!([{"name":"Desk","index":3},{"name":"Desk","index":8}]),
+    );
+    assert_eq!(d.c.w.field_text(camera), Some("2"));
+    click(&mut d, "Desk · 8");
+    assert_eq!(d.c.w.field_text(camera), Some("8"));
+    assert_eq!(calls.borrow().len(), 3);
+    click(&mut d, "Scan");
+    assert!(matches!(
+        &calls.borrow().last().unwrap().1,
+        Request::Organ(Command::ScanCamera(8))
+    ));
+    finish(&mut d, &calls, json!({"scanned":"lince1|desk"}));
+    let code = d.find(Role::TextInput, "Pairing code").unwrap();
+    assert_eq!(d.c.w.field_text(code), Some("lince1|desk"));
+    assert_eq!(calls.borrow().len(), 4);
+}
+
+#[test]
 fn late_camera_result_cannot_replace_a_typed_code() {
     let (mut d, calls) = loaded();
     click(&mut d, "Add contact");

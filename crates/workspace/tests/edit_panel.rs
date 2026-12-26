@@ -323,6 +323,9 @@ fn em_the_panel_lists_the_selection_and_deletes_it_through_the_stage() {
     rig.select(&[103, 101]);
     assert_eq!(rig.value(Role::Label, "Selection count"), "2 selected");
     assert!(rig.has(Role::ListItem, "Todo 3") && rig.has(Role::ListItem, "Todo 1"));
+    let selection = rect(&rig, Role::Label, "Selection count");
+    let settings = rect(&rig, Role::Button, "Reload workspace settings");
+    assert!(selection[1] < settings[1]);
     assert!(
         !rig.has(Role::Button, "Edit native component"),
         "one item's actions need one item"

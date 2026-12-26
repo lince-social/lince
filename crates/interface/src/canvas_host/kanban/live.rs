@@ -397,7 +397,51 @@ fn placement_of(m: &Members) -> &'static str {
     }
 }
 
-fn in_edit_mode(w: &mut World, item: ItemId, slot: usize, entry: &lince_workspace::areas::Entry) {
+fn crossing_feedback(
+    w: &mut World,
+    column: ItemId,
+    members: Signal<Members>,
+) -> Signal<Option<ItemId>> {
+    let over = w.signal(None);
+    w.on_shell(Rc::new(move |w, event| {
+        let lince_content::world::ShellEvent::AreaCrossing { item: card, change } = event else {
+            return;
+        };
+        let Some(id) = w.area_id(column, 0) else {
+            return;
+        };
+        if !change.held || change.left.contains(&id) {
+            if w.peek(over) == Some(Some(*card)) {
+                w.set(over, None);
+            }
+        } else if change.entered.contains(&id)
+            && let Some(from) = w.items.get(card).and_then(|p| p.owner)
+            && from != column
+            && w.with(members, |m| {
+                m.placements
+                    .iter()
+                    .any(|(&slot, &id)| slot != 0 && from == id)
+            })
+        {
+            w.set(over, Some(*card));
+        }
+    }));
+    w.effect(move |w| {
+        if w.get(over).is_some() {
+            let timeout = w.after(1_200_000_000, move |w| w.set(over, None));
+            w.on_cleanup(move |w| w.cancel_timer(timeout));
+        }
+    });
+    over
+}
+
+fn in_edit_mode(
+    w: &mut World,
+    item: ItemId,
+    slot: usize,
+    entry: &lince_workspace::areas::Entry,
+    members: Signal<Members>,
+) {
     let Some(full) = w.items.get(&item).and_then(|p| p.builder.clone()) else {
         return;
     };
@@ -432,17 +476,38 @@ fn in_edit_mode(w: &mut World, item: ItemId, slot: usize, entry: &lince_workspac
                             .h(Sizing::Fill(1.)),
                         lince_content::style::Visual::NONE,
                     );
+                    let over = crossing_feedback(w, i, members);
                     w.effect(move |w| {
                         let spec = w.get(spec);
+                        let active = spec.enabled && w.get(over).is_some();
                         let size = w.item_size(i);
                         let (fill, radius) =
                             lince_workspace::areas::view::fill_on_canvas(w, &spec, size);
+                        let drawn =
+                            matches!(spec.outline, lince_workspace::areas::Outline::Drawn(_));
+                        let fill = if drawn || spec.background.is_some() {
+                            fill
+                        } else if !spec.enabled {
+                            0
+                        } else if active {
+                            look::HOVER_TINT
+                        } else {
+                            look::faded(look::ACCENT, 14)
+                        };
                         w.untrack(|w| {
                             w.set_visual(
                                 frame,
                                 lince_content::style::Visual {
                                     fill,
                                     radius,
+                                    border: if drawn {
+                                        0.
+                                    } else if active {
+                                        3.
+                                    } else {
+                                        1.
+                                    },
+                                    border_colour: if active { look::ACCENT } else { look::BORDER },
                                     ..lince_content::style::Visual::NONE
                                 },
                             )
@@ -475,7 +540,7 @@ pub(crate) fn declare_region(w: &mut World, item: ItemId, n: &NewItem, ws: u8) -
     let remote = remote::area(w, item, n, *owner, slot, &r, &entry);
     let spatial = super::spatial_region(&n.placement, &n.settings);
     let screen_pinned = n.placement.pin.is_some();
-    in_edit_mode(w, item, slot, &entry);
+    in_edit_mode(w, item, slot, &entry, shared.members);
     if let Some(remote) = remote {
         let (scope, cfg) = (w.kept_scope(item), region::config(&r).unwrap_or_default());
         let width = cfg["protein"]["width"]

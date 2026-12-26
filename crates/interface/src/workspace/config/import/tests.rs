@@ -1,0 +1,334 @@
+use super::*;
+use engine::{
+    actions::Action,
+    file_grants::{Mode, Origin},
+};
+use nucleus::canvas::declaration::Project;
+use serde_json::json;
+
+fn source(grant: &str, scope: Scope) -> Source {
+    Source {
+        grant: grant.to_string(),
+        scope,
+        archive: None,
+    }
+}
+
+fn proposal(picked: Source, template: Template, digest: [u8; 32]) -> Proposal {
+    let data = template.bind(&BTreeMap::new()).unwrap();
+    Proposal {
+        selection: Arc::new(Selection {
+            source: picked,
+            template,
+            digest,
+            active: 1,
+            canvas: nucleus::new_uid("canvas"),
+        }),
+        proof: [0; 32],
+        request: api::Request::Mutate {
+            request_id: nucleus::new_uid("request"),
+            expected_revision: 0,
+            mutation: api::Mutation::CreateFrom {
+                source: data.render().unwrap(),
+            },
+        },
+        values: BTreeMap::new(),
+        summary: setup::summary(&data),
+        export: Err("unavailable".into()),
+    }
+}
+
+#[tokio::test]
+async fn folder_review_covers_each_part_and_rechecks_the_picked_scope() {
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let manifest = data.path().join("Workspace.lingua");
+    let definition = Definition::parse(include_str!(
+        "../../../../../nucleus/examples/Workspace.lingua"
+    ))
+    .unwrap();
+    let project = Project::render(&definition, true).unwrap();
+    std::fs::write(&manifest, &project.root).unwrap();
+    let register = |path: &Path, scope| {
+        engine
+            .file_grants
+            .mint(path, Mode::Read, scope, Origin::Picked, false)
+            .unwrap()
+    };
+    let root = register(&manifest, Scope::File).source("");
+    let token = register(data.path(), Scope::Folder);
+    let grant = token.source("");
+    assert!(source(&root, Scope::Folder).read(&engine).await.is_err());
+    assert!(source(&grant, Scope::File).read(&engine).await.is_err());
+    assert!(source(&grant, Scope::Folder).read(&engine).await.is_err());
+    for (path, text) in &project.parts {
+        std::fs::write(data.path().join(path), text).unwrap();
+    }
+    let (text, digest) = source(&grant, Scope::Folder).read(&engine).await.unwrap();
+    assert_eq!(text.bind(&BTreeMap::new()).unwrap(), definition);
+    let proposal = proposal(source(&grant, Scope::Folder), text, digest);
+    let (name, text) = project.parts.last_key_value().unwrap();
+    let path = data.path().join(name);
+    std::fs::write(&path, format!("{text}\n")).unwrap();
+    assert!(
+        proposal
+            .check(&engine)
+            .await
+            .unwrap_err()
+            .contains("changed")
+    );
+    #[cfg(unix)]
+    {
+        let outside = tempfile::tempdir().unwrap();
+        let part = outside.path().join("other.lingua");
+        std::fs::write(&part, text).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&part, &path).unwrap();
+        assert!(source(&grant, Scope::Folder).read(&engine).await.is_err());
+        std::fs::remove_file(&path).unwrap();
+    }
+    std::fs::write(&path, text).unwrap();
+    engine.file_grants.revoke(token);
+    assert!(
+        proposal
+            .check(&engine)
+            .await
+            .unwrap_err()
+            .contains("picker")
+    );
+}
+
+#[tokio::test]
+async fn read_only_choice_rejects_changed_bytes_and_withdrawn_grants_before_dispatch() {
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let path = data.path().join("Desk.lingua");
+    let text = r#"Desk (@desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+} r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+
+Extension @desk "lince.workspace" {
+    version 1
+    physics false
+    items []
+}
+"#;
+    std::fs::write(&path, text).unwrap();
+    let token = engine
+        .file_grants
+        .mint(&path, Mode::Read, Scope::File, Origin::Picked, false)
+        .unwrap();
+    let grant = token.source("");
+    let (loaded, digest) = source(&grant, Scope::File).read(&engine).await.unwrap();
+    let proposal = proposal(source(&grant, Scope::File), loaded, digest);
+    assert!(proposal.summary.contains("Desk"));
+    std::fs::write(&path, text.replace("Desk", "Other")).unwrap();
+    assert!(
+        proposal
+            .check(&engine)
+            .await
+            .unwrap_err()
+            .contains("changed")
+    );
+    engine.file_grants.revoke(token);
+    assert!(source(&grant, Scope::File).read(&engine).await.is_err());
+    assert!(
+        source("https://example.invalid/desk.lingua", Scope::File)
+            .read(&engine)
+            .await
+            .is_err()
+    );
+}
+
+fn host(
+    engine: &engine::Engine,
+) -> (
+    Arc<tokio::sync::Mutex<api::State>>,
+    tokio::task::JoinHandle<()>,
+) {
+    let registry = vec![api::Descriptor {
+        kind: "todo".into(),
+        name: "Todo".into(),
+        description: String::new(),
+        settings: api::declaration::fields::schema("todo"),
+        max_bindings: 32,
+        placeable: true,
+        configurable: true,
+        composable: false,
+        unavailable_reason: None,
+    }];
+    let snapshot = api::Snapshot {
+        revision: 0,
+        active_workspace: 1,
+        workspaces: vec![api::Workspace {
+            id: 1,
+            name: "Main".into(),
+            center: [0., 0.],
+            zoom: 1.,
+            style: Default::default(),
+            environment: Default::default(),
+            tiling: None,
+            dynamics: Default::default(),
+            view: None,
+        }],
+        placements: vec![],
+        next_offset: None,
+    };
+    let state = Arc::new(tokio::sync::Mutex::new(
+        api::State::new(snapshot, registry.clone()).unwrap(),
+    ));
+    let mut receiver = engine
+        .register_canvas(nucleus::new_uid("canvas"), "Test".into(), registry)
+        .unwrap();
+    let live = state.clone();
+    let task = tokio::spawn(async move {
+        while let Some(call) = receiver.recv().await {
+            let mut state = live.lock().await;
+            let mut result = state.handle(&call.request);
+            if let Ok(api::Response::Receipt { receipt }) = &mut result {
+                state.mark_saved(&receipt.request_id).unwrap();
+                receipt.persistence = api::Persistence::Saved;
+            }
+            call.complete(result).unwrap();
+        }
+    });
+    (state, task)
+}
+
+const TEMPLATE: &str = r#"Desk (@desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+} r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+
+Extension @desk "lince.workspace" {
+    version 1
+    physics true
+    inputs { tasks { type "protein" } }
+    items [{
+        id "queue"
+        kind "todo"
+        center [12 90]
+        size [220 180]
+        bindings { protein { input "tasks" } }
+    }]
+}
+"#;
+
+#[tokio::test]
+async fn setup_rechecks_authorized_protein_and_canvas_then_preserves_user_edits_on_repeat() {
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let (state, task) = host(&engine);
+    let data = tempfile::tempdir().unwrap();
+    let path = data.path().join("Desk.lingua");
+    std::fs::write(&path, TEMPLATE).unwrap();
+    let token = engine
+        .file_grants
+        .mint(&path, Mode::Read, Scope::File, Origin::Picked, false)
+        .unwrap();
+    let grant = source(&token.source(""), Scope::File);
+    let Step::Setup(selection) = open(&engine, grant.clone(), 1, None).await.unwrap() else {
+        panic!()
+    };
+    assert!(state.lock().await.snapshot.placements.is_empty());
+    let values = BTreeMap::from([("tasks".into(), "my-queue".into())]);
+    assert!(
+        setup::preview(&engine, selection.clone(), values.clone())
+            .await
+            .is_err()
+    );
+    let save = |limit| Action::SaveProtein {
+        slug: "my-queue".into(),
+        head: "My tasks".into(),
+        ast: json!({"source":"record","limit":limit}),
+    };
+    let uid = engine.act(save(3), None).await.unwrap().created.unwrap();
+    let stale = setup::preview(&engine, selection.clone(), values.clone())
+        .await
+        .unwrap();
+    assert!(stale.summary.contains(&uid));
+    assert!(stale.summary.contains("currently matches"));
+    engine.act(save(1), None).await.unwrap();
+    assert!(stale.check(&engine).await.unwrap_err().contains("changed"));
+    let moved = setup::preview(&engine, selection.clone(), values.clone())
+        .await
+        .unwrap();
+    canvas(
+        &engine,
+        None,
+        api::Request::Mutate {
+            expected_revision: 0,
+            request_id: nucleus::new_uid("request"),
+            mutation: api::Mutation::RenameWorkspace {
+                workspace: 1,
+                name: "My workspace".into(),
+            },
+        },
+    )
+    .await
+    .unwrap();
+    assert!(moved.check(&engine).await.unwrap_err().contains("changed"));
+    assert!(state.lock().await.snapshot.placements.is_empty());
+    let reviewed = setup::preview(&engine, selection, values.clone())
+        .await
+        .unwrap();
+    let output = data.path().join("Shared.lingua");
+    let target = engine
+        .file_grants
+        .mint(&output, Mode::Create, Scope::File, Origin::Picked, false)
+        .unwrap();
+    reviewed
+        .export(&engine, target.source(""), data.path().join("managed"))
+        .await
+        .unwrap();
+    let exported = std::fs::read_to_string(&output).unwrap();
+    assert!(!exported.contains(&uid));
+    assert!(!exported.contains("my-queue"));
+    assert!(exported.contains("inputs"));
+    assert!(
+        reviewed
+            .export(&engine, target.source(""), data.path().join("managed"))
+            .await
+            .is_err()
+    );
+    assert!(state.lock().await.snapshot.placements.is_empty());
+    reviewed.create(&engine).await.unwrap();
+    let created = state.lock().await.snapshot.clone();
+    assert_eq!(created.placements.len(), 1);
+    assert_eq!(created.workspaces.len(), 2);
+    assert!(!created.workspaces[1].dynamics.physics);
+    assert!(created.workspaces[1].dynamics.rules.paused);
+    let api::Component::Native {
+        settings, bindings, ..
+    } = &created.placements[0].component
+    else {
+        panic!()
+    };
+    assert_eq!(settings["todo.protein"], uid);
+    assert_eq!(bindings, std::slice::from_ref(&uid));
+    let position = [82., 99.];
+    canvas(
+        &engine,
+        None,
+        api::Request::Mutate {
+            expected_revision: created.revision,
+            request_id: nucleus::new_uid("request"),
+            mutation: api::Mutation::Move {
+                workspace: created.active_workspace,
+                placement: created.placements[0].id.clone(),
+                position,
+            },
+        },
+    )
+    .await
+    .unwrap();
+    let Step::Setup(again) = open(&engine, grant, created.active_workspace, None)
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    let result = setup::preview(&engine, again, values).await;
+    assert!(matches!(result, Err(message) if message.contains("already been set up")));
+    let kept = state.lock().await.snapshot.clone();
+    assert_eq!(kept.placements.len(), 1);
+    assert_eq!(kept.workspaces.len(), 2);
+    assert_eq!(kept.placements[0].geometry.position, position);
+    task.abort();
+}

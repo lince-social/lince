@@ -1,195 +1,344 @@
+mod files;
+mod setup;
+#[cfg(test)]
+mod tests;
+
 use super::*;
 use crate::canvas_host::inspector;
 use crate::workspace::lifecycle::canvas;
-use engine::file_grants::{GrantToken, Mode, Origin, Scope};
-use lince_content::vocab::{FileMode, FileScope};
+use engine::file_grants::Scope;
+use files::Source;
+use lince_content::{
+    reactive::Signal,
+    vocab::{FileMode, FileScope, ItemId},
+};
 use lince_controls::look;
-use nucleus::canvas::declaration::{Definition, Project};
+use nucleus::canvas::declaration::{Definition, Input, Template};
 use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+struct Selection {
+    source: Source,
+    template: Template,
+    digest: [u8; 32],
+    canvas: String,
+    active: u64,
+}
+
+struct Export {
+    note: String,
+    bytes: Arc<[u8]>,
+}
+
 struct Proposal {
-    source: String,
-    scope: Scope,
-    digest: blake3::Hash,
-    revision: u64,
-    active: u64,
+    selection: Arc<Selection>,
+    values: BTreeMap<String, String>,
+    proof: [u8; 32],
+    request: api::Request,
     summary: String,
+    export: Result<Export, String>,
 }
 
-fn folder(path: &Path) -> Result<(String, blake3::Hash), String> {
-    if path.canonicalize().map_err(|e| e.to_string())? != path {
-        return Err("The workspace folder moved.".into());
-    }
-    let dir = private::root(path).map_err(|e| e.to_string())?;
-    let mut hash = blake3::Hasher::new();
-    let mut remaining = api::MAX_BYTES;
-    let mut read = |name: &str| -> Result<String, String> {
-        let file =
-            private::read(&dir, name).map_err(|_| format!("Missing workspace file {name}."))?;
-        if !file.metadata().is_ok_and(|m| m.is_file()) {
-            return Err("Expected an ordinary workspace file.".into());
-        }
-        let mut text = String::new();
-        file.take(remaining as u64 + 1)
-            .read_to_string(&mut text)
-            .map_err(|e| e.to_string())?;
-        remaining = remaining
-            .checked_sub(text.len())
-            .ok_or("The combined project exceeds the 256 KiB copy limit.")?;
-        hash.update(name.as_bytes());
-        hash.update(&(text.len() as u64).to_le_bytes());
-        hash.update(text.as_bytes());
-        Ok(text)
+enum Step {
+    Choose(Vec<(String, Source, [u8; 32])>),
+    Setup(Arc<Selection>),
+    Review(Arc<Proposal>),
+    Done(&'static str),
+}
+
+fn local_canvas(engine: &engine::Engine) -> Result<String, String> {
+    let canvases = engine.connected_canvases();
+    let [target] = canvases.as_slice() else {
+        return Err("Open one local canvas to copy a workspace.".into());
     };
-    let root = read("Workspace.lingua")?;
-    let (_, definition) = Project::read(root, read)?;
-    Ok((definition.render()?, hash.finalize()))
+    Ok(target.id.clone())
 }
 
-async fn source(
+async fn open(
     engine: &engine::Engine,
-    grant: &str,
-    scope: Scope,
-) -> Result<(String, blake3::Hash), String> {
-    let id = grant
-        .strip_prefix("file:")
-        .and_then(GrantToken::parse)
-        .ok_or("Choose a local workspace.")?;
-    let verify = || {
-        engine
-            .file_grants
-            .grant(id)
-            .filter(|g| g.mode == Mode::Read && g.scope == scope && g.origin == Origin::Picked)
-    };
-    let approved = verify().ok_or("Choose a workspace in the local picker.")?;
-    let contents = match scope {
-        Scope::File => {
-            let bytes = engine
-                .fetch_bytes(None, grant, api::MAX_BYTES as u64)
-                .await
-                .map_err(|e| e.to_string())?;
-            (
-                std::str::from_utf8(&bytes)
-                    .map_err(|_| "Choose a UTF-8 Lingua file.")?
-                    .into(),
-                blake3::hash(&bytes),
-            )
-        }
-        Scope::Folder => {
-            let path = approved.path.clone();
-            tokio::task::spawn_blocking(move || folder(&path))
-                .await
-                .map_err(|e| e.to_string())??
-        }
-    };
-    if verify() != Some(approved) {
-        return Err("The file grant changed.".into());
-    }
-    Ok(contents)
-}
-
-fn summarize(text: &str) -> Result<String, String> {
-    let definition = Definition::parse(text)?;
-    let request = api::Request::Mutate {
-        request_id: nucleus::new_uid("request"),
-        expected_revision: 0,
-        mutation: api::Mutation::CreateFrom {
-            source: text.into(),
-        },
-    };
-    request.validate()?;
-    definition.copy(&nucleus::new_uid("request"))?;
-    let mut kinds = BTreeMap::<&str, usize>::new();
-    let mut records = std::collections::BTreeSet::new();
-    for item in &definition.layout.items {
-        *kinds.entry(&item.kind).or_default() += 1;
-        records.extend(&item.bindings);
-    }
-    let kinds = kinds
-        .into_iter()
-        .map(|(kind, n)| format!("{n} × {kind}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let records = records
-        .into_iter()
-        .map(|id: &String| id.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    Ok(format!(
-        "Create a private copy of “{}” with {} items ({kinds}). {} Rules and Areas start paused. Application slots wait for matching windows. The original files stay separate.",
-        definition.name,
-        definition.layout.items.len(),
-        if records.is_empty() {
-            "No Record references.".into()
-        } else {
-            format!("Uses existing Records {records}.")
-        }
-    ))
-}
-
-async fn review(
-    engine: &engine::Engine,
-    grant: String,
-    scope: Scope,
+    source: Source,
     active: u64,
-) -> Result<Proposal, String> {
-    let (text, digest) = source(engine, &grant, scope).await?;
-    let summary = tokio::task::spawn_blocking(move || summarize(&text))
-        .await
-        .map_err(|e| e.to_string())??;
-    let api::Response::Snapshot { snapshot } = canvas(
-        engine,
-        None,
-        api::Request::Inspect {
-            workspace: Some(active),
-            selected_only: false,
-            offset: 0,
-            limit: 1,
-        },
-    )
-    .await?
-    else {
-        return Err("Missing workspace inspection.".into());
-    };
-    if snapshot.active_workspace != active {
-        return Err("The active workspace changed.".into());
+    expected: Option<[u8; 32]>,
+) -> Result<Step, String> {
+    let target = local_canvas(engine)?;
+    let (template, digest) = source.read(engine).await?;
+    if expected.is_some_and(|hash| hash != digest) {
+        return Err("The backup changed. Review it again.".into());
     }
-    Ok(Proposal {
-        source: grant,
-        scope,
+    let selection = Arc::new(Selection {
+        source,
+        template,
         digest,
-        revision: snapshot.revision,
+        canvas: target,
         active,
-        summary,
-    })
+    });
+    if !selection.template.inputs().is_empty() {
+        return Ok(Step::Setup(selection));
+    }
+    let proposal = setup::preview(engine, selection, BTreeMap::new()).await?;
+    Ok(Step::Review(Arc::new(proposal)))
 }
 
-async fn create(engine: &engine::Engine, proposal: &Proposal) -> Result<(), String> {
-    let (source, digest) = source(engine, &proposal.source, proposal.scope).await?;
-    if digest != proposal.digest {
-        return Err("The file changed. Review it again.".into());
+impl Proposal {
+    async fn check(&self, engine: &engine::Engine) -> Result<(), String> {
+        let selection = &self.selection;
+        let (template, digest) = selection.source.read(engine).await?;
+        if digest != selection.digest {
+            return Err("The file changed. Review it again.".into());
+        }
+        if local_canvas(engine)? != selection.canvas {
+            return Err("The local canvas changed. Review again.".into());
+        }
+        let api::Request::Mutate {
+            expected_revision, ..
+        } = &self.request
+        else {
+            return Err("Missing workspace request.".into());
+        };
+        let revision = setup::inspect(
+            engine,
+            &selection.canvas,
+            selection.active,
+            &Default::default(),
+        )
+        .await?;
+        if *expected_revision != revision {
+            return Err("The workspace changed. Review it again.".into());
+        }
+        if setup::resolve(engine, &template, &self.values, false)
+            .await?
+            .proof
+            != self.proof
+        {
+            return Err("A Record or saved Protein changed. Review setup again.".into());
+        }
+        selection.source.check(engine)?;
+        Ok(())
     }
-    let mutation = api::Mutation::CreateFrom { source };
-    let request = api::Request::Mutate {
-        request_id: nucleus::new_uid("request"),
-        expected_revision: proposal.revision,
-        mutation,
-    };
-    let api::Response::Receipt { receipt } = canvas(engine, None, request).await? else {
-        return Err("Missing workspace receipt.".into());
-    };
-    if receipt.persistence != api::Persistence::Saved {
-        return Err("Copy created. Journal confirmation is pending.".into());
+
+    async fn create(&self, engine: &engine::Engine) -> Result<Step, String> {
+        self.check(engine).await?;
+        let api::Response::Receipt { receipt } = canvas(
+            engine,
+            Some(self.selection.canvas.clone()),
+            self.request.clone(),
+        )
+        .await?
+        else {
+            return Err("Missing workspace receipt.".into());
+        };
+        if receipt.persistence != api::Persistence::Saved {
+            return Err("Copy created. Journal confirmation is pending.".into());
+        }
+        Ok(Step::Done("Private workspace created."))
     }
-    Ok(())
+
+    async fn export(
+        &self,
+        engine: &engine::Engine,
+        grant: String,
+        managed: PathBuf,
+    ) -> Result<Step, String> {
+        let output = self.export.as_ref().map_err(Clone::clone)?;
+        self.check(engine).await?;
+        files::export(engine, &grant, output.bytes.clone(), &managed).await?;
+        Ok(Step::Done("Saved the reviewed Lingua template."))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Panel {
+    item: ItemId,
+    working: Signal<bool>,
+    prompt: Signal<Option<Arc<Step>>>,
+}
+
+impl Panel {
+    fn active(self, w: &World) -> Option<u64> {
+        let pid = crate::workspace::active(w)?;
+        if w.gated()
+            || w.cell_source(self.item).is_some()
+            || crate::lesson::temporary_workspace(w, pid)
+        {
+            return None;
+        }
+        crate::workspace::canvas_id(w, pid)
+    }
+
+    fn run<F>(
+        self,
+        w: &mut World,
+        expected: Option<&Arc<Step>>,
+        job: impl FnOnce(Arc<engine::Engine>, u64) -> F,
+    ) where
+        F: std::future::Future<Output = Result<Step, String>> + Send + 'static,
+    {
+        let Some(active) = self.active(w) else { return };
+        if w.peek(self.working) != Some(false)
+            || expected.is_some_and(|expected| {
+                w.peek(self.prompt)
+                    .flatten()
+                    .is_none_or(|p| !Arc::ptr_eq(&p, expected))
+            })
+        {
+            return;
+        }
+        let Some((runtime, engine)) = inspector::backend(w) else {
+            return;
+        };
+        w.set_always(self.prompt, None);
+        w.set(self.working, true);
+        let poster = w.poster();
+        let pending = job(engine, active);
+        runtime.spawn(async move {
+            let result = pending.await;
+            poster.post(move |w: &mut World| {
+                if !w.rt.signal_alive(self.working.id) {
+                    return;
+                }
+                w.set(self.working, false);
+                match result {
+                    Ok(Step::Done(message)) => w.notices.push(message.into()),
+                    _ if self.active(w) != Some(active) => (),
+                    Ok(next) => w.set_always(self.prompt, Some(Arc::new(next))),
+                    Err(error) => w.notices.push(error.into()),
+                }
+            });
+        });
+    }
+
+    fn form(
+        self,
+        w: &mut World,
+        parent: lince_sync::Node,
+        step: Arc<Step>,
+        selection: Arc<Selection>,
+    ) {
+        look::paragraph(
+            w,
+            parent,
+            look::BODY,
+            look::INK,
+            &format!(
+                "Set up “{}”. Enter local slugs or Record UIDs for data inputs. Preview reads up to 21 matching IDs per saved Protein.",
+                selection.template.name()
+            ),
+        );
+        let fields = selection
+            .template
+            .inputs()
+            .iter()
+            .map(|(name, kind)| {
+                let label = match kind {
+                    Input::Record => "Record",
+                    Input::Protein => "Saved Protein",
+                    Input::Application => "Matching application ID",
+                };
+                let destinations = selection
+                    .template
+                    .destinations(name)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let field = lince_sync::field(
+                    w,
+                    parent,
+                    &format!("{label} · {name} for {destinations}"),
+                    "",
+                    255,
+                );
+                (name.clone(), field)
+            })
+            .collect::<Vec<_>>();
+        look::button(w, parent, "Preview setup", move |w| {
+            if self.active(w) != Some(selection.active) {
+                return;
+            }
+            let values = fields
+                .iter()
+                .map(|(name, n)| (name.clone(), lince_sync::value(w, *n)))
+                .collect();
+            let selection = selection.clone();
+            self.run(w, Some(&step), move |engine, _| async move {
+                if selection.source.read(&engine).await?.1 != selection.digest {
+                    return Err("The template changed. Review it again.".into());
+                }
+                let review = setup::preview(&engine, selection, values).await?;
+                Ok(Step::Review(Arc::new(review)))
+            });
+        });
+    }
+
+    fn review(
+        self,
+        w: &mut World,
+        parent: lince_sync::Node,
+        step: Arc<Step>,
+        proposal: Arc<Proposal>,
+    ) {
+        look::paragraph(w, parent, look::BODY, look::INK, &proposal.summary);
+        let selected = step.clone();
+        let copy = proposal.clone();
+        look::button(w, parent, "Create private copy", move |w| {
+            if self.active(w) != Some(copy.selection.active) {
+                return;
+            }
+            let proposal = copy.clone();
+            self.run(w, Some(&selected), move |engine, _| async move {
+                proposal.create(&engine).await
+            });
+        });
+        match &proposal.export {
+            Ok(export) => {
+                lince_sync::note(
+                    w,
+                    parent,
+                    &format!(
+                        "{} Export includes note text, labels and the workspace description.",
+                        export.note
+                    ),
+                );
+                lince_sync::picker(
+                    w,
+                    parent,
+                    "Export template",
+                    self.item,
+                    FileMode::Create,
+                    FileScope::File,
+                    move |w, grant, _| {
+                        if self.active(w) != Some(proposal.selection.active) {
+                            return;
+                        }
+                        let Some(managed) = w.ext::<Shared>().and_then(|s| {
+                            s.feed
+                                .borrow()
+                                .config_files
+                                .as_ref()
+                                .map(|f| f.root.clone())
+                        }) else {
+                            return;
+                        };
+                        let grant = grant.to_owned();
+                        let proposal = proposal.clone();
+                        self.run(w, Some(&step), move |engine, _| async move {
+                            proposal.export(&engine, grant, managed).await
+                        });
+                    },
+                );
+            }
+            Err(error) => lince_sync::note(
+                w,
+                parent,
+                &format!("Template export is unavailable. {error}"),
+            ),
+        }
+    }
 }
 
 pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
-    let item = w.rows.item[parent as usize];
-    let prompt = w.signal(None::<Arc<Proposal>>);
-    let working = w.signal(false);
-    let active = |w: &World| crate::workspace::canvas_id(w, crate::workspace::active(w)?);
+    let panel = Panel {
+        item: w.rows.item[parent as usize],
+        working: w.signal(false),
+        prompt: w.signal(None),
+    };
     for (label, kind, scope) in [
         ("Review a .lingua workspace", FileScope::File, Scope::File),
         (
@@ -202,196 +351,63 @@ pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
             w,
             parent,
             label,
-            item,
+            panel.item,
             FileMode::Read,
             kind,
             move |w, grant, _| {
-                if w.gated() || w.cell_source(item).is_some() || w.get(working) {
-                    return;
-                }
-                let Some((runtime, engine)) = inspector::backend(w) else {
-                    return;
+                let source = Source {
+                    grant: grant.to_owned(),
+                    scope,
+                    archive: None,
                 };
-                let Some(ws) = active(w) else { return };
-                w.set(prompt, None);
-                w.set(working, true);
-                let grant = grant.to_string();
-                let poster = w.poster();
-                runtime.spawn(async move {
-                    let result = review(&engine, grant, scope, ws).await;
-                    poster.post(move |w: &mut World| {
-                        if !w.rt.signal_alive(working.id) {
-                            return;
-                        }
-                        w.set(working, false);
-                        if w.gated() || active(w) != Some(ws) || w.cell_source(item).is_some() {
-                            return;
-                        }
-                        match result {
-                            Ok(p) => w.set(prompt, Some(Arc::new(p))),
-                            Err(e) => w.notices.push(e.into()),
-                        }
-                    });
+                panel.run(w, None, move |engine, active| async move {
+                    open(&engine, source, active, None).await
                 });
             },
         );
     }
+    let phrase = lince_sync::secret(w, parent, "Owner backup passphrase");
+    lince_sync::picker(
+        w,
+        parent,
+        "Review workspaces in an encrypted backup",
+        panel.item,
+        FileMode::Read,
+        FileScope::File,
+        move |w, grant, _| {
+            let passphrase = cell::owner_backup::Passphrase::new(lince_sync::value(w, phrase));
+            w.set_field_text(phrase, "");
+            let grant = grant.to_owned();
+            panel.run(w, None, move |engine, _| async move {
+                let choices =
+                    files::archive(&engine, grant, passphrase.map_err(|e| e.to_string())?).await?;
+                Ok(Step::Choose(choices))
+            });
+        },
+    );
     w.effect(move |w| {
-        if w.get(working) {
+        if w.get(panel.working) {
             look::label(w, parent, look::SMALL, look::MUTED, "Checking workspace…");
             return;
         }
-        let Some(proposal) = w.get(prompt) else {
-            return;
-        };
-        look::paragraph(w, parent, look::BODY, look::INK, &proposal.summary);
-        let row = look::wrap_row(w, parent);
-        look::button(w, row, "Create private copy", move |w| {
-            if w.gated()
-                || w.cell_source(item).is_some()
-                || active(w) != Some(proposal.active)
-                || w.get(working)
-                || w.get(prompt).as_ref() != Some(&proposal)
-            {
-                return;
+        let Some(step) = w.get(panel.prompt) else { return };
+        match &*step {
+            Step::Choose(choices) => {
+                lince_sync::note(w, parent, "Choose a saved workspace to review. The database, keys and access grants stay out of the copy.");
+                for (name, source, digest) in choices {
+                    let source = source.clone();
+                    let digest = *digest;
+                    let step = step.clone();
+                    look::button(w, parent, name, move |w| {
+                        let source = source.clone();
+                        panel.run(w, Some(&step), move |engine, active| async move { open(&engine, source, active, Some(digest)).await });
+                    });
+                }
             }
-            let Some((runtime, engine)) = inspector::backend(w) else {
-                return;
-            };
-            let poster = w.poster();
-            let proposal = proposal.clone();
-            w.set(prompt, None);
-            w.set(working, true);
-            runtime.spawn(async move {
-                let result = create(&engine, &proposal).await;
-                poster.post(move |w: &mut World| {
-                    if w.rt.signal_alive(working.id) {
-                        w.set(working, false);
-                    }
-                    match result {
-                        Ok(()) => w.notices.push("Private workspace created.".into()),
-                        Err(e) => w.notices.push(e.into()),
-                    }
-                });
-            });
-        });
-        look::button(w, row, "Cancel", move |w| w.set(prompt, None));
+            Step::Setup(selection) => panel.form(w, parent, step.clone(), selection.clone()),
+            Step::Review(proposal) => panel.review(w, parent, step.clone(), proposal.clone()),
+            Step::Done(_) => (),
+        }
+        look::button(w, parent, "Cancel", move |w| w.set_always(panel.prompt, None));
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn folder_review_covers_each_part_and_rechecks_the_picked_scope() {
-        let engine = engine::Engine::open_memory().await.unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let manifest = data.path().join("Workspace.lingua");
-        let definition = Definition::parse(include_str!(
-            "../../../../nucleus/examples/Workspace.lingua"
-        ))
-        .unwrap();
-        let project = Project::render(&definition, true).unwrap();
-        std::fs::write(&manifest, &project.root).unwrap();
-        let register = |path: &Path, scope| {
-            engine
-                .file_grants
-                .mint(path, Mode::Read, scope, Origin::Picked, false)
-                .unwrap()
-        };
-        let root = register(&manifest, Scope::File).source("");
-        let token = register(data.path(), Scope::Folder);
-        let grant = token.source("");
-        assert!(source(&engine, &root, Scope::Folder).await.is_err());
-        assert!(source(&engine, &grant, Scope::File).await.is_err());
-        assert!(source(&engine, &grant, Scope::Folder).await.is_err());
-        for (path, text) in &project.parts {
-            std::fs::write(data.path().join(path), text).unwrap();
-        }
-        let (text, digest) = source(&engine, &grant, Scope::Folder).await.unwrap();
-        assert_eq!(Definition::parse(&text).unwrap(), definition);
-        let proposal = Proposal {
-            source: grant.clone(),
-            scope: Scope::Folder,
-            digest,
-            revision: 0,
-            active: 1,
-            summary: summarize(&text).unwrap(),
-        };
-        let (name, text) = project.parts.last_key_value().unwrap();
-        let path = data.path().join(name);
-        std::fs::write(&path, format!("{text}\n")).unwrap();
-        assert!(
-            create(&engine, &proposal)
-                .await
-                .unwrap_err()
-                .contains("changed")
-        );
-        #[cfg(unix)]
-        {
-            let outside = tempfile::tempdir().unwrap();
-            let part = outside.path().join("other.lingua");
-            std::fs::write(&part, text).unwrap();
-            std::fs::remove_file(&path).unwrap();
-            std::os::unix::fs::symlink(&part, &path).unwrap();
-            assert!(source(&engine, &grant, Scope::Folder).await.is_err());
-            std::fs::remove_file(&path).unwrap();
-        }
-        std::fs::write(&path, text).unwrap();
-        engine.file_grants.revoke(token);
-        assert!(
-            create(&engine, &proposal)
-                .await
-                .unwrap_err()
-                .contains("picker")
-        );
-    }
-
-    #[tokio::test]
-    async fn read_only_choice_rejects_changed_bytes_and_withdrawn_grants_before_dispatch() {
-        let engine = engine::Engine::open_memory().await.unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let path = data.path().join("Desk.lingua");
-        let text = r#"Desk (@desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
-} r_8C7KHNCDGDCPJB0B0M9WXCX1RM
-
-Extension @desk "lince.workspace" {
-    version 1
-    physics false
-    items []
-}
-"#;
-        std::fs::write(&path, text).unwrap();
-        let token = engine
-            .file_grants
-            .mint(&path, Mode::Read, Scope::File, Origin::Picked, false)
-            .unwrap();
-        let grant = token.source("");
-        let (loaded, digest) = source(&engine, &grant, Scope::File).await.unwrap();
-        let summary = summarize(&loaded).unwrap();
-        assert!(summary.contains("Desk"));
-        let proposal = Proposal {
-            source: grant.clone(),
-            scope: Scope::File,
-            digest,
-            revision: 0,
-            active: 1,
-            summary,
-        };
-        std::fs::write(&path, text.replace("Desk", "Other")).unwrap();
-        assert!(
-            create(&engine, &proposal)
-                .await
-                .unwrap_err()
-                .contains("changed")
-        );
-        engine.file_grants.revoke(token);
-        assert!(source(&engine, &grant, Scope::File).await.is_err());
-        assert!(
-            source(&engine, "https://example.invalid/desk.lingua", Scope::File)
-                .await
-                .is_err()
-        );
-    }
 }

@@ -198,24 +198,6 @@ struct Files {
     split: std::collections::BTreeSet<Pid>,
 }
 
-fn archive(project: &Project) -> io::Result<String> {
-    if project.parts.is_empty() {
-        return Ok(project.root.clone());
-    }
-    serde_json::to_string(project).map_err(io::Error::other)
-}
-
-fn restore(raw: &str) -> io::Result<Definition> {
-    if raw.starts_with("{\"root\":") {
-        serde_json::from_str::<Project>(raw)
-            .map_err(io::Error::other)?
-            .definition()
-            .map_err(io::Error::other)
-    } else {
-        Definition::parse(raw).map_err(io::Error::other)
-    }
-}
-
 fn unchanged(dir: &File, files: &BTreeMap<String, String>) -> io::Result<()> {
     for (name, text) in files {
         if read(dir, name)?.as_ref() != Some(text) {
@@ -293,7 +275,8 @@ impl Files {
         mut live: Definition,
         mut apply: impl FnMut(&Definition, &Definition, &Definition) -> io::Result<bool>,
     ) -> io::Result<()> {
-        let mut name = format!("Workspace-{}.lingua", pid.ulid());
+        let canonical = format!("Workspace-{}.lingua", pid.ulid());
+        let mut name = canonical.clone();
         let base = format!("{}.base", pid.ulid());
         let split = self.split.contains(&pid);
         if let Some(cached) = self.cache.get(&pid)
@@ -305,6 +288,11 @@ impl Files {
             }
         }
         let baseline = read(&self.recovery, &base)?;
+        if baseline.is_none() && self.cache.contains_key(&pid) {
+            return Err(io::Error::other(
+                "The workspace recovery baseline is missing.",
+            ));
+        }
         let mut disk = read(&self.root, &name)?;
         if baseline.is_some() && disk.is_none() {
             let cached = self
@@ -318,9 +306,13 @@ impl Files {
                 })?,
             };
             disk = Some(read(&self.root, &name)?.ok_or(io::ErrorKind::NotFound)?);
-        } else if self.cache.get(&pid).is_some_and(|c| c.name != name) {
+        } else if baseline
+            .as_ref()
+            .is_some_and(|raw| raw.starts_with("{\"name\":"))
+            && self.renamed(pid)?.is_some()
+        {
             return Err(io::Error::other(
-                "The accepted workspace file changed names. Review both paths.",
+                "Multiple workspace files have this identity.",
             ));
         }
         let mut original = None;
@@ -355,7 +347,15 @@ impl Files {
                 }
                 None => (),
                 Some(accepted) => {
-                    let old = restore(accepted)?;
+                    let (previous_name, previous) =
+                        Project::baseline(accepted).map_err(io::Error::other)?;
+                    if previous_name.as_ref().unwrap_or(&canonical) != &name && previous != project
+                    {
+                        return Err(io::Error::other(
+                            "The file moved and changed. Restore the accepted file before renaming it.",
+                        ));
+                    }
+                    let old = previous.definition().map_err(io::Error::other)?;
                     if old.uid != live.uid {
                         return Err(io::Error::other("Workspace baseline identity changed."));
                     }
@@ -412,7 +412,7 @@ impl Files {
             }
             stamps.insert(path.clone(), before);
         }
-        let raw = archive(&output)?;
+        let raw = output.archive(&name).map_err(io::Error::other)?;
         if baseline.as_ref() != Some(&raw) {
             replace(&self.recovery, &base, baseline.as_deref(), &raw)?;
         }
@@ -595,11 +595,11 @@ impl Service {
             if result.is_ok()
                 && let Some(cached) = self.files.cache.get(&pid)
             {
-                let digest = cached
-                    .project
-                    .parts
-                    .is_empty()
-                    .then(|| *blake3::hash(cached.project.root.as_bytes()).as_bytes());
+                let digest = if cached.project.parts.is_empty() {
+                    Some(*blake3::hash(cached.project.root.as_bytes()).as_bytes())
+                } else {
+                    Some(nucleus::json::sha256(&cached.project).map_err(io::Error::other)?)
+                };
                 self.sources.track(pid, &cached.name, digest);
             }
             status.insert(
@@ -952,6 +952,16 @@ mod tests {
             .unwrap();
         fs::rename(&path, &renamed).unwrap();
         let mut files = Files::open(dir.path()).unwrap();
+        let saved = fs::read(&renamed).unwrap();
+        let mut altered = live.clone();
+        altered.name = "Unapproved change".into();
+        fs::write(&renamed, altered.render().unwrap()).unwrap();
+        assert!(
+            files
+                .checkpoint(pid, live.clone(), |_, _, _| panic!())
+                .is_err()
+        );
+        fs::write(&renamed, saved).unwrap();
         files
             .checkpoint(pid, live.clone(), |_, _, _| panic!())
             .unwrap();

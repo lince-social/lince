@@ -11,6 +11,13 @@ pub struct Project {
     pub parts: BTreeMap<String, String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Baseline {
+    name: String,
+    project: Project,
+}
+
 #[derive(Default)]
 pub struct PartCache {
     sources: BTreeMap<[u8; 32], String>,
@@ -84,6 +91,45 @@ impl Project {
                         .chars()
                         .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
             })
+    }
+
+    pub fn archive(&self, filename: &str) -> Result<String, String> {
+        if Self::renamed(filename) {
+            #[derive(Serialize)]
+            struct Named<'a> {
+                name: &'a str,
+                project: &'a Project,
+            }
+            serde_json::to_string(&Named {
+                name: filename,
+                project: self,
+            })
+            .map_err(error)
+        } else if self.parts.is_empty() {
+            Ok(self.root.clone())
+        } else {
+            serde_json::to_string(self).map_err(error)
+        }
+    }
+
+    pub fn baseline(source: &str) -> Result<(Option<String>, Self), String> {
+        if source.starts_with("{\"name\":") {
+            let saved: Baseline = serde_json::from_str(source).map_err(error)?;
+            if !Self::renamed(&saved.name) {
+                return Err("Invalid workspace checkpoint filename.".into());
+            }
+            Ok((Some(saved.name), saved.project))
+        } else if source.starts_with("{\"root\":") {
+            Ok((None, serde_json::from_str(source).map_err(error)?))
+        } else {
+            Ok((
+                None,
+                Self {
+                    root: source.into(),
+                    parts: BTreeMap::new(),
+                },
+            ))
+        }
     }
 
     pub fn root_uid(source: &str) -> Result<String, String> {
@@ -170,7 +216,11 @@ impl Project {
             uid: header.uid,
             slug: header.slug.ok_or("Missing workspace slug.")?,
             name: header.head,
-            description: header.body,
+            description: header
+                .body
+                .strip_suffix('\n')
+                .unwrap_or(&header.body)
+                .to_owned(),
             layout,
         };
         definition.validate()?;

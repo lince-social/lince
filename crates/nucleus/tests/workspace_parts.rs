@@ -118,3 +118,24 @@ fn workspace_file_timings() {
         }
     }
 }
+
+#[test]
+fn a_catalog_entry_keeps_the_description_and_an_empty_layout() {
+    use nucleus::canvas::declaration::Template;
+    let source = Definition {
+        uid: nucleus::new_uid("r"),
+        slug: "study-template".into(),
+        name: "Study".into(),
+        description: "Private template contents".into(),
+        layout: serde_json::from_value(serde_json::json!({"version":1,"physics":false,"items":[]}))
+            .unwrap(),
+    };
+    let project = Project::render(&source, false).unwrap();
+    assert_eq!(project.definition().unwrap(), source);
+    let template = Template::export(&source).unwrap();
+    let project = template.render(false).unwrap();
+    assert_eq!(
+        project.definition().unwrap().description,
+        source.description
+    );
+}

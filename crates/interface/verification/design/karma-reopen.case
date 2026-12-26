@@ -1,0 +1,21 @@
+case karma_reopen
+after "karma_review"
+tags interface design
+output 1580x970
+timeout 18
+patience 3
+data "karma-review"
+relaunch
+wait for label "Rule summary" value "2 of 2 rules · 1 enabled · 1 paused*"
+wait for label "Rule state of Orchard" value "Paused"
+expect label "Rule state of Workshop" value "Enabled"
+expect button "Resume rule" shown
+expect label "status" in "Karma Castle" absent
+expect button "Select Orchard" shown
+expect button "Select Workshop" shown
+expect button "Edit threshold for Orchard" value "<0"
+expect button "Edit condition for Workshop" value "@inventory"
+click button "History of Workshop"
+wait for group "Rule history" value "This Rule has no recorded applications"
+settle 0.5
+snapshot "reopened"

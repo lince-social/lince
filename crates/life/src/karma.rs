@@ -1027,8 +1027,9 @@ fn header(
             }
             let paused = visible.iter().filter(|r| r.paused).count();
             format!(
-                "{} of {total} rules · {} enabled · {paused} paused · {count} selected{hidden}",
+                "{} of {total} {} · {} enabled · {paused} paused · {count} selected{hidden}",
                 visible.len(),
+                if total == 1 { "rule" } else { "rules" },
                 visible.len() - paused
             )
             .into()
@@ -1226,6 +1227,7 @@ fn headings(
         }
     });
     look::tip(w, all, "Select all rules", false);
+    look::label(w, l.right, look::SMALL, look::MUTED, "Rule state");
     for (c, name) in COLUMNS.into_iter().enumerate() {
         let cell = w.node(
             l.inner[c],
@@ -1555,6 +1557,7 @@ fn question_row(
 
 fn confirm(w: &mut World, k: &Rc<Kept>, q: &Question, rules: &[Rule]) {
     w.set(k.question, None);
+    say(w, k, "");
     let send = |w: &mut World, rule: &Rule, action: LifeAction, hide: bool| {
         let pausing = matches!(action, LifeAction::PauseRule { paused: true, .. });
         let id = w.action(Some(rule.id), &action.json());
@@ -1814,7 +1817,7 @@ fn rule_cells(
         w,
         l.left,
         0.0,
-        move |w| w.read(actions).then_some(()),
+        move |w| (paused || w.read(actions)).then_some(()),
         move |w, slot, ()| {
             let (name, glyph, q) = if paused {
                 ("Resume rule", Icon::Play, Question::Resume(id))
@@ -1827,6 +1830,15 @@ fn rule_cells(
             });
             track(w, &k4, b, id);
         },
+    );
+    look::value_label(
+        w,
+        l.right,
+        LayoutStyle::default().min_w(64.),
+        look::SMALL,
+        if paused { look::WARNING } else { look::MUTED },
+        &format!("Rule state of {label}"),
+        move |_| if paused { "Paused".into() } else { "Enabled".into() },
     );
     let history_owner = k.clone();
     let history = look::named_button(

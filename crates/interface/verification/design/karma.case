@@ -1,0 +1,84 @@
+case karma_review
+tags interface design
+output 1580x970
+timeout 50
+patience 3
+data "karma-review"
+record plain "Inventory" "Available" slug "inventory" quantity 5
+record plain "Reminder" "Inactive" slug "reminder" quantity 0
+place "Karma Castle"
+wait for button "Create a rule"
+click button "Create a rule"
+wait for field "Name"
+click field "Name"
+type "Orchard"
+click field "Slug"
+type "orchard"
+click field "Condition"
+type "@inventory"
+key Escape
+click field "Threshold"
+type "bad"
+click field "Consequence"
+type "@reminder"
+key Escape
+click button "Create"
+expect field "Threshold" value "bad"
+expect field "Consequence" value "@reminder"
+click field "Threshold"
+key Ctrl+A
+type "<0"
+click button "Create"
+wait for button "Select Orchard"
+click button "Create a rule"
+wait for field "Name"
+click field "Name"
+type "Workshop"
+click field "Slug"
+type "workshop"
+click field "Condition"
+type "@inventory"
+key Escape
+click field "Threshold"
+type "<0"
+click field "Consequence"
+type "@reminder"
+key Escape
+click button "Create"
+wait for button "Select Workshop"
+click button "Select Orchard"
+click field "Filter rules"
+type "Workshop"
+wait for label "Rule summary" value "*1 selected outside this filter*"
+expect button "Delete selected" absent
+click button "Select all rules"
+wait for label "Rule summary" value "*1 selected · 1 selected outside*"
+click button "Delete selected"
+wait for label "Delete Workshop?"
+expect label "Delete Orchard?" absent
+click button "Select Workshop"
+click button "Delete"
+wait gone button "Delete"
+expect label "status" in "Karma Castle" value "Rules or selection changed*"
+expect button "Select Workshop" shown
+click button "Clear rule filter"
+expect field "Filter rules" focused
+wait for label "Rule summary" value "*1 selected"
+click button "History of Orchard"
+settle 0.6
+tree
+snapshot "history"
+expect label "Rule history · Orchard" shown
+expect group "Rule history" value "This Rule has no recorded applications"
+click button "Close history"
+wait for button "Select Workshop"
+click button "Pause selected"
+wait for label "Pause Orchard?"
+click button "Pause"
+wait for label "Rule summary" value "2 of 2 rules · 1 enabled · 1 paused*"
+wait for label "Rule state of Orchard" value "Paused"
+expect label "Rule state of Workshop" value "Enabled"
+expect button "Resume rule" shown
+expect label "status" in "Karma Castle" absent
+settle 0.6
+snapshot "paused"

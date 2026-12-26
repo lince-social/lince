@@ -58,6 +58,14 @@ wait for label "Run output status" in "Command Castle" value "End of saved outpu
 expect button "Show or hide this run's output" in "Command Castle" count 1
 click button "Run history size" in "Command Castle"
 wait for button "Run history size" in "Command Castle" value "Restore editor"
+click button "Copy screen" in "Command Castle"
+click field "Working directory" in "Command Castle"
+key Ctrl+A
+key Ctrl+V
+wait for field "Working directory" in "Command Castle" value "7"
+key Ctrl+A
+type "~"
+click button "From start" in "Command Castle"
 settle 0.4
 snapshot "command-history"
 click button "Run history size" in "Command Castle"

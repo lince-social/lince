@@ -1,0 +1,45 @@
+case command_terminal
+tags interface design
+output 1340x1010
+timeout 45
+patience 4
+data "command-terminal"
+place "Command Castle"
+wait for field "Title"
+click field "Title"
+type "Local echo"
+click field "Slug"
+type "read-token"
+click field "Shell script"
+type "printf ready\nread -r token\ntest x\"$token\" = xok"
+click button "Create"
+wait for field "Command title" value "Local echo"
+click button "Find Command"
+click field "Slug"
+key Ctrl+A
+type "read-token"
+wait for button "Local echo — @read-token"
+key Enter
+wait for field "Command title" value "Local echo"
+expect button "Show or hide this run's output" absent
+click button "Run"
+wait for button "Stop"
+wait for group "Run output"
+expect button "Run" disabled
+settle 0.65
+tree
+snapshot "input"
+click group "Run output"
+type "ok"
+key Enter
+wait for button "Show or hide this run's output" value "*Exit 0*"
+wait gone button "Stop"
+click button "Run"
+wait for button "Stop"
+click button "Stop"
+wait gone button "Stop"
+wait for button "Show or hide this run's output" count 2
+wait for label "Command status" value "Stopped by user"
+settle 0.75
+tree
+snapshot "stopped"

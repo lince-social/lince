@@ -471,7 +471,7 @@
     {"source":"b7c1aa52bdf7fc54f5b8b031e1ba013eacbc34557713cba9a714cd4c065907ac","at":"interface/src/canvas_host/balloon.rs::controls#0","targets":{"look::button":"look.button"}},
     {"source":"5524c482c33f48e646b077103408e9a0c15300ad118a1a4c8253bec89a7ac209","at":"interface/src/canvas_host/balloon.rs::controls#1","targets":{"look::button":"look.button"}},
     {"source":"e31d160b14e0407e83e171fd2c26179c422ce68cdbf55b23852c7b7ed0f9670c","at":"interface/src/canvas_host/balloon.rs::controls#2","targets":{"look::button":"look.button"}},
-    {"source":"34a4cc9d2718cd10f7fabe81919bfc972316f4565c153e2212f748367029a5d7","at":"interface/src/canvas_host/kanban/live.rs::source_section#0","targets":{"look::button":"look.button"}},
+    {"source":"0a3f7257fba00d80f2ba2635fabf8c168f0f9eedefda61fdf9c6e133371d58da","at":"interface/src/canvas_host/kanban/live.rs::source_section#0","targets":{"look::button":"look.button"}},
     {"source":"bf8949e84458c3e25f11ea02a04e1d9df5813524b571b342c6dfaeb9c2198638","at":"interface/src/canvas_host/kanban/remote.rs::cards#0","targets":{"ui::button":"sync.button"}},
     {"source":"8bdc5d988b8332d06d159d2c15c21aa38e7281fa7ef5943f88bc51d56bd4f901","at":"interface/src/canvas_host/kanban/remote.rs::cards#1","targets":{"ui::button":"sync.button"}},
     {"source":"1029cbd89f8a618042008bb06ad47bed219a775863b8cb23dba2eb3a4bba12e0","at":"interface/src/canvas_host/kanban/remote.rs::login_button#2","targets":{"look::make_button":"look.make_button"}},
@@ -1712,11 +1712,11 @@
     {"at":"interface/src/driver/panel/design_system/examples.rs::progress#3","source":"3042536f8e04c5c954e64b923f676998a321507b613af868efef5ca5d55ecab2","targets":{"look::button":"look.button"}},
     {"at":"interface/src/driver/panel/ports.rs::sources#1","source":"608ea28b9d4db9b1451293acf4f590cc6b3da9051f55a012c5cc5852888a7b51","targets":{"look::button":"look.button"}},
     {"at":"interface/src/driver/panel/ports.rs::sources#2","source":"129907583f381b1e84544c6378a74fdc1e4f7d9ebd9fa7b3749faf8d2d00681b","targets":{"look::button":"look.button"}},
-    {"at":"interface/src/driver/sensor_lamp/housing.rs::panel_body#6","source":"d787a521f3111577bf8c7ac6d0ea73ba39d74298f7b171f082de381ec239d05d","targets":{"look::button":"look.button"}},
-    {"at":"interface/src/driver/sensor_lamp/housing.rs::panel_body#7","source":"4d0cf5ca920b3e3e55d8bd0955d2f2fa2ce443ac69044f6b1435874d8bc75159","targets":{"look::button":"look.button"}},
-    {"at":"interface/src/driver/sensor_lamp/housing.rs::panel_body#8","source":"5ac0b8ea804caefbd197e2f87d87da36baaf3c8c57a450477ff65eed7b442440","targets":{"look::button":"look.button"}},
-    {"source":"b60d17a5427a33dad3bafea7998fd5f2c97fe6347ec8eb802e82bdae758a121c","at":"interface/src/canvas_host/kanban/live.rs::data_source#1","targets":{"look::text_button":"look.text_button"}},
-    {"source":"a334ee0ac9c6c8d62d2617379ad4ec2683066eca9dc58dfcbb3241d883173de1","at":"interface/src/canvas_host/kanban/live.rs::spawn_controls#2","targets":{"look::make_button":"look.make_button"}}
+    {"at":"interface/src/driver/sensor_lamp/housing.rs::panel_body#6","source":"d3c891c30c759baf2c616c8b18498b97ecda6e5fd93039e05e354d9846e5053a","targets":{"look::button":"look.button"}},
+    {"at":"interface/src/driver/sensor_lamp/housing.rs::panel_body#7","source":"2e9de3a129aa6606e339c2b7460c3f11bc06e266c178c7f6313ce36df51b2d8f","targets":{"look::button":"look.button"}},
+    {"at":"interface/src/driver/sensor_lamp/housing.rs::panel_body#8","source":"ed20aa30c80e1afd931de177ae8719c2f5b2b0854269446adccac20fc46a5df8","targets":{"look::button":"look.button"}},
+    {"source":"58e48a7783807f27ba0b8273a8a9be2de08d41439413f1b32b06e9d973b70fd8","at":"interface/src/canvas_host/kanban/live.rs::data_source#1","targets":{"look::text_button":"look.text_button"}},
+    {"source":"2c80f578ed9b063984ae2d2fd841f913bf47114a522bab8950e18e75ddbaa1c4","at":"interface/src/canvas_host/kanban/live.rs::spawn_controls#2","targets":{"look::make_button":"look.make_button"}}
   ],
   "supporting_types": [
     {

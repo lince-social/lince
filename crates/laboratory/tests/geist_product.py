@@ -30,6 +30,7 @@ CONTRACTS = "test-laboratory-geist_contracts"
 DISPATCH = "test-cell-geist_dispatch"
 COVERAGE = "test-cell-geist_coverage"
 FIOTE_CASES = [
+    "fiote::agents::tests::thread_decisions_are_independent_and_cannot_be_reused",
     "fiote::tests::working_directory::project_access_is_local_to_one_thread_and_can_be_restricted_after_selection",
     "fiote::tests::calls_and_pairings::external_clients_restore_scopes_reject_stale_edits_and_revoke_the_listener",
 ]

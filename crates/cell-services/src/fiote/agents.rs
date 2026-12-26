@@ -929,6 +929,7 @@ mod tests {
                     options: vec![acp::Choice {
                         id: "once".into(),
                         label: "Allow once".into(),
+                        kind: "allow_once".into(),
                     }],
                 },
             },
@@ -951,6 +952,8 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Design", "Research"]
         );
+        let request = pending[0].permission.as_ref().unwrap();
+        assert_eq!(request.options[0].kind, "allow_once");
         for (record, thread, option) in [
             ("Design", "review", "once"),
             ("Research", "notes", "once"),

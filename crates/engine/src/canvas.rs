@@ -375,6 +375,26 @@ impl Broker {
         canvas_live: Arc<AtomicBool>,
     ) -> Result<Response, String> {
         let authority = Authority::new(&canvas_live, &context);
+        if authority.grant.is_none()
+            && (authority.origin.is_some() || authority.external.is_some())
+            && let Request::Mutate {
+                mutation: Mutation::Undo { receipt } | Mutation::UndoChanges { receipt },
+                ..
+            } = &request
+        {
+            let receipts = self
+                .receipts
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let original = receipts
+                .get(&format!("{id}:{receipt}"))
+                .ok_or("No reversible edit for this session.")?;
+            original.check(&authority)?;
+            if !matches!(&*original.result.borrow(), Some(Ok(Response::Receipt { receipt: saved })) if &saved.request_id == receipt)
+            {
+                return Err("No reversible edit for this session.".into());
+            }
+        }
         let key = match &request {
             Request::Mutate { request_id, .. } => Some(format!("{id}:{request_id}")),
             Request::Receipt { request_id } => {

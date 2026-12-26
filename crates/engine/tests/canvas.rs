@@ -748,9 +748,27 @@ async fn completed_canvas_requests_cannot_cross_an_origin_revocation_or_host_rep
             },
         },
     };
+    let undo = |guarded: bool| Action::Canvas {
+        canvas: Some(id.clone()),
+        request: Request::Mutate {
+            request_id: nucleus::new_uid("request"),
+            expected_revision: 1,
+            mutation: if guarded {
+                Mutation::UndoChanges {
+                    receipt: request_id.clone(),
+                }
+            } else {
+                Mutation::Undo {
+                    receipt: request_id.clone(),
+                }
+            },
+        },
+    };
     let receipt = Action::Canvas {
         canvas: Some(id.clone()),
-        request: Request::Receipt { request_id },
+        request: Request::Receipt {
+            request_id: request_id.clone(),
+        },
     };
     let submit = |thread: &str, request: Action| {
         let session = thread.to_owned();
@@ -770,6 +788,10 @@ async fn completed_canvas_requests_cannot_cross_an_origin_revocation_or_host_rep
     first.unwrap();
     assert!(submit("another-thread", action.clone()).await.is_err());
     assert!(submit("another-thread", receipt.clone()).await.is_err());
+    for guarded in [false, true] {
+        assert!(submit("another-thread", undo(guarded)).await.is_err());
+    }
+    assert!(!host.has_pending());
     let (locked, ()) = tokio::join!(submit(&thread, action.clone()), async {
         let call = tokio::time::timeout(std::time::Duration::from_secs(5), host.recv())
             .await
@@ -779,8 +801,24 @@ async fn completed_canvas_requests_cannot_cross_an_origin_revocation_or_host_rep
         call.complete(Err("Canvas locked".into())).unwrap();
     });
     assert!(locked.is_err());
+    let (permitted, ()) = tokio::join!(submit(&thread, undo(true)), async {
+        let call = tokio::time::timeout(std::time::Duration::from_secs(5), host.recv())
+            .await
+            .expect("Only this session may request reversal")
+            .unwrap();
+        assert!(matches!(
+            call.request,
+            Request::Mutate {
+                mutation: Mutation::UndoChanges { .. },
+                ..
+            }
+        ));
+        call.complete(Err("The owner detected a later change.".into()))
+            .unwrap();
+    });
+    assert!(permitted.is_err());
     engine.revoke_canvas_requests(&agent, &thread);
-    for request in [action.clone(), receipt.clone()] {
+    for request in [action.clone(), receipt.clone(), undo(false), undo(true)] {
         assert!(submit(&thread, request).await.is_err());
     }
     assert!(!host.has_pending());

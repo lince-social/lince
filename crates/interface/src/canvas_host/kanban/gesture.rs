@@ -187,7 +187,14 @@ fn boundary(w: &World, state: &BoardState, p: &CardPoint) -> Option<(ItemId, Bou
     found
 }
 
-pub(super) fn attach(w: &mut World, item: ItemId, board: Pid, pid: Pid, ws: u8) {
+pub(super) fn attach(
+    w: &mut World,
+    item: ItemId,
+    board: Pid,
+    pid: Pid,
+    ws: u8,
+    standing: lince_content::reactive::Signal<Standing>,
+) {
     let Some(adder) = w
         .ext::<crate::store::Placing>()
         .and_then(|p| p.adder.clone())
@@ -221,6 +228,14 @@ pub(super) fn attach(w: &mut World, item: ItemId, board: Pid, pid: Pid, ws: u8) 
     adder.desktop(Box::new(move |stage| {
         stage.watch_kanban_column(item, board, Some(observer))
     }));
+    let rollback = adder.clone();
+    w.effect(move |w| {
+        if w.get(standing) == Standing::Refused {
+            rollback.desktop(Box::new(move |stage| {
+                stage.restore_refused_kanban_card(item)
+            }));
+        }
+    });
     w.on_cleanup(move |w| {
         alive.store(false, Ordering::Release);
         if !gates

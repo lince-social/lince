@@ -1015,6 +1015,7 @@ pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
         .filter(|p| match &p.content {
             Content::Native { kind } => {
                 KINDS.iter().any(|e| e.kind == &**kind)
+                    || kind.as_ref() == crate::canvas_host::kanban::HEADER_KIND
                     || COMPONENTS
                         .iter()
                         .any(|t| (t.is_default)(kind) || (t.is_kind)(kind))
@@ -1207,6 +1208,7 @@ mod tests {
             crate::effect_editor::KIND,
             crate::records::RECORD_VIEW,
             "composition",
+            crate::canvas_host::kanban::HEADER_KIND,
             "nobody-builds-this",
         ];
         for kind in kinds {

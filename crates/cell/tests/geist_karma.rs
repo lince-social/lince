@@ -303,6 +303,9 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
         "operation":"decide","review":true,"budget_ms":30000});
     save(&engine,Some(&rule),"@inventory",&format!("@plan: geist({activation})")).await;
     engine.append_user(&uid,1.).await.unwrap();
+    assert!(engine.run_due_effects().await.unwrap().is_empty());
+    assert_eq!(request(&engine,read.clone()).await.unwrap()["data"]["snapshot"]["revision"],3);
+    engine.append_user(&uid,1.).await.unwrap();
     let ticket=outcome(&engine).await;
     assert_eq!(request(&engine,read.clone()).await.unwrap()["data"]["snapshot"]["revision"],3);
     let approved=request(&engine,json!({"do":"review","binding":lighting,"ticket":ticket,"accept":true})).await.unwrap();

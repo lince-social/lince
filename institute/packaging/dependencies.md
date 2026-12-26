@@ -28,7 +28,7 @@ Only modified libraries live under `crates/vendor`. Recheck each patch when upgr
 | Library | Local changes |
 | --- | --- |
 | flexaudio-mic | CPAL 0.18, sample conversion and capture buffer limits |
-| gemm-common | ARM NEON and FP16 target features on half-precision operations |
+| gemm-common | ARM NEON and FP16 target features on half-precision operations, CPUID cache detection on Intel Macs |
 | laya | CPU inference, model dependencies and prompt budgeting |
 | parley | Text editing, bidirectional text and glyph shaping cache |
 | smithay | Display configuration, precision, tablet state, event handling and Xwayland launch |

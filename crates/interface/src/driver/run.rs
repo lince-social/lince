@@ -1113,6 +1113,11 @@ impl Run<'_> {
     fn key_edges(&mut self, chord: &str, edges: &[bool]) -> Told {
         let key = input::chord(chord)?;
         self.keys_ready()?;
+        if edges.len() == 1 {
+            self.send(StageCtl::Modifiers {
+                mods: lince_wire::Mods(key.mods),
+            });
+        }
         for &pressed in edges {
             self.send(StageCtl::KeyEvent {
                 keysym: key.keysym,

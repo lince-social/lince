@@ -80,3 +80,12 @@ expect label "#unregistered-task-phase" absent
 settle 0.6
 expect field "title" left 814 within 2
 snapshot "retried"
+press Super+F11
+drag field "title" from 70 16 to 222 632 over 0.55
+release F11
+settle 1
+expect field "title" left 966 within 2
+expect field "quantity" value "−3"
+expect label "#wip" count 1
+expect label "#review" absent
+snapshot "outside"

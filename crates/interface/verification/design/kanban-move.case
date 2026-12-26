@@ -33,6 +33,30 @@ expect label "#task" count 1
 expect label "#wip" absent
 expect field "title" left 1494 within 2
 snapshot "review"
+press Super+F11
+drag field "title" from 70 16 to -610 16 over 0.55
+release F11
+wait for label "WIP count" value "1 record"
+wait for label "Review count" value "0 records"
+wait for field "quantity" value "−3"
+wait for label "#wip"
+expect label "#review" absent
+expect label "#task" count 1
+settle 0.6
+expect field "title" left 814 within 2
+snapshot "returned"
+press Super+F11
+drag field "title" from 70 16 to 750 16 over 0.55
+release F11
+wait for label "Review count" value "1 record"
+wait for label "WIP count" value "0 records"
+wait for field "title" value "Review release notes"
+wait for field "quantity" value "−4"
+wait for label "#review"
+expect label "#wip" absent
+expect label "#task" count 1
+settle 0.6
+expect field "title" left 1494 within 2
 click button "Configure the WIP column and all its behaviors"
 wait for combo "Selected Area" value "WIP"
 click button "Record changes"

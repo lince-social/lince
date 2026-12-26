@@ -1,0 +1,29 @@
+case sync_setup
+tags design
+output 860x760
+timeout 15
+place "Sync Castle"
+wait for button "Add sync"
+expect button "Add sync" painted
+click button "Add sync"
+wait for button "Named folder"
+expect button "Personal folder" painted
+snapshot "choose"
+click button "Named folder"
+wait for field "Name"
+click field "Name"
+type "Field notes"
+click button "Create and start"
+wait for label "Sync status" value "Choose a sync folder"
+expect field "Name" value "Field notes"
+settle 0.5
+snapshot "missing-folder"
+click button "Sync menu"
+click button "Sync activity"
+wait for label "Sync activity"
+click button "Back"
+wait for field "Name" value "Field notes"
+click button "Cancel"
+wait for button "Named folder"
+click button "Back"
+wait for button "Add sync"

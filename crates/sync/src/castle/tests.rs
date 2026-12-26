@@ -217,6 +217,52 @@ fn removal_is_explicit_and_scoped_to_the_selected_process() {
 }
 
 #[test]
+fn changed_folder_or_delivery_queue_requires_a_new_removal_review() {
+    let (mut d, calls) = loaded();
+    choose(&mut d, "Actions for Institute", "Remove");
+    let mut data = folders();
+    data["directories"][0]["settings"]["path"] = json!("/renamed");
+    snapshot(&mut d, &calls, Page::Directory, data);
+    let button = d.find(Role::Button, "Confirm removal").unwrap();
+    assert!(d.c.w.rows.semantics[&button].disabled);
+    assert!(
+        d.find(
+            Role::Label,
+            "This sync changed. Go back and review it before removing it."
+        )
+        .is_some()
+    );
+    click(&mut d, "Back");
+    choose(&mut d, "Actions for Schedule", "Remove");
+    let mut data = plugins();
+    data["bindings"][0]["pending"] = json!(3);
+    snapshot(&mut d, &calls, Page::Plugins, data);
+    let button = d.find(Role::Button, "Confirm removal").unwrap();
+    assert!(d.c.w.rows.semantics[&button].disabled);
+    assert_eq!(calls.borrow().len(), 2);
+    click(&mut d, "Back");
+    choose(&mut d, "Actions for Institute", "Remove");
+    click(&mut d, "Confirm removal");
+    assert!(matches!(&calls.borrow().last().unwrap().1,
+        Request::Directory(directory::Command::Remove(id)) if id=="institute"));
+}
+
+#[test]
+fn repeated_process_names_keep_their_own_commands_and_paused_conflicts() {
+    let (mut d, calls) = loaded();
+    let mut data = folders();
+    data["directories"][1]["settings"]["name"] = json!("Institute");
+    data["directories"][1]["conflicts"] = json!([{"path":"paper.md","reason":"Changed twice"}]);
+    snapshot(&mut d, &calls, Page::Directory, data);
+    assert!(d.find(Role::Button, "Institute · institute").is_some());
+    click(&mut d, "Paused syncs");
+    assert!(d.find(Role::Label, "Paused · 1 conflict").is_some());
+    choose(&mut d, "Actions for Institute · research", "Resume");
+    assert!(matches!(&calls.borrow().last().unwrap().1,
+        Request::Directory(directory::Command::SetEnabled {uid,enabled:true}) if uid=="research"));
+}
+
+#[test]
 fn source_handoff_survives_activity_and_escape() {
     let (mut d, calls) = stage(true);
     d.click(Role::TextInput, "Source address").unwrap();

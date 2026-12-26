@@ -52,7 +52,7 @@ fn providers(data: &Value) -> impl Iterator<Item = (String, &Value, bool)> {
 fn from_folder(data: &Value, key: Key, cfg: &Value, status: &Value) -> Process {
     let personal = key == Key::Personal;
     let name = if personal {
-        "Personal folder"
+        look::tr_text("Personal folder")
     } else {
         string(cfg, "name")
     }
@@ -62,10 +62,14 @@ fn from_folder(data: &Value, key: Key, cfg: &Value, status: &Value) -> Process {
     let count = rows(status, "conflicts").len();
     let state = if path.is_empty() {
         "Choose a folder to finish setup".into()
+    } else if count > 0 {
+        let prefix = if enabled { "" } else { "Paused · " };
+        format!(
+            "{prefix}{count} conflict{}",
+            if count == 1 { "" } else { "s" }
+        )
     } else if !enabled {
         "Paused".into()
-    } else if count > 0 {
-        format!("{count} conflict{}", if count == 1 { "" } else { "s" })
     } else if status["checked"] == true {
         "Checked · no conflicts".into()
     } else {
@@ -146,6 +150,21 @@ fn processes(folders: &Value, plugins: &Value) -> Vec<Process> {
             .iter()
             .map(|entry| from_plugin(plugins, entry)),
     );
+    let mut counts = std::collections::HashMap::new();
+    for item in &items {
+        *counts
+            .entry(item.name.trim().to_lowercase())
+            .or_insert(0usize) += 1;
+    }
+    for item in &mut items {
+        if counts[&item.name.trim().to_lowercase()] > 1 {
+            let id = match &item.key {
+                Key::Folder(id) | Key::Plugin(id) => id.as_str(),
+                Key::Personal => PERSONAL_FILE_ORIGIN,
+            };
+            item.name.push_str(&format!(" · {id}"));
+        }
+    }
     items.sort_by_key(|item| (!item.attention, item.name.to_lowercase()));
     items
 }
@@ -154,18 +173,20 @@ fn link(w: &mut W, body: Node, label: &str, detail: &str, open: impl Fn(&mut W) 
     let row = w.node(
         body,
         NodeKind::Box,
-        look::column_layout().gap(4.).pad(look::COLUMN_GAP),
-        Visual::NONE,
+        look::column_layout()
+            .gap(look::INPUT_PAD)
+            .pad(look::COLUMN_GAP),
+        look::control_visual(),
     );
     look::paragraph(w, row, look::LEAD, look::INK, label);
     look::paragraph(w, row, look::SMALL, look::MUTED, detail);
     look::hover_visual(
         w,
         row,
-        Visual::NONE,
+        look::control_visual(),
         Visual {
             fill: look::HOVER_TINT,
-            ..Visual::NONE
+            ..look::control_visual()
         },
     );
     look::make_button(w, row, Some(label.into()), open);
@@ -206,7 +227,12 @@ impl Hub {
             if w.get(folders).is_null() || full && w.get(plugins).is_null() {
                 summary.push_str(" · Loading…");
             } else if list.is_empty() {
-                summary = "No syncs yet. Use + to choose what to sync.".into();
+                summary = look::tr_text(if full {
+                    "No syncs yet. Choose Add sync to connect a folder or plugin."
+                } else {
+                    "No syncs yet. Choose Add sync to connect a folder."
+                })
+                .into();
             }
             summary.into()
         });
@@ -221,10 +247,15 @@ impl Hub {
         let expanded = w.signal(false);
         let paused = look::column(w, body, 2.);
         w.effect(move |w| {
-            let count = w.read(items).iter().filter(|p| !p.enabled).count();
+            let list = w.read(items);
+            let count = list.iter().filter(|p| !p.enabled).count();
             if count > 0 {
                 let open = w.get(expanded);
-                let label = format!("{} paused ({count})", if open { "Hide" } else { "Show" });
+                let mut label = format!("{} paused ({count})", if open { "Hide" } else { "Show" });
+                let issues = list.iter().filter(|p| !p.enabled && p.attention).count();
+                if issues > 0 {
+                    label.push_str(&format!(" · {issues} with issues"));
+                }
                 let toggle = look::named_button(w, paused, &label, "Paused syncs", move |w| {
                     w.set(expanded, !open)
                 });
@@ -249,11 +280,11 @@ impl Hub {
         let actions = look::wrap_row(w, body);
         if full && w.ext::<lince_component_hosts::SyncActivity>().is_some() {
             let nav = self.nav;
-            look::button(w, actions, "Activity", move |w| {
+            look::button(w, actions, look::tr_text("Activity"), move |w| {
                 nav.open(w, Route::Activity)
             });
         }
-        look::text_button(w, actions, "Reload syncs", move |w| {
+        look::text_button(w, actions, look::tr_text("Reload syncs"), move |w| {
             let next = w.get(reload).wrapping_add(1);
             w.set(reload, next);
         });
@@ -315,17 +346,21 @@ impl Hub {
 
     pub(super) fn add(&self, w: &mut W, body: Node) {
         let (folders, plugins, nav, full) = (self.folders, self.plugins, self.nav, self.full);
-        section(w, body, "Records and folders");
+        look::section_heading(w, body, look::tr_text("Records and folders"));
         note(
             w,
             body,
-            "Both folder types sync edits and deletions in both directions. Choose Lingua or Markdown during setup.",
+            look::tr_text(
+                "Both folder types sync edits and deletions in both directions. Choose Lingua or Markdown during setup.",
+            ),
         );
         link(
             w,
             body,
-            "Named folder",
-            "Give a project its own file origin and folder. Create one sync for each separate folder.",
+            look::tr_text("Named folder"),
+            look::tr_text(
+                "Give a project its own file origin and folder. Create one sync for each separate folder.",
+            ),
             move |w| {
                 nav.open(w, Route::New(Key::Folder(String::new())));
             },
@@ -333,18 +368,18 @@ impl Hub {
         let personal = look::column(w, body, 2.);
         w.effect(move |w| {
             let data = w.get(folders);
-            if data.is_null() { note(w, personal, "Checking personal folder…"); return; }
+            if data.is_null() { note(w, personal, look::tr_text("Checking personal folder…")); return; }
             let saved = directory::personal(&data["config"]);
-            link(w, personal, "Personal folder", if saved {
-                "One folder for personal Records is already configured. Open it to change its settings."
+            link(w, personal, look::tr_text("Personal folder"), if saved {
+                look::tr_text("One folder for personal Records is already configured. Open it to change its settings.")
             } else {
-                "Sync Records with the personal file origin. You can have one personal folder."
+                look::tr_text("Sync Records with the personal file origin. You can have one personal folder.")
             }, move |w| nav.open(w, if saved { Route::Details(Key::Personal) } else { Route::New(Key::Personal) }));
         });
         if !full {
             return;
         }
-        section(w, body, "Plugin syncs");
+        look::section_heading(w, body, look::tr_text("Plugin syncs"));
         let choices = look::column(w, body, 2.);
         w.effect(move |w| {
             let data = w.get(plugins);
@@ -352,9 +387,9 @@ impl Hub {
             for (target, c, _) in providers(&data).filter(|(_, _, on)| *on) {
                 found = true;
                 let detail = match (c["incoming"] == true, c["outgoing"] == true) {
-                    (true, true) => "Receive, publish or sync both ways",
-                    (true, false) => "Receive Records from this plugin",
-                    _ => "Publish selected Records to this plugin",
+                    (true, true) => look::tr_text("Receive, publish or sync both ways"),
+                    (true, false) => look::tr_text("Receive Records from this plugin"),
+                    _ => look::tr_text("Publish selected Records to this plugin"),
                 };
                 link(
                     w,
@@ -369,14 +404,14 @@ impl Hub {
                     w,
                     choices,
                     if data.is_null() {
-                        "Checking installed plugins…"
+                        look::tr_text("Checking installed plugins…")
                     } else {
-                        "No enabled plugins provide syncs."
+                        look::tr_text("No enabled plugins provide syncs.")
                     },
                 );
             }
         });
-        button(w, body, "Manage plugins", move |w| {
+        button(w, body, look::tr_text("Manage plugins"), move |w| {
             nav.open(w, Route::Plugins)
         });
     }
@@ -425,7 +460,7 @@ impl Hub {
             let item = hub.get(w, &key);
             w.untrack(|w| {
                 let Some(item) = item else {
-                    note(w, body, "This sync is no longer available.");
+                    note(w, body, look::tr_text("This sync is no longer available."));
                     return;
                 };
                 section(w, body, &item.name);
@@ -435,7 +470,7 @@ impl Hub {
                     body,
                     look::BODY,
                     if item.attention {
-                        look::DANGER
+                        look::WARNING
                     } else {
                         look::INK
                     },
@@ -471,7 +506,7 @@ impl Hub {
                         let seconds = cfg["interval_seconds"].as_u64().unwrap_or(60);
                         note(w, body, &format!("Refresh interval · {seconds} seconds"));
                         if !item.available {
-                            button(w, body, "Manage plugins", move |w| {
+                            button(w, body, look::tr_text("Manage plugins"), move |w| {
                                 nav.open(w, Route::Plugins)
                             });
                         } else if item.enabled {
@@ -512,7 +547,7 @@ impl Hub {
                             note(w, body, "Changes will sync when you resume.");
                         }
                         if !rows(status, "conflicts").is_empty() {
-                            section(w, body, "Conflicts");
+                            look::section_heading(w, body, "Conflicts");
                             for conflict in rows(status, "conflicts") {
                                 selectable(w, body, string(conflict, "path"));
                                 selectable(w, body, string(conflict, "reason"));
@@ -521,9 +556,15 @@ impl Hub {
                     }
                 }
                 let id = key.clone();
-                button(w, body, "Remove sync", move |w| {
-                    nav.open(w, Route::Remove(id.clone()))
-                });
+                let remove = look::action_button(
+                    w,
+                    body,
+                    look::tr_text("Remove sync"),
+                    hub.panel.busy,
+                    look::ActionStyle::Destructive,
+                    move |w| nav.open(w, Route::Remove(id.clone())),
+                );
+                w.set_navigates(remove, true);
             });
         });
     }
@@ -548,7 +589,7 @@ impl Hub {
                 } else if let Some(row) = binding(&data, uid) {
                     row["binding"].clone()
                 } else {
-                    note(w, body, "This sync is no longer available.");
+                    note(w, body, look::tr_text("This sync is no longer available."));
                     return;
                 };
                 let provider = if create {
@@ -560,7 +601,7 @@ impl Hub {
                     providers(&data).find(|(id, _, enabled)| *enabled && id == provider)
                 else {
                     note(w, body, "Enable this plugin before editing its settings.");
-                    button(w, body, "Manage plugins", move |w| {
+                    button(w, body, look::tr_text("Manage plugins"), move |w| {
                         nav.open(w, Route::Plugins)
                     });
                     return;
@@ -586,7 +627,7 @@ impl Hub {
                 } else if let Some((cfg, _)) = folder(&data, key) {
                     cfg
                 } else {
-                    note(w, body, "This sync is no longer available.");
+                    note(w, body, look::tr_text("This sync is no longer available."));
                     return;
                 };
                 directory::edit(
@@ -607,9 +648,31 @@ impl Hub {
         button(w, body, look::tr(look::Tr::Cancel), move |w| nav.back(w));
     }
 
+    fn removal_target(&self, w: &mut W, key: &Key) -> Option<Value> {
+        match key {
+            Key::Plugin(uid) => {
+                let data = w.get(self.plugins);
+                let entry = binding(&data, uid)?;
+                Some(json!([entry["binding"], entry["pending"], entry["failed"]]))
+            }
+            _ => {
+                let data = w.get(self.folders);
+                let (cfg, _) = folder(&data, key)?;
+                Some(json!([
+                    cfg["uid"],
+                    cfg["name"],
+                    cfg["path"],
+                    cfg["protein"],
+                    cfg["format"],
+                    cfg["enabled"]
+                ]))
+            }
+        }
+    }
+
     pub(super) fn remove(&self, w: &mut W, body: Node, key: &Key) {
         let Some(item) = self.get(w, key) else {
-            note(w, body, "This sync is no longer available.");
+            note(w, body, look::tr_text("This sync is no longer available."));
             return;
         };
         section(w, body, &item.name);
@@ -618,27 +681,58 @@ impl Hub {
             w,
             body,
             match key {
-                Key::Personal => {
-                    "Remove the personal folder settings. Existing Records and files will stay where they are."
-                }
-                Key::Folder(_) => {
-                    "Existing Records and files will stay where they are. This file origin cannot be reused. Pause instead if you plan to resume."
-                }
-                Key::Plugin(_) => {
-                    "Remove this connection and its delivery queue. Existing Records and previously published data will remain."
-                }
+                Key::Personal => look::tr_text(
+                    "Remove the personal folder settings. Existing Records and files will stay where they are.",
+                ),
+                Key::Folder(_) => look::tr_text(
+                    "Existing Records and files will stay where they are. This file origin cannot be reused. Pause instead if you plan to resume.",
+                ),
+                Key::Plugin(_) => look::tr_text(
+                    "Remove this connection and its delivery queue. Existing Records and previously published data will remain.",
+                ),
             },
         );
+        if matches!(key, Key::Plugin(_)) {
+            selectable(w, body, &item.state);
+        }
         let (p, key, nav) = (self.panel.clone(), key.clone(), self.nav);
+        let selected = self.removal_target(w, &key);
+        let (hub, target) = (self.clone(), key.clone());
+        let stale =
+            w.memo(move |w| selected.is_none() || hub.removal_target(w, &target) != selected);
+        let notice = look::column(w, body, 0.);
+        let busy = p.busy;
+        let disabled = w.signal(false);
+        w.effect(move |w| {
+            let changed = w.read(stale);
+            let pending = w.get(busy);
+            w.set(disabled, pending || changed);
+            if changed {
+                w.untrack(|w| {
+                    look::paragraph(
+                        w,
+                        notice,
+                        look::BODY,
+                        look::WARNING,
+                        look::tr_text(
+                            "This sync changed. Go back and review it before removing it.",
+                        ),
+                    );
+                });
+            }
+        });
         let actions = look::wrap_row(w, body);
         button(w, actions, look::tr(look::Tr::Cancel), move |w| nav.back(w));
         look::action_button(
             w,
             actions,
-            "Confirm removal",
-            p.busy,
+            look::tr_text("Confirm removal"),
+            disabled,
             look::ActionStyle::Destructive,
             move |w| {
+                if w.read(stale) {
+                    return;
+                }
                 let stop = item.enabled && !matches!(key, Key::Plugin(_));
                 if stop && !w.operation_allowed("stop a folder sync") {
                     return;

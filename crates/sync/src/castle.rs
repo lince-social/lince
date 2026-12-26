@@ -1,9 +1,6 @@
 use super::*;
 use lince_content::vocab::PopupSide;
-use lince_controls::{
-    icon::{self, Icon},
-    popup,
-};
+use lince_controls::popup;
 use serde_json::json;
 
 mod processes;
@@ -181,13 +178,14 @@ impl Hub {
         let header = look::page_header(
             w,
             root,
-            route.title(),
+            look::tr_text(route.title()),
             (*route != Route::Home).then_some(move |w: &mut W| nav.back(w)),
         );
         if *route == Route::Home {
-            icon::icon_button(w, header, Icon::Plus, "Add sync", move |w| {
+            let add = look::primary_button(w, header, look::tr_text("Add sync"), move |w| {
                 nav.open(w, Route::Add)
             });
+            w.set_navigates(add, true);
         }
         if self.full {
             let mut pages = Vec::new();
@@ -207,9 +205,12 @@ impl Hub {
             menu(
                 w,
                 header,
-                "Menu",
-                "Sync menu",
-                pages.iter().map(Route::title).collect(),
+                look::tr_text("Pages"),
+                look::tr_text("Sync menu"),
+                pages
+                    .iter()
+                    .map(|page| look::tr_text(page.title()))
+                    .collect(),
                 move |w, index| {
                     nav.open(w, pages[index].clone());
                 },

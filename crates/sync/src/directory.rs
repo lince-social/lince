@@ -118,16 +118,29 @@ fn protein_picker(
         .as_str()
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
-    let all = if personal {
+    let all = look::tr_text(if personal {
         "All personal Records"
     } else {
         "All Records with this file origin"
-    };
+    });
     let mut options: Vec<Arc<str>> = vec![all.into()];
     let mut ids = vec![None];
+    let mut occurrences = std::collections::HashMap::new();
+    for row in rows(data, "proteins") {
+        *occurrences
+            .entry(string(row, "head").trim().to_lowercase())
+            .or_insert(0usize) += 1;
+    }
     for row in rows(data, "proteins") {
         if let Some(uid) = row["uid"].as_str() {
-            options.push(row["head"].as_str().unwrap_or(uid).into());
+            let name = string(row, "head").trim();
+            options.push(if name.is_empty() {
+                uid.into()
+            } else if occurrences[&name.to_lowercase()] > 1 || name == all {
+                format!("{name} · {uid}").into()
+            } else {
+                name.into()
+            });
             ids.push(Some(uid.to_owned()));
         }
     }
@@ -139,12 +152,18 @@ fn protein_picker(
     }
     let current = w.signal(selected);
     let keys = ids.clone();
-    look::label(w, body, look::BODY, look::INK, "Records to export");
+    look::label(
+        w,
+        body,
+        look::BODY,
+        look::INK,
+        look::tr_text("Records to export"),
+    );
     dropdown::dropdown(
         w,
         body,
         DropdownDef {
-            name: "Export Protein",
+            name: look::tr_text("Export Protein"),
             placeholder: all,
         },
         move |_| options.clone(),
@@ -189,14 +208,22 @@ pub(super) fn edit(
         }
         None
     } else {
-        Some(field(w, body, "Name", string(settings, "name"), 128))
+        Some(field(
+            w,
+            body,
+            look::tr_text("Name"),
+            string(settings, "name"),
+            128,
+        ))
     };
     let origin = if create && !personal {
-        let origin = field(w, body, "File origin (optional)", "", 64);
+        let origin = field(w, body, look::tr_text("File origin (optional)"), "", 64);
         note(
             w,
             body,
-            "Use a permanent ID such as institute, or leave blank to generate one. Records with this origin belong to this sync.",
+            look::tr_text(
+                "Use a permanent ID such as institute, or leave blank to generate one. Records with this origin belong to this sync.",
+            ),
         );
         Some(origin)
     } else {
@@ -209,19 +236,25 @@ pub(super) fn edit(
         None
     };
     let protein = protein_picker(w, body, data, settings, personal);
-    look::label(w, body, look::BODY, look::INK, "Folder on this computer");
+    look::label(
+        w,
+        body,
+        look::BODY,
+        look::INK,
+        look::tr_text("Folder on this computer"),
+    );
     let folder = w.signal(None::<(String, Arc<str>)>);
     let path = string(settings, "path").to_owned();
     let shown: Arc<str> = if path.is_empty() {
-        "Choose folder…".into()
+        look::tr_text("Choose folder…").into()
     } else {
         path.as_str().into()
     };
     folder_box(
         w,
         body,
-        "Sync directory",
-        "Choose a folder to read and write files",
+        look::tr_text("Sync directory"),
+        look::tr_text("Choose a folder to read and write files"),
         p.item,
         move |w| {
             w.get(folder)
@@ -229,18 +262,26 @@ pub(super) fn edit(
         },
         move |w, grant, name| w.set(folder, Some((grant.to_owned(), name.into()))),
     );
-    look::label(w, body, look::BODY, look::INK, "File format");
+    let options = look::wrap_row(w, body);
+    let format = look::form_column(w, options, 228.);
+    look::label(
+        w,
+        format,
+        look::SMALL,
+        look::INK,
+        look::tr_text("File format"),
+    );
     let markdown = w.signal(settings["format"] == "markdown");
     dropdown::dropdown(
         w,
-        body,
+        format,
         DropdownDef {
-            name: "File format",
+            name: look::tr_text("File format"),
             placeholder: "Lingua",
         },
         |_| {
             vec![
-                "Lingua (.lingua) · includes subfolders".into(),
+                look::tr_text("Lingua (.lingua) · includes subfolders").into(),
                 "Markdown (.md)".into(),
             ]
         },
@@ -248,14 +289,26 @@ pub(super) fn edit(
         move |w, i| w.set(markdown, i == 1),
     );
     let seconds = settings["interval_secs"].as_u64().unwrap_or(5).to_string();
-    let interval = field(w, body, "Check interval (seconds)", &seconds, 5);
-    note(
+    let timing = look::form_column(w, options, 176.);
+    let interval = field(
+        w,
+        timing,
+        look::tr_text("Check interval (seconds)"),
+        &seconds,
+        5,
+    );
+    look::paragraph(
         w,
         body,
-        "Sync runs both ways. Editing or deleting a synced file or Record can change or delete its counterpart.",
+        look::SMALL,
+        look::WARNING,
+        look::tr_text(
+            "Sync runs both ways. Editing or deleting a synced file or Record can change or delete its counterpart.",
+        ),
     );
     let enabled = create || settings["enabled"] == true;
     let uid = string(settings, "uid").to_owned();
+    let busy = p.busy;
     let p = p.clone();
     let label = if create {
         "Create and start"
@@ -301,7 +354,7 @@ pub(super) fn edit(
             None
         };
         if let Some(error) = error {
-            w.set(status, error.into());
+            w.set(status, look::tr_text(error).into());
             return;
         }
         let command = if personal {
@@ -329,7 +382,21 @@ pub(super) fn edit(
     let actions = look::wrap_row(w, body);
     if create && !personal {
         let paused = save.clone();
-        button(w, actions, "Create paused", move |w| paused(w, false));
+        look::action_button(
+            w,
+            actions,
+            look::tr_text("Create paused"),
+            busy,
+            look::ActionStyle::Normal,
+            move |w| paused(w, false),
+        );
     }
-    button(w, actions, label, move |w| save(w, enabled));
+    look::action_button(
+        w,
+        actions,
+        look::tr_text(label),
+        busy,
+        look::ActionStyle::Primary,
+        move |w| save(w, enabled),
+    );
 }

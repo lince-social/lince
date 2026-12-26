@@ -1,0 +1,24 @@
+case sync_portuguese
+tags design
+output 860x760
+timeout 15
+place "Configuration"
+wait for button "Português (Brasil)"
+click button "Português (Brasil)"
+settle 0.7
+camera 1400 0
+place "Sync Castle"
+wait for button "Adicionar sincronização"
+click button "Adicionar sincronização"
+wait for button "Pasta pessoal"
+settle 0.5
+snapshot "choices"
+click button "Pasta nomeada"
+wait for field "Nome"
+click field "Nome"
+type "Anotações"
+click button "Criar e iniciar"
+wait for label "Sync status" value "Escolha uma pasta para sincronizar"
+expect field "Nome" value "Anotações"
+settle 0.5
+snapshot "draft"

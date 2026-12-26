@@ -3,7 +3,10 @@
 The root Cargo.toml and Cargo.lock select the Rust dependencies for the product.
 The default features of `crates/lince` serve every release. The Linux interface enables
 Laboratory's CAD module, which uses Brepkit from crates.io in a confined invocation
-of Lince. The comparison adapters and their lockfiles belong to Ailuros tests.
+of Lince. Lince checks STEP entities before reading the geometry, packages
+3MF files and verifies their dimensions, volume and cross sections. Brepkit
+constructs, measures and tessellates solids and reads back exported geometry.
+The `cad-comparison` feature adds the comparison adapter for Ailuros tests only.
 
 The Nix flake defines the Rust toolchain, system libraries, native build tools and
 runtime environment. The source checkout builds the application. The published

@@ -2,7 +2,7 @@ use std::path::Path;
 
 use lince_worker::{Cancel, Launcher};
 use lince_world::cad::exchange::{
-    ExportAnswer, ExportRequest, ImportReport, ImportRequest, MAX_STEP_BYTES, hex,
+    self as exchange, ExportAnswer, ExportRequest, ImportReport, ImportRequest, Imported, MAX_STEP_BYTES, hex,
 };
 use lince_world::cad::solid::{Evaluation, Program};
 use sha2::{Digest, Sha256};
@@ -100,9 +100,23 @@ pub fn export_with(
     ExportAnswer::from_json(&answer, request)
 }
 
+#[derive(Debug)]
+pub enum ImportFailure {
+    Missing(String),
+    Unsupported(String),
+}
+
+impl std::fmt::Display for ImportFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Missing(message) | Self::Unsupported(message) => f.write_str(message),
+        }
+    }
+}
+
 pub trait ExchangeKernel {
     fn identity(&self) -> (String, String);
-    fn import(&mut self, request: &ImportRequest, text: &str) -> Result<ImportReport, String>;
+    fn import(&mut self, request: &ImportRequest, text: &str) -> Result<Imported, ImportFailure>;
     fn export(&mut self, request: &ExportRequest) -> Result<ExportAnswer, String>;
 }
 
@@ -128,10 +142,46 @@ pub fn import_method(
             request.file
         ));
     }
-    let report = kernel.import(&request, text)?;
     let (name, version) = kernel.identity();
-    if report.kernel != name || report.version != version {
-        return Err("the kernel's report names another kernel".into());
+    let mut report = ImportReport {
+        schema: exchange::SCHEMA.into(),
+        kernel: name,
+        version,
+        file_schema: String::new(),
+        solids: 0,
+        unsupported: Vec::new(),
+        missing: Vec::new(),
+        ignored: Vec::new(),
+        imported: None,
+    };
+    match exchange::survey(text) {
+        Err(e) => {
+            report.file_schema = exchange::file_schema(text);
+            report.missing.push(format!("readable STEP instances: {e}"));
+        }
+        Ok(survey) => {
+            report.solids = survey.solids;
+            report.unsupported = survey.unsupported_list();
+            report.missing = survey.missing_list();
+            report.ignored = survey.ignored_list();
+            report.file_schema = survey.file_schema;
+            if report.solids > 1 {
+                report.unsupported.push(format!(
+                    "{} solids in one file: an import reads one solid, so export each alone",
+                    report.solids
+                ));
+            }
+        }
+    }
+    if report.unsupported.is_empty() && report.missing.is_empty() {
+        match kernel.import(&request, text) {
+            Ok(imported) if imported.kernel != report.kernel || imported.version != report.version => {
+                return Err("the imported geometry names another kernel".into());
+            }
+            Ok(imported) => report.imported = Some(imported),
+            Err(ImportFailure::Unsupported(reason)) => report.unsupported.push(reason),
+            Err(ImportFailure::Missing(reason)) => report.missing.push(reason),
+        }
     }
     report.check(&request)?;
     Ok(report.to_json())

@@ -637,6 +637,47 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
 }
 
 #[test]
+fn lince_checks_step_support_before_asking_for_geometry() {
+    use lince_laboratory::bracket::solids::{ExchangeKernel, ImportFailure, import_method};
+    use lince_world::cad::exchange::{
+        ExportAnswer, ExportRequest, ImportReport, ImportRequest, Imported, hex,
+    };
+    use sha2::{Digest, Sha256};
+
+    struct Reader;
+
+    impl ExchangeKernel for Reader {
+        fn identity(&self) -> (String, String) {
+            ("reader".into(), "1".into())
+        }
+
+        fn import(&mut self, _: &ImportRequest, _: &str) -> Result<Imported, ImportFailure> {
+            Err(ImportFailure::Missing("geometry requested".into()))
+        }
+
+        fn export(&mut self, _: &ExportRequest) -> Result<ExportAnswer, String> {
+            unreachable!()
+        }
+    }
+
+    let read = |bytes: &[u8]| {
+        let request = ImportRequest::new("mechanical/imports/plate.step", &hex(&Sha256::digest(bytes)))
+            .expect("valid request");
+        let answer = import_method(&mut Reader, bytes, &request.to_json()).expect("import report");
+        serde_json::from_slice::<ImportReport>(&answer).expect("readable report")
+    };
+    let report = read(STEP);
+    assert_eq!(report.missing, ["geometry requested"]);
+    let offset = std::str::from_utf8(STEP)
+        .unwrap()
+        .replace("#32 = PLANE('',#33);", "#32 = OFFSET_SURFACE('',#33,1.,.F.);");
+    let report = read(offset.as_bytes());
+    assert!(report.unsupported.iter().any(|s| s.starts_with("OFFSET_SURFACE")));
+    assert!(report.missing.is_empty());
+    assert!(report.imported.is_none());
+}
+
+#[test]
 #[ignore = "needs the Brepkit comparison adapter in LINCE_CAD_WORKERS"]
 fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
     use lince_laboratory::bracket::solids;

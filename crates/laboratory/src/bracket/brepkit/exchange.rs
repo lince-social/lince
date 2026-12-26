@@ -1,12 +1,11 @@
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read as _, Write as _};
 
 use brepkit_io::{
     IoError,
     step::{read_step, write_step},
     threemf::read_threemf,
 };
-use brepkit_operations::{heal, measure, tessellate::tessellate_solid};
+use brepkit_operations::{heal, measure, tessellate::{TriangleMesh, tessellate_solid}};
 use brepkit_topology::{
     Topology,
     edge::EdgeCurve,
@@ -15,11 +14,11 @@ use brepkit_topology::{
     solid::SolidId,
     wire::WireId,
 };
-use crate::bracket::solids::ExchangeKernel;
+use crate::bracket::solids::{ExchangeKernel, ImportFailure};
+use crate::bracket::three_mf;
 use lince_world::cad::exchange::{
-    self as x, BuildExport, BuildSettings, ExportAnswer, ExportRequest, ImportReport,
-    ImportRequest, Imported, ImportedCylinder, ImportedEdge, ImportedFace, Layer, Measured, Mesh,
-    Recheck, SCHEMA, StepExport,
+    self as x, BuildExport, BuildSettings, ExportAnswer, ExportRequest,
+    ImportRequest, Imported, ImportedCylinder, ImportedEdge, ImportedFace, Mesh, SCHEMA, StepExport,
 };
 use lince_world::cad::solid::{BodyMeasure, Frame, Loop, Region, Segment};
 
@@ -30,18 +29,27 @@ use super::solids::{
 
 const ON_PLANE_MM: f64 = 0.001;
 
-pub(crate) fn read_one(m: &mut Topology, text: &str) -> Attempt<SolidId> {
-    let solids = read_step(text, m)?;
-    let [solid] = solids.as_slice() else {
-        return Err(format!(
-            "the file holds {} solids; an import reads exactly one",
-            solids.len()
-        )
-        .into());
+pub(super) fn read_one(m: &mut Topology, text: &str) -> Result<SolidId, ImportFailure> {
+    use ImportFailure::{Missing, Unsupported};
+
+    let solids = read_step(text, m).map_err(|error| match error {
+        IoError::UnsupportedEntity { entity } => {
+            Unsupported(format!("{entity} (refused by brepkit's STEP reader)"))
+        }
+        e => Missing(format!("geometry brepkit's STEP reader needs: {e}")),
+    })?;
+    let solid = match solids.as_slice() {
+        [one] => *one,
+        [] => return Err(Missing("a closed solid: brepkit read no solid from the file".into())),
+        more => return Err(Unsupported(format!(
+            "{} solids in one file: an import reads one solid", more.len()
+        ))),
     };
-    heal::heal_solid(m, *solid, TOL)?;
-    validated(m, *solid)?;
-    Ok(*solid)
+    heal::heal_solid(m, solid, TOL)
+        .map_err(|e| e.to_string())
+        .and_then(|_| validated(m, solid).map_err(|e| e.to_string()))
+        .map_err(|e| Missing(format!("a closed, valid shell (brepkit's topology check: {e})")))?;
+    Ok(solid)
 }
 
 impl ExchangeKernel for Brepkit {
@@ -49,93 +57,15 @@ impl ExchangeKernel for Brepkit {
         (NAME.into(), VERSION.into())
     }
 
-    fn import(&mut self, request: &ImportRequest, text: &str) -> Result<ImportReport, String> {
-        let mut report = ImportReport {
-            schema: SCHEMA.into(),
-            kernel: NAME.into(),
-            version: VERSION.into(),
-            file_schema: x::file_schema(text),
-            solids: 0,
-            unsupported: Vec::new(),
-            missing: Vec::new(),
-            ignored: Vec::new(),
-            imported: None,
-        };
-        let survey = match x::survey(text) {
-            Ok(survey) => survey,
-            Err(e) => {
-                report.missing.push(format!("readable STEP instances: {e}"));
-                return Ok(report);
-            }
-        };
-        report.solids = survey.solids;
-        report.unsupported = survey.unsupported_list();
-        report.missing = survey.missing_list();
-        report.ignored = survey.ignored_list();
-        if survey.solids > 1 {
-            report.unsupported.push(format!(
-                "{} solids in one file: an import reads one solid, so export each alone",
-                survey.solids
-            ));
-        }
-        if !report.unsupported.is_empty() || !report.missing.is_empty() {
-            return Ok(report);
-        }
-        let m = &mut self.topo;
-        let solids = match read_step(text, m) {
-            Ok(solids) => solids,
-            Err(IoError::UnsupportedEntity { entity }) => {
-                report
-                    .unsupported
-                    .push(format!("{entity} (refused by brepkit's STEP reader)"));
-                return Ok(report);
-            }
-            Err(e) => {
-                report
-                    .missing
-                    .push(format!("geometry brepkit's STEP reader needs: {e}"));
-                return Ok(report);
-            }
-        };
-        let solid = match solids.as_slice() {
-            [one] => *one,
-            [] => {
-                report
-                    .missing
-                    .push("a closed solid: brepkit read no solid from the file".into());
-                return Ok(report);
-            }
-            more => {
-                report.unsupported.push(format!(
-                    "{} solids in one file: an import reads one solid",
-                    more.len()
-                ));
-                return Ok(report);
-            }
-        };
-        let checked = heal::heal_solid(m, solid, TOL)
-            .map_err(|e| e.to_string())
-            .and_then(|_| validated(m, solid).map_err(|e| e.to_string()));
-        if let Err(e) = checked {
-            report
-                .missing
-                .push(format!("a closed, valid shell (brepkit's topology check: {e})"));
-            return Ok(report);
-        }
-        match analyse(m, solid, request) {
-            Ok(imported) => report.imported = Some(imported),
-            Err(e) => report.missing.push(format!("measurable geometry: {e}")),
-        }
-        Ok(report)
+    fn import(&mut self, request: &ImportRequest, text: &str) -> Result<Imported, ImportFailure> {
+        let solid = read_one(&mut self.topo, text)?;
+        analyse(&mut self.topo, solid, request)
+            .map_err(|e| ImportFailure::Missing(format!("measurable geometry: {e}")))
     }
 
     fn export(&mut self, request: &ExportRequest) -> Result<ExportAnswer, String> {
-        let bodies = self.build(&request.program)?;
+        let (bodies, measures) = self.build_measured(&request.program)?;
         let m = &mut self.topo;
-        let mut measures = Vec::with_capacity(bodies.len());
-        for (key, &solid) in &bodies {
-            measures.push(measured(m, key, solid).map_err(|e| format!("body {key}: {e}"))?);
-        }
         let step = if request.step {
             Some(step_export(m, &bodies, request).map_err(|e| format!("STEP export: {e}"))?)
         } else {
@@ -395,30 +325,13 @@ fn step_export(
     })
 }
 
-fn package(model: &str) -> Attempt<Vec<u8>> {
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let options = || {
-        zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated)
-            .last_modified_time(zip::DateTime::default())
-    };
-    for (name, text) in [
-        ("[Content_Types].xml", x::CONTENT_TYPES),
-        ("_rels/.rels", x::RELATIONSHIPS),
-        ("3D/3dmodel.model", model),
-    ] {
-        zip.start_file(name, options())?;
-        zip.write_all(text.as_bytes())?;
-    }
-    Ok(zip.finish()?.into_inner())
-}
 
-fn model_of(bytes: &[u8]) -> Attempt<String> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
-    let mut file = archive.by_name("3D/3dmodel.model")?;
-    let mut text = String::new();
-    file.read_to_string(&mut text)?;
-    Ok(text)
+fn mesh_of(name: String, mesh: TriangleMesh) -> Mesh {
+    Mesh {
+        name,
+        vertices: mesh.positions.into_iter().map(array).collect(),
+        triangles: mesh.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect(),
+    }
 }
 
 fn build_export(
@@ -428,117 +341,29 @@ fn build_export(
     request: &ExportRequest,
     settings: &BuildSettings,
 ) -> Attempt<BuildExport> {
-    let mut extent = [[f64::INFINITY, f64::NEG_INFINITY]; 3];
-    for b in measures {
-        for k in 0..3 {
-            extent[k][0] = extent[k][0].min(b.extent_mm[k][0]);
-            extent[k][1] = extent[k][1].max(b.extent_mm[k][1]);
-        }
-    }
-    let transform = x::placement(settings.orientation, extent);
     let mut meshes = Vec::with_capacity(bodies.len());
     for (key, &solid) in bodies {
         let mesh = tessellate_solid(m, solid, settings.tolerance_mm)?;
-        let vertices: Vec<[f64; 3]> = mesh.positions.iter().map(|p| array(*p)).collect();
-        let mut triangles: Vec<[u32; 3]> = mesh
-            .indices
-            .chunks_exact(3)
-            .map(|t| [t[0], t[1], t[2]])
-            .collect();
-        if x::mesh_volume(&vertices, &triangles) < 0. {
-            for t in &mut triangles {
-                t.swap(1, 2);
-            }
-        }
-        meshes.push(Mesh {
-            name: format!("body {key}"),
-            vertices,
-            triangles,
-        });
+        meshes.push(mesh_of(format!("body {key}"), mesh));
     }
-    let model = x::model_xml(&request.part, &request.revision, settings, &transform, &meshes);
-    let bytes = package(&model)?;
-
-    let facts = x::model_facts(&model_of(&bytes)?)?;
-    let read = read_threemf(&bytes)?;
-    if read.len() != meshes.len() || facts.items.len() != read.len() {
-        return Err(format!(
-            "the build reads back {} object(s) and {} item(s) for {} body(ies)",
-            read.len(),
-            facts.items.len(),
-            meshes.len()
-        )
-        .into());
-    }
-    let mut placed: Vec<(Vec<[f64; 3]>, Vec<[u32; 3]>)> = Vec::with_capacity(read.len());
-    for (k, mesh) in read.iter().enumerate() {
-        let (object, t) = facts.items[k];
-        if object as usize != k + 1 {
-            return Err(format!("build item {} places object {object}", k + 1).into());
-        }
-        let vertices: Vec<[f64; 3]> = mesh
-            .positions
-            .iter()
-            .map(|p| x::apply(&t, array(*p)))
-            .collect();
-        let triangles: Vec<[u32; 3]> = mesh
-            .indices
-            .chunks_exact(3)
-            .map(|t| [t[0], t[1], t[2]])
-            .collect();
-        placed.push((vertices, triangles));
-    }
-    let all: Vec<[f64; 3]> = placed.iter().flat_map(|(v, _)| v.iter().copied()).collect();
-    let volume: f64 = placed.iter().map(|(v, t)| x::mesh_volume(v, t)).sum();
-    let expected_extent = x::placed_extent(&transform, extent);
-    let expected_volume: f64 = measures.iter().map(|b| b.volume_mm3).sum();
-    let volume_bound: f64 = measures
-        .iter()
-        .map(|b| b.area_mm2 * settings.tolerance_mm + b.volume_error_mm3)
-        .sum::<f64>()
-        + 1e-6;
-
-    let up = x::unturn(&transform, [0., 0., 1.]);
-    let floor = expected_extent[2][0];
-    let mut layers = Vec::with_capacity(3);
-    for z in x::layer_heights(expected_extent[2][1] - floor) {
-        let z = floor + z;
-        let (mut mesh_area, mut length) = (0., 0.);
-        for (v, t) in &placed {
-            let (a, l) = x::mesh_section(v, t, z);
-            mesh_area += a;
-            length += l;
-        }
-        let origin = x::unapply(&transform, [0., 0., z]);
-        let mut exact = 0.;
-        for &solid in bodies.values() {
-            exact += section_area(m, solid, origin, up)?;
-        }
-        layers.push(Layer {
-            z_mm: z,
-            mesh_area_mm2: mesh_area,
-            exact_area_mm2: exact,
-            bound_mm2: length * (settings.tolerance_mm + FINE) + 1e-6,
-        });
-    }
-    let recheck = Recheck::compare(
-        Measured {
-            unit: facts.unit,
-            extent_mm: x::mesh_extent(&all),
-            expected_extent_mm: expected_extent,
-            volume_mm3: volume,
-            expected_volume_mm3: expected_volume,
-            volume_bound_mm3: volume_bound,
-            layers,
+    three_mf::build(
+        request,
+        settings,
+        measures,
+        meshes,
+        FINE,
+        |bytes| {
+            Ok(read_threemf(bytes)?
+                .into_iter()
+                .map(|mesh| mesh_of(String::new(), mesh))
+                .collect())
         },
-        settings.tolerance_mm,
-    );
-    Ok(BuildExport {
-        hex: x::hex(&bytes),
-        settings: settings.clone(),
-        extensions: settings.used(),
-        transform,
-        triangles: meshes.iter().map(|m| m.triangles.len()).sum(),
-        recheck,
-    })
+        |origin, up| {
+            let mut area = 0.;
+            for &solid in bodies.values() {
+                area += section_area(m, solid, origin, up)?;
+            }
+            Ok(area)
+        },
+    )
 }

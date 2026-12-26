@@ -1,5 +1,11 @@
 #[cfg(feature = "cad")]
-pub mod brepkit;
+mod brepkit;
+#[cfg(feature = "cad-comparison")]
+pub use brepkit::comparison::comparison_worker;
+#[cfg(feature = "cad")]
+pub use brepkit::METHODS as CAD_METHODS;
+#[cfg(feature = "cad")]
+mod three_mf;
 pub mod exchange;
 pub mod history;
 pub mod kernels;

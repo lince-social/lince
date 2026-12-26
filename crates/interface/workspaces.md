@@ -20,6 +20,8 @@ Choose **Review a workspace folder** to resolve a root and its sibling parts. A 
 
 Use **Export template** to replace local references with named inputs. Review note text and the description before exporting. Resolve the inputs against authorized local Records, saved Proteins and application IDs. The setup preview can select from at most 21 matching IDs per saved Protein. Commit checks the input data again. Normal parsing and recovery never evaluate setup expressions. Activation is atomic and bounded to 256 KiB and 256 operations. A large workspace can be checkpointed in parts even when it exceeds the copy budget.
 
+Open the same template from a workspace created with setup and choose **Preview setup** to see which Record and saved Protein references would change. **Apply reviewed refresh** rechecks access and updates the reviewed bindings together. A private history of approved inputs protects local overrides and deleted items. Application matching, owner-managed slots, positions and other local settings stay as they are.
+
 **New temporary workspace** keeps its layout, undo history and receipts in memory. Closing or discarding it drops those edits. **Keep workspace** first commits a durable copy. Other applications, explicit file edits and explicit Record actions still have their normal persistence. **Allow one Record change** enables one crossing for up to 30 seconds. Switching workspaces or locking cancels that approval.
 
 ## Components and appearance

@@ -295,7 +295,7 @@ impl Project {
                 environment: layout.environment.clone(),
                 version: layout.version,
                 physics: layout.physics,
-                rules: layout.rules.clone(),
+                rules: layout.rules,
                 themes: layout.themes.clone(),
                 theme: layout.theme.clone(),
                 tokens: layout.tokens.clone(),

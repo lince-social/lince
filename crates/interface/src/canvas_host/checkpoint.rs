@@ -187,6 +187,7 @@ struct Cached {
     digest: String,
     stamps: BTreeMap<String, Stamp>,
     baseline: Stamp,
+    directory: Option<SystemTime>,
     split: bool,
 }
 
@@ -259,7 +260,9 @@ impl Files {
     }
 
     fn fresh(&self, pid: Pid, cached: &Cached) -> bool {
-        stamp(&self.recovery, &format!("{}.base", pid.ulid())) == Some(cached.baseline)
+        (cached.directory.is_none()
+            || self.root.metadata().and_then(|m| m.modified()).ok() == cached.directory)
+            && stamp(&self.recovery, &format!("{}.base", pid.ulid())) == Some(cached.baseline)
             && cached
                 .stamps
                 .iter()
@@ -296,16 +299,9 @@ impl Files {
         }
         let mut disk = read(&self.root, &name)?;
         if baseline.is_some() && disk.is_none() {
-            let cached = self
-                .cache
-                .get(&pid)
-                .filter(|cached| self.fresh(pid, cached));
-            name = match cached {
-                Some(cached) => cached.name.clone(),
-                None => self.renamed(pid)?.ok_or_else(|| {
-                    io::Error::other("Workspace file is missing. Saving is paused.")
-                })?,
-            };
+            name = self
+                .renamed(pid)?
+                .ok_or_else(|| io::Error::other("Workspace file is missing. Saving is paused."))?;
             disk = Some(read(&self.root, &name)?.ok_or(io::ErrorKind::NotFound)?);
         } else if baseline
             .as_ref()
@@ -421,6 +417,9 @@ impl Files {
         self.cache.insert(
             pid,
             Cached {
+                directory: (name != canonical)
+                    .then(|| self.root.metadata()?.modified())
+                    .transpose()?,
                 name,
                 definition: live,
                 project: output,
@@ -975,6 +974,12 @@ mod tests {
         let source = fs::read_to_string(&renamed).unwrap();
         assert_eq!(Definition::parse(&source).unwrap(), live);
         fs::copy(&renamed, folder.join("Duplicate.lingua")).unwrap();
+        live.name = "Do not overwrite an ambiguous source".into();
+        assert!(
+            files
+                .checkpoint(pid, live.clone(), |_, _, _| panic!())
+                .is_err()
+        );
         let mut files = Files::open(dir.path()).unwrap();
         assert!(files.checkpoint(pid, live, |_, _, _| panic!()).is_err());
         assert_eq!(fs::read_to_string(&renamed).unwrap(), source);

@@ -34,7 +34,10 @@ fn policy(quantity: bool) -> Value {
 }
 
 async fn fixture() -> (Engine, String, String, String) {
-    let engine = Engine::open_memory().await.unwrap();
+    fixture_on(Engine::open_memory().await.unwrap()).await
+}
+
+async fn fixture_on(engine: Engine) -> (Engine, String, String, String) {
     let record = engine
         .act(
             Action::CreateRecord {
@@ -2402,7 +2405,11 @@ async fn delegated_requests_cannot_borrow_operators_or_replay_their_receipts() {
     }
     assert_eq!(revision(&engine, &workspace).await, 2);
     assert_eq!(
-        act(&engine, Command::List, None).await.unwrap().data.unwrap()["workspaces"][0]["name"],
+        act(&engine, Command::List, None)
+            .await
+            .unwrap()
+            .data
+            .unwrap()["workspaces"][0]["name"],
         "Reviewed"
     );
 }
@@ -2511,10 +2518,15 @@ async fn host_effect_previews_bind_exact_change_caller_record_version_and_review
     };
     *id = proposal.to_owned();
     assert!(act(&engine, other, None).await.is_err());
-    let reject = decision(&engine, &workspace, proposal, false).await.unwrap();
+    let reject = decision(&engine, &workspace, proposal, false)
+        .await
+        .unwrap();
     let rejected = act(&engine, reject.clone(), None).await.unwrap();
     assert_eq!(rejected.data.as_ref().unwrap()["state"], "rejected");
-    assert_eq!(rejected.data, act(&engine, reject, None).await.unwrap().data);
+    assert_eq!(
+        rejected.data,
+        act(&engine, reject, None).await.unwrap().data
+    );
     let saved = act(&engine, approved.clone(), None).await.unwrap();
     assert_eq!(saved.data, act(&engine, approved, None).await.unwrap().data);
     assert_eq!(revision(&engine, &workspace).await, prior + 1);

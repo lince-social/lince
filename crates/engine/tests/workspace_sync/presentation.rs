@@ -182,20 +182,7 @@ async fn exact_selection_edits_merge_independent_work_and_review_overlapping_gro
     assert_eq!(revision(&engine, &workspace).await, 3);
 }
 
-#[tokio::test]
-async fn restricted_record_members_cannot_be_inferred_from_filtered_groups_or_pin_colours() {
-    let (engine, _, record, guest) = fixture().await;
-    let mut layout = grouped();
-    let member = layout.elements[0].id.clone();
-    let group = layout.presentation[&member].group.clone().unwrap();
-    layout.elements[0].component = Component::Builtin {
-        state: ComponentState::Record {
-            record: record.clone(),
-            mode: Default::default(),
-            start_call: None,
-        },
-    };
-    let workspace = publish(&engine, &layout).await;
+async fn second_editor(engine: &Engine) -> String {
     let other = store::records::create(
         &engine.store.pool,
         store::records::NewRecord {
@@ -220,6 +207,24 @@ async fn restricted_record_members_cannot_be_inferred_from_filtered_groups_or_pi
         )
         .await
         .unwrap();
+    other
+}
+
+#[tokio::test]
+async fn restricted_record_members_cannot_be_inferred_from_filtered_groups_or_pin_colours() {
+    let (engine, _, record, guest) = fixture().await;
+    let mut layout = grouped();
+    let member = layout.elements[0].id.clone();
+    let group = layout.presentation[&member].group.clone().unwrap();
+    layout.elements[0].component = Component::Builtin {
+        state: ComponentState::Record {
+            record: record.clone(),
+            mode: Default::default(),
+            start_call: None,
+        },
+    };
+    let workspace = publish(&engine, &layout).await;
+    let other = second_editor(&engine).await;
     let revision = store::auth::person_access(&engine.store.pool, &guest)
         .await
         .unwrap()
@@ -588,4 +593,162 @@ async fn template_catalog_checks_both_records_and_never_returns_or_executes_sour
         .await
         .unwrap();
     assert!(act(&engine, open, None).await.is_err());
+}
+
+#[tokio::test]
+async fn detached_card_geometry_and_author_identity_stay_private_on_reconnect() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = format!("sqlite://{}", dir.path().join("host.sqlite").display());
+    let (engine, workspace, record, guest) = fixture_on(Engine::open(&db).await.unwrap()).await;
+    let other = second_editor(&engine).await;
+    let role = store::auth::role_by_name(&engine.store.pool, "Editor")
+        .await
+        .unwrap()
+        .unwrap();
+    let permission =
+        store::auth::ensure_permission(&engine.store.pool, "workspace", "access_control")
+            .await
+            .unwrap();
+    store::auth::grant(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
+    let item = element(
+        ComponentState::Record {
+            record: record.clone(),
+            mode: Default::default(),
+            start_call: None,
+        },
+        [0.; 2],
+        [100.; 2],
+    );
+    let id = item.id.clone();
+    propose(
+        &engine,
+        &workspace,
+        Change::Add { element: item },
+        Some(&other),
+    )
+    .await;
+    let movement = prepared(
+        &engine,
+        &workspace,
+        Change::Move {
+            element: id.clone(),
+            position: [9999., 8888.],
+        },
+        Some(&guest),
+    )
+    .await
+    .unwrap();
+    let receipt = act(&engine, movement.clone(), Some(&guest))
+        .await
+        .unwrap()
+        .data;
+    let pending = propose(
+        &engine,
+        &workspace,
+        Change::Configure {
+            element: id.clone(),
+            component: note("New label", 0.).component,
+        },
+        Some(&other),
+    )
+    .await;
+    assert_eq!(pending["state"], "pending");
+    let proposal = pending["proposal"].as_str().unwrap();
+    propose(
+        &engine,
+        &workspace,
+        Change::Remove {
+            element: id.clone(),
+        },
+        Some(&other),
+    )
+    .await;
+    propose(
+        &engine,
+        &workspace,
+        Change::Rename {
+            name: "Current".into(),
+        },
+        Some(&other),
+    )
+    .await;
+    let history = Command::History {
+        workspace: workspace.clone(),
+        before: None,
+    };
+    let all = act(&engine, history.clone(), Some(&guest))
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert_eq!(all["changes"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        act(&engine, movement.clone(), Some(&guest))
+            .await
+            .unwrap()
+            .data,
+        receipt
+    );
+    let revision = store::auth::person_access(&engine.store.pool, &guest)
+        .await
+        .unwrap()
+        .unwrap()
+        .revision;
+    store::auth::compare_and_set_read_filter(
+        &engine.store.pool,
+        &guest,
+        Some(r#"{"any":[]}"#),
+        revision,
+    )
+    .await
+    .unwrap();
+    drop(engine);
+    let engine = Engine::open(&db).await.unwrap();
+    let limited = act(&engine, history.clone(), Some(&guest))
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert_eq!(limited["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(limited["changes"][0]["change"]["name"], "Current");
+    assert!(limited["changes"][0]["actor"].is_null());
+    for secret in [&record[..], &id, &other, "[9999.0,8888.0]", proposal] {
+        assert!(!limited.to_string().contains(secret));
+    }
+    assert_eq!(
+        act(&engine, history.clone(), Some(&other))
+            .await
+            .unwrap()
+            .data,
+        Some(all)
+    );
+    assert!(act(&engine, movement, Some(&guest)).await.is_err());
+    let decline = decision(&engine, &workspace, proposal, false)
+        .await
+        .unwrap();
+    assert!(act(&engine, decline.clone(), Some(&guest)).await.is_err());
+    act(&engine, decline, Some(&other)).await.unwrap();
+    store::sqlx::query("UPDATE workspace_change SET record_scope=NULL WHERE workspace_uid=?")
+        .bind(&workspace)
+        .execute(&engine.store.pool)
+        .await
+        .unwrap();
+    let unknown = act(&engine, history.clone(), Some(&other))
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert!(unknown["changes"].as_array().unwrap().is_empty());
+    let local = act(&engine, history.clone(), None)
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert_eq!(local["changes"].as_array().unwrap().len(), 5);
+    store::auth::revoke(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
+    assert!(act(&engine, history, Some(&other)).await.is_err());
 }

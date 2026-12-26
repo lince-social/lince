@@ -59,6 +59,9 @@ pub(super) fn crossings(
     after_layout: &Hosted,
     change: &Change,
 ) -> Result<BTreeMap<String, RecordChanges>, EngineError> {
+    if after_layout.layout.areas.len() == after_layout.layout.disabled_areas.len() {
+        return Ok(BTreeMap::new());
+    }
     let changed = match change {
         Change::Move { element, .. }
         | Change::Configure { element, .. }

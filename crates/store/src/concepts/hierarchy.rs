@@ -69,7 +69,7 @@ pub async fn ancestors_including(
     ancestors_including_on(&mut *pool.acquire().await?, concept_uid).await
 }
 
-pub(super) async fn ancestors_including_on(
+pub async fn ancestors_including_on(
     connection: &mut SqliteConnection,
     concept_uid: &str,
 ) -> Result<Vec<String>, StoreError> {

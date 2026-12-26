@@ -57,14 +57,21 @@ pub(super) async fn authority(
     ))?)
 }
 
+pub(super) struct Review {
+    pub condition: Option<String>,
+    pub record_scope: Option<String>,
+}
+
 pub(super) async fn condition(
     tx: &mut Transaction<'_, Sqlite>,
     hosted: &Hosted,
     proposed: &Hosted,
     change: &Change,
     author: Option<&str>,
-) -> Result<Option<String>, EngineError> {
+) -> Result<Review, EngineError> {
     let crossings = effects::crossings(hosted, proposed, change)?;
+    let references = history::references(hosted, change, &crossings);
+    let record_scope = references.as_ref().map(serde_json::to_string).transpose()?;
     let mut records = crossings.keys().cloned().collect::<BTreeSet<_>>();
     let resolved = adapters::resolve(&hosted.layout, change)?;
     match &resolved {
@@ -80,9 +87,12 @@ pub(super) async fn condition(
         _ => (),
     }
     if records.is_empty() {
-        return Ok(None);
+        return Ok(Review {
+            condition: None,
+            record_scope,
+        });
     }
-    records.extend(change_records(&resolved));
+    records.extend(references.ok_or_else(changed)?);
     let ids = serde_json::to_string(&records)?;
     let revisions: Vec<(String, Option<i64>)> = query_as(
         "SELECT j.value,rr.revision FROM json_each(?) j LEFT JOIN record_revision rr
@@ -95,7 +105,7 @@ pub(super) async fn condition(
         return Err(changed());
     }
     let permissions = rights(tx, author).await?;
-    Ok(Some(nucleus::json::sha256_hex(&(
+    let condition = nucleus::json::sha256_hex(&(
         &hosted.uid,
         hosted.revision,
         change,
@@ -103,7 +113,11 @@ pub(super) async fn condition(
         permissions,
         crossings,
         revisions,
-    ))?))
+    ))?;
+    Ok(Review {
+        condition: Some(condition),
+        record_scope,
+    })
 }
 
 pub(super) async fn issue(
@@ -116,7 +130,9 @@ pub(super) async fn issue(
 ) -> Result<Option<String>, EngineError> {
     let mut proposed = hosted.clone();
     apply(&mut proposed, change)?;
-    let expected = condition(tx, hosted, &proposed, change, author).await?;
+    let expected = condition(tx, hosted, &proposed, change, author)
+        .await?
+        .condition;
     if let Some((_, original)) = proposal
         && original != expected.as_deref()
     {

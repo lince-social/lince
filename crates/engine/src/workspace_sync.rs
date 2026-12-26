@@ -4,6 +4,7 @@ mod catalog;
 mod document;
 mod edit;
 mod effects;
+mod history;
 mod presentation;
 mod records;
 
@@ -1258,6 +1259,11 @@ impl Engine {
         permitted_view: bool,
     ) -> Result<Value, EngineError> {
         client.validate()?;
+        if crate::operation_origin::is_delegated() {
+            return Err(EngineError::Forbidden(
+                "Workspace sharing requires a verified participant on this host.".into(),
+            ));
+        }
         let mut tx = self.store.pool.begin().await?;
         self.require_login_on(&mut tx).await?;
         let hosted = load(&mut tx, workspace).await?;
@@ -1398,6 +1404,8 @@ impl Engine {
                 let row:Option<(String,String,Option<String>,Option<String>)> = store::sqlx::query_as("SELECT actor_uid,change,author_admission,effect_condition FROM workspace_change WHERE workspace_uid=? AND uid=? AND status='pending'").bind(&workspace).bind(&proposal).fetch_optional(&mut *tx).await?;
                 let (author, raw, admission, condition) =
                     row.ok_or_else(|| invalid("Pending proposal unavailable"))?;
+                self.require_change_access_on(&mut tx, actor, &workspace, &proposal)
+                    .await?;
                 crate::login::require_workspace_origin_on(&mut tx, &author, admission.as_deref())
                     .await?;
                 let change: Change = serde_json::from_str(&raw)?;
@@ -1446,7 +1454,8 @@ impl Engine {
                     }
                 }
                 preview["proposal"] = json!(proposal);
-                preview["original_actor"] = json!(author);
+                preview["original_actor"] =
+                    json!(author.and_then(|uid| history::identity(uid, actor, &readable_before)));
                 if let Some(id) = approval::issue(
                     &mut tx,
                     &hosted,
@@ -1596,7 +1605,10 @@ impl Engine {
                 outcome.data = Some(json!({"state":"draft_discarded"}));
             }
             Command::Drafts => {
-                let rows: Vec<(String,Option<String>,String,i64,String)> = store::sqlx::query_as("SELECT uid,host_uid,workspace_uid,base_revision,change FROM workspace_draft WHERE actor_uid=? ORDER BY saved_at DESC,uid DESC LIMIT 128").bind(actor.unwrap_or("")).fetch_all(&self.store.pool).await?;
+                let mut tx = self.store.pool.begin().await?;
+                self.require_login_on(&mut tx).await?;
+                let rows: Vec<(String,Option<String>,String,i64,String)> = store::sqlx::query_as("SELECT uid,host_uid,workspace_uid,base_revision,change FROM workspace_draft WHERE actor_uid=? ORDER BY saved_at DESC,uid DESC LIMIT 128").bind(actor.unwrap_or("")).fetch_all(&mut *tx).await?;
+                tx.commit().await?;
                 let mut drafts = Vec::new();
                 for (uid, host, workspace, base_revision, change) in rows {
                     drafts.push(json!({"uid":uid,"host":host,"workspace":workspace,"base_revision":base_revision,"change":serde_json::from_str::<Value>(&change)?}));
@@ -1604,35 +1616,27 @@ impl Engine {
                 outcome.data = Some(json!({"drafts":drafts}));
             }
             Command::List => {
-                self.require_permission(actor, "workspace:read").await?;
-                let rows: Vec<(String, String, i64)> = store::sqlx::query_as(
-                    "SELECT uid, name, revision FROM shared_workspace ORDER BY name, uid LIMIT 257",
+                let mut tx = self.store.pool.begin().await?;
+                self.require_permission_on(&mut tx, actor, "workspace:read")
+                    .await?;
+                let rows: Vec<String> = store::sqlx::query_scalar(
+                    "SELECT uid FROM shared_workspace ORDER BY name, uid LIMIT 257",
                 )
-                .fetch_all(&self.store.pool)
+                .fetch_all(&mut *tx)
                 .await?;
                 if rows.len() > 256 {
                     return Err(invalid("Workspace catalogue exceeds 256 entries"));
                 }
-                let mut tx = self.store.pool.begin().await?;
                 let mut available = Vec::new();
-                for (uid, name, revision) in rows {
+                for uid in rows {
                     let hosted = load(&mut tx, &uid).await?;
                     if self
-                        .workspace_permission_on(&mut tx, actor, &hosted, "workspace:read")
+                        .workspace_required_on(&mut tx, actor, &hosted)
                         .await
-                        .is_err()
+                        .is_ok()
                     {
-                        continue;
-                    }
-                    let mut required = true;
-                    for capability in &hosted.policy.required_capabilities {
-                        required &= self
-                            .require_permission_on(&mut tx, actor, capability)
-                            .await
-                            .is_ok();
-                    }
-                    if required {
-                        available.push(json!({"uid":uid,"name":name,"revision":revision}));
+                        available
+                            .push(json!({"uid":uid,"name":hosted.name,"revision":hosted.revision}));
                     }
                 }
                 tx.commit().await?;
@@ -1738,60 +1742,10 @@ impl Engine {
                 )
             }
             Command::History { workspace, before } => {
-                self.workspace_view(actor, &workspace, &request.client, false)
-                    .await?;
-                self.require_permission(actor, "workspace:access_control")
-                    .await?;
-                let mut tx = self.store.pool.begin().await?;
-                let hosted = load(&mut tx, &workspace).await?;
-                self.workspace_permission_on(&mut tx, actor, &hosted, "workspace:access_control")
-                    .await?;
-                let graph = crate::access::policy_graph_on(&mut tx, &[])
-                    .await
-                    .map_err(crate::record_policy::denied)?;
-                let readable = self.readable_on(&mut tx, actor, &graph).await?;
-                tx.commit().await?;
-                let rows: Vec<(String,String,i64,Option<i64>,String,String,Option<String>,String)> = store::sqlx::query_as("SELECT uid,actor_uid,base_revision,applied_revision,change,status,reviewed_by,created_at FROM workspace_change WHERE workspace_uid = ? AND (? IS NULL OR uid < ?) ORDER BY uid DESC LIMIT 64").bind(workspace).bind(&before).bind(&before).fetch_all(&self.store.pool).await?;
-                let mut next_cursor = rows.get(63).map(|row| row.0.clone());
-                let mut last_scanned = None;
-                let mut bytes = 0;
-                let mut changes = Vec::new();
-                for (uid, author, base, revision, change, state, reviewer, at) in rows {
-                    if !changes.is_empty() && bytes + change.len() + 1024 > 1048576 {
-                        next_cursor = last_scanned;
-                        break;
-                    }
-                    last_scanned = Some(uid.clone());
-                    let size = change.len() + 1024;
-                    let parsed: Change = serde_json::from_str(&change)?;
-                    if actor.is_some() && !change_records(&parsed).is_subset(&readable) {
-                        continue;
-                    }
-                    if let Change::CreateRecord { draft, .. } = &parsed
-                        && let Some(actor) = actor
-                    {
-                        if let Some(selector) =
-                            protein::read_rules::effective_predicate(&self.store, actor).await?
-                        {
-                            let mut family = std::collections::HashSet::new();
-                            for assertion in &draft.assertions {
-                                family.extend(
-                                    store::concepts::ancestors_including(
-                                        &self.store.pool,
-                                        &assertion.predicate,
-                                    )
-                                    .await?,
-                                );
-                            }
-                            if draft.matches(&selector, &family, draft.validate()?) != Some(true) {
-                                continue;
-                            }
-                        }
-                    }
-                    bytes += size;
-                    changes.push(json!({"uid":uid,"actor":author,"base_revision":base,"revision":revision,"change":parsed,"status":state,"reviewed_by":reviewer,"created_at":at}));
-                }
-                outcome.data = Some(json!({"changes":changes,"next_cursor":next_cursor}));
+                outcome.data = Some(
+                    self.workspace_history(actor, &workspace, before.as_deref())
+                        .await?,
+                );
             }
             Command::Delete {
                 workspace,
@@ -1947,6 +1901,8 @@ impl Engine {
         if let Some((original, result, authority)) = store::sqlx::query_as::<_, (String, String, Option<String>)>("SELECT payload,result,effect_authority FROM workspace_receipt WHERE workspace_uid=? AND actor_uid=? AND request_id=?").bind(workspace).bind(owner).bind(request_id).fetch_optional(&mut *tx).await? {
             if original != payload { return Err(invalid("Workspace request identity was reused for different content")); }
             let data: Value = serde_json::from_str(&result)?;
+            let proposal = data["proposal"].as_str().ok_or_else(|| invalid("Proposal unavailable"))?;
+            self.require_change_access_on(&mut tx, actor, workspace, proposal).await?;
             if let Some(approval) = authority {
                 approval::replay(self, &mut tx, &hosted, actor, &data, &approval).await?;
             }
@@ -1986,8 +1942,10 @@ impl Engine {
                     return Err(invalid("Review the pending changes before submitting more"));
                 }
                 let admission = crate::login::capture_workspace_origin(actor)?;
-                let condition =
-                    approval::condition(&mut tx, &hosted, &proposed, change, actor).await?;
+                let approval::Review {
+                    condition,
+                    record_scope,
+                } = approval::condition(&mut tx, &hosted, &proposed, change, actor).await?;
                 if condition.is_some() && *base_revision != hosted.revision {
                     return Err(stale());
                 }
@@ -2001,7 +1959,7 @@ impl Engine {
                     condition.as_deref(),
                 )
                 .await?;
-                store::sqlx::query("INSERT INTO workspace_change(uid,workspace_uid,actor_uid,base_revision,change,status,created_at,author_admission,effect_condition) VALUES(?,?,?,?,?,?,?,?,?)").bind(&uid).bind(workspace).bind(owner).bind(base_revision).bind(serde_json::to_string(change)?).bind(if pending { "pending" } else { "applied" }).bind(now.to_rfc3339()).bind(admission).bind(condition).execute(&mut *tx).await?;
+                store::sqlx::query("INSERT INTO workspace_change(uid,workspace_uid,actor_uid,base_revision,change,status,created_at,author_admission,effect_condition,record_scope) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(&uid).bind(workspace).bind(owner).bind(base_revision).bind(serde_json::to_string(change)?).bind(if pending { "pending" } else { "applied" }).bind(now.to_rfc3339()).bind(admission).bind(condition).bind(record_scope).execute(&mut *tx).await?;
                 (change.clone(), owner.to_owned(), uid, false, !pending)
             }
             Command::Review {
@@ -2019,6 +1977,8 @@ impl Engine {
                 if state != "pending" {
                     return Err(invalid("This proposal has already been reviewed"));
                 }
+                self.require_change_access_on(&mut tx, actor, workspace, proposal)
+                    .await?;
                 let change: Change = serde_json::from_str(&raw)?;
                 if *approve {
                     crate::login::require_workspace_origin_on(
@@ -2030,7 +1990,9 @@ impl Engine {
                     apply(&mut proposed, &change)?;
                     let author = (!author.is_empty()).then_some(author.as_str());
                     let condition =
-                        approval::condition(&mut tx, &hosted, &proposed, &change, author).await?;
+                        approval::condition(&mut tx, &hosted, &proposed, &change, author)
+                            .await?
+                            .condition;
                     effect_authority = approval::confirm(
                         &mut tx,
                         &hosted,

@@ -8,7 +8,8 @@ pub use catalog::{
 };
 pub use conversion::{convert, convert_exact, set_conversion, set_conversion_exact};
 pub use hierarchy::{
-    add_parent, ancestors_including, descendants_including, nearest_ancestor_in, remove_parent,
+    add_parent, ancestors_including, ancestors_including_on, descendants_including,
+    nearest_ancestor_in, remove_parent,
 };
 
 pub(crate) use conversion::conversion_ratio_on;

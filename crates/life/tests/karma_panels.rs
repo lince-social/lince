@@ -158,7 +158,7 @@ fn commands_are_listed_run_and_saved_by_their_own_receipts() {
     d.click(Role::Button, "Commands").unwrap();
     d.pump();
     let sub = list_sub(&d, karma::commands::COMMANDS);
-    let command = json!({"uid": "r_c", "shell": true, "script": "printf '7\\n'", "arguments": [], "host": null, "unlimited": false, "sample": "7", "history": [{"at": "2030-01-01T00:00:00Z", "status": "completed", "text": "7", "stderr": ""}]});
+    let command = json!({"uid": "r_c", "shell": true, "script": "printf '7\\n'", "arguments": [], "host": null, "unlimited": false, "sample": "7", "latest_numeric": {"current": true, "value": "7"}, "history": [{"at": "2030-01-01T00:00:00Z", "status": "completed", "text": "7", "stderr": ""}]});
     snapshot(
         &mut d,
         sub,

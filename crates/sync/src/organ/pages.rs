@@ -724,6 +724,8 @@ pub(super) fn devices(
     snap: Signal<Value>,
     nav: Nav,
 ) {
+    nav.destinations(w, root, &[Route::Enrol, Route::Automation, Route::Backup]);
+    look::section_heading(w, root, look::tr_text("Device roster"));
     let roster = w.signal(Value::Null);
     w.effect(move |w| {
         let v = w.get(snap);
@@ -747,7 +749,6 @@ pub(super) fn devices(
         look::tr_text("Refresh device status and waiting visitors"),
         json!({"action":"roster-status"}),
     );
-    nav.destinations(w, root, &[Route::Enrol, Route::Automation, Route::Backup]);
 }
 
 pub(super) fn automation(p: &Rc<Panel>, w: &mut W, root: Node) {

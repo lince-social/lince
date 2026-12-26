@@ -58,13 +58,14 @@ jobs:
           bash .github/scripts/reuse-desktop.sh debug "$DESKTOP_RUN"
       - name: Capture and exercise the desktop
         run: |
-          bash .github/actions/linux-build/ubuntu.sh --update mesa-vulkan-drivers
-          export VK_DRIVER_FILES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
-          source .github/scripts/design-home.sh
+          bash .github/test-desktop.sh --image-only
           mkdir -p target/design
-          target/debug/lince drive --host headless --pictures target/design/frames --report target/design/results.json \
-            crates/interface/verification/design/{gallery,organ-overview,organ-pages,organ-pt,26-limit-363,26-limit-364,26-width-big,25-contact-setting,25-record-direct,25-record-esc,26-queue-english,26-queue-pt}.case \
-            crates/interface/cases/{design-search,design-lamps,design-lamps-reopen,edit-panel,edit-panel-narrow,design-selection,design-local,design-reopen,design-operation,design-isolation,transfers,transfers-reopen,fiote-frame,fiote-drafts,fiote-back,fiote-settings}.case
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_MIN_STACK \
+            -v "$PWD/target/debug/lince:/work/target/debug/lince:ro" \
+            -v "$PWD/target/design:/work/target/design" \
+            -v "$PWD/crates/interface:/work/crates/interface:ro" \
+            -v "$PWD/.github/scripts:/work/.github/scripts:ro" \
+            -w /work lince-desktop-test bash .github/scripts/design-checks.sh
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

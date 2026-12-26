@@ -35,12 +35,12 @@ impl Endpoint {
     fn clear(&self,w:&mut World) {
         if let Some(timer)=self.timer.take() { w.cancel_timer(timer); }
         self.armed.set(false);
-        w.set(self.preparing,false);
+        if w.peek(self.preparing).is_some() { w.set(self.preparing,false); }
         self.held.take();
         self.revision.set(self.revision.get().saturating_add(1));
     }
     fn stop(&self,w:&mut World) {
-        w.set(self.watching,false);
+        if w.peek(self.watching).is_some() { w.set(self.watching,false); }
         if let Some((_,scope)) = self.stream.take() && w.rt.scope_alive(scope) {
             w.dispose(scope);
         }

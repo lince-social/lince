@@ -102,6 +102,7 @@ pub(super) fn form_then(
     enabled: bool,
 ) -> Vec<Node> {
     let style = match payload["action"].as_str() {
+        Some("social") if matches!(payload["request"]["command"].as_str(), Some("search" | "save-draft" | "save-profile")) => look::ActionStyle::Primary,
         Some(
             "delete-record"
             | "forget-organ-contact"
@@ -150,7 +151,7 @@ pub(super) fn form_then(
                     move |w| {
                         let v = w.get(chosen);
                         let name = names.iter().find(|(_, o)| *o == v).map_or("", |(n, _)| n);
-                        format!("{caption}: {name}").into()
+                        format!("{} · {}", look::tr_text(&caption), look::tr_text(name)).into()
                     },
                 );
                 w.semantics(
@@ -163,7 +164,7 @@ pub(super) fn form_then(
                 let row = look::wrap_row(w, field);
                 for (name, option) in options {
                     let value = option.clone();
-                    let b = gated(w, row, name, enabled, move |w| {
+                    let b = gated(w, row, look::tr_text(name), enabled, move |w| {
                         w.set(chosen, option.clone())
                     });
                     look::bind_button_selection(w, b, move |w| w.get(chosen) == value);
@@ -192,7 +193,7 @@ pub(super) fn form_then(
                             "none" => "Minimum only",
                             _ => "Named fields",
                         };
-                        format!("{caption}: {name}").into()
+                        format!("{} · {}", look::tr_text(&caption), look::tr_text(name)).into()
                     },
                 );
                 w.semantics(

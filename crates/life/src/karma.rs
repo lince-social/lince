@@ -911,6 +911,12 @@ fn header(
             }
         });
     });
+    let panels = row;
+    panel_button(w, panels, "Scheduled changes", k.schedules.open);
+    panel_button(w, panels, "Commands", k.commands.open);
+    if w.ext::<BehaviorEditor>().is_some() { panel_button(w,panels,"Behaviors",k.behaviors); }
+    panel_button(w, panels, "Ailuros", k.ailuros.open);
+    sim::button(w, panels, k);
     let search = w.node(
         row,
         NodeKind::Box,
@@ -951,14 +957,8 @@ fn header(
         w.untrack(|w| w.set(k2.filter, t.clone()));
         *k2.filter_text.borrow_mut() = t;
     });
-    let panels = look::wrap_row(w, col);
-    panel_button(w, panels, "Scheduled changes", k.schedules.open);
-    panel_button(w, panels, "Commands", k.commands.open);
-    if w.ext::<BehaviorEditor>().is_some() { panel_button(w,panels,"Behaviors",k.behaviors); }
-    panel_button(w, panels, "Ailuros", k.ailuros.open);
-    sim::button(w, panels, k);
     let selected = k.selected;
-    look::report(w, col, "Rule summary", move |w| {
+    let summary = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(look::SMALL, look::MUTED), move |w| {
         let total = w.read(shown_all).len();
         let visible = w.read(shown);
         if total == 0 {
@@ -971,6 +971,11 @@ fn header(
         let selection = w.get(selected);
         let count = visible.iter().filter(|r| selection.contains(&r.id)).count();
         format!("{} of {total} rules · {} enabled · {paused} paused · {count} selected", visible.len(), visible.len() - paused).into()
+    });
+    w.semantics(summary, Semantics {
+        role: Role::Label,
+        name: Some("Rule summary".into()),
+        ..Default::default()
     });
 }
 

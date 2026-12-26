@@ -164,6 +164,60 @@ fn trust(w: &mut W, parent: Node, caption: &str, opening: lince_trust::Opening) 
     });
 }
 
+pub(super) fn details(p: &Rc<Panel>, w: &mut W, out: Node, route: &Route, v: &Value) {
+    let manage = v["can_manage_services"] == true;
+    if let Some(list) = v["servers"].as_array() {
+        *p.servers.borrow_mut() = list.clone();
+    }
+    match route {
+        Route::Posts => render_posts(p, w, out, v, rows(v, "posts")),
+        Route::Profile => profile(p, w, out, &v["profile"]),
+        Route::Searches => {
+            look::section_heading(w, out, look::tr_text("Saved searches"));
+            if !manage {
+                note(
+                    w,
+                    out,
+                    look::tr_text(
+                        "Managing saved searches requires local Organ management access.",
+                    ),
+                );
+            }
+            gated(
+                p,
+                w,
+                out,
+                "Saved searches and notification settings",
+                action(json!({"command":"subscriptions"})),
+                vec![],
+                None,
+                manage,
+            );
+            if let Some(asks) = v.get("asks").filter(|a| a.is_object()) {
+                look::section_heading(w, out, look::tr_text("Ask contacts"));
+                ask(p, w, out, asks, manage);
+            }
+        }
+        Route::Privacy => {
+            if let Some(list) = v.get("servers") {
+                servers(p, w, out, list, manage);
+            }
+            if let Some(g) = v.get("gossip") {
+                gossip(p, w, out, g, manage);
+            }
+            service_settings(
+                p,
+                w,
+                out,
+                &v["settings"],
+                manage,
+                v["services_managed"] == true,
+            );
+        }
+        _ => view(p, w, out, v),
+    }
+}
+
 pub(super) fn view(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) {
     let manage = v["can_manage_services"] == true;
     if let Some(d) = v.get("private_delivery") {
@@ -2011,6 +2065,13 @@ fn my_posts(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, posts: &[Value]) {
         v["can_manage_services"] == true,
         v["services_managed"] == true,
     );
+    render_posts(p, w, out, v, posts);
+    if !v["profile"].is_null() {
+        profile(p, w, out, &v["profile"]);
+    }
+}
+
+fn render_posts(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, posts: &[Value]) {
     let now = chrono::Utc::now().timestamp();
     for post in posts {
         let record = string(post, "record");
@@ -2151,9 +2212,6 @@ fn my_posts(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, posts: &[Value]) {
             vec![],
             None,
         );
-    }
-    if !v["profile"].is_null() {
-        profile(p, w, out, &v["profile"]);
     }
     for job in rows(v, "jobs") {
         line(

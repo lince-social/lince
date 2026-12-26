@@ -370,3 +370,34 @@ fn mail_keeps_one_target_and_rechecks_it_at_confirmation() {
         if v == &json!({"action":"mailbox-mail-now", "organ_uid":"b"}))
     );
 }
+
+#[test]
+fn discovery_keeps_search_terms_and_the_selected_kind_across_independent_tools() {
+    let (mut d, calls) = loaded();
+    open_page(&mut d, "Discovery");
+    let words = d.find(Role::TextInput, "Words to find").unwrap();
+    d.w().set_field_text(words, "tools");
+    click(&mut d, "Needs");
+    click(&mut d, "Ask contacts and saved searches");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1, Request::Organ(Command::Act(v))
+        if v["request"]["command"] == "overview")
+    );
+    finish(
+        &mut d,
+        &calls,
+        json!({"can_manage_services":false, "asks":{}}),
+    );
+    let saved = d
+        .find(Role::Button, "Saved searches and notification settings")
+        .unwrap();
+    assert!(d.c.w.rows.semantics[&saved].disabled);
+    click(&mut d, "Back");
+    assert_eq!(d.c.w.field_text(words), Some("tools"));
+    click(&mut d, "Search discovery");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1, Request::Organ(Command::Act(v))
+        if v["request"]["query"]["direction"] == "need" && v["request"]["query"]["text"] == "tools"
+        && v["request"]["services"] == json!([]))
+    );
+}

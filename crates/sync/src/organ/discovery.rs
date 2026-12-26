@@ -3,31 +3,30 @@ use super::forms::{F, Kind, boolean, line};
 use super::*;
 
 pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav) {
-    nav.destinations(w, root, &[Route::Announce, Route::Privacy]);
-    form(
-        p,
+    nav.destinations(
         w,
         root,
-        "Refresh My posts and services",
-        action(json!({"command":"overview"})),
-        vec![],
-        None,
+        &[
+            Route::Announce,
+            Route::Posts,
+            Route::Conversations,
+            Route::Searches,
+            Route::Privacy,
+        ],
+    );
+    look::section_heading(w, root, look::tr_text("Find announcements"));
+    note(
+        w,
+        root,
+        look::tr_text(
+            "Leave directory IDs blank for a local search. Selected services receive your query.",
+        ),
     );
     form(
         p,
         w,
         root,
-        "Requests and private conversations",
-        action(json!({"command":"requests"})),
-        vec![],
-        None,
-    );
-    section(w, root, "Find announcements");
-    form(
-        p,
-        w,
-        root,
-        "Search local announcements",
+        "Search discovery",
         action(
             json!({"command":"search","query":{"text":"","direction":null,"language":"","area":"","concept":"","unit":"","after":null},"services":[]}),
         ),
@@ -35,6 +34,28 @@ pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav) {
             field(
                 "/request/query/text",
                 "Words to find",
+                Kind::Text,
+                json!(""),
+            ),
+            field(
+                "/request/query/direction",
+                "Announcement type",
+                Kind::Choice(vec![
+                    ("All types", Value::Null),
+                    ("Needs", json!("need")),
+                    ("Contributions", json!("contribution")),
+                ]),
+                Value::Null,
+            ),
+            field(
+                "/request/query/concept",
+                "Concept (optional)",
+                Kind::Text,
+                json!(""),
+            ),
+            field(
+                "/request/query/unit",
+                "Unit (optional)",
                 Kind::Text,
                 json!(""),
             ),
@@ -59,6 +80,36 @@ pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav) {
         ],
         None,
     );
+}
+
+pub(super) fn details(p: &Rc<Panel>, w: &mut W, root: Node, route: Route) {
+    let (caption, command) = match route {
+        Route::Posts => ("Refresh My posts and services", "overview"),
+        Route::Searches => ("Refresh search settings", "overview"),
+        Route::Conversations => ("Refresh requests", "requests"),
+        Route::Profile => ("Refresh public profile", "overview"),
+        Route::Privacy => ("Refresh servers and services", "overview"),
+        _ => return,
+    };
+    let result = w.signal(Value::Null);
+    let panel = p.clone();
+    let refresh =
+        move |w: &mut W| super::submit(&panel, w, action(json!({"command":command})), result);
+    if w.peek(p.busy) == Some(false) {
+        refresh(w);
+    }
+    look::guarded_button(w, root, look::tr_text(caption), p.busy, refresh);
+    if route == Route::Privacy {
+        privacy(p, w, root);
+    }
+    let out = look::stack(w, root);
+    let panel = p.clone();
+    w.effect(move |w| {
+        let data = w.get(result);
+        if !data.is_null() {
+            w.untrack(|w| super::answers::details(&panel, w, out, &route, &data));
+        }
+    });
 }
 
 pub(super) fn announce(p: &Rc<Panel>, w: &mut W, root: Node) {
@@ -90,7 +141,7 @@ pub(super) fn announce(p: &Rc<Panel>, w: &mut W, root: Node) {
     compose(p, w, root, None, &json!({}));
 }
 
-pub(super) fn privacy(p: &Rc<Panel>, w: &mut W, root: Node) {
+fn privacy(p: &Rc<Panel>, w: &mut W, root: Node) {
     form(
         p,
         w,

@@ -27,6 +27,9 @@ pub(super) enum Route {
     Copies,
     Invitations,
     Discovery,
+    Posts,
+    Searches,
+    Conversations,
     Announce,
     Privacy,
     Profile,
@@ -51,6 +54,9 @@ impl Route {
             Self::Carriers => "Carriers and pickup points",
             Self::Copies => "Outgoing copies",
             Self::Invitations => "Carrying requests",
+            Self::Posts => "My announcements",
+            Self::Searches => "Ask contacts and saved searches",
+            Self::Conversations => "Requests and private conversations",
             Self::Announce => "New announcement",
             Self::Privacy => "Server and privacy",
             Self::Discovery => "Discovery",
@@ -340,8 +346,11 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                 Route::Invitations => pages::invitations(&p, w, body),
                 Route::Discovery => discovery::page(&p, w, body, nav),
                 Route::Announce => discovery::announce(&p, w, body),
-                Route::Privacy => discovery::privacy(&p, w, body),
-                Route::Profile => discovery::profile(&p, w, body, &json!({})),
+                Route::Privacy
+                | Route::Posts
+                | Route::Searches
+                | Route::Conversations
+                | Route::Profile => discovery::details(&p, w, body, route.clone()),
                 Route::Connect => identity::mount(&p, w, body),
                 Route::Credits => lince_components::parts::credits(w, body, body, CREDITS),
             }

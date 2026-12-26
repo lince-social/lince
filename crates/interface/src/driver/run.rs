@@ -2023,7 +2023,10 @@ impl Run<'_> {
             });
             match came {
                 Ok(rows) => {
-                    shown.push(json!({ "kind": entry.kind, "name": entry.name, "controls": rows }))
+                    shown.push(json!({
+                        "kind": entry.kind, "name": entry.name, "controls": rows,
+                        "size": entry.size, "task": entry.description,
+                    }))
                 }
                 Err(why) => silent.push(format!("{} ({why})", entry.name)),
             }

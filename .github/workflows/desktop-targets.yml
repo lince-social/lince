@@ -44,14 +44,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - if: runner.os == 'macOS'
-        run: echo "RUSTC_WORKSPACE_WRAPPER=$PWD/institute/packaging/rustc-workspace.sh" >> "$GITHUB_ENV"
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force target
-          rustc --edition=2024 institute/packaging/rustc-workspace-windows.rs -o target/lince-rustc.exe
-          "RUSTC_WORKSPACE_WRAPPER=$PWD\target\lince-rustc.exe" >> $env:GITHUB_ENV
+      - uses: ./.github/actions/native-desktop-toolchain
       - uses: actions/cache@v4
         with:
           path: target/debug

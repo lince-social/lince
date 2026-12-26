@@ -1,0 +1,237 @@
+name: Build Linux release artifacts
+
+on:
+  workflow_call:
+    inputs:
+      cached_lto:
+        type: boolean
+        default: false
+      expected_revision:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  BUILD_TARGET: x86_64-unknown-linux-gnu
+  RUSTFLAGS: "-D warnings"
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+  CARGO_PROFILE_RELEASE_LTO: thin
+  RUST_MIN_STACK: "33554432"
+
+jobs:
+  check:
+    name: Release compiler checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-toolchain
+      - uses: ./.github/actions/rust-artifacts
+        with:
+          scope: linux-release
+      - run: cargo check --locked --release --target "$BUILD_TARGET" -p lince --features instinct,park,facade --timings
+      - name: Test release ordering and Nix packaging
+        run: |
+          python3 -B .github/scripts/test-desktop-release.py
+          bash .github/scripts/test-release-order.sh
+          bash .github/scripts/test-package-flake.sh
+          bash .github/scripts/test-build-inputs.sh
+
+  cad:
+    name: Release CAD worker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-toolchain
+        with:
+          desktop: 'false'
+      - uses: ./.github/actions/rust-artifacts
+        with:
+          scope: linux-cad
+          save: 'true'
+      - name: Verify standalone CAD worker lockfiles
+        run: |
+          for manifest in crates/laboratory/cad-workers/*/Cargo.toml; do
+            echo "Checking $manifest"
+            cargo metadata --locked --format-version 1 --filter-platform "$BUILD_TARGET" \
+              --manifest-path "$manifest" > /dev/null
+          done
+      - run: |
+          cargo build --locked --release --target "$BUILD_TARGET" --timings \
+            --manifest-path crates/laboratory/cad-workers/brepkit/Cargo.toml --target-dir target/cad
+          cd "target/cad/$BUILD_TARGET/release"
+          sha256sum lince-cad-brepkit > CAD.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-cad
+          path: |
+            target/cad/${{ env.BUILD_TARGET }}/release/lince-cad-brepkit
+            target/cad/${{ env.BUILD_TARGET }}/release/CAD.sha256
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 1
+
+  application:
+    name: Optimized desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      LINCE_REVISION: ${{ github.sha }}
+      CACHED_LTO: ${{ inputs.cached_lto }}
+    steps:
+      - name: Verify the requested commit
+        if: inputs.expected_revision != '' && inputs.expected_revision != github.sha
+        run: |
+          echo "::error::The selected revision changed before the release started."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-toolchain
+      - uses: ./.github/actions/rust-artifacts
+        with:
+          scope: linux-release
+          save: 'true'
+      - name: Restore optimized desktop objects
+        if: env.CACHED_LTO == 'true'
+        uses: actions/cache@v4
+        with:
+          path: target/${{ env.BUILD_TARGET }}/release/thinlto/llvmcache-*
+          key: lince-thinlto-${{ env.BUILD_TARGET }}-${{ hashFiles('rust-toolchain.toml', 'crates/xtask/src/park.rs') }}-${{ github.sha }}
+          restore-keys: lince-thinlto-${{ env.BUILD_TARGET }}-${{ hashFiles('rust-toolchain.toml', 'crates/xtask/src/park.rs') }}-
+      - name: Build native Lince
+        run: |
+          if [[ "$CACHED_LTO" == true ]]; then
+            cargo run --locked -p xtask -- release --desktop-only --cached --target "$BUILD_TARGET"
+          else
+            cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --features instinct,park,facade --timings
+          fi
+          directory="target/$BUILD_TARGET/release"
+          if [[ "$CACHED_LTO" == true ]]; then
+            objects=$(find "$directory/thinlto" -name 'llvmcache-*' -type f | wc -l)
+            (( objects > 0 ))
+            echo "Cached release link produced or retained $objects ThinLTO objects." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          timeout 10 "$directory/lince" --build-info > "$directory/release-build-info.json"
+          bash .github/scripts/build-identity.sh release "$directory/release-build-info.json"
+          (cd "$directory" && sha256sum lince release-build-info.json > SHA256SUMS)
+      - name: Verify the institute server behind an HTTPS proxy
+        run: python3 .github/scripts/test-institute-server.py "target/$BUILD_TARGET/release/lince"
+      - run: tar -I 'zstd -T0 -3' -cf target/application.tar.zst -C "target/$BUILD_TARGET/release" lince release-build-info.json SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-application
+          path: target/application.tar.zst
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
+      - name: Upload build timings
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-timings-linux-${{ env.BUILD_TARGET }}-application
+          overwrite: true
+          path: |
+            target/cargo-timings/*.html
+            target/${{ env.BUILD_TARGET }}/cargo-timings/*.html
+          if-no-files-found: ignore
+          retention-days: 7
+
+  binary:
+    name: Release Build
+    needs: [application, cad, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-application
+          path: target
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-cad
+          path: target/${{ env.BUILD_TARGET }}/release
+      - name: Verify the application and worker
+        run: |
+          directory="target/$BUILD_TARGET/release"
+          tar --zstd -xf target/application.tar.zst -C "$directory" lince release-build-info.json SHA256SUMS
+          (cd "$directory" && sha256sum --check --strict SHA256SUMS CAD.sha256)
+          cp "$directory/release-build-info.json" target/
+          bash .github/scripts/build-identity.sh release target/release-build-info.json
+
+      - name: Package Linux binary
+        shell: bash
+        run: |
+          executable=$(realpath "target/$BUILD_TARGET/release/lince")
+          destination=$(realpath -m "binary-artifacts/lince-$BUILD_TARGET.tar.gz")
+          [[ ! -e $(dirname "$executable")/.lince-wrapped ]] || { echo 'Package the compiled ELF before Nix wrapping' >&2; exit 1; }
+          [[ $(od -An -tx1 -N4 "$executable" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected an ELF executable' >&2; exit 1; }
+          mkdir -p "$(dirname "$destination")"
+          temporary=$(mktemp -d "$(dirname "$destination")/park-package-XXXXXX")
+          trap 'rm -rf -- "$temporary"' EXIT
+          root=$temporary/lince
+          mkdir -p "$root"
+          cp target/release-build-info.json "$root/build-info.json"
+          jq -L institute/packaging/linux -es 'include "build-info"; institute_release' "$root/build-info.json" >/dev/null
+          install -Dm755 "$executable" "$root/bin/lince"
+          kernel=$(dirname "$executable")/lince-cad-brepkit
+          [[ $(od -An -tx1 -N4 "$kernel" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected the lince-cad-brepkit ELF beside the application' >&2; exit 1; }
+          install -Dm755 "$kernel" "$root/bin/lince-cad-brepkit"
+          for mapping in \
+              'LICENSE:LICENSE' \
+              'crates/laboratory/cad-workers/brepkit/licenses/brepkit-AGPL-3.0-only.txt:share/licenses/brepkit/LICENSE.txt' \
+              'crates/laboratory/cad-workers/brepkit/licenses/SOURCE.txt:share/licenses/brepkit/SOURCE.txt' \
+              'institute/packaging/linux/wayland-sessions/lince.desktop:share/wayland-sessions/lince.desktop' \
+              'crates/vendor/smithay/LICENSE.txt:share/licenses/smithay/LICENSE.txt' \
+              'institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf:share/lince/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf' \
+              'institute/assets/fonts/NotoSansMonoCJK/OFL.txt:share/licenses/lince/fonts/NotoSansMonoCJK/OFL.txt' \
+              'institute/assets/fonts/NotoSansMonoCJK/CREDITS.txt:share/licenses/lince/fonts/NotoSansMonoCJK/CREDITS.txt' \
+              'institute/packaging/linux/ufw/lince:etc/ufw/applications.d/lince' \
+              'institute/packaging/linux/firewalld/lince.xml:lib/firewalld/services/lince.xml' \
+              'institute/packaging/linux/firewalld/lince-test.xml:lib/firewalld/services/lince-test.xml'; do
+              install -Dm644 "${mapping%%:*}" "$root/${mapping#*:}"
+          done
+          cat > "$root/bin/lince-park-session" <<'LAUNCHER'
+          #!/bin/sh
+          set -eu
+          lince_executable="$(dirname "$(readlink -f "$0")")/lince"
+          if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+              exec "$lince_executable" --park "$@"
+          fi
+          exec dbus-run-session -- "$lince_executable" --park "$@"
+          LAUNCHER
+          chmod 755 "$root/bin/lince-park-session"
+          jq -r .revision "$root/build-info.json" > "$root/revision"
+          compressor='gzip -1'
+          if command -v pigz >/dev/null; then compressor='pigz -1'; fi
+          tar -I "$compressor" -cf "$temporary/archive.tar.gz" -C "$temporary" lince
+          mv "$temporary/archive.tar.gz" "$destination"
+          printf '%s  %s\n' "$(sha256sum "$destination" | cut -d ' ' -f1)" "$(basename "$destination")" > "$destination.sha256"
+          jq -r .target "$root/build-info.json" > "$destination.target"
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: lince-binary-artifacts-${{ env.BUILD_TARGET }}
+          path: binary-artifacts/*
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Upload application build identity
+        uses: actions/upload-artifact@v4
+        with:
+          name: lince-build-info-${{ env.BUILD_TARGET }}
+          path: target/release-build-info.json
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 1

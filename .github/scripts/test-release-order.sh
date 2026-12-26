@@ -11,6 +11,9 @@ export previous=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 export next=cccccccccccccccccccccccccccccccccccccccc
 export membership=ahead published="$previous"
 export releases=$'v1.0\nrolling-601-1\nrolling-600-1\nmain-binary'
+export ALL_DESKTOPS=false
+script="$PWD/.github/scripts/release-order.sh"
+cd "$scratch"
 
 gh() {
   if [[ "${fail_request:-}" == "$1" ]]; then return 1; fi
@@ -24,11 +27,13 @@ gh() {
     "api repos/$GH_REPO/compare/$GITHUB_SHA...$GITHUB_SHA?"*) echo identical ;;
     "api repos/$GH_REPO/compare/"*) echo diverged ;;
     "release download rolling-601-1 --repo $GH_REPO -p lince-update.json -O "*)
-      printf '{"revision":"%s"}' "$published" > "${!#}"
+      jq -n --arg revision "$published" --argjson targets "${targets:-[]}" \
+        '{revision:$revision,assets:[$targets[] | {target:.}]}' > "${!#}"
       ;;
     "release download main-binary --repo $GH_REPO -p lince-flake.tar.gz -D "*)
       mkdir -p "$HOME/lince"
-      printf '{"revision":"%s"}' "$published" > "$HOME/lince/binary.json"
+      printf '{"revision":"%s","url":"https://example/download/%s/lince-x86_64-unknown-linux-gnu.tar.gz"}' \
+        "$published" "${pin:-rolling-601-1}" > "$HOME/lince/binary.json"
       tar -czf "${!#}/lince-flake.tar.gz" -C "$HOME" lince
       ;;
     *) echo "Unexpected request: $*" >&2; return 1 ;;
@@ -41,7 +46,7 @@ check() {
   expected="action=$expected"
   if [[ -n "${3:-}" ]]; then expected="tag=$3"$'\n'"$expected"; fi
   : > "$GITHUB_OUTPUT"
-  if bash .github/scripts/release-order.sh "$channel" > "$scratch/log" 2>&1; then
+  if bash "$script" "$channel" > "$scratch/log" 2>&1; then
     actual=$(< "$GITHUB_OUTPUT")
   else
     [[ ! -s "$GITHUB_OUTPUT" ]]
@@ -72,3 +77,19 @@ workflows=new check rolling skip
 workflows=new check main-binary publish
 published="$GITHUB_SHA" check rolling skip rolling-601-1
 published="$GITHUB_SHA" check main-binary skip
+
+export ALL_DESKTOPS=true ROLLING_TAG=rolling-601-1 published="$GITHUB_SHA"
+export targets='["x86_64-unknown-linux-gnu","x86_64-pc-windows-msvc","aarch64-apple-darwin","x86_64-apple-darwin"]'
+mkdir release-artifacts
+jq -n --argjson targets "$targets" '{assets:[$targets[] | {target:.}]}' > release-artifacts/lince-update.json
+targets='["x86_64-unknown-linux-gnu"]' check rolling publish
+targets='["x86_64-unknown-linux-gnu","x86_64-pc-windows-msvc"]' check rolling publish
+check rolling skip rolling-601-1
+ALL_DESKTOPS=false check rolling skip rolling-601-1
+published="$next" check rolling skip
+pin=rolling-600-1 check main-binary publish
+check main-binary skip
+ROLLING_TAG=rolling-600-1 check main-binary skip
+ALL_DESKTOPS=false pin=rolling-600-1 check main-binary skip
+published="$next" pin=rolling-600-1 check main-binary skip
+echo "Same-revision desktop release ordering checks passed"

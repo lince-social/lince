@@ -1,0 +1,14 @@
+name: Prepare the Windows or macOS compiler
+description: Enable the pinned Rust workspace compiler settings on native desktops
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: echo "RUSTC_WORKSPACE_WRAPPER=$PWD/institute/packaging/rustc-workspace.sh" >> "$GITHUB_ENV"
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force target
+        rustc --edition=2024 institute/packaging/rustc-workspace-windows.rs -o target/lince-rustc.exe
+        "RUSTC_WORKSPACE_WRAPPER=$PWD\target\lince-rustc.exe" >> $env:GITHUB_ENV

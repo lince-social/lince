@@ -66,7 +66,23 @@ case "$status" in
   identical)
     if [[ "$channel" == rolling ]]; then
       [[ "$tag" =~ ^rolling-[0-9]+-[0-9]+$ ]]
+      if [[ ${ALL_DESKTOPS:-false} == true ]]; then
+        missing=$(jq -er --slurpfile requested release-artifacts/lince-update.json '
+          ([$requested[0].assets[].target] - [.assets[].target]) | length
+        ' "$temporary/release.json")
+        if ((missing > 0)); then
+          echo "action=publish" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+      fi
       echo "tag=$tag" >> "$GITHUB_OUTPUT"
+    elif [[ ${ALL_DESKTOPS:-false} == true ]]; then
+      latest=$(awk '/^rolling-/ {print; exit}' <<< "$tags")
+      pin=$(jq -er '.url' "$temporary/release.json")
+      if [[ "$latest" == "$ROLLING_TAG" && "$pin" != */"$ROLLING_TAG"/lince-x86_64-unknown-linux-gnu.tar.gz ]]; then
+        echo "action=publish" >> "$GITHUB_OUTPUT"
+        exit 0
+      fi
     fi
     skip "Revision $published is already published."
     ;;

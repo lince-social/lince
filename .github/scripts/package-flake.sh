@@ -18,9 +18,9 @@ jq -e --arg version "$version" --arg revision "$GITHUB_SHA" --arg target "$targe
   '.version == $version and .revision == $revision and .target == $target' "$temporary/build-info.json" >/dev/null
 digest=$(sha256sum "$asset" | cut -d ' ' -f1)
 url="https://github.com/$GITHUB_REPOSITORY/releases/download/$ROLLING_TAG/$name"
-jq -e --arg revision "$GITHUB_SHA" --arg url "$url" --arg digest "$digest" '
+jq -e --arg revision "$GITHUB_SHA" --arg url "$url" --arg digest "$digest" --arg target "$target" '
   .revision == $revision and .channel == "rolling" and
-  any(.assets[]; .url == $url and .sha256 == $digest)
+  any(.assets[]; .target == $target and .kind == "desktop" and .url == $url and .sha256 == $digest)
 ' "$artifacts/lince-update.json" >/dev/null
 checksum=$(printf '%s' "$digest" | xxd -r -p | base64 -w0)
 jq --arg url "$url" --arg hash "sha256-$checksum" '{features,target,version,revision} + {url:$url,hash:$hash}' "$temporary/build-info.json" > "$root/binary.json"

@@ -121,12 +121,12 @@ impl Temporary {
                     }
                     scope.added.insert(ws);
                 }
-                Setting { pid, key, value } if &**key == KEY => {
-                    if !is(scene, *pid) || value != &Some(Value::Bool(true)) {
-                        return Err(ApplyError::Invalid(
-                            "a workspace lifetime is set at creation",
-                        ));
-                    }
+                Setting { pid, key, value }
+                    if &**key == KEY && (!is(scene, *pid) || value != &Some(Value::Bool(true))) =>
+                {
+                    return Err(ApplyError::Invalid(
+                        "a workspace lifetime is set at creation",
+                    ));
                 }
                 _ => {}
             }

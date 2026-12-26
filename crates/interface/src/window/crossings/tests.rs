@@ -87,6 +87,19 @@ fn an_unreviewed_card_or_area_cannot_cross_an_armed_boundary_even_in_a_batch() {
     );
     assert!(project(&[position(area, 90.), position(card, 150.)], &[card]).is_err());
     assert!(project(&[position(area, 110.)], &[]).unwrap().is_empty());
+    let rotate = |q| SceneOp::SetPlacement {
+        pid: area,
+        value: PlacementValue::Orientation(Some(q)),
+    };
+    assert!(
+        project(&[rotate(Pose::IDENTITY_ROT), position(card, -10.)], &[])
+            .unwrap()
+            .is_empty()
+    );
+    let flat = [rotate(Pose::IDENTITY_ROT), position(card, 150.)];
+    assert!(project(&flat, &[]).is_err());
+    assert_eq!(project(&flat, &[card]).unwrap()[&card], [area]);
+    assert!(project(&[rotate([0., 0., 1., 0.]), position(card, 150.)], &[card]).is_err());
     scene
         .settings
         .insert((area, crate::areas::CHANGES_OFF.into()), Value::Bool(true));

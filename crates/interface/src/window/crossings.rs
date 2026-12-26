@@ -23,13 +23,17 @@ struct Boundary<'a> {
     leaving: bool,
 }
 
+fn area_rotation(p: &Placement) -> lince_scene::Quat {
+    p.orientation.unwrap_or(lince_wire::Pose::IDENTITY_ROT)
+}
+
 impl Boundary<'_> {
     fn contains(&self, card: &Placement) -> Result<bool, String> {
         let p = self.placement;
         if p.workspace != card.workspace {
             return Ok(false);
         }
-        if p.orientation.is_some()
+        if area_rotation(p) != lince_wire::Pose::IDENTITY_ROT
             || p.room.is_some()
             || card.room.is_some()
             || p.pin.is_some()
@@ -110,7 +114,7 @@ fn candidates(
         };
         if scene.areas.contains_key(&pid) || proposed.areas.contains_key(&pid) {
             if moved(a, b)
-                || a.orientation != b.orientation
+                || area_rotation(a) != area_rotation(b)
                 || a.natural != b.natural
                 || scene
                     .areas

@@ -8,6 +8,8 @@ pub mod exchange;
 pub mod feed;
 pub mod ffmpeg;
 pub mod gif;
+#[cfg(not(target_os = "linux"))]
+mod pipe;
 pub mod player;
 pub mod process;
 mod source;

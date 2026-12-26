@@ -1,3 +1,7 @@
+#[cfg(unix)]
+use std::fs::File;
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 mod model;
 mod raster;
 mod render;
@@ -13,9 +17,7 @@ use lince_fiote_castle::character::{Character, Palette, Portrait, Preferences};
 use lince_wire::Wake;
 use serde::de::DeserializeOwned;
 use std::{
-    fs::File,
     io::{self, Read, Write},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, mpsc},
@@ -72,6 +74,23 @@ pub fn install(w: &mut World, data: &Path) {
     );
 }
 fn read<T: Default + DeserializeOwned>(path: &Path) -> io::Result<T> {
+    #[cfg(windows)]
+    let fd = {
+        let parent = crate::private::root(
+            path.parent()
+                .ok_or_else(|| io::Error::other("Missing appearance folder"))?,
+        )?;
+        match crate::private::read(
+            &parent,
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .ok_or_else(|| io::Error::other("Invalid appearance filename"))?,
+        ) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(T::default()),
+            other => other?,
+        }
+    };
+    #[cfg(unix)]
     let fd = match rustix::fs::open(
         path,
         rustix::fs::OFlags::RDONLY
@@ -98,21 +117,27 @@ fn read<T: Default + DeserializeOwned>(path: &Path) -> io::Result<T> {
 }
 fn save(path: &Path, value: &impl serde::Serialize) -> io::Result<()> {
     let tmp = path.with_extension(format!("{}.tmp", lince_scene::Pid::generate()));
-    let mut fd = std::fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(&tmp)?;
+    let mut options = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut fd = options.create_new(true).write(true).open(&tmp)?;
     let res = (|| {
         serde_json::to_writer_pretty(&mut fd, value)?;
         fd.write_all(b"\n")?;
         fd.sync_all()?;
         std::fs::rename(&tmp, path)?;
-        File::open(
-            path.parent()
-                .ok_or_else(|| io::Error::other("Missing settings directory"))?,
-        )?
-        .sync_all()
+        #[cfg(unix)]
+        {
+            File::open(
+                path.parent()
+                    .ok_or_else(|| io::Error::other("Missing settings directory"))?,
+            )?
+            .sync_all()
+        }
+        #[cfg(windows)]
+        {
+            Ok(())
+        }
     })();
     if res.is_err() {
         let _ = std::fs::remove_file(tmp);

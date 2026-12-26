@@ -1,9 +1,10 @@
 use super::{FileAction, Import, Model, Stop, Task, Workshop, World, error, json};
 use lince_laboratory::geist::control::{project::Package, store::Snapshot};
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use std::{
     fs::{self, File},
     io::{Read, Write},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
 };
 
@@ -58,8 +59,10 @@ pub(super) fn write(name: &str, bytes: &[u8]) -> Result<String, String> {
     if bytes.len() > 64 << 20 {
         return Err("Export exceeds 64 MiB".into());
     }
-    let mut file = File::options()
-        .mode(0o600)
+    let mut options = File::options();
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options
         .write(true)
         .create_new(true)
         .open(&path)

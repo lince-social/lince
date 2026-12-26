@@ -368,6 +368,15 @@ struct Detached {
     restore: bool,
 }
 
+#[cfg(windows)]
+fn move_new(from: &Path, to: &Path) -> Result<(), String> {
+    if to.try_exists().map_err(|e| e.to_string())? {
+        return Err("A model already exists there".into());
+    }
+    fs::rename(from, to).map_err(|e| e.to_string())
+}
+
+#[cfg(unix)]
 fn move_new(from: &Path, to: &Path) -> Result<(), String> {
     use rustix::fs::{CWD, RenameFlags, renameat_with};
     renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE).map_err(|e| e.to_string())

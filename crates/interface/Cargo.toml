@@ -159,24 +159,8 @@ lince-document = { path = "../document" }
 # Media references as the backend holds them: read for a source's preview (`adapter/insight.rs`).
 lince-resources = { workspace = true }
 image = { workspace = true, features = ["webp"] }
-# The tray icon (`tray`): a StatusNotifierItem on the session bus.
-ksni = { version = "=0.3.7", default-features = false, features = ["async-io"] }
-# Other programs' windows: the Wayland server, run inside the Stage's loop.
-lince-compositor = { path = "../compositor" }
-# Each calibrated projector is an ordinary xdg-shell client with opaque shared-memory buffers.
-wayland-client = "=0.31.15"
-wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
-# The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.
-lince-host-drm = { path = "../host-drm" }
-# Thread priorities (P-28): nice values per thread, without unsafe code.
-rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "event", "time"] }
-# `SCHED_RESET_ON_FORK` on raised threads (P-67): `sched_setscheduler`, which rustix does not wrap.
-libc = "=0.2.191"
-# The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.
 accesskit = "=0.24.1"
-# Let AccessKit run its private D-Bus connection on Tokio, as the rest of the
-# interface does. An async-io connection leaves a polling blocking pool idle.
-accesskit_unix = { version = "=0.22.1", default-features = false, features = ["tokio"] }
+libc = "=0.2.191"
 # Rows as Content's store takes them.
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 # Wait-free rings between the program's threads.
@@ -199,6 +183,31 @@ tikv-jemalloc-sys = { version = "=0.5.4", optional = true, features = ["stats"] 
 # The memory audit (P-57, `--features measure`): SQLite's own count of the heap it holds (the
 # backend's databases), as the store links it.
 libsqlite3-sys = { version = "=0.40.0", default-features = false, optional = true }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+portable-pty.workspace = true
+notify = "=8.2.2"
+
+[target.'cfg(windows)'.dependencies]
+cap-primitives = "=4.0.3"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "event", "time"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The tray icon (`tray`): a StatusNotifierItem on the session bus.
+ksni = { version = "=0.3.7", default-features = false, features = ["async-io"] }
+# Other programs' windows: the Wayland server, run inside the Stage's loop.
+lince-compositor = { path = "../compositor" }
+# Each calibrated projector is an ordinary xdg-shell client with opaque shared-memory buffers.
+wayland-client = "=0.31.15"
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+# The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.
+lince-host-drm = { path = "../host-drm" }
+# The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.
+# Let AccessKit run its private D-Bus connection on Tokio, as the rest of the
+# interface does. An async-io connection leaves a polling blocking pool idle.
+accesskit_unix = { version = "=0.22.1", default-features = false, features = ["tokio"] }
 
 [features]
 placement-test = ["cell/placement-test"]

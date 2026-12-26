@@ -1,5 +1,6 @@
 use super::{super::runs::Outcome, setup::Job};
 use crate::bus::Reply;
+use crate::private;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use cell::{
     CellRuntime, FioteRequest, FioteService,
@@ -8,7 +9,6 @@ use cell::{
     speech::{Request as Speech, Service},
 };
 use lince_fiote_castle::session::assistant::{Answer, Command};
-use rustix::fs::{Mode, OFlags, openat};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -214,29 +214,14 @@ impl Entries {
     }
 }
 fn private(path: &Path) -> std::io::Result<File> {
-    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let base = rustix::fs::open(path, flags, Mode::empty())?;
-    match rustix::fs::mkdirat(&base, "assistant-requests", Mode::RWXU) {
-        Ok(()) | Err(rustix::io::Errno::EXIST) => (),
-        Err(e) => return Err(e.into()),
-    }
-    Ok(File::from(openat(
-        &base,
-        "assistant-requests",
-        flags,
-        Mode::empty(),
-    )?))
+    let root = private::root(path)?;
+    private::create(&root, "assistant-requests", false)
 }
 fn read(dir: &File, path: &str) -> std::io::Result<Option<Saved>> {
-    let fd = match openat(
-        dir,
-        path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK,
-        Mode::empty(),
-    ) {
-        Ok(f) => File::from(f),
-        Err(rustix::io::Errno::NOENT) => return Ok(None),
-        Err(e) => return Err(e.into()),
+    let fd = match private::read(dir, path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
     };
     if !fd.metadata()?.is_file() {
         return Err(std::io::Error::other("Invalid assistant receipt file"));
@@ -250,23 +235,10 @@ fn read(dir: &File, path: &str) -> std::io::Result<Option<Saved>> {
 }
 fn write(dir: &File, path: &str, s: &Saved) -> std::io::Result<()> {
     let tmp = nucleus::new_uid("pending");
-    let mut f = File::from(openat(
-        dir,
-        tmp.as_str(),
-        OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC,
-        Mode::RUSR | Mode::WUSR,
-    )?);
-    let result = (|| {
-        serde_json::to_writer(&mut f, s)?;
-        f.write_all(b"\n")?;
-        f.sync_all()?;
-        rustix::fs::renameat(dir, tmp.as_str(), dir, path)?;
-        dir.sync_all()
-    })();
-    if result.is_err() {
-        let _ = rustix::fs::unlinkat(dir, tmp.as_str(), rustix::fs::AtFlags::empty());
-    }
-    result
+    private::replace(dir, path, &tmp, |f| {
+        serde_json::to_writer(&mut *f, s)?;
+        f.write_all(b"\n")
+    })
 }
 async fn choose(cell: &CellRuntime, id: &str, text: &str) -> Option<String> {
     let speech = cell.speech.as_ref()?;

@@ -182,6 +182,7 @@ pub fn install(w: &mut World, assets: std::path::PathBuf) -> Rc<Installed> {
     installed
 }
 
+#[cfg(target_os = "linux")]
 pub fn outside_drop_at(w: &mut World, at: [f64; 2]) {
     if let Some(i) = w.ext::<Installed>() {
         i.dropped_at.set(Some(at));

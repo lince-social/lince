@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
+#[cfg(target_os = "linux")]
 use std::fs;
+#[cfg(target_os = "linux")]
 use std::io;
+#[cfg(target_os = "linux")]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -281,6 +284,14 @@ impl Closure {
         self.tree.get(path).map(Vec::as_slice)
     }
 
+    #[cfg(not(target_os = "linux"))]
+    pub fn stage_into(&self, root: &Path, _: &Limitsx) -> Result<Vec<PathBuf>, Excess> {
+        Err(Excess::Path {
+            path: root.display().to_string(),
+            why: crate::unsupported::REASON.into(),
+        })
+    }
+
     pub fn tree_bytes(&self) -> u64 {
         self.tree.values().map(|bytes| bytes.len() as u64).sum()
     }
@@ -322,6 +333,7 @@ impl Closure {
         Ok(())
     }
 
+    #[cfg(target_os = "linux")]
     pub fn stage_into(&self, root: &Path, limits: &Limitsx) -> Result<Vec<PathBuf>, Excess> {
         self.check_tree(limits)?;
         let mut written = Vec::with_capacity(self.tree_order.len());

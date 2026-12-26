@@ -192,6 +192,7 @@ fn dropped(w: &mut World, what: Dropped, at: Option<[f64; 2]>) {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn drag_over(w: &mut World, on: bool) {
     let Some(i) = w.ext::<Installed>() else {
         return;

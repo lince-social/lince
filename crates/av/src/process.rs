@@ -1,8 +1,11 @@
 use crate::error::Error;
+#[cfg(target_os = "linux")]
 use rustix::event::{PollFd, PollFlags, poll};
+#[cfg(target_os = "linux")]
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use std::ffi::OsStr;
 use std::io::Read;
+#[cfg(target_os = "linux")]
 use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -33,12 +36,24 @@ pub fn tool(name: &str) -> Result<PathBuf, Error> {
     }
     let found = std::env::var_os("PATH").and_then(|paths| {
         std::env::split_paths(&paths)
-            .map(|dir| dir.join(name))
+            .map(|dir| {
+                #[cfg(windows)]
+                return dir.join(name).with_extension("exe");
+                #[cfg(unix)]
+                dir.join(name)
+            })
             .find(|candidate| {
-                use std::os::unix::fs::PermissionsExt;
-                candidate
-                    .metadata()
-                    .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    candidate
+                        .metadata()
+                        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                }
+                #[cfg(windows)]
+                {
+                    candidate.is_file()
+                }
             })
     });
     match found {
@@ -52,8 +67,14 @@ pub fn tool(name: &str) -> Result<PathBuf, Error> {
 
 pub(crate) struct Child {
     child: std::process::Child,
+    #[cfg(target_os = "linux")]
     pub out: std::process::ChildStdout,
+    #[cfg(target_os = "linux")]
     err: Option<std::process::ChildStderr>,
+    #[cfg(not(target_os = "linux"))]
+    pub out: crate::pipe::Pipe,
+    #[cfg(not(target_os = "linux"))]
+    err: Option<crate::pipe::Pipe>,
     errors: Vec<u8>,
     reaped: bool,
 }
@@ -68,6 +89,7 @@ impl std::fmt::Debug for Child {
 
 const ERRORS_KEPT: usize = 2048;
 
+#[cfg(target_os = "linux")]
 fn set_nonblocking(fd: impl AsFd) {
     if let Ok(flags) = fcntl_getfl(&fd) {
         let _ = fcntl_setfl(&fd, flags | OFlags::NONBLOCK);
@@ -79,14 +101,16 @@ impl Child {
         program: &PathBuf,
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
     ) -> Result<Child, Error> {
+        #[cfg(unix)]
         use std::os::unix::process::CommandExt;
         let mut command = Command::new(program);
         command
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0);
+            .stderr(Stdio::piped());
+        #[cfg(unix)]
+        command.process_group(0);
         if let Some(hook) = HOOK.get() {
             hook(&mut command);
         }
@@ -98,10 +122,25 @@ impl Child {
             let _ = child.wait();
             return Err(Error::NoDecoder("the decoder has no output".into()));
         };
+        #[cfg(target_os = "linux")]
         set_nonblocking(&out);
+        #[cfg(target_os = "linux")]
         if let Some(err) = &err {
             set_nonblocking(err);
         }
+        #[cfg(not(target_os = "linux"))]
+        let (out, err) = match crate::pipe::Pipe::start(out).and_then(|out| {
+            err.map(crate::pipe::Pipe::start)
+                .transpose()
+                .map(|err| (out, err))
+        }) {
+            Ok(pipes) => pipes,
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::NoDecoder(e.to_string()));
+            }
+        };
         Ok(Child {
             child,
             out,
@@ -115,6 +154,7 @@ impl Child {
         if self.reaped {
             return;
         }
+        #[cfg(target_os = "linux")]
         if let Some(group) = rustix::process::Pid::from_raw(self.child.id() as i32) {
             let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
         }
@@ -195,12 +235,17 @@ impl Child {
                         return Err(Error::Stuck);
                     }
                     self.drain_errors();
-                    let mut fds = [PollFd::new(&self.out, PollFlags::IN)];
-                    let t = rustix::time::Timespec {
-                        tv_sec: left.as_secs() as i64,
-                        tv_nsec: i64::from(left.subsec_nanos()),
-                    };
-                    let _ = poll(&mut fds, Some(&t));
+                    #[cfg(target_os = "linux")]
+                    {
+                        let mut fds = [PollFd::new(&self.out, PollFlags::IN)];
+                        let t = rustix::time::Timespec {
+                            tv_sec: left.as_secs() as i64,
+                            tv_nsec: i64::from(left.subsec_nanos()),
+                        };
+                        let _ = poll(&mut fds, Some(&t));
+                    }
+                    #[cfg(not(target_os = "linux"))]
+                    std::thread::park_timeout(left);
                 }
                 Err(e) => return Err(Error::Decoder(e.to_string())),
             }

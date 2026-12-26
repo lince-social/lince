@@ -1,5 +1,6 @@
 use super::*;
 use std::io::{Read, Seek, Write};
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 
 const SLUG: &str = "practice-disk-note";
@@ -13,6 +14,7 @@ pub(super) async fn apply(
     sessions: &Sessions,
     edit: bool,
 ) -> Result<Value, String> {
+    #[cfg(unix)]
     use rustix::fs::{Mode, OFlags, openat};
     let root = sessions
         .1
@@ -29,12 +31,20 @@ pub(super) async fn apply(
     if dir.canonicalize().map_err(strerr)? != dir {
         return Err("The sample export directory changed".into());
     }
-    let directory = std::fs::File::open(&dir).map_err(strerr)?;
+    let directory = crate::private::root(&dir).map_err(strerr)?;
     for entry in std::fs::read_dir(&dir).map_err(strerr)? {
         let entry = entry.map_err(strerr)?;
-        if !entry.file_type().map_err(strerr)?.is_file()
-            || entry.metadata().map_err(strerr)?.nlink() != 1
-        {
+        #[cfg(unix)]
+        let single = entry.metadata().map_err(strerr)?.nlink() == 1;
+        #[cfg(windows)]
+        let single = one_link(
+            &crate::private::read(
+                &directory,
+                entry.file_name().to_str().ok_or("Invalid export name")?,
+            )
+            .map_err(strerr)?,
+        )?;
+        if !entry.file_type().map_err(strerr)?.is_file() || !single {
             return Err("The sample export contains a non-file entry".into());
         }
     }
@@ -108,6 +118,7 @@ pub(super) async fn apply(
         {
             return Err("Enable the selected practice export before editing".into());
         }
+        #[cfg(unix)]
         let fd = openat(
             &directory,
             NAME,
@@ -115,9 +126,15 @@ pub(super) async fn apply(
             Mode::empty(),
         )
         .map_err(strerr)?;
+        #[cfg(windows)]
+        let fd = crate::private::open(&directory, NAME, true).map_err(strerr)?;
         let mut file = std::fs::File::from(fd);
         let metadata = file.metadata().map_err(strerr)?;
-        if !metadata.is_file() || metadata.nlink() != 1 || metadata.len() > 1_048_576 {
+        #[cfg(unix)]
+        let single = metadata.nlink() == 1;
+        #[cfg(windows)]
+        let single = one_link(&file)?;
+        if !metadata.is_file() || !single || metadata.len() > 1_048_576 {
             return Err("The practice file changed type or size".into());
         }
         let mut previous = String::new();
@@ -148,6 +165,7 @@ pub(super) async fn apply(
         .await
         .map_err(strerr)?
         .ok_or("The sample Record is unavailable")?;
+    #[cfg(unix)]
     let fd = openat(
         &directory,
         NAME,
@@ -155,6 +173,8 @@ pub(super) async fn apply(
         Mode::empty(),
     )
     .map_err(strerr)?;
+    #[cfg(windows)]
+    let fd = crate::private::read(&directory, NAME).map_err(strerr)?;
     let mut body = String::new();
     std::fs::File::from(fd)
         .take(1_048_577)
@@ -169,4 +189,10 @@ pub(super) async fn apply(
         return Err("The practice file and Record have not reconciled".into());
     }
     Ok(json!({"confirmed":true,"record":uid}))
+}
+
+#[cfg(windows)]
+fn one_link(file: &std::fs::File) -> Result<bool, String> {
+    use cap_primitives::fs::{_WindowsByHandle, Metadata};
+    Ok(Metadata::from_file(file).map_err(strerr)?.number_of_links() == Some(1))
 }

@@ -3,6 +3,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::fs;
 use std::io;
+#[cfg(target_os = "linux")]
 use std::os::unix::fs::{DirBuilderExt, FileExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -493,6 +494,7 @@ impl Drop for Invocation {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn bytes_of(input: &Input) -> io::Result<Vec<u8>> {
     let len = usize::try_from(input.len())
         .map_err(|_| io::Error::other("the input is larger than this host can address"))?;
@@ -513,6 +515,14 @@ fn bytes_of(input: &Input) -> io::Result<Vec<u8>> {
     }
     bytes.truncate(done);
     Ok(bytes)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn bytes_of(_: &Input) -> io::Result<Vec<u8>> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        crate::unsupported::REASON,
+    ))
 }
 
 fn scratch_refusal(what: &Path, e: &io::Error) -> Refused {
@@ -574,9 +584,12 @@ pub fn prepare(
             });
         }
         let path = made.input_dir.join(staged_input(adapter, name));
+        #[cfg(target_os = "linux")]
         let written = bytes_of(handle)
             .and_then(|bytes| fs::write(&path, bytes))
             .and_then(|()| fs::set_permissions(&path, fs::Permissions::from_mode(0o400)));
+        #[cfg(not(target_os = "linux"))]
+        let written = bytes_of(handle).and_then(|bytes| fs::write(&path, bytes));
         if let Err(e) = written {
             return Err(scratch_refusal(&path, &e));
         }
@@ -705,6 +718,16 @@ fn fixed_parts(
     Ok(chosen)
 }
 
+fn make_private_directory(path: &Path) -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    return fs::DirBuilder::new().mode(0o700).create(path);
+    #[cfg(not(target_os = "linux"))]
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        format!("{}: {}", path.display(), crate::unsupported::REASON),
+    ))
+}
+
 fn folders(
     adapter: &'static Adapter,
     chosen: Vec<(&'static str, &'static str)>,
@@ -721,7 +744,7 @@ fn folders(
     if let Err(e) = fs::create_dir_all(scratch) {
         return Err(scratch_refusal(scratch, &e));
     }
-    if let Err(e) = fs::DirBuilder::new().mode(0o700).create(&dir) {
+    if let Err(e) = make_private_directory(&dir) {
         return Err(scratch_refusal(&dir, &e));
     }
     let made = Invocation {
@@ -741,7 +764,7 @@ fn folders(
         shim: None,
     };
     for folder in [&made.input_dir, &made.output_dir] {
-        if let Err(e) = fs::DirBuilder::new().mode(0o700).create(folder) {
+        if let Err(e) = make_private_directory(folder) {
             return Err(scratch_refusal(folder, &e));
         }
     }
@@ -806,11 +829,17 @@ pub fn isolation(
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn preflight(adapter: &Adapter, launcher: &Launcher) -> Result<(), Refused> {
     if adapter.requirement == Requirement::Confined && launcher.cgroups().is_err() {
         return Err(Refused::NoIsolation(vec!["memory", "cpu", "processes"]));
     }
     Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn preflight(_: &Adapter, _: &Launcher) -> Result<(), Refused> {
+    Err(Refused::NoIsolation(HOLDS.to_vec()))
 }
 
 pub fn preflight_invocation(inv: &Invocation, launcher: &Launcher) -> Result<(), Refused> {

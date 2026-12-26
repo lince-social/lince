@@ -2173,6 +2173,7 @@ fn spawn_as(
 }
 
 pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
+    #[cfg(target_os = "linux")]
     let _ = rustix::thread::set_name(super::cost::DRIVER);
     if o.one.is_some() {
         return one(config, o);

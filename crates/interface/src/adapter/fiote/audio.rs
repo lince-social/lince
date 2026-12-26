@@ -10,7 +10,6 @@ use lince_fiote_castle::session::voice::{Command, Feedback, Operation};
 use lince_wire::Wake;
 use std::{
     collections::HashMap,
-    os::fd::OwnedFd,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -255,7 +254,10 @@ pub(super) fn note(ctx: &RunCtx, text: &str) {
 
 pub(in crate::adapter) struct Input {
     listener: Listener,
-    fd: async_io::Async<OwnedFd>,
+    #[cfg(target_os = "linux")]
+    fd: async_io::Async<std::os::fd::OwnedFd>,
+    #[cfg(not(target_os = "linux"))]
+    ready: Arc<tokio::sync::Notify>,
     block: Vec<f32>,
     rate: u32,
     ticks: u32,
@@ -269,19 +271,32 @@ impl Input {
     }
     pub fn open_for(audio: &Audio, device: Option<String>, owner: &str) -> Result<Self, String> {
         let lease = crate::media::devices::claim_microphone(owner)?;
-        let wake = Wake::eventfd_always().map_err(|e| e.to_string())?;
-        let fd = wake
-            .fd()
-            .ok_or("Microphone wake unavailable")?
-            .try_clone_to_owned()
-            .map_err(|e| e.to_string())?;
-        let fd = async_io::Async::new(fd).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "linux")]
+        let (wake, fd) = {
+            let wake = Wake::eventfd_always().map_err(|e| e.to_string())?;
+            let fd = wake
+                .fd()
+                .ok_or("Microphone wake unavailable")?
+                .try_clone_to_owned()
+                .map_err(|e| e.to_string())?;
+            let fd = async_io::Async::new(fd).map_err(|e| e.to_string())?;
+            (wake, fd)
+        };
+        #[cfg(not(target_os = "linux"))]
+        let (wake, ready) = {
+            let ready = Arc::new(tokio::sync::Notify::new());
+            let signal = ready.clone();
+            (Wake::callback(move || signal.notify_one()), ready)
+        };
         let listener = audio.listen(device, 2., Some(wake.clone()));
         listener.notify_at(480);
         Ok(Self {
             _lease: lease,
             listener,
+            #[cfg(target_os = "linux")]
             fd,
+            #[cfg(not(target_os = "linux"))]
+            ready,
             block: vec![0.; 8192],
             rate: 0,
             ticks: 0,
@@ -310,6 +325,9 @@ impl Input {
                 }
                 ListenerState::Opening => (),
             }
+            #[cfg(not(target_os = "linux"))]
+            self.ready.notified().await;
+            #[cfg(target_os = "linux")]
             self.fd
                 .read_with(|fd| rustix::io::read(fd, &mut [0u8; 8]).map_err(std::io::Error::from))
                 .await

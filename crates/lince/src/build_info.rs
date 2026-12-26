@@ -12,7 +12,7 @@ pub fn print() -> io::Result<()> {
         "content": {"embedded": false, "delivery": "external"},
         "features": {
             "facade": cfg!(feature = "facade"),
-            "ui": cfg!(all(target_os = "linux", feature = "ui")),
+            "ui": cfg!(all(any(target_os = "linux", target_os = "windows", target_os = "macos"), feature = "ui")),
             "instinct": cfg!(feature = "instinct"),
             "park": cfg!(all(target_os = "linux", feature = "park"))
         }

@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
+#[cfg(target_os = "linux")]
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
@@ -38,9 +39,15 @@ pub struct Dynamic {
 }
 
 pub fn read(path: &Path) -> Result<Dynamic, String> {
+    #[cfg(target_os = "linux")]
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    #[cfg(not(target_os = "linux"))]
+    let file = OpenOptions::new()
+        .read(true)
         .open(path)
         .map_err(|e| format!("{}: {e}", path.display()))?;
     let meta = file
@@ -56,8 +63,18 @@ pub fn read(path: &Path) -> Result<Dynamic, String> {
             .filter(|end| *end <= len)
             .ok_or_else(|| format!("{}: a header points past its end", path.display()))?;
         let mut bytes = vec![0u8; (end - offset) as usize];
+        #[cfg(target_os = "linux")]
         file.read_exact_at(&mut bytes, offset)
             .map_err(|e| format!("{}: {e}", path.display()))?;
+        #[cfg(not(target_os = "linux"))]
+        {
+            use std::io::{Read, Seek, SeekFrom};
+            let mut source = &file;
+            source
+                .seek(SeekFrom::Start(offset))
+                .and_then(|_| source.read_exact(&mut bytes))
+                .map_err(|e| e.to_string())?;
+        }
         Ok(bytes)
     };
     let header = at(0, 64)
@@ -327,6 +344,7 @@ fn u64_at(bytes: &[u8], at: usize) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
     use std::os::unix::fs::symlink;
 
     const X86_64: u16 = 62;

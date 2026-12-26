@@ -13,6 +13,7 @@ mod background;
 mod boards;
 mod bus;
 mod canvas_host;
+#[cfg(target_os = "linux")]
 mod caps;
 mod carry;
 mod castles;
@@ -40,6 +41,7 @@ mod conformation_score;
 mod control_picker;
 mod curated_revision;
 mod depth_changes;
+#[cfg(target_os = "linux")]
 mod e2e;
 mod effect_editor;
 mod effect_preview;
@@ -99,12 +101,15 @@ mod possession;
 mod practice;
 mod practice_fixture;
 mod priority;
+mod private;
 pub mod product;
+#[cfg_attr(not(target_os = "linux"), path = "programs/native.rs")]
 mod programs;
 mod reaction_crossing;
 mod reconstruction_task;
 mod records;
 mod region_review;
+mod relation;
 mod rendering;
 mod representations;
 mod robertson;
@@ -134,6 +139,7 @@ mod window;
 mod workspace;
 mod world3d;
 
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::process::ExitCode;
 
@@ -184,18 +190,24 @@ pub const WORKER_METHODS: &[lince_worker::Method] = &[
         name: lince_world::model::elements::METHOD,
         run: lince_world::model::elements::method,
     },
+    photo_reconstruction::METHOD,
+    depth_changes::METHOD,
 ];
 
 pub fn development(args: Vec<String>) -> ExitCode {
+    #[cfg(target_os = "linux")]
     if args.first().map(String::as_str) == Some(lince_worker::CHILD_COMMAND) {
         return crate::product::bounded_worker();
     }
+    #[cfg(target_os = "linux")]
     if args.first().map(String::as_str) == Some(lince_worker::TOOL_COMMAND) {
         return crate::product::bounded_tool();
     }
+    #[cfg(target_os = "linux")]
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");
     }
+    #[cfg(target_os = "linux")]
     engine::commands::set_child_env(lince_stage::gpu::driver_env::remove_from);
     let config = match config::parse(args.clone()) {
         Ok(config) => config,
@@ -224,10 +236,24 @@ pub fn development(args: Vec<String>) -> ExitCode {
         if cfg!(feature = "jemalloc") && std::env::var_os(JEMALLOC_CONF).is_none() {
             command.env(JEMALLOC_CONF, "background_thread:true,max_background_threads:1,dirty_decay_ms:1000,muzzy_decay_ms:0");
         }
+        #[cfg(unix)]
         let error = command.exec();
+        #[cfg(windows)]
+        let error = match command.status() {
+            Ok(status) => {
+                return if status.success() {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                };
+            }
+            Err(error) => error,
+        };
         return fail(format!("could not restart with networking off: {error}"));
     }
+    #[cfg(target_os = "linux")]
     caps::clear_inherited();
+    #[cfg(target_os = "linux")]
     launch::remember_base_nice();
     if let Err(e) = config::check_separate(&config.data_dir, owner.as_deref()) {
         return fail(e);
@@ -279,6 +305,9 @@ pub fn development(args: Vec<String>) -> ExitCode {
             }
             Err(e) => fail(format!("headless: {e}")),
         },
+        #[cfg(not(target_os = "linux"))]
+        Command::E2e(_) => fail("The headless Stage harness requires Linux"),
+        #[cfg(target_os = "linux")]
         Command::E2e(options) => match e2e::run(&config, options) {
             Ok(record) => {
                 let text = format!("{record:#}");

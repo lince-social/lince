@@ -1,16 +1,26 @@
+#[cfg(not(target_os = "linux"))]
+mod unsupported;
+#[cfg(not(target_os = "linux"))]
+pub use unsupported::{cgroup, child, sealed, seccomp};
+
 pub mod admission;
 pub mod cache;
+#[cfg(target_os = "linux")]
 pub mod cgroup;
+#[cfg(target_os = "linux")]
 pub mod child;
 pub mod closure;
 pub mod fmi;
 pub mod frame;
 pub mod guest;
+#[cfg(target_os = "linux")]
 pub mod landlock;
 pub mod launcher;
 pub mod limits;
 pub mod protocol;
+#[cfg(target_os = "linux")]
 pub mod sealed;
+#[cfg(target_os = "linux")]
 pub mod seccomp;
 pub mod staging;
 pub mod tool;

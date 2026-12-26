@@ -220,17 +220,19 @@ fn place(source: &str) -> Result<(Place, &str), EngineError> {
 }
 
 fn new_file(path: &Path, scope: Scope) -> Result<PathBuf, EngineError> {
-    use std::os::unix::ffi::OsStrExt as _;
     if scope != Scope::File {
         return Err(refused("A new file is one file"));
     }
-    let bytes = path.as_os_str().as_bytes();
-    let last = bytes.rsplit(|b| *b == b'/').next().unwrap_or(bytes);
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let last = bytes
+        .rsplit(|b| std::path::is_separator(*b as char))
+        .next()
+        .unwrap_or(bytes);
     let named = !matches!(last, b"" | b"." | b"..") && !last.contains(&0);
     let (Some(folder), Some(name), true) = (path.parent(), path.file_name(), named) else {
         return Err(refused(NOT_A_NAME));
     };
-    if name.as_bytes() != last {
+    if name.as_encoded_bytes() != last {
         return Err(refused(NOT_A_NAME));
     }
     let folder = folder.canonicalize().map_err(unreadable)?;

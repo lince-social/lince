@@ -4,6 +4,7 @@ use super::{Clip, MAX_TAKE_SECONDS};
 use lince_wire::media::MediaClock;
 use lince_wire::sync::Wake;
 use lince_wire::time::{Ns, now_ns};
+#[cfg(target_os = "linux")]
 use rustix::event::{PollFd, PollFlags, poll};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -531,18 +532,29 @@ impl Service {
             for reply in self.settling.drain(..) {
                 let _ = reply.send(());
             }
-            let timeout = self.deadline().map(|d| {
-                let left = d.saturating_sub(now_ns());
-                rustix::time::Timespec {
-                    tv_sec: (left / 1_000_000_000) as i64,
-                    tv_nsec: (left % 1_000_000_000) as i64,
+            #[cfg(target_os = "linux")]
+            {
+                let timeout = self.deadline().map(|d| {
+                    let left = d.saturating_sub(now_ns());
+                    rustix::time::Timespec {
+                        tv_sec: (left / 1_000_000_000) as i64,
+                        tv_nsec: (left % 1_000_000_000) as i64,
+                    }
+                });
+                match wake.fd() {
+                    Some(fd) => {
+                        let _ = poll(&mut [PollFd::new(&fd, PollFlags::IN)], timeout.as_ref());
+                    }
+                    None => std::thread::yield_now(),
                 }
-            });
-            match wake.fd() {
-                Some(fd) => {
-                    let _ = poll(&mut [PollFd::new(&fd, PollFlags::IN)], timeout.as_ref());
-                }
-                None => std::thread::yield_now(),
+            }
+            #[cfg(not(target_os = "linux"))]
+            if let Some(at) = self.deadline() {
+                std::thread::park_timeout(std::time::Duration::from_nanos(
+                    at.saturating_sub(now_ns()),
+                ));
+            } else {
+                std::thread::park();
             }
             wake.disarm();
             wake.drain();

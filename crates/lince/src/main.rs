@@ -212,14 +212,25 @@ fn main() -> Result<(), Error> {
         }
         return drive(arguments);
     }
-    #[cfg(not(all(target_os = "linux", feature = "ui")))]
+    #[cfg(not(all(
+        any(target_os = "linux", target_os = "windows", target_os = "macos"),
+        feature = "ui"
+    )))]
     if has_arg(&args, "--laboratory-fiote") {
         return Err(Error::other(
             "Laboratory requires a Lince executable with the interface included.",
         ));
     }
     let server_mode = !park_mode
-        && (has_arg(&args, "--server") || cfg!(not(all(target_os = "linux", feature = "ui"))));
+        && (has_arg(&args, "--server")
+            || cfg!(not(all(
+                any(
+                    target_os = "linux",
+                    target_os = "windows",
+                    target_os = "macos"
+                ),
+                feature = "ui"
+            ))));
     #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
     let backend_priority = if !server_mode && !admin::is_command(&args) {
         lince_interface::product::start_of_process();
@@ -263,7 +274,18 @@ fn main() -> Result<(), Error> {
     } else {
         None
     };
-    #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+    #[cfg(all(target_os = "windows", feature = "ui"))]
+    let instance = if server_mode {
+        None
+    } else {
+        let data_dir = utils::config::lince_data_dir()
+            .ok_or_else(|| Error::other("Cannot find the Lince data directory"))?;
+        Some(utils::instance::claim_headless(&data_dir)?)
+    };
+    #[cfg(any(
+        all(target_os = "linux", any(feature = "ui", feature = "park")),
+        all(target_os = "macos", feature = "ui")
+    ))]
     let instance = if !server_mode {
         let data_dir = utils::config::lince_data_dir()
             .ok_or_else(|| Error::other("Cannot find the Lince data directory"))?;
@@ -422,7 +444,10 @@ fn main() -> Result<(), Error> {
         return Ok(());
     }
 
-    #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+    #[cfg(any(
+        all(target_os = "linux", any(feature = "ui", feature = "park")),
+        all(any(target_os = "windows", target_os = "macos"), feature = "ui")
+    ))]
     {
         use lince_interface::product::{Interface, Mode};
         let data_dir = utils::config::lince_data_dir()
@@ -442,7 +467,7 @@ fn main() -> Result<(), Error> {
             Mode::ParkSession
         } else {
             Mode::Window {
-                tray: !has_arg(&args, "--no-tray"),
+                tray: cfg!(target_os = "linux") && !has_arg(&args, "--no-tray"),
             }
         };
         let interface = Interface {
@@ -534,8 +559,15 @@ fn print_help() {
     );
     println!();
     println!("Runs this Lince Cell — Karma, Transfers, sync, file sync and the peer");
-    println!("endpoint. Without --server it also opens the interface's window (Linux);");
-    println!("closing the window keeps the Cell running (recover it from the tray).");
+    println!("endpoint.");
+    if cfg!(feature = "ui") {
+        println!("Without --server Lince opens a desktop window.");
+        if cfg!(target_os = "linux") {
+            println!("Closing the window keeps the Cell running when the tray is available.");
+        } else {
+            println!("Closing the window stops the Cell.");
+        }
+    }
     println!();
     println!("  lince geist [--directory PATH] [--stream]   Read behavior requests from stdin");
     println!("  lince --directory PATH --module-transfer status   Inspect a stopped Cell and its exchange options");
@@ -546,20 +578,25 @@ fn print_help() {
     println!("  lingua FILE          Run a Lingua script; check, fmt, and eval are also available");
     println!("      --directory <path> Override the Lince data directory");
     println!("      --language <en|pt-BR|art-x-ithkuil> Choose the interface language at startup");
-    println!("      --park           Run Lince as the desktop session, on the displays themselves");
-    println!("                       (Linux, park feature; from a free virtual terminal)");
-    println!(
-        "      --park-nested    Run the same desktop session inside the current desktop, in a window"
-    );
-    println!(
-        "      --park-performance-check  Run the Laboratory's stress cases on a temporary Cell"
-    );
-    println!("      --park-duration N  Limit a nested session to N seconds");
-    println!("      --park-outputs N   Simulate N outputs in a nested session");
-    #[cfg(feature = "measure")]
-    println!("      --park-trace FILE  Save per-display timings to a new file when Park ends");
+    #[cfg(all(target_os = "linux", feature = "park"))]
+    {
+        println!(
+            "      --park           Run Lince as the desktop session, on the displays themselves"
+        );
+        println!("                       (Linux, park feature; from a free virtual terminal)");
+        println!(
+            "      --park-nested    Run the same desktop session inside the current desktop, in a window"
+        );
+        println!(
+            "      --park-performance-check  Run the Laboratory's stress cases on a temporary Cell"
+        );
+        println!("      --park-duration N  Limit a nested session to N seconds");
+        println!("      --park-outputs N   Simulate N outputs in a nested session");
+        #[cfg(feature = "measure")]
+        println!("      --park-trace FILE  Save per-display timings to a new file when Park ends");
+        println!("                       Pass -- PROGRAM ARGUMENTS to open an application in Park");
+    }
     println!("      --showoff        Open the saved Laboratory showoff workspace");
-    println!("                       Pass -- PROGRAM ARGUMENTS to open an application in Park");
     println!("      --port <port>     Override the local HTTP listen port");
     println!(
         "      --peer-port <port> Save the peer UDP port for this Cell (default 6175; 0 automatic)"

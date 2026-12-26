@@ -449,6 +449,7 @@ pub fn window_properties(w: &mut World) -> bool {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn identity_of(pid: Pid) -> Arc<str> {
     const DIGITS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     let mut text = String::with_capacity(28);
@@ -459,6 +460,7 @@ fn identity_of(pid: Pid) -> Arc<str> {
     Arc::from(text)
 }
 
+#[cfg(target_os = "linux")]
 pub fn window_profiles(w: &mut World, profiles: Vec<crate::programs::profile::Profile>) {
     let Some(i) = w.ext::<Installed>() else {
         return;

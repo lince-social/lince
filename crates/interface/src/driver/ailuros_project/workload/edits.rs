@@ -267,6 +267,14 @@ impl WaitStart {
             .ok()
     }
 
+    #[cfg(not(target_os = "linux"))]
+    fn realtime() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64
+    }
+    #[cfg(target_os = "linux")]
     fn realtime() -> u64 {
         let t = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
         (t.tv_sec as u64) * 1_000_000_000 + t.tv_nsec as u64
@@ -277,6 +285,9 @@ impl WaitStart {
             std::env::var("LINCE_AUTHORING_WAITS").as_deref() == Ok("1")
         });
         TRACE.then(|| Self {
+            #[cfg(not(target_os = "linux"))]
+            thread: 0,
+            #[cfg(target_os = "linux")]
             thread: rustix::thread::gettid().as_raw_nonzero().get(),
             runnable: Self::runnable(),
             realtime: Self::realtime(),
@@ -287,6 +298,11 @@ impl WaitStart {
 struct Clock(Instant, u64, Option<WaitStart>);
 
 impl Clock {
+    #[cfg(not(target_os = "linux"))]
+    fn cpu() -> u64 {
+        lince_wire::time::thread_cpu_ns()
+    }
+    #[cfg(target_os = "linux")]
     fn cpu() -> u64 {
         let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
         (t.tv_sec as u64) * 1_000_000_000 + t.tv_nsec as u64

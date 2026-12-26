@@ -1,6 +1,7 @@
 #[cfg(feature = "measure")]
 use std::collections::BTreeMap;
 
+#[cfg(target_os = "linux")]
 use rustix::process::{Pid, setpriority_process};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +29,24 @@ pub struct Plan {
     pub base: i32,
 }
 
+#[cfg(not(target_os = "linux"))]
 impl Plan {
+    pub fn probe() -> Plan {
+        Plan {
+            raised: false,
+            base: 0,
+        }
+    }
+    pub fn apply(self, _: Class) -> Result<i32, String> {
+        Ok(0)
+    }
+    pub fn apply_named(self, _: &str, _: Class) -> usize {
+        0
+    }
+}
+
+impl Plan {
+    #[cfg(target_os = "linux")]
     pub fn probe() -> Plan {
         let base = threads()
             .into_iter()
@@ -61,6 +79,7 @@ impl Plan {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub fn apply(self, wanted: Class) -> Result<i32, String> {
         let nice = self.nice(wanted);
         setpriority_process(None, nice).map_err(|e| format!("nice {nice}: {e}"))?;
@@ -70,6 +89,7 @@ impl Plan {
         Ok(nice)
     }
 
+    #[cfg(target_os = "linux")]
     pub fn apply_named(self, name: &str, wanted: Class) -> usize {
         let nice = self.nice(wanted);
         threads()
@@ -82,6 +102,7 @@ impl Plan {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[allow(
     unsafe_code,
     reason = "sched_setscheduler, an FFI call rustix does not wrap (07 §3: FFI)"
@@ -110,6 +131,7 @@ pub fn resets_on_fork() -> bool {
     policy >= 0 && policy & libc::SCHED_RESET_ON_FORK != 0
 }
 
+#[cfg(target_os = "linux")]
 pub fn threads() -> Vec<(i32, String, i32)> {
     let Ok(dir) = std::fs::read_dir("/proc/self/task") else {
         return Vec::new();

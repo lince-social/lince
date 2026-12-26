@@ -27,6 +27,8 @@ enum Wake {
 }
 
 struct State {
+    #[cfg(not(target_os = "linux"))]
+    _watch: Option<notify::RecommendedWatcher>,
     path: PathBuf,
     wake: mpsc::Sender<Wake>,
     source: RefCell<Option<Vec<u8>>>,
@@ -258,6 +260,29 @@ fn place(path: &Path) -> Option<(PathBuf, OsString)> {
     Some((dir.to_path_buf(), path.file_name()?.to_os_string()))
 }
 
+#[cfg(not(target_os = "linux"))]
+fn watch(path: &Path, wake: mpsc::Sender<Wake>) -> Result<notify::RecommendedWatcher, String> {
+    use notify::{RecursiveMode, Watcher};
+    let (dir, name) = place(path).ok_or("The interface configuration has no folder.")?;
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        if let Ok(event) = event
+            && !event.kind.is_access()
+            && event
+                .paths
+                .iter()
+                .any(|p| p.file_name() == Some(name.as_os_str()))
+        {
+            let _ = wake.send(Wake::Changed);
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    watcher
+        .watch(&dir, RecursiveMode::NonRecursive)
+        .map_err(|e| e.to_string())?;
+    Ok(watcher)
+}
+
+#[cfg(target_os = "linux")]
 fn watch(path: &Path, wake: mpsc::Sender<Wake>) -> Result<(), String> {
     use rustix::fs::inotify;
     let fd = inotify::init(inotify::CreateFlags::CLOEXEC).map_err(|e| e.to_string())?;
@@ -416,7 +441,8 @@ pub fn install(w: &mut World, shared: &Rc<Shared>) {
             },
         };
     let (wake, woken) = mpsc::channel();
-    let unwatched = watch(&path, wake.clone()).err().map(Arc::from);
+    let watched = watch(&path, wake.clone());
+    let unwatched = watched.as_ref().err().map(|s| Arc::from(s.as_str()));
     let poster = w.poster();
     let reading = path.clone();
     let unread: Option<Arc<str>> = std::thread::Builder::new()
@@ -426,6 +452,8 @@ pub fn install(w: &mut World, shared: &Rc<Shared>) {
         .map(|e| Arc::from(e.to_string()));
     let exists = matches!(found, Ok(Some(_)));
     let state = Rc::new(State {
+        #[cfg(not(target_os = "linux"))]
+        _watch: watched.ok(),
         path,
         wake,
         source: RefCell::new(source),

@@ -1,5 +1,8 @@
-use std::fs::{self, File, OpenOptions};
+#[cfg(target_os = "linux")]
+use std::fs::OpenOptions;
+use std::fs::{self, File};
 use std::io;
+#[cfg(target_os = "linux")]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
@@ -95,6 +98,15 @@ pub(crate) fn hash_unless(
     }
 }
 
+#[cfg(not(target_os = "linux"))]
+fn open_staged(path: &Path) -> Result<File, String> {
+    Err(format!(
+        "{}: {}",
+        path.display(),
+        crate::unsupported::REASON
+    ))
+}
+
 pub(crate) fn adopt_unless(
     staging: &Path,
     outputs: &[Output],
@@ -114,11 +126,14 @@ pub(crate) fn adopt_unless(
             return Err(format!("output {:?} is not a plain file name", output.name));
         }
         let path = staging.join(&output.name);
+        #[cfg(target_os = "linux")]
         let file: File = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(&path)
             .map_err(|e| format!("output {}: {e}", output.name))?;
+        #[cfg(not(target_os = "linux"))]
+        let file = open_staged(&path)?;
         let meta = file
             .metadata()
             .map_err(|e| format!("output {}: {e}", output.name))?;

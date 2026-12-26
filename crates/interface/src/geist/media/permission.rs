@@ -190,7 +190,7 @@ impl Request {
                 }
             }
             #[cfg(not(unix))]
-            Source::Worker{..}=>return Err("Choose an in-process view on this client".into()),
+            Source::Worker{endpoint,revision,microphone,..}=>{let _=(endpoint,revision,microphone);return Err("Choose an in-process view on this client".into());},
         };
         let grant=if playback {
             grant.with_output(super::playback::reserve(until,&stop).await?)?

@@ -7,7 +7,9 @@ use crate::gif::GifEngine;
 use crate::player::{Command, Event, Events, Info, Media, Options, Shared, State};
 use lince_wire::sync::{Receiver, Wake};
 use lince_wire::time::{Ns, now_ns, real_ns};
+#[cfg(target_os = "linux")]
 use rustix::event::{PollFd, PollFlags, poll};
+#[cfg(target_os = "linux")]
 use std::os::fd::BorrowedFd;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -76,6 +78,7 @@ pub(crate) trait Engine {
 
     fn frame(&mut self, mem: &mut [u8], pos: MediaNs, owed: bool) -> Result<Step, Error>;
 
+    #[cfg(target_os = "linux")]
     fn fds(&self) -> [Option<BorrowedFd<'_>>; 2];
 
     fn sized(&self) -> bool {
@@ -790,39 +793,53 @@ impl Run {
         for reply in self.settling.drain(..) {
             let _ = reply.send(());
         }
-        let timeout = deadline.map(|d| {
-            let left = d.saturating_sub(now_ns());
-            rustix::time::Timespec {
-                tv_sec: (left / 1_000_000_000) as i64,
-                tv_nsec: (left % 1_000_000_000) as i64,
+        #[cfg(target_os = "linux")]
+        {
+            let timeout = deadline.map(|d| {
+                let left = d.saturating_sub(now_ns());
+                rustix::time::Timespec {
+                    tv_sec: (left / 1_000_000_000) as i64,
+                    tv_nsec: (left % 1_000_000_000) as i64,
+                }
+            });
+            let pictures = self.engine.as_ref().map_or([None, None], |e| e.fds());
+            let sound_fd = if sound {
+                self.sound.as_ref().and_then(|s| s.decoder.fd())
+            } else {
+                None
+            };
+            match self.wake.fd() {
+                Some(wake) => {
+                    let waited = [
+                        if decoder { pictures[0] } else { None },
+                        if aside { pictures[1] } else { None },
+                        sound_fd,
+                    ]
+                    .map(|fd| fd.unwrap_or(wake));
+                    let ready = PollFlags::IN;
+                    let _ = poll(
+                        &mut [
+                            PollFd::new(&wake, ready),
+                            PollFd::new(&waited[0], ready),
+                            PollFd::new(&waited[1], ready),
+                            PollFd::new(&waited[2], ready),
+                        ],
+                        timeout.as_ref(),
+                    );
+                }
+                None => std::thread::yield_now(),
             }
-        });
-        let pictures = self.engine.as_ref().map_or([None, None], |e| e.fds());
-        let sound_fd = if sound {
-            self.sound.as_ref().and_then(|s| s.decoder.fd())
-        } else {
-            None
-        };
-        match self.wake.fd() {
-            Some(wake) => {
-                let waited = [
-                    if decoder { pictures[0] } else { None },
-                    if aside { pictures[1] } else { None },
-                    sound_fd,
-                ]
-                .map(|fd| fd.unwrap_or(wake));
-                let ready = PollFlags::IN;
-                let _ = poll(
-                    &mut [
-                        PollFd::new(&wake, ready),
-                        PollFd::new(&waited[0], ready),
-                        PollFd::new(&waited[1], ready),
-                        PollFd::new(&waited[2], ready),
-                    ],
-                    timeout.as_ref(),
-                );
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (decoder, aside, sound);
+            if let Some(at) = deadline {
+                std::thread::park_timeout(std::time::Duration::from_nanos(
+                    at.saturating_sub(now_ns()),
+                ));
+            } else {
+                std::thread::park();
             }
-            None => std::thread::yield_now(),
         }
         self.wake.disarm();
         self.wake.drain();

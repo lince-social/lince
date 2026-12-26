@@ -6,6 +6,7 @@ use crate::source::{Aside, Engine, Resize, Step};
 use lince_wire::time::Ns;
 use std::ffi::OsString;
 use std::io::Read;
+#[cfg(target_os = "linux")]
 use std::os::fd::{AsFd, BorrowedFd};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -305,6 +306,7 @@ impl FfmpegEngine {
             .map(OsString::from),
         );
         let child = Child::start(&tool("ffmpeg")?, args)?;
+        #[cfg(target_os = "linux")]
         let _ = rustix::pipe::fcntl_setpipe_size(
             &child.out,
             layout
@@ -524,6 +526,7 @@ impl Engine for FfmpegEngine {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn fds(&self) -> [Option<BorrowedFd<'_>>; 2] {
         [
             self.process.as_ref().map(|p| p.out.as_fd()),
@@ -678,6 +681,7 @@ impl FfmpegSound {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub fn fd(&self) -> Option<BorrowedFd<'_>> {
         self.process.as_ref().map(|p| p.out.as_fd())
     }

@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use crate::backend::Backend;
 use crate::config::{Config, Host, Opens, WindowOptions};
 
+#[cfg(target_os = "linux")]
 pub fn start_of_process() {
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");
@@ -14,14 +15,17 @@ pub fn start_of_process() {
     crate::launch::remember_base_nice();
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug)]
 pub struct BackendPriority(Option<i32>);
 
+#[cfg(target_os = "linux")]
 pub fn backend_priority() -> BackendPriority {
     let plan = crate::priority::Plan::probe();
     BackendPriority((!plan.raised).then(|| plan.nice(crate::priority::Class::Lowered)))
 }
 
+#[cfg(target_os = "linux")]
 impl BackendPriority {
     pub fn on_thread_start(self) -> impl Fn() + Send + Sync + 'static {
         move || self.lower()
@@ -62,7 +66,7 @@ pub struct Interface<'a> {
     pub data_dir: PathBuf,
     pub runtime: tokio::runtime::Handle,
     pub cell: cell::CellRuntime,
-    pub instance: Option<&'a utils::instance::Instance>,
+    pub instance: Option<&'a crate::tray::Instance>,
     pub mode: Mode,
     pub applications: Vec<Vec<String>>,
     pub showoff: bool,
@@ -197,22 +201,36 @@ pub fn drive(arguments: Vec<String>) -> ExitCode {
     crate::development(all)
 }
 
+#[cfg(target_os = "linux")]
 pub fn bounded_worker() -> ExitCode {
     let mut methods = lince_laboratory::METHODS.to_vec();
     methods.extend_from_slice(crate::WORKER_METHODS);
-    methods.push(crate::photo_reconstruction::METHOD);
-    methods.push(crate::depth_changes::METHOD);
     lince_worker::child::main_with(&methods)
 }
 
+#[cfg(target_os = "linux")]
 pub fn bounded_tool() -> ExitCode {
     lince_worker::child::exec_tool()
 }
 
 pub fn restart(program: &Path) -> io::Error {
-    use std::os::unix::process::CommandExt;
     let mut command = std::process::Command::new(program);
     command.args(std::env::args_os().skip(1));
+    #[cfg(target_os = "linux")]
     lince_stage::gpu::driver_env::remove_from(&mut command);
-    command.exec()
+    replace_process(&mut command)
+}
+
+pub(crate) fn replace_process(command: &mut std::process::Command) -> std::io::Error {
+    #[cfg(unix)]
+    use std::os::unix::process::CommandExt;
+    #[cfg(unix)]
+    {
+        command.exec()
+    }
+    #[cfg(windows)]
+    match command.spawn() {
+        Ok(_) => std::process::exit(0),
+        Err(error) => error,
+    }
 }

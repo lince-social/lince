@@ -48,21 +48,23 @@ fn draft_path(dir: &Path, file: &str) -> PathBuf {
 
 fn draft_save(dir: &Path, file: &str, name: &str, text: &str) -> Result<(), String> {
     use std::io::Write;
+    #[cfg(unix)]
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let said = |e: std::io::Error| e.to_string();
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
-        .map_err(said)?;
+    let mut options = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    options.mode(0o700);
+    options.recursive(true).create(dir).map_err(said)?;
     let path = draft_path(dir, file);
     let beside = path.with_extension("tmp");
     let bytes = serde_json::json!({ "file": file, "name": name, "text": text }).to_string();
-    let mut out = std::fs::OpenOptions::new()
+    let mut options = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut out = options
         .write(true)
         .create(true)
         .truncate(true)
-        .mode(0o600)
         .open(&beside)
         .map_err(said)?;
     out.write_all(bytes.as_bytes()).map_err(said)?;

@@ -2378,6 +2378,11 @@ impl Run<'_> {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
+pub(super) fn cpu_ms() -> f64 {
+    0.0
+}
+#[cfg(target_os = "linux")]
 pub(super) fn cpu_ms() -> f64 {
     let t = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
     t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6

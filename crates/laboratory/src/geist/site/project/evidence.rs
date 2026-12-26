@@ -305,12 +305,7 @@ impl SiteIndex {
                 }
             }
         }
-        let mut secret = [0u8; 32];
-        if rustix::rand::getrandom(&mut secret, rustix::rand::GetRandomFlags::NONBLOCK)
-            .map_err(|e| e.to_string())? != secret.len()
-        {
-            return Err("Could not reserve a private cursor".into());
-        }
+        let secret = crate::geist::control::service::nonce()?;
         Ok(Self {
             principal, head, query: digest(query)?, revision: world.revision, epoch: world.grant_epoch,
             created: Instant::now(), secret, rows: terrain.unwrap_or(Rows::Items(items)), bytes, built,

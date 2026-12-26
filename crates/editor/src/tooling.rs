@@ -25,7 +25,7 @@ pub fn spawn(
     Ok(runtime.as_ref().map_err(Clone::clone)?.spawn(future))
 }
 
-pub(crate) struct Process(pub Child, Option<u32>);
+pub(crate) struct Process(pub Child, #[cfg(unix)] Option<u32>);
 
 impl Drop for Process {
     fn drop(&mut self) {
@@ -65,7 +65,7 @@ pub(crate) fn launch(command: &[String], directory: &Path) -> Result<Process> {
         use std::os::unix::process::CommandExt;
         process.as_std_mut().process_group(0);
     }
-    process.spawn().map(|child| { let id = child.id(); Process(child, id) }).map_err(|error| format!("Cannot start {executable}: {error}. Install it through your distribution or Nix environment, or enter its full path."))
+    process.spawn().map(|child| { #[cfg(unix)] let id = child.id(); Process(child, #[cfg(unix)] id) }).map_err(|error| format!("Cannot start {executable}: {error}. Install it through your distribution or Nix environment, or enter its full path."))
 }
 
 pub(crate) async fn bounded_read(input: impl AsyncRead + Unpin, limit: usize) -> Result<Vec<u8>> {

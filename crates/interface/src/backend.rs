@@ -53,10 +53,13 @@ impl Backend {
     }
 
     pub fn open_at(cell_dir: &Path, threads: usize, nice: Option<i32>) -> io::Result<Backend> {
+        #[cfg(not(target_os = "linux"))]
+        let _ = nice;
         let dir = cell_dir.to_path_buf();
         std::thread::Builder::new()
             .name("backend-open".into())
             .spawn(move || -> io::Result<Backend> {
+                #[cfg(target_os = "linux")]
                 if let Some(n) = nice {
                     rustix::process::setpriority_process(None, n)?;
                 }
@@ -66,6 +69,7 @@ impl Backend {
                     .thread_name("backend")
                     .thread_stack_size(32 * 1024 * 1024)
                     .enable_all();
+                #[cfg(target_os = "linux")]
                 if let Some(n) = nice {
                     builder.on_thread_start(move || {
                         let _ = rustix::process::setpriority_process(None, n);

@@ -1,14 +1,33 @@
 use super::{Frame, Incoming, LARGE, MAX_PARAMETERS, Outgoing, SMALL, nonce};
+#[cfg(target_os = "linux")]
 use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType, socket_with};
 use std::io::{self, ErrorKind, Read, Write};
-use std::os::unix::net::UnixStream;
+#[cfg(unix)]
+pub(super) use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
+#[cfg(windows)]
+pub(super) use uds_windows::UnixStream;
 
+#[cfg(not(target_os = "linux"))]
+pub(super) fn address(path: &Path) -> Result<(), String> {
+    if path.as_os_str().as_encoded_bytes().contains(&0) {
+        return Err("invalid Unix socket address".into());
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn connect(path: &Path) -> Result<UnixStream, String> {
+    UnixStream::connect(path).map_err(|e| format!("policy connection failed: {e}"))
+}
+
+#[cfg(target_os = "linux")]
 pub(super) fn address(path: &Path) -> Result<SocketAddrUnix, String> {
     SocketAddrUnix::new(path).map_err(|e| format!("invalid Unix socket address: {e}"))
 }
 
+#[cfg(target_os = "linux")]
 pub(super) fn connect(path: &Path) -> Result<UnixStream, String> {
     let fd = socket_with(
         AddressFamily::UNIX,

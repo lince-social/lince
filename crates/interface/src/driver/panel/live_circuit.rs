@@ -83,6 +83,12 @@ fn stream(rate: u32, mut filter: Filter, cancel: &AtomicBool) -> Result<Vec<Stri
     let output = devices::watch_output();
     let faults = output.borrow().failures;
     let audio = devices::audio()?;
+    #[cfg(not(target_os = "linux"))]
+    let wake = {
+        let current = std::thread::current();
+        lince_wire::Wake::callback(move || current.unpark())
+    };
+    #[cfg(target_os = "linux")]
     let wake = lince_wire::Wake::eventfd_always().map_err(|e| e.to_string())?;
     let mut playback = audio
         .monitor_voice(Arc::new(lince_wire::media::MediaClock::new()), wake)

@@ -364,6 +364,7 @@ impl PointerSettings {
         Ok(())
     }
 
+    #[cfg(target_os = "linux")]
     pub fn apply(&self, input: &mut lince_host_drm::config::InputConfig) {
         if let Some(tap) = self.tap {
             input.tap = Some(tap);
@@ -563,7 +564,11 @@ pub fn starts_program(id: &str) -> bool {
 }
 
 fn terminal_program(term: Option<std::ffi::OsString>, path: Option<std::ffi::OsString>) -> String {
+    #[cfg(windows)]
+    let executable = |path: &Path| path.is_file() || path.with_extension("exe").is_file();
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
+    #[cfg(unix)]
     let executable = |path: &Path| {
         path.metadata()
             .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)

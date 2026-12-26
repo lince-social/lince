@@ -194,7 +194,9 @@ fn init(root: &Path, lineage: Option<&str>) -> io::Result<()> {
         ));
     }
     let dir = root.join(CONTROL);
-    let mut create = fs::DirBuilder::new();
+    let create = fs::DirBuilder::new();
+    #[cfg(unix)]
+    let mut create = create;
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;

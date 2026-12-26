@@ -28,12 +28,7 @@ fn main() {
     let directory = "freedoom/vendor/engine";
     println!("cargo:rerun-if-changed={directory}");
     println!("cargo:rerun-if-changed=freedoom/host.c");
-    if std::env::var("CARGO_CFG_TARGET_FAMILY").expect("Cargo specifies the target family")
-        != "unix"
-    {
-        if std::fs::read(&executable).ok().as_deref() != Some(&[]) {
-            std::fs::write(executable, []).expect("write unavailable game host");
-        }
+    if std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo specifies the target family") != "linux" {
         return;
     }
     let mut build = cc::Build::new();

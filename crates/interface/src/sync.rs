@@ -458,19 +458,19 @@ pub fn install(
     }
 }
 pub fn capture_and_reopen(base: &Path, request: BackupRequest) -> std::io::Error {
-    use std::os::unix::process::CommandExt;
     let result = match cell::owner_backup::capture_stopped(base, request) {
         Ok(_) => "Encrypted owner backup saved".to_owned(),
         Err(e) => format!("Owner backup failed: {e}"),
     };
     match std::env::current_exe() {
-        Ok(program) => std::process::Command::new(program)
-            .args(std::env::args_os().skip(1))
-            .env(
-                "LINCE_OWNER_BACKUP_OUTCOME",
-                format!("{} {result}", std::process::id()),
-            )
-            .exec(),
+        Ok(program) => crate::product::replace_process(
+            std::process::Command::new(program)
+                .args(std::env::args_os().skip(1))
+                .env(
+                    "LINCE_OWNER_BACKUP_OUTCOME",
+                    format!("{} {result}", std::process::id()),
+                ),
+        ),
         Err(e) => e,
     }
 }

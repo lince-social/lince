@@ -1,8 +1,7 @@
-use rustix::fs::{Mode, OFlags, openat};
+use crate::private;
 use std::{
     fs::File,
     io::{self, Read},
-    os::fd::AsFd,
     sync::Arc,
 };
 
@@ -11,15 +10,10 @@ pub struct Recordings(File);
 
 impl Recordings {
     pub fn resume(dir: &File) -> io::Result<Option<Self>> {
-        match openat(
-            dir,
-            "recordings",
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        ) {
-            Ok(fd) => Ok(Some(Self(fd.into()))),
-            Err(rustix::io::Errno::NOENT) => Ok(None),
-            Err(e) => Err(e.into()),
+        match private::subdir(dir, "recordings") {
+            Ok(fd) => Ok(Some(Self(fd))),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
         }
     }
 
@@ -43,12 +37,7 @@ impl Recordings {
         let read = || -> io::Result<Vec<u8>> {
             let name = Self::name(path)
                 .ok_or_else(|| io::Error::other("Choose a WAV file in this sample's recordings"))?;
-            let f = File::from(openat(
-                &self.0,
-                name,
-                OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-                Mode::empty(),
-            )?);
+            let f = private::read(&self.0, name)?;
             let metadata = f.metadata()?;
             let limit = limit.min(64 << 20);
             if !metadata.is_file() || metadata.len() > limit {
@@ -82,8 +71,9 @@ impl Recordings {
         read().map(Into::into).map_err(|e| e.to_string().into())
     }
 
+    #[cfg(unix)]
     pub fn list(&self) -> io::Result<Vec<String>> {
-        let dir = rustix::fs::Dir::read_from(self.0.as_fd())?;
+        let dir = rustix::fs::Dir::read_from(&self.0)?;
         let mut names = Vec::new();
         for entry in dir {
             let entry = entry?;
@@ -93,6 +83,19 @@ impl Recordings {
             let path = format!("recordings/{name}");
             if Self::name(&path).is_some() && entry.file_type() == rustix::fs::FileType::RegularFile
             {
+                names.push(path);
+            }
+        }
+        names.sort_unstable();
+        Ok(names)
+    }
+    #[cfg(windows)]
+    pub fn list(&self) -> io::Result<Vec<String>> {
+        let mut names = vec![];
+        for entry in cap_primitives::fs::read_dir(&self.0, std::path::Path::new("."))? {
+            let entry = entry?;
+            let path = format!("recordings/{}", entry.file_name().to_string_lossy());
+            if Self::name(&path).is_some() && entry.file_type()?.is_file() {
                 names.push(path);
             }
         }

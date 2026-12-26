@@ -1,15 +1,22 @@
+#[cfg(target_os = "linux")]
 use std::collections::BTreeMap;
+#[cfg(target_os = "linux")]
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::fs;
-use std::io::{self, Cursor, Read, Write};
+#[cfg(target_os = "linux")]
+use std::io;
+use std::io::{Cursor, Read, Write};
+#[cfg(target_os = "linux")]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
 use crate::frame;
 use crate::limits::MIB;
+#[cfg(target_os = "linux")]
 use crate::protocol::ConfinementReport;
 
 pub const FMI_VERSION: &str = "3.0";
@@ -21,7 +28,9 @@ pub const MAX_STATE_BYTES: usize = frame::MAX_FRAME - 4096;
 
 pub const MAX_VALUES: usize = 16_384;
 
+#[cfg(target_os = "linux")]
 const MAX_LOG: usize = 64;
+#[cfg(target_os = "linux")]
 const MAX_LOG_LINE: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,6 +171,7 @@ pub fn library_paths() -> Vec<PathBuf> {
     paths
 }
 
+#[cfg(target_os = "linux")]
 pub fn serve(
     channel: &UnixStream,
     open: &Open,
@@ -201,10 +211,12 @@ pub fn serve(
     }
 }
 
+#[cfg(target_os = "linux")]
 fn answer(channel: &UnixStream, reply: Reply) -> io::Result<()> {
     frame::write(channel, &response(reply, take_log())).map(|_| ())
 }
 
+#[cfg(target_os = "linux")]
 fn response(reply: Reply, mut log: Vec<String>) -> Answer {
     if let Reply::Bytes(bytes) = &reply {
         let mut remaining = frame::MAX_FRAME.saturating_sub(bytes.len() + 128);
@@ -313,11 +325,17 @@ pub fn unpack(
     })
 }
 
+#[cfg(target_os = "linux")]
 type Instance = *mut c_void;
+#[cfg(target_os = "linux")]
 type FmuState = *mut c_void;
+#[cfg(target_os = "linux")]
 type Status = c_int;
+#[cfg(target_os = "linux")]
 type LogMessage = extern "C" fn(*mut c_void, Status, *const c_char, *const c_char);
+#[cfg(target_os = "linux")]
 type GetVersion = unsafe extern "C" fn() -> *const c_char;
+#[cfg(target_os = "linux")]
 type InstantiateCoSimulation = unsafe extern "C" fn(
     *const c_char,
     *const c_char,
@@ -332,11 +350,17 @@ type InstantiateCoSimulation = unsafe extern "C" fn(
     Option<LogMessage>,
     *const c_void,
 ) -> Instance;
+#[cfg(target_os = "linux")]
 type FreeInstance = unsafe extern "C" fn(Instance);
+#[cfg(target_os = "linux")]
 type EnterInitializationMode = unsafe extern "C" fn(Instance, bool, f64, f64, bool, f64) -> Status;
+#[cfg(target_os = "linux")]
 type InstanceOnly = unsafe extern "C" fn(Instance) -> Status;
+#[cfg(target_os = "linux")]
 type GetFloat64 = unsafe extern "C" fn(Instance, *const u32, usize, *mut f64, usize) -> Status;
+#[cfg(target_os = "linux")]
 type SetFloat64 = unsafe extern "C" fn(Instance, *const u32, usize, *const f64, usize) -> Status;
+#[cfg(target_os = "linux")]
 type DoStep = unsafe extern "C" fn(
     Instance,
     f64,
@@ -347,18 +371,29 @@ type DoStep = unsafe extern "C" fn(
     *mut u8,
     *mut f64,
 ) -> Status;
+#[cfg(target_os = "linux")]
 type GetFmuState = unsafe extern "C" fn(Instance, *mut FmuState) -> Status;
+#[cfg(target_os = "linux")]
 type SetFmuState = unsafe extern "C" fn(Instance, FmuState) -> Status;
+#[cfg(target_os = "linux")]
 type FreeFmuState = unsafe extern "C" fn(Instance, *mut FmuState) -> Status;
+#[cfg(target_os = "linux")]
 type SerializedSize = unsafe extern "C" fn(Instance, FmuState, *mut usize) -> Status;
+#[cfg(target_os = "linux")]
 type SerializeFn = unsafe extern "C" fn(Instance, FmuState, *mut u8, usize) -> Status;
+#[cfg(target_os = "linux")]
 type DeserializeFn = unsafe extern "C" fn(Instance, *const u8, usize, *mut FmuState) -> Status;
 
+#[cfg(target_os = "linux")]
 const OK: Status = 0;
+#[cfg(target_os = "linux")]
 const WARNING: Status = 1;
+#[cfg(target_os = "linux")]
 const DISCARD: Status = 2;
+#[cfg(target_os = "linux")]
 const ERROR: Status = 3;
 
+#[cfg(target_os = "linux")]
 fn status_name(status: Status) -> String {
     match status {
         OK => "fmi3OK".to_string(),
@@ -370,12 +405,15 @@ fn status_name(status: Status) -> String {
     }
 }
 
+#[cfg(target_os = "linux")]
 static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+#[cfg(target_os = "linux")]
 fn take_log() -> Vec<String> {
     std::mem::take(&mut *LOG.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
+#[cfg(target_os = "linux")]
 extern "C" fn log_message(
     _environment: *mut c_void,
     status: Status,
@@ -403,6 +441,7 @@ extern "C" fn log_message(
     }
 }
 
+#[cfg(target_os = "linux")]
 macro_rules! symbol {
     ($library:expr, $name:literal, $ty:ty) => {{
         let name = concat!($name, "\0");
@@ -419,6 +458,7 @@ macro_rules! symbol {
     }};
 }
 
+#[cfg(target_os = "linux")]
 struct Functions {
     free_instance: FreeInstance,
     enter_initialization: EnterInitializationMode,
@@ -436,8 +476,10 @@ struct Functions {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg(target_os = "linux")]
 enum Phase { Instantiated, Initializing, Stepping }
 
+#[cfg(target_os = "linux")]
 struct Model {
     library: *mut c_void,
     instance: Instance,
@@ -451,6 +493,7 @@ struct Model {
     terminated: bool,
 }
 
+#[cfg(target_os = "linux")]
 impl Model {
     fn open(open: &Open, archive: &[u8], staging: &Path) -> Result<(Model, Opened), String> {
         let platform = platform()
@@ -952,6 +995,7 @@ impl Model {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl Drop for Model {
     fn drop(&mut self) {
         if self.broken.is_none() {
@@ -965,14 +1009,17 @@ impl Drop for Model {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn required<T>(found: Option<T>, name: &str) -> Result<T, String> {
     found.ok_or_else(|| format!("the library exports no {name}"))
 }
 
+#[cfg(target_os = "linux")]
 fn c_string(bytes: &[u8]) -> Result<CString, String> {
     CString::new(bytes).map_err(|_| "a path or name holds a NUL byte".to_string())
 }
 
+#[cfg(target_os = "linux")]
 fn dl_error() -> String {
     // SAFETY: `dlerror` returns null or a NUL-terminated string valid until the next call.
     unsafe {
@@ -985,6 +1032,7 @@ fn dl_error() -> String {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 mod tests {
     use super::*;

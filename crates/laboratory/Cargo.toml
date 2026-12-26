@@ -55,5 +55,11 @@ serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"
 
 tempfile = "=3.27.0"
 
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+getrandom.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uds_windows = "=1.2.1"
+
 [lints]
 workspace = true

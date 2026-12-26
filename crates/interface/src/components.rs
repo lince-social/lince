@@ -167,7 +167,7 @@ mod tests {
                 scene.apply(op).expect("the fixture applies");
             }
         }
-        let rel = crate::e2e::relation(&scene).expect("a relation view");
+        let rel = crate::relation::relation(&scene).expect("a relation view");
         let def = protein_def(&scene, rel.area, 1, crate::fixtures::CARD).expect("a Protein Area");
         assert_eq!(def.view, View::Relation);
         assert!(def.arrows);

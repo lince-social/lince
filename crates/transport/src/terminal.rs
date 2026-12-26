@@ -26,6 +26,7 @@ const MAX_INPUT_BYTES: usize = 1024 * 1024;
 const OUTPUT_CHUNK_BYTES: usize = 8192;
 
 pub mod commands;
+#[cfg(target_os = "linux")]
 pub mod pty;
 
 #[derive(Default)]

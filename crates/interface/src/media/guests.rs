@@ -1,6 +1,8 @@
 use lince_stage::stage::guests::{GuestEvent, GuestFeed};
 use std::collections::VecDeque;
+#[cfg(target_os = "linux")]
 use std::io::Write;
+#[cfg(target_os = "linux")]
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -32,6 +34,7 @@ struct Hub {
     dropped: u64,
     ended: bool,
     stop: bool,
+    #[cfg(target_os = "linux")]
     waker: Option<UnixStream>,
 }
 
@@ -42,12 +45,17 @@ fn hub() -> MutexGuard<'static, Hub> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
+#[cfg(not(target_os = "linux"))]
+fn wake(_: &mut Hub) {}
+
+#[cfg(target_os = "linux")]
 fn wake(h: &mut Hub) {
     if let Some(w) = h.waker.as_mut() {
         let _ = w.write_all(&[1]);
     }
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn set_waker(waker: UnixStream) {
     hub().waker = Some(waker);
 }
@@ -107,12 +115,14 @@ pub(crate) fn stop_sharing() {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) struct Work {
     pub events: Vec<(Arc<str>, GuestEvent)>,
     pub ended: bool,
     pub stop: bool,
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn take_work() -> Work {
     let mut h = hub();
     Work {

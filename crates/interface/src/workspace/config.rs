@@ -3,9 +3,9 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
+use crate::private;
 use lince_content::{jobs::Poster, reactive::RtExt, world::World};
 use lince_scene::{Pid, SceneOp, WorkspaceValue};
-use rustix::fs::{AtFlags, CWD, Mode, OFlags, mkdirat, openat, renameat, unlinkat};
 use serde::{Deserialize, Serialize};
 
 use super::Shared;
@@ -98,40 +98,21 @@ fn folder(pid: Pid) -> String {
 }
 
 fn directory(root: &Path, pid: Pid) -> io::Result<File> {
-    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let mut dir = openat(CWD, root, flags, Mode::empty())?;
-    for name in ["workspaces", folder(pid).as_str()] {
-        match mkdirat(&dir, name, Mode::RWXU) {
-            Ok(()) | Err(rustix::io::Errno::EXIST) => {}
-            Err(error) => return Err(error.into()),
-        }
-        dir = openat(&dir, name, flags, Mode::empty())?;
-    }
-    Ok(dir.into())
+    let root = private::root(root)?;
+    let base = private::create(&root, "workspaces", false)?;
+    private::create(&base, &folder(pid), false)
 }
 
 fn save(dir: &File, config: Config) -> io::Result<()> {
     config.rules.validate()?;
     let text = toml::to_string_pretty(&config).map_err(io::Error::other)?;
-    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let mut temp = File::from(openat(dir, TEMP, flags, Mode::RUSR | Mode::WUSR)?);
-    let result = (|| {
-        temp.write_all(text.as_bytes())?;
-        temp.sync_all()?;
-        renameat(dir, TEMP, dir, FILE)?;
-        dir.sync_all()
-    })();
-    if result.is_err() {
-        let _ = unlinkat(dir, TEMP, AtFlags::empty());
-    }
-    result
+    private::replace(dir, FILE, TEMP, |temp| temp.write_all(text.as_bytes()))
 }
 
 fn load(dir: &File, fallback: Config) -> io::Result<Config> {
-    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    let file = match openat(dir, FILE, flags, Mode::empty()) {
-        Ok(fd) => File::from(fd),
-        Err(rustix::io::Errno::NOENT) => {
+    let file = match private::read(dir, FILE) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
             save(dir, fallback)?;
             return Ok(fallback);
         }

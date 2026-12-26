@@ -382,6 +382,7 @@ impl crate::source::Engine for GifEngine {
         })
     }
 
+    #[cfg(target_os = "linux")]
     fn fds(&self) -> [Option<std::os::fd::BorrowedFd<'_>>; 2] {
         [None, None]
     }

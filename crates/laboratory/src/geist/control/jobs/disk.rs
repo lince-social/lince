@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
     io::{BufWriter, Read, Write},
-    os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
 };
 
@@ -87,21 +86,15 @@ fn valid_id(id: &str) -> bool {
 }
 
 fn new_id() -> Result<String, String> {
-    let mut random = [0; 32];
-    let count = rustix::rand::getrandom(&mut random[..], rustix::rand::GetRandomFlags::NONBLOCK)
-        .map_err(err)?;
-    if count != random.len() {
-        return Err("Could not allocate a training identity".into());
-    }
+    let random = super::super::service::nonce()?;
     Ok(blake3::Hash::from_bytes(random).to_string())
 }
 
 pub(super) fn private_dir(dir: &Path) -> Result<(), String> {
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
-        .map_err(err)?;
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.recursive(true).create(dir).map_err(err)?;
     if !fs::symlink_metadata(dir).map_err(err)?.is_dir() {
         return Err("Training data needs a private directory".into());
     }

@@ -1,6 +1,7 @@
 use super::{Layout, MEMORIES, MediaNs, Memory, StreamSource, fits, next_shown_size};
 use lince_wire::sync::Wake;
 use lince_wire::time::Ns;
+#[cfg(target_os = "linux")]
 use rustix::event::{PollFd, PollFlags, poll};
 use std::sync::Arc;
 use std::time::Duration;
@@ -152,6 +153,9 @@ impl Screen {
             self.wake.disarm();
             return true;
         }
+        #[cfg(not(target_os = "linux"))]
+        std::thread::park_timeout(timeout);
+        #[cfg(target_os = "linux")]
         if let Some(fd) = self.wake.fd() {
             let mut fds = [PollFd::new(&fd, PollFlags::IN)];
             let t = rustix::time::Timespec {

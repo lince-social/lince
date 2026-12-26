@@ -2,15 +2,26 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread::JoinHandle;
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 
-use lince_components::terminal::{MAX_INPUT, SessionEvent, SessionIo};
+#[cfg(target_os = "linux")]
+use lince_components::terminal::MAX_INPUT;
+use lince_components::terminal::{SessionEvent, SessionIo};
+#[cfg(not(target_os = "linux"))]
+mod portable;
+#[cfg(not(target_os = "linux"))]
+use portable::run;
+#[cfg(target_os = "linux")]
 use transport::terminal::pty::{Pty, PtyCommand};
 
+#[cfg(target_os = "linux")]
 const READ_BYTES: usize = 64 * 1024;
 
+#[cfg(target_os = "linux")]
 const STUCK_INPUT: Duration = Duration::from_millis(100);
 
+#[cfg(target_os = "linux")]
 const HANG_UP_GRACE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -23,6 +34,7 @@ pub struct Program {
     pub nice: Option<i32>,
 }
 
+#[cfg(target_os = "linux")]
 impl Program {
     fn command(&self) -> PtyCommand {
         self.command_without(&crate::launch::driver_vars())
@@ -53,6 +65,7 @@ pub fn start(io: Arc<SessionIo>, program: Program) -> io::Result<JoinHandle<Opti
         .spawn(move || run(io, program))
 }
 
+#[cfg(target_os = "linux")]
 fn run(io: Arc<SessionIo>, program: Program) -> Option<i32> {
     if let Some(nice) = program.nice {
         let _ = rustix::process::setpriority_process(None, nice);
@@ -92,12 +105,14 @@ fn run(io: Arc<SessionIo>, program: Program) -> Option<i32> {
     read_output(&io, &pty)
 }
 
+#[cfg(target_os = "linux")]
 enum Flow {
     Drained,
     HungUp,
     Closed,
 }
 
+#[cfg(target_os = "linux")]
 fn read_output(io: &SessionIo, pty: &Pty) -> Option<i32> {
     let mut buf = vec![0u8; READ_BYTES];
     let mut open = true;
@@ -127,6 +142,7 @@ fn read_output(io: &SessionIo, pty: &Pty) -> Option<i32> {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn pass_output(io: &SessionIo, pty: &Pty, buf: &mut [u8]) -> Flow {
     loop {
         let mut filled = 0;
@@ -157,6 +173,7 @@ fn pass_output(io: &SessionIo, pty: &Pty, buf: &mut [u8]) -> Flow {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn end(io: &SessionIo, pty: &Pty) -> Option<i32> {
     io.close();
     pty.hang_up();
@@ -173,6 +190,7 @@ fn end(io: &SessionIo, pty: &Pty) -> Option<i32> {
     code
 }
 
+#[cfg(target_os = "linux")]
 fn write_input(io: &SessionIo, pty: &Pty) {
     let mut pending: Vec<u8> = Vec::new();
     let mut at = 0;
@@ -218,7 +236,7 @@ fn write_input(io: &SessionIo, pty: &Pty) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::{Program, start};
     use lince_components::terminal::Session;
@@ -305,6 +323,7 @@ mod tests {
 
     #[test]
     fn the_stages_driver_variables_stay_out_of_a_sessions_program() {
+        #[cfg(target_os = "linux")]
         use transport::terminal::pty::Pty;
         assert!(
             std::env::var_os("HOME").is_some(),

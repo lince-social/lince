@@ -77,7 +77,7 @@ impl std::fmt::Debug for Surface {
 }
 
 pub trait DmaBuf: Send + Sync + std::fmt::Debug {
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     fn fd(&self) -> std::os::fd::BorrowedFd<'_>;
     fn offsets(&self) -> [u32; 2];
     fn length(&self) -> u64;

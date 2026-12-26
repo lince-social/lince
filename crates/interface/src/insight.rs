@@ -324,10 +324,9 @@ fn restart_when_saved(w: &mut World, restart: Restart, waiting: Rc<Cell<bool>>, 
 }
 
 pub fn start_again(program: &Path) -> std::io::Error {
-    use std::os::unix::process::CommandExt;
-    std::process::Command::new(program)
-        .args(std::env::args_os().skip(1))
-        .exec()
+    crate::product::replace_process(
+        std::process::Command::new(program).args(std::env::args_os().skip(1)),
+    )
 }
 
 pub fn source_settings(d: &SourceDef) -> Settings {

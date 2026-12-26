@@ -1,4 +1,34 @@
+#[cfg(target_os = "linux")]
 mod host;
+#[cfg(not(target_os = "linux"))]
+mod host {
+    #[derive(Clone, Debug)]
+    pub(crate) enum Display {
+        Nested,
+        Direct(String),
+    }
+
+    pub(crate) enum Window {}
+    impl Window {
+        pub(crate) fn open(display: &Display, _: &str, _: [u32; 2]) -> Result<Self, String> {
+            if let Display::Direct(socket) = display {
+                return Err(format!(
+                    "Direct projection on {socket} requires Park on Linux"
+                ));
+            }
+            Err("Projection windows require a Wayland desktop".into())
+        }
+        pub(crate) fn present(&self, _: std::sync::Arc<[u8]>) -> Result<(), String> {
+            match *self {}
+        }
+        pub(crate) fn blank(&self) -> Result<(), String> {
+            match *self {}
+        }
+        pub(crate) fn status(&self) -> Result<(), String> {
+            match *self {}
+        }
+    }
+}
 mod raster;
 use super::*;
 pub(crate) use host::Display;

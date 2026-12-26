@@ -4,10 +4,10 @@ use super::{
     Binding, Command, Decision, Digest, Feature, Mode, Reply, Request, Response, Router, Schema,
 };
 use serde::{Deserialize, Serialize};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use transport::UnixStream;
 
 mod trainer;
 mod transport;
@@ -75,7 +75,15 @@ enum Incoming {
     Error(String),
 }
 
-fn nonce() -> Result<Digest, String> {
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn nonce() -> Result<Digest, String> {
+    let mut data = [0; 32];
+    getrandom::fill(&mut data).map_err(|e| e.to_string())?;
+    Ok(data)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn nonce() -> Result<Digest, String> {
     use rustix::rand::{GetRandomFlags, getrandom};
     let mut data = [0; 32];
     match getrandom(&mut data[..], GetRandomFlags::NONBLOCK) {

@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 use std::io::{self, Write};
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -116,6 +115,46 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+#[cfg(unix)]
+fn encode_path(path: &std::path::Path) -> String {
+    hex(path.as_os_str().as_encoded_bytes())
+}
+
+#[cfg(windows)]
+fn encode_path(path: &std::path::Path) -> String {
+    use std::os::windows::ffi::OsStrExt;
+    hex(&path
+        .as_os_str()
+        .encode_wide()
+        .flat_map(u16::to_le_bytes)
+        .collect::<Vec<_>>())
+}
+
+#[cfg(unix)]
+fn decode_path(bytes: Vec<u8>) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    Some(std::ffi::OsString::from_vec(bytes).into())
+}
+
+#[cfg(windows)]
+fn decode_path(bytes: Vec<u8>) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    let (pairs, rest) = bytes.as_chunks::<2>();
+    if !rest.is_empty() {
+        return None;
+    }
+    Some(
+        std::ffi::OsString::from_wide(
+            &pairs
+                .iter()
+                .copied()
+                .map(u16::from_le_bytes)
+                .collect::<Vec<_>>(),
+        )
+        .into(),
+    )
+}
+
 pub fn encode(kept: &[Kept]) -> Vec<u8> {
     let rows: Vec<serde_json::Value> = kept
         .iter()
@@ -123,7 +162,7 @@ pub fn encode(kept: &[Kept]) -> Vec<u8> {
             serde_json::json!({
                 "token": k.token.to_string(),
                 "requester": format!("{:032x}", k.requester.0),
-                "path": hex(k.path.as_os_str().as_bytes()),
+                "path": encode_path(&k.path),
                 "mode": match k.mode { Mode::Read => "read", Mode::ReadWrite => "read-write", Mode::Create => "create" },
                 "scope": match k.scope { Scope::File => "file", Scope::Folder => "folder" },
                 "origin": match k.origin { Origin::Picked => "picked", Origin::Dropped => "dropped" },
@@ -148,7 +187,7 @@ pub fn decode(bytes: &[u8]) -> Vec<Kept> {
                     16,
                 )
                 .ok()?),
-                path: PathBuf::from(std::ffi::OsStr::from_bytes(&unhex(field("path")?)?)),
+                path: decode_path(unhex(field("path")?)?)?,
                 mode: match field("mode")? {
                     "read" => Mode::Read,
                     "read-write" => Mode::ReadWrite,

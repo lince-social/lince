@@ -1,6 +1,9 @@
 use std::collections::{BTreeMap, HashMap};
+#[cfg(target_os = "linux")]
 use std::io::{Read, Write};
+#[cfg(target_os = "linux")]
 use std::os::fd::{AsFd, BorrowedFd};
+#[cfg(target_os = "linux")]
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -219,7 +222,10 @@ enum Job {
 #[derive(Clone, Debug)]
 pub struct Adder {
     tx: mpsc::Sender<Job>,
+    #[cfg(target_os = "linux")]
     wake: Arc<UnixStream>,
+    #[cfg(not(target_os = "linux"))]
+    wake: std::thread::Thread,
 }
 
 impl Adder {
@@ -251,7 +257,10 @@ impl Adder {
         if self.tx.send(job).is_err() {
             return false;
         }
+        #[cfg(target_os = "linux")]
         let _ = (&*self.wake).write(&[1]);
+        #[cfg(not(target_os = "linux"))]
+        self.wake.unpark();
         true
     }
 
@@ -307,6 +316,7 @@ impl Adder {
         self.job(Job::AddNear(request, near))
     }
 
+    #[cfg(target_os = "linux")]
     pub fn drop_point(poster: &Poster, at: [f64; 2]) {
         poster.post(move |w: &mut World| crate::sands::outside_drop_at(w, at));
     }
@@ -677,6 +687,7 @@ fn first_group() -> UndoGroup {
 pub struct Ext {
     pub programs: Option<Programs>,
     rx: mpsc::Receiver<Job>,
+    #[cfg(target_os = "linux")]
     wake: UnixStream,
     spaces: crate::spaces::Spaces,
     sink: Option<SharedSink>,
@@ -696,6 +707,7 @@ pub struct Ext {
     canvas: crate::background::Looks,
     window: crate::tray::Window,
     locked: Option<Arc<std::sync::atomic::AtomicBool>>,
+    #[cfg(target_os = "linux")]
     mapped_seen: u64,
 }
 
@@ -859,18 +871,25 @@ impl Ext {
         workspace: Pid,
         sink: Option<SharedSink>,
     ) -> std::io::Result<(Ext, Adder)> {
+        #[cfg(target_os = "linux")]
         let (read, write) = UnixStream::pair()?;
+        #[cfg(target_os = "linux")]
         read.set_nonblocking(true)?;
+        #[cfg(target_os = "linux")]
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder {
             tx,
+            #[cfg(target_os = "linux")]
             wake: Arc::new(write),
+            #[cfg(not(target_os = "linux"))]
+            wake: std::thread::current(),
         };
         Ok((
             Ext {
                 programs,
                 rx,
+                #[cfg(target_os = "linux")]
                 wake: read,
                 spaces: crate::spaces::Spaces::one(workspace, canvas),
                 sink,
@@ -885,6 +904,7 @@ impl Ext {
                 canvas: crate::background::Looks::default(),
                 locked: None,
                 window: crate::tray::Window::default(),
+                #[cfg(target_os = "linux")]
                 mapped_seen: 0,
                 moves_checking: 0,
                 undos_held: Vec::new(),
@@ -1007,7 +1027,9 @@ impl Ext {
     }
 
     fn take_requests<H: Host>(&mut self, stage: &mut Stage<H>) {
+        #[cfg(target_os = "linux")]
         let mut buf = [0u8; 64];
+        #[cfg(target_os = "linux")]
         while matches!(self.wake.read(&mut buf), Ok(n) if n > 0) {}
         while let Ok(job) = self.rx.try_recv() {
             match job {
@@ -2227,6 +2249,7 @@ pub fn regroup<H: Host>(
 }
 
 impl<H: Host> StageExtension<H> for Ext {
+    #[cfg(target_os = "linux")]
     fn sources(&self) -> Vec<BorrowedFd<'_>> {
         let mut fds = self
             .programs
@@ -2239,6 +2262,9 @@ impl<H: Host> StageExtension<H> for Ext {
 
     fn dispatch(&mut self, stage: &mut Stage<H>, now: lince_stage::time::Ns) {
         self.take_requests(stage);
+        #[cfg(not(target_os = "linux"))]
+        let _ = now;
+        #[cfg(target_os = "linux")]
         if let Some(p) = self.programs.as_mut() {
             p.dispatch(stage, now);
             if p.sharing_changed
@@ -2319,6 +2345,9 @@ impl<H: Host> StageExtension<H> for Ext {
 
     fn surface_events(&mut self, stage: &mut Stage<H>, events: &[SurfaceEvent]) {
         match self.programs.as_mut() {
+            #[cfg(not(target_os = "linux"))]
+            Some(p) => match *p {},
+            #[cfg(target_os = "linux")]
             Some(p) => p.surface_events(stage, events),
             None => lince_stage::surfaces::NoExtension.surface_events(stage, events),
         }
@@ -2326,6 +2355,9 @@ impl<H: Host> StageExtension<H> for Ext {
 
     fn program_input(&mut self, stage: &mut Stage<H>, input: &[ProgramInput]) {
         match self.programs.as_mut() {
+            #[cfg(not(target_os = "linux"))]
+            Some(p) => match *p {},
+            #[cfg(target_os = "linux")]
             Some(p) => p.program_input(stage, input),
             None => lince_stage::surfaces::NoExtension.program_input(stage, input),
         }
@@ -2333,12 +2365,16 @@ impl<H: Host> StageExtension<H> for Ext {
 
     fn capture_events(&mut self, stage: &mut Stage<H>, events: &[CaptureEvent]) {
         match self.programs.as_mut() {
+            #[cfg(not(target_os = "linux"))]
+            Some(p) => match *p {},
+            #[cfg(target_os = "linux")]
             Some(p) => p.capture_events(stage, events),
             None => lince_stage::surfaces::NoExtension.capture_events(stage, events),
         }
     }
 
     fn file_gestures(&mut self, stage: &mut Stage<H>) {
+        #[cfg(target_os = "linux")]
         if let Some(p) = self.programs.as_mut().filter(|p| p.locked()) {
             p.lock_confirm(stage);
             return;

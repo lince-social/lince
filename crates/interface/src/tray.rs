@@ -1,12 +1,18 @@
 use std::sync::mpsc;
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 
 use lince_stage::host::{Host, Shown};
 use lince_stage::stage::Stage;
 
+#[cfg(unix)]
 use crate::adding::Adder;
 
 #[derive(Debug)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "The system tray runs on Linux")
+)]
 pub enum Message {
     Start { end: mpsc::Sender<()>, tray: bool },
     Close,
@@ -98,6 +104,7 @@ impl Window {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn icon() -> Result<ksni::Icon, image::ImageError> {
     let logo = image::load_from_memory(include_bytes!(
         "../../../institute/assets/logo/black_in_white.png"
@@ -116,11 +123,13 @@ fn icon() -> Result<ksni::Icon, image::ImageError> {
     })
 }
 
+#[cfg(target_os = "linux")]
 struct Item {
     adder: Adder,
     icon: ksni::Icon,
 }
 
+#[cfg(target_os = "linux")]
 impl Item {
     fn show(&self) {
         let _ = self
@@ -129,6 +138,7 @@ impl Item {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl ksni::Tray for Item {
     fn id(&self) -> String {
         "lince".into()
@@ -175,12 +185,14 @@ impl ksni::Tray for Item {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Debug)]
 pub struct Tray {
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     join: Option<std::thread::JoinHandle<()>>,
 }
 
+#[cfg(target_os = "linux")]
 pub fn start(adder: Adder) -> Option<Tray> {
     let unavailable = |adder: &Adder, why: &dyn std::fmt::Display| {
         eprintln!("lince-interface: no tray icon, closing the window ends Lince: {why}");
@@ -238,6 +250,7 @@ pub fn start(adder: Adder) -> Option<Tray> {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl Drop for Tray {
     fn drop(&mut self) {
         if let Some(stop) = self.stop.take() {
@@ -249,8 +262,12 @@ impl Drop for Tray {
     }
 }
 
+#[cfg(unix)]
 pub use utils::instance::{Claim, Instance, claim};
+#[cfg(windows)]
+pub type Instance = std::fs::File;
 
+#[cfg(unix)]
 pub fn attach(instance: &Instance, adder: Adder) {
     instance.on_show(move || {
         let _ = adder.window(Message::Show(None));

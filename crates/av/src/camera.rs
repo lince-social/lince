@@ -1,6 +1,7 @@
 use crate::exchange::{Layout, MediaClock, PixelFormat, StreamSource, StreamWriter, stream};
 use lince_wire::sync::Wake;
 use lince_wire::time::{Ns, now_ns};
+#[cfg(target_os = "linux")]
 use rustix::event::{PollFd, PollFlags, poll};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak, mpsc};
@@ -374,6 +375,11 @@ fn run(shared: &Arc<Shared>) {
                     .iter()
                     .any(|w| w.consumer_gone() || (!failed && !w.resting()))
                 || taps.iter().any(|t| t.closed.load(Ordering::Acquire));
+            #[cfg(not(target_os = "linux"))]
+            if !changed {
+                std::thread::park();
+            }
+            #[cfg(target_os = "linux")]
             if !changed && let Some(fd) = shared.wake.fd() {
                 let _ = poll(&mut [PollFd::new(&fd, PollFlags::IN)], None);
             }

@@ -1,0 +1,48 @@
+name: Desktop targets
+
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: Link the native debug executables after checking
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  RUST_MIN_STACK: "33554432"
+  RUSTFLAGS: ""
+  LINCE_REVISION: ${{ github.sha }}
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: target/debug
+          key: desktop-check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: desktop-check-${{ runner.os }}-${{ runner.arch }}-
+          save-always: true
+      - run: cargo check --locked -p lince --bin lince
+      - if: inputs.link
+        run: cargo build --locked -p lince --bin lince
+      - if: inputs.link
+        shell: bash
+        run: |
+          scratch=$(mktemp -d)
+          export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache"
+          target/debug/lince --build-info

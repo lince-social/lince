@@ -410,6 +410,7 @@ fn browser_command(
         lince_stage::gpu::driver_env::remove_from(&mut command);
         command
     };
+    #[cfg(target_os = "linux")]
     for key in [
         "LD_LIBRARY_PATH",
         "GBM_BACKENDS_PATH",

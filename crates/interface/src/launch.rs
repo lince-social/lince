@@ -1,16 +1,26 @@
+#[cfg(target_os = "linux")]
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+#[cfg(target_os = "linux")]
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
 static BASE_NICE: OnceLock<i32> = OnceLock::new();
 
+#[cfg(target_os = "linux")]
 pub fn remember_base_nice() -> i32 {
     let nice = rustix::process::getpriority_process(None).unwrap_or(0);
     *BASE_NICE.get_or_init(|| nice)
 }
 
+#[cfg(not(target_os = "linux"))]
+pub fn at_base<T>(start: impl FnOnce() -> T) -> T {
+    start()
+}
+
+#[cfg(target_os = "linux")]
 pub fn at_base<T>(start: impl FnOnce() -> T) -> T {
     match BASE_NICE.get() {
         Some(&base) => {
@@ -26,6 +36,7 @@ pub fn at_base<T>(start: impl FnOnce() -> T) -> T {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn at_nice<T>(base: i32, start: impl FnOnce() -> T) -> (T, rustix::io::Result<()>) {
     let Ok(own) = rustix::process::getpriority_process(None) else {
         return (start(), Ok(()));
@@ -192,6 +203,7 @@ mod tests {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn driver_vars() -> Vec<OsString> {
     lince_stage::gpu::driver_env::names()
         .iter()

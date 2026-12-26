@@ -126,7 +126,10 @@ pub(super) fn start_location(
         }
     }));
     #[cfg(not(target_os = "linux"))]
-    None
+    {
+        let _ = (handle, cell);
+        None
+    }
 }
 fn strerr<E: std::fmt::Display>(e: E) -> String {
     e.to_string()

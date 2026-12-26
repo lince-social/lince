@@ -5,10 +5,9 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use accesskit::{
-    ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node, NodeId, Tree,
-    TreeId, TreeUpdate,
-};
+#[cfg(target_os = "linux")]
+use accesskit::{ActionHandler, ActivationHandler, DeactivationHandler};
+use accesskit::{ActionRequest, Node, NodeId, Tree, TreeId, TreeUpdate};
 
 #[derive(Debug, Default)]
 pub struct TreeMirror {
@@ -79,8 +78,11 @@ fn lock(m: &Mutex<TreeMirror>) -> MutexGuard<'_, TreeMirror> {
 pub struct AccessStats {
     pub updates: AtomicU64,
     pub nodes: AtomicU64,
+    #[cfg(target_os = "linux")]
     pub activations: AtomicU64,
+    #[cfg(target_os = "linux")]
     pub deactivations: AtomicU64,
+    #[cfg(target_os = "linux")]
     pub actions: AtomicU64,
     pub tree_nodes: AtomicU64,
 }
@@ -102,11 +104,13 @@ impl std::fmt::Debug for Access {
     }
 }
 
+#[cfg(target_os = "linux")]
 struct Activation {
     mirror: Arc<Mutex<TreeMirror>>,
     stats: Arc<AccessStats>,
 }
 
+#[cfg(target_os = "linux")]
 impl ActivationHandler for Activation {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
         self.stats.activations.fetch_add(1, Ordering::Relaxed);
@@ -117,11 +121,13 @@ impl ActivationHandler for Activation {
     }
 }
 
+#[cfg(target_os = "linux")]
 struct Actions {
     tx: Option<lince_wire::Sender<ActionRequest>>,
     stats: Arc<AccessStats>,
 }
 
+#[cfg(target_os = "linux")]
 impl ActionHandler for Actions {
     fn do_action(&mut self, request: ActionRequest) {
         self.stats.actions.fetch_add(1, Ordering::Relaxed);
@@ -132,10 +138,12 @@ impl ActionHandler for Actions {
     }
 }
 
+#[cfg(target_os = "linux")]
 struct Deactivation {
     stats: Arc<AccessStats>,
 }
 
+#[cfg(target_os = "linux")]
 impl DeactivationHandler for Deactivation {
     fn deactivate_accessibility(&mut self) {
         self.stats.deactivations.fetch_add(1, Ordering::Relaxed);
@@ -147,6 +155,8 @@ impl Access {
         platform: bool,
         actions: Option<lince_wire::Sender<ActionRequest>>,
     ) -> io::Result<Access> {
+        #[cfg(not(target_os = "linux"))]
+        let _ = (platform, actions);
         let (tx, rx) = mpsc::channel::<Msg>();
         let stats = Arc::new(AccessStats::default());
         let s = Arc::clone(&stats);
@@ -154,6 +164,7 @@ impl Access {
             .name("access".into())
             .spawn(move || {
                 let mirror = Arc::new(Mutex::new(TreeMirror::default()));
+                #[cfg(target_os = "linux")]
                 let mut adapter = platform.then(|| {
                     let mut a = accesskit_unix::Adapter::new(
                         Activation {
@@ -187,6 +198,9 @@ impl Access {
                                     None
                                 }
                             };
+                            #[cfg(not(target_os = "linux"))]
+                            let _ = full;
+                            #[cfg(target_os = "linux")]
                             if let Some(a) = &mut adapter {
                                 let update = full.unwrap_or(update);
                                 a.update_if_active(move || update);

@@ -1025,6 +1025,7 @@ pub fn magnification_command(w: &mut World, id: &str) -> bool {
     true
 }
 
+#[cfg(target_os = "linux")]
 pub fn apply_displays(
     choices: &[(String, model::DisplayChoice)],
     cfg: &mut lince_host_drm::DrmConfig,

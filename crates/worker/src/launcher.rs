@@ -1,45 +1,86 @@
+#[cfg(not(target_os = "linux"))]
+pub use crate::unsupported::{CallError, Closed, Launcher, Session};
+#[cfg(not(target_os = "linux"))]
+use crate::{
+    child::{EXECUTABLE_STAGING, NETWORK, TOOL_COMMAND},
+    limits::{Enforcement, Limits, MIB, Requirement},
+    protocol::{Job, JobResult},
+    staging::Adopted,
+};
 use std::ffi::OsString;
 use std::fs;
+#[cfg(target_os = "linux")]
 use std::io::{self, Read, Write};
+#[cfg(target_os = "linux")]
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
+#[cfg(target_os = "linux")]
 use std::os::unix::fs::DirBuilderExt;
+#[cfg(target_os = "linux")]
 use std::os::unix::net::UnixStream;
+#[cfg(target_os = "linux")]
 use std::os::unix::process::{CommandExt, ExitStatusExt};
+#[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
+#[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
+#[cfg(not(target_os = "linux"))]
+use std::{
+    io,
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
+#[cfg(target_os = "linux")]
 use rustix::event::{PollFd, PollFlags, Timespec};
+#[cfg(target_os = "linux")]
 use rustix::process::{Pid, PidfdFlags, Signal};
 
+#[cfg(target_os = "linux")]
 use crate::admission::Lease;
+#[cfg(target_os = "linux")]
 use crate::cgroup::{self, Applied, Leaf};
+#[cfg(target_os = "linux")]
 use crate::child::{CHANNEL_FD, CHILD_COMMAND, EXECUTABLE_STAGING, NETWORK, TOOL_COMMAND};
 use crate::frame;
+#[cfg(target_os = "linux")]
 use crate::guest::GuestOutcome;
+#[cfg(target_os = "linux")]
 use crate::limits::{Enforcement, Hold, Interfaces, Limits, MIB, Requirement, Staging};
+#[cfg(target_os = "linux")]
 use crate::protocol::{
     Confinement, FromWorker, InputSlot, Job, JobResult, Output, Probe, ToWorker, ToolJob,
 };
 use crate::sealed::SealedBlob;
+#[cfg(target_os = "linux")]
 use crate::staging::{self, Adopt, Adopted};
 
+#[cfg(target_os = "linux")]
 mod namespaces;
+#[cfg(target_os = "linux")]
 mod session;
+#[cfg(target_os = "linux")]
 pub use session::{CallError, Closed, Session};
 
 pub const CANCELLATION_BUDGET: Duration = Duration::from_millis(250);
 
+#[cfg(target_os = "linux")]
 const START_WAIT: Duration = Duration::from_secs(10);
+#[cfg(target_os = "linux")]
 const TICK: Duration = Duration::from_millis(20);
 pub const MAX_INPUTS: usize = 32;
 pub const MAX_CAPTURE: usize = frame::MAX_FRAME;
+#[cfg(target_os = "linux")]
 const HIGH_FD: RawFd = 100;
+#[cfg(target_os = "linux")]
 const CLOSE_RANGE_CLOEXEC: libc::c_long = 4;
+#[cfg(target_os = "linux")]
 const DATA_SLACK: u64 = 128 * MIB;
 
+#[cfg(target_os = "linux")]
 static SERIAL: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
@@ -65,6 +106,7 @@ impl Input {
         self.len() == 0
     }
 
+    #[cfg(target_os = "linux")]
     fn fd(&self) -> BorrowedFd<'_> {
         match self {
             Input::Sealed(blob) => blob.as_fd(),
@@ -87,19 +129,25 @@ pub struct Request {
 pub struct Cancel {
     asked: AtomicBool,
     at: Mutex<Option<Instant>>,
+    #[cfg(target_os = "linux")]
     wake: UnixStream,
+    #[cfg(target_os = "linux")]
     wait: UnixStream,
     dispatch: Option<std::sync::mpsc::SyncSender<Instant>>,
 }
 
 impl Cancel {
     pub fn new() -> io::Result<Cancel> {
+        #[cfg(target_os = "linux")]
         let (wake, wait) = UnixStream::pair()?;
+        #[cfg(target_os = "linux")]
         wake.set_nonblocking(true)?;
         Ok(Cancel {
             asked: AtomicBool::new(false),
             at: Mutex::new(None),
+            #[cfg(target_os = "linux")]
             wake,
+            #[cfg(target_os = "linux")]
             wait,
             dispatch: None,
         })
@@ -120,6 +168,7 @@ impl Cancel {
             }
         }
         self.asked.store(true, Ordering::Release);
+        #[cfg(target_os = "linux")]
         let _ = (&self.wake).write_all(&[1]);
     }
 
@@ -127,6 +176,7 @@ impl Cancel {
         self.asked.load(Ordering::Acquire)
     }
 
+    #[cfg(target_os = "linux")]
     fn requested(&self) -> Option<Instant> {
         *self.at.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -227,6 +277,7 @@ pub struct Ending {
 }
 
 impl Ending {
+    #[cfg(target_os = "linux")]
     fn during_staging(requested: Instant, acknowledged: Duration) -> Self {
         Self {
             cause: Cause::Cancelled,
@@ -381,6 +432,7 @@ impl ToolReport {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Debug)]
 pub struct Launcher {
     program: PathBuf,
@@ -391,6 +443,7 @@ pub struct Launcher {
     shim: Option<PathBuf>,
 }
 
+#[cfg(target_os = "linux")]
 impl Launcher {
     pub fn new(
         program: impl Into<PathBuf>,
@@ -846,6 +899,7 @@ impl Launcher {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn prepare(
     fds: &[RawFd],
     data_limit: u64,
@@ -892,6 +946,7 @@ fn prepare(
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 fn data_limit(applied: &Applied, limits: &Limits) -> u64 {
     if applied.memory.is_kernel() {
         limits.memory.saturating_mul(2) + DATA_SLACK
@@ -900,6 +955,7 @@ fn data_limit(applied: &Applied, limits: &Limits) -> u64 {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn held(applied: &Applied, data_limit: u64) -> (Hold, Hold) {
     let memory = if applied.memory.is_kernel() {
         applied.memory.clone()
@@ -921,6 +977,7 @@ fn held(applied: &Applied, data_limit: u64) -> (Hold, Hold) {
     (memory, cpu)
 }
 
+#[cfg(target_os = "linux")]
 fn input_slots(inputs: &[Input]) -> Vec<InputSlot> {
     inputs
         .iter()
@@ -932,16 +989,19 @@ fn input_slots(inputs: &[Input]) -> Vec<InputSlot> {
         .collect()
 }
 
+#[cfg(target_os = "linux")]
 fn late_cancellation(cancel: &Cancel, cause: Cause, outcome: &Outcome) -> Option<(Instant, Duration)> {
     (cause != Cause::Cancelled && *outcome == Outcome::Cancelled).then(|| cancellation(cancel))
 }
 
+#[cfg(target_os = "linux")]
 fn cancellation(cancel: &Cancel) -> (Instant, Duration) {
     let now = Instant::now();
     let requested = cancel.requested().unwrap_or(now);
     (requested, now.saturating_duration_since(requested))
 }
 
+#[cfg(target_os = "linux")]
 pub fn tool_outcome(
     status: ExitStatus,
     counters: cgroup::Counters,
@@ -957,10 +1017,12 @@ pub fn tool_outcome(
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn capture(path: &Path) -> (Vec<u8>, bool) {
     capture_up_to(path, MAX_CAPTURE)
 }
 
+#[cfg(target_os = "linux")]
 fn capture_up_to(path: &Path, limit: usize) -> (Vec<u8>, bool) {
     use std::os::unix::fs::OpenOptionsExt;
     let Ok(file) = fs::OpenOptions::new()
@@ -986,6 +1048,7 @@ fn capture_up_to(path: &Path, limit: usize) -> (Vec<u8>, bool) {
     (bytes, truncated)
 }
 
+#[cfg(target_os = "linux")]
 fn staged_names(dir: &Path, skip: &[&str]) -> Vec<String> {
     let mut names: Vec<String> = match fs::read_dir(dir) {
         Ok(entries) => entries
@@ -999,6 +1062,7 @@ fn staged_names(dir: &Path, skip: &[&str]) -> Vec<String> {
     names
 }
 
+#[cfg(target_os = "linux")]
 fn move_out(from: &Path, to: &Path) -> Result<(), String> {
     if !from.is_dir() {
         return Err(format!(
@@ -1028,6 +1092,7 @@ fn move_out(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
@@ -1049,10 +1114,12 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(test)]
+#[cfg(target_os = "linux")]
 fn declared_outputs(staging: &Path, names: &[String]) -> Vec<Output> {
     declared_outputs_unless(staging, names, &|| false)
 }
 
+#[cfg(target_os = "linux")]
 fn declared_outputs_unless(staging: &Path, names: &[String], cancelled: &dyn Fn() -> bool) -> Vec<Output> {
     let mut outputs = Vec::with_capacity(names.len());
     for name in names {
@@ -1083,17 +1150,20 @@ fn declared_outputs_unless(staging: &Path, names: &[String], cancelled: &dyn Fn(
     outputs
 }
 
+#[cfg(target_os = "linux")]
 enum Pending {
     Answered(JobResult),
     Exited(ExitStatus),
     Decided(Outcome),
 }
 
+#[cfg(target_os = "linux")]
 enum Ran {
     Exited(ExitStatus),
     Decided(Outcome),
 }
 
+#[cfg(target_os = "linux")]
 enum Ended {
     Exited(ExitStatus),
     Shim(String),
@@ -1104,6 +1174,7 @@ enum Ended {
     Broken(String),
 }
 
+#[cfg(target_os = "linux")]
 enum Wake {
     Frame(FromWorker),
     Exited,
@@ -1113,6 +1184,7 @@ enum Wake {
     Broken(String),
 }
 
+#[cfg(target_os = "linux")]
 struct Worker {
     child: Child,
     channel: UnixStream,
@@ -1121,9 +1193,12 @@ struct Worker {
     staging: PathBuf,
 }
 
+#[cfg(target_os = "linux")]
 type Driven = (Pending, Option<Enforcement>, Instant, Cause, Duration);
+#[cfg(target_os = "linux")]
 type Drove = (Ran, Option<Enforcement>, Instant, Cause, Duration);
 
+#[cfg(target_os = "linux")]
 impl Worker {
     fn counters(&self) -> cgroup::Counters {
         self.leaf.as_ref().map(Leaf::counters).unwrap_or_default()
@@ -1628,6 +1703,7 @@ impl Worker {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl Drop for Worker {
     fn drop(&mut self) {
         if let Ok(None) = self.child.try_wait() {
@@ -1638,6 +1714,7 @@ impl Drop for Worker {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn tail(mut stderr: ChildStderr) -> String {
     let mut kept: Vec<u8> = Vec::new();
     let mut buffer = [0u8; 4096];
@@ -1666,6 +1743,7 @@ fn tail(mut stderr: ChildStderr) -> String {
     String::from_utf8_lossy(&kept).into_owned()
 }
 
+#[cfg(target_os = "linux")]
 fn own_network(pid: u32) -> Hold {
     let ours = fs::read_link("/proc/self/ns/net");
     let theirs = fs::read_link(format!("/proc/{pid}/ns/net"));
@@ -1679,6 +1757,7 @@ fn own_network(pid: u32) -> Hold {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn staging_outputs(result: &JobResult) -> Option<&[crate::protocol::Output]> {
     match result {
         JobResult::Digest { outputs, .. } | JobResult::Method { outputs, .. } => Some(outputs),
@@ -1686,6 +1765,7 @@ fn staging_outputs(result: &JobResult) -> Option<&[crate::protocol::Output]> {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn completed(result: JobResult) -> Outcome {
     match result {
         JobResult::Guest(GuestOutcome::FuelExhausted { fuel_used, .. }) => {
@@ -1695,6 +1775,7 @@ fn completed(result: JobResult) -> Outcome {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn classify(status: ExitStatus, counters: cgroup::Counters, stderr: &str) -> Outcome {
     if counters.oom_kills > 0 {
         return Outcome::Stopped(Limit::Memory);
@@ -1714,6 +1795,7 @@ fn classify(status: ExitStatus, counters: cgroup::Counters, stderr: &str) -> Out
 }
 
 #[cfg(test)]
+#[cfg(target_os = "linux")]
 mod tests {
     use super::*;
 

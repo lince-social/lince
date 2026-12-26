@@ -7596,6 +7596,7 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "blake3",
+ "cap-primitives",
  "cc",
  "chrono",
  "engine",
@@ -7666,8 +7667,10 @@ dependencies = [
  "lince-workspace",
  "lince-world",
  "lingua",
+ "notify",
  "nucleus",
  "pkg-config",
+ "portable-pty",
  "protein",
  "pulldown-cmark",
  "resvg",
@@ -7746,6 +7749,7 @@ dependencies = [
  "blake3",
  "flate2",
  "geist",
+ "getrandom 0.4.3",
  "lince-dynamics",
  "lince-ecad",
  "lince-firmware-build",
@@ -7767,6 +7771,7 @@ dependencies = [
  "sha2 0.11.1",
  "tempfile",
  "tract-onnx",
+ "uds_windows",
 ]
 
 [[package]]

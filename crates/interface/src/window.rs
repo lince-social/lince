@@ -20,6 +20,7 @@ use lince_content::reactive::RtExt;
 use lince_journal::{Journal, Options};
 use lince_scene::{Batch, BatchSink, Pid, SceneOp};
 use lince_stage::gpu::{DeviceConfig, Gpu};
+#[cfg(target_os = "linux")]
 use lince_stage::host::nested::{NestedHost, NestedOptions};
 #[cfg(feature = "measure")]
 use lince_stage::measure::FrameRec;
@@ -150,6 +151,7 @@ struct Started {
     file_grants: Option<programs::FileGrantsSlot>,
     minter: crate::grants::Grants,
     window_list: Option<programs::WindowList>,
+    #[cfg(target_os = "linux")]
     automation: Option<programs::AutomationLink>,
     spaces: Vec<crate::spaces::Placed>,
     outputs: Vec<(lince_scene::Text, Option<u8>)>,
@@ -215,7 +217,9 @@ pub(crate) fn font_db() -> Result<Arc<lince_stage::text::font::FontDb>, String> 
 
 pub(crate) const SCRIPT_FACE: u16 = 2 + UI_FAMILY_FACES.len() as u16 + FALLBACK_FACES.len() as u16;
 
+#[cfg(target_os = "linux")]
 pub(crate) const ECHO_AT: [f64; 2] = [0.0, 10_400.0];
+#[cfg(target_os = "linux")]
 pub(crate) const ECHO_SIZE: [f32; 2] = [320.0, 64.0];
 
 type SavedMember = (
@@ -274,6 +278,7 @@ struct StageSetup {
     started_tx: mpsc::Sender<Started>,
 }
 
+#[cfg(target_os = "linux")]
 const NEW_WINDOW: [f32; 2] = [900.0, 600.0];
 
 struct Ended(mpsc::Sender<()>);
@@ -426,18 +431,37 @@ fn run_stage<H: lince_stage::host::Host>(
     if let Some(sink) = &s.sink {
         stage.set_batch_sink(Box::new(sink.clone()));
     }
-    let mut places = programs::Places::new(NEW_WINDOW);
-    places.set_saved(ws, s.saved_places);
-    let programs = if s.compositor {
-        Some(programs::Programs::new(&stage, ws, places, s.xwayland)?)
-    } else {
-        None
+    #[cfg(target_os = "linux")]
+    let (programs, socket, x_display, file_grants, window_list, automation) = {
+        let mut places = programs::Places::new(NEW_WINDOW);
+        places.set_saved(ws, s.saved_places);
+        let programs = if s.compositor {
+            Some(programs::Programs::new(&stage, ws, places, s.xwayland)?)
+        } else {
+            None
+        };
+        let socket = programs.as_ref().and_then(programs::Programs::socket);
+        let x_display = programs.as_ref().and_then(programs::Programs::x_display);
+        let file_grants = programs.as_ref().map(programs::Programs::file_grants);
+        let window_list = programs.as_ref().map(programs::Programs::window_list);
+        let automation = programs.as_ref().map(programs::Programs::automation_link);
+        (
+            programs,
+            socket,
+            x_display,
+            file_grants,
+            window_list,
+            automation,
+        )
     };
-    let socket = programs.as_ref().and_then(programs::Programs::socket);
-    let x_display = programs.as_ref().and_then(programs::Programs::x_display);
-    let file_grants = programs.as_ref().map(programs::Programs::file_grants);
-    let window_list = programs.as_ref().map(programs::Programs::window_list);
-    let automation = programs.as_ref().map(programs::Programs::automation_link);
+    #[cfg(not(target_os = "linux"))]
+    let (programs, socket, x_display, file_grants, window_list) = {
+        if s.compositor || s.xwayland {
+            return Err("Park requires Linux".into());
+        }
+        let _ = s.saved_places;
+        (None, None, None, None, None)
+    };
     let output = stage
         .output_descs()
         .first()
@@ -485,6 +509,7 @@ fn run_stage<H: lince_stage::host::Host>(
         file_grants,
         minter,
         window_list,
+        #[cfg(target_os = "linux")]
         automation,
         spaces,
         outputs,
@@ -498,7 +523,11 @@ fn run_stage<H: lince_stage::host::Host>(
         ext.save_cameras(&stage);
     }
     stage.shutdown();
-    Ok((report, ext.programs.map(|p| p.stats)))
+    #[cfg(target_os = "linux")]
+    let stats = ext.programs.map(|p| p.stats);
+    #[cfg(not(target_os = "linux"))]
+    let stats = None;
+    Ok((report, stats))
 }
 
 pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Value> {
@@ -539,6 +568,27 @@ pub fn run_on(
     opts: &WindowOptions,
     lent: Option<Lent<'_>>,
 ) -> io::Result<(serde_json::Value, After)> {
+    #[cfg(target_os = "linux")]
+    {
+        run_window(config, opts, lent)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        lince_stage::host::native::run(
+            (opts.width, opts.height),
+            opts.fullscreen,
+            move |connection| run_window(config, opts, lent, connection),
+        )
+    }
+}
+
+#[cfg_attr(target_os = "linux", inline(always))]
+fn run_window(
+    config: &Config,
+    opts: &WindowOptions,
+    lent: Option<Lent<'_>>,
+    #[cfg(not(target_os = "linux"))] connection: lince_stage::host::native::Connection,
+) -> io::Result<(serde_json::Value, After)> {
     #[cfg(feature = "measure")]
     let t_start = Instant::now();
     #[cfg(feature = "measure")]
@@ -563,6 +613,11 @@ pub fn run_on(
         Some(lent) => (Some(lent.backend), lent.instance, Some(lent.tray)),
         None => (None, None, None),
     };
+    #[cfg(windows)]
+    let own_instance = (interactive && lent_tray.is_none())
+        .then(|| utils::instance::claim_headless(&config.data_dir))
+        .transpose()?;
+    #[cfg(unix)]
     let own_instance = match (interactive && lent_tray.is_none())
         .then(|| crate::tray::claim(&config.data_dir))
         .transpose()?
@@ -577,7 +632,7 @@ pub fn run_on(
         None => None,
     };
     let instance = lent_instance.or(own_instance.as_ref());
-    let tray = interactive && lent_tray.unwrap_or(true);
+    let tray = cfg!(target_os = "linux") && interactive && lent_tray.unwrap_or(true);
     let (journal, recovered, mut senders) = Journal::open(
         &config.scene_dir(),
         Options {
@@ -590,7 +645,7 @@ pub fn run_on(
     let needs_relation = scripted || recorded || opts.backend_load > 0;
     #[cfg(not(feature = "measure"))]
     let needs_relation = false;
-    let rel = match crate::e2e::relation(&scene) {
+    let rel = match crate::relation::relation(&scene) {
         Ok(rel) => Some(rel),
         Err(e) if needs_relation => return Err(e),
         Err(_) => None,
@@ -622,7 +677,7 @@ pub fn run_on(
     let purge_ops = std::mem::take(&mut purged.ops);
     let def = rel
         .as_ref()
-        .map(|rel| crate::e2e::relation_def(&scene, rel))
+        .map(|rel| crate::relation::relation_def(&scene, rel))
         .transpose()?;
     let relation_rules = rel
         .as_ref()
@@ -743,7 +798,7 @@ pub fn run_on(
 
     let fonts = crate::heap_audit::scope("fonts", font_db).map_err(io::Error::other)?;
     let (stage_ends, content_ends, dynamics_ends) = lince_wire::channels()?;
-    let plan = opts.priorities.then(crate::priority::Plan::probe);
+    let plan = (cfg!(target_os = "linux") && opts.priorities).then(crate::priority::Plan::probe);
     feed.folders_writer = crate::folders::KeptWriter::spawn(
         folders_file,
         Box::new(move || {
@@ -873,6 +928,7 @@ pub fn run_on(
         } else {
             opts.zoom
         };
+    #[cfg(target_os = "linux")]
     let nested = NestedOptions {
         outputs: opts.outputs.max(1),
         fullscreen: opts.fullscreen,
@@ -987,6 +1043,7 @@ pub fn run_on(
     };
     #[cfg(feature = "measure")]
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
+    #[cfg(target_os = "linux")]
     let driven = opts
         .drive
         .as_ref()
@@ -998,6 +1055,7 @@ pub fn run_on(
     let canvas_looks = crate::background::Looks::of(&scene);
     let opening_order =
         crate::opening::read_order(&crate::commands::bindings_path(&config.data_dir));
+    #[cfg(target_os = "linux")]
     let pointer_settings = desktop_settings.pointer.clone();
     let (session_end, session_ended) = mpsc::channel::<()>();
     let stage_ended = session_end.clone();
@@ -1014,6 +1072,7 @@ pub fn run_on(
             let _ = plan.apply(crate::priority::Class::Stage);
         }
         let _ended = Ended(stage_ended);
+#[cfg(target_os = "linux")]
         if let Some((picture, [width, height], scale)) = driven {
             let out = lince_stage::host::headless::HeadlessOutput { name: "driven".into(), width, height, period_ns: DRIVE_PERIOD_NS, scale, phase_offset_ns: 0 };
             if picture {
@@ -1034,6 +1093,7 @@ pub fn run_on(
             let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
             return run_stage(stage, grants, setup);
         }
+#[cfg(target_os = "linux")]
         if on_displays {
             let said = |e: String| {
                 eprintln!("lince-interface: the displays: {e}");
@@ -1051,6 +1111,13 @@ pub fn run_on(
             let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
             run_stage(stage, grants, setup)
         }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let gpu = Gpu::new(DeviceConfig { wsi: true, validation: false }).map_err(|e| e.to_string())?;
+            let host = lince_stage::host::native::NativeHost::new(&gpu, connection).map_err(|e| e.to_string())?;
+            let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
+            run_stage(stage, grants, setup)
+        }
     })?;
     let started = match started_rx.recv_timeout(Duration::from_secs(60)) {
         Ok(started) => started,
@@ -1064,7 +1131,7 @@ pub fn run_on(
         }
         Err(mpsc::RecvTimeoutError::Timeout) => {
             return Err(io::Error::other(
-                "the Stage did not start: is a Wayland compositor running?",
+                "the Stage did not start within 60 seconds",
             ));
         }
     };
@@ -1074,9 +1141,13 @@ pub fn run_on(
         end: window_end,
         tray,
     });
+    #[cfg(target_os = "linux")]
     let _tray = tray
         .then(|| crate::tray::start(started.adder.clone()))
         .flatten();
+    #[cfg(windows)]
+    let _ = instance;
+    #[cfg(unix)]
     if let Some(instance) = instance {
         crate::tray::attach(instance, started.adder.clone());
     }
@@ -1123,6 +1194,7 @@ pub fn run_on(
     let adder = started.adder.clone();
     let restored_ids = started.restored.clone();
     let window_list = started.window_list.clone();
+    #[cfg(target_os = "linux")]
     let automation = started.automation.clone();
     let other_spaces = started.spaces;
     let start_outputs = started.outputs.clone();
@@ -1406,6 +1478,7 @@ pub fn run_on(
                     sands: Default::default(),
                 }));
                 c.w.set(model.store, crate::store::catalogue());
+                #[cfg(target_os = "linux")]
                 if let Some(link) = &automation {
                     crate::programs::park_page(&mut c.w, link);
                 }
@@ -1765,6 +1838,7 @@ pub fn run_on(
                 })?);
             }
         }
+        #[cfg(target_os = "linux")]
         if let Some(link) = &started.automation {
             for spec in &opts.helpers {
                 let (grants, cmd) = spec.split_once('=').unwrap_or(("", spec));

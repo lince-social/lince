@@ -2018,6 +2018,11 @@ impl Lamps {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
+fn cpu_ns() -> u64 {
+    lince_wire::time::thread_cpu_ns()
+}
+#[cfg(target_os = "linux")]
 fn cpu_ns() -> u64 {
     let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
     (t.tv_sec as u64).saturating_mul(1_000_000_000) + t.tv_nsec as u64

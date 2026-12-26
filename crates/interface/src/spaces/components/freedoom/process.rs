@@ -1,4 +1,4 @@
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 use std::{
     io::{Read, Write},
     process::Stdio,
@@ -22,7 +22,7 @@ pub(super) struct Game {
 }
 
 impl Game {
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     pub(super) fn start(wake: Arc<lince_wire::Wake>) -> Result<Self, String> {
         use std::os::unix::fs::PermissionsExt;
         let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
@@ -90,7 +90,7 @@ impl Game {
         Ok(result)
     }
 
-    #[cfg(not(unix))]
+    #[cfg(not(target_os = "linux"))]
     pub(super) fn start(_wake: Arc<lince_wire::Wake>) -> Result<Self, String> {
         Err("The native Freedoom host currently requires Unix".into())
     }

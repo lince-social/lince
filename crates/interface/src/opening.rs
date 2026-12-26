@@ -50,6 +50,7 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    #[cfg(target_os = "linux")]
     pub fn decide(&self, app_id: Option<&str>, title: Option<&str>) -> Decision {
         let metadata = serde_json::json!({ "head": title.unwrap_or_default(), "app_id": app_id.unwrap_or_default() });
         let mut decision = Decision::default();

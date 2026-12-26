@@ -1,12 +1,11 @@
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
-use rustix::fs::{AtFlags, CWD, Mode, OFlags, mkdirat, openat, renameat, unlinkat};
+use crate::private;
 use serde::{Deserialize, Serialize};
 
 const LIMIT: u64 = 1 << 20;
@@ -41,27 +40,19 @@ pub struct Directory {
     pub(super) fd: File,
 }
 
-fn flags() -> OFlags {
-    OFlags::DIRECTORY | OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC
-}
-
 impl Directory {
     pub fn open(base: &Path, source: &str, create: bool) -> io::Result<Self> {
         if !nucleus::valid_uid(source, "g") {
             return Err(io::Error::other("Invalid practice source"));
         }
-        let parent = openat(CWD, base, flags(), Mode::empty())?;
-        if create {
-            match mkdirat(&parent, ROOT, Mode::RWXU) {
-                Ok(()) | Err(rustix::io::Errno::EXIST) => (),
-                Err(e) => return Err(e.into()),
-            }
-        }
-        let root = openat(&parent, ROOT, flags(), Mode::empty())?;
-        if create {
-            mkdirat(&root, source, Mode::RWXU)?;
-        }
-        let fd = openat(&root, source, flags(), Mode::empty())?.into();
+        let parent = private::root(base)?;
+        let fd = if create {
+            let root = private::create(&parent, ROOT, false)?;
+            private::create(&root, source, true)?
+        } else {
+            let root = private::subdir(&parent, ROOT)?;
+            private::subdir(&root, source)?
+        };
         Ok(Self {
             path: base.join(ROOT).join(source),
             fd,
@@ -69,12 +60,7 @@ impl Directory {
     }
 
     pub fn read(&self, source: &str) -> io::Result<Manifest> {
-        let file = File::from(openat(
-            &self.fd,
-            MANIFEST,
-            OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        )?);
+        let file = private::read(&self.fd, MANIFEST)?;
         if !file.metadata()?.is_file() {
             return Err(io::Error::other(
                 "The practice manifest must be an ordinary file",
@@ -97,22 +83,7 @@ impl Directory {
             return Err(io::Error::other("Practice metadata exceeds 1 MiB"));
         }
         let temp = format!(".retained-{}.tmp", lince_scene::Pid::generate());
-        let mut file = File::from(openat(
-            &self.fd,
-            temp.as_str(),
-            OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::RUSR | Mode::WUSR,
-        )?);
-        let result = (|| {
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-            renameat(&self.fd, temp.as_str(), &self.fd, MANIFEST)?;
-            self.fd.sync_all()
-        })();
-        if result.is_err() {
-            let _ = unlinkat(&self.fd, temp.as_str(), AtFlags::empty());
-        }
-        result
+        private::replace(&self.fd, MANIFEST, &temp, |file| file.write_all(&bytes))
     }
 
     fn ordinary(&self, name: &str, optional: bool) -> io::Result<bool> {
@@ -128,8 +99,23 @@ impl Directory {
 
     pub fn discard(self) -> io::Result<()> {
         let found = fs::symlink_metadata(&self.path)?;
-        let held = self.fd.metadata()?;
-        if !found.is_dir() || (found.dev(), found.ino()) != (held.dev(), held.ino()) {
+        #[cfg(unix)]
+        let same = {
+            use std::os::unix::fs::MetadataExt;
+            let held = self.fd.metadata()?;
+            (found.dev(), found.ino()) == (held.dev(), held.ino())
+        };
+        #[cfg(windows)]
+        let same = {
+            use cap_primitives::fs::{_WindowsByHandle, Metadata};
+            let held = Metadata::from_file(&self.fd)?;
+            let current = Metadata::from_file(&private::root(&self.path)?)?;
+            held.file_index().is_some()
+                && held.volume_serial_number().is_some()
+                && held.file_index() == current.file_index()
+                && held.volume_serial_number() == current.volume_serial_number()
+        };
+        if !found.is_dir() || !same {
             return Err(io::Error::other("The practice directory was replaced"));
         }
         fs::remove_dir_all(self.path)
@@ -215,9 +201,9 @@ pub async fn open_cell(
             .map_err(|e| e.to_string())?;
     }
     let engine = Arc::new(engine);
-    let saved_fiote = match openat(&dir.fd, "fiote", flags(), Mode::empty()) {
+    let saved_fiote = match private::subdir(&dir.fd, "fiote") {
         Ok(_) => true,
-        Err(rustix::io::Errno::NOENT) => false,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
         Err(e) => return Err(e.to_string()),
     };
     let fiote = if assistant || (restore && saved_fiote) {

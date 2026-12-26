@@ -126,7 +126,9 @@ pub(crate) fn lease(path: &str) -> Result<PortLease> {
     ));
     #[cfg(not(unix))]
     directory.push("lince-ailuros");
-    let mut builder = std::fs::DirBuilder::new();
+    let builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    let mut builder = builder;
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;

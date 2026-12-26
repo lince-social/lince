@@ -160,15 +160,15 @@ pub(crate) fn migrate(root: &Path, scene: &Scene, pid: Pid) -> Vec<SceneOp> {
     {
         return vec![];
     }
+    let old = saved(scene, pid, scene.workspaces[&pid].physics);
     let config = match legacy(root, pid) {
         Ok(config) => config,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return vec![],
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Config::from_saved(old),
         Err(e) => {
             eprintln!("Could not recover workspace settings. Rules are paused: {e}");
             Config::inactive()
         }
     };
-    let old = saved(scene, pid, scene.workspaces[&pid].physics);
     write_settings(pid, old, config.value(), true).unwrap_or_default()
 }
 
@@ -674,7 +674,14 @@ mod tests {
                 settings: vec![],
             })))
             .unwrap();
+        let mut clean = scene.clone();
+        let defaults = saved(&clean, pid, clean.workspaces[&pid].physics);
+        for op in migrate(temp.path(), &clean, pid) {
+            clean.apply(&op).unwrap();
+        }
+        assert_eq!(saved(&clean, pid, clean.workspaces[&pid].physics), defaults);
         std::fs::write(&file, "[rules]\npaused=true\nmax_pending=9\n").unwrap();
+        assert!(migrate(temp.path(), &clean, pid).is_empty());
         for op in migrate(temp.path(), &scene, pid) {
             scene.apply(&op).unwrap();
         }

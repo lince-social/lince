@@ -285,6 +285,7 @@ impl World {
     pub(crate) fn crossing_permit(
         &self,
         world: WorldId,
+        row: u32,
         change: &lince_wire::Change,
     ) -> PlanarPermit {
         let mut rules = Vec::new();
@@ -315,6 +316,7 @@ impl World {
         }
         PlanarPermit {
             world,
+            row: Some(row),
             press: 0,
             record: change.record,
             poster: self.poster(),
@@ -345,6 +347,7 @@ impl World {
             gate.board,
             PlanarPermit {
                 world,
+                row: None,
                 press,
                 record,
                 poster: self.poster(),
@@ -359,6 +362,7 @@ impl World {
         &self,
         permit: &PlanarPermit,
         mutation: crate::bus::MutationId,
+        consume: bool,
     ) -> Option<()> {
         if self.gated() || permit.epoch != self.crossing_epoch() {
             return None;
@@ -394,10 +398,13 @@ impl World {
         {
             return None;
         }
-        let gate = pending.take()?;
         let field = self.schema.id("quantity")?;
-        (!self.store.has_other_overlay(permit.record, field, mutation) && (gate.valid)(self))
-            .then_some(())
+        let valid =
+            !self.store.has_other_overlay(permit.record, field, mutation) && (gate.valid)(self);
+        if consume {
+            pending.take();
+        }
+        valid.then_some(())
     }
 }
 
@@ -418,6 +425,7 @@ type CrossingRules = Vec<(ItemId, u32, AreaId, AreaRules)>;
 
 #[derive(Clone, Debug)]
 pub struct PlanarPermit {
+    row: Option<u32>,
     access: Access,
     epoch: u64,
     crossing: Option<CrossingRules>,
@@ -429,7 +437,8 @@ pub struct PlanarPermit {
 
 impl PartialEq for PlanarPermit {
     fn eq(&self, other: &Self) -> bool {
-        self.access == other.access
+        self.row == other.row
+            && self.access == other.access
             && self.epoch == other.epoch
             && self.crossing == other.crossing
             && (self.world, self.press, self.record) == (other.world, other.press, other.record)
@@ -451,13 +460,18 @@ impl PlanarPermit {
         self.crossing.is_none()
     }
 
+    pub fn crossing_row(&self) -> Option<(u32, u64)> {
+        self.row.map(|row| (row, self.record))
+    }
+
     pub fn confirm(
         &self,
         mutation: crate::bus::MutationId,
+        consume: bool,
         done: impl FnOnce(bool) + Send + 'static,
     ) {
         let permit = self.clone();
         self.poster
-            .post(move |w| done(w.confirm_planar_write(&permit, mutation).is_some()));
+            .post(move |w| done(w.confirm_planar_write(&permit, mutation, consume).is_some()));
     }
 }

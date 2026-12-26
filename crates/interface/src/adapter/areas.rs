@@ -138,6 +138,21 @@ pub fn transition(
     Ok(Some(changes))
 }
 
+async fn confirm(
+    guard: &crate::bus::PlanarTransition,
+    mutation: MutationId,
+    consume: bool,
+) -> Result<(), Arc<str>> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    guard.permit.confirm(mutation, consume, move |valid| {
+        let _ = send.send(valid);
+    });
+    match tokio::time::timeout(std::time::Duration::from_secs(2), receive).await {
+        Ok(Ok(true)) => Ok(()),
+        _ => Err("The Area, task or crossing changed before the move could be applied.".into()),
+    }
+}
+
 impl super::Adapter {
     #[expect(
         clippy::too_many_arguments,
@@ -242,6 +257,8 @@ impl super::Adapter {
                     .map_err(|e| Arc::<str>::from(e.to_string()))?
                     .is_none()
                 {
+                    let guard = planar.ok_or("Area confirmation missing.")?;
+                    confirm(guard, mutation, false).await?;
                     engine
                         .act(
                             Action::CreateConcept {
@@ -282,26 +299,20 @@ impl super::Adapter {
                 return Err("The task quantity changed during the move.".into());
             }
         }
-        let request_id = nucleus::new_uid("area");
-        if let Some(writer) = writer {
-            writer.prepare(&request_id, &preview).await?;
-        }
-        if let Some(guard) = planar {
-            let (send, receive) = tokio::sync::oneshot::channel();
-            guard.permit.confirm(mutation, move |valid| {
-                let _ = send.send(valid);
-            });
-            if !matches!(
-                tokio::time::timeout(std::time::Duration::from_secs(2), receive).await,
-                Ok(Ok(true))
-            ) {
-                if let Some(writer) = writer {
-                    writer.finish(&request_id).await;
-                }
-                return Err(
-                    "The Area, task or crossing changed before the move could be applied.".into(),
-                );
+        let request_id = if let Some(writer) = writer {
+            writer
+                .prepare(planar.and_then(|g| g.permit.crossing_row()), &preview)
+                .await?
+        } else {
+            nucleus::new_uid("area")
+        };
+        if let Some(guard) = planar
+            && let Err(e) = confirm(guard, mutation, true).await
+        {
+            if let Some(writer) = writer {
+                writer.finish(&request_id).await;
             }
+            return Err(e);
         }
         let apply = Action::ApplyAreaTransition {
             request_id: request_id.clone(),

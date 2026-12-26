@@ -681,8 +681,8 @@ impl Content {
             DynContentEvent::Released { row, record } => {
                 self.w.queue_request(None, crate::bus::Request::Released { row, record });
             }
-            DynContentEvent::Write { world, change, .. } => {
-                let permit = self.w.crossing_permit(world, &change);
+            DynContentEvent::Write { world, row, change, .. } => {
+                let permit = self.w.crossing_permit(world, row, &change);
                 self.write_crossing(world, change, Some(permit));
             }
             DynContentEvent::PlanarWrite {

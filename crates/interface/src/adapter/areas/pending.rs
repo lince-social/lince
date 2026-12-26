@@ -69,7 +69,8 @@ pub(crate) fn pending_layout(
         {
             return Err("The previous Area crossing still awaits confirmation.".into());
         }
-        pending.push(marker(&key, Some(request)));
+        let id = format!("area_{request}_{row}_{record}");
+        pending.push(marker(&key, Some(&id)));
     }
     Ok(pending)
 }
@@ -121,15 +122,34 @@ impl Pending {
 
     pub(super) async fn prepare(
         &self,
-        id: &str,
+        crossing: Option<(u32, u64)>,
         preview: &TransitionPreview,
-    ) -> Result<(), Arc<str>> {
+    ) -> Result<String, Arc<str>> {
         let payload =
             serde_json::to_vec(preview).map_err(|_| Arc::<str>::from("Invalid Area preview."))?;
         let digest = nucleus::fact::sha256_hex(&payload);
-        let key = format!("{EFFECT}{id}");
         self.with(move |sender| {
-            sender.push(Batch::one(marker(&key, Some(&digest))));
+            let linked = if let Some((row, record)) = crossing {
+                let key = layout(row, record);
+                read(sender, move |scene| {
+                    match scene.settings.get(&(Pid::NIL, key.as_str().into())) {
+                        Some(Value::Text(id)) => Some((key, id.to_string())),
+                        _ => None,
+                    }
+                })?
+            } else {
+                None
+            };
+            let mut ops = Vec::new();
+            let id = if let Some((key, id)) = linked {
+                ops.push(marker(&key, None));
+                id
+            } else {
+                nucleus::new_uid("area")
+            };
+            let key = format!("{EFFECT}{id}");
+            ops.push(marker(&key, Some(&digest)));
+            sender.push(Batch { group: 0, ops });
             sender
                 .flush_blocking(TIMEOUT)
                 .map_err(|_| Arc::<str>::from("Area journal acknowledgement failed."))?;
@@ -138,7 +158,7 @@ impl Pending {
             })? {
                 return Err("Could not save the pending Area change.".into());
             }
-            Ok(())
+            Ok(id)
         })
         .await
     }
@@ -237,3 +257,6 @@ impl Pending {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

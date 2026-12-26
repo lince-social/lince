@@ -15,10 +15,16 @@ export RUST_MIN_STACK=33554432
 
 # The platform is explicitly for testing. Verify every view and its license
 # before giving it to the fixture. Never publish the library as a product asset.
-platform=https://raw.githubusercontent.com/The-OpenROAD-Project/OpenROAD-flow-scripts/bf9f1d2b54e0a34cd87dc9c09b47aa2719a8d15b/flow/platforms/nangate45
+repository=The-OpenROAD-Project/OpenROAD-flow-scripts
+revision=bf9f1d2b54e0a34cd87dc9c09b47aa2719a8d15b
+platform=flow/platforms/nangate45
 mkdir -m 700 "$scratch/kit"
 while read -r expected file path; do
-    curl --fail --silent --show-error --retry 4 --max-time 90 "$platform/$path" -o "$scratch/kit/$file"
+    options=(--fail --silent --show-error --retry 2 --max-time 90 -o "$scratch/kit/$file")
+    if ! curl "${options[@]}" "https://raw.githubusercontent.com/$repository/$revision/$platform/$path"; then
+        curl "${options[@]}" -H 'Accept: application/vnd.github.raw+json' \
+            "https://api.github.com/repos/$repository/contents/$platform/$path?ref=$revision"
+    fi
     echo "$expected  $scratch/kit/$file" | sha256sum -c - | tee -a "$log"
 done <<'VIEWS'
 834a79295054cd4209178d1bade67c353863c47bb4b3c22ee38b862b7cec37f2 technology.lef lef/NangateOpenCellLibrary.tech.lef

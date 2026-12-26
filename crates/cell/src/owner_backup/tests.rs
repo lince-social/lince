@@ -353,8 +353,22 @@ fn encrypted_split_workspace_restores_only_its_referenced_files_as_an_inert_proj
             .any(|f| f.kind == FileKind::WorkspaceProjects)
     );
     let encrypted = fs::read(&archive).unwrap();
-    let secret = b"What should I read next?";
-    assert!(!encrypted.windows(secret.len()).any(|w| w == secret));
+    let definition = expected.definition().unwrap();
+    for secret in [
+        "What should I read next?",
+        &definition.uid,
+        "lince.workspace",
+        expected.parts.first_key_value().unwrap().0,
+        "workspaces.json",
+        "several words kept outside serialized actions",
+    ] {
+        assert!(
+            !encrypted
+                .windows(secret.len())
+                .any(|w| w == secret.as_bytes())
+        );
+    }
+    original.no_staging();
     let fresh = tempfile::tempdir().unwrap();
     let transferred = fresh.path().join("backup");
     fs::copy(&archive, &transferred).unwrap();
@@ -410,4 +424,61 @@ fn bad_workspace_sources_block_capture_instead_of_losing_or_trusting_partial_sta
     )
     .unwrap();
     assert!(projects::transfer_files(data.path()).is_err());
+}
+
+#[test]
+fn renamed_workspaces_require_a_unique_accepted_baseline_and_transfer_under_canonical_paths() {
+    use nucleus::canvas::declaration::Project;
+    use std::collections::BTreeMap;
+
+    let data = tempfile::tempdir().unwrap();
+    let project = saved_project(data.path());
+    let definition = project.definition().unwrap();
+    let id = &definition.uid[2..];
+    let folder = data.path().join("workspaces");
+    let canonical = format!("Workspace-{id}.lingua");
+    let renamed = folder.join("Reading desk.lingua");
+    fs::rename(folder.join(&canonical), &renamed).unwrap();
+    assert!(projects::transfer_files(data.path()).unwrap().is_empty());
+    assert!(projects::capture(data.path()).unwrap().is_none());
+    fs::create_dir(folder.join(".accepted")).unwrap();
+    let baseline = folder.join(format!(".accepted/{id}.base"));
+    fs::write(&baseline, serde_json::to_vec(&project).unwrap()).unwrap();
+    let files = projects::transfer_files(data.path()).unwrap();
+    assert_eq!(files.len(), project.parts.len() + 1);
+    assert_eq!(
+        files[&format!("workspaces/{canonical}")],
+        "workspaces/Reading desk.lingua"
+    );
+    let inventory = projects::capture(data.path()).unwrap().unwrap();
+    let saved: BTreeMap<String, Project> = serde_json::from_slice(&inventory).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[&definition.uid], project);
+    for duplicate in [&canonical[..], "Another copy.lingua"] {
+        fs::copy(&renamed, folder.join(duplicate)).unwrap();
+        assert!(projects::transfer_files(data.path()).is_err());
+        fs::remove_file(folder.join(duplicate)).unwrap();
+    }
+    fs::write(&renamed, format!("{}\n", project.root)).unwrap();
+    assert!(projects::transfer_files(data.path()).is_err());
+    fs::write(&renamed, &project.root).unwrap();
+    let (name, part) = project.parts.first_key_value().unwrap();
+    fs::write(folder.join(name), format!("{part}\n")).unwrap();
+    assert!(projects::transfer_files(data.path()).is_err());
+    fs::write(folder.join(name), part).unwrap();
+    fs::write(&baseline, "invalid").unwrap();
+    assert!(projects::transfer_files(data.path()).is_err());
+    let single = Project::render(&definition, false).unwrap();
+    fs::write(&renamed, &single.root).unwrap();
+    fs::write(&baseline, &single.root).unwrap();
+    assert_eq!(projects::transfer_files(data.path()).unwrap().len(), 1);
+    let inventory = projects::capture(data.path()).unwrap().unwrap();
+    let saved: BTreeMap<String, Project> = serde_json::from_slice(&inventory).unwrap();
+    assert_eq!(saved[&definition.uid], single);
+    #[cfg(unix)]
+    {
+        fs::remove_file(&baseline).unwrap();
+        std::os::unix::fs::symlink(&renamed, &baseline).unwrap();
+        assert!(projects::capture(data.path()).is_err());
+    }
 }

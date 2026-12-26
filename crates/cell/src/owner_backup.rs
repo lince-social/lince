@@ -283,18 +283,25 @@ pub fn capture_stopped(data_directory: &Path, request: BackupRequest) -> io::Res
         .build()?;
     let (organ, cell) = runtime.block_on(prepare_snapshot(&database, stage.path(), &keys))?;
     drop(runtime);
-    projects::capture(&directory, stage.path())?;
+    let projects = projects::capture(&directory)?;
     let mut files = Vec::new();
     for kind in [
         FileKind::Database,
         FileKind::OwnerRoot,
         FileKind::AuthorityWallet,
         FileKind::RecordKeyring,
-        FileKind::WorkspaceProjects,
     ] {
         if stage.path().join(filename(kind)).try_exists()? {
             files.push(entry(stage.path(), kind)?);
         }
+    }
+    let mut workspace_bytes = projects.as_ref().map(|source| source.as_slice());
+    if let Some(bytes) = workspace_bytes {
+        files.push(Entry {
+            kind: FileKind::WorkspaceProjects,
+            bytes: bytes.len() as u64,
+            sha256: Sha256::digest(bytes).into(),
+        });
     }
     let manifest = Manifest {
         organ,
@@ -310,7 +317,19 @@ pub fn capture_stopped(data_directory: &Path, request: BackupRequest) -> io::Res
         target.as_file_mut(),
         request.passphrase.expose(),
         &manifest,
-        |entry| regular_file(&stage.path().join(filename(entry.kind)), entry.bytes),
+        |entry| -> io::Result<Box<dyn Read + '_>> {
+            if entry.kind == FileKind::WorkspaceProjects {
+                let source = workspace_bytes
+                    .take()
+                    .ok_or_else(|| invalid("Missing saved workspaces"))?;
+                Ok(Box::new(source))
+            } else {
+                Ok(Box::new(regular_file(
+                    &stage.path().join(filename(entry.kind)),
+                    entry.bytes,
+                )?))
+            }
+        },
     )?;
     target.as_file().sync_all()?;
     target

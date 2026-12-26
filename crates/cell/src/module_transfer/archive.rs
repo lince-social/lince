@@ -238,12 +238,14 @@ fn collect(root: &Path, rel: &Path, names: &mut BTreeSet<String>) -> io::Result<
     }
     Ok(())
 }
-fn data_files(root: &Path) -> io::Result<BTreeSet<String>> {
-    let mut names = transfer_files(root)?;
+fn data_files(root: &Path) -> io::Result<BTreeMap<String, String>> {
+    let mut paths = transfer_files(root)?;
+    let mut names = BTreeSet::new();
     for tree in TREES {
         collect(root, Path::new(tree), &mut names)?;
     }
-    Ok(names)
+    paths.extend(names.into_iter().map(|name| (name.clone(), name)));
+    Ok(paths)
 }
 fn sync_directories(root: &Path, files: &BTreeMap<String, Entry>) -> io::Result<()> {
     let mut dirs = BTreeSet::new();
@@ -270,7 +272,7 @@ async fn rehearse(
 ) -> io::Result<Recovery> {
     let projects = transfer_files(dir)?;
     if !projects
-        .iter()
+        .keys()
         .eq(files.keys().filter(|name| name.starts_with("workspaces/")))
     {
         return Err(invalid("Incomplete workspace project inventory"));
@@ -428,8 +430,8 @@ pub(super) async fn capture(pair: &Exchange, proposal: Proposal) -> io::Result<V
     let db = dir.join(DATABASE);
     let before_replay = database::capture(pair, &db).await.map_err(invalid)?;
     files.insert(DATABASE.into(), copy_file(&db, None)?);
-    for name in &names {
-        let path = checked(source, name)?;
+    for (name, origin) in &names {
+        let path = checked(source, origin)?;
         let entry = copy_file(&path, Some(&dir.join(name)))?;
         files.insert(name.clone(), entry);
     }
@@ -439,8 +441,8 @@ pub(super) async fn capture(pair: &Exchange, proposal: Proposal) -> io::Result<V
     if names != data_files(source)? {
         return Err(invalid("The asset list changed while the Cell was stopped"));
     }
-    for name in names {
-        if files[&name] != copy_file(&checked(source, &name)?, None)? {
+    for (name, origin) in names {
+        if files[&name] != copy_file(&checked(source, &origin)?, None)? {
             return Err(invalid(format!("Changed source {name}")));
         }
     }

@@ -518,7 +518,12 @@ async fn module_transfer_seals_all_referenced_workspace_parts_and_excludes_local
     let folder = a.join("workspaces");
     fs::create_dir_all(folder.join(".accepted")).unwrap();
     let manifest = format!("Workspace-{}.lingua", Pid(81).ulid());
-    fs::write(folder.join(&manifest), &project.root).unwrap();
+    fs::write(folder.join("My desk.lingua"), &project.root).unwrap();
+    fs::write(
+        folder.join(format!(".accepted/{}.base", Pid(81).ulid())),
+        serde_json::to_vec(&project).unwrap(),
+    )
+    .unwrap();
     for (name, part) in &project.parts {
         fs::write(folder.join(name), part).unwrap();
     }
@@ -527,6 +532,9 @@ async fn module_transfer_seals_all_referenced_workspace_parts_and_excludes_local
     fs::write(folder.join("file-grants.kept"), b"permissions").unwrap();
     let id = prepare(a, request(b, "base")).await.unwrap();
     let staged = b.join(CONTROL).join(&id).join("workspaces");
+    assert!(staged.join(&manifest).is_file());
+    assert!(!staged.join("My desk.lingua").exists());
+    assert!(!staged.join(".accepted").exists());
     assert_eq!(
         fs::read_dir(&staged).unwrap().count(),
         project.parts.len() + 1

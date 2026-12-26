@@ -372,3 +372,50 @@ fn a_copy_cannot_quietly_drop_its_owners_private_behavior() {
     let err = recovered.copy(&nucleus::new_uid("request")).unwrap_err();
     assert!(err.contains("in its owner"));
 }
+
+#[test]
+fn file_token_edits_merge_with_other_edits_to_the_same_inactive_theme() {
+    let base = desk();
+    let mut live = base.clone();
+    let mut file = base.clone();
+    live.layout
+        .themes
+        .get_mut("night")
+        .unwrap()
+        .tokens
+        .insert("Padding".into(), "12".into());
+    file.layout
+        .themes
+        .get_mut("night")
+        .unwrap()
+        .tokens
+        .remove("Accent");
+    let Some(Request::Mutate {
+        mutation: Mutation::Batch { mutations },
+        ..
+    }) = base.external_edit(&live, &file, 7, 4).unwrap()
+    else {
+        panic!()
+    };
+    assert!(
+        matches!(mutations.as_slice(), [Mutation::SetToken { workspace:7,theme:Some(theme),placement:None,token,value:None }] if theme=="night" && token=="Accent")
+    );
+    file.layout.themes.get_mut("night").unwrap().scheme = "Light".into();
+    let Some(Request::Mutate {
+        mutation: Mutation::Batch { mutations },
+        ..
+    }) = base.external_edit(&live, &file, 7, 4).unwrap()
+    else {
+        panic!()
+    };
+    assert!(
+        matches!(&mutations[0], Mutation::DefineTheme { theme:Some(theme),.. } if theme.scheme=="Light" && theme.tokens["Padding"]=="12")
+    );
+    live.layout
+        .themes
+        .get_mut("night")
+        .unwrap()
+        .tokens
+        .insert("Accent".into(), "#204081".into());
+    assert!(base.external_edit(&live, &file, 7, 4).is_err());
+}

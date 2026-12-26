@@ -351,7 +351,27 @@ impl Definition {
             if base.themes.get(name) == Some(theme) {
                 continue;
             }
-            if changed(&base.themes.get(name), &live.themes.get(name), &Some(theme))? {
+            if let (Some(previous), Some(now)) = (base.themes.get(name), live.themes.get(name)) {
+                if changed(&previous.scheme, &now.scheme, &theme.scheme)? {
+                    mutations.push(Mutation::DefineTheme {
+                        workspace,
+                        name: name.clone(),
+                        theme: Some(Theme {
+                            scheme: theme.scheme.clone(),
+                            tokens: now.tokens.clone(),
+                        }),
+                    });
+                }
+                scoped_tokens(
+                    &mut mutations,
+                    workspace,
+                    None,
+                    Some(name),
+                    &previous.tokens,
+                    &now.tokens,
+                    &theme.tokens,
+                )?;
+            } else if changed(&base.themes.get(name), &live.themes.get(name), &Some(theme))? {
                 mutations.push(Mutation::DefineTheme {
                     workspace,
                     name: name.clone(),
@@ -460,12 +480,24 @@ pub fn token_changes(
     current: &Tokens,
     file: &Tokens,
 ) -> Result<(), String> {
+    scoped_tokens(out, workspace, placement, None, base, current, file)
+}
+
+fn scoped_tokens(
+    out: &mut Vec<Mutation>,
+    workspace: u64,
+    placement: Option<&str>,
+    theme: Option<&str>,
+    base: &Tokens,
+    current: &Tokens,
+    file: &Tokens,
+) -> Result<(), String> {
     for key in base.keys().chain(file.keys()).collect::<BTreeSet<_>>() {
         if changed(&base.get(key), &current.get(key), &file.get(key))? {
             out.push(Mutation::SetToken {
                 workspace,
                 placement: placement.map(str::to_owned),
-                theme: None,
+                theme: theme.map(str::to_owned),
                 token: key.clone(),
                 value: file.get(key).cloned(),
             });

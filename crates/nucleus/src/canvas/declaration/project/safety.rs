@@ -8,7 +8,7 @@ fn file_grant(s: &str) -> bool {
     })
 }
 
-fn private(value: &Value) -> bool {
+pub(in crate::canvas::declaration) fn private(value: &Value) -> bool {
     match value {
         Value::String(text) => file_grant(text),
         Value::Array(items) => items.iter().any(private),
@@ -63,12 +63,15 @@ impl Definition {
                     "protein" => matches!(key.as_str(), "name" | "slug" | "query"),
                     "media" => key == "url",
                     "assertion" => key == "query",
-                    "ide" => matches!(key.as_str(), "ignored" | "autosave"),
+                    "ide" => matches!(key.as_str(), "ignored" | "autosave" | "sidebar"),
                     kind => fields::key(kind, key).is_some(),
                 };
                 !known || private(value)
             }) || item.state.iter().any(|(key, value)| {
-                !matches!(key.as_str(), "text" | "label" | "areas" | "data") || private(value)
+                (!matches!(key.as_str(), "text" | "label" | "areas" | "data")
+                    && !fields::key(&item.kind, key)
+                        .is_some_and(|key| fields::section(key) == fields::Section::State))
+                    || private(value)
             }) || item.parts.as_ref().is_some_and(private)
             {
                 return Err(format!(

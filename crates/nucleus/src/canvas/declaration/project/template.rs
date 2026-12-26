@@ -303,6 +303,7 @@ impl Template {
         for item in &self.definition.layout.items {
             if !item.bindings.is_empty()
                 || item.requires_owner
+                || item.unavailable()
                 || Input::for_kind(&item.kind).is_some()
                     && !self.slots.targets.contains_key(&item.id)
                 || item
@@ -325,12 +326,12 @@ impl Template {
                                         | "reach"
                                         | "depth"
                                         | "right_edge_outside"
-                                        | "area.name"
-                                        | "area.force"
-                                        | "area.target"
-                                        | "area.sort"
-                                        | "area.scale"
-                                        | "area.immunity"
+                                        | "name"
+                                        | "force"
+                                        | "target"
+                                        | "sort"
+                                        | "scale"
+                                        | "immunity"
                                 )
                             })
                         })

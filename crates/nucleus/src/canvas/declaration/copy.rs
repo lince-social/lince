@@ -126,7 +126,9 @@ impl Definition {
             mutations.push(Mutation::AddWithMetadata {
                 placement,
                 workspace: CREATED,
-                component: item.component()?,
+                component: item
+                    .component()
+                    .map_err(|error| format!("Item {}. {error}", item.id))?,
                 geometry: Geometry {
                     position: item.center,
                     size: item.size,
@@ -162,8 +164,51 @@ impl Definition {
 }
 
 impl Item {
+    pub fn unavailable(&self) -> bool {
+        self.schema != super::fields::version()
+            || (super::fields::owner(&self.kind).is_none()
+                && !matches!(
+                    self.kind.as_str(),
+                    "record"
+                        | "program"
+                        | "import"
+                        | "area"
+                        | "room"
+                        | "light"
+                        | "composition"
+                        | "builtin"
+                        | "text"
+                        | "button"
+                        | "managed-composition"
+                        | "portal"
+                        | "surface"
+                        | "unavailable"
+                ))
+    }
+
     fn component(&self) -> Result<Component, String> {
-        if self.requires_owner {
+        if self.unavailable()
+            && self.config.is_empty()
+            && self.state.is_empty()
+            && self.bindings.is_empty()
+            && self.target.is_none()
+            && self.parts.is_none()
+            && self.metadata.paint.is_empty()
+            && self
+                .kind
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+        {
+            return Ok(Component::Native {
+                kind: "unavailable".into(),
+                settings: BTreeMap::from([
+                    ("owner".into(), json!(self.kind)),
+                    ("version".into(), json!(self.schema)),
+                ]),
+                bindings: vec![],
+            });
+        }
+        if self.schema != super::fields::version() || self.requires_owner {
             return Err(format!(
                 "Review {} in its owner before copying. Its local setup is incomplete in this file.",
                 self.id
@@ -210,6 +255,8 @@ impl Item {
         let state: &[&str] = match self.kind.as_str() {
             "text" => &["text"],
             "note" | "text-sand" | "editable-sand" | "square" => &["text", "areas"],
+            "calendar" | "boards--calendar" => &["month", "year"],
+            "instinct" => &["page"],
             "drawing" | "simulation" | "recorder" | "kanban" | "builtin" | "composition" => {
                 &["data"]
             }
@@ -221,6 +268,7 @@ impl Item {
                     .is_none_or(|key| matches!(key, "state" | "sand.areas"))
         }) || self.state.keys().any(|k| !state.contains(&k.as_str()))
             || self.state.len() > 1
+                && !matches!(self.kind.as_str(), "calendar" | "boards--calendar")
             || self.config.get("restore").is_some_and(|v| v != "match")
             || self.kind == "text" && !self.bindings.is_empty()
         {
@@ -257,6 +305,7 @@ impl Item {
                     .get("configuration")
                     .filter(|v| v.is_object())
                     .ok_or("Expected Area geometry and settings.")?;
+                let config = super::fields::area_fields(config, false)?;
                 settings.insert("configuration".into(), json!(config.to_string()));
                 settings.insert("activate".into(), json!(false));
             }
@@ -321,34 +370,30 @@ impl Item {
                     settings,
                 ));
             }
-            kind if super::fields::owner(kind).is_some() => {
+            kind if super::fields::owner(kind).is_some() && super::fields::reviewed_copy(kind) => {
                 let owner = super::fields::owner(kind).ok_or("Unknown component owner.")?;
-                for (name, value) in &self.config {
+                for (name, value) in self.config.iter().chain(&self.state) {
                     let key =
                         super::fields::key(kind, name).ok_or("Unknown configuration field.")?;
-                    if matches!(key, "kanban.query" | "todo.protein") && value != "" {
-                        let raw = value.as_str().ok_or("Choose a saved Protein query.")?;
-                        if crate::valid_uid(raw, "r") {
-                            if !self.bindings.iter().any(|uid| uid == raw) {
-                                return Err(
-                                    "Include the saved Protein in the reviewed bindings.".into()
-                                );
-                            }
-                        } else {
-                            let query: Value = serde_json::from_str(raw)
-                                .map_err(|_| "Choose a local Record query.")?;
-                            if query["source"] != "record" || query.get("organ").is_some() {
-                                return Err("Resolve a remote query in its own Castle.".into());
-                            }
+                    let wire = if kind == "kanban" && key == "state" {
+                        super::fields::for_canvas(key, &super::fields::board_fields(value, false)?)?
+                    } else {
+                        super::fields::for_canvas(key, value)?
+                    };
+                    if matches!(key, "kanban.query" | "todo.protein")
+                        && !value.is_object()
+                        && value != ""
+                    {
+                        let raw = wire.as_str().ok_or("Choose a saved Protein query.")?;
+                        if !crate::valid_uid(raw, "r")
+                            || !self.bindings.iter().any(|uid| uid == raw)
+                        {
+                            return Err(
+                                "Include the saved Protein in the reviewed bindings.".into()
+                            );
                         }
                     }
-                    settings.insert(key.to_owned(), value.clone());
-                }
-                if let Some(value) = self.state.get("data") {
-                    if !(value.is_object() || value.is_array()) {
-                        return Err("Expected a structured component state.".into());
-                    }
-                    settings.insert("state".into(), json!(value.to_string()));
+                    settings.insert(key.to_owned(), wire);
                 }
                 return Ok(native(&super::fields::slug(owner), settings));
             }

@@ -130,6 +130,13 @@ impl Access {
     ) -> Result<(), String> {
         let mut inline = 0;
         for item in &definition.layout.items {
+            if item.unavailable() {
+                self.details.push(format!(
+                    "{} needs {} version {}. This slot will remain inactive.",
+                    item.id, item.kind, item.schema
+                ));
+                continue;
+            }
             match item.kind.as_str() {
                 "todo" | "kanban" => {
                     let (key, max) = if item.kind == "todo" {
@@ -137,11 +144,12 @@ impl Access {
                     } else {
                         ("query", lince_components::kanban::MAX_QUERY_BYTES)
                     };
-                    let raw = item
-                        .config
-                        .get(key)
-                        .and_then(Json::as_str)
-                        .unwrap_or_default();
+                    let value = item.config.get(key);
+                    if let Some(query) = value.filter(|query| query.is_object()) {
+                        record_query(query.clone())?;
+                        inline += 1;
+                    }
+                    let raw = value.and_then(Json::as_str).unwrap_or_default();
                     if raw.len() > max {
                         return Err("The component cannot retain this entire Protein.".into());
                     }

@@ -4,7 +4,20 @@ use nucleus::component::{self, ComponentState};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
-use api::declaration::fields::{keys, schema, slug};
+use api::declaration::fields::{self, keys, schema, slug};
+
+fn registered(kind: &str) -> Option<&'static BTreeMap<String, api::Setting>> {
+    static SCHEMAS: std::sync::OnceLock<BTreeMap<&'static str, BTreeMap<String, api::Setting>>> =
+        std::sync::OnceLock::new();
+    SCHEMAS
+        .get_or_init(|| {
+            crate::store::KINDS
+                .iter()
+                .map(|e| (e.kind, schema(e.kind)))
+                .collect()
+        })
+        .get(kind)
+}
 
 pub(super) fn registry() -> Vec<api::Descriptor> {
     let mut out: Vec<_> = crate::store::KINDS
@@ -14,7 +27,7 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
             kind: slug(e.kind),
             name: e.name.into(),
             description: e.description.into(),
-            settings: schema(e.kind),
+            settings: registered(e.kind).cloned().unwrap_or_default(),
             max_bindings: if e.kind == crate::records::CASTLE {
                 1
             } else {
@@ -30,11 +43,29 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
         ("area", "Area"),
         ("import", "Imported resource"),
         ("surface", "Canvas placement"),
+        ("unavailable", "Unavailable component"),
         ("program", "External application slot"),
         ("room", "Room"),
         ("light", "Light"),
     ] {
         let settings = match kind {
+            "unavailable" => BTreeMap::from([
+                (
+                    "owner".into(),
+                    api::Setting::Text {
+                        default: "missing".into(),
+                        max_bytes: 128,
+                    },
+                ),
+                (
+                    "version".into(),
+                    api::Setting::Integer {
+                        default: 1,
+                        min: 1,
+                        max: u32::MAX.into(),
+                    },
+                ),
+            ]),
             "program" => BTreeMap::from([(
                 "app_id".into(),
                 api::Setting::Text {
@@ -71,7 +102,7 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
             settings,
             max_bindings: 0,
             placeable: kind != "surface",
-            configurable: !matches!(kind, "surface" | "program"),
+            configurable: !matches!(kind, "surface" | "program" | "unavailable"),
             composable: false,
             unavailable_reason: (kind == "surface")
                 .then(|| "This placement is managed by its owner.".into()),
@@ -122,16 +153,37 @@ pub(super) fn public_text(kind: &str, key: &str, raw: &str) -> Option<String> {
             .as_str()
             .map(str::to_owned),
         ("spaces.simulation", "state") => {
-            let mut state: Json = serde_json::from_str(raw).ok()?;
-            for key in ["source", "output"] {
-                state[key] = json!("Private");
-            }
-            state["run"] = Json::Null;
-            Some(state.to_string())
+            use lince_spaces::simulation::{Draft, Folder};
+            let mut state: Draft = serde_json::from_str(raw).ok()?;
+            state.source = Folder::Private;
+            state.output = Folder::Private;
+            state.run = None;
+            serde_json::to_string(&state).ok()
         }
+        ("media.recorder", "state") => {
+            let settings = recorder(raw).ok()?;
+            serde_json::to_string(&settings).ok()
+        }
+        ("sands.link", "link.url") => fields::safe_link(raw).then(|| raw.to_owned()),
         _ => Some(raw.to_owned()),
     }
 }
+fn recorder(raw: &str) -> Result<lince_media_components::recorder::Settings, String> {
+    let data: lince_media_components::recorder::Settings =
+        serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    let path = crate::adapter::media::valid_path;
+    if data.name.chars().count() > 180
+        || !data.selected.is_empty() && !path(&data.selected)
+        || data
+            .effects
+            .iter()
+            .any(|(name, fx)| !path(name) || !fx.valid())
+    {
+        return Err("Invalid Recorder settings.".into());
+    }
+    Ok(data)
+}
+
 fn native(kind: &str, settings: BTreeMap<String, Json>, bindings: Vec<String>) -> api::Component {
     api::Component::Native {
         kind: kind.into(),
@@ -141,36 +193,34 @@ fn native(kind: &str, settings: BTreeMap<String, Json>, bindings: Vec<String>) -
 }
 
 pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String> {
+    if let Content::Native { kind } = &p.content
+        && &**kind != balloon::KIND
+        && registered(kind).is_none()
+    {
+        return Ok(native("surface", Default::default(), vec![]));
+    }
     if let Some(encoded) = setting(s, p.pid, COMPONENT) {
         let mut component: api::Component =
             serde_json::from_str(encoded).map_err(|e| e.to_string())?;
-        if !matches!(component, api::Component::Native { .. }) {
-            let mut base = &mut component;
-            while let api::Component::Authored { base: inner, .. } = base {
-                base = inner.as_mut();
-            }
-            if let api::Component::Native {
-                kind,
-                settings,
-                bindings,
-            } = base
-                && kind == "kanban"
-                && let Some((state, refs)) = kanban::capture(s, p)?
+        match &mut component {
+            api::Component::Native { kind, .. } if kind == "unavailable" => return Ok(component),
+            api::Component::Native { .. } => (),
+            api::Component::Authored { base, .. }
+                if matches!(base.as_ref(), api::Component::Native { .. }) =>
             {
-                settings.insert("state".into(), json!(state));
-                if let Some(query) = setting(s, p.pid, "kanban.query") {
-                    settings.insert("kanban.query".into(), json!(query));
-                    if nucleus::valid_uid(query, "r") {
-                        bindings.push(query.to_owned());
-                    }
+                let live = capture_base(s, p)?;
+                if matches!(&live,api::Component::Native{kind,..} if kind != "surface") {
+                    **base = live;
                 }
-                bindings.extend(refs);
-                bindings.sort();
-                bindings.dedup();
+                return Ok(component);
             }
-            return Ok(component);
+            _ => return Ok(component),
         }
     }
+    capture_base(s, p)
+}
+
+fn capture_base(s: &Scene, p: &Placement) -> Result<api::Component, String> {
     let value = match &p.content {
         Content::Record { record, .. } | Content::Member { record, .. }
             if nucleus::valid_uid(record, "r") =>
@@ -183,7 +233,7 @@ pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String
                 },
             }
         }
-        Content::Native { kind } if crate::store::KINDS.iter().any(|e| e.kind == &**kind) => {
+        Content::Native { kind } if registered(kind).is_some() => {
             if &**kind == "composition"
                 && let Some(body) = setting(s, p.pid, crate::store::COMPOSITION_BODY)
                 && let Ok(doc) = component::Document::decode(body)
@@ -194,6 +244,7 @@ pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String
                     },
                 });
             }
+            let schema = registered(kind).ok_or("Missing component settings.")?;
             let mut settings: BTreeMap<String, Json> = keys(kind)
                 .iter()
                 .filter_map(|&key| {
@@ -205,7 +256,7 @@ pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String
                         Value::Int(n) => json!(n),
                         _ => return None,
                     };
-                    Some((key.to_owned(), val))
+                    fields::accepts(key, schema.get(key)?, &val).then(|| (key.to_owned(), val))
                 })
                 .collect();
             let mut region_bindings = Vec::new();
@@ -306,6 +357,40 @@ pub(super) fn build(
         api::Component::Native {
             kind,
             settings: fields,
+            bindings,
+        } if kind == "unavailable" => {
+            let owner = fields
+                .get("owner")
+                .and_then(Json::as_str)
+                .filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 128
+                        && s.bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+                })
+                .ok_or("Missing component identity.")?;
+            let version = fields
+                .get("version")
+                .and_then(Json::as_u64)
+                .filter(|v| (1..=u64::from(u32::MAX)).contains(v))
+                .ok_or("Missing component version.")?;
+            if !bindings.is_empty() || fields.len() != 2 {
+                return Err("An inactive slot has no settings or bindings.".into());
+            }
+            let fallback = api::Component::Builtin {
+                state: ComponentState::Text {
+                    text: format!("Unavailable component · {owner} v{version}"),
+                },
+            };
+            let mut item = build(&fallback, pid, ws, g)?;
+            item.settings.retain(|(k, _)| k.as_ref() != COMPONENT);
+            p = item.placement;
+            p.summary.title = "Unavailable component".into();
+            settings = item.settings;
+        }
+        api::Component::Native {
+            kind,
+            settings: fields,
             ..
         } if kind == "program" => {
             let app_id = fields
@@ -372,12 +457,13 @@ pub(super) fn build(
             if e.kind == "kanban" {
                 settings.push(("kanban.authored".into(), Value::Bool(true)));
             }
+            let schema = registered(e.kind).ok_or("Missing component settings.")?;
             for (key, val) in fields {
-                if !keys(e.kind).contains(&key.as_str()) {
-                    return Err("Unknown native component setting.".into());
-                }
-                if key == "ide.autosave" && !matches!(val.as_i64(), Some(0 | 2 | 5)) {
-                    return Err("IDE autosave uses 0, 2 or 5 seconds.".into());
+                if !schema
+                    .get(key)
+                    .is_some_and(|setting| fields::accepts(key, setting, val))
+                {
+                    return Err(format!("Invalid {} field {}.", kind, fields::field(key)));
                 }
                 let saved_key = saved_key(e.kind, key);
                 let value = match val {
@@ -413,11 +499,7 @@ pub(super) fn build(
                                 d.validate()?;
                             }
                             ("media.recorder", "state") => {
-                                let d: lince_media_components::recorder::Settings =
-                                    serde_json::from_str(raw).map_err(|e| e.to_string())?;
-                                if d.name.len() > 180 || d.effects.values().any(|e| !e.valid()) {
-                                    return Err("Invalid Recorder settings.".into());
-                                }
+                                recorder(raw)?;
                             }
                             ("spaces.simulation", "state") => {
                                 let d: lince_spaces::simulation::Draft =

@@ -1,5 +1,5 @@
-use super::super::{View, api, placement_id, setting, snapshot, uid};
-use api::declaration::{Definition, Item, Layout};
+use super::super::{View, api, placement_id, snapshot, uid};
+use api::declaration::{Definition, Item, Layout, fields};
 use lince_scene::{Content, Pid, Scene, Value};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +31,7 @@ fn item(
         visibility = Some(api::declaration::Visibility::OnDemand);
     }
     let mut result = Item {
+        schema: api::declaration::fields::version(),
         requires_owner,
         id: placement.id,
         center: placement.geometry.position,
@@ -79,17 +80,27 @@ fn item(
             return Ok(result);
         }
         if let Content::Native { kind } = &p.content
+            && &**kind != super::super::balloon::KIND
+            && !crate::store::KINDS.iter().any(|e| e.kind == &**kind)
+        {
+            let slug = fields::slug(kind);
+            if !slug.is_empty()
+                && slug.len() <= 128
+                && slug
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            {
+                result.kind = slug;
+            }
+            result.requires_owner = true;
+            return Ok(result);
+        }
+        if let Content::Native { kind } = &p.content
             && matches!(
                 kind.as_ref(),
                 crate::sands::SQUARE | crate::sands::TEXT | crate::sands::EDITABLE
             )
         {
-            if let Some(text) = setting(scene, pid, crate::sands::key::AREAS) {
-                result.state.insert(
-                    "areas".into(),
-                    serde_json::from_str(text).unwrap_or_else(|_| json!(text)),
-                );
-            }
             if let Some(Value::Pid(target)) = scene
                 .settings
                 .get(&(pid, crate::sands::key::LOCAL_TARGET.into()))
@@ -127,27 +138,54 @@ fn item(
             settings,
             bindings,
         } => {
+            if kind == "unavailable" {
+                result.kind = settings
+                    .get("owner")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or("Missing component identity.")?
+                    .to_owned();
+                result.schema = settings
+                    .get("version")
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|v| u32::try_from(v).ok())
+                    .ok_or("Missing component version.")?;
+                result.requires_owner = true;
+                return Ok(result);
+            }
             result.kind.clone_from(kind);
             result.bindings.clone_from(bindings);
             for (name, value) in settings {
-                if name == "sand.areas" {
+                let key = fields::field(name);
+                let Ok(mut value) = fields::for_file(name, value) else {
+                    result.requires_owner = true;
                     continue;
-                }
+                };
                 if kind == "area" && name == "configuration" {
-                    result.config.insert(
-                        name.clone(),
-                        serde_json::from_str(value.as_str().ok_or("Invalid Area configuration.")?)
-                            .map_err(|e| e.to_string())?,
-                    );
-                } else if name == "state" {
-                    let state = value
-                        .as_str()
-                        .and_then(|raw| serde_json::from_str(raw).ok())
-                        .unwrap_or_else(|| value.clone());
-                    result.state.insert("data".into(), state);
+                    value = fields::area_fields(&value, true)?;
+                }
+                if kind == "kanban" && name == "state" {
+                    let Ok(board) = fields::board_fields(&value, true) else {
+                        result.requires_owner = true;
+                        continue;
+                    };
+                    value = board;
+                }
+                let fields = if fields::section(name) == fields::Section::State {
+                    &mut result.state
                 } else {
-                    let key = api::declaration::fields::field(name);
-                    result.config.insert(key.into(), value.clone());
+                    &mut result.config
+                };
+                fields.insert(key.into(), value);
+            }
+            if let Some(Content::Native { kind }) = native.map(|p| &p.content) {
+                for &name in fields::keys(kind) {
+                    if scene
+                        .settings
+                        .contains_key(&(pid, super::super::factories::saved_key(kind, name).into()))
+                        && !settings.contains_key(name)
+                    {
+                        result.requires_owner = true;
+                    }
                 }
             }
         }

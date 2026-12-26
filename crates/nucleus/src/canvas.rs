@@ -543,6 +543,8 @@ pub enum Response {
     },
     Registry {
         components: Vec<Descriptor>,
+        #[serde(default)]
+        contracts: BTreeMap<String, declaration::fields::Contract>,
     },
     Receipt {
         receipt: Receipt,

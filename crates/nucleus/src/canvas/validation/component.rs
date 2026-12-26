@@ -159,10 +159,14 @@ impl Component {
                     return Err("Invalid component Record bindings.".into());
                 }
                 if settings.iter().any(|(key, value)| {
-                    descriptor
-                        .settings
-                        .get(key)
-                        .is_none_or(|setting| !setting.accepts(value))
+                    descriptor.settings.get(key).is_none_or(|setting| {
+                        let owner = crate::canvas::declaration::fields::owner(kind);
+                        if owner.is_some() {
+                            !crate::canvas::declaration::fields::accepts(key, setting, value)
+                        } else {
+                            !setting.accepts(value)
+                        }
+                    })
                 }) {
                     return Err("The component settings do not match its advertised schema.".into());
                 }

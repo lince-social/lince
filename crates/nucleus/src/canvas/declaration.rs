@@ -94,6 +94,8 @@ pub enum Visibility {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
+    #[serde(default = "fields::version")]
+    pub schema: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requires_owner: bool,
     pub id: String,
@@ -238,6 +240,7 @@ impl Definition {
         }
         let mut ids = BTreeSet::new();
         for item in &self.layout.items {
+            fields::validate_item(item)?;
             if item.id.len() > 80
                 || item.id.is_empty()
                 || !item
@@ -322,7 +325,10 @@ impl Definition {
         }
         accepted.name.clone_from(&incoming.name);
         let (base, live, file) = (&self.layout, &current.layout, &incoming.layout);
-        if let Some(value) = base.environment.merge(&live.environment, &file.environment)? {
+        if let Some(value) = base
+            .environment
+            .merge(&live.environment, &file.environment)?
+        {
             mutations.push(Mutation::SetEnvironment { workspace, value });
         }
         accepted.layout.environment.clone_from(&file.environment);
@@ -403,13 +409,17 @@ impl Definition {
             if old == new {
                 continue;
             }
-            if old.id != new.id || old.kind != new.kind {
+            if old.id != new.id
+                || old.kind != new.kind
+                || old.schema != fields::version()
+                || old.schema != new.schema
+            {
                 return Err("Changing workspace membership requires review.".into());
             }
             let item = live_items
                 .get(&old.id)
                 .ok_or("An edited item was removed.")?;
-            if item.kind != old.kind {
+            if item.kind != old.kind || item.schema != old.schema {
                 return Err("The component changed since the last checkpoint.".into());
             }
             let placement = old.id.clone();
@@ -437,20 +447,25 @@ impl Definition {
                 &new.tokens,
             )?;
             old.tokens.clone_from(&new.tokens);
-            for (key, value) in &new.config {
-                if old.config.get(key) == Some(value) {
-                    continue;
+            for (previous, current, incoming) in [
+                (&mut old.config, &item.config, &new.config),
+                (&mut old.state, &item.state, &new.state),
+            ] {
+                for (key, value) in incoming {
+                    if previous.get(key) == Some(value) {
+                        continue;
+                    }
+                    let field = fields::automatic(&item.kind, key)
+                        .ok_or("This component change requires review.")?;
+                    if changed(&previous.get(key), &current.get(key), &Some(value))? {
+                        mutations.push(Mutation::SetSetting {
+                            placement: placement.clone(),
+                            key: field.into(),
+                            value: value.clone(),
+                        });
+                    }
+                    previous.insert(key.clone(), value.clone());
                 }
-                let field = fields::automatic(&item.kind, key)
-                    .ok_or("This component change requires review.")?;
-                if changed(&old.config.get(key), &item.config.get(key), &Some(value))? {
-                    mutations.push(Mutation::SetSetting {
-                        placement: placement.clone(),
-                        key: field.into(),
-                        value: value.clone(),
-                    });
-                }
-                old.config.insert(key.clone(), value.clone());
             }
         }
         if accepted != *incoming {

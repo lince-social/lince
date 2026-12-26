@@ -296,6 +296,7 @@ impl State {
             Request::Export { placement, name } => self.export(placement, name),
             Request::Registry => Ok(Response::Registry {
                 components: self.registry.as_ref().clone(),
+                contracts: self.registry.iter().map(|d| (d.kind.clone(), d.contract())).collect(),
             }),
             Request::Inspect {
                 workspace,

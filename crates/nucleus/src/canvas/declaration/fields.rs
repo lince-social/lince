@@ -1,3 +1,18 @@
+mod contract;
+mod projection;
+pub use contract::{
+    Adapter, Contract, Field, Projection, Section, Write, projection, reviewed_copy, section,
+};
+pub use projection::{
+    accepts, area_fields, board_fields, for_canvas, for_file, safe_link, validate_item,
+};
+
+pub const TASK_QUERY_BYTES: usize = 1024;
+
+pub const fn version() -> u32 {
+    1
+}
+
 use crate::canvas as api;
 use std::collections::BTreeMap;
 
@@ -26,6 +41,14 @@ pub fn slug(kind: &str) -> String {
 pub fn keys(kind: &str) -> &'static [&'static str] {
     match kind {
         "boards.calendar" => &["calendar.year", "calendar.month", "calendar.zone"],
+        "life.time-castle" => &[
+            "castle.mode",
+            "castle.aperture-ms",
+            "castle.zone",
+            "castle.cards",
+            "castle.physics",
+            "castle.past-tasks",
+        ],
         "todo" => &["todo.protein", "todo.show-ids"],
         "kanban" => &["kanban.query", "state"],
         "sands.square" => &[
@@ -41,7 +64,7 @@ pub fn keys(kind: &str) -> &'static [&'static str] {
         "files.document" => &["document.zoom"],
         "boards.assertions" => &["assertions.query"],
         "files.explorer" => &["explorer.grid", "explorer.ignored"],
-        "ide.castle" => &["ide.autosave", "ide.ignored"],
+        "ide.castle" => &["ide.autosave", "ide.ignored", "ide.sidebar"],
         "instinct.reader" => &["page"],
         "records.protein-castle" => &["name", "slug", "query"],
         "sands.link" => &["link.url"],
@@ -67,10 +90,55 @@ pub fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
                         min: 1,
                         max: 12,
                     },
+                    "todo.protein" | "kanban.query" => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: TASK_QUERY_BYTES,
+                    },
+                    "page" => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: 256,
+                    },
+                    "calendar.zone" | "castle.zone" => api::Setting::Text {
+                        default: "UTC".into(),
+                        max_bytes: 64,
+                    },
+                    "castle.mode" => api::Setting::Choice {
+                        default: "coiled".into(),
+                        values: vec!["coiled".into(), "straight".into()],
+                    },
+                    "castle.cards" => api::Setting::Choice {
+                        default: "floating".into(),
+                        values: vec!["floating".into(), "hover".into()],
+                    },
+                    "castle.aperture-ms" => api::Setting::Integer {
+                        default: 3_600_000,
+                        min: 1_000,
+                        max: 366 * 86_400_000 - 600_000,
+                    },
+                    "castle.physics" | "castle.past-tasks" => {
+                        api::Setting::Boolean { default: true }
+                    }
+                    "sand.name" | "sand.toggles" | "sand.event" => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: 128,
+                    },
+                    "sand.areas" => api::Setting::Text {
+                        default: "[]".into(),
+                        max_bytes: 65536,
+                    },
+                    "link.url" => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: 2048,
+                    },
+                    "ide.sidebar" => api::Setting::Integer {
+                        default: 240,
+                        min: 180,
+                        max: 600,
+                    },
                     "document.zoom" => api::Setting::Number {
                         default: 1.,
-                        min: 0.25,
-                        max: 4.,
+                        min: 0.5,
+                        max: 2.,
                     },
                     "state" => api::Setting::Text {
                         default: "{}".into(),
@@ -94,6 +162,9 @@ pub fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
 }
 
 pub fn field(key: &str) -> &str {
+    if key == "state" {
+        return "data";
+    }
     key.split_once('.').map_or(key, |(_, name)| name)
 }
 
@@ -111,6 +182,12 @@ pub fn owner(kind: &str) -> Option<&'static str> {
         "simulation" => Some("spaces.simulation"),
         "kanban" => Some("kanban"),
         "instinct" => Some("instinct.reader"),
+        "ide" => Some("ide.castle"),
+        "life--time-castle" => Some("life.time-castle"),
+        "assertion" => Some("boards.assertions"),
+        "protein" => Some("records.protein-castle"),
+        "shader" => Some("spaces.shader"),
+        "media" => Some("sands.link"),
         _ => None,
     }
 }

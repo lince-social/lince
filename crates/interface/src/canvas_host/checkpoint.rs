@@ -360,7 +360,7 @@ struct Service {
 impl Service {
     fn run(mut self, stop: mpsc::Receiver<()>) {
         let mut covered = None;
-        let mut last = self.reader.sequence();
+        let mut last = self.reader.workspace_sequence();
         let mut quiet = Instant::now();
         let mut since = quiet;
         let mut check = quiet;
@@ -373,7 +373,7 @@ impl Service {
                     Err(mpsc::RecvTimeoutError::Timeout)
                 );
             due |= self.sources.take_request();
-            let current = self.reader.sequence();
+            let current = self.reader.workspace_sequence();
             if current != last {
                 if covered == Some(last) {
                     since = Instant::now();
@@ -391,9 +391,9 @@ impl Service {
                     && (quiet.elapsed() >= QUIET || since.elapsed() >= self.sources.interval())
             {
                 match self.pass(closing) {
-                    Ok(seq) => {
+                    Ok(()) => {
                         error = None;
-                        covered = Some(seq);
+                        covered = Some(current);
                     }
                     Err(e) => {
                         if error.as_ref() != Some(&e.to_string()) {
@@ -413,7 +413,7 @@ impl Service {
         }
     }
 
-    fn pass(&mut self, closing: bool) -> io::Result<u64> {
+    fn pass(&mut self, closing: bool) -> io::Result<()> {
         let (sequence, scene) = self
             .reader
             .read_version()
@@ -509,7 +509,7 @@ impl Service {
         }
         match failure {
             Some(e) => Err(e),
-            None => Ok(sequence),
+            None => Ok(()),
         }
     }
 }

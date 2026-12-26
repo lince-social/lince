@@ -888,3 +888,35 @@ fn a_killed_process_loses_nothing_acknowledged() {
          acknowledgement was at most {worst_ack_ms:.2} ms old"
     );
 }
+
+#[test]
+fn camera_motion_skips_workspace_capture_but_edits_and_undo_wake_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (journal, _, mut senders) = Journal::open(dir.path(), quick()).unwrap();
+    let card = Pid(100);
+    let tx = &mut senders[0];
+    let wait = Duration::from_secs(5);
+    tx.push(canvas_with_card(card));
+    let (first, scene) = tx.read_version().recv_timeout(wait).unwrap();
+    assert_eq!(first, tx.workspace_sequence());
+    let pid = scene.placements[&card].workspace;
+    let mut cameras = scene.workspaces[&pid].cameras;
+    cameras.flat.zoom = 3.;
+    tx.push(Batch {
+        group: 0,
+        ops: vec![SceneOp::SetWorkspace { pid, value: WorkspaceValue::Cameras(cameras) }],
+    });
+    let (moved_view, _) = tx.read_version().recv_timeout(wait).unwrap();
+    assert!(moved_view > first);
+    assert_eq!(tx.sequence(), moved_view);
+    assert_eq!(tx.workspace_sequence(), first);
+    tx.push(moved(card, 10., 1));
+    let (edited, _) = tx.read_version().recv_timeout(wait).unwrap();
+    assert_eq!(tx.workspace_sequence(), edited);
+    tx.undo_at(false, edited, Box::new(|| true)).recv_timeout(wait).unwrap().unwrap();
+    let (undone, _) = tx.read_version().recv_timeout(wait).unwrap();
+    assert!(undone > edited);
+    assert_eq!(tx.workspace_sequence(), undone);
+    drop(senders);
+    journal.close();
+}

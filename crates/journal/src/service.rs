@@ -90,12 +90,33 @@ pub enum FlushError {
 #[derive(Default)]
 struct Shared {
     sequence: AtomicU64,
+    workspace_sequence: AtomicU64,
     stop: AtomicBool,
     failed: AtomicBool,
     labels: std::sync::Mutex<(Option<Text>, Option<Text>)>,
 }
 
 impl Shared {
+    fn changed(&self, sequence: u64, ops: &[lince_scene::SceneOp]) {
+        use lince_scene::{SceneOp, WorkspaceValue};
+        if ops.iter().any(|op| {
+            !matches!(
+                op,
+                SceneOp::SetOutput { .. }
+                    | SceneOp::SetWorkspace {
+                        value: WorkspaceValue::Cameras(_),
+                        ..
+                    }
+                    | SceneOp::Setting {
+                        pid: lince_scene::Pid::NIL,
+                        ..
+                    }
+            )
+        }) {
+            self.workspace_sequence.store(sequence, Ordering::Release);
+        }
+    }
+
     fn fail(&self, events: &mut rtrb::Producer<Event>, e: &io::Error) {
         self.failed.store(true, Ordering::Release);
         let _ = events.push(Event::SaveFailed(e.to_string()));
@@ -137,6 +158,10 @@ impl std::fmt::Debug for Sender {
 }
 
 impl Sender {
+    pub fn workspace_sequence(&self) -> u64 {
+        self.shared.workspace_sequence.load(Ordering::Acquire)
+    }
+
     pub fn sequence(&self) -> u64 {
         self.shared.sequence.load(Ordering::Acquire)
     }
@@ -687,6 +712,9 @@ fn run<S: Storage>(
             match msg {
                 Msg::Batch(batch) => {
                     let (pushed, result) = core.push(t, wall, &batch);
+                    if pushed.written > 0 {
+                        shared.changed(core.next_seq(), &batch.ops);
+                    }
                     if batch.group != 0 && pushed.written > 0 {
                         relabel(&mut core, &mut events, &mut waiting);
                     }
@@ -750,7 +778,10 @@ fn run<S: Storage>(
                         if !live() {
                             return Err("The scene request was cancelled.".into());
                         }
-                        let (_, disk) = core.push(t, wall, &batch);
+                        let (pushed, disk) = core.push(t, wall, &batch);
+                        if pushed.written > 0 {
+                            shared.changed(core.next_seq(), &batch.ops);
+                        }
                         if let Err(e) = disk {
                             shared.fail(&mut events, &e);
                         }
@@ -759,12 +790,19 @@ fn run<S: Storage>(
                     })();
                     let _ = reply.send(result);
                 }
-                Msg::Undo { redo, review, reply } => {
-                    if review.is_some_and(|(version,live)| core.next_seq()!=version || !live()) {
+                Msg::Undo {
+                    redo,
+                    review,
+                    reply,
+                } => {
+                    if review.is_some_and(|(version, live)| core.next_seq() != version || !live()) {
                         let _ = reply.send(None);
                         continue;
                     }
                     let (undone, result) = core.undo(t, wall, redo);
+                    if let Some(group) = &undone {
+                        shared.changed(core.next_seq(), &group.applied);
+                    }
                     relabel(&mut core, &mut events, &mut waiting);
                     let _ = reply.send(undone);
                     if let Err(e) = result {

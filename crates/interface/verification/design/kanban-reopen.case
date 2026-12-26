@@ -1,0 +1,17 @@
+case kanban_reopen
+tags design
+output 2260x1200
+timeout 12
+provider scripted
+data "kanban-move"
+camera 0 0
+wait for field "title" value "Review release notes"
+wait for field "quantity" value "−4"
+wait for label "#review"
+expect label "#task" count 1
+expect label "#wip" absent
+expect label "WIP count" value "0 records"
+expect label "Review count" value "1 record"
+expect label "WIP entry changes" value "On entry*#wip*On exit*#wip"
+settle 0.6
+snapshot "reopened"

@@ -73,6 +73,29 @@ fn observed_quantity(value: &Value) -> Option<nucleus::DecimalValue> {
     }
 }
 
+fn board_concepts(quantity: &Value, changes: &RecordChanges) -> Option<[&'static str; 2]> {
+    let ([enter], [leave], [], []) = (
+        changes.assert.as_slice(),
+        changes.retract.as_slice(),
+        changes.assign.as_slice(),
+        changes.unassign.as_slice(),
+    ) else {
+        return None;
+    };
+    let current = observed_quantity(quantity)?;
+    let columns = lince_components::kanban::COLUMNS;
+    let (_, _, from) = columns.into_iter().find(|&(_, value, name)| {
+        name == leave
+            && current
+                .exact_numeric_cmp(nucleus::DecimalValue::from_integer(value.into()))
+                .is_eq()
+    })?;
+    let (_, _, to) = columns.into_iter().find(|&(_, value, name)| {
+        name == enter && changes.quantity.as_deref() == Some(&format!("={value}"))
+    })?;
+    (from != to).then_some([from, to])
+}
+
 pub fn transition(
     quantity: Option<&Value>,
     assert: &[String],
@@ -194,12 +217,40 @@ impl super::Adapter {
         changes: RecordChanges,
         planar: Option<&crate::bus::PlanarTransition>,
     ) -> Result<MutationOk, Arc<str>> {
+        let defaults = planar.and_then(|guard| board_concepts(&guard.quantity, &changes));
         let preview = Action::PreviewAreaTransition {
             target,
             changes,
             constraints: RecordChanges::default(),
         };
-        let outcome = self.runtime.engine.act(preview, None).await.map_err(|e| {
+        let engine = &self.runtime.engine;
+        let mut outcome = engine.act(preview.clone(), None).await;
+        if let (Some(columns), Err(engine::EngineError::UnknownRecord(missing))) =
+            (defaults, &outcome)
+            && columns.contains(&missing.as_str())
+        {
+            for name in columns {
+                if store::concepts::resolve(&engine.store.pool, name)
+                    .await
+                    .map_err(|e| Arc::<str>::from(e.to_string()))?
+                    .is_none()
+                {
+                    engine
+                        .act(
+                            Action::CreateConcept {
+                                lingua: "g_local".into(),
+                                name: name.into(),
+                                parents: Vec::new(),
+                            },
+                            None,
+                        )
+                        .await
+                        .map_err(|e| Arc::<str>::from(e.to_string()))?;
+                }
+            }
+            outcome = engine.act(preview, None).await;
+        }
+        let outcome = outcome.map_err(|e| {
             Arc::<str>::from(format!(
                 "Property changes inactive. Change was not confirmed: {e}"
             ))
@@ -257,6 +308,31 @@ mod tests {
 
     fn names(all: &[&str]) -> Vec<String> {
         all.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn only_a_standard_board_move_can_supply_missing_column_concepts() {
+        let mut changes = transition(
+            Some(&Value::Int(-4)),
+            &names(&["review"]),
+            &names(&["wip"]),
+            &[],
+            &[],
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            board_concepts(&Value::Int(-3), &changes),
+            Some(["wip", "review"])
+        );
+        assert_eq!(board_concepts(&Value::Int(-2), &changes), None);
+        changes.assert = names(&["custom"]);
+        assert_eq!(board_concepts(&Value::Int(-3), &changes), None);
+        changes.assert = names(&["next"]);
+        assert_eq!(board_concepts(&Value::Int(-3), &changes), None);
+        changes.assert = names(&["review"]);
+        changes.assign = names(&["ana"]);
+        assert_eq!(board_concepts(&Value::Int(-3), &changes), None);
     }
 
     #[test]

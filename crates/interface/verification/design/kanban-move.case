@@ -1,0 +1,48 @@
+case kanban_move
+tags design
+output 2260x1200
+timeout 12
+provider scripted
+data "kanban-move"
+camera 0 0
+place "Kanban"
+wait for label "WIP entry changes" value "On entry*#wip*On exit*#wip"
+wait for label "Review entry changes" value "On entry*#review*On exit*#review"
+click button "Create a blank Record in the WIP column"
+wait for label "WIP count" value "1 record"
+wait for field "quantity" value "−3"
+expect label "#wip" count 1
+expect label "#task" count 1
+expect label "Review count" value "0 records"
+click field "title"
+type "Review release notes"
+key Tab
+settle 1
+snapshot "work-in-progress"
+press Super+F11
+drag field "title" from 70 16 to 750 16 over 0.55
+release F11
+settle 1
+tree
+wait for label "Review count" value "1 record"
+wait for label "WIP count" value "0 records"
+wait for field "title" value "Review release notes"
+wait for field "quantity" value "−4"
+wait for label "#review"
+expect label "#task" count 1
+expect label "#wip" absent
+snapshot "review"
+click button "Configure the WIP column and all its behaviors"
+wait for combo "Selected Area" value "WIP"
+click button "Record changes"
+wait for label "Record changes status" value "Property changes enabled"
+click button "Record changes: On"
+wait for label "WIP entry changes" value "Record changes off"
+expect label "Review entry changes" value "On entry*#review*On exit*#review"
+settle 0.6
+snapshot "wip-off"
+click button "Record changes: Off"
+wait for label "WIP entry changes" value "On entry*#wip*On exit*#wip"
+click button "Done editing"
+wait gone group "Edit panel"
+settle 0.8

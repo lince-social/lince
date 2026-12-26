@@ -714,9 +714,13 @@ pub(crate) fn declare_region(w: &mut World, item: ItemId, n: &NewItem, ws: u8) -
                 w.report_operation(board, "move a task");
             }
         }));
+        let mut refused = false;
         w.effect(move |w| {
             let feed = w.get(shared.feed);
             let m = w.get(shared.members);
+            let was_refused = refused;
+            refused = slot > 0
+                && w.get(entry.standing) == lince_workspace::areas::changes::Standing::Refused;
             let mut now = BTreeMap::new();
             let mut spawned = Vec::new();
             let mut moved = Vec::new();
@@ -731,7 +735,7 @@ pub(crate) fn declare_region(w: &mut World, item: ItemId, n: &NewItem, ws: u8) -
                     let order = now.len() as u32;
                     now.insert(key, order);
                     if let Some(old) = prior.get(&key) {
-                        if *old != order {
+                        if *old != order || (refused && !was_refused) {
                             moved.push((key, order, [u32::MAX; 2]));
                         }
                     } else {

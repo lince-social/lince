@@ -8,6 +8,7 @@ use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use lince_controls::icon::{self, Icon};
 use lince_controls::look;
+use lince_workspace::areas::changes::Standing;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -213,12 +214,30 @@ fn header(
             let Some((_, column)) = column(w, &entry, slot) else {
                 return "".into();
             };
+            let standing = w.get(column.standing);
             w.with(column.spec, |spec| {
                 if !spec.enabled {
                     return "Area off".into();
                 }
                 if !spec.changes_on {
                     return "Record changes off".into();
+                }
+                match standing {
+                    Standing::Enabled => {}
+                    Standing::Conflict => {
+                        return "Conflicting changes · Review Record changes".into();
+                    }
+                    Standing::Refused => return "Move unconfirmed · Review Record changes".into(),
+                    Standing::Cycle | Standing::Memory => {
+                        return "Area paused · Review Record changes".into();
+                    }
+                    Standing::Draft => return "Unsaved rules · Review Record changes".into(),
+                    Standing::NoCell => return "Connect to a Cell to change Records".into(),
+                    Standing::Unconfigured => return "No entry or exit changes".into(),
+                    Standing::Preview => return "Preview only · Review Record changes".into(),
+                    Standing::AreaOff | Standing::SwitchedOff | Standing::UnsupportedPlane => {
+                        return standing.title().into();
+                    }
                 }
                 lince_workspace::areas::changes::summary(spec)
                     .join("   ·   ")

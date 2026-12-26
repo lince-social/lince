@@ -241,6 +241,40 @@ impl Backup {
         self.pending.lock().ok()?.take()
     }
 }
+struct Canvas(String);
+
+pub(crate) fn pin_canvas(w: &mut World, home: Pid) {
+    w.set_ext(Rc::new(Canvas(crate::canvas_host::uid("canvas", home))));
+}
+
+pub(crate) fn expected(w: &World, selection: bool) -> Result<ui::workspace::Expectation, String> {
+    let pid = crate::workspace::active(w).ok_or("Open a workspace before sharing.")?;
+    if crate::workspace::temporary::is(w, pid) || crate::lesson::temporary_workspace(w, pid) {
+        return Err("Keep the temporary workspace before sharing it.".into());
+    }
+    let workspace = crate::workspace::canvas_id(w, pid).ok_or("The workspace closed.")?;
+    let canvas = w.ext::<Canvas>().ok_or("No local canvas.")?.0.clone();
+    let mut selected = std::collections::BTreeSet::new();
+    if selection {
+        let placing = w.ext::<crate::store::Placing>().ok_or("The workspace closed.")?;
+        let model = placing.workspace.model();
+        if !w.peek(model.selection_windows).unwrap_or_default().is_empty() {
+            return Err("Deselect program windows before sharing.".into());
+        }
+        for item in w.peek(model.selection).unwrap_or_default() {
+            let pid = w.ext::<crate::areas::Placed>()
+                .and_then(|placed| placed.pid_of(item))
+                .ok_or("Choose saved placements before sharing.")?;
+            let id = crate::canvas_host::inspector::placement(w, item, pid)
+                .ok_or("The selection changed. Select the items again.")?;
+            if !selected.insert(id) {
+                return Err("The selected placements have duplicate identities.".into());
+            }
+        }
+    }
+    Ok(ui::workspace::Expectation { workspace, canvas, selected })
+}
+
 pub fn install(
     w: &mut World,
     backup: Backup,
@@ -367,16 +401,14 @@ pub fn install(
         }),
     )));
     w.set_ext(Rc::new(ui::Host(Rc::new(|w, item, mut request| {
-        if let ui::Request::Workspace(
-            ui::workspace::Command::Capture { expected, .. }
-            | ui::workspace::Command::CompareSelection { expected, .. },
-        ) = &mut request
-        {
-            let pid = crate::workspace::active(w).ok_or("Open a workspace before sharing.")?;
-            if crate::workspace::temporary::is(w, pid) || crate::lesson::temporary_workspace(w, pid) {
-                return Err("Keep the temporary workspace before sharing it.".into());
-            }
-            *expected = Some(crate::workspace::canvas_id(w, pid).ok_or("The workspace closed.")?);
+        match &mut request {
+            ui::Request::Workspace(ui::workspace::Command::Capture {
+                expected: guard, selected_only, ..
+            }) => *guard = Some(expected(w, *selected_only)?),
+            ui::Request::Workspace(ui::workspace::Command::CompareSelection {
+                expected: guard, ..
+            }) => *guard = Some(expected(w, true)?),
+            _ => (),
         }
         let mut jobs = PENDING
             .lock()

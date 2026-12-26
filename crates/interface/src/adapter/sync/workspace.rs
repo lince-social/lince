@@ -557,13 +557,20 @@ mod publication;
 
 async fn capture(
     cell: &CellRuntime,
-    expected: Option<u64>,
+    expected: Option<ui::workspace::Expectation>,
     host: String,
     selected_only: bool,
     colours: bool,
 ) -> Result<ws::Layout, String> {
     use nucleus::canvas;
-    let workspace = expected.ok_or("Choose a saved workspace first.")?;
+    let ui::workspace::Expectation {
+        workspace,
+        canvas,
+        mut selected,
+    } = expected.ok_or("Choose a saved workspace first.")?;
+    if selected_only && selected.is_empty() {
+        return Err("Select saved items before sharing.".into());
+    }
     let mut revision = None;
     let mut offset = 0;
     let mut projection = publication::Projection {
@@ -576,7 +583,7 @@ async fn capture(
         let reply = act(
             cell,
             Action::Canvas {
-                canvas: None,
+                canvas: Some(canvas.clone()),
                 request: canvas::Request::Inspect {
                     workspace: Some(workspace),
                     selected_only: false,
@@ -594,6 +601,9 @@ async fn capture(
         revision = Some(snap.revision);
         if workspace != snap.active_workspace {
             return Err("Open the original workspace and capture again.".into());
+        }
+        if selected_only {
+            publication::check_selected(&snap, &mut selected)?;
         }
         let next_offset = snap.next_offset;
         projection.append(snap)?;

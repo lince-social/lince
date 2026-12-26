@@ -79,6 +79,21 @@ fn identity(host: &str, kind: &str, local: &str) -> Result<String, String> {
     ))
 }
 
+pub(super) fn check_selected(
+    snapshot: &canvas::Snapshot,
+    expected: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    for placement in snapshot.placements.iter().filter(|p| p.selected) {
+        if placement.workspace != snapshot.active_workspace || !expected.remove(&placement.id) {
+            return Err("The selection changed. Select the items again.".into());
+        }
+    }
+    if snapshot.next_offset.is_none() && !expected.is_empty() {
+        return Err("The selection changed. Select the items again.".into());
+    }
+    Ok(())
+}
+
 #[derive(Default)]
 pub(super) struct Projection {
     pub host: String,
@@ -273,6 +288,27 @@ mod tests {
             }],
             placements: vec![note, other],
         }
+    }
+
+    #[test]
+    fn every_selected_id_must_match_once_across_capture_pages() {
+        let mut page = flat();
+        let [one, two] = std::array::from_fn(|i| page.placements[i].id.clone());
+        let mut expected = BTreeSet::from([one.clone(), two.clone()]);
+        assert!(check_selected(&page, &mut expected.clone()).is_err());
+        page.next_offset = Some(1);
+        check_selected(&page, &mut expected).unwrap();
+        assert_eq!(expected, BTreeSet::from([two.clone()]));
+        assert!(check_selected(&page, &mut expected).is_err());
+        page.placements[0].selected = false;
+        page.placements[1].selected = true;
+        page.next_offset = None;
+        assert!(check_selected(&page, &mut BTreeSet::from([one])).is_err());
+        page.active_workspace = 3;
+        assert!(check_selected(&page, &mut expected).is_err());
+        page.active_workspace = 2;
+        check_selected(&page, &mut expected).unwrap();
+        assert!(expected.is_empty());
     }
 
     #[test]

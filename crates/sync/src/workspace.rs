@@ -2,18 +2,26 @@ use super::*;
 use serde_json::json;
 mod catalog;
 mod replica;
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Expectation {
+    pub workspace: u64,
+    pub canvas: String,
+    pub selected: std::collections::BTreeSet<String>,
+}
+
 pub enum Command {
     Capture {
         selected_only: bool,
         host: String,
         colours: bool,
-        expected: Option<u64>,
+        expected: Option<Expectation>,
     },
     CompareSelection {
         baseline: Value,
         host: String,
         colours: bool,
-        expected: Option<u64>,
+        expected: Option<Expectation>,
     },
     BoardFeed {
         host: String,

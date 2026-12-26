@@ -1293,6 +1293,7 @@ fn run_window(
                 crate::observe_follow::install(&mut c.w, &lesson_dir);
                 crate::item_properties::install(&mut c.w, content_uids.clone());
                 crate::spaces::components::install(&mut c.w, content_uids.clone());
+                crate::sync::pin_canvas(&mut c.w, workspace);
                 crate::sync::install(
                     &mut c.w,
                     content_backup,

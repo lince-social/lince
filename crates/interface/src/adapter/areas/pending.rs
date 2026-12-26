@@ -100,7 +100,7 @@ fn notice(message: &str) {
 }
 
 impl Pending {
-    pub(super) fn new(sender: Sender) -> Self {
+    pub(in crate::adapter) fn new(sender: Sender) -> Self {
         Self(Arc::new(Mutex::new(sender)))
     }
 

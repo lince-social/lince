@@ -226,7 +226,10 @@ async fn exercise(case: Case) {
     let scene = reader.read_scene().recv_timeout(WAIT).unwrap();
     let (stage, mut ends, dynamics) = lince_wire::channels().unwrap();
     let physics = lince_dynamics::spawn(
-        Default::default(),
+        lince_dynamics::Config {
+            record_log: true,
+            ..Default::default()
+        },
         lince_dynamics::Links::from_wire(dynamics),
     );
     let def = crate::areas::def(&spec, SIZE, None);
@@ -259,6 +262,7 @@ async fn exercise(case: Case) {
                 .unwrap();
             s.set_item_pid(item, card);
             s.set_item_record(item, Some(record));
+            s.set_batch_sink(Box::new(sink.clone()));
             let (mut ext, adder) = crate::adding::Ext::new(None, canvas, ws, Some(sink)).unwrap();
             ext.spaces_mut().placed(ws, canvas, Default::default());
             ext.spaces_mut().set_order(s, &[ws]);
@@ -343,7 +347,44 @@ async fn exercise(case: Case) {
         lanes.pop(),
     );
     ui.pump();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut txn = Box::new(lince_wire::Txn {
+        turn: 1,
+        ..Default::default()
+    });
+    txn.items.push(lince_wire::ItemUpdate {
+        item,
+        hit: Some(Arc::new(lince_wire::HitMap::new(vec![
+            lince_wire::HitRegion::rect(
+                [0., 0., 112., 86.],
+                lince_wire::NodeRef(1),
+                1,
+                lince_wire::hit_flags::DRAG,
+                lince_wire::CursorShape::Default,
+            ),
+        ]))),
+        ..Default::default()
+    });
+    ends.txn_tx.send(txn);
+    ends.txn_tx.flush();
+    let deadline = std::time::Instant::now() + WAIT;
+    loop {
+        runner.send(StageCtl::Redraw { output: 0 });
+        let (reply, answer) = mpsc::channel();
+        runner.send(StageCtl::DisplayedControl {
+            output: 0,
+            pos: [250., 240.],
+            reply,
+        });
+        if answer.recv_timeout(WAIT).unwrap() == Some((item, lince_wire::NodeRef(1), 1)) {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "The card never reached the display: {:?}",
+            runner.probe(0)
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     if case == Case::Approved {
         let initial = inspect(&engine, ws).await;
         let denied = mutate(
@@ -375,12 +416,19 @@ async fn exercise(case: Case) {
             kind,
         });
     }
+    let (reply, answer) = mpsc::channel();
+    runner.send(StageCtl::ItemBox { item, reply });
+    let dropped = answer.recv_timeout(WAIT).unwrap();
     let mut seen = 0;
+    let mut events = Vec::new();
     let mut released = false;
     let mut receipt = None;
     let deadline = std::time::Instant::now() + WAIT;
     while std::time::Instant::now() < deadline {
         while let Some(event) = ends.dyn_rx.recv() {
+            if events.len() < 8 {
+                events.push(format!("{event:?}"));
+            }
             if let DynContentEvent::ReviewedWrite { review, .. } = &event {
                 seen += 1;
                 let scene = reader.read_scene().recv_timeout(WAIT).unwrap();
@@ -480,15 +528,22 @@ async fn exercise(case: Case) {
     }
     service.abort();
     let _ = service.await;
-    runner.stop().unwrap();
+    let report = runner.stop().unwrap();
     ends.dyn_tx.send(DynCmd::Stop);
-    physics.join().unwrap();
+    let physical = physics.join().unwrap();
+    let commands = physical
+        .logs
+        .iter()
+        .flat_map(|world| world.log.iter().map(|(_, cmd)| cmd.kind()))
+        .collect::<Vec<_>>();
     drop(adapter);
     drop(reader);
     journal.close();
     assert!(
         released,
-        "case={case:?} notices={:?} saved={:?} writes={seen} receipt={receipt:?}",
+        "case={case:?} commands={commands:?} events={events:?} dropped={dropped:?} done={} busy={} notices={:?} saved={:?} writes={seen} receipt={receipt:?}",
+        report.counters.gestures_ended,
+        adder.native.busy(),
         ui.w().notices,
         saved.placements[&card].pos.to_units()
     );
@@ -497,6 +552,15 @@ async fn exercise(case: Case) {
         if refused { -150. } else { 150. }
     );
     assert_eq!(seen, usize::from(!refused), "{case:?}");
+    assert_eq!(
+        commands
+            .iter()
+            .filter(|&&cmd| cmd == "review" || cmd == "release")
+            .copied()
+            .collect::<Vec<_>>(),
+        ["review", "release"],
+        "{commands:?}"
+    );
     assert!(
         !saved
             .settings_of(Pid::NIL)

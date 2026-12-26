@@ -59,9 +59,11 @@ fn holding_space_toggles_once_per_visit_and_stops_on_release_or_blur() {
     let (left, right) = (point(&d, a), point(&d, b));
     d.hover(Some(left));
     space(&mut d, true, false);
+    let [x, y, _, _] = d.node_rect(a).unwrap();
     for _ in 0..5 {
         space(&mut d, true, true);
-        d.hover(Some([left[0] + 1., left[1]]));
+        d.hover(Some([x + 0.25, y + 0.25]));
+        d.hover(Some(left));
         assert_eq!(face(&d, a), "Flagged");
     }
     d.hover(Some(right));
@@ -86,6 +88,32 @@ fn holding_space_toggles_once_per_visit_and_stops_on_release_or_blur() {
     assert_eq!(face(&d, a), "Empty");
     d.hover(Some(right));
     assert!(matches!(face(&d, b), "Empty" | "1" | "2"));
+}
+
+#[test]
+fn toolbar_keeps_stats_and_actions_separate_above_the_board() {
+    let mut d = setup();
+    for width in [556., 384., 342., 256., 196., 556.] {
+        d.resize(1, [width, 254.]);
+        d.pump();
+        let top = d.node_rect(tile(&d, 1, 1)).unwrap()[1];
+        let mut end = 0.;
+        for (role, name) in [
+            (Role::Label, "Mines remaining"),
+            (Role::Label, "Elapsed time"),
+            (Role::Button, "Hint"),
+            (Role::Button, "Reset"),
+        ] {
+            let node = d.find(role, name).unwrap();
+            let [x, y, w, h] = d.node_rect(node).unwrap();
+            assert!(x >= end && x + w <= width, "{name} at {width}");
+            assert!(w > 0. && h > 0. && y >= 0. && y + h <= top);
+            end = x + w;
+        }
+        d.click(Role::Button, "Hint").unwrap();
+        d.click(Role::Button, "Reset").unwrap();
+        assert_eq!(face(&d, tile(&d, 1, 1)), "Covered");
+    }
 }
 
 #[test]

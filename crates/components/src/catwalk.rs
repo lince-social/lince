@@ -1,3 +1,4 @@
+mod art;
 mod game;
 mod paint;
 
@@ -19,7 +20,7 @@ struct Fit {
     pitch: f32,
     width: f32,
     height: f32,
-    bar: f32,
+    bar: paint::Bar,
 }
 
 impl Fit {
@@ -48,7 +49,7 @@ impl Fit {
             pitch,
             width,
             height,
-            bar,
+            bar: paint::Bar::new(width, bar, theme.spacing()),
         }
     }
 
@@ -234,7 +235,7 @@ pub fn castle() -> Builder {
         let game = games.get_or_make(w, item, |_| RefCell::new(Game::new(fit.grid)));
         let grid = w.signal(game.borrow().grid);
         let side = w.signal(fit.side(&game.borrow()));
-        let height = w.signal(fit.bar);
+        let toolbar = w.signal(fit.bar);
         let reset = w.signal(());
         let board = Rc::new(Board {
             game,
@@ -256,9 +257,9 @@ pub fn castle() -> Builder {
                 w.notify(resize.changed.id);
             }
             w.set(side, fit.side(&game));
-            w.set(height, fit.bar);
+            w.set(toolbar, fit.bar);
         });
-        paint::toolbar(w, bar, board.clone(), height, reset);
+        paint::toolbar(w, bar, board.clone(), toolbar, reset);
         w.effect(move |w| {
             let grid = w.get(grid);
             w.untrack(|w| board.tiles(w, grid, side));

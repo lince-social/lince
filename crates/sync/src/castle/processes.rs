@@ -581,7 +581,7 @@ impl Hub {
         let nav = self.nav;
         let page = route.clone();
         let saved = move |w: &mut W| nav.done(w, &page);
-        match key {
+        let actions = match key {
             Key::Plugin(uid) => {
                 let data = w.get(self.plugins);
                 let existing = if create {
@@ -619,6 +619,7 @@ impl Hub {
                     },
                     saved,
                 );
+                body
             }
             _ => {
                 let data = w.get(self.folders);
@@ -642,10 +643,10 @@ impl Hub {
                         status,
                     },
                     saved,
-                );
+                )
             }
-        }
-        button(w, body, look::tr(look::Tr::Cancel), move |w| nav.back(w));
+        };
+        button(w, actions, look::tr(look::Tr::Cancel), move |w| nav.back(w));
     }
 
     fn removal_target(&self, w: &mut W, key: &Key) -> Option<Value> {

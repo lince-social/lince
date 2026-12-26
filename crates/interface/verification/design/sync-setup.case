@@ -8,6 +8,7 @@ expect button "Add sync" painted
 click button "Add sync"
 wait for button "Named folder"
 expect button "Personal folder" painted
+settle 0.5
 snapshot "choose"
 click button "Named folder"
 wait for field "Name"
@@ -17,6 +18,10 @@ click button "Create and start"
 wait for label "Sync status" value "Choose a sync folder"
 expect field "Name" value "Field notes"
 settle 0.5
+expect button "Sync directory" focused
+expect button "Create paused" painted
+expect button "Create and start" painted
+expect button "Cancel" painted
 snapshot "missing-folder"
 click button "Sync menu"
 click button "Sync activity"

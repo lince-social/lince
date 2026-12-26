@@ -200,6 +200,33 @@ fn access_and_device_settings_stay_with_their_organ() {
 }
 
 #[test]
+fn registered_address_fits_at_default_width_and_stacks_without_losing_edits() {
+    let (mut d, _) = loaded();
+    click(&mut d, "North");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    let address = d.find(Role::TextInput, "Address").unwrap();
+    d.w().set_field_text(name, "North draft");
+    for width in [520., 363., 520.] {
+        d.resize(1, [width, 540.]);
+        d.pump();
+        let [x, y, a, b] = d.node_rect(name).unwrap();
+        let [u, v, c, _] = d.node_rect(address).unwrap();
+        assert!(x >= 0. && x + a <= width && u >= 0. && u + c <= width);
+        if width == 520. {
+            assert!(x + a < u && (y - v).abs() <= 1.);
+            for label in ["Save Organ", "Delete Organ"] {
+                let node = d.find(Role::Button, label).unwrap();
+                let [_, top, _, height] = d.node_rect(node).unwrap();
+                assert!(top + height <= 540.);
+            }
+        } else {
+            assert!(v > y + b);
+        }
+        assert_eq!(d.c.w.field_text(name), Some("North draft"));
+    }
+}
+
+#[test]
 fn pairing_preserves_the_draft_and_only_submits_on_explicit_commit() {
     let (mut d, calls) = loaded();
     click(&mut d, "Add contact");

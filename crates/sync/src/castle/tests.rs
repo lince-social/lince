@@ -135,6 +135,44 @@ fn summary_distinguishes_checks_conflicts_and_paused_processes() {
 }
 
 #[test]
+fn sync_identity_stacks_when_narrow_and_actions_fit_after_folder_validation() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "Add sync");
+    click(&mut d, "Named folder");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    let origin = d.find(Role::TextInput, "File origin (optional)").unwrap();
+    click(&mut d, "Create and start");
+    assert_eq!(d.c.w.focus, Some((1, name)));
+    d.w().set_field_text(name, "Field notes");
+    d.w().set_field_text(origin, "a b");
+    click(&mut d, "Create paused");
+    assert_eq!(d.c.w.focus, Some((1, origin)));
+    d.w().set_field_text(origin, "field-notes");
+    click(&mut d, "Create and start");
+    assert_eq!(calls.borrow().len(), 2);
+    let chooser = d.find(Role::Button, "Sync directory").unwrap();
+    assert_eq!(d.c.w.focus, Some((1, chooser)));
+    for width in [520., 363., 520.] {
+        d.resize(1, [width, 540.]);
+        d.pump();
+        let [x, y, a, b] = d.node_rect(name).unwrap();
+        let [u, v, c, _] = d.node_rect(origin).unwrap();
+        assert!(x >= 0. && x + a <= width && u >= 0. && u + c <= width);
+        if width == 520. {
+            assert!(x + a < u && (y - v).abs() <= 1.);
+            for label in ["Create paused", "Create and start", "Cancel"] {
+                let node = d.find(Role::Button, label).unwrap();
+                let [_, top, _, height] = d.node_rect(node).unwrap();
+                assert!(top + height <= 540.);
+            }
+        } else {
+            assert!(v > y + b);
+        }
+        assert_eq!(d.c.w.field_text(origin), Some("field-notes"));
+    }
+}
+
+#[test]
 fn add_only_offers_real_sync_types_and_carries_the_folder_grant() {
     let (mut d, calls) = loaded();
     click(&mut d, "Add sync");

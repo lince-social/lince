@@ -28,16 +28,19 @@ pub(super) struct Fields {
 impl Fields {
     pub(super) fn new(w: &mut W, parent: Node, row: Option<&Value>) -> Self {
         let initial = row.map(Address::from);
+        let pair = row.map(|_| look::wrap_row(w, parent));
+        let name_column = pair.map_or(parent, |pair| look::form_column(w, pair, 180.));
         let name = field(
             w,
-            parent,
+            name_column,
             look::tr_text("Name"),
             initial.as_ref().map_or("", |v| &v.name),
             if row.is_some() { 8192 } else { 256 },
         );
+        let address_column = pair.map_or(parent, |pair| look::form_column(w, pair, 268.));
         let address = field(
             w,
-            parent,
+            address_column,
             look::tr_text("Address"),
             initial.as_ref().map_or("", |v| &v.address),
             if row.is_some() { 8192 } else { 2048 },

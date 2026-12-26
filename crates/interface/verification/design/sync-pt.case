@@ -21,4 +21,6 @@ click button "Criar e iniciar"
 wait for label "Sync status" value "Escolha uma pasta para sincronizar"
 expect field "Nome" value "Anotações"
 settle 0.5
+expect button "Criar e iniciar" painted
+expect button "Cancelar" painted
 snapshot "draft"

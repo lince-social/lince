@@ -194,7 +194,7 @@ pub(super) fn edit(
     body: Node,
     editor: Editor<'_>,
     saved: impl Fn(&mut W) + Clone + 'static,
-) {
+) -> Node {
     let Editor {
         data,
         settings,
@@ -202,22 +202,25 @@ pub(super) fn edit(
         create,
         status,
     } = editor;
-    let name = if personal {
+    let identity = (create && !personal).then(|| look::wrap_row(w, body));
+    let name_field = if personal {
         if !create {
             section(w, body, "Personal folder");
         }
         None
     } else {
+        let column = identity.map_or(body, |row| look::form_column(w, row, 208.));
         Some(field(
             w,
-            body,
+            column,
             look::tr_text("Name"),
             string(settings, "name"),
             128,
         ))
     };
-    let origin = if create && !personal {
-        let origin = field(w, body, look::tr_text("File origin (optional)"), "", 64);
+    let origin = if let Some(row) = identity {
+        let column = look::form_column(w, row, 216.);
+        let origin = field(w, column, look::tr_text("File origin (optional)"), "", 64);
         note(
             w,
             body,
@@ -250,7 +253,7 @@ pub(super) fn edit(
     } else {
         path.as_str().into()
     };
-    folder_box(
+    let choose_folder = folder_box(
         w,
         body,
         look::tr_text("Sync directory"),
@@ -290,7 +293,7 @@ pub(super) fn edit(
     );
     let seconds = settings["interval_secs"].as_u64().unwrap_or(5).to_string();
     let timing = look::form_column(w, options, 176.);
-    let interval = field(
+    let interval_field = field(
         w,
         timing,
         look::tr_text("Check interval (seconds)"),
@@ -320,35 +323,39 @@ pub(super) fn edit(
     let save = move |w: &mut W, enabled| {
         let folder = w.get(folder).map(|(g, _)| g);
         let protein = w.get(protein);
-        let interval = value(w, interval).trim().to_owned();
+        let interval = value(w, interval_field).trim().to_owned();
         let format = if w.get(markdown) {
             "markdown"
         } else {
             "lingua"
         }
         .to_owned();
-        let name = name
+        let name = name_field
             .map(|n| value(w, n).trim().to_owned())
             .unwrap_or_default();
         let uid = origin
             .map(|n| value(w, n).trim().to_owned())
             .unwrap_or_else(|| uid.clone());
         let error = if !personal && (name.is_empty() || name.len() > 128) {
+            w.set_focus(name_field);
             Some("Enter a name of up to 128 bytes")
         } else if origin.is_some()
             && !uid.is_empty()
             && (!nucleus::sync::valid_file_origin(&uid)
                 || uid == nucleus::sync::PERSONAL_FILE_ORIGIN)
         {
+            w.set_focus(origin);
             Some(
                 "Choose an origin starting with a lowercase letter. Use lowercase letters, digits and hyphens. Personal is reserved.",
             )
         } else if folder.is_none() && path.is_empty() {
+            w.set_focus(Some(choose_folder));
             Some("Choose a sync folder")
         } else if !interval
             .parse::<u64>()
             .is_ok_and(|n| (1..=86400).contains(&n))
         {
+            w.set_focus(Some(interval_field));
             Some("Choose an interval between 1 and 86400 seconds")
         } else {
             None
@@ -399,4 +406,5 @@ pub(super) fn edit(
         look::ActionStyle::Primary,
         move |w| save(w, enabled),
     );
+    actions
 }

@@ -29,6 +29,8 @@ expect field "Find by name, address or UID" value ""
 type "NORTH.EXAMPLE"
 wait for button "North test"
 expect button "Local Lince" absent
+settle 0.5
+expect field "Find by name, address or UID" value "NORTH.EXAMPLE"
 snapshot "filtered"
 key Ctrl+A
 key Backspace
@@ -49,6 +51,8 @@ wait for button "North draft"
 click button "North draft"
 expect field "Name" value "North draft"
 settle 0.6
+expect button "Save Organ" painted
+expect button "Delete Organ" painted
 snapshot "details"
 click button "Delete Organ"
 wait for button "Cancel"

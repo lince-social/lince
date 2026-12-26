@@ -471,7 +471,7 @@ pub(super) fn handle(host: &mut Host, req: Request) {
         let (view, version, scene) = if ops.is_empty() {
             (view, version, scene)
         } else {
-            host.commit(version, ops, Vec::new(), &scene, Box::new(|| true))?;
+            host.commit_editor((nucleus::canvas::Editor::Topology, ws), version, ops, Vec::new(), &scene, Box::new(|| true))?;
             host.read()?
         };
         let data = model(&scene, &view, ws, version)?;

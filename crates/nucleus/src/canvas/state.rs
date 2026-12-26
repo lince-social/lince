@@ -314,10 +314,26 @@ impl State {
                 expected_revision,
                 mutation,
             } => {
-                let receipt = self.mutate(request, request_id, *expected_revision, mutation)?;
+                let receipt = self.mutate(request, request_id, *expected_revision, mutation, None)?;
                 Ok(Response::Receipt { receipt })
             }
         }
+    }
+
+    pub fn accept_owner_edit(
+        &mut self,
+        request: &Request,
+        result: Snapshot,
+    ) -> Result<Receipt, String> {
+        request.validate()?;
+        let Request::Mutate {
+            request_id,
+            expected_revision,
+            mutation: mutation @ Mutation::OwnerEdit { .. },
+        } = request else {
+            return Err("Expected a local editor change.".into());
+        };
+        self.mutate(request, request_id, *expected_revision, mutation, Some(result))
     }
 
     fn mutate(
@@ -326,6 +342,7 @@ impl State {
         request_id: &str,
         expected_revision: u64,
         mutation: &Mutation,
+        owned: Option<Snapshot>,
     ) -> Result<Receipt, String> {
         let _mutation = Span::new("canvas-mutation");
         let hash = sha256(request).map_err(|error| error.to_string())?;
@@ -343,7 +360,49 @@ impl State {
         }
         let before = Arc::clone(&self.snapshot);
         let mut next = Arc::clone(&before);
-        let (mut affected_placements, workspace) = self.apply(&mut next, mutation)?;
+        let editor = owned.is_some();
+        let (mut affected_placements, workspace) = if let Some(result) = owned {
+            let Mutation::OwnerEdit { workspace, .. } = mutation else {
+                return Err("Expected the registered editor.".into());
+            };
+            if before.active_workspace != *workspace
+                || result.active_workspace != *workspace
+                || result.next_offset.is_some()
+                || before.workspaces.len() != result.workspaces.len()
+                || before.workspaces.iter().zip(&result.workspaces).any(|(old, new)| {
+                    old.id != new.id || old.id != *workspace && old != new
+                })
+            {
+                return Err("The active workspace changed.".into());
+            }
+            let mut old: std::collections::BTreeMap<_, _> =
+                before.placements.iter().map(|p| (&p.id, p)).collect();
+            let mut affected = Vec::new();
+            for item in &result.placements {
+                let previous = old.remove(&item.id);
+                if previous != Some(item) {
+                    if item.workspace != *workspace || previous.is_some_and(|p| p.workspace != *workspace) {
+                        return Err("The editor cannot affect other workspaces.".into());
+                    }
+                    affected.push(item.id.clone());
+                }
+            }
+            for item in old.values() {
+                if item.workspace != *workspace {
+                    return Err("The editor cannot remove items from another workspace.".into());
+                }
+                affected.push(item.id.clone());
+            }
+            if affected.len() > MAX_PLACEMENTS {
+                return Err("An editor change can affect at most 256 placements.".into());
+            }
+            validate_components(&result, &self.registry)?;
+            next = Arc::new(result);
+            Arc::make_mut(&mut next).revision = before.revision;
+            (affected, Some(*workspace))
+        } else {
+            self.apply(&mut next, mutation)?
+        };
         let affected_count = match mutation {
             Mutation::Undo { receipt } | Mutation::UndoChanges { receipt } => {
                 self.retained_receipt(receipt)
@@ -420,7 +479,7 @@ impl State {
             receipt: receipt.clone(),
             before,
             after: Arc::clone(&self.snapshot),
-            restored: false,
+            restored: editor,
             encoded_bytes,
         });
         self.prune_receipts()?;

@@ -1,4 +1,6 @@
 pub mod scene_edits;
+mod editor;
+pub use editor::Editor;
 
 use crate::{Engine, EngineError, actions::ActionOutcome};
 use nucleus::canvas::{
@@ -647,6 +649,13 @@ impl Engine {
             });
         }
         let origin = crate::operation_origin::component_origin();
+        let sender = if matches!(&request, Request::Mutate { mutation: Mutation::OwnerEdit { .. }, .. }) {
+            editor::admit(&request, &live)
+                .filter(|_| origin.is_none())
+                .ok_or_else(|| EngineError::Forbidden("Use the registered local editor.".into()))?
+        } else {
+            sender
+        };
         let scoped = if let Ok((live, expected)) = WORKSPACE_EDIT.try_with(Clone::clone) {
             if !live.load(Ordering::Acquire)
                 || origin.is_none()

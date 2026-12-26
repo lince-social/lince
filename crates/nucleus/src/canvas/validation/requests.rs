@@ -77,6 +77,7 @@ impl Mutation {
                 && matches!(
                     mutation,
                     Self::CreateFrom { .. }
+                        | Self::OwnerEdit { .. }
                         | Self::CreateWorkspace { .. }
                         | Self::SwitchWorkspace { .. }
                         | Self::RemoveWorkspace { .. }
@@ -95,6 +96,7 @@ impl Mutation {
         let mutation = self;
         match mutation {
             Mutation::Batch { .. } => return Err("Canvas batches cannot be nested.".into()),
+            Mutation::OwnerEdit { workspace, .. } => workspace_id(*workspace)?,
             Mutation::CreateFrom { source } => {
                 if source.is_empty() || source.len() > super::super::MAX_BYTES {
                     return Err("Provide a bounded workspace definition.".into());

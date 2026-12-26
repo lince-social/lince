@@ -85,6 +85,7 @@ impl State {
         };
         match mutation {
             Mutation::Batch { .. } => unreachable!(),
+            Mutation::OwnerEdit { .. } => Err("Use the registered local editor.".into()),
             Mutation::CreateFrom { .. } => {
                 Err("Expand the workspace definition before activation.".into())
             }

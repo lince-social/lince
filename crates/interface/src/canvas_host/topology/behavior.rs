@@ -191,7 +191,7 @@ fn perform(host: &mut Host, req: &Request) -> Result<Value, String> {
     let flushed = if ops.is_empty() {
         true
     } else {
-        host.commit(
+        host.commit_editor((nucleus::canvas::Editor::Material, p.workspace),
             version,
             ops,
             Vec::new(),

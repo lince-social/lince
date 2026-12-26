@@ -117,7 +117,11 @@ pub(super) fn perform(host:&mut Host,req:&Request,edit:&Edit,view:&View,
     } else if ops.is_empty() {
         true
     } else {
-        host.commit(version,ops,refresh,scene,Box::new(move ||now()<expires))?
+        let owner = match edit {
+            Edit::Board(_) => nucleus::canvas::Editor::Kanban,
+            Edit::Topology(_) => nucleus::canvas::Editor::Topology,
+        };
+        host.commit_editor((owner, ws),version,ops,refresh,scene,Box::new(move ||now()<expires))?
     };
     let accepted=if operations==0{version}else{host.read()?.1};
     let subject=if undo.is_some(){crate::geist::canvas::HISTORY.to_owned()}else{pid.ulid()};

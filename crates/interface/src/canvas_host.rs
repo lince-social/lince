@@ -5,6 +5,7 @@ pub(crate) mod balloon;
 pub(crate) mod compose;
 pub(crate) mod desk;
 mod environment;
+mod editor;
 mod factories;
 mod history;
 pub(crate) mod inspector;
@@ -46,7 +47,7 @@ pub(crate) struct View {
     pub locked: bool,
 }
 
-fn uid(kind: &str, pid: Pid) -> String {
+pub(crate) fn uid(kind: &str, pid: Pid) -> String {
     format!("{kind}_{}", nucleus::ulid_from(pid.unix_ms(), pid.0))
 }
 
@@ -97,6 +98,7 @@ pub(crate) fn start(
     let (mut requests, mut approved, mut desktop) = desk::open(&cell.engine, poster, data, uid("canvas",home));
     let mut local = native::Controller::new(&adder, home);
     let mut host = Host {
+        editor: receiver.editor(),
         adder,
         writer,
         registry,
@@ -172,6 +174,7 @@ enum Input {
     Present(nucleus::component::Presentation),
 }
 struct Host {
+    editor: engine::canvas::Editor,
     output_display: Option<physical::Display>,
     assets: std::path::PathBuf,
     cell: cell::CellRuntime,
@@ -581,7 +584,7 @@ impl Host {
                 })
             });
         if !ops.is_empty() {
-            self.commit(version, ops, refresh, &scene, Box::new(|| true))?;
+            self.commit_editor((api::Editor::Presentation, active), version, ops, refresh, &scene, Box::new(|| true))?;
         }
         if let Some(pid) = pid {
             for call in calls {

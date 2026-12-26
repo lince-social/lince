@@ -287,7 +287,7 @@ pub(super) fn handle(host: &mut Host, req: Request) {
             let ops = checked_ops(&scene, pid, &edit, &host.assets)?;
             reload(&scene, pid, &edit);
             if !ops.is_empty() {
-                host.commit(version, ops, Vec::new(), &scene, Box::new(|| true))?;
+                host.commit_editor((nucleus::canvas::Editor::Material, scene.placements[&pid].workspace), version, ops, Vec::new(), &scene, Box::new(|| true))?;
                 let (_, _, scene) = host.read()?;
                 return facts(&scene, pid, req.item, &host.assets);
             }

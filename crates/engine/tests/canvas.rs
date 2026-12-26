@@ -641,3 +641,57 @@ async fn registry_exposes_public_contracts_without_opening_live_components() {
     assert!(!contracts["todo"].fields["protein"].file_write);
     assert!(!contracts["todo"].fields.contains_key("new-task"));
 }
+
+#[tokio::test]
+async fn only_the_live_local_editor_can_apply_its_proposal_once_without_queue_reentry() {
+    use nucleus::canvas::Editor;
+    let engine = Engine::open_memory().await.unwrap();
+    let canvas = nucleus::new_uid("canvas");
+    let host = engine.register_canvas(canvas.clone(), "Desktop".into(), vec![]).unwrap();
+    let editor = host.editor();
+    let mut state = initial();
+    let mutation = Mutation::OwnerEdit {
+        workspace: 1,
+        owner: Editor::Topology,
+        digest: [7; 32],
+    };
+    let id = nucleus::new_uid("request");
+    let request = Request::Mutate {
+        request_id: id.clone(),
+        expected_revision: 0,
+        mutation: mutation.clone(),
+    };
+    assert!(state.handle(&request).is_err());
+    let forged = Action::Canvas { canvas: Some(canvas.clone()), request: request.clone() };
+    assert!(engine.act(forged.clone(), None).await.is_err());
+    assert!(!host.has_pending());
+    let batch = Request::Mutate {
+        request_id: id.clone(),
+        expected_revision: 0,
+        mutation: Mutation::Batch { mutations: vec![mutation] },
+    };
+    assert!(batch.validate().is_err());
+    let receipt = editor.act(&engine, request.clone(), |call| {
+        let mut changed = (*state.snapshot).clone();
+        changed.active_workspace = 2;
+        assert!(state.accept_owner_edit(&call.request, changed).is_err());
+        assert_eq!(state.snapshot.revision, 0);
+        state.accept_owner_edit(&call.request, (*state.snapshot).clone())
+    }).await.unwrap();
+    assert_eq!(receipt.request_id, id);
+    assert_eq!(receipt.revision, 1);
+    assert!(engine.act(forged, None).await.is_err());
+    assert!(!host.has_pending());
+    assert!(matches!(
+        state.handle(&Request::Receipt {request_id: id.clone()}).unwrap(),
+        Response::Receipt {receipt: saved} if saved == receipt
+    ));
+    assert!(state.handle(&Request::Mutate {
+        request_id: nucleus::new_uid("request"),
+        expected_revision: 1,
+        mutation: Mutation::UndoChanges {receipt: id},
+    }).is_err());
+    drop(host);
+    let _new_host = engine.register_canvas(canvas, "New".into(), vec![]).unwrap();
+    assert!(editor.act(&engine, request, |_| panic!("obsolete editor")).await.is_err());
+}

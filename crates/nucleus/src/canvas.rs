@@ -348,6 +348,16 @@ pub struct Snapshot {
     pub next_offset: Option<usize>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Editor {
+    Kanban,
+    Topology,
+    Material,
+    Physical,
+    Presentation,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
 #[expect(
@@ -355,6 +365,12 @@ pub struct Snapshot {
     reason = "AddWithMetadata retains its public inline component and metadata"
 )]
 pub enum Mutation {
+    #[schemars(skip)]
+    OwnerEdit {
+        workspace: u64,
+        owner: Editor,
+        digest: [u8; 32],
+    },
     CreateFrom {
         source: String,
     },

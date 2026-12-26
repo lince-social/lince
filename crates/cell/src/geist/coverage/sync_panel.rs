@@ -34,6 +34,7 @@ pub(super) fn arguments(family:&str, member:&str, native:&Value)->Value {
                 match family {
                     "sync-directory"=>{fields.remove("folder");fields.remove("create");}
                     "sync-transfer"=>{fields.remove("discussion");}
+                    "sync-workspace" if member=="Capture"=>{fields.remove("expected");}
                     _=>{}
                 }
             }

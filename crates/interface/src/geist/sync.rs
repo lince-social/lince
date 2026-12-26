@@ -14,6 +14,7 @@ struct Preparation {
     started: Instant,
     source: Option<Arc<str>>,
     delivery: Delivery,
+    capture: Option<String>,
 }
 
 struct Endpoint {
@@ -60,7 +61,7 @@ pub(super) fn describe()->Value {
     schema["sync_address"] = json!({
         "subject":"Mounted Sync, Transfer, Location, Access or Organ panel UID. No part.",
         "direct":"Use sync-<family>/<Command> with its named arguments. Use enabled for Enable, uid for Remove, id for Stop and record for CancelMove. Existing directories use their saved folder. Binding only updates an existing UID.",
-        "wrapper":"Use sync-request/<Request> with command and args. Watch takes page. Capture takes selected_only. Use true to capture only selected items.",
+        "wrapper":"Use sync-request/<Request> with command and args. Watch takes page. Capture takes selected_only, host and colours. Use true for selected_only to limit capture to the current selection. Prepare CompareSelection privately on the panel.",
         "private":"For files, camera, private forms or credentials choose Prepare next action on that panel. Confirm there, use null arguments for the prepared command, then review the decision within 60 seconds. Keep private arguments out of behavior drafts.",
         "stream":"A new reviewed subscription replaces the previous behavior subscription. Stop watching on the panel or release the binding.",
         "pages":["Directory","Files","Offers","Plugins","Workspace","Access","Transfers","Location","Organs"]
@@ -132,6 +133,16 @@ pub(super) fn organ_body(w: &World, id: ItemId) -> Option<NodeIdx> {
         .then_some(slot.body)
 }
 
+fn capture_guard(w:&World,request:&Request)->Result<Option<String>,String> {
+    let selected=match request {
+        Request::Workspace(ui::workspace::Command::Capture{selected_only,..})=>*selected_only,
+        Request::Workspace(ui::workspace::Command::CompareSelection{..})=>true,
+        _=>return Ok(None),
+    };
+    let expected=crate::sync::expected(w,selected)?;
+    nucleus::json::sha256_hex(&expected).map(Some).map_err(|e|e.to_string())
+}
+
 fn prepare(w:&mut World,panel:&Rc<Panel>,delivery:Delivery) -> Option<Delivery> {
     let Some(slot) = endpoint(w,panel.item) else {return Some(delivery)};
     if !Rc::ptr_eq(&slot.panel,panel) || matches!(&delivery.request,Request::Watch(_))
@@ -144,9 +155,17 @@ fn prepare(w:&mut World,panel:&Rc<Panel>,delivery:Delivery) -> Option<Delivery> 
         w.set(panel.status,"Use the matching sharing panel. No action was sent.".into());
         return None;
     }
+    let capture=match capture_guard(w,&delivery.request) {
+        Ok(capture)=>capture,
+        Err(reason)=>{
+            slot.clear(w);
+            w.set(panel.status,reason.into());
+            return None;
+        }
+    };
     slot.revision.set(slot.revision.get().saturating_add(1));
     slot.held.replace(Some(Preparation {
-        started:Instant::now(),source:w.cell_source(panel.item).cloned(),delivery,
+        started:Instant::now(),source:w.cell_source(panel.item).cloned(),delivery,capture,
     }));
     w.set(panel.status,format!("Prepared {}/{} once. Review this action with null arguments before expiry.",
         target.family,target.member).into());
@@ -178,11 +197,11 @@ pub(super) fn invoke(w:&mut World,call:&Call,session:bool,binding:Option<Revisio
     }
     let (family,name)=call.member.split_once('/').ok_or("Choose a sharing command")?;
     let ordinary=(!call.args.is_null()).then(||typed::parse(family,name,&call.args)).transpose()?;
-    let target=if let Some(request)=ordinary.as_ref() {
+    let (target,capture)=if let Some(request)=ordinary.as_ref() {
         if slot.armed.get() || slot.held.borrow().is_some() {
             return Err("Finish or cancel the private preparation first".into());
         }
-        catalog::identify(request)
+        (catalog::identify(request),capture_guard(w,request)?)
     } else {
         let held=slot.held.borrow();
         let private=held.as_ref().ok_or("Prepare the exact action on this panel")?;
@@ -190,7 +209,11 @@ pub(super) fn invoke(w:&mut World,call:&Call,session:bool,binding:Option<Revisio
             || private.source.as_ref()!=w.cell_source(id) {
             return Err("The private selection expired".into());
         }
-        catalog::identify(&private.delivery.request)
+        let capture=capture_guard(w,&private.delivery.request)?;
+        if private.capture!=capture {
+            return Err("The workspace or selection changed. Prepare the action again.".into());
+        }
+        (catalog::identify(&private.delivery.request),capture)
     };
     if !target.matches(family,name) || !slot.accepts(w,target.page)
         || ordinary.is_none() && target.family!=family {
@@ -209,7 +232,7 @@ pub(super) fn invoke(w:&mut World,call:&Call,session:bool,binding:Option<Revisio
     let stream=target.stream();
     let Some(binding)=binding else {
         let guard=nucleus::json::sha256_hex(&(call,&slot.instance,revision,source.as_deref(),
-            target.family,target.member)).map_err(|e|e.to_string())?;
+            target.family,target.member,capture)).map_err(|e|e.to_string())?;
         return Ok(json!({"guard":guard,"review":true}));
     };
     let delivery=match ordinary {

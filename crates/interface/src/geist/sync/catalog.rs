@@ -146,7 +146,8 @@ declarations! {
         units [];
         tuples [];
         named [
-            Capture{selected_only:bool},
+            Capture{selected_only:bool,host:String,colours:bool,expected:Option<workspace::Expectation>},
+            CompareSelection{baseline:Value,host:String,colours:bool,expected:Option<workspace::Expectation>},
             BoardFeed{host:String,query:Value},
             EditBoardField{host:String,lease:String,uid:String,field:String,baseline:Value,value:String},
             FollowProtein{host:String,query:Value},

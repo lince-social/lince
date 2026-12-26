@@ -254,6 +254,13 @@ impl Context<'_> {
                 }
                 validate_engine_selection(&a.call)?;
             }
+            if a.call.owner=="desktop" && !a.slots.is_empty() && (
+                matches!(a.call.member.as_str(),"sync-workspace/Capture"|"sync-workspace/CompareSelection")
+                || a.call.member=="sync-request/Workspace" && (a.call.args["command"]=="Capture"
+                    || a.slots.contains_key("/command"))
+            ) {
+                return Err("Choose a fixed workspace capture and sharing scope before review".into());
+            }
             if a.call.owner=="desktop" && a.call.member=="media/start" && !a.slots.is_empty() {
                 return Err("Fix the media source and grants before authorization".into());
             }

@@ -107,7 +107,10 @@ pub(super) fn parse(family:&str,name:&str,args:&Value) -> Result<Request,String>
         ("sync-organ","Identity") => command!(Organ::Identity{host:String}),
         ("sync-organ","Share") => command!(Organ::Share{host:String,record:String}),
         ("sync-organ","Claims") => command!(Organ::Claims{subject:String,before:Option<String>}),
-        ("sync-workspace","Capture") => command!(Workspace::Capture{selected_only:bool}),
+        ("sync-workspace","Capture") => {
+            fields!(selected_only:bool,host:String,colours:bool);
+            Request::Workspace(Workspace::Capture{selected_only,host,colours,expected:None})
+        }
         ("sync-workspace","Connect") => command!(Workspace::Connect{host:String,catalogue:bool}),
         ("sync-workspace","Logout") => command!(Workspace::Logout{host:String}),
         ("sync-workspace","BoardFeed"|"FollowProtein"|"Protein") => {

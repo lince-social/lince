@@ -1,6 +1,5 @@
 use super::{ItemId, Kept, Pid, Text, Token, TokenValue, Value as Setting, World, theme};
 use crate::canvas_host::METADATA;
-use lince_content::reactive::RtExt;
 use nucleus::{
     canvas::{Metadata, style::Paint},
     geist::{Call, Revision},

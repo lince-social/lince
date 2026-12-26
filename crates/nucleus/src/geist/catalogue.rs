@@ -41,7 +41,7 @@ fn listed_args(description: &Value, family: &str, member: &str) -> Value {
         ("sync-request", "Watch") => json!({"page":null}),
         ("sync-request", "Access") => Value::Null,
         ("sync-request", _) => json!({"command":null,"args":{}}),
-        ("sync-workspace", "Capture") => json!({}),
+        ("sync-workspace", "Capture") => json!({"selected_only":true,"host":"","colours":false}),
         ("space-configuration", "Refresh") | ("space-map" | "space-navigation", "Load")
         | ("space-view", "Feed" | "Paint") => json!({}),
         _ if family.starts_with("space-") => {

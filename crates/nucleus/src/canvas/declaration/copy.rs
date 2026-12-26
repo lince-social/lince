@@ -37,6 +37,7 @@ impl Definition {
             return Err("A private copy must fit 256 atomic Canvas operations.".into());
         }
         self.validate()?;
+        self.check_transfer()?;
         crate::canvas::request_identifier(request_id)?;
         let mut mutations = vec![Mutation::CreateWorkspace {
             name: self.name.clone(),

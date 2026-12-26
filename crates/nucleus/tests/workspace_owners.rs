@@ -343,3 +343,36 @@ fn simulation_rejects_private_or_unclassified_inputs_and_unarmed_files_are_porta
         assert!(d.copy(&nucleus::new_uid("request")).is_err());
     }
 }
+
+#[test]
+fn all_creation_paths_reject_grants_and_unclassified_or_active_saved_fields() {
+    let request = nucleus::new_uid("request");
+    for (kind, key, value) in [
+        (
+            "text",
+            "text",
+            json!("file:0123456789abcdef0123456789abcdef"),
+        ),
+        ("foreign-owner", "data", json!({"path":"/private/local"})),
+        (
+            "builtin",
+            "data",
+            json!({"kind":"button","label":"Run","action":{"action":"edit"}}),
+        ),
+        ("recorder", "data", json!({"selected":"../private.wav"})),
+        ("recorder", "data", json!({"unregistered":"secret"})),
+    ] {
+        let mut d = desk(kind);
+        d.layout.items[0].state.insert(key.into(), value);
+        assert!(d.check_transfer().is_err());
+        assert!(d.copy(&request).is_err());
+        let mut from = nucleus::canvas::Request::Mutate {
+            request_id: request.clone(),
+            expected_revision: 0,
+            mutation: Mutation::CreateFrom {
+                source: d.render().unwrap(),
+            },
+        };
+        assert!(from.expand_workspace().is_err());
+    }
+}

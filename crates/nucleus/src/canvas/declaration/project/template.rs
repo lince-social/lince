@@ -258,7 +258,6 @@ impl Template {
     }
 
     pub fn rebind(source: &Definition) -> Result<Self, String> {
-        source.check_transfer()?;
         source.copy(&crate::new_uid("request"))?;
         let mut definition = source.clone();
         definition.layout.rules.paused = true;

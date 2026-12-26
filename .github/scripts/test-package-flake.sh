@@ -5,7 +5,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 package="$PWD/.github/scripts/package-flake.sh"
 mkdir -p "$scratch"/{institute/trails,lince,release-artifacts}
-cp flake.nix flake.lock Cargo.toml rust-toolchain.toml LICENSE "$scratch/"
+cp flake.nix flake.lock Cargo.toml rust-toolchain.toml LICENSE COPYING "$scratch/"
 cp -R institute/packaging "$scratch/institute/"
 cd "$scratch"
 
@@ -29,6 +29,7 @@ jq -n --arg revision "$GITHUB_SHA" --arg url "$url" --arg sha256 "$digest" --arg
 
 bash "$package"
 (cd release-artifacts && sha256sum -c lince-flake.tar.gz.sha256)
+tar -xOf release-artifacts/lince-flake.tar.gz lince/COPYING | cmp COPYING -
 hash="sha256-$(openssl dgst -sha256 -binary "$asset" | base64 -w0)"
 tar -xOf release-artifacts/lince-flake.tar.gz lince/binary.json |
   jq -e --arg url "$url" --arg hash "$hash" --arg target "$target" \

@@ -981,6 +981,7 @@
             fi
           '';
           linguaExamples = "institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua";
+          bundledCargo = builtins.pathExists ./revision && builtins.pathExists ./vendor;
           cleanSrc = lib.cleanSourceWith {
             src = ./.;
             filter =
@@ -989,7 +990,8 @@
                 name = baseNameOf path;
                 rel = lib.removePrefix (toString ./. + "/") (toString path);
               in
-              !(builtins.elem name [ ".git" "target" ".direnv" ".devenv" ])
+              (bundledCargo && (rel == "vendor" || lib.hasPrefix "vendor/" rel))
+              || !(builtins.elem name [ ".git" "target" ".direnv" ".devenv" ])
               && (
                 builtins.elem rel [
                   "Cargo.toml"
@@ -1023,6 +1025,8 @@
               pname = "lince";
               inherit version;
               src = cleanSrc;
+              cargoVendorDir = if bundledCargo then "vendor" else null;
+              dontCargoSetupPostUnpack = bundledCargo;
 
               cargoLock = {
                 lockFile = ./Cargo.lock;

@@ -24,7 +24,7 @@ jq -e --arg revision "$GITHUB_SHA" --arg url "$url" --arg digest "$digest" --arg
 ' "$artifacts/lince-update.json" >/dev/null
 checksum=$(printf '%s' "$digest" | xxd -r -p | base64 -w0)
 jq --arg url "$url" --arg hash "sha256-$checksum" '{features,target,version,revision} + {url:$url,hash:$hash}' "$temporary/build-info.json" > "$root/binary.json"
-cp flake.nix flake.lock Cargo.toml rust-toolchain.toml LICENSE "$root/"
+cp flake.nix flake.lock Cargo.toml rust-toolchain.toml LICENSE COPYING "$root/"
 cp -R institute/trails "$root/institute/"
 cp -R institute/packaging "$root/institute/"
 tar -czf "$artifacts/lince-flake.tar.gz" -C "$temporary" lince

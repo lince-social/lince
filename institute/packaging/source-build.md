@@ -12,7 +12,9 @@ nix develop .#interface -c env CARGO_NET_OFFLINE=true cargo xtask release
 ```
 
 Nix obtains the toolchain and system libraries specified in flake.lock.
-The Cargo step can run offline. To check the dependency bundle before building,
+The Cargo step can run offline. For an installed Nix package, use `nix build .#lince`
+and run `result/bin/lince`. This also uses the bundled Cargo dependencies.
+To check the dependency bundle before building,
 run `nix develop .#interface -c cargo metadata --frozen --format-version 1 >/dev/null`.
 
 On Windows and macOS follow the compiler wrapper instructions in README.md.

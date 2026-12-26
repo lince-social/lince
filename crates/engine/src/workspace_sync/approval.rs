@@ -65,6 +65,7 @@ pub(super) struct Review {
 pub(super) async fn condition(
     tx: &mut Transaction<'_, Sqlite>,
     hosted: &Hosted,
+    reviewed_revision: i64,
     proposed: &Hosted,
     change: &Change,
     author: Option<&str>,
@@ -107,7 +108,7 @@ pub(super) async fn condition(
     let permissions = rights(tx, author).await?;
     let condition = nucleus::json::sha256_hex(&(
         &hosted.uid,
-        hosted.revision,
+        reviewed_revision,
         change,
         author,
         permissions,
@@ -130,7 +131,7 @@ pub(super) async fn issue(
 ) -> Result<Option<String>, EngineError> {
     let mut proposed = hosted.clone();
     apply(&mut proposed, change)?;
-    let expected = condition(tx, hosted, &proposed, change, author)
+    let expected = condition(tx, hosted, hosted.revision, &proposed, change, author)
         .await?
         .condition;
     if let Some((_, original)) = proposal

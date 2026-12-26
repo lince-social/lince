@@ -715,29 +715,45 @@ async fn sustained_network_consequences_tolerate_slow_readers_and_connection_chu
     let mut revision = 1;
     for round in 0..32 {
         let base = revision;
+        let reviewed = Arc::new(tokio::sync::Barrier::new(readers.len()));
         let tasks = readers
             .into_iter()
             .enumerate()
             .map(|(index, mut reader)| {
                 let workspace = workspace.clone();
                 let element = elements[index].id.clone();
+                let reviewed = reviewed.clone();
                 tokio::spawn(async move {
                     let start = std::time::Instant::now();
+                    let change = Change::Move {
+                        element,
+                        position: [if round % 2 == 0 { 0.0 } else { 2000.0 }, f64::from(round)],
+                    };
+                    let preview = reader
+                        .act(
+                            &format!("preview-{round}-{index}"),
+                            Command::Preview {
+                                workspace: workspace.clone(),
+                                change: change.clone(),
+                            },
+                        )
+                        .await;
+                    assert_eq!(preview["base_revision"], base);
+                    let effects = preview["consequences"].as_array().unwrap();
+                    let request = if round % 2 == 0 {
+                        assert_eq!(effects.len(), 1);
+                        preview["request_id"].as_str().unwrap().to_owned()
+                    } else {
+                        assert!(effects.is_empty());
+                        nucleus::new_uid("request")
+                    };
+                    tokio::time::timeout(Duration::from_secs(15), reviewed.wait())
+                        .await
+                        .unwrap();
                     let result = reader
                         .act(
                             &format!("load-{round}-{index}"),
-                            proposal(
-                                &workspace,
-                                &nucleus::new_uid("request"),
-                                base,
-                                Change::Move {
-                                    element,
-                                    position: [
-                                        if round % 2 == 0 { 0.0 } else { 2000.0 },
-                                        f64::from(round),
-                                    ],
-                                },
-                            ),
+                            proposal(&workspace, &request, base, change),
                         )
                         .await;
                     assert_eq!(result["state"], "applied");

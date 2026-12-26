@@ -752,3 +752,119 @@ async fn detached_card_geometry_and_author_identity_stay_private_on_reconnect() 
         .unwrap();
     assert!(act(&engine, history, Some(&other)).await.is_err());
 }
+
+#[tokio::test]
+async fn disjoint_card_crossings_keep_the_reviewed_base_and_target() {
+    let (engine, _, first, _) = fixture().await;
+    let second = engine
+        .act(
+            Action::CreateRecord {
+                slug: None,
+                kind: nucleus::RecordKind::Plain,
+                head: "Second".into(),
+                body: String::new(),
+                quantity: 0.,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let card = |record: &str| {
+        element(
+            ComponentState::Record {
+                record: record.into(),
+                mode: Default::default(),
+                start_call: None,
+            },
+            [300., 0.],
+            [50.; 2],
+        )
+    };
+    let a = card(&first);
+    let b = card(&second);
+    let area = element(
+        ComponentState::Area {
+            immunity: Default::default(),
+            strength: 0,
+        },
+        [0.; 2],
+        [200.; 2],
+    );
+    let layout = Layout {
+        elements: vec![a.clone(), b.clone(), area.clone()],
+        areas: [(
+            area.id,
+            engine::area_transition::RecordChanges {
+                quantity: Some("+=1".into()),
+                ..Default::default()
+            },
+        )]
+        .into(),
+        ..Default::default()
+    };
+    let workspace = act(
+        &engine,
+        Command::Publish {
+            name: "Two cards".into(),
+            policy: policy(true),
+            layout: json!(layout),
+        },
+        None,
+    )
+    .await
+    .unwrap()
+    .created
+    .unwrap();
+    let move_to = |card: &Element, x: f64| Change::Move {
+        element: card.id.clone(),
+        position: [x, 0.],
+    };
+    let one = prepared(&engine, &workspace, move_to(&a, 0.), None)
+        .await
+        .unwrap();
+    let two = prepared(&engine, &workspace, move_to(&b, 50.), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        act(&engine, one, None).await.unwrap().data.unwrap()["state"],
+        "applied"
+    );
+    let mut forged = two.clone();
+    let Command::Propose { base_revision, .. } = &mut forged else {
+        unreachable!()
+    };
+    assert_eq!(*base_revision, 1);
+    *base_revision = 2;
+    assert!(act(&engine, forged, None).await.is_err());
+    let result = act(&engine, two.clone(), None).await.unwrap().data.unwrap();
+    assert_eq!(result["state"], "applied");
+    assert_eq!(result["revision"], 3);
+    assert_eq!(act(&engine, two, None).await.unwrap().data.unwrap(), result);
+    propose(&engine, &workspace, move_to(&a, 300.), None).await;
+    let stale = prepared(&engine, &workspace, move_to(&a, 0.), None)
+        .await
+        .unwrap();
+    propose(&engine, &workspace, move_to(&a, 400.), None).await;
+    assert!(act(&engine, stale, None).await.is_err());
+    let different = prepared(&engine, &workspace, move_to(&a, 0.), None)
+        .await
+        .unwrap();
+    engine
+        .write_record_text(&first, Some("Changed"), None)
+        .await
+        .unwrap();
+    propose(&engine, &workspace, move_to(&b, 500.), None).await;
+    assert!(act(&engine, different, None).await.is_err());
+    for id in [&first, &second] {
+        assert_eq!(
+            store::records::get(&engine.store.pool, id)
+                .await
+                .unwrap()
+                .unwrap()
+                .quantity,
+            store::exact::one()
+        );
+    }
+}

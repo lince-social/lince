@@ -951,26 +951,52 @@ fn visit_change_records<B>(
     ControlFlow::Continue(())
 }
 
+enum Rebase {
+    Conflict,
+    Layout,
+    SeparateCards,
+}
+
+fn moved_card<'a>(layout: &'a Layout, change: &Change) -> Option<&'a str> {
+    let (Change::Move { element, .. } | Change::Resize { element, .. }) = change else {
+        return None;
+    };
+    let card = layout.elements.iter().find(|card| card.id == *element)?;
+    match &card.component {
+        Component::Builtin {
+            state: ComponentState::Record { record, .. },
+        } => Some(record),
+        _ => None,
+    }
+}
+
 async fn independent_since(
     tx: &mut Transaction<'_, Sqlite>,
     hosted: &Hosted,
     base: i64,
     change: &Change,
-) -> Result<bool, EngineError> {
+) -> Result<Rebase, EngineError> {
     if base < 1 || base >= hosted.revision || hosted.revision - base > 256 {
-        return Ok(false);
+        return Ok(Rebase::Conflict);
     }
     let changes: Vec<String> = store::sqlx::query_scalar("SELECT change FROM workspace_change WHERE workspace_uid=? AND status='applied' AND applied_revision>? ORDER BY applied_revision LIMIT 257").bind(&hosted.uid).bind(base).fetch_all(&mut **tx).await?;
     if changes.len() as i64 != hosted.revision - base {
-        return Ok(false);
+        return Ok(Rebase::Conflict);
     }
+    let mut target = moved_card(&hosted.layout, change);
     for other in changes {
         let other: Change = serde_json::from_str(&other)?;
         if presentation_conflicts(change, &other) {
-            return Ok(false);
+            return Ok(Rebase::Conflict);
         }
+        target = target
+            .filter(|id| moved_card(&hosted.layout, &other).is_some_and(|other| *id != other));
     }
-    Ok(true)
+    Ok(if target.is_some() {
+        Rebase::SeparateCards
+    } else {
+        Rebase::Layout
+    })
 }
 
 fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
@@ -1910,9 +1936,6 @@ impl Engine {
             }
             return Ok(ActionOutcome { data: Some(data), ..Default::default() });
         }
-        if hosted.revision != current.revision {
-            return Err(stale());
-        }
         let now = nucleus::execution::now();
         let mut proposed = hosted.clone();
         let mut effect_authority = None;
@@ -1926,9 +1949,13 @@ impl Engine {
                     return Err(invalid("Choose an existing workspace base revision"));
                 }
                 change_valid(change)?;
-                let pending = sensitive(&hosted, change)
-                    || (*base_revision != hosted.revision
-                        && !independent_since(&mut tx, &hosted, *base_revision, change).await?);
+                let sensitive = sensitive(&hosted, change);
+                let rebase = if *base_revision != hosted.revision && !sensitive {
+                    Some(independent_since(&mut tx, &hosted, *base_revision, change).await?)
+                } else {
+                    None
+                };
+                let pending = sensitive || matches!(rebase, Some(Rebase::Conflict));
                 if let Err(error) = apply(&mut proposed, change) {
                     if !pending
                         || *base_revision == hosted.revision
@@ -1947,8 +1974,12 @@ impl Engine {
                 let approval::Review {
                     condition,
                     record_scope,
-                } = approval::condition(&mut tx, &hosted, &proposed, change, actor).await?;
-                if condition.is_some() && *base_revision != hosted.revision {
+                } = approval::condition(&mut tx, &hosted, *base_revision, &proposed, change, actor)
+                    .await?;
+                if condition.is_some()
+                    && *base_revision != hosted.revision
+                    && !matches!(rebase, Some(Rebase::SeparateCards))
+                {
                     return Err(stale());
                 }
                 effect_authority = approval::confirm(
@@ -1991,10 +2022,16 @@ impl Engine {
                     .await?;
                     apply(&mut proposed, &change)?;
                     let author = (!author.is_empty()).then_some(author.as_str());
-                    let condition =
-                        approval::condition(&mut tx, &hosted, &proposed, &change, author)
-                            .await?
-                            .condition;
+                    let condition = approval::condition(
+                        &mut tx,
+                        &hosted,
+                        hosted.revision,
+                        &proposed,
+                        &change,
+                        author,
+                    )
+                    .await?
+                    .condition;
                     effect_authority = approval::confirm(
                         &mut tx,
                         &hosted,

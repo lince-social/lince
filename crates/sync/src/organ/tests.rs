@@ -211,6 +211,19 @@ fn escape_and_navigation_close_camera_options_without_losing_the_draft() {
     assert_eq!(d.c.w.field_text(code), Some(""));
 }
 
+fn open_page(d: &mut StageDouble, title: &str) {
+    click(d, "Organ pages");
+    let id = *lince_controls::popup::open_popups().last().unwrap();
+    d.place(
+        id,
+        [550., 0.],
+        [230., 350.],
+        lince_content::vocab::Lod::Live,
+    );
+    d.pump();
+    click(d, title);
+}
+
 #[test]
 fn page_menu_opens_secondary_tools_and_restores_the_previous_page() {
     let (mut d, _calls) = loaded();
@@ -223,16 +236,7 @@ fn page_menu_opens_secondary_tools_and_restores_the_previous_page() {
         "About Organ Castle",
         "Local settings",
     ] {
-        click(&mut d, "Organ pages");
-        let id = *lince_controls::popup::open_popups().last().unwrap();
-        d.place(
-            id,
-            [550., 0.],
-            [230., 350.],
-            lince_content::vocab::Lod::Live,
-        );
-        d.pump();
-        click(&mut d, title);
+        open_page(&mut d, title);
         assert!(d.find(Role::Label, title).is_some(), "{title}");
         click(&mut d, "Back");
         assert!(d.find(Role::Label, "Organ overview").is_some());
@@ -320,8 +324,7 @@ fn registration_requires_an_address_and_deletion_requires_a_second_press() {
 #[test]
 fn recovery_retries_only_the_chosen_local_envelope_and_reads_the_new_status() {
     let (mut d, calls) = loaded();
-    click(&mut d, "Organ pages");
-    click(&mut d, "Mail");
+    open_page(&mut d, "Mail");
     click(&mut d, "Check saved message recovery");
     assert!(
         matches!(&calls.borrow().last().unwrap().1, Request::Organ(Command::Act(v))
@@ -348,8 +351,7 @@ fn recovery_retries_only_the_chosen_local_envelope_and_reads_the_new_status() {
 #[test]
 fn mail_keeps_one_target_and_rechecks_it_at_confirmation() {
     let (mut d, calls) = loaded();
-    click(&mut d, "Organ pages");
-    click(&mut d, "Mail");
+    open_page(&mut d, "Mail");
     click(&mut d, "Carriers and pickup points");
     let target = d.find(Role::TextInput, "Organ UID").unwrap();
     click(&mut d, "Send mail now");

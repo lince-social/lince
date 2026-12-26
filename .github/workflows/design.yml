@@ -32,7 +32,9 @@ jobs:
         run: |
           source .github/scripts/design-home.sh
           cargo test --locked --no-fail-fast --lib -p lince-sync -p lince-controls -p lince-records \
-            -p lince-components -p lince-workspace -p lince-sands -p lince-life -p lince-fiote-castle -p lince-i18n
+            -p lince-components -p lince-workspace -p lince-sands -p lince-life -p lince-fiote-castle -p lince-i18n -p lince-spaces \
+            --test components --test composition_stage --test create --test view --test protein --test edit_panel \
+            --test karma --test karma_panels --test karma_sim
   desktop:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -62,7 +64,7 @@ jobs:
           mkdir -p target/design
           target/debug/lince drive --host headless --pictures target/design/frames --report target/design/results.json \
             crates/interface/verification/design/{gallery,organ-overview,organ-pages,organ-pt,26-limit-363,26-limit-364,26-width-big,25-contact-setting,25-record-direct,25-record-esc,26-queue-english,26-queue-pt}.case \
-            crates/interface/cases/{design-search,design-lamps,design-lamps-reopen,edit-panel,edit-panel-narrow,design-selection,design-local,design-operation,design-isolation,transfers,transfers-reopen,fiote-frame,fiote-drafts,fiote-back,fiote-settings}.case
+            crates/interface/cases/{design-search,design-lamps,design-lamps-reopen,edit-panel,edit-panel-narrow,design-selection,design-local,design-reopen,design-operation,design-isolation,transfers,transfers-reopen,fiote-frame,fiote-drafts,fiote-back,fiote-settings}.case
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

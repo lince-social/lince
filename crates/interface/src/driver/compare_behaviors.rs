@@ -71,8 +71,9 @@ fn declare(
         item,
         title,
         Rc::new(move |w, item, parent| {
-            let panel = look::column(w, parent, 6.);
-            let row = look::row(w, panel, 5.);
+            let panel = look::castle_frame(w, parent, "");
+            look::block_input(w, panel);
+            let row = look::row(w, panel, look::COLUMN_GAP);
             let h = w.label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
@@ -81,7 +82,8 @@ fn declare(
             );
             w.rows.handlers.entry(h).or_default().drag = true;
             look::button(w, row, "Remove", move |w| w.remove(&[item]));
-            controls(w, panel, cfg);
+            let body = look::form_body(w, panel);
+            controls(w, body, cfg);
         }),
     );
     true
@@ -191,31 +193,38 @@ fn replay(v: &Variant) -> Result<Trace, String> {
         events: a.trace().iter().map(|e| a.describe(e)).collect(),
     })
 }
+fn matches_inputs(w: &mut World, variant: &Variant, ms: NodeIdx, bind: NodeIdx) -> bool {
+    w.field_value(ms)
+        .is_some_and(|(v, _)| v.trim().parse() == Ok(variant.hold_ms))
+        && w.field_value(bind)
+            .is_some_and(|(v, _)| v.trim() == variant.binding)
+}
+
 fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     let c = w.get(cfg);
-    let preview = w.signal(None::<[Trace; 2]>);
+    let preview = w.signal(None::<([Variant; 2], [Trace; 2])>);
     let status = w.signal(Arc::<str>::from("Input capture: trigger at 0 and 100 ms."));
     let names = ["Lamp A", "Lamp B"];
+    let columns = look::wrap_row(w, p);
     let fields = [0, 1].map(|i| {
+        let p = look::form_column(w, columns, 284.);
         let name = names[i];
-        look::label(w, p, look::BODY, look::INK, name);
-        let ms = look::input(
+        look::section_heading(w, p, name);
+        let ms = look::field(
             w,
             p,
-            LayoutStyle::default(),
             "Hold in milliseconds",
             &c.variants[i].hold_ms.to_string(),
             12,
         );
-        let bind = look::input(
-            w,
-            p,
-            LayoutStyle::default(),
-            "Appearance output",
-            &c.variants[i].binding,
-            32,
-        );
-        let row = look::row(w, p, 4.);
+        let bind = look::field(w, p, "Appearance output", &c.variants[i].binding, 32);
+        look::report(w, p, &format!("{name} saved settings"), move |w| {
+            let saved = &w.get(cfg).variants[i];
+            let edited = !matches_inputs(w, saved, ms, bind);
+            let state = if edited { "Edited · saved" } else { "Saved" };
+            format!("{state} {} ms · Lamp.{}", saved.hold_ms, saved.binding).into()
+        });
+        let row = look::wrap_row(w, p);
         (ms, bind, row)
     });
     for (i, &(ms, bind, row)) in fields.iter().enumerate() {
@@ -225,8 +234,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             "Repair appearance link",
             "Adopt this variant",
         ] {
-            look::button(w, row, label, move |w| {
-                w.set(preview, None);
+            let action = look::button(w, row, label, move |w| {
                 if label == "Repair appearance link" {
                     w.set_field_text(bind, "lit");
                 }
@@ -269,16 +277,20 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
                             )
                             .into(),
                         );
-                        w.set(preview, Some([a, b]));
+                        w.set(preview, Some((variants, [a, b])));
                     }
                     Err(e) => {
                         w.set(status, e.into());
                     }
                 }
             });
+            if label == "Preview variant" {
+                look::bind_action_style(w, action, look::ActionStyle::Primary, |_| false);
+            }
         }
     }
-    look::button(w, p, "Discard comparison", move |w| {
+    let bar = look::wrap_row(w, p);
+    look::button(w, bar, "Discard comparison", move |w| {
         let c = w.get(cfg);
         for (&(ms, bind, _), variant) in fields.iter().zip(c.variants) {
             w.set_field_text(ms, &variant.hold_ms.to_string());
@@ -287,42 +299,52 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         w.set(preview, None);
         w.set(status, "Accepted variants restored.".into());
     });
-    look::value_label(
+    look::live_output(
         w,
         p,
-        LayoutStyle::default(),
-        look::BODY,
-        look::INK,
         "Behavior comparison status",
+        look::text(look::BODY, look::INK),
         move |w| w.get(status),
     );
-    look::value_label(
-        w,
-        p,
-        LayoutStyle::default(),
-        look::SMALL,
-        look::MUTED,
-        "Behavior comparison histories",
-        move |w| {
-            w.get(preview)
-                .map(|ts| {
-                    ts.into_iter()
-                        .enumerate()
-                        .map(|(i, t)| {
-                            format!(
-                                "Lamp {} · {:?}\n{}",
-                                if i == 0 { "A" } else { "B" },
-                                t.samples,
-                                t.events.join("\n")
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                })
-                .unwrap_or_default()
-                .into()
-        },
-    );
+    look::report(w, p, "Behavior comparison histories", move |w| {
+        w.get(preview)
+            .map(|(variants, ts)| {
+                let current = fields
+                    .iter()
+                    .zip(&variants)
+                    .all(|(&(ms, bind, _), variant)| matches_inputs(w, variant, ms, bind));
+                let state = if current {
+                    "Preview"
+                } else {
+                    "Earlier preview · inputs have changed"
+                };
+                let traces = ts
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, t)| {
+                        format!(
+                            "Lamp {} · {} ms · Lamp.{}\n{}\n{}",
+                            if i == 0 { "A" } else { "B" },
+                            variants[i].hold_ms,
+                            variants[i].binding,
+                            t.samples
+                                .iter()
+                                .map(|(ms, lit)| format!(
+                                    "{ms} ms {}",
+                                    if *lit { "on" } else { "off" }
+                                ))
+                                .collect::<Vec<_>>()
+                                .join(" · "),
+                            t.events.join("\n")
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                format!("{state}\n{traces}")
+            })
+            .unwrap_or_default()
+            .into()
+    });
 }
 #[cfg(test)]
 mod tests {

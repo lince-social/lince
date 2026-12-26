@@ -997,7 +997,8 @@ fn thread_model_picker(
         }),
     );
     if let Some(offer) = current {
-        look::tip(w, combo, &offer.title(), false);
+        let scope = if selected.overridden { "Thread override" } else { "Fiote default" };
+        look::tip(w, combo, &format!("{scope} · {}", offer.title()), false);
     }
 }
 

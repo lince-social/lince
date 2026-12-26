@@ -11,3 +11,12 @@ wait for button "Organ Castle"
 key Ctrl+A
 type "pair"
 wait for button "Organ Castle"
+key Ctrl+A
+type "pareamento"
+wait for button "Organ Castle"
+key Ctrl+A
+type "dispositivos"
+wait for button "Organ Castle"
+key Ctrl+A
+type "promessas"
+wait for button "Transfer Castle"

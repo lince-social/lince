@@ -87,7 +87,9 @@ pub(super) fn mount(
             let card = w.node(
                 strip,
                 NodeKind::Box,
-                LayoutStyle::column().w(Sizing::Fill(1.)).pad(8.).gap(8.),
+                look::column_layout()
+                    .pad(look::PANEL_PAD)
+                    .gap(look::COLUMN_GAP),
                 Visual {
                     fill: SIDE,
                     radius: look::RADIUS,
@@ -113,7 +115,7 @@ pub(super) fn mount(
             let said = w.label(
                 top,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
-                look::text(look::SMALL, SECONDARY),
+                look::text(look::BODY, look::INK),
                 who,
             );
             w.semantics(
@@ -215,6 +217,32 @@ pub(super) fn mount(
     });
 }
 
+fn permission_scope(option: &Value) -> Option<String> {
+    let scope = match text(option, "kind") {
+        "allow_once" => "allow this request",
+        "allow_always" => "allow future requests too",
+        "reject_once" => "deny this request",
+        "reject_always" => "deny future requests too",
+        _ => return None,
+    };
+    Some(format!("{} — {scope}", text(option, "label")))
+}
+
+#[cfg(test)]
+#[test]
+fn permission_scope_uses_the_agent_policy_instead_of_guessing_from_the_label() {
+    let option = |kind| json!({"label": "OK", "kind": kind});
+    assert_eq!(
+        permission_scope(&option("allow_always")).as_deref(),
+        Some("OK — allow future requests too")
+    );
+    assert_eq!(
+        permission_scope(&option("reject_once")).as_deref(),
+        Some("OK — deny this request")
+    );
+    assert_eq!(permission_scope(&option("")), None);
+}
+
 fn permission(p: &Rc<Panel>, w: &mut World, card: NodeIdx, activity: &Value) {
     let body = operator_group(w, card);
     let details = w.node(
@@ -226,8 +254,13 @@ fn permission(p: &Rc<Panel>, w: &mut World, card: NodeIdx, activity: &Value) {
         },
         Visual::NONE,
     );
-    caption(w, details, text(activity, "title"));
     let permission = &activity["permission"];
+    let subject = text(permission, "title");
+    let title = text(activity, "title");
+    if !subject.is_empty() && subject != title {
+        look::paragraph(w, details, look::BODY, look::INK, subject);
+    }
+    caption(w, details, title);
     look::paragraph(
         w,
         details,
@@ -235,6 +268,13 @@ fn permission(p: &Rc<Panel>, w: &mut World, card: NodeIdx, activity: &Value) {
         look::INK,
         text(permission, "details"),
     );
+    let scopes = array(&permission["options"])
+        .iter()
+        .filter_map(permission_scope)
+        .collect::<Vec<_>>();
+    if !scopes.is_empty() {
+        look::paragraph(w, body, look::SMALL, look::INK, &scopes.join(" · "));
+    }
     let row = look::wrap_row(w, body);
     let choice = |w: &mut World, label: &str, option: &Value| {
         let fields = json!({"record":activity["record"], "thread":activity["thread"],

@@ -8,12 +8,15 @@ settle 0.6
 click field "Hold in milliseconds" #1
 key Ctrl+A
 type "750"
+expect label "Lamp A saved settings" value "Edited · saved 250 ms · Lamp.lit"
 click button "Preview variant" #1
+expect label "Behavior comparison histories" value "Preview*"
 click button "Adopt this variant" #1
 expect label "Behavior comparison status" value "Adopted Lamp A · 750 ms."
 click field "Hold in milliseconds" #1
 key Ctrl+A
 type "1200"
+expect label "Behavior comparison histories" value "Earlier preview*"
 click button "Adopt this variant" #1
 click button "Discard comparison"
 expect field "Hold in milliseconds" #1 value "1200"

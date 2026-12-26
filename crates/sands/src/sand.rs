@@ -441,7 +441,7 @@ const AREA_MARK: Visual = Visual {
 const FIELD_VISUAL: Visual = Visual {
     fill: 0,
     border: look::EDGE,
-    border_colour: look::ACCENT,
+    border_colour: SAND_MUTED,
     radius: 0.0,
     shadow: None,
 };
@@ -638,6 +638,10 @@ fn area(
         if !a.text.is_empty() {
             w.set_field_text(field, &a.text);
         }
+        w.effect(move |w| {
+            let active = w.focus_tracked() == Some(field) || edit.is_some_and(|s| w.get(s));
+            w.set_visual(host, if active { AREA_MARK } else { FIELD_VISUAL });
+        });
         let k = k.clone();
         w.effect(move |w| {
             if let Some((text, _)) = w.field_value(field) {

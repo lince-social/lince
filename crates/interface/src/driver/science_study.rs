@@ -288,7 +288,7 @@ fn start(
     }
 }
 fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<RefCell<Run>>) {
-    look::paragraph(w, p, look::BODY, look::INK, s.source_name);
+    look::paragraph(w, p, look::SMALL, look::MUTED, s.source_name);
     let accepted = state.borrow().accepted.clone();
     let shown = w.signal(Arc::<str>::from(
         accepted.as_ref().map(|r| r.display(s)).unwrap_or_default(),
@@ -299,6 +299,7 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
         .map(|r| w.image_from_bytes(Arc::from(r.section_png.as_slice())));
     let section = w.signal(initial);
     if !w.is_inert(item) {
+        let grid = look::wrap_row(w, p);
         let fields = s
             .fields
             .iter()
@@ -309,9 +310,10 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
                     .and_then(|r| r.inputs.get(i))
                     .map(String::as_str)
                     .unwrap_or(default);
+                let column = look::form_column(w, grid, 174.);
                 look::sized_field(
                     w,
-                    p,
+                    column,
                     label,
                     value,
                     128,
@@ -376,7 +378,16 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
             },
         );
     }
-    look::report(w, p, "Accepted study", move |w| w.get(shown));
+    let result = look::stack(w, p);
+    w.effect(move |w| {
+        let receipt = w.get(shown);
+        if !receipt.is_empty() {
+            w.untrack(|w| {
+                look::section_heading(w, result, "Last accepted result");
+                look::report(w, result, "Accepted study", move |_| receipt.clone());
+            });
+        }
+    });
     let holder = look::column(w, p, 0.);
     look::keyed(
         w,

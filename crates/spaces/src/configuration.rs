@@ -528,21 +528,23 @@ impl Panel {
             panel.button(w, row, look::tr(Tr::Refresh), |_, _| Ok(Request::Refresh));
             if !local && w.ext::<lince_component_hosts::MapSettings>().is_some() {
                 let sig = panel.page;
-                crate::parts::button(w, row, "Map Settings", false, move |w| {
+                let tab = crate::parts::button(w, row, "Map Settings", false, move |w| {
                     w.set(sig, Page::Map)
                 });
+                look::bind_button_selection(w, tab, move |w| w.get(sig) == Page::Map);
             }
             if !local && w.ext::<lince_component_hosts::FioteAppearance>().is_some() {
                 let sig = panel.page;
-                crate::parts::button(w, row, "Fiote appearance", false, move |w| {
+                let tab = crate::parts::button(w, row, "Fiote appearance", false, move |w| {
                     w.set(sig, Page::Fiote)
                 });
+                look::bind_button_selection(w, tab, move |w| w.get(sig) == Page::Fiote);
             }
             let status = panel.status;
             let n = w.bound_label(
                 frame,
                 LayoutStyle::default().w(Sizing::Fill(1.0)),
-                look::text(look::STATUS, look::INK),
+                look::text(look::SMALL, look::MUTED),
                 move |w| w.get(status),
             );
             let body = w.node(

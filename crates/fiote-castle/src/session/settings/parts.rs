@@ -262,7 +262,7 @@ pub(in crate::session) fn section(w: &mut World, parent: NodeIdx, name: &str) ->
         },
     );
     if !name.is_empty() {
-        look::label(w, body, SECTION, look::INK, name);
+        look::section_heading(w, body, name);
     }
     body
 }

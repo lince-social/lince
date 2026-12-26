@@ -45,23 +45,30 @@ impl StudyControls {
             w.set(idle, pending.is_none());
         });
         let row = look::wrap_row(w, parent);
-        look::guarded_button(w, row, names[0], duplicate, move |w| {
-            let values = read(w);
-            let previous = w.peek(self.submitted).flatten();
-            if previous.as_deref() == Some(values.as_slice()) {
-                return;
-            }
-            w.set(self.submitted, Some(values.clone().into()));
-            if let Err(message) = run(w, values) {
-                let note = if previous.is_some() {
-                    format!("{message} The previous run is still active.")
-                } else {
-                    message.to_owned()
-                };
-                w.set(self.submitted, previous);
-                w.set(self.status, note.into());
-            }
-        });
+        look::action_button(
+            w,
+            row,
+            names[0],
+            duplicate,
+            look::ActionStyle::Primary,
+            move |w| {
+                let values = read(w);
+                let previous = w.peek(self.submitted).flatten();
+                if previous.as_deref() == Some(values.as_slice()) {
+                    return;
+                }
+                w.set(self.submitted, Some(values.clone().into()));
+                if let Err(message) = run(w, values) {
+                    let note = if previous.is_some() {
+                        format!("{message} The previous run is still active.")
+                    } else {
+                        message.to_owned()
+                    };
+                    w.set(self.submitted, previous);
+                    w.set(self.status, note.into());
+                }
+            },
+        );
         look::guarded_button(w, row, names[1], idle, move |w| {
             if w.peek(self.submitted).flatten().is_some() {
                 stop(w);

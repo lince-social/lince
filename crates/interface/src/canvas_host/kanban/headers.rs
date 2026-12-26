@@ -11,10 +11,10 @@ use lince_controls::look;
 use std::rc::Rc;
 use std::sync::Arc;
 
-const TITLE: f32 = 18.0;
+const TITLE: f32 = look::SECTION;
 const TITLE_LINE: f32 = 1.4;
-const COUNT: f32 = 13.0;
-const PAD: f32 = 8.0;
+const COUNT: f32 = look::SMALL;
+const PAD: f32 = look::COLUMN_GAP;
 const GAP: f32 = 4.0;
 const ROW_MIN: f32 = 40.0;
 
@@ -150,14 +150,7 @@ fn header(
             ..look::text(TITLE, look::INK)
         },
         move |w| match column(w, &s, slot) {
-            Some((_, entry)) => w.with(entry.spec, |spec| {
-                let quantity = if spec.changes.enter.quantity.trim().is_empty() {
-                    "—"
-                } else {
-                    spec.changes.enter.quantity.trim()
-                };
-                Arc::from(format!("{}: {quantity}", spec.name))
-            }),
+            Some((_, entry)) => w.with(entry.spec, |spec| spec.name.clone()),
             None => Arc::from(fallback),
         },
     );
@@ -186,10 +179,11 @@ fn header(
         move |w| configure(w, &s, slot),
     );
     let s = shared.clone();
+    let meta = look::row(w, cell, look::COLUMN_GAP);
     let count = w.bound_label(
-        cell,
+        meta,
         LayoutStyle::default(),
-        look::text(COUNT, look::INK),
+        look::text(COUNT, look::MUTED),
         move |w| {
             let members = w.get(s.members);
             let n = w.get(s.feed).map_or(0, |(board, sub)| {
@@ -198,7 +192,39 @@ fn header(
                     .filter(|(_, record)| selected(&members, *record) == Some(slot))
                     .count()
             });
-            Arc::from(format!("{n} records"))
+            if n == 1 {
+                "1 record".into()
+            } else {
+                format!("{n} records").into()
+            }
+        },
+    );
+    let entry = shared.clone();
+    look::live_output(
+        w,
+        meta,
+        &format!("{fallback} entry changes"),
+        look::text(COUNT, look::INK),
+        move |w| {
+            let Some((_, column)) = column(w, &entry, slot) else {
+                return "".into();
+            };
+            w.with(column.spec, |spec| {
+                let changes = &spec.changes.enter;
+                let value = changes.quantity.trim();
+                let mut effects = Vec::new();
+                if !value.is_empty() {
+                    effects.push(format!("Quantity {value}"));
+                }
+                for (sign, concepts) in [("+", &changes.assert), ("−", &changes.retract)] {
+                    effects.extend(concepts.iter().map(|tag| format!("{sign}{tag}")));
+                }
+                if effects.is_empty() {
+                    "".into()
+                } else {
+                    format!("On entry · {}", effects.join(" · ")).into()
+                }
+            })
         },
     );
     w.semantics(

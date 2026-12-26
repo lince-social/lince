@@ -101,5 +101,5 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
         (0.01 * input.abs()).max(1e-9),
         "J",
     );
-    Ok(format!("Shared M6 group · one thermal capacity · 293.15 K ambient\nOne-way rise {:.8} K · analytic {exact:.8} K · feedback rise {rise:.8} K\nSolved steady rise {dc:.8} K · quadratic reference {eq:.8} K · terminal I {:.8} A\nElectrical {input:.8} J · stored {rise:.8} J · ambient {loss:.8} J · balance {:.3e} J ({n} quadrature intervals)\n{steps} accepted solver steps · invalid coupled revision rolled back\nB44 · 0–5 V · 5–100 Ω · α 0–0.01/K · 0.001–40 s · 16–512 steps\n{root}\n{energy}",one.0,v/(r*(1.+alpha*rise)),input-rise-loss).into_bytes())
+    Ok(format!("Shared M6 group · one thermal capacity · 293.15 K ambient\nOne-way rise {:.8} K · analytic {exact:.8} K\nFeedback rise {rise:.8} K\nSolved steady rise {dc:.8} K · quadratic reference {eq:.8} K\nTerminal I {:.8} A\nElectrical {input:.8} J · stored {rise:.8} J · ambient {loss:.8} J\nEnergy balance {:.3e} J ({n} quadrature intervals)\n{steps} accepted solver steps · invalid coupled revision rolled back\nB44 · 0–5 V · 5–100 Ω · α 0–0.01/K · 0.001–40 s · 16–512 steps\n{root}\n{energy}",one.0,v/(r*(1.+alpha*rise)),input-rise-loss).into_bytes())
 }

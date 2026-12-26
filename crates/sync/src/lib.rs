@@ -318,7 +318,7 @@ impl Panel {
             castle::mount(self, w, body, framed, true);
         }
         let content = if framed && !full_sync && matches!(w.peek(self.page), Some(Page::Organs | Page::Transfers)) {
-            w.node(body, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.)).clip(), Visual::NONE)
+            w.node(body, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.)).gap(look::COLUMN_GAP).clip(), Visual::NONE)
         } else {
             body
         };

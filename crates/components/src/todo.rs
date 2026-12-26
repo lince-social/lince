@@ -8,6 +8,7 @@ use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
+use lince_controls::look;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -249,59 +250,34 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             open,
         });
         let col = parts::frame(w, root, crate::look::tr(crate::look::Tr::TodoFocus));
-        let pf = parts::field(
+        let queue = parts::row(w, col);
+        let source = k.protein;
+        let current = k.selected;
+        let readout = look::form_column(w, queue, 166.);
+        look::live_output(
             w,
-            col,
-            crate::look::tr(crate::look::Tr::SavedProteinQuery),
-            "Saved Protein name, slug or uid (blank uses the focus queue)",
-        );
-        let saved = k.protein_text.borrow().clone();
-        w.set_field_text(pf, &saved);
-        let prow = parts::row(w, col);
-        for label in ["Use Protein", "Refresh"] {
-            let s = st.clone();
-            parts::named_button(
-                w,
-                prow,
-                crate::look::tr_text(label),
-                label,
-                move |w: &mut World| {
-                    if label == "Use Protein" {
-                        let name = w
-                            .field_text(pf)
-                            .map(|t| t.trim().to_string())
-                            .unwrap_or_default();
-                        if name.len() > MAX_PROTEIN_BYTES {
-                            return say(w, &s.k, "Protein reference is too long");
-                        }
-                        w.set(s.k.protein, Arc::from(name));
-                    }
-                    restart(w, &s);
-                },
-            );
-        }
-        let k3 = k.clone();
-        let k4 = k.clone();
-        parts::bound_button(
-            w,
-            prow,
-            "Show ids",
+            readout,
+            "Active queue",
+            look::text(look::BODY, look::INK),
             move |w| {
-                if w.get(k3.show_ids) {
-                    crate::look::tr(crate::look::Tr::ShowIdsOn).into()
+                let query = w.get(source);
+                let name = if query.is_empty() {
+                    look::tr(look::Tr::Focus)
                 } else {
-                    crate::look::tr(crate::look::Tr::ShowIdsOff).into()
+                    query.as_ref()
+                };
+                let count = w.read(open).len();
+                if count == 0 {
+                    return name.to_owned().into();
                 }
-            },
-            move |w| {
-                let v = w.peek(k4.show_ids).unwrap_or(false);
-                w.set(k4.show_ids, !v);
+                let position = (w.get(current) as usize + 1).min(count);
+                format!("{name} · {position} / {count}").into()
             },
         );
         let s5 = st.clone();
         parts::named_button(
             w,
-            prow,
+            queue,
             crate::look::tr(crate::look::Tr::UndoCompletion),
             "Undo completion",
             move |w| undo(w, &s5),
@@ -328,7 +304,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                     return w.save_status_tracked(r, f).label().into();
                 }
                 if is_loaded {
-                    LIVE.into()
+                    look::tr_text(LIVE).into()
                 } else if msg.is_empty() {
                     CONNECTING.into()
                 } else {
@@ -377,8 +353,8 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         let empty = w.memo(move |w| {
             let _ = w.sub_keys(sub);
             match (loaded(w, sub), w.read(open).is_empty()) {
-                (false, _) => "Waiting for tasks…",
-                (true, true) => "Nothing needs doing.",
+                (false, _) => look::tr_text("Waiting for tasks…"),
+                (true, true) => look::tr_text("Nothing needs doing."),
                 _ => "",
             }
         });
@@ -426,7 +402,10 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                     row,
                     if sel {
                         Visual {
-                            fill: crate::look::PANEL,
+                            fill: look::SELECTED,
+                            border: look::EDGE,
+                            border_colour: look::ACCENT,
+                            radius: look::RADIUS,
                             ..Visual::NONE
                         }
                     } else {
@@ -436,7 +415,11 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             });
             let s9 = s.clone();
             let sh9 = shown.clone();
-            parts::button(w, line, "Done", move |w| complete(w, &s9, sh9.get()));
+            let done = parts::named_button(w, line, look::tr_text("Done"), "Done", move |w| {
+                complete(w, &s9, sh9.get())
+            });
+            let selected = s.k.selected;
+            look::bind_button_selection(w, done, move |w| w.get(selected) == w.get(index));
             let s11 = s.clone();
             parts::bound_button(
                 w,
@@ -606,6 +589,14 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         );
         let draft = k.new_task.borrow().clone();
         w.set_field_text(nf, &draft);
+        let add_row = parts::row(w, col);
+        let config = look::stack(w, col);
+        let pf = parts::field(
+            w,
+            config,
+            crate::look::tr(crate::look::Tr::SavedProteinQuery),
+            "Saved Protein name, slug or uid (blank uses the focus queue)",
+        );
         if let Some(fs) = w.fields.get_mut(&pf) {
             fs.field.max_chars = 4096;
         }
@@ -657,12 +648,55 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         }
         let b = parts::named_button(
             w,
-            col,
+            add_row,
             crate::look::tr(crate::look::Tr::AddTask),
             "Add task",
             |_| {},
         );
         w.set_layout(b, parts::button_style().w(Sizing::Fill(1.0)));
         w.on_click(b, Action::Fn(add));
+        let saved = k.protein_text.borrow().clone();
+        w.set_field_text(pf, &saved);
+        let prow = parts::row(w, config);
+        for label in ["Use Protein", "Refresh"] {
+            let s = st.clone();
+            parts::named_button(
+                w,
+                prow,
+                crate::look::tr_text(label),
+                label,
+                move |w: &mut World| {
+                    if label == "Use Protein" {
+                        let name = w
+                            .field_text(pf)
+                            .map(|t| t.trim().to_string())
+                            .unwrap_or_default();
+                        if name.len() > MAX_PROTEIN_BYTES {
+                            return say(w, &s.k, "Protein reference is too long");
+                        }
+                        w.set(s.k.protein, Arc::from(name));
+                    }
+                    restart(w, &s);
+                },
+            );
+        }
+        let k3 = k.clone();
+        let k4 = k.clone();
+        parts::bound_button(
+            w,
+            prow,
+            "Show ids",
+            move |w| {
+                if w.get(k3.show_ids) {
+                    crate::look::tr(crate::look::Tr::ShowIdsOn).into()
+                } else {
+                    crate::look::tr(crate::look::Tr::ShowIdsOff).into()
+                }
+            },
+            move |w| {
+                let v = w.peek(k4.show_ids).unwrap_or(false);
+                w.set(k4.show_ids, !v);
+            },
+        );
     })
 }

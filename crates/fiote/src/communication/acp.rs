@@ -126,6 +126,8 @@ pub struct Permission {
 pub struct Choice {
     pub id: String,
     pub label: String,
+    #[serde(default)]
+    pub kind: String,
 }
 
 #[async_trait::async_trait]
@@ -671,7 +673,17 @@ impl Connection {
                         "locations":request.tool_call.fields.locations,
                         "content":request.tool_call.fields.content,
                     })),
-                    options: request.options.iter().map(|choice| Choice { id: choice.option_id.to_string(), label: choice.name.clone() }).collect(),
+                    options: request.options.iter().map(|choice| Choice {
+                        id: choice.option_id.to_string(),
+                        label: choice.name.clone(),
+                        kind: match choice.kind {
+                            PermissionOptionKind::AllowOnce => "allow_once",
+                            PermissionOptionKind::AllowAlways => "allow_always",
+                            PermissionOptionKind::RejectOnce => "reject_once",
+                            PermissionOptionKind::RejectAlways => "reject_always",
+                            _ => "",
+                        }.into(),
+                    }).collect(),
                 };
                 let chosen = tokio::select! {
                     _ = cancelled(stop) => None,

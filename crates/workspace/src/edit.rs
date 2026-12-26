@@ -26,8 +26,8 @@ pub const MINIATURE: [f32; 2] = [68.0, 60.0];
 pub const ENTRY_TITLE: f32 = 16.0;
 pub const ENTRY_TEXT: f32 = 13.0;
 pub const TAB_GAP: f32 = 8.0;
-pub const PAGE_HEADING: f32 = 22.0;
-pub const GROUP_HEADING: f32 = 18.0;
+pub const PAGE_HEADING: f32 = look::TITLE;
+pub const GROUP_HEADING: f32 = look::SECTION;
 pub const SHOWN: usize = 6;
 pub const DELETE_SELECTION: &str = "Delete selection";
 pub const GROUP: &str = "Group";
@@ -927,7 +927,7 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
     w.set_navigates(view, true);
     let toggles = look::column(w, page, 4.0);
     shader(w, page, m);
-    look::label(w, page, BODY, INK, "Selection");
+    look::section_heading(w, page, "Selection");
     let holder = look::column(w, page, 4.0);
     let m1 = m.clone();
     w.effect(move |w| {
@@ -1073,7 +1073,7 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
             ..Default::default()
         },
     );
-    look::label(w, page, look::SECTION, INK, INFLUENCE);
+    look::section_heading(w, page, INFLUENCE);
     look::paragraph(
         w,
         page,
@@ -1375,6 +1375,22 @@ pub fn cut(s: &str, n: usize) -> String {
     }
 }
 
+fn store_tasks(name: &str) -> &'static str {
+    match name {
+        "Organ" => "saved components componentes salvos",
+        "Organ Castle" => "contacts address book add contact pair QR code devices mail backup invitations contatos pareamento código dispositivos correio convite",
+        "Sync Castle" => "synchronize folders send files conflict history sincronizar pastas arquivos conflito histórico",
+        "Transfer Castle" => "commitment promises transport delivery signer transferências promessas entrega transporte",
+        "Karma Castle" => "rules automation schedule pause simulation regras automação agendar pausar simulação",
+        "Record Castle" => "create find planning notes registro criar procurar planejamento",
+        "Protein Castle" => "find records filters query conditions consulta filtros condições",
+        "Fiote Castle" => "chat thread conversation model provider voice conversa modelo provedor voz",
+        "Todo" => "tasks prerequisites complete undo tarefas concluir desfazer",
+        "Configuration" => "language settings device idioma configurações dispositivo",
+        _ => "",
+    }
+}
+
 fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
     m.ask_gallery();
     look::label(w, page, BODY, INK, look::tr(look::Tr::Filter));
@@ -1395,7 +1411,7 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
         Visual {
             fill: look::PANEL,
             border: look::EDGE,
-            border_colour: ACCENT,
+            border_colour: look::BORDER,
             radius: look::RADIUS,
             shadow: None,
         },
@@ -1424,14 +1440,14 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                     let kinds: Vec<_> = w.with(m1.store, |v| {
                         v.iter()
                             .enumerate()
-                            .filter(|(_, k)| k.group == g && hit(&[&k.name, &k.description]))
+                            .filter(|(_, k)| k.group == g && hit(&[&k.name, &k.description, store_tasks(&k.name)]))
                             .map(|(i, k)| (i as u32, k.clone()))
                             .collect()
                     });
                     if kinds.is_empty() {
                         return;
                     }
-                    look::label(w, section, GROUP_HEADING, INK, title);
+                    look::section_heading(w, section, title);
                     let gallery = w.get(m1.gallery);
                     for (key, k) in kinds {
                         let card = w.node(
@@ -1445,7 +1461,7 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                             Visual {
                                 fill: 0,
                                 border: look::EDGE,
-                                border_colour: ACCENT,
+                                border_colour: look::BORDER,
                                 radius: look::RADIUS,
                                 shadow: None,
                             },
@@ -1520,7 +1536,7 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                     if items.is_empty() {
                         return;
                     }
-                    look::label(w, section, GROUP_HEADING, INK, title);
+                    look::section_heading(w, section, title);
                     for p in items {
                         let card = w.node(
                             section,

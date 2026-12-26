@@ -248,6 +248,26 @@ fn several_rules_edited_save_at_once_and_a_refusal_keeps_its_draft() {
 }
 
 #[test]
+fn changing_the_selection_invalidates_a_pending_batch_deletion() {
+    let (mut d, _life) = castle();
+    d.click(Role::Button, "Select Weekly pay").unwrap();
+    d.click(Role::Button, "Select #13").unwrap();
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Delete selected").unwrap();
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Select #13").unwrap();
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Delete").unwrap();
+    d.pump();
+    assert!(actions(&d).iter().all(|a| a.1 != LifeAction::DeleteRule));
+    assert!(has(&mut d, Role::Button, "Select Weekly pay"));
+    assert!(has(&mut d, Role::Button, "Select #13"));
+}
+
+#[test]
 fn pausing_and_deleting_ask_first_and_deletions_show_at_once() {
     let (mut d, _life) = castle();
     point(&mut d, "Select Weekly pay");

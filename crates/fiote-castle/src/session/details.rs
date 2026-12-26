@@ -139,20 +139,7 @@ fn section(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
         LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.),
         Visual::NONE,
     );
-    let n = w.label(
-        part,
-        LayoutStyle::default(),
-        look::text(look::INPUT, look::INK),
-        name,
-    );
-    w.semantics(
-        n,
-        Semantics {
-            role: Role::Label,
-            name: Some(name.into()),
-            ..Default::default()
-        },
-    );
+    look::section_heading(w, part, name);
     part
 }
 
@@ -493,9 +480,11 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
                 format!("This thread · {path} · {access}")
             },
         );
-        caption(
+        look::paragraph(
             w,
             part,
+            look::BODY,
+            look::WARNING,
             "Choosing a project folder enables edits and commands by default. Commands run as you and can affect files outside the folder.",
         );
         let row = settings::parts::buttons(w, part);
@@ -658,13 +647,18 @@ fn choices(
             look::text(look::BODY, look::INK),
             name,
         );
+        let scope = if selected.overridden {
+            "Thread override"
+        } else {
+            "Fiote default"
+        };
         let summary = match lacks {
             Some(lacks) => lacks.state(),
-            None => format!("{shown_model} · {thinking} thinking · {speed}"),
+            None => format!("{shown_model} · {thinking} thinking · {speed} · {scope}"),
         };
         let said = w.label(
-            top,
-            LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+            one,
+            LayoutStyle::default().w(Sizing::Fill(1.)),
             look::text(look::SMALL, SECONDARY),
             &summary,
         );

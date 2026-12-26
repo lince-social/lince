@@ -590,7 +590,7 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
         }
         if step == 4 {
             let s = submit.clone();
-            button(w, controls, "Sign and save transfer", move |w| {
+            look::primary_button(w, controls, "Sign and save transfer", move |w| {
                 s(w, "submit")
             });
         }
@@ -627,7 +627,7 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
             ],
         );
         let s = submit.clone();
-        button(w, parent, "Apply all reviewed changes", move |w| {
+        look::primary_button(w, parent, "Apply all reviewed changes", move |w| {
             s(w, "submit")
         });
     } else if action == "record-journey-progress" {
@@ -647,12 +647,12 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
         }
         if f.data["request"]["kind"] == "authorize_participation" {
             let s = submit.clone();
-            button(w, parent, "Review current request", move |w| {
+            look::primary_button(w, parent, "Review current request", move |w| {
                 s(w, "review_participation")
             });
             if f.mode == "participation-reviewed" {
                 let s = submit.clone();
-                button(w, parent, "Approve this participation", move |w| {
+                look::primary_button(w, parent, "Approve this participation", move |w| {
                     s(w, "submit")
                 });
             }

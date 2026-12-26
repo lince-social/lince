@@ -813,10 +813,11 @@ fn checkbox(
 }
 
 pub(crate) fn panel_button(w: &mut World, row: NodeIdx, name: &'static str, open: Signal<bool>) {
-    let b = button(w, row, name, move |w| {
+    let b = look::button(w, row, name, move |w| {
         let now = w.peek(open).unwrap_or(false);
         w.set(open, !now);
     });
+    look::bind_button_selection(w, b, move |w| w.get(open));
     w.effect(move |w| {
         let on = w.get(open);
         w.semantics(
@@ -825,6 +826,7 @@ pub(crate) fn panel_button(w: &mut World, row: NodeIdx, name: &'static str, open
                 role: Role::Button,
                 name: Some(name.into()),
                 expanded: Some(on),
+                selected: Some(on),
                 ..Default::default()
             },
         );
@@ -838,22 +840,12 @@ fn header(
     shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>,
     shown_all: lince_content::reactive::Memo<Rc<Vec<Rule>>>,
 ) {
-    let row = look::row(w, col, 8.0);
-    let title = w.label(row, LayoutStyle::default(), look::text(22.0, INK), "Karma");
-    w.semantics(
-        title,
-        Semantics {
-            role: Role::Label,
-            name: Some("Karma".into()),
-            ..Default::default()
-        },
-    );
+    let row = look::wrap_row(w, col);
+    look::heading(w, row, "Karma");
     let controls = w.node(
         row,
         NodeKind::Box,
-        LayoutStyle::row()
-            .gap(8.0)
-            .align(Align::Start, Align::Centre),
+        LayoutStyle::wrap().gap(look::COLUMN_GAP).align(Align::Start, Align::Centre),
         Visual::NONE,
     );
     let k1 = k.clone();
@@ -873,7 +865,7 @@ fn header(
                 let ids: Vec<RecordId> = visible.iter().map(|r| r.id).collect();
                 let can_pause = visible.iter().any(|r| !r.paused);
                 let (k3, v3) = (k.clone(), ids.clone());
-                let pause = button(w, controls, "Pause selected", move |w| {
+                let pause = look::button(w, controls, "Pause selected", move |w| {
                     if can_pause {
                         w.set(k3.question, Some(Question::Pause(v3.clone())));
                     }
@@ -890,26 +882,27 @@ fn header(
                     );
                 }
                 let (k4, v4) = (k.clone(), ids);
-                button(w, controls, "Delete selected", move |w| {
+                let delete = look::button(w, controls, "Delete selected", move |w| {
                     w.set(k4.question, Some(Question::Delete(v4.clone())))
                 });
+                look::bind_action_style(w, delete, look::ActionStyle::Destructive, |_| false);
             }
             if creating || editing {
                 let k2 = k.clone();
                 if creating {
-                    button(w, controls, "Create", move |w| create(w, &k2));
+                    look::primary_button(w, controls, "Create", move |w| create(w, &k2));
                 } else {
-                    button(w, controls, look::tr(look::Tr::Save), move |w| {
+                    look::primary_button(w, controls, look::tr(look::Tr::Save), move |w| {
                         save_all(w, &k2, shown_all)
                     });
                 }
                 let k3 = k.clone();
-                button(w, controls, look::tr(look::Tr::Cancel), move |w| {
+                look::button(w, controls, look::tr(look::Tr::Cancel), move |w| {
                     cancel(w, &k3)
                 });
             } else {
                 let k2 = k.clone();
-                icon(w, controls, Icon::Plus, 22.0, "Create a rule", move |w| {
+                look::primary_button(w, controls, "Create a rule", move |w| {
                     *k2.new_texts.borrow_mut() = Default::default();
                     *k2.new_links.borrow_mut() = Default::default();
                     w.set(k2.creating, true);
@@ -918,25 +911,6 @@ fn header(
             }
         });
     });
-    w.node(
-        row,
-        NodeKind::Box,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        Visual::NONE,
-    );
-    let panels = w.node(
-        row,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .gap(8.0)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    panel_button(w, panels, "Scheduled changes", k.schedules.open);
-    panel_button(w, panels, "Commands", k.commands.open);
-    if w.ext::<BehaviorEditor>().is_some() { panel_button(w,panels,"Behaviors",k.behaviors); }
-    panel_button(w, panels, "Ailuros", k.ailuros.open);
-    sim::button(w, panels, k);
     let search = w.node(
         row,
         NodeKind::Box,
@@ -945,7 +919,7 @@ fn header(
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    icon::glyph(w, search, Icon::Search, 17.0, INK);
+    look::label(w, search, look::SMALL, look::MUTED, "Filter rules");
     let initial = k.filter_text.borrow().clone();
     let filter_layout = LayoutStyle::default().w(Sizing::Fixed(200.0));
     let filter = w.field(
@@ -976,6 +950,27 @@ fn header(
         let t: Arc<str> = w.field_value(filter).map(|(t, _)| t).unwrap_or_default();
         w.untrack(|w| w.set(k2.filter, t.clone()));
         *k2.filter_text.borrow_mut() = t;
+    });
+    let panels = look::wrap_row(w, col);
+    panel_button(w, panels, "Scheduled changes", k.schedules.open);
+    panel_button(w, panels, "Commands", k.commands.open);
+    if w.ext::<BehaviorEditor>().is_some() { panel_button(w,panels,"Behaviors",k.behaviors); }
+    panel_button(w, panels, "Ailuros", k.ailuros.open);
+    sim::button(w, panels, k);
+    let selected = k.selected;
+    look::report(w, col, "Rule summary", move |w| {
+        let total = w.read(shown_all).len();
+        let visible = w.read(shown);
+        if total == 0 {
+            return "No rules yet. Create a rule to define a condition and an action.".into();
+        }
+        if visible.is_empty() {
+            return "No rules match this filter. Clear the search to see all rules.".into();
+        }
+        let paused = visible.iter().filter(|r| r.paused).count();
+        let selection = w.get(selected);
+        let count = visible.iter().filter(|r| selection.contains(&r.id)).count();
+        format!("{} of {total} rules · {} enabled · {paused} paused · {count} selected", visible.len(), visible.len() - paused).into()
     });
 }
 
@@ -1432,10 +1427,34 @@ fn question_row(
             "Delete",
         ),
     };
-    let row = look::row(w, parent, 8.0);
+    let row = look::wrap_row(w, parent);
     look::label(w, row, look::BODY, INK, &text);
     let (k1, q1, rules1) = (k.clone(), q.clone(), rules.clone());
-    button(w, row, verb, move |w| confirm(w, &k1, &q1, &rules1));
+    let selected = w.peek(k.selected);
+    let filter = w.peek(k.filter);
+    let action = look::button(w, row, verb, move |w| {
+        if w.peek(k1.question).flatten().as_ref() != Some(&q1) {
+            return;
+        }
+        let current = w.untrack(|w| w.read(all));
+        let unchanged = |id: &RecordId| {
+            let original = rules1.iter().find(|r| r.id == *id);
+            original.is_some() && original == current.iter().find(|r| r.id == *id)
+        };
+        let valid = match &q1 {
+            Question::Pause(ids) | Question::Delete(ids) => ids.iter().all(unchanged),
+            Question::Resume(id) => unchanged(id),
+        };
+        if !valid || selected != w.peek(k1.selected) || filter != w.peek(k1.filter) {
+            w.set(k1.question, None);
+            say(w, &k1, "Rules or selection changed. Review the affected rules and try again.");
+            return;
+        }
+        confirm(w, &k1, &q1, &rules1);
+    });
+    if matches!(q, Question::Delete(_)) {
+        look::bind_action_style(w, action, look::ActionStyle::Destructive, |_| false);
+    }
     let k2 = k.clone();
     button(w, row, look::tr(look::Tr::Cancel), move |w| {
         w.set(k2.question, None)

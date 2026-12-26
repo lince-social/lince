@@ -215,6 +215,15 @@ pub fn wrap_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
+pub fn form_column(w: &mut World, parent: NodeIdx, min_width: f32) -> NodeIdx {
+    w.node(
+        parent,
+        NodeKind::Box,
+        column_layout().min_w(min_width).gap(COLUMN_GAP),
+        Visual::NONE,
+    )
+}
+
 pub fn stack(w: &mut World, parent: NodeIdx) -> NodeIdx {
     column(w, parent, COLUMN_GAP)
 }

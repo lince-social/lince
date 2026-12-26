@@ -3,7 +3,7 @@ tags design
 output 1300x970
 timeout 25
 provider scripted
-data "transfer-demo"
+data "design-gallery"
 camera 0 0
 place "Sync Castle"
 settle 1

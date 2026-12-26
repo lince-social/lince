@@ -74,10 +74,7 @@ pub enum Command {
         occurrences: Vec<String>,
     },
 }
-const CAPTION: f32 = 10.;
-const TITLE: f32 = 22.;
-const NUMBER: f32 = 24.;
-const SMALL: f32 = 12.;
+const SMALL: f32 = look::SMALL;
 const DETAIL: f32 = 15.;
 const PAGE: usize = 30;
 const WELL_PAD: f32 = 6.;
@@ -260,14 +257,16 @@ fn build(
     let workflow = w.signal(initial.workflow);
     let header = look::wrap_row(w, root);
     let headings = w.node(header, NodeKind::Box, LayoutStyle::column(), Visual::NONE);
-    look::label(w, headings, CAPTION, look::INK, "COMMITMENTS");
-    look::label(w, headings, TITLE, look::INK, "Transfers");
+    look::label(w, headings, look::STATUS, look::MUTED, "COMMITMENTS");
+    look::heading(w, headings, "Transfers");
+    acting_person(&ctx, w, header);
     let c = ctx.clone();
-    button(w, header, "+ New transfer", move |w| c.compose(w, ""));
+    look::primary_button(w, header, "+ New transfer", move |w| c.compose(w, ""));
+    let preset = look::form_column(w, header, 156.);
     let c = ctx.clone();
     dropdown::dropdown(
         w,
-        root,
+        preset,
         DropdownDef {
             name: "Use preset",
             placeholder: "Use preset…",
@@ -281,15 +280,8 @@ fn build(
         },
     );
     let find = look::wrap_row(w, root);
-    let group = w.node(
-        find,
-        NodeKind::Box,
-        look::column_layout()
-            .w(Sizing::Fixed(SEARCH_W))
-            .gap(look::COLUMN_GAP),
-        Visual::NONE,
-    );
-    look::label(w, group, SMALL, look::INK, "Search transfers");
+    look::label(w, find, SMALL, look::MUTED, "Search transfers");
+    let group = look::form_column(w, find, SEARCH_W);
     let search = look::input(
         w,
         group,
@@ -315,7 +307,7 @@ fn build(
         let n = w.peek(generation).unwrap_or(0);
         w.set(generation, n.wrapping_add(1));
     });
-    controls(&ctx, w, root);
+    controls(&ctx, w, root, find);
     summary(&ctx, w, root);
     let status = p.status;
     let line = w.bound_label(
@@ -328,6 +320,8 @@ fn build(
                 s
             } else if w.with(snap, Value::is_null) {
                 "Connecting to the Cell…".into()
+            } else if !w.with(snap, |d| model::capability(&d["context"], "create")) {
+                "Connected · Connect a Person signer to create transfers.".into()
             } else {
                 "Connected · live transfers".into()
             }
@@ -549,7 +543,7 @@ fn counts(all: &[Value], mine: bool) -> (usize, usize, [usize; 7]) {
     (all.len(), own, counts)
 }
 
-fn controls(ctx: &Ctx, w: &mut W, root: Node) {
+fn controls(ctx: &Ctx, w: &mut W, root: Node, find: Node) {
     let row = look::wrap_row(w, root);
     let c = ctx.clone();
     w.effect(move |w| {
@@ -558,19 +552,9 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
         let c = c.clone();
         w.untrack(|w| {
             let (total, mine_count, counts) = counts(rows(&data, "transfers"), own);
-            let t = c.transport;
-            button(w, row, "Transport", move |w| {
-                let on = w.peek(t).unwrap_or(false);
-                w.set(t, !on);
-            });
-            button(w, row, "Trust and contact paths", |w| {
-                if let Some(open) = w.ext::<OpenTrust>() {
-                    (open.0)(w);
-                }
-            });
             for (key, label, n) in [(false, "All", total), (true, "Mine", mine_count)] {
                 let (mine, page) = (c.mine, c.page);
-                button(
+                let choice = look::button(
                     w,
                     row,
                     &format!("{}{label} {n}", if own == key { "● " } else { "" }),
@@ -579,10 +563,12 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
                         w.set(page, 0);
                     },
                 );
+                let selected = own == key;
+                look::bind_button_selection(w, choice, move |_| selected);
             }
             for ((key, label), n) in model::FILTERS.into_iter().zip(counts) {
                 let (facet, page) = (c.facet, c.page);
-                button(
+                let choice = look::button(
                     w,
                     row,
                     &format!("{}{label} {n}", if f == key { "● " } else { "" }),
@@ -591,14 +577,17 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
                         w.set(page, 0);
                     },
                 );
+                let selected = f == key;
+                look::bind_button_selection(w, choice, move |_| selected);
             }
         });
     });
     let sorts = ["attention", "name", "status"];
     let sort = ctx.sort;
+    let order = look::form_column(w, find, 144.);
     dropdown::dropdown(
         w,
-        root,
+        order,
         DropdownDef {
             name: "Sort",
             placeholder: "Sort",
@@ -625,7 +614,7 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
         },
         move |w, i| w.set(sort, sorts[i].to_owned()),
     );
-    let mode = look::wrap_row(w, root);
+    let mode = find;
     let tree = ctx.tree;
     look::bound_button(
         w,
@@ -643,6 +632,9 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
             w.set(tree, !on);
         },
     );
+}
+
+fn acting_person(ctx: &Ctx, w: &mut W, root: Node) {
     let (snap, person, form, status) = (ctx.snap, ctx.person, ctx.form, ctx.panel.status);
     let local = w.memo(move |w| w.with(snap, |d| d["context"]["viewer"]["local"] == true));
     let people = w.memo(move |w| {
@@ -653,7 +645,7 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
                 .collect::<Vec<(String, String)>>()
         })
     });
-    let acting = look::stack(w, root);
+    let acting = look::form_column(w, root, 212.);
     w.effect(move |w| {
         if !w.read(local) {
             return;
@@ -674,7 +666,7 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
                         .map(|(_, head)| Arc::from(head.as_str()))
                         .collect();
                     match w.read(people).iter().position(|(uid, _)| *uid == now) {
-                        Some(i) => all[i] = format!("Acting Person: {now}").into(),
+                        Some(i) => all[i] = format!("Acting Person: {} · {now}", all[i]).into(),
                         None if !now.is_empty() => all.push(format!("Acting Person: {now}").into()),
                         None => {}
                     }
@@ -710,7 +702,19 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
 }
 
 fn summary(ctx: &Ctx, w: &mut W, root: Node) {
-    let row = look::row(w, root, look::COLUMN_GAP);
+    let row = look::wrap_row(w, root);
+    let t = ctx.transport;
+    let transport = look::button(w, row, "Transport", move |w| {
+        let on = w.peek(t).unwrap_or(false);
+        w.set(t, !on);
+    });
+    look::bind_button_selection(w, transport, move |w| w.get(t));
+    button(w, row, "Trust and contact paths", |w| {
+        if let Some(open) = w.ext::<OpenTrust>() {
+            (open.0)(w);
+        }
+    });
+
     let c = ctx.clone();
     w.effect(move |w| {
         let data = w.get(c.snap);
@@ -721,21 +725,19 @@ fn summary(ctx: &Ctx, w: &mut W, root: Node) {
                 .into_iter()
                 .zip([counts[0], counts[1], counts[3], counts[4]])
             {
-                let card = w.node(
+                let pair = w.node(
                     row,
                     NodeKind::Box,
-                    LayoutStyle::column()
-                        .w(Sizing::Fill(23.))
-                        .pad(look::PANEL_PAD),
-                    Visual {
-                        fill: lince_controls::theme::token(
-                            lince_controls::theme::Token::CanvasBackground,
-                        ),
-                        ..Visual::NONE
-                    },
+                    LayoutStyle::row().gap(look::FOCUS_PAD),
+                    Visual::NONE,
                 );
-                look::label(w, card, SMALL, look::INK, label);
-                look::label(w, card, NUMBER, look::INK, &n.to_string());
+                look::label(w, pair, SMALL, look::MUTED, label);
+                let ink = if label == "Awaiting me" && n > 0 {
+                    look::WARNING
+                } else {
+                    look::INK
+                };
+                look::label(w, pair, SMALL, ink, &n.to_string());
             }
         });
     });
@@ -762,6 +764,7 @@ fn board(ctx: &Ctx, w: &mut W, place: Node) {
     };
     let list = w.node(body, NodeKind::Scroll, well(36.), Visual::NONE);
     let detail = w.node(body, NodeKind::Scroll, well(64.), Visual::NONE);
+    look::split_view(w, body, (list, well(36.)), (detail, well(64.)), 500.);
     let c = ctx.clone();
     w.effect(move |w| {
         let data = w.get(c.snap);
@@ -863,7 +866,7 @@ fn cards(
             look::button_visual(),
         );
         let title = model::title(row);
-        look::label(w, card, look::BODY, look::INK, &title);
+        look::paragraph(w, card, look::LEAD, look::INK, &title);
         let parties = rows(row, "parties")
             .iter()
             .map(|p| model::display_ref(&p["actor_head"]).into_owned())
@@ -882,14 +885,19 @@ fn cards(
                 rows(row, "occurrences").len()
             ),
         ] {
-            look::label(w, card, SMALL, look::INK, &caption);
+            look::paragraph(w, card, SMALL, look::MUTED, &caption);
         }
         if model::facet(row, "awaiting_me") {
-            look::label(w, card, SMALL, look::INK, "Awaiting your response");
+            look::paragraph(w, card, SMALL, look::WARNING, "Awaiting your response");
         }
         let (selected, uid) = (ctx.selected, model::text(row, "uid"));
         look::make_button(w, card, Some(title.as_str().into()), move |w| {
             w.set(selected, uid.clone())
+        });
+        let id = model::text(row, "uid");
+        w.effect(move |w| {
+            let active = w.get(selected) == id;
+            look::set_button_selected(w, card, active);
         });
         look::tip(w, card, &title, true);
     }

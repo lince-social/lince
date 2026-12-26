@@ -8,8 +8,11 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 async fn command(engine: &Engine, request: Command) -> Value {
     static DATA: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-    let data = DATA.get_or_init(|| tempfile::tempdir().unwrap());
-    utils::config::set_lince_data_dir_override(data.path().join("lince")).unwrap();
+    DATA.get_or_init(|| {
+        let data = tempfile::tempdir().unwrap();
+        utils::config::set_lince_data_dir_override(data.path().join("lince")).unwrap();
+        data
+    });
     engine
         .act(Action::Sources { request }, None)
         .await

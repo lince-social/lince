@@ -1,5 +1,7 @@
+mod template;
 use super::*;
 use lingua::ProjectedRecord;
+pub use template::{Input, Template};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,9 +53,21 @@ impl Project {
 
     pub fn read(
         root: String,
+        load: impl FnMut(&str) -> Result<String, String>,
+    ) -> Result<(Self, Definition), String> {
+        Self::decode(root, load, None)
+    }
+
+    fn decode(
+        root: String,
         mut load: impl FnMut(&str) -> Result<String, String>,
+        mut slots: Option<&mut template::Slots>,
     ) -> Result<(Self, Definition), String> {
         let (header, mut fields) = parse_document(&root, NAMESPACE)?;
+        if let Some(inputs) = &mut slots {
+            inputs.declarations(&mut fields)?;
+            inputs.extract(&mut fields)?;
+        }
         let refs: Vec<Reference> = fields
             .as_object_mut()
             .and_then(|m| m.remove("fragments"))
@@ -77,12 +91,15 @@ impl Project {
             if bytes > Self::MAX_BYTES {
                 return Err("Workspace project exceeds 32 MiB.".into());
             }
-            let (record, fields) = parse_document(&source, PART_NAMESPACE)?;
+            let (record, mut fields) = parse_document(&source, PART_NAMESPACE)?;
+            if let Some(inputs) = &mut slots {
+                inputs.extract(&mut fields)?;
+            }
             let part: Part<'_> = serde_json::from_value(fields).map_err(error)?;
             if record.uid != reference.uid
                 || part.version != 1
                 || part.workspace != header.uid
-                || layout.items.len() + part.items.len() > 4096
+                || layout.items.len() + part.items.len() > crate::canvas::MAX_STATE_PLACEMENTS
             {
                 return Err("Mismatched or oversized workspace part.".into());
             }
@@ -114,18 +131,23 @@ impl Project {
     }
 
     pub(super) fn single(definition: &Definition) -> Result<Self, String> {
-        Self::encode(definition, false)
+        Self::encode(definition, false, None)
     }
 
     pub fn render(definition: &Definition, split: bool) -> Result<Self, String> {
-        Self::encode(definition, split || Self::requires_split(definition)?)
+        Self::encode(definition, split || Self::requires_split(definition)?, None)
     }
 
     pub fn requires_split(definition: &Definition) -> Result<bool, String> {
-        Ok(crate::json::encoded_len(&definition.layout).map_err(error)? > 768 * 1024)
+        Ok(definition.layout.items.len() > 4096
+            || crate::json::encoded_len(&definition.layout).map_err(error)? > 768 * 1024)
     }
 
-    fn encode(definition: &Definition, split: bool) -> Result<Self, String> {
+    fn encode(
+        definition: &Definition,
+        split: bool,
+        slots: Option<&template::Slots>,
+    ) -> Result<Self, String> {
         definition.validate()?;
         let header = ProjectedRecord {
             uid: definition.uid.clone(),
@@ -173,22 +195,28 @@ impl Project {
                     quantity: Some(("0".into(), None)),
                     assertions: vec![],
                 };
-                let fields = serde_json::to_value(Part {
+                let mut fields = serde_json::to_value(Part {
                     version: 1,
                     workspace: definition.uid.clone(),
                     items: std::borrow::Cow::Borrowed(items),
                 })
                 .map_err(error)?;
+                if let Some(slots) = slots {
+                    slots.insert(&mut fields, false)?;
+                }
                 parts.insert(file.clone(), render(header, PART_NAMESPACE, fields)?);
                 refs.push(Reference { uid, file });
             }
             fields["fragments"] = serde_json::to_value(refs).map_err(error)?;
         }
+        if let Some(slots) = slots {
+            slots.insert(&mut fields, true)?;
+        }
         let project = Self {
             root: render(header, NAMESPACE, fields)?,
             parts,
         };
-        if project.definition()? != *definition {
+        if slots.is_none() && project.definition()? != *definition {
             return Err("The workspace did not round-trip through Lingua.".into());
         }
         Ok(project)

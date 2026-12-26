@@ -1259,6 +1259,7 @@ impl Engine {
         permitted_view: bool,
     ) -> Result<Value, EngineError> {
         client.validate()?;
+        let _ = crate::login::capture_workspace_origin(actor)?;
         if crate::operation_origin::is_delegated() {
             return Err(EngineError::Forbidden(
                 "Workspace sharing requires a verified participant on this host.".into(),
@@ -1322,6 +1323,7 @@ impl Engine {
         actor: Option<&str>,
     ) -> Result<ActionOutcome, EngineError> {
         request.client.validate()?;
+        let _ = crate::login::capture_workspace_origin(actor)?;
         if crate::operation_origin::is_delegated()
             && !matches!(request.command, Command::Capabilities)
         {

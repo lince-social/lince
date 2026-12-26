@@ -186,6 +186,52 @@ async fn engine_selectors_stay_fixed_while_the_record_value_can_change() {
 }
 
 #[tokio::test]
+async fn workspace_sharing_requires_direct_review_and_prevents_delegated_replay() {
+    use engine::workspace_sync::{Change, Client, Command, Request as Sharing};
+    let (engine, _root) = host().await;
+    let draft_id = nucleus::new_uid("draft");
+    let args = json!({"request":Sharing {
+        client: Client::default(),
+        command: Command::SaveDraft {
+            uid: draft_id.clone(), host: None, workspace: nucleus::new_uid("workspace"),
+            base_revision: 1, change: Change::Rename { name: "Private draft".into() },
+        },
+    }});
+    refuse_selector(&engine, "workspace", &args, "/request/command/workspace",
+        json!(nucleus::new_uid("workspace"))).await;
+    let draft = json!({"name":"Save draft","runtime":"rule","reads":{},"budget_ms":30000,
+        "actions":[{"call":{"owner":"engine","member":"workspace","version":1,"args":args}}]});
+    let mut conversation = draft.clone();
+    conversation["fiotes"] = json!(["assistant"]);
+    assert!(request(&engine, json!({"do":"install","draft":conversation})).await.is_err());
+    let mut rule = draft.clone();
+    record(&engine, "inventory").await;
+    record(&engine, "plan").await;
+    rule["karma"] = json!([save(&engine, None, "@inventory", "@plan = 0").await]);
+    assert!(request(&engine, json!({"do":"install","draft":rule})).await.is_err());
+    let binding = enable(&engine, draft).await;
+    let invoke = json!({"do":"invoke","binding":binding,"ticket":"save"});
+    let review = json!({"do":"review","binding":binding,"ticket":"save","accept":true});
+    let agent = engine::operation_origin::ExternalAgent {
+        id: nucleus::new_uid("mcp"), write: true, manage_commands: true, execute_commands: true,
+    };
+    assert!(agent.scope(request(&engine, invoke.clone())).await.is_err());
+    let pending = request(&engine, invoke.clone()).await.unwrap();
+    assert_eq!(pending["status"], "proposed");
+    assert!(agent.scope(request(&engine, review.clone())).await.is_err());
+    assert!(engine::operation_origin::fiote("assistant", "thread",
+        request(&engine, review.clone())).await.is_err());
+    let approved = request(&engine, review).await.unwrap();
+    assert_eq!(approved["status"], "committed");
+    assert_eq!(approved["effects"][0]["created"], draft_id);
+    assert_eq!(request(&engine, invoke.clone()).await.unwrap(), approved);
+    for delegated in [invoke, json!({"do":"replay","binding":binding,"ticket":"save"}),
+        json!({"do":"inspect","binding":binding}), json!({"do":"history","binding":binding})] {
+        assert!(agent.scope(request(&engine, delegated)).await.is_err());
+    }
+}
+
+#[tokio::test]
 async fn canvas_slots_move_the_selected_placement_without_retargeting_the_request() {
     use nucleus::canvas::{Component, Descriptor, Geometry, Mutation, Placement, Request as Query,
         Snapshot, State, Workspace};

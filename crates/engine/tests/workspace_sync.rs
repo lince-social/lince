@@ -1217,6 +1217,18 @@ async fn pending_proposals_do_not_survive_revoked_and_regranted_organ_authentica
         .await
         .unwrap();
     let login = engine.login_granted(&node).await.unwrap();
+    assert!(
+        login
+            .run(&engine, true, act(&engine, Command::List, None))
+            .await
+            .is_err()
+    );
+    assert!(
+        login
+            .run(&engine, true, act(&engine, Command::List, Some(&person)))
+            .await
+            .is_ok()
+    );
     let change = Change::ChangeRecord {
         record: record.clone(),
         changes: engine::area_transition::RecordChanges {

@@ -370,6 +370,10 @@ pub(super) fn workspace_sharing(call: &Call) -> bool {
             && (call.member.starts_with("sync-workspace/") || call.member == "sync-request/Workspace")
 }
 
+pub(super) fn shares_workspace(draft: &Draft) -> bool {
+    draft.reads.values().chain(draft.actions.iter().map(|a| &a.call)).any(workspace_sharing)
+}
+
 pub(super) fn workspace_consent(call: &Call) -> Result<(), String> {
     if engine::operation_origin::is_delegated() && workspace_sharing(call) {
         return Err("Workspace sharing requires a verified participant on this host.".into());

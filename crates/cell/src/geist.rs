@@ -172,6 +172,9 @@ impl Context<'_> {
     async fn validate_access(&self, draft: &Draft, preflight:bool) -> Result<String, String> {
         draft.validate_routes()?;
         appearance::validate(draft, self.actor)?;
+        if (!draft.karma.is_empty() || !draft.fiotes.is_empty()) && owners::shares_workspace(draft) {
+            return Err("Workspace sharing requires direct participant review.".into());
+        }
         for call in draft.reads.values().chain(draft.actions.iter().map(|a| &a.call)) {
             owners::workspace_consent(call)?;
         }
@@ -188,9 +191,6 @@ impl Context<'_> {
             }
         }
         for a in &draft.actions {
-            if !draft.karma.is_empty() && owners::workspace_sharing(&a.call) {
-                return Err("Karma cannot delegate a participant's workspace access.".into());
-            }
             if a.call.owner == "geist" && a.call.member == "invoke"
                 && !a.slots.is_empty() && matches!(&draft.runtime, Runtime::Graph(g) if !g.retain)
             {
@@ -488,6 +488,15 @@ impl engine::geist::Host for Host {
         if let Some((agent, thread)) = engine::operation_origin::current_fiote() {
             ctx.permit_assistant(&agent, &thread, &request)?;
         }
+        if (engine::operation_origin::is_delegated() || composition::delegated())
+            && let (Invoke { binding, .. } | Review { binding, .. } | Redeliver { binding, .. }
+                | Reconcile { binding, .. } | History { binding, .. } | Replay { binding, .. }
+                | Inspect { binding } | Change { binding, .. } | Rule { binding, .. }
+                | LinkRule { binding, .. } | OutputSignal { binding, .. }) = &request
+            && owners::shares_workspace(&ctx.store.get(binding)?.draft)
+        {
+            return Err("Workspace sharing requires direct participant review.".into());
+        }
         match request {
             #[cfg(not(target_os = "linux"))]
             Describe {
@@ -689,6 +698,11 @@ impl karma_geist::Host for Host {
             revision: request.binding.revision,
         };
         let h = ctx.store.get(&id).map_err(fail)?;
+        if owners::shares_workspace(&h.draft) {
+            return Err(EngineError::Forbidden(
+                "Karma cannot delegate a participant's workspace access.".into(),
+            ));
+        }
         if !h.permits(request) {
             return Err(EngineError::Forbidden(
                 "This Rule has no grant for the binding".into(),

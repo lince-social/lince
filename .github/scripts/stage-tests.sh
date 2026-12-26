@@ -7,6 +7,9 @@ export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch
 export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
+if [[ ",$FEATURES," == *"/instinct,"* ]]; then
+  export LINCE_CONTENT="${LINCE_CONTENT-$PWD/institute/trails}"
+fi
 
 read -ra selected <<< "$PACKAGES"
 args=(--locked)

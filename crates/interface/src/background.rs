@@ -160,6 +160,7 @@ impl Looks {
         let own = scene
             .workspaces
             .keys()
+            .filter(|pid| !scene.settings.contains_key(&(**pid, crate::theme::WORKSPACE_KEY.into())))
             .map(|&pid| (pid, Canvas::of(scene, pid)))
             .filter(|(_, c)| !c.is_empty())
             .collect();
@@ -213,13 +214,6 @@ pub fn set(w: &mut World, workspace: Option<Pid>, canvas: Canvas) -> bool {
         adder.canvas(workspace, canvas);
     }
     true
-}
-
-pub fn saved(w: &World, workspace: Option<Pid>) -> Canvas {
-    w.ext::<Kept>().map_or_else(Canvas::default, |kept| {
-        let looks = kept.looks.borrow();
-        workspace.map_or(looks.theme, |pid| looks.own_of(pid))
-    })
 }
 
 #[cfg(test)]

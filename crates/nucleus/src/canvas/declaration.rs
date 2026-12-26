@@ -73,8 +73,6 @@ pub struct Layout {
     pub theme: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tokens: Tokens,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub background: BTreeMap<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tiling: Option<Value>,
     pub items: Vec<Item>,

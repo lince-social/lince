@@ -51,21 +51,6 @@ fn tiling(scene: &Scene, pid: Pid, included: &BTreeSet<Pid>) -> Option<Json> {
     Some(json!({"mode":mode,"gap":arrangement.gap,"columns":columns}))
 }
 
-fn background(scene: &Scene, pid: Pid) -> BTreeMap<String, Json> {
-    let canvas = crate::background::Canvas::of(scene, pid);
-    [
-        ("color", json!(canvas.background)),
-        ("grid", json!(canvas.grid)),
-        ("spacing", json!(canvas.spacing)),
-        ("thickness", json!(canvas.thickness)),
-        ("pattern", json!(canvas.pattern)),
-    ]
-    .into_iter()
-    .filter(|(_, value)| !value.is_null())
-    .map(|(key, value)| (key.into(), value))
-    .collect()
-}
-
 fn item(
     scene: &Scene,
     pid: Pid,
@@ -266,7 +251,6 @@ pub(super) fn definitions(scene: &Scene) -> Result<Vec<(Pid, u64, Definition)>, 
                     tokens: workspace.style.tokens,
                     items,
                     tiling: tiling(scene, pid, &included),
-                    background: background(scene, pid),
                 },
             },
         ));

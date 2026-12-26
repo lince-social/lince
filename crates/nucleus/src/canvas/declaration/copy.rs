@@ -35,9 +35,9 @@ impl Definition {
     pub fn copy(&self, request_id: &str) -> Result<Mutation, String> {
         self.validate()?;
         crate::canvas::request_identifier(request_id)?;
-        if self.layout.tiling.is_some() || !self.layout.background.is_empty() {
+        if self.layout.tiling.is_some() {
             return Err(
-                "Copying a tiled workspace or a custom canvas background needs layout support."
+                "Copying a tiled workspace needs layout support."
                     .into(),
             );
         }

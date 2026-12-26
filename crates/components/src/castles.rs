@@ -359,16 +359,18 @@ pub fn castles_component(castles: Rc<Castles>) -> Builder {
                     NodeKind::Box,
                     LayoutStyle::row()
                         .w(Sizing::Fill(1.0))
-                        .pad(ENTRY_PAD)
                         .gap(ENTRY_PAD)
-                        .align(Align::Start, Align::Start),
-                    crate::look::button_visual(),
+                        .align(Align::Start, Align::Centre),
+                    Visual::NONE,
                 );
                 let meta = w.node(
                     entry,
                     NodeKind::Box,
-                    LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
-                    Visual::NONE,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .pad(ENTRY_PAD)
+                        .gap(4.0),
+                    crate::look::button_visual(),
                 );
                 let t = w.label(meta, LayoutStyle::default(), text(16.0, INK), &e.name);
                 w.semantics(
@@ -386,7 +388,7 @@ pub fn castles_component(castles: Rc<Castles>) -> Builder {
                     &format!("A saved composition of {} parts.", e.items),
                 );
                 let (c1, f1) = (c.clone(), e.file.clone());
-                crate::parts::make_button(w, entry, &format!("Add {}", e.name), move |w| {
+                crate::parts::make_button(w, meta, &format!("Add {}", e.name), move |w| {
                     c1.add(w, f1.clone())
                 });
                 let path = dir
@@ -394,7 +396,7 @@ pub fn castles_component(castles: Rc<Castles>) -> Builder {
                     .map_or_else(|| e.file.to_string(), |d| format!("{d}/{}", e.file));
                 lince_controls::look::tip(
                     w,
-                    entry,
+                    meta,
                     &format!("Back up this custom Castle file: {path}"),
                     false,
                 );
@@ -404,6 +406,12 @@ pub fn castles_component(castles: Rc<Castles>) -> Builder {
                     entry,
                     crate::look::tr(crate::look::Tr::Delete),
                     move |w| c2.delete(w, f2.clone()),
+                );
+                lince_controls::look::bind_action_style(
+                    w,
+                    del,
+                    lince_controls::look::ActionStyle::Destructive,
+                    |_| false,
                 );
                 w.semantics(
                     del,

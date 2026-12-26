@@ -618,7 +618,7 @@ fn area(
     if a.editable {
         let field = w.field(
             host,
-            line,
+            line.min_h(look::MIN_TARGET),
             Visual::NONE,
             look::text(a.text_size.unwrap_or(TEXT_SIZE), SAND_INK),
             FieldBinding::Local,

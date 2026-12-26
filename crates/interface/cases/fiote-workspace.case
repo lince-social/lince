@@ -112,6 +112,7 @@ expect button "Tool transcript*" in "Fiote Castle" absent
 expect button "Show / hide tool transcript" in "Fiote Castle" absent
 wait for field "Editable text in Sand" value "Review this week's priorities"
 expect field "Editable text in Sand" inside
+expect field "Editable text in Sand" height 24 within 1
 expect button "Toggle details" inside
 expect label "Text in Sand" showing 3
 wait rest

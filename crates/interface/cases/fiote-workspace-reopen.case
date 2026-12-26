@@ -63,6 +63,7 @@ camera 760 550
 settle 0.5
 place "Custom Castles"
 wait for button "Add Project plan"
+expect button "Add Project plan" clear-of button "Delete Project plan"
 camera 0 530
 settle 0.4
 click button "Add Project plan"

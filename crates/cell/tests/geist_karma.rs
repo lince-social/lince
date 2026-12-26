@@ -266,10 +266,53 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
         }}}})).await.unwrap();
     let observed: Snapshot = serde_json::from_value(snapshot["data"]["snapshot"].clone()).unwrap();
     assert_eq!(observed.revision, 2);
-    for (id, x) in [(placement, 85.), (other, 10.)] {
+    for (id, x) in [(placement.clone(), 85.), (other.clone(), 10.)] {
         let tile = observed.placements.iter().find(|p| p.id == id).unwrap();
         assert_eq!(tile.geometry.position, [x, 20.]);
     }
+    let set = json!({"canvas":canvas,"request":Query::Mutate {
+        request_id:nucleus::new_uid("request"),expected_revision:0,
+        mutation: Mutation::SetToken { workspace:1, placement:Some(placement.clone()),theme:None,
+            token:"SandBackground".into(),value:Some("#1155AA".into()) },
+    }});
+    let paint = enable(&engine,engine_slot("canvas",&set,"/request/mutation/value",
+        json!({"choice":["#1155AA","#102030"]}))).await;
+    let proposed=request(&engine,json!({"do":"invoke","binding":paint,"ticket":"paint",
+        "event":{"value":"#102030","placement":other}})).await.unwrap();
+    assert_eq!(proposed["status"],"proposed","{proposed}");
+    let read = json!({"do":"read","call":{"owner":"engine","member":"canvas",
+        "version":1,"args":{"canvas":canvas,"request":Query::Inspect {
+            workspace:Some(1),selected_only:false,offset:0,limit:10,
+        }}}});
+    assert_eq!(request(&engine,read.clone()).await.unwrap()["data"]["snapshot"]["revision"],2);
+    let approved=request(&engine,json!({"do":"review","binding":paint,"ticket":"paint","accept":true})).await.unwrap();
+    assert_eq!(approved["status"],"committed","{approved}");
+    let painted=request(&engine,read.clone()).await.unwrap();
+    let state:Snapshot=serde_json::from_value(painted["data"]["snapshot"].clone()).unwrap();
+    assert_eq!(state.revision,3);
+    assert_eq!(state.placements[0].metadata.tokens["SandBackground"],"#102030");
+    assert!(state.placements[1].metadata.tokens.is_empty());
+
+    let plan=record(&engine,"plan").await;
+    let rule=save(&engine,None,"@inventory","@plan = 0").await;
+    let lighting=enable(&engine,json!({
+        "name":"Reading light","runtime":"rule","budget_ms":30000,"karma":[rule],"reads":{},
+        "actions":[{"call":{"owner":"engine","version":1,"member":"canvas","args":set}}]
+    })).await;
+    let activation=json!({"uid":lighting["uid"],"revision":lighting["revision"],
+        "operation":"decide","review":true,"budget_ms":30000});
+    save(&engine,Some(&rule),"@inventory",&format!("@plan: geist({activation})")).await;
+    engine.append_user(&uid,1.).await.unwrap();
+    let ticket=outcome(&engine).await;
+    assert_eq!(request(&engine,read.clone()).await.unwrap()["data"]["snapshot"]["revision"],3);
+    let approved=request(&engine,json!({"do":"review","binding":lighting,"ticket":ticket,"accept":true})).await.unwrap();
+    assert_eq!(approved["status"],"committed","{approved}");
+    let painted=request(&engine,read).await.unwrap();
+    let state:Snapshot=serde_json::from_value(painted["data"]["snapshot"].clone()).unwrap();
+    assert_eq!(state.revision,4);
+    assert_eq!(state.placements[0].metadata.tokens["SandBackground"],"#1155AA");
+    assert!(state.placements[1].metadata.tokens.is_empty());
+    assert_eq!(level(&engine,&plan).await,DecimalValue::from_integer(0));
     task.abort();
 }
 

@@ -28,6 +28,8 @@ struct Piece {
     group: Option<String>,
     target: Option<String>,
     tone: Option<String>,
+    #[serde(default)]
+    tokens: BTreeMap<String, Option<String>>,
 }
 
 fn pair_buttons(list: &mut Vec<Piece>, pieces: &Pieces, automatic: bool) -> Result<(), String> {
@@ -515,7 +517,15 @@ impl Session {
                         .find(|(_, i)| i.0 == t)
                         .map(|(k, _)| k)
                 }));
-                piece["tokens"] = json!(super::super::setting(scene, pid, crate::theme::ITEM_KEY));
+                let own = super::super::setting(scene, pid, crate::theme::ITEM_KEY)
+                    .and_then(crate::theme::tokens_of)
+                    .unwrap_or_default();
+                piece["tokens"] = json!(
+                    own.0
+                        .iter()
+                        .map(|(token, value)| (token.identifier(), value.display()))
+                        .collect::<BTreeMap<_, _>>()
+                );
             }
             pieces.push(piece);
         }
@@ -570,7 +580,7 @@ impl Session {
                 }
                 pieces.ids.insert(c.id.clone(), Pid::generate());
             }
-            if let Some(g) = &c.group {
+            if let Some(g) = c.group.as_ref().filter(|g| !g.is_empty()) {
                 alias(g)?;
                 if !pieces.groups.contains_key(g) {
                     let pid = Pid::generate();
@@ -672,7 +682,12 @@ impl Session {
                 }
             }
             if let Some(g) = &c.group {
-                p.group = Some(pieces.groups[g]);
+                if p.group
+                    .is_some_and(|group| !pieces.groups.values().any(|id| *id == group))
+                {
+                    return Err("Share the group before changing its members.".into());
+                }
+                p.group = (!g.is_empty()).then(|| pieces.groups[g]);
             }
             let mut changes = Vec::new();
             if let Some(text) = c.text.as_deref() {
@@ -739,7 +754,7 @@ impl Session {
             let tone = c.tone.as_deref().or_else(|| {
                 (new && k == sands::SQUARE && d.local_target.is_some()).then_some("accent")
             });
-            if compact || tone.is_some() {
+            if compact || tone.is_some() || !c.tokens.is_empty() {
                 let key = crate::theme::ITEM_KEY;
                 let mut own = match super::super::setting(scene, pid, key) {
                     Some(s) => crate::theme::tokens_of(s).ok_or("Invalid existing style")?,
@@ -751,6 +766,29 @@ impl Session {
                 }
                 if let Some(tone) = tone {
                     apply_tone(&mut own, tone)?;
+                }
+                for (name, display) in &c.tokens {
+                    let token = Token::from_identifier(name)
+                        .filter(|t| {
+                            matches!(
+                                t,
+                                Token::SandBackground
+                                    | Token::SandInk
+                                    | Token::SandBorder
+                                    | Token::Padding
+                                    | Token::Roundness
+                            )
+                        })
+                        .ok_or("Choose a supported Sand token.")?;
+                    if let Some(display) = display {
+                        let value = token.parse(display).ok_or("Invalid Sand token value.")?;
+                        if matches!(value,TokenValue::Color([_,_,_,a]) if a != 255) {
+                            return Err("Use an opaque color for a shared sketch.".into());
+                        }
+                        own.set(token, value);
+                    } else {
+                        own.0.remove(&token);
+                    }
                 }
                 let json = serde_json::to_string(&own).map_err(|e| e.to_string())?;
                 changes.push((key.into(), Some(Setting::Text(json.into()))));

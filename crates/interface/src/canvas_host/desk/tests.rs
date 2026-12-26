@@ -1750,3 +1750,67 @@ fn approved_sketch_becomes_one_durable_canvas_batch_with_native_targets_and_toke
         .unwrap();
     assert_eq!(state.snapshot.placements, before.placements);
 }
+
+#[test]
+fn a_shared_button_can_move_out_of_a_group_and_change_its_own_colour_without_rebinding() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"edit","request_id":"create","pieces":[
+            {"id":"detail","kind":"note","text":"One","group":"details"},
+            {"id":"toggle","kind":"square","text":"Open","target":"detail","group":"details"}
+        ]}),
+    )
+    .unwrap();
+    let pid = s.pieces.ids["toggle"];
+    let target = s.pieces.ids["detail"];
+    let group = d.scene.placements[&pid].group.unwrap();
+    let rev = s.revision(&d.scene);
+    for bad in [
+        json!({"CanvasBackground":"#112233"}),
+        json!({"SandBackground":"#11223300"}),
+        json!({"Padding":"not a number"}),
+    ] {
+        assert!(change(&mut d,&mut s,&lib,json!({"op":"edit","request_id":"bad","pieces":[{"id":"toggle","x":300,"tokens":bad}]})).is_err());
+        assert_eq!(s.revision(&d.scene), rev);
+    }
+    let answer = change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"edit","request_id":"button","pieces":[
+            {"id":"toggle","group":"","x":300,"tokens":{"SandBackground":"#102030"}}
+        ]}),
+    )
+    .unwrap();
+    let button = answer["pieces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "toggle")
+        .unwrap();
+    assert_eq!(button["tokens"]["SandBackground"], "#102030");
+    assert_eq!(button["target"], "detail");
+    assert_eq!(button["x"], 300.);
+    assert_eq!(d.scene.placements[&pid].group, None);
+    assert_eq!(
+        d.scene.settings[&(pid, sands::key::LOCAL_TARGET.into())],
+        Setting::Pid(target)
+    );
+    change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"undo","request_id":"revert","receipt":"button"}),
+    )
+    .unwrap();
+    assert_eq!(d.scene.placements[&pid].group, Some(group));
+    assert_eq!(
+        d.scene.settings[&(pid, sands::key::LOCAL_TARGET.into())],
+        Setting::Pid(target)
+    );
+}

@@ -26,10 +26,14 @@ fn schema() -> Value {
                     "target":{"type":"string","description":"ID of the note or label this square shows and hides. Put the visible button label in text."},
                     "text":{"type":"string","description":"Visible words. A button needs its own text for its label. Use the wording the person requested."},
                     "from_text":{"type":"string","description":"Only when asked to replace an edited_since_write note. Include its exact current words here and put the requested wording in text."},
-                    "group":{"type":"string"},
+                    "group":{"type":"string","description":"Use a shared sketch group. An empty string removes this piece from its group and keeps its control links."},
                     "x":{"type":"number"},"y":{"type":"number"},
                     "width":{"type":"number"},"height":{"type":"number"},
-                    "tone":{"type":"string","enum":["ink","paper","accent"]}
+                    "tone":{"type":"string","enum":["ink","paper","accent"]},
+                    "tokens":{"type":"object","additionalProperties":false,"description":"Only set requested overrides. SandBackground, SandInk and SandBorder take #RRGGBB. Padding and Roundness take numeric strings. Use null to inherit.","properties":{
+                        "SandBackground":{"type":["string","null"]},"SandBorder":{"type":["string","null"]},"SandInk":{"type":["string","null"]},
+                        "Padding":{"type":["string","null"]},"Roundness":{"type":["string","null"]}
+                    }}
                 }
             }},
             "group":{"type":"string","description":"For save, the group returned for the pieces. Optional on add, where it must match the saved source."},

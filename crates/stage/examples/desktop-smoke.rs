@@ -11,6 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 fn draw(gpu: Gpu, host: impl Host) -> io::Result<()> {
+    println!("{} (Vulkan {})", gpu.info().name, gpu.info().api_version);
     let (ends, _content, _dynamics) = lince_wire::channels()?;
     let (requests, _requests_rx) = mailbox(64, None);
     let (_done, done_rx) = mailbox(64, Some(ends.wake.clone()));
@@ -54,6 +55,7 @@ fn draw(gpu: Gpu, host: impl Host) -> io::Result<()> {
     if status.fatal.load(Ordering::Relaxed) || status.shown[0].load(Ordering::Relaxed) == 0 {
         return Err(io::Error::other("Stage did not present a frame"));
     }
+    println!("Stage presented a frame");
     Ok(())
 }
 

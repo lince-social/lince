@@ -94,12 +94,11 @@ jobs:
           export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
           export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache"
           target/debug/examples/desktop-smoke --window-only
-      - if: runner.os == 'Linux'
-        run: tar -C target/debug/examples -czf target/desktop-smoke.tar.gz desktop-smoke
-      - if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+      - shell: bash
+        run: tar -C target/debug/examples -czf target/desktop-smoke.tar.gz desktop-smoke${{ runner.os == 'Windows' && '.exe' || '' }}
+      - uses: actions/upload-artifact@v4
         with:
-          name: linux-desktop-smoke
+          name: desktop-smoke-${{ runner.os }}-${{ runner.arch }}
           path: target/desktop-smoke.tar.gz
           retention-days: 3
 

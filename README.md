@@ -77,7 +77,7 @@ Add `--no-default-features` to the build for a headless server. To exercise the 
 
 All workflows are manual. Pushing to `main` starts no jobs.
 
-- **Desktop targets** checks the Windows and macOS clients. Select `link` to build and run `--build-info` or `smoke` to test native window creation and prepare the Linux frame probe. Supplying `baseline` builds two release versions of `stage-proof` for comparison on the same Linux GPU. The archives include the revision and dependency graph. Alternate the two binaries with identical arguments, such as `pan --host headless --one-output --seconds 10 --hz 60`, and repeat for typing, zoom and idle.
+- **Desktop targets** checks the Windows and macOS clients. Select `link` to build and run `--build-info` or `smoke` to test native window creation and download a frame probe for each selected target. The platform selector can retry a single target, including Intel macOS. Supplying `baseline` builds two release versions of `stage-proof` for comparison on the same Linux GPU. The archives include the revision and dependency graph. Alternate the two binaries with identical arguments, such as `pan --host headless --one-output --seconds 10 --hz 60`, and repeat for typing, zoom and idle.
 
 - Run **Development Build** when you need a CI-built desktop. It uploads `lince-desktop-debug`, its build identity and Cargo timings.
 - Run **Testing** directly for the full suite. Rust tests and the headless check start independently. The general and specialized desktop suites run in parallel on the same verified binary. Testing reuses a matching **Development Build** or builds the desktop once if none is available. A Rust candidate always gets its own build.

@@ -18,9 +18,41 @@ fn bounds(value: &Value) -> Option<[f32; 4]> {
     rect.iter().all(|n| n.is_finite()).then_some(rect)
 }
 
+fn colour(value: &Value) -> Option<u32> {
+    let text = value.as_str()?.strip_prefix('#')?;
+    if text.len() != 6 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let [_, r, g, b] = u32::from_str_radix(text, 16).ok()?.to_be_bytes();
+    Some(lince_content::style::rgba(r, g, b, 255))
+}
+
+fn text_ink(fill: Option<u32>) -> u32 {
+    let Some(fill) = fill else { return look::INK };
+    let [r, g, b, _] = fill.to_le_bytes();
+    if 299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b) >= 128_000 {
+        lince_content::style::rgba(0, 0, 0, 255)
+    } else {
+        lince_content::style::rgba(255, 255, 255, 255)
+    }
+}
+
+const VIEW: [f32; 2] = [680., 480.];
+
+fn pin(pin: &Value, size: [f32; 2]) -> Option<[f32; 4]> {
+    let p: nucleus::canvas::Pinned = serde_json::from_value(pin.clone()).ok()?;
+    let [width, height] = size.map(|n| n * p.scale as f32);
+    let x = p.anchor[0] as f32 * (VIEW[0] - width) + p.offset[0] as f32;
+    let y = p.anchor[1] as f32 * (VIEW[1] - height) + p.offset[1] as f32;
+    let rect = [x, y, width, height];
+    (width > 0. && height > 0. && rect.iter().all(|n| n.is_finite())).then_some(rect)
+}
+
 pub(super) fn draw(w: &mut W, root: Node, layout: &Value, change: Node, selection: Node) {
     let elements = rows(layout, "elements");
-    let rects = elements.iter().filter_map(bounds);
+    let style = |e: &Value| &layout["presentation"][string(e, "id")];
+    let pinned = |e: &Value| !style(e)["pinned"].is_null();
+    let rects = elements.iter().filter(|e| !pinned(e)).filter_map(bounds);
     let [mut left, mut top, mut right, mut bottom] = [
         f32::INFINITY,
         f32::INFINITY,
@@ -33,50 +65,88 @@ pub(super) fn draw(w: &mut W, root: Node, layout: &Value, change: Node, selectio
         right = right.max(x + width);
         bottom = bottom.max(y + height);
     }
-    if !right.is_finite() {
+    if elements.is_empty() {
         note(w, root, "No permitted elements");
         return;
     }
-    let scale = (680. / (right - left).max(1.))
-        .min(480. / (bottom - top).max(1.))
+    let scale = (VIEW[0] / (right - left).max(1.))
+        .min(VIEW[1] / (bottom - top).max(1.))
         .min(1.);
+    let viewport = if elements.iter().any(pinned) {
+        VIEW
+    } else {
+        [(right - left) * scale, (bottom - top) * scale]
+    };
+    if viewport.iter().any(|n| !n.is_finite() || *n <= 0.) {
+        return;
+    }
     let surface = w.node(
         root,
         NodeKind::Box,
         LayoutStyle {
             dir: Dir::Free,
             ..LayoutStyle::default()
-                .fixed((right - left) * scale, (bottom - top) * scale)
+                .fixed(viewport[0], viewport[1])
                 .clip()
         },
         Visual::NONE,
     );
-    for e in elements {
+    let mut groups = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for e in elements
+        .iter()
+        .filter(|e| !pinned(e))
+        .chain(elements.iter().filter(|e| pinned(e)))
+    {
         let Some([x, y, width, height]) = bounds(e) else {
             continue;
         };
+        let style = style(e);
+        let [x, y, width, height] = if pinned(e) {
+            let Some(rect) = pin(&style["pinned"], [width, height]) else {
+                continue;
+            };
+            rect
+        } else {
+            [
+                (x - left) * scale,
+                (y - top) * scale,
+                width * scale,
+                height * scale,
+            ]
+        };
+        let body = &e["component"]["state"];
+        let is_text = string(body, "kind") == "text";
+        let fill = colour(&style["tokens"]["SandBackground"]).filter(|_| is_text);
+        let border = colour(&style["tokens"]["SandBorder"]).filter(|_| is_text);
+        let id = string(e, "id").to_owned();
+        let group = style["group"].as_str();
+        if let Some(group) = group {
+            groups.entry(group.into()).or_default().push(id.clone());
+        }
         let elem = w.node(
             surface,
             NodeKind::Box,
             LayoutStyle {
-                free_pos: [(x - left) * scale, (y - top) * scale],
-                ..LayoutStyle::column()
-                    .fixed(width * scale, height * scale)
-                    .pad(3.)
-                    .clip()
+                free_pos: [x, y],
+                ..LayoutStyle::column().fixed(width, height).pad(3.).clip()
             },
             Visual {
-                fill: look::BORDER,
+                fill: fill.unwrap_or(look::BORDER),
+                border_colour: border.unwrap_or(look::ACCENT),
+                border: if group.is_some() || border.is_some() {
+                    2.
+                } else {
+                    0.
+                },
                 ..Visual::NONE
             },
         );
-        let id = string(e, "id").to_owned();
         let item = id.clone();
-        button(w, elem, &id, move |w| w.set_field_text(selection, &item));
-        let body = &e["component"]["state"];
         let disabled = rows(layout, "disabled_controls").iter().any(|v| v == &id);
         match string(body, "kind") {
-            "text" => note(w, elem, string(body, "text")),
+            "text" => {
+                look::paragraph(w, elem, look::SMALL, text_ink(fill), string(body, "text"));
+            }
             "record" => note(w, elem, string(body, "record")),
             "button" if !disabled => {
                 let action = body["action"].clone();
@@ -87,12 +157,28 @@ pub(super) fn draw(w: &mut W, root: Node, layout: &Value, change: Node, selectio
             }
             "area" => {
                 title(w, elem, "Area");
-                if let Some(rules) = layout["areas"].get(&id) {
+                if rows(layout, "disabled_areas").iter().any(|v| v == &id) {
+                    note(w, elem, "Suspended");
+                } else if let Some(rules) = layout["areas"].get(&id) {
                     info(w, elem, rules);
                 }
             }
+            _ if disabled => note(w, elem, "Control suspended"),
             _ => info(w, elem, &e["component"]),
         }
+        let label = if pinned(e) {
+            format!("Pinned {item}")
+        } else {
+            item.clone()
+        };
+        button(w, elem, &label, move |w| w.set_field_text(selection, &item));
+    }
+    for (group, ids) in groups {
+        note(
+            w,
+            root,
+            &format!("Group {group} includes {}", ids.join(", ")),
+        );
     }
 }
 
@@ -138,6 +224,22 @@ pub(super) fn editor(
 #[cfg(test)]
 mod geometry_tests {
     use super::*;
+
+    #[test]
+    fn note_pins_respect_screen_anchors_offsets_scale_and_static_colour() {
+        let value = json!({"anchor":[1,0],"offset":[-15,22],"scale":0.5});
+        assert_eq!(pin(&value, [200., 80.]), Some([565., 22., 100., 40.]));
+        assert_eq!(
+            colour(&json!("#104ffe")),
+            Some(lince_content::style::rgba(16, 79, 254, 255))
+        );
+        assert_eq!(colour(&json!("#104ffe00")), None);
+        assert_eq!(colour(&json!({"record":"private"})), None);
+        assert_ne!(
+            text_ink(colour(&json!("#111111"))),
+            text_ink(colour(&json!("#eeeeee")))
+        );
+    }
 
     #[test]
     fn unequal_items_share_the_same_center_as_host_area_checks() {

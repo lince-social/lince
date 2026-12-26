@@ -2,6 +2,7 @@ use super::ws;
 use nucleus::canvas::{self, Component};
 use nucleus::component::ComponentState;
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 fn portable(mut component: Component) -> Result<Component, String> {
     if component.origin().is_some() {
@@ -66,52 +67,167 @@ fn portable(mut component: Component) -> Result<Component, String> {
     Ok(ws::adapters::portable(component))
 }
 
-pub(super) fn append(
-    layout: &mut ws::Layout,
-    snapshot: canvas::Snapshot,
-    selected_only: bool,
-) -> Result<(), String> {
-    let active = snapshot
-        .workspaces
-        .iter()
-        .find(|w| w.id == snapshot.active_workspace)
-        .ok_or("Could not resolve the active workspace.")?;
-    if active.view.as_ref().is_some_and(|view| view.spatial) || active.tiling.is_some() {
-        return Err("Capture an untiled, flat workspace for two-dimensional sharing.".into());
+fn identity(host: &str, kind: &str, local: &str) -> Result<String, String> {
+    let bytes = nucleus::json::sha256(&("lince.workspace.presentation", host, kind, local))
+        .map_err(super::strerr)?;
+    let mut first = [0; 16];
+    first.copy_from_slice(&bytes[..16]);
+    let id = u128::from_le_bytes(first);
+    Ok(format!(
+        "{kind}_{}",
+        nucleus::ulid_from((id >> 80) as u64, id)
+    ))
+}
+
+#[derive(Default)]
+pub(super) struct Projection {
+    pub host: String,
+    pub colours: bool,
+    pub selected: bool,
+    pub omitted: BTreeSet<String>,
+    pub layout: ws::Layout,
+}
+
+impl Projection {
+    pub(super) fn append(&mut self, snapshot: canvas::Snapshot) -> Result<(), String> {
+        let active = snapshot
+            .workspaces
+            .iter()
+            .find(|w| w.id == snapshot.active_workspace)
+            .ok_or("Could not resolve the active workspace.")?;
+        if active.view.as_ref().is_some_and(|view| view.spatial) || active.tiling.is_some() {
+            return Err("Capture an untiled, flat workspace for two-dimensional sharing.".into());
+        }
+        let sync = canvas::declaration::fields::slug(crate::sync::SYNC.kind);
+        for mut p in snapshot.placements {
+            if p.workspace != active.id {
+                continue;
+            }
+            if self.selected && !p.selected
+                || matches!(&p.component, Component::Native {kind,..} if kind == &sync)
+            {
+                if let Some(group) = p.group {
+                    self.omitted.insert(identity(&self.host, "group", &group)?);
+                }
+                continue;
+            }
+            if p.metadata.spatial.depth == Some(lince_scene::Placement::DEFAULT_DEPTH.into()) {
+                p.metadata.spatial.depth = None;
+            }
+            let id = identity(&self.host, "placement", &p.id)?;
+            let group = p
+                .group
+                .as_deref()
+                .map(|group| {
+                    if !nucleus::valid_uid(group, "group")
+                        && !(group.len() == 32 && group.bytes().all(|v| v.is_ascii_hexdigit()))
+                    {
+                        return Err(
+                            "Choose a transform group with a persistent identity.".to_string()
+                        );
+                    }
+                    identity(&self.host, "group", group)
+                })
+                .transpose()?;
+            let style = ws::Presentation {
+                group,
+                pinned: p.metadata.pinned.take(),
+                tokens: if self.colours {
+                    std::mem::take(&mut p.metadata.tokens)
+                } else {
+                    Default::default()
+                },
+            };
+            if !p.metadata.tokens.is_empty() {
+                return Err("Choose whether to include explicit static note colours, or exclude this placement.".into());
+            }
+            if p.metadata != canvas::Metadata::default() {
+                return Err("The selection has private appearance, visibility, links or layout the host cannot preserve. Select supported items to capture.".into());
+            }
+            if self.layout.elements.len() >= 256 {
+                return Err("Hosted workspace element limit exceeded".into());
+            }
+            let component = portable(p.component)?;
+            if style != ws::Presentation::default() {
+                self.layout.presentation.insert(id.clone(), style);
+            }
+            self.layout.elements.push(ws::Element {
+                id,
+                component,
+                geometry: p.geometry,
+            });
+        }
+        Ok(())
     }
-    let sync = canvas::declaration::fields::slug(crate::sync::SYNC.kind);
-    for mut p in snapshot.placements {
-        if p.workspace != active.id || selected_only && !p.selected {
-            continue;
+
+    pub(super) fn finish(self) -> Result<ws::Layout, String> {
+        if self.selected && self.layout.elements.is_empty() {
+            return Err("Select items to capture in the current workspace.".into());
         }
-        if matches!(&p.component, Component::Native {kind,..} if kind == &sync) {
-            continue;
+        if self
+            .layout
+            .presentation
+            .values()
+            .any(|p| p.group.as_ref().is_some_and(|g| self.omitted.contains(g)))
+        {
+            return Err("Select the whole group or ungroup the selected items first.".into());
         }
-        if p.metadata.spatial.depth == Some(lince_scene::Placement::DEFAULT_DEPTH.into()) {
-            p.metadata.spatial.depth = None;
-        }
-        if p.group.is_some() || p.metadata != canvas::Metadata::default() {
-            return Err(format!(
-                "Placement {} has local appearance, visibility, links or layout the host cannot preserve. Select supported items to capture.",
-                p.id
-            ));
-        }
-        if layout.elements.len() >= 256 {
-            return Err("Hosted workspace element limit exceeded".into());
-        }
-        layout.elements.push(ws::Element {
-            id: p.id,
-            component: portable(p.component)?,
-            geometry: p.geometry,
-        });
+        self.layout.validate().map_err(super::strerr)?;
+        Ok(self.layout)
     }
-    Ok(())
+}
+
+pub(super) fn compare(baseline: Value, layout: ws::Layout, colours: bool) -> super::Answer {
+    if baseline["separate_view"] != false
+        || baseline["can_edit"] != true
+        || baseline["revision"].as_i64().is_none_or(|r| r <= 0)
+    {
+        return Err("Open an editable full replica and accept a comparison revision first.".into());
+    }
+    let client: ws::Client =
+        serde_json::from_value(baseline["client"].clone()).map_err(super::strerr)?;
+    client.validate().map_err(super::strerr)?;
+    let before: ws::Layout =
+        serde_json::from_value(baseline["layout"].clone()).map_err(super::strerr)?;
+    let mut selected = layout;
+    if !colours {
+        for item in &selected.elements {
+            if let Some(style) = before
+                .presentation
+                .get(&item.id)
+                .filter(|p| !p.tokens.is_empty())
+            {
+                selected
+                    .presentation
+                    .entry(item.id.clone())
+                    .or_default()
+                    .tokens
+                    .clone_from(&style.tokens);
+            }
+        }
+    }
+    let change = before.compare_selection(&selected).map_err(super::strerr)?;
+    Ok(serde_json::json!({"base_revision":baseline["revision"], "change":change}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn append(
+        layout: &mut ws::Layout,
+        snap: canvas::Snapshot,
+        selected_only: bool,
+    ) -> Result<(), String> {
+        let mut draft = Projection {
+            selected: selected_only,
+            ..Default::default()
+        };
+        draft.append(snap)?;
+        *layout = draft.finish()?;
+        Ok(())
+    }
 
     fn flat() -> canvas::Snapshot {
         let mut metadata = canvas::Metadata::default();
@@ -150,7 +266,8 @@ mod tests {
                 center: [0.; 2],
                 zoom: 1.,
                 style: Default::default(),
-                dynamics: Default::default(), environment: Default::default(),
+                dynamics: Default::default(),
+                environment: Default::default(),
                 tiling: None,
                 view: None,
             }],

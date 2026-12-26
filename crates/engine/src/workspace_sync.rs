@@ -1,7 +1,9 @@
 pub mod adapters;
+mod catalog;
 mod document;
 mod edit;
 mod effects;
+mod presentation;
 mod records;
 
 use crate::{Engine, EngineError, actions::ActionOutcome};
@@ -14,7 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use store::sqlx::{Sqlite, Transaction};
 
+pub(crate) use catalog::ListingProof;
+pub use catalog::{Listing, ListingTarget};
 pub use document::{DocumentAccess, DocumentPrincipal, DocumentRole};
+pub use presentation::{Presentation, PresentationEdit};
 
 pub const PROTOCOL: u32 = 2;
 pub const SCHEMA: u32 = 2;
@@ -25,6 +30,8 @@ pub const FEATURES: &[&str] = &[
     "change-review",
     "transactional-controls",
     "record-editing",
+    "presentation-v1",
+    "catalog-listing-v1",
 ];
 
 #[derive(Default)]
@@ -135,6 +142,16 @@ pub struct Request {
 pub enum Command {
     List,
     Capabilities,
+    PreviewListing {
+        listing: Listing,
+    },
+    PublishListing {
+        listing: Listing,
+        proof: String,
+    },
+    OpenListing {
+        record: String,
+    },
     ValidateImport {
         name: String,
         policy: Value,
@@ -204,6 +221,9 @@ pub enum Command {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
+    Presentation {
+        edits: Vec<PresentationEdit>,
+    },
     Invoke {
         element: String,
         path: Vec<String>,
@@ -322,6 +342,8 @@ pub struct Element {
 #[serde(deny_unknown_fields)]
 pub struct Layout {
     pub elements: Vec<Element>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub presentation: BTreeMap<String, Presentation>,
     pub areas: BTreeMap<String, crate::area_transition::RecordChanges>,
     #[serde(default)]
     pub disabled_areas: BTreeSet<String>,
@@ -485,6 +507,7 @@ impl Layout {
             }
             element.geometry.validate().map_err(invalid)?;
         }
+        self.validate_presentation(&elements)?;
         for (id, changes) in &self.areas {
             if !changes.validate()
                 || !elements.get(id.as_str()).is_some_and(|element| {
@@ -592,6 +615,16 @@ fn sensitive(hosted: &Hosted, change: &Change) -> bool {
         | Change::DeleteRecord { .. }
         | Change::EditRecord { .. }
         | Change::RestoreRecord { .. } => true,
+        Change::Presentation { edits } => edits.iter().any(|e| {
+            e.presentation
+                .as_ref()
+                .is_some_and(|p| !p.tokens.is_empty())
+                || hosted
+                    .layout
+                    .presentation
+                    .get(&e.element)
+                    .is_some_and(|p| !p.tokens.is_empty())
+        }),
         Change::Add { element } => adapters::has_controls(&element.component),
         Change::Configure { element, component } => {
             hosted.layout.areas.contains_key(element)
@@ -617,7 +650,14 @@ fn sensitive(hosted: &Hosted, change: &Change) -> bool {
         }
         Change::Move { element, .. }
         | Change::Resize { element, .. }
-        | Change::Remove { element } => hosted.layout.areas.contains_key(element),
+        | Change::Remove { element } => {
+            hosted.layout.areas.contains_key(element)
+                || hosted
+                    .layout
+                    .elements
+                    .iter()
+                    .any(|e| e.id == *element && adapters::has_controls(&e.component))
+        }
         _ => false,
     }
 }
@@ -625,6 +665,7 @@ fn sensitive(hosted: &Hosted, change: &Change) -> bool {
 fn change_valid(change: &Change) -> Result<(), EngineError> {
     let valid_element = |id: &str| nucleus::valid_uid(id, "placement");
     match change {
+        Change::Presentation { edits } => presentation::validate(edits)?,
         Change::Invoke {
             element,
             path,
@@ -772,7 +813,16 @@ fn presentation_conflicts(a: &Change, b: &Change) -> bool {
     if matches!((a, b), (Change::Rename { .. }, Change::Rename { .. })) {
         return true;
     }
-    element(a).is_some_and(|id| element(b) == Some(id))
+    let touches = |change: &Change, id: &str| {
+        element(change) == Some(id)
+            || matches!(change, Change::Presentation { edits } if edits.iter().any(|e| e.element == id))
+    };
+    match (a, b) {
+        (Change::Presentation { edits }, other) | (other, Change::Presentation { edits }) => {
+            edits.iter().any(|edit| touches(other, &edit.element))
+        }
+        _ => element(a).is_some_and(|id| element(b) == Some(id)),
+    }
 }
 
 fn policy_records(policy: &Policy) -> BTreeSet<String> {
@@ -866,6 +916,11 @@ fn visit_change_records<B>(
             }
         }
         Change::RestoreRecord { record, .. } | Change::DeleteRecord { record } => visit(record)?,
+        Change::Presentation { edits } => {
+            for record in edits.iter().filter_map(|e| e.record.as_deref()) {
+                visit(record)?;
+            }
+        }
         Change::Add { element } => adapters::visit_component_records(&element.component, visit)?,
         Change::Configure { component, .. } => adapters::visit_component_records(component, visit)?,
         Change::Area { changes, .. } => {
@@ -949,6 +1004,7 @@ fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
                 },
             },
         }),
+        Change::Presentation { edits } => hosted.layout.present(edits)?,
         Change::Add { element } => hosted.layout.elements.push(element.clone()),
         Change::Configure { element, component } => {
             let index = find(&mut hosted.layout, element)?;
@@ -958,6 +1014,11 @@ fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
             hosted.layout.disabled_controls.remove(element);
         }
         Change::Move { element, position } => {
+            if hosted.layout.grouped(element) {
+                return Err(invalid(
+                    "Move every group member with a presentation proposal.",
+                ));
+            }
             let index = find(&mut hosted.layout, element)?;
             hosted.layout.elements[index].geometry.position = *position;
         }
@@ -966,6 +1027,10 @@ fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
             hosted.layout.elements[index].geometry.size = *size;
         }
         Change::Remove { element } => {
+            if hosted.layout.grouped(element) {
+                return Err(invalid("Ungroup this element before removing it."));
+            }
+            hosted.layout.presentation.remove(element);
             let index = find(&mut hosted.layout, element)?;
             hosted.layout.elements.remove(index);
             hosted.layout.areas.remove(element);
@@ -1035,18 +1100,7 @@ fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
                 .layout
                 .elements
                 .retain(|element| !adapters::component_contains(&element.component, record));
-            if !hosted.layout.disabled_controls.is_empty() {
-                let surviving: BTreeSet<_> = hosted
-                    .layout
-                    .elements
-                    .iter()
-                    .map(|element| element.id.as_str())
-                    .collect();
-                hosted
-                    .layout
-                    .disabled_controls
-                    .retain(|id| surviving.contains(id.as_str()));
-            }
+            hosted.layout.retain_visible_presentation();
             if hosted.layout.contains_record(record) {
                 return Err(invalid(
                     "Remove Area references before deleting this Record",
@@ -1223,7 +1277,8 @@ impl Engine {
             });
             layout.areas.clear();
             layout.disabled_areas.clear();
-            layout.disabled_controls.clear();
+            layout.retain_visible_presentation();
+            layout.document = None;
         }
         let can_review = !permitted_view
             && self
@@ -1279,6 +1334,8 @@ impl Engine {
             request.command,
             Command::List
                 | Command::Capabilities
+                | Command::PreviewListing { .. }
+                | Command::OpenListing { .. }
                 | Command::ValidateImport { .. }
                 | Command::Inspect { .. }
                 | Command::History { .. }
@@ -1290,6 +1347,15 @@ impl Engine {
                 | Command::PreviewProposal { .. }
         );
         match request.command {
+            Command::PreviewListing { listing } => {
+                outcome.data = Some(self.preview_listing(actor, &listing).await?);
+            }
+            Command::PublishListing { listing, proof } => {
+                outcome = self.publish_listing(actor, listing, proof).await?;
+            }
+            Command::OpenListing { record } => {
+                outcome.data = Some(self.open_listing(actor, &record).await?);
+            }
             Command::Preview { workspace, change } => {
                 let mut tx = store::write_tx(&self.store.pool).await?;
                 let hosted = load(&mut tx, &workspace).await?;
@@ -1541,7 +1607,7 @@ impl Engine {
             Command::Capabilities => {
                 self.require_permission(actor, "workspace:read").await?;
                 outcome.data = Some(
-                    json!({"components":["text","record","area","button","composition"],"actions":["workspace-record","edit-record-text","set-slug","set-unit","set-extension","assert-record","refine-assertion","set-identity"],"limitations":["Native domain Sands, calls, background automation and external effects use their dedicated controls.","Nested Areas need a top-level placement and an explicitly reviewed recipe.","Reserved extensions and managed Record kinds use their domain workflows."],"client":Client::default()}),
+                    json!({"presentation":["groups","note-pins","note-static-colours"],"components":["text","record","area","button","composition"],"actions":["workspace-record","edit-record-text","set-slug","set-unit","set-extension","assert-record","refine-assertion","set-identity"],"limitations":["Native domain Sands, calls, background automation and external effects use their dedicated controls.","Nested Areas need a top-level placement and an explicitly reviewed recipe.","Reserved extensions and managed Record kinds use their domain workflows."],"client":Client::default()}),
                 );
             }
             Command::ValidateImport {
@@ -1740,6 +1806,7 @@ impl Engine {
             .await
             .map_err(crate::record_policy::denied)?;
         let mut proposed = hosted.clone();
+        change_valid(change)?;
         apply(&mut proposed, change)?;
         if matches!(change, Change::Policy { .. })
             && !policy_records(&proposed.policy).is_empty()
@@ -1839,17 +1906,17 @@ impl Engine {
         let _import = self.import_lock.lock().await;
         let mut tx = store::write_tx(&self.store.pool).await?;
         self.require_login_on(&mut tx).await?;
+        let hosted = load(&mut tx, workspace).await?;
+        self.workspace_admission_on(&mut tx, actor, &hosted).await?;
+        self.workspace_permission_on(&mut tx, actor, &hosted, permission)
+            .await?;
         if let Some((original, result)) = store::sqlx::query_as::<_, (String, String)>("SELECT payload,result FROM workspace_receipt WHERE workspace_uid=? AND actor_uid=? AND request_id=?").bind(workspace).bind(owner).bind(request_id).fetch_optional(&mut *tx).await? {
             if original != payload { return Err(invalid("Workspace request identity was reused for different content")); }
             return Ok(ActionOutcome { data: Some(serde_json::from_str(&result)?), ..Default::default() });
         }
-        let hosted = load(&mut tx, workspace).await?;
         if hosted.revision != current.revision {
             return Err(stale());
         }
-        self.workspace_admission_on(&mut tx, actor, &hosted).await?;
-        self.workspace_permission_on(&mut tx, actor, &hosted, permission)
-            .await?;
         let now = nucleus::execution::now();
         let mut proposed = hosted.clone();
         let (change, author, proposal, approved, apply_now) = match &command {
@@ -1866,7 +1933,10 @@ impl Engine {
                     || (*base_revision != hosted.revision
                         && !independent_since(&mut tx, &hosted, *base_revision, change).await?);
                 if let Err(error) = apply(&mut proposed, change) {
-                    if !pending || *base_revision == hosted.revision {
+                    if !pending
+                        || *base_revision == hosted.revision
+                        || matches!(change, Change::Presentation { .. })
+                    {
                         return Err(error);
                     }
                     proposed = hosted.clone();
@@ -1959,7 +2029,10 @@ impl Engine {
                     now,
                 )
                 .await?;
-            if matches!(change, Change::Add { .. } | Change::Configure { .. }) {
+            if matches!(
+                change,
+                Change::Add { .. } | Change::Configure { .. } | Change::Presentation { .. }
+            ) {
                 self.workspace_controls_ceiling_on(&mut tx, &proposed)
                     .await?;
             }

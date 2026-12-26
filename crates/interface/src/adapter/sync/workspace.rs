@@ -247,7 +247,25 @@ pub(super) async fn execute(
 ) -> Answer {
     use ui::workspace::Command::*;
     match cmd {
-        Capture { selected_only } => capture(cell, selected_only).await,
+        Capture {
+            selected_only,
+            expected,
+            host,
+            colours,
+        } => serde_json::to_value(capture(cell, expected, host, selected_only, colours).await?)
+            .map_err(strerr),
+        CompareSelection {
+            baseline,
+            expected,
+            host,
+            colours,
+        } => {
+            if !host.is_empty() && baseline["host"].as_str() != Some(&host) {
+                return Err("Use the same host for capture and comparison.".into());
+            }
+            let selected = capture(cell, expected, host, true, colours).await?;
+            publication::compare(baseline, selected, colours)
+        }
         Connect { host, .. } if host.is_empty() => list(cell).await,
         Connect { host, catalogue } => {
             let c = connect(cell, &host).await?;
@@ -295,6 +313,20 @@ pub(super) async fn execute(
         }
         Operation { host, op } => {
             let cmd = parse(op)?;
+            if let ws::Command::Publish { layout, policy, .. }
+            | ws::Command::ValidateImport { layout, policy, .. } = &cmd
+            {
+                let checked: ws::Layout = serde_json::from_value(layout.clone()).map_err(strerr)?;
+                let _: ws::Policy = serde_json::from_value(policy.clone()).map_err(strerr)?;
+                checked.validate().map_err(strerr)?;
+                if checked
+                    .elements
+                    .iter()
+                    .any(|e| e.component.origin().is_some())
+                {
+                    return Err("Exclude managed components from publication.".into());
+                }
+            }
             if host.is_empty() {
                 act(cell, action(cmd)).await
             } else {
@@ -414,7 +446,9 @@ pub(super) async fn follow(
 }
 fn parse(mut v: Value) -> Result<ws::Command, String> {
     match v["operation"].as_str() {
-        Some("propose" | "review") => v["request_id"] = json!(nucleus::new_uid("request")),
+        Some("propose" | "review") if v["request_id"].is_null() => {
+            v["request_id"] = json!(nucleus::new_uid("request"))
+        }
         Some("save_draft") => v["uid"] = json!(nucleus::new_uid("draft")),
         _ => {}
     }
@@ -521,20 +555,31 @@ pub(super) async fn protein_feed(
 
 mod publication;
 
-async fn capture(cell: &CellRuntime, selected_only: bool) -> Answer {
+async fn capture(
+    cell: &CellRuntime,
+    expected: Option<u64>,
+    host: String,
+    selected_only: bool,
+    colours: bool,
+) -> Result<ws::Layout, String> {
     use nucleus::canvas;
-    let mut workspace = None;
+    let workspace = expected.ok_or("Choose a saved workspace first.")?;
     let mut revision = None;
     let mut offset = 0;
-    let mut layout = ws::Layout::default();
+    let mut projection = publication::Projection {
+        host,
+        selected: selected_only,
+        colours,
+        ..Default::default()
+    };
     loop {
         let reply = act(
             cell,
             Action::Canvas {
                 canvas: None,
                 request: canvas::Request::Inspect {
-                    workspace,
-                    selected_only,
+                    workspace: Some(workspace),
+                    selected_only: false,
                     offset,
                     limit: canvas::MAX_PLACEMENTS,
                 },
@@ -546,29 +591,19 @@ async fn capture(cell: &CellRuntime, selected_only: bool) -> Answer {
         if revision.is_some_and(|r| r != snap.revision) {
             return Err("Local workspace changed during capture. Capture it again.".into());
         }
-        if workspace.is_none() {
-            workspace = Some(snap.active_workspace);
-            revision = Some(snap.revision);
-            if snap.next_offset.is_some() {
-                continue;
-            }
-        }
-        if workspace != Some(snap.active_workspace) {
+        revision = Some(snap.revision);
+        if workspace != snap.active_workspace {
             return Err("Open the original workspace and capture again.".into());
         }
         let next_offset = snap.next_offset;
-        publication::append(&mut layout, snap, selected_only)?;
+        projection.append(snap)?;
         match next_offset {
             Some(next) if next > offset => offset = next,
             None => break,
             _ => return Err("Invalid workspace page".into()),
         }
     }
-    if selected_only && layout.elements.is_empty() {
-        return Err("Select items to capture in the current workspace.".into());
-    }
-    layout.validate().map_err(strerr)?;
-    serde_json::to_value(layout).map_err(strerr)
+    projection.finish()
 }
 
 pub(super) async fn board_feed(

@@ -1,8 +1,20 @@
 use super::*;
 use serde_json::json;
+mod catalog;
 mod replica;
 pub enum Command {
-    Capture { selected_only: bool },
+    Capture {
+        selected_only: bool,
+        host: String,
+        colours: bool,
+        expected: Option<u64>,
+    },
+    CompareSelection {
+        baseline: Value,
+        host: String,
+        colours: bool,
+        expected: Option<u64>,
+    },
     BoardFeed {
         host: String,
         query: Value,
@@ -132,16 +144,35 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         262144,
     );
     super::policy::controls(w, root, policy, true, feedback);
-    note(w, root, "Capture fills a private draft. Plain notes become text. Local themes stay private. Review the layout before sending it to the host for validation.");
+    note(
+        w,
+        root,
+        "Capture fills a private draft. Plain notes become text. Local themes stay private. Review the layout before sending it to the host for validation.",
+    );
+    let colours = toggle(
+        w,
+        root,
+        "Include static note background and border colours",
+        false,
+    );
     for (label, selected_only) in [
         ("Capture selected items", true),
         ("Capture current local workspace", false),
     ] {
         let p = panel.clone();
         button(w, root, label, move |w| {
-            p.call(w, Request::Workspace(Command::Capture { selected_only }), move |w, v| {
-                w.set_field_text(layout, &pretty(v))
-            })
+            let host = w.get(destination);
+            let colours = w.get(colours);
+            p.call(
+                w,
+                Request::Workspace(Command::Capture {
+                    selected_only,
+                    host,
+                    colours,
+                    expected: None,
+                }),
+                move |w, v| w.set_field_text(layout, &pretty(v)),
+            )
         });
     }
     let validated = w.signal(None::<(String, Value)>);
@@ -190,7 +221,10 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                 Request::Workspace(Command::Operation { host, op: v }),
                 move |w, v| {
                     if op == "validate_import" {
-                        w.set(validated, Some((target.clone(), proof.clone())));
+                        w.set(
+                            validated,
+                            (v["ready"] == true).then(|| (target.clone(), proof.clone())),
+                        );
                     }
                     if op == "list" {
                         w.set(catalogue, v.clone());
@@ -201,6 +235,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
             );
         });
     }
+    catalog::mount(panel, w, root, destination, selection, result);
     let query = field(
         w,
         root,
@@ -244,7 +279,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         let change=field(w,root,"Proposed change",r#"{"operation":"rename","name":""}"#,131072);let proposal=field(w,root,"Proposal or history cursor","",128);
         let target_id=field(w,root,"Placement or Record ID","",128);
         let body_text=field(w,root,"Text or referenced Record","",4096);
-        let x=field(w,root,"Left","0",24);let y=field(w,root,"Top","0",24);let width=field(w,root,"Width","240",24);let height=field(w,root,"Height","160",24);
+        let x=field(w,root,"Centre X","0",24);let y=field(w,root,"Centre Y","0",24);let width=field(w,root,"Width","240",24);let height=field(w,root,"Height","160",24);
         for (label,op) in [("Add text","text"),("Add Record","record"),("Add Area","area"),("Move placement","move"),("Resize placement","resize"),("Remove placement","remove")]{
             button(w,root,label,move|w|{
                 let coords=|a,b|->Option<[f64;2]>{Some([value(w,a).parse().ok()?,value(w,b).parse().ok()?])};
@@ -258,37 +293,141 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
             });
         }
         replica::editor(w,root,target_id,change,feedback);
-        let live_revision=w.signal(0_i64);let draft_base=w.signal(None::<i64>);
-        let target=host.clone();let ws=workspace.clone();let watcher=p.clone();
-        w.effect(move|w|{let permitted=w.get(permitted);let cmd=Command::Follow{host:target.clone(),workspace:ws.clone(),permitted};
-            w.set(current,Value::Null);watcher.follow(w,Request::Workspace(cmd),move|w,v|{let data=v.get("workspace").unwrap_or(v);let rev=data["revision"].as_i64().unwrap_or(0);
-                w.set(live_revision,rev);w.set(current,data.clone());
+        let revision = w.signal(0_i64);
+        let draft_base = w.signal(None::<i64>);
+        let baseline = w.signal(Value::Null);
+        let reviewed = w.signal(None::<(i64,Value,String)>);
+        let reviewed_proposal = w.signal(None::<(String,i64,String)>);
+        let confirm = toggle(w,root,"Confirm deletion",false);
+        let target = host.clone();
+        let ws = workspace.clone();
+        let watcher = p.clone();
+        w.effect(move |w| {
+            let filtered = w.get(permitted);
+            let cmd = Command::Follow { host: target.clone(), workspace: ws.clone(), permitted: filtered };
+            w.set(current,Value::Null);
+            w.set(baseline,Value::Null);
+            w.set(result,Value::Null);
+            w.set(revision,0);
+            w.set(reviewed,None);
+            w.set(reviewed_proposal,None);
+            w.set(draft_base,None);
+            if filtered {
+                w.set_field_text(change,"");
+                w.set_field_text(proposal,"");
+                w.set_field_text(body_text,"");
+                w.set_field_text(target_id,"");
+            }
+            watcher.follow(w,Request::Workspace(cmd),move |w,v| {
+                let data=v.get("workspace").unwrap_or(v);
+                let rev=data["revision"].as_i64().unwrap_or(0);
+                if rev <= 0 {
+                    w.set(current,Value::Null);
+                    w.set(baseline,Value::Null);
+                    w.set(result,Value::Null);
+                    w.set(catalogue,Value::Null);
+                    w.set(draft,Value::Null);
+                    w.set(selection,None);
+                    return;
+                }
+                if w.peek(revision) != Some(rev) {
+                    w.set(reviewed,None);
+                    w.set(reviewed_proposal,None);
+                    w.set(result,Value::Null);
+                }
+                w.set(revision,rev);
+                w.set(current,data.clone());
             });
         });
-        let revision=live_revision;let reviewed=w.signal(None::<(i64,Value)>);let reviewed_proposal=w.signal(None::<(String,i64)>);let confirm=toggle(w,root,"Confirm deletion",false);
+        note(w,root,"Open a full editable replica to compare selected notes and Record cards. Comparison keeps unselected items. Review the host preview before submitting.");
+        button(w,root,"Use current host revision for comparison",move |w| {
+            let snap = w.get(current);
+            if w.get(permitted) || snap["separate_view"] != false || snap["can_edit"] != true {
+                w.set(feedback,"Open the full editable replica first.".into());
+                return;
+            }
+            w.set(baseline,snap);
+            w.set(reviewed,None);
+            w.set(draft_base,None);
+            w.set_field_text(change,"");
+            w.set(feedback,"Select published items on your local canvas, then compare.".into());
+        });
+        let compare_host = host.clone();
+        let compare_panel = p.clone();
+        button(w,root,"Compare selected items",move |w| {
+            let base = w.get(baseline);
+            if w.get(permitted) || base["revision"].as_i64() != Some(w.get(revision)) {
+                w.set(feedback,"Review and choose the current full revision first.".into());
+                return;
+            }
+            let cmd = Command::CompareSelection { baseline:base, host:compare_host.clone(), colours:w.get(colours), expected:None };
+            compare_panel.call(w,Request::Workspace(cmd),move |w,v| {
+                if !w.rt.signal_alive(current.id) || w.get(permitted) || v["base_revision"].as_i64() != Some(w.get(revision)) {
+                    w.set(feedback,"The host changed. Compare the selection again.".into());
+                    return;
+                }
+                w.set_field_text(change,&pretty(&v["change"]));
+                w.set(draft_base,v["base_revision"].as_i64());
+                w.set(reviewed,None);
+                w.set(feedback,"Preview the proposed presentation change on the host.".into());
+            });
+        });
         w.effect(move|w|{let d=w.get(draft);if !d.is_null(){w.set_field_text(change,&pretty(&d["change"]));w.set(draft_base,d["base_revision"].as_i64());}});
         for (label,op) in [("Inspect hosted replica","inspect"),("Preview proposed change","preview"),("Submit reviewed change","propose"),("Preview policy","preview_policy"),("Save draft locally","save_draft"),("History","history"),("Review proposal","preview_proposal"),("Approve proposal","approve"),("Reject proposal","reject"),("Delete hosted workspace","delete")]{
             let p=p.clone();let workspace=workspace.clone();let host=host.clone();
             button(w,root,label,move|w|{
                 let mut target=host.clone();let base=w.get(draft_base).unwrap_or_else(||w.get(revision));let mut v=json!({"operation":op,"workspace":workspace});
+                let filtered = w.get(permitted);
+                if filtered && !matches!(op,"inspect"|"save_draft") {
+                    w.set(feedback,"Open the full replica to change or review the hosted workspace.".into());
+                    return;
+                }
                 match op{
                     "inspect"=>v["permitted_view"]=json!(w.get(permitted)),"history"=>v["before"]=json!(Some(value(w,proposal)).filter(|s|!s.is_empty())),
                     "preview"|"propose"|"save_draft"=>{let parsed=match serde_json::from_str(&value(w,change)){Ok(v)=>v,Err(e)=>{w.set(feedback,e.to_string().into());return;}};v["change"]=parsed;w.set(draft_base,Some(base));
-                        if op=="propose"{if w.get(reviewed)!=Some((base,v["change"].clone())){w.set(feedback,"Preview this revision and change before submitting".into());return;}v["base_revision"]=json!(base);}
+                        if op=="propose" {
+                            let Some((_,_,id))=w.get(reviewed).filter(|(rev,change,_)| *rev == base && *rev == w.get(revision) && *change == v["change"]) else {
+                                w.set(feedback,"Preview this revision and change before submitting".into());
+                                return;
+                            };
+                            v["base_revision"]=json!(base);
+                            v["request_id"]=json!(id);
+                        }
                         if op=="save_draft"{v["base_revision"]=json!(base);v["host"]=json!(Some(target.clone()).filter(|s|!s.is_empty()));target.clear();}
                     }
                     "preview_policy"=>{let Ok(parsed)=serde_json::from_str(&value(w,policy))else{return;};v["policy"]=parsed;}
                     "preview_proposal"=>v["proposal"]=json!(value(w,proposal)),
                     "approve"|"reject"=>{let uid=value(w,proposal);let revision=w.get(revision);
-                        if w.get(reviewed_proposal)!=Some((uid.clone(),revision)){w.set(feedback,"Review this proposal at the current host revision first".into());return;}
+                        let Some((_,_,id)) = w.get(reviewed_proposal).filter(|(proposal,rev,_)| *proposal==uid && *rev == revision) else {w.set(feedback,"Review this proposal at the current host revision first".into());return;};
+                        v["request_id"]=json!(id);
                         v["operation"]=json!("review");v["proposal"]=json!(uid);v["expected_revision"]=json!(revision);v["approve"]=json!(op=="approve");}
                     "delete"=>{if !w.get(confirm){return;}v["expected_revision"]=json!(base);}
                     _=>{}
                 }
                 let proposal=v["proposal"].as_str().map(str::to_owned);let change=v["change"].clone();p.call(w,Request::Workspace(Command::Operation{host:target,op:v}),move|w,v|{
-                    if !w.rt.signal_alive(current.id){return;}if op=="inspect"{if let Some(r)=v["revision"].as_i64().or(v["workspace"]["revision"].as_i64()){w.set(revision,r);}w.set(current,v.clone());}
-                    if op=="preview"{let rev=v["base_revision"].as_i64().unwrap_or(base);w.set(reviewed,Some((rev,change.clone())));w.set(draft_base,Some(rev));}
-                    if op=="preview_proposal"&&let Some(uid)=&proposal&&let Some(r)=v["base_revision"].as_i64(){w.set(reviewed_proposal,Some((uid.clone(),r)));}
+                    if !w.rt.signal_alive(current.id) || filtered != w.get(permitted) {return;}
+                    if op=="inspect" {
+                        let data=v.get("workspace").unwrap_or(v);
+                        if data["revision"].as_i64().is_none_or(|r| r < w.get(revision)) || data["separate_view"] != filtered {return;}
+                        w.set(revision,data["revision"].as_i64().unwrap_or_default());
+                        w.set(current,data.clone());
+                    }
+                    if matches!(op,"preview"|"preview_proposal") && v["base_revision"].as_i64()!=Some(w.get(revision)) {
+                        w.set(feedback,"The host changed during review. Preview the new revision.".into());
+                        return;
+                    }
+                    if op=="preview" {
+                        let rev=w.get(revision);
+                        w.set(reviewed,Some((rev,change.clone(),nucleus::new_uid("request"))));
+                        w.set(draft_base,Some(rev));
+                    }
+                    if op=="preview_proposal"&&let Some(uid)=&proposal&&let Some(r)=v["base_revision"].as_i64(){w.set(reviewed_proposal,Some((uid.clone(),r,nucleus::new_uid("request"))));}
+                    if matches!(op,"propose"|"approve"|"reject") {
+                        w.set(reviewed,None);
+                        w.set(reviewed_proposal,None);
+                        w.set(draft_base,None);
+                        w.set(baseline,Value::Null);
+                    }
                     w.set(result,v.clone());
                 });
             });

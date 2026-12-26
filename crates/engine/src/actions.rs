@@ -1454,6 +1454,7 @@ impl Action {
                 | crate::workspace_sync::Command::ValidateImport { .. } | crate::workspace_sync::Command::Inspect { .. }
                 | crate::workspace_sync::Command::History { .. } | crate::workspace_sync::Command::Drafts
                 | crate::workspace_sync::Command::Preview { .. } | crate::workspace_sync::Command::PreviewProposal { .. }
+                | crate::workspace_sync::Command::OpenListing { .. } | crate::workspace_sync::Command::PreviewListing { .. }
                 | crate::workspace_sync::Command::PreviewPolicy { .. }))
             || matches!(
                 self,

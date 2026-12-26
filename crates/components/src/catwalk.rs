@@ -30,10 +30,11 @@ impl Fit {
         let [left, top, right, bottom] = layout.padding;
         let width = (width - left - right).max(0.);
         let height = (height - top - bottom - layout.gap[1]).max(0.);
-        let font = w.theme_of(item).font();
+        let theme = w.theme_of(item);
+        let font = theme.font();
         let bar = (32. * font)
             .max(look::MIN_TARGET)
-            .min(width / 7.)
+            .min(width / (6.5 + theme.spacing()))
             .min(height / 3.);
         let height = height - bar;
         let pitch = (look::BUTTON_MIN_H * font).max(look::MIN_TARGET);
@@ -187,10 +188,11 @@ impl Board {
             if game.grid != grid {
                 return;
             }
+            let metrics = paint::Metrics::new(w, board.node, side);
             for (i, tile) in tiles.iter_mut().enumerate() {
                 tile.draw(
                     w,
-                    side,
+                    metrics,
                     game.face(i),
                     cursor == Some(i) && !game.phase.finished(),
                 );

@@ -135,21 +135,31 @@ fn hints_open_safe_squares_and_theme_switches_restyle_the_same_match() {
     assert_eq!(face(&d, centre), "Empty");
     let open = fill(&d);
     assert_ne!(open, covered);
-    d.w().set_theme(table(
-        &ThemeSettings {
-            scheme: ColorScheme::Light,
-            ..Default::default()
-        },
-        None,
-        &TokenOverrides::default(),
-    ));
-    d.pump();
-    assert_ne!(fill(&d), open);
-    assert_eq!(face(&d, centre), "Empty");
-    assert_eq!(remaining(&d), 41);
-    assert_eq!(face(&d, neighbour), "Flagged");
+    for scheme in [
+        ColorScheme::Light,
+        ColorScheme::ComfyPink,
+        ColorScheme::Moss,
+    ] {
+        d.w().set_theme(table(
+            &ThemeSettings {
+                scheme,
+                ..Default::default()
+            },
+            None,
+            &TokenOverrides::default(),
+        ));
+        d.pump();
+        assert_ne!(fill(&d), open);
+        let visual = d.c.w.styles.v(d.c.w.rows.vstyle[centre as usize]);
+        let [_, _, width, height] = d.node_rect(centre).unwrap();
+        assert_eq!(width, height);
+        assert!(visual.radius <= width / 4.);
+        assert_eq!(face(&d, centre), "Empty");
+        assert_eq!(remaining(&d), 41);
+        assert_eq!(face(&d, neighbour), "Flagged");
+    }
     d.click(Role::Button, "Reset").unwrap();
-    assert_eq!(face(&d, centre), "Covered");
+    assert_eq!(face(&d, tile(&d, 8, 10)), "Covered");
     let time = d.find(Role::Label, "Elapsed time").unwrap();
     assert_eq!(&*d.c.w.text_of(time).unwrap(), "00:00");
 }

@@ -62,10 +62,28 @@ fn style(w: &mut World, node: NodeIdx, size: f32, colour: u32) {
     w.set_text_style(node, id);
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Metrics {
+    side: f32,
+    font: f32,
+    radius: f32,
+}
+
+impl Metrics {
+    pub fn new(w: &World, board: NodeIdx, side: f32) -> Self {
+        let theme = w.theme_of(w.rows.item[board as usize]);
+        Self {
+            side,
+            font: theme.font(),
+            radius: theme.length(look::RADIUS).min(side * 0.2),
+        }
+    }
+}
+
 pub(super) struct Tile {
     pub node: NodeIdx,
     label: NodeIdx,
-    last: Option<(f32, f32, Face, bool)>,
+    last: Option<(Metrics, Face, bool)>,
 }
 
 impl Tile {
@@ -94,9 +112,9 @@ impl Tile {
         }
     }
 
-    pub fn draw(&mut self, w: &mut World, side: f32, face: Face, hot: bool) {
-        let theme = w.theme_of(w.rows.item[self.node as usize]);
-        let state = (side, theme.font(), face, hot);
+    pub fn draw(&mut self, w: &mut World, metrics: Metrics, face: Face, hot: bool) {
+        let side = metrics.side;
+        let state = (metrics, face, hot);
         if self.last == Some(state) {
             return;
         }
@@ -120,12 +138,12 @@ impl Tile {
                 } else {
                     SURFACE
                 },
-                radius: look::RADIUS,
+                radius: metrics.radius,
                 ..Visual::NONE
             },
         );
         let last = self.last.replace(state);
-        if last.is_some_and(|(s, font, f, _)| (s, font, f) == (side, state.1, face)) {
+        if last.is_some_and(|(m, f, _)| m == metrics && f == face) {
             return;
         }
         w.set_layout(
@@ -223,6 +241,14 @@ pub(super) fn toolbar(
         },
     );
     look::tip(w, count, "Mines minus flags", false);
+    w.node(
+        bar,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(0.05))
+            .max_w(look::COLUMN_GAP),
+        Visual::NONE,
+    );
     let clock = board.clone();
     let phase = w.memo(move |w| {
         w.get(clock.changed);

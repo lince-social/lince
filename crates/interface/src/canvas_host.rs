@@ -545,7 +545,7 @@ impl Host {
                     normalized.apply(op).map_err(|e| e.to_string())?;
                 }
                 let reviews = crossings::check(
-                    self, &scene, &normalized, &request, native.as_deref().and_then(native::Plan::gesture),
+                    self, &scene, &normalized, &request, native.as_deref(),
                     &mut changes.ops,
                 )?;
                 if !reviews.is_empty() {

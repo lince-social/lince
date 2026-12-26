@@ -187,12 +187,71 @@ fn candidates(
     Ok(result)
 }
 
+const TIMEOUT: Duration = Duration::from_secs(2);
+
+pub(super) struct Preview {
+    target: String,
+    change: lince_wire::Change,
+    deadline: std::time::Instant,
+    reply: mpsc::Sender<Result<engine::area_transition::TransitionPreview, String>>,
+}
+
+impl Preview {
+    async fn perform(
+        &self,
+        engine: &engine::Engine,
+    ) -> Result<engine::area_transition::TransitionPreview, String> {
+        let action = areas::review_action(self.target.clone(), &self.change)?;
+        let outcome = tokio::time::timeout_at(self.deadline.into(), engine.act(action, None))
+            .await
+            .map_err(|_| "Area preview expired.")?
+            .map_err(|e| e.to_string())?;
+        serde_json::from_value(outcome.data.ok_or("Missing Area preview.")?)
+            .map_err(|e| e.to_string())
+    }
+}
+
+pub(super) async fn submit(
+    engine: &engine::Engine,
+    action: engine::actions::Action,
+    previews: Option<tokio::sync::mpsc::Receiver<Preview>>,
+) -> Result<engine::actions::ActionOutcome, engine::EngineError> {
+    let Some(mut previews) = previews else {
+        return engine.act(action, None).await;
+    };
+    engine
+        .access_scope(true, async {
+            let pending = engine.act(action, None);
+            tokio::pin!(pending);
+            loop {
+                tokio::select! {
+                    biased;
+                    done = &mut pending => return done,
+                    Some(preview) = previews.recv() => {
+                        let outcome = preview.perform(engine).await;
+                        let _ = preview.reply.send(outcome);
+                    }
+                }
+            }
+        })
+        .await
+}
+
+fn await_review<T>(deadline: std::time::Instant, response: mpsc::Receiver<T>) -> Result<T, String> {
+    let remaining = deadline
+        .checked_duration_since(std::time::Instant::now())
+        .ok_or("Area review expired.")?;
+    response
+        .recv_timeout(remaining)
+        .map_err(|_| "Area review interrupted.".to_owned())
+}
+
 pub(super) fn check(
     host: &mut Host,
     scene: &Scene,
     proposed: &Scene,
     request: &api::Request,
-    gesture: Option<&Gesture>,
+    plan: Option<&native::Plan>,
     ops: &mut Vec<SceneOp>,
 ) -> Result<Vec<CrossingReview>, String> {
     let api::Request::Mutate {
@@ -209,7 +268,7 @@ pub(super) fn check(
     ) {
         return Ok(Vec::new());
     }
-    let (serial, boxes) = match gesture {
+    let (serial, boxes) = match plan.and_then(native::Plan::gesture) {
         Some(Gesture {
             serial,
             edit: LayoutEdit::Boxes(items),
@@ -224,6 +283,7 @@ pub(super) fn check(
     let mut possible = candidates(scene, proposed, &held, ops)?;
     let mut records = BTreeSet::new();
     let mut reviews = Vec::new();
+    let deadline = std::time::Instant::now() + TIMEOUT;
     for edit in boxes {
         let Some(record) = edit.record else { continue };
         if !records.insert(record) {
@@ -235,10 +295,9 @@ pub(super) fn check(
             .adder
             .review_drop(serial, edit.clone(), review.clone())
             .ok_or("Canvas closed.")?;
-        let (item, poster) = host
-            .await_reply(grabbed)?
-            .ok_or("The held Record changed during the move.")?;
-        let (world, change) = host.await_reply(answer)??;
+        let (item, poster) =
+            await_review(deadline, grabbed)?.ok_or("The held Record changed during the move.")?;
+        let (world, change) = await_review(deadline, answer)??;
         let expected = possible.remove(&edit.pid).unwrap_or_default();
         if change.is_some() || !expected.is_empty() {
             let context = DropContext {
@@ -252,10 +311,16 @@ pub(super) fn check(
                 persistent: !lince_journal::temporary::is(scene, edit.workspace),
             };
             let (reply, response) = mpsc::channel();
+            let pending = review.clone();
             poster.post(move |w| {
-                let _ = reply.send(context.verify(w));
+                if std::time::Instant::now() >= deadline
+                    || !pending.valid()
+                    || reply.send(context.verify(w)).is_err()
+                {
+                    pending.revoke();
+                }
             });
-            let (target, observed) = host.await_reply(response)?.ok_or(
+            let (target, observed) = await_review(deadline, response)?.ok_or(
                 "The held Record or Area is unavailable. Check the filter and workspace permission."
             )?;
             if let Some(change) = change {
@@ -272,13 +337,19 @@ pub(super) fn check(
                 {
                     return Err("The crossing requires a matching Record movement.".into());
                 }
-                let action = areas::review_action(target, &change)?;
-                let result = Handle::current()
-                    .block_on(host.cell.engine.act(action, None))
-                    .map_err(|e| e.to_string())?;
-                let preview = serde_json::from_value(result.data.ok_or("Missing Area preview.")?)
-                    .map_err(|e| e.to_string())?;
-                if change.quantity.is_some() && !areas::quantity_matches(&observed, &preview) {
+                let quantity = change.quantity.is_some();
+                let (reply, response) = mpsc::channel();
+                plan.and_then(|p| p.previews.as_ref())
+                    .ok_or("Only a local gesture can review this Area.")?
+                    .try_send(Preview {
+                        target,
+                        change,
+                        deadline,
+                        reply,
+                    })
+                    .map_err(|_| "The Area review is no longer available.")?;
+                let preview = await_review(deadline, response)??;
+                if quantity && !areas::quantity_matches(&observed, &preview) {
                     return Err("The Record quantity changed during the move.".into());
                 }
                 if !review.approve(areas::digest(&preview).map_err(|e| e.to_string())?) {

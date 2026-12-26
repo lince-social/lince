@@ -36,6 +36,11 @@ pub(super) struct Work {
 }
 
 impl Work {
+    fn held(&self) -> bool {
+        matches!(&self.edit, Edit::Layout(Gesture { edit: LayoutEdit::Boxes(items), .. })
+            if items.iter().any(|b| b.record.is_some()))
+    }
+
     fn valid(&self, queue: &Queue) -> bool {
         !self.revoked.load(Ordering::Acquire)
             && !queue.locked()
@@ -375,6 +380,7 @@ impl Reuse {
 }
 
 pub(super) struct Plan {
+    pub(super) previews: Option<tokio::sync::mpsc::Sender<crossings::Preview>>,
     work: Work,
     request: Request,
     prepared: Option<Prepared>,
@@ -427,8 +433,11 @@ impl Controller {
                         canvas: Some(canvas),
                         request: request.clone(),
                     };
+                    let (previews, queries) =
+                        work.held().then(|| tokio::sync::mpsc::channel(1)).unzip();
                     self.pending = Some((
                         Plan {
+                            previews,
                             work,
                             request,
                             prepared: Some(prepared),
@@ -438,8 +447,7 @@ impl Controller {
                         answer,
                     ));
                     Handle::current().spawn(async move {
-                        let result = engine
-                            .act(action, None)
+                        let result = crossings::submit(&engine, action, queries)
                             .await
                             .map_err(|e| e.to_string())
                             .and_then(|outcome| {
@@ -606,8 +614,7 @@ impl Controller {
 
     fn finish(&self, host: &mut Host, work: Work, result: Result<Option<api::Receipt>, String>) {
         let mut restore = Restore::default();
-        let held = matches!(&work.edit, Edit::Layout(Gesture { edit: LayoutEdit::Boxes(items), .. })
-            if items.iter().any(|b| b.record.is_some()));
+        let held = work.held();
         let (accepted, mut message) = match result {
             Ok(None) if held => (false, None),
             Ok(Some(receipt))

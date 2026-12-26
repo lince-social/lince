@@ -522,6 +522,7 @@ fn exact_native_boxes_change_only_geometry_and_round_trip_without_projection_dri
     let queue = Queue::default();
     assert!(queue.push(edit));
     let plan = Plan {
+        previews: None,
         request,
         work: queue.take().unwrap().unwrap(),
         prepared: None,

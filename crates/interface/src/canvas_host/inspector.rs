@@ -109,7 +109,7 @@ struct Work {
     engine: Arc<engine::Engine>,
     pid: Pid,
     placement: String,
-    part: Option<(String, u32)>,
+    part: Option<(String, lince_content::rows::NodeIdx, u32)>,
     undo: Option<String>,
     command: Command,
     request: Request,
@@ -121,7 +121,11 @@ struct Done {
     status: &'static str,
 }
 
-fn target(w: &World, item: ItemId, command: &Command) -> Result<Option<(String, u32)>, String> {
+fn target(
+    w: &World,
+    item: ItemId,
+    command: &Command,
+) -> Result<Option<(String, lince_content::rows::NodeIdx, u32)>, String> {
     let name = match command {
         Command::Apply { part, .. }
         | Command::Reset { part }
@@ -144,7 +148,7 @@ fn target(w: &World, item: ItemId, command: &Command) -> Result<Option<(String, 
         return Err("Choose a static text part".into());
     }
     let part = native_parts::part_id(w, item, row.node).ok_or("Choose an exposed native part")?;
-    Ok(Some((part, w.rows.ver[row.node as usize])))
+    Ok(Some((part, row.node, w.rows.ver[row.node as usize])))
 }
 
 pub(crate) fn submit(

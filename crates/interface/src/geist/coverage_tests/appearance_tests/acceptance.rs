@@ -3,6 +3,8 @@ use engine::{Engine, actions::Action};
 use nucleus::karma::rule_field::RuleFieldInput;
 use std::{cell::Cell, future::Future};
 
+mod routes;
+
 mod identity {
     include!(concat!(
         env!("CARGO_MANIFEST_DIR"),

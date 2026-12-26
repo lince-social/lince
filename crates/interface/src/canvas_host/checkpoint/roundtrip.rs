@@ -68,3 +68,20 @@ async fn an_unrecognized_workspace_never_dispatches_without_an_accepted_baseline
     drop(lanes);
     journal.close();
 }
+
+pub(crate) fn receipts(scene: &Scene, home: Pid) -> Vec<api::KeptReceipt> {
+    let index = snapshot::Index::new(scene).unwrap();
+    let view = crate::canvas_host::View {
+        active: Some(home),
+        selected: Default::default(),
+        locked: false,
+    };
+    let snapshot = snapshot::capture(scene, &index, &view).unwrap();
+    crate::canvas_host::history::recover(
+        scene,
+        snapshot,
+        Arc::new(crate::canvas_host::factories::registry()),
+    )
+    .unwrap()
+    .kept_receipts()
+}

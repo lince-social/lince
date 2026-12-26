@@ -518,6 +518,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>, store: Rc<Sto
         });
         w.rows.handlers.entry(frame).or_default().ring_offset = Some(SQUARE_RING_OFFSET);
     } else {
+        w.part_key(frame, "square.face");
         look::block_input(w, frame);
         w.semantics(
             frame,

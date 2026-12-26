@@ -62,7 +62,10 @@ enum Msg {
 #[derive(Debug)]
 pub enum Event {
     SaveFailed(String),
-    Rejected { group: UndoGroup, error: ApplyError },
+    Rejected {
+        group: UndoGroup,
+        error: ApplyError,
+    },
     Snapshot {
         seq: u64,
         bytes: u64,
@@ -91,6 +94,8 @@ pub enum FlushError {
 struct Shared {
     sequence: AtomicU64,
     workspace_sequence: AtomicU64,
+    workspace_created: AtomicU64,
+    placement_settled: AtomicU64,
     any_workspace: AtomicU64,
     workspace_changes: [AtomicU64; 32],
     stop: AtomicBool,
@@ -107,6 +112,19 @@ impl Shared {
         use lince_scene::{Pid, SceneOp, WorkspaceValue};
         let mut changed = false;
         for op in ops {
+            match op {
+                SceneOp::AddWorkspace(_) => {
+                    self.workspace_created.store(sequence, Ordering::Release)
+                }
+                SceneOp::SetPlacement {
+                    value:
+                        lince_scene::PlacementValue::Pos(_)
+                        | lince_scene::PlacementValue::Natural(_)
+                        | lince_scene::PlacementValue::Pin(_),
+                    ..
+                } => self.placement_settled.store(sequence, Ordering::Release),
+                _ => (),
+            }
             let workspace = match op {
                 SceneOp::SetOutput { .. }
                 | SceneOp::SetWorkspace {
@@ -118,15 +136,13 @@ impl Shared {
                 SceneOp::Setting { pid, .. } if scene.workspaces.contains_key(pid) => Some(*pid),
                 SceneOp::Setting { pid, .. }
                 | SceneOp::SetPlacement { pid, .. }
-                | SceneOp::SetSpatial { pid, .. } => {
-                    scene.placements.get(pid).map(|p| p.workspace)
-                }
+                | SceneOp::SetSpatial { pid, .. } => scene.placements.get(pid).map(|p| p.workspace),
                 _ => None,
             };
             changed = true;
             let Some(pid) = workspace else {
                 self.any_workspace.store(sequence, Ordering::Release);
-                break;
+                continue;
             };
             self.workspace_stamp(pid).store(sequence, Ordering::Release);
         }
@@ -178,6 +194,11 @@ impl std::fmt::Debug for Sender {
 impl Sender {
     pub fn workspace_sequence(&self) -> u64 {
         self.shared.workspace_sequence.load(Ordering::Acquire)
+    }
+
+    pub fn checkpoint_due(&self, last: u64, on_move: bool) -> bool {
+        self.shared.workspace_created.load(Ordering::Acquire) > last
+            || on_move && self.shared.placement_settled.load(Ordering::Acquire) > last
     }
 
     pub fn workspace_changed_since(&self, pid: lince_scene::Pid, sequence: u64) -> bool {
@@ -325,15 +346,26 @@ impl Sender {
 
     pub fn undo(&mut self, redo: bool) -> mpsc::Receiver<Option<Undone>> {
         let (tx, rx) = mpsc::channel();
-        self.send(Msg::Undo { redo, review: None, reply: tx });
+        self.send(Msg::Undo {
+            redo,
+            review: None,
+            reply: tx,
+        });
         rx
     }
 
     pub fn undo_at(
-        &mut self, redo: bool, version: u64, live: Box<dyn FnOnce() -> bool + Send>,
+        &mut self,
+        redo: bool,
+        version: u64,
+        live: Box<dyn FnOnce() -> bool + Send>,
     ) -> mpsc::Receiver<Option<Undone>> {
         let (tx, rx) = mpsc::channel();
-        self.send(Msg::Undo { redo, review: Some((version,live)), reply: tx });
+        self.send(Msg::Undo {
+            redo,
+            review: Some((version, live)),
+            reply: tx,
+        });
         rx
     }
 }
@@ -358,9 +390,13 @@ impl lince_scene::BatchSink for Sender {
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<Undone>>> {
         Some(Sender::undo(self, redo))
     }
-    fn undo_at(&mut self,redo:bool,version:u64,live:Box<dyn FnOnce()->bool+Send>)
-        ->Option<mpsc::Receiver<Option<Undone>>> {
-        Some(Sender::undo_at(self,redo,version,live))
+    fn undo_at(
+        &mut self,
+        redo: bool,
+        version: u64,
+        live: Box<dyn FnOnce() -> bool + Send>,
+    ) -> Option<mpsc::Receiver<Option<Undone>>> {
+        Some(Sender::undo_at(self, redo, version, live))
     }
 }
 
@@ -464,10 +500,15 @@ impl Journal {
     pub fn close_for_exchange(mut self) -> std::io::Result<()> {
         self.shared.stop.store(true, Ordering::Release);
         self.journal.unpark();
-        let stats = self.thread.take().and_then(|h|h.join().ok())
-            .ok_or_else(||std::io::Error::other("Scene journal stopped unexpectedly"))?;
+        let stats = self
+            .thread
+            .take()
+            .and_then(|h| h.join().ok())
+            .ok_or_else(|| std::io::Error::other("Scene journal stopped unexpectedly"))?;
         if self.has_failed() || stats.rejected != 0 {
-            return Err(std::io::Error::other("Scene writes failed. Keep the original Cell and recover the scene before exchange."));
+            return Err(std::io::Error::other(
+                "Scene writes failed. Keep the original Cell and recover the scene before exchange.",
+            ));
         }
         Ok(())
     }

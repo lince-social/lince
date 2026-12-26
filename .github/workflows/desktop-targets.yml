@@ -7,6 +7,11 @@ on:
         description: Supply an earlier commit to prepare a pair of Linux GPU probes instead
         type: string
         default: ''
+      platform:
+        description: Run all desktop targets or select a single hosted runner
+        type: choice
+        options: [all, macos-latest, macos-26-intel, windows-latest]
+        default: all
       smoke:
         description: Build the frame probe and exercise native windows on the hosted runners
         type: boolean
@@ -32,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ inputs.platform == 'all' && fromJSON('["windows-latest", "macos-latest"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -69,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04]
+        os: ${{ inputs.platform == 'all' && fromJSON('["windows-latest", "macos-latest", "ubuntu-24.04"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

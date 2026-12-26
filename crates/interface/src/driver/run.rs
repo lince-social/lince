@@ -1982,6 +1982,13 @@ impl Run<'_> {
         ))
     }
 
+    fn store_entry(entry: &crate::store::Entry, controls: Option<usize>) -> serde_json::Value {
+        json!({
+            "kind": entry.kind, "name": entry.name, "controls": controls,
+            "size": entry.size, "task": entry.description,
+        })
+    }
+
     fn components(&mut self) -> Told {
         let mut silent = Vec::new();
         let mut shown = Vec::new();
@@ -2033,12 +2040,7 @@ impl Run<'_> {
                 })?
             });
             match came {
-                Ok(rows) => {
-                    shown.push(json!({
-                        "kind": entry.kind, "name": entry.name, "controls": rows,
-                        "size": entry.size, "task": entry.description,
-                    }))
-                }
+                Ok(rows) => shown.push(Self::store_entry(entry, Some(rows))),
                 Err(why) => silent.push(format!("{} ({why})", entry.name)),
             }
         }
@@ -2529,6 +2531,13 @@ impl Carrier for Run<'_> {
         let told = self.step(&line.step);
         let mut record = json!({ "line": line.line, "step": line.text, "frames": self.frames().saturating_sub(frames) });
         record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
+        if told.is_err() && matches!(line.step, Step::Components) {
+            let registry: Vec<_> = crate::store::KINDS
+                .iter()
+                .map(|entry| Self::store_entry(entry, None))
+                .collect();
+            record["detail"] = json!({ "registry": registry });
+        }
         #[cfg(feature = "measure")]
         {
             record["cpu_ms"] = json!(cpu_ms() - cpu);

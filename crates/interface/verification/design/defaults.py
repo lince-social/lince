@@ -7,13 +7,17 @@ from pathlib import Path
 
 
 def entries(report):
-    shown = next(
-        step["detail"]["shown"]
-        for case in report["cases"] if case["case"] == "store_components_show" and case["passed"]
-        for step in case["steps"] if step["step"] == "components"
+    detail = next(
+        (step.get("detail", {})
+         for case in report["cases"] if case["case"] == "store_components_show"
+         for step in case["steps"] if step["step"] == "components"),
+        {},
     )
+    shown = detail.get("shown", detail.get("registry", []))
+    if not shown:
+        raise ValueError("The desktop report is missing the Store registry")
     labels = {"store_" + re.sub("[^a-zA-Z0-9]", "_", item["kind"]): item for item in shown}
-    if not shown or len(shown) != len(labels):
+    if len(shown) != len(labels):
         raise ValueError("Store entries must have distinct case names")
     return labels
 

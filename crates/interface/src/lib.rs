@@ -77,6 +77,7 @@ mod lj_motion;
 mod local_time;
 mod measured_registration;
 mod media;
+#[cfg(target_os = "linux")]
 mod memory;
 mod mesh_bake;
 mod mirror;

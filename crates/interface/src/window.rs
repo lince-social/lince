@@ -1214,6 +1214,7 @@ fn run_window(
     let (desktop_socket, desktop_x_display, desktop_session) =
         (started.socket.clone(), started.x_display, opts.session);
     let term_nice = plan.map(|p| p.nice(crate::priority::Class::Normal));
+    #[cfg(target_os = "linux")]
     let trimmer = match opts.trim {
         true => Some(crate::memory::Trimmer::spawn(Box::new(move || {
             if let Some(plan) = plan {
@@ -1222,6 +1223,7 @@ fn run_window(
         }))?),
         false => None,
     };
+    #[cfg(target_os = "linux")]
     let content_trimmer = trimmer.clone();
     let content_uids = Arc::clone(&interner);
     let carry_grants = crate::carry::GrantsSlot::default();
@@ -1688,6 +1690,7 @@ fn run_window(
                     &lesson_dir,
                     lower_lessons,
                 );
+                #[cfg(target_os = "linux")]
                 if let Some(t) = content_trimmer {
                     crate::memory::watch_releases(&mut c.w, t);
                 }

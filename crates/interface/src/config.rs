@@ -118,6 +118,7 @@ pub struct WindowOptions {
     pub room: bool,
     #[cfg(feature = "measure")]
     pub switch: bool,
+    #[cfg(any(target_os = "linux", test))]
     pub trim: bool,
     pub host: Host,
     pub session: bool,
@@ -179,6 +180,7 @@ impl Default for WindowOptions {
             room: false,
             #[cfg(feature = "measure")]
             switch: false,
+            #[cfg(any(target_os = "linux", test))]
             trim: true,
             host: Host::Nested,
             session: false,
@@ -450,6 +452,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
                         "--snapshot" => o.snapshot = true,
                         #[cfg(feature = "measure")]
                         "--switch" => o.switch = true,
+                        #[cfg(any(target_os = "linux", test))]
                         "--no-trim" => o.trim = false,
                         #[cfg(feature = "measure")]
                         "--pan-seconds" => o.pan_seconds = number("--pan-seconds", args.next())?,

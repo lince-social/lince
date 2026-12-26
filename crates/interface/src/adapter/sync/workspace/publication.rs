@@ -316,4 +316,97 @@ mod tests {
             assert!(append(&mut ws::Layout::default(), snap, true).is_err());
         }
     }
+    #[test]
+    fn projection_binds_ids_to_the_host_requires_whole_groups_and_compares_without_deleting() {
+        let mut scene = flat();
+        let mut two = scene.placements[0].clone();
+        two.id = nucleus::new_uid("placement");
+        let local_group = nucleus::new_uid("group");
+        two.group = Some(local_group.clone());
+        scene.placements[0].group = Some(local_group.clone());
+        scene.placements[1] = two;
+        let mut three = scene.placements[1].clone();
+        three.id = nucleus::new_uid("placement");
+        scene.placements.push(three);
+        let host = nucleus::new_uid("r");
+        let capture = |snapshot: canvas::Snapshot, target: &str| {
+            let mut projection = Projection {
+                host: target.into(),
+                selected: true,
+                ..Default::default()
+            };
+            projection.append(snapshot)?;
+            projection.finish()
+        };
+        let before = capture(scene.clone(), &host).unwrap();
+        assert_ne!(before.elements[0].id, scene.placements[0].id);
+        let other = capture(scene.clone(), &nucleus::new_uid("r")).unwrap();
+        assert_ne!(before.elements[0].id, other.elements[0].id);
+        assert!(
+            !serde_json::to_string(&before)
+                .unwrap()
+                .contains(&local_group)
+        );
+        scene.placements[1].selected = false;
+        assert!(capture(scene.clone(), &host).is_err());
+        scene.placements[1].selected = true;
+        scene.placements[0].geometry.position = [95., 18.];
+        let selected = capture(scene, &host).unwrap();
+        let base = json!({"layout":before,"host":host,"revision":3,"separate_view":false,"can_edit":true,"client":ws::Client::default()});
+        let update = compare(base.clone(), selected.clone(), false).unwrap();
+        assert_eq!(update["change"]["operation"], "presentation");
+        assert_eq!(update["change"]["edits"].as_array().unwrap().len(), 3);
+        let mut filtered = base;
+        filtered["separate_view"] = json!(true);
+        assert!(compare(filtered, selected, false).is_err());
+    }
+
+    #[test]
+    fn screen_pins_and_opted_in_static_note_colours_exclude_local_themes_and_dynamic_paint() {
+        let mut scene = flat();
+        scene.workspaces[0]
+            .style
+            .tokens
+            .insert("SandBorder".into(), "#daeff0".into());
+        let metadata = &mut scene.placements[0].metadata;
+        metadata.pinned = Some(canvas::Pinned {
+            anchor: [1., 0.],
+            offset: [-5., 35.],
+            scale: 1.25,
+        });
+        metadata
+            .tokens
+            .insert("SandBackground".into(), "#223344".into());
+        let capture = |snapshot: canvas::Snapshot| {
+            let mut projection = Projection {
+                colours: true,
+                selected: true,
+                ..Default::default()
+            };
+            projection.append(snapshot)?;
+            projection.finish()
+        };
+        let layout = capture(scene.clone()).unwrap();
+        let value = json!(layout);
+        let id = layout.elements[0].id.as_str();
+        assert_eq!(
+            value["presentation"][id]["pinned"]["offset"],
+            json!([-5., 35.])
+        );
+        assert_eq!(
+            value["presentation"][id]["tokens"]["SandBackground"],
+            "#223344"
+        );
+        assert!(!value.to_string().contains("#daeff0"));
+        scene.placements[0].metadata.paint.insert(
+            "SandBorder".into(),
+            canvas::style::Paint {
+                input: "private".into(),
+                choices: vec!["#aabbcc".into()],
+                ttl_ms: 300,
+                paused: false,
+            },
+        );
+        assert!(capture(scene).is_err());
+    }
 }

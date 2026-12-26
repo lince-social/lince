@@ -1,0 +1,591 @@
+use super::*;
+use engine::workspace_sync::{Layout, Listing, ListingTarget, Presentation, PresentationEdit};
+use nucleus::canvas::Pinned;
+
+fn note(text: &str, x: f64) -> Element {
+    element(
+        ComponentState::Text { text: text.into() },
+        [x, 5.],
+        [160., 54.],
+    )
+}
+
+fn pin() -> Pinned {
+    Pinned {
+        anchor: [1., 0.],
+        offset: [-20., 25.],
+        scale: 1.5,
+    }
+}
+
+fn grouped() -> Layout {
+    let group = nucleus::new_uid("group");
+    let mut layout = Layout {
+        elements: vec![note("one", -100.), note("two", 100.), note("pin", 0.)],
+        ..Default::default()
+    };
+    for e in &layout.elements[..2] {
+        layout.presentation.insert(
+            e.id.clone(),
+            Presentation {
+                group: Some(group.clone()),
+                ..Default::default()
+            },
+        );
+    }
+    layout.presentation.insert(
+        layout.elements[2].id.clone(),
+        Presentation {
+            pinned: Some(pin()),
+            ..Default::default()
+        },
+    );
+    layout
+}
+
+async fn publish(engine: &Engine, layout: &Layout) -> String {
+    act(
+        engine,
+        Command::Publish {
+            name: "Shared notes".into(),
+            policy: policy(false),
+            layout: json!(layout),
+        },
+        None,
+    )
+    .await
+    .unwrap()
+    .created
+    .unwrap()
+}
+
+#[tokio::test]
+async fn exact_selection_edits_merge_independent_work_and_review_overlapping_groups() {
+    let (engine, _, _, guest) = fixture().await;
+    let layout = grouped();
+    let workspace = publish(&engine, &layout).await;
+    let view = engine
+        .workspace_view(Some(&guest), &workspace, &Client::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(view["layout"], json!(layout));
+    let mut selected = layout.clone();
+    let omitted = selected.elements.pop().unwrap();
+    selected.presentation.remove(&omitted.id);
+    selected.elements[0].geometry.position = [-50., 25.];
+    selected.elements[1].component = note("updated", 0.).component;
+    let change = layout.compare_selection(&selected).unwrap();
+    let preview = act(
+        &engine,
+        Command::Preview {
+            workspace: workspace.clone(),
+            change: change.clone(),
+        },
+        Some(&guest),
+    )
+    .await
+    .unwrap()
+    .data
+    .unwrap();
+    assert_eq!(preview["layout_before"], json!(layout));
+    assert_eq!(
+        preview["layout_after"]["elements"][1]["component"]["state"]["text"],
+        "updated"
+    );
+    assert_eq!(
+        preview["layout_after"]["elements"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(preview["consequences"], json!([]));
+    propose(
+        &engine,
+        &workspace,
+        Change::Resize {
+            element: omitted.id.clone(),
+            size: [240., 60.],
+        },
+        None,
+    )
+    .await;
+    let command = Command::Propose {
+        workspace: workspace.clone(),
+        base_revision: 1,
+        request_id: nucleus::new_uid("request"),
+        change,
+    };
+    let result = act(&engine, command.clone(), Some(&guest))
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert_eq!(result["state"], "applied");
+    assert_eq!(result["revision"], 3);
+    assert_eq!(
+        act(&engine, command, Some(&guest))
+            .await
+            .unwrap()
+            .data
+            .unwrap(),
+        result
+    );
+    let after = engine
+        .workspace_view(None, &workspace, &Client::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        after["layout"]["elements"][2]["geometry"]["size"],
+        json!([240., 60.])
+    );
+    assert_eq!(
+        after["layout"]["presentation"][omitted.id.as_str()]["pinned"],
+        json!(pin())
+    );
+    selected.elements[0].geometry.position = [-18., 32.];
+    let reply = act(
+        &engine,
+        Command::Propose {
+            workspace: workspace.clone(),
+            base_revision: 1,
+            request_id: nucleus::new_uid("request"),
+            change: layout.compare_selection(&selected).unwrap(),
+        },
+        Some(&guest),
+    )
+    .await
+    .unwrap()
+    .data
+    .unwrap();
+    assert_eq!(reply["state"], "pending");
+    assert_eq!(revision(&engine, &workspace).await, 3);
+    let mut partial = selected.clone();
+    partial.elements.truncate(1);
+    partial.presentation.clear();
+    assert!(layout.compare_selection(&partial).is_err());
+    assert!(
+        act(
+            &engine,
+            Command::Preview {
+                workspace: workspace.clone(),
+                change: Change::Move {
+                    element: layout.elements[0].id.clone(),
+                    position: [0., 0.]
+                }
+            },
+            Some(&guest)
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(revision(&engine, &workspace).await, 3);
+}
+
+#[tokio::test]
+async fn restricted_record_members_cannot_be_inferred_from_filtered_groups_or_pin_colours() {
+    let (engine, _, record, guest) = fixture().await;
+    let mut layout = grouped();
+    let member = layout.elements[0].id.clone();
+    let group = layout.presentation[&member].group.clone().unwrap();
+    layout.elements[0].component = Component::Builtin {
+        state: ComponentState::Record {
+            record: record.clone(),
+            mode: Default::default(),
+            start_call: None,
+        },
+    };
+    let workspace = publish(&engine, &layout).await;
+    let other = store::records::create(
+        &engine.store.pool,
+        store::records::NewRecord {
+            slug: None,
+            kind: nucleus::RecordKind::Person,
+            head: "Second editor",
+            body: "",
+            quantity: store::exact::zero(),
+        },
+    )
+    .await
+    .unwrap()
+    .uid;
+    engine
+        .act(
+            Action::AssignRoles {
+                person: other.clone(),
+                roles: vec!["Editor".into()],
+                expected_revision: 0,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let revision = store::auth::person_access(&engine.store.pool, &guest)
+        .await
+        .unwrap()
+        .map_or(0, |a| a.revision);
+    store::auth::compare_and_set_read_filter(
+        &engine.store.pool,
+        &guest,
+        Some(r#"{"any":[]}"#),
+        revision,
+    )
+    .await
+    .unwrap();
+    let full = engine
+        .workspace_view(Some(&other), &workspace, &Client::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(full["layout"], json!(layout));
+    assert!(
+        engine
+            .workspace_view(Some(&guest), &workspace, &Client::default(), false)
+            .await
+            .is_err()
+    );
+    let view = engine
+        .workspace_view(Some(&guest), &workspace, &Client::default(), true)
+        .await
+        .unwrap();
+    let wire = view.to_string();
+    for private in [&member, &group, &record] {
+        assert!(!wire.contains(private.as_str()));
+    }
+    assert_eq!(view["can_edit"], false);
+    let permitted: Layout = serde_json::from_value(view["layout"].clone()).unwrap();
+    assert_eq!(permitted.elements.len(), 2);
+    assert_eq!(permitted.presentation.len(), 1);
+    permitted.validate().unwrap();
+    let mut unsafe_style = layout.clone();
+    unsafe_style
+        .presentation
+        .get_mut(&member)
+        .unwrap()
+        .tokens
+        .insert("SandBackground".into(), "#334455".into());
+    assert!(unsafe_style.validate().is_err());
+    for key in ["record", "SandBackground", "SandBorder"] {
+        let mut bad = layout.clone();
+        bad.presentation
+            .get_mut(&layout.elements[2].id)
+            .unwrap()
+            .tokens
+            .insert(key.into(), record.clone());
+        assert!(bad.validate().is_err());
+    }
+    let mut invalid = layout;
+    let id = invalid.elements[2].id.clone();
+    invalid
+        .presentation
+        .get_mut(&id)
+        .unwrap()
+        .pinned
+        .as_mut()
+        .unwrap()
+        .anchor[0] = 1.2;
+    assert!(invalid.validate().is_err());
+}
+
+#[tokio::test]
+async fn static_note_colours_need_review_and_receipts_never_restore_revoked_edit_authority() {
+    let (engine, _, _, actor) = fixture().await;
+    let layout = grouped();
+    let workspace = publish(&engine, &layout).await;
+    let id = layout.elements[2].id.clone();
+    let mut selected = Layout {
+        elements: vec![layout.elements[2].clone()],
+        ..Default::default()
+    };
+    selected.presentation.insert(
+        id.clone(),
+        Presentation {
+            pinned: Some(pin()),
+            tokens: [("SandBackground".into(), "#334455".into())].into(),
+            ..Default::default()
+        },
+    );
+    let change = layout.compare_selection(&selected).unwrap();
+    let command = Command::Propose {
+        workspace: workspace.clone(),
+        base_revision: 1,
+        request_id: nucleus::new_uid("request"),
+        change,
+    };
+    let pending = act(&engine, command.clone(), Some(&actor))
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert_eq!(pending["state"], "pending");
+    let proposal = pending["proposal"].as_str().unwrap();
+    let review_preview = Command::PreviewProposal {
+        workspace: workspace.clone(),
+        proposal: proposal.into(),
+    };
+    let preview = act(&engine, review_preview.clone(), None)
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert_eq!(
+        preview["layout_after"]["presentation"][id.as_str()]["tokens"]["SandBackground"],
+        "#334455"
+    );
+    let mut restricted = policy(false);
+    restricted["editors"] = json!({"everyone":false,"actors":[],"roles":[]});
+    approve_change(&engine, &workspace, Change::Policy { policy: restricted }).await;
+    assert!(act(&engine, command, Some(&actor)).await.is_err());
+    assert!(act(&engine, review_preview, None).await.is_err());
+    assert!(review(&engine, &workspace, proposal, true).await.is_err());
+    let host = engine
+        .workspace_view(None, &workspace, &Client::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(host["layout"], json!(layout));
+}
+
+#[tokio::test]
+async fn presentation_never_reactivates_suspended_controls_or_changes_a_hit_target_without_review()
+{
+    let (engine, workspace, record, _) = fixture().await;
+    let button = element(
+        ComponentState::Button {
+            label: "Apply".into(),
+            action: json!({"action":"workspace-record","record":record,"changes":{"quantity":"+=1"}}),
+        },
+        [10., 20.],
+        [150., 80.],
+    );
+    let id = button.id.clone();
+    approve_change(&engine, &workspace, Change::Add { element: button }).await;
+    approve_change(
+        &engine,
+        &workspace,
+        Change::Policy {
+            policy: policy(true),
+        },
+    )
+    .await;
+    let filtered = engine
+        .workspace_view(None, &workspace, &Client::default(), true)
+        .await
+        .unwrap();
+    assert_eq!(filtered["layout"]["disabled_controls"], json!([id]));
+    let change = Change::Presentation {
+        edits: vec![PresentationEdit {
+            element: id.clone(),
+            record: None,
+            geometry: Some(Geometry {
+                position: [0., 0.],
+                size: [100., 100.],
+            }),
+            text: None,
+            presentation: None,
+        }],
+    };
+    assert!(
+        act(
+            &engine,
+            Command::Preview {
+                workspace: workspace.clone(),
+                change
+            },
+            None
+        )
+        .await
+        .is_err()
+    );
+    let pending = propose(
+        &engine,
+        &workspace,
+        Change::Move {
+            element: id.clone(),
+            position: [42., 43.],
+        },
+        None,
+    )
+    .await;
+    assert_eq!(pending["state"], "pending");
+    review(
+        &engine,
+        &workspace,
+        pending["proposal"].as_str().unwrap(),
+        true,
+    )
+    .await
+    .unwrap();
+    let current = engine
+        .workspace_view(None, &workspace, &Client::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(current["layout"]["disabled_controls"], json!([id]));
+}
+
+fn listing(target: ListingTarget) -> Listing {
+    Listing {
+        uid: nucleus::new_uid("r"),
+        title: "Design group".into(),
+        description: "Shared study".into(),
+        tags: vec![],
+        target,
+    }
+}
+
+async fn checked(engine: &Engine, listing: &Listing) -> Command {
+    let preview = act(
+        engine,
+        Command::PreviewListing {
+            listing: listing.clone(),
+        },
+        None,
+    )
+    .await
+    .unwrap()
+    .data
+    .unwrap();
+    Command::PublishListing {
+        listing: listing.clone(),
+        proof: preview["proof"].as_str().unwrap().into(),
+    }
+}
+
+#[tokio::test]
+async fn catalog_is_an_independent_record_with_review_retry_and_fresh_workspace_authority() {
+    let (engine, workspace, _, actor) = fixture().await;
+    let listing = listing(ListingTarget::Hosted {
+        workspace: workspace.clone(),
+    });
+    assert!(
+        act(
+            &engine,
+            Command::PreviewListing {
+                listing: listing.clone()
+            },
+            Some(&actor)
+        )
+        .await
+        .is_err()
+    );
+    let stale = checked(&engine, &listing).await;
+    propose(
+        &engine,
+        &workspace,
+        Change::Rename {
+            name: "New destination".into(),
+        },
+        None,
+    )
+    .await;
+    assert!(act(&engine, stale, None).await.is_err());
+    assert!(
+        store::records::get(&engine.store.pool, &listing.uid)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let publish = checked(&engine, &listing).await;
+    for _ in 0..2 {
+        let reply = act(&engine, publish.clone(), None).await.unwrap();
+        assert_eq!(reply.created.as_deref(), Some(listing.uid.as_str()));
+    }
+    assert_eq!(revision(&engine, &workspace).await, 2);
+    let open = Command::OpenListing {
+        record: listing.uid.clone(),
+    };
+    let receipt = act(&engine, open.clone(), Some(&actor))
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert_eq!(receipt["destination"]["workspace"], workspace);
+    assert!(receipt["destination"].get("layout").is_none());
+    let mut changed = policy(false);
+    changed["viewers"] = json!({"everyone":false,"actors":[],"roles":[]});
+    approve_change(&engine, &workspace, Change::Policy { policy: changed }).await;
+    assert!(act(&engine, open.clone(), Some(&actor)).await.is_err());
+    engine
+        .act(
+            Action::DeleteRecord {
+                target: listing.uid,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(act(&engine, open, None).await.is_err());
+    assert_eq!(revision(&engine, &workspace).await, 3);
+}
+
+#[tokio::test]
+async fn template_catalog_checks_both_records_and_never_returns_or_executes_source() {
+    use nucleus::canvas::declaration::{Definition, Template};
+    let (engine, _, _, actor) = fixture().await;
+    let source = Definition {
+        uid: nucleus::new_uid("r"),
+        slug: "study-template".into(),
+        name: "Study".into(),
+        description: "Private template contents".into(),
+        layout: serde_json::from_value(json!({"version":1,"physics":false,"items":[]})).unwrap(),
+    };
+    let body = Template::export(&source)
+        .unwrap()
+        .render(false)
+        .unwrap()
+        .root;
+    let record = engine
+        .act(
+            Action::CreateRecord {
+                slug: None,
+                kind: nucleus::RecordKind::Plain,
+                head: "Shared template".into(),
+                body,
+                quantity: 0.,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let listing = listing(ListingTarget::Template {
+        record: record.clone(),
+    });
+    act(&engine, checked(&engine, &listing).await, None)
+        .await
+        .unwrap();
+    let open = Command::OpenListing {
+        record: listing.uid.clone(),
+    };
+    let reply = act(&engine, open.clone(), Some(&actor))
+        .await
+        .unwrap()
+        .data
+        .unwrap();
+    assert_eq!(reply["destination"]["template"], record);
+    assert!(!reply.to_string().contains("Private template contents"));
+    let role = store::auth::role_by_name(&engine.store.pool, "Editor")
+        .await
+        .unwrap()
+        .unwrap();
+    store::role_policies::set(
+        &engine.store.pool,
+        role,
+        &json!({"read":{"uid_eq":listing.uid},"grants":[]}),
+        0,
+    )
+    .await
+    .unwrap();
+    assert!(act(&engine, open.clone(), Some(&actor)).await.is_err());
+    engine
+        .act(
+            Action::EditRecordText {
+                target: record,
+                head: None,
+                body: Some("No longer a template".into()),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(act(&engine, open, None).await.is_err());
+}

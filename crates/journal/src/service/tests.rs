@@ -900,6 +900,8 @@ fn camera_motion_skips_workspace_capture_but_edits_and_undo_wake_it() {
     let (first, scene) = tx.read_version().recv_timeout(wait).unwrap();
     assert_eq!(first, tx.workspace_sequence());
     let pid = scene.placements[&card].workspace;
+    let other = Pid(pid.0 ^ 1);
+    assert!(tx.workspace_changed_since(other, 0));
     let mut cameras = scene.workspaces[&pid].cameras;
     cameras.flat.zoom = 3.;
     tx.push(Batch {
@@ -910,13 +912,19 @@ fn camera_motion_skips_workspace_capture_but_edits_and_undo_wake_it() {
     assert!(moved_view > first);
     assert_eq!(tx.sequence(), moved_view);
     assert_eq!(tx.workspace_sequence(), first);
+    assert!(!tx.workspace_changed_since(pid, first));
     tx.push(moved(card, 10., 1));
     let (edited, _) = tx.read_version().recv_timeout(wait).unwrap();
     assert_eq!(tx.workspace_sequence(), edited);
+    assert!(tx.workspace_changed_since(pid, first));
+    assert!(!tx.workspace_changed_since(other, first));
+    assert!(!tx.workspace_changed_since(pid, edited));
     tx.undo_at(false, edited, Box::new(|| true)).recv_timeout(wait).unwrap().unwrap();
     let (undone, _) = tx.read_version().recv_timeout(wait).unwrap();
     assert!(undone > edited);
     assert_eq!(tx.workspace_sequence(), undone);
+    assert!(tx.workspace_changed_since(pid, edited));
+    assert!(!tx.workspace_changed_since(other, edited));
     drop(senders);
     journal.close();
 }

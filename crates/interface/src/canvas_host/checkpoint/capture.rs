@@ -196,8 +196,17 @@ fn item(
     Ok(result)
 }
 
+#[cfg(test)]
 pub(super) fn definitions(scene: &Scene) -> Result<Vec<(Pid, u64, Definition)>, String> {
-    let index = snapshot::Index::new(scene)?;
+    changed(scene, |_| true)
+}
+
+pub(super) fn changed(
+    scene: &Scene,
+    mut dirty: impl FnMut(Pid) -> bool,
+) -> Result<Vec<(Pid, u64, Definition)>, String> {
+    let mut index = snapshot::Index::new(scene)?;
+    index.spaces.retain(|_, pid| dirty(*pid));
     if index.spaces.is_empty() {
         return Ok(vec![]);
     }

@@ -91,28 +91,46 @@ pub enum FlushError {
 struct Shared {
     sequence: AtomicU64,
     workspace_sequence: AtomicU64,
+    any_workspace: AtomicU64,
+    workspace_changes: [AtomicU64; 32],
     stop: AtomicBool,
     failed: AtomicBool,
     labels: std::sync::Mutex<(Option<Text>, Option<Text>)>,
 }
 
 impl Shared {
-    fn changed(&self, sequence: u64, ops: &[lince_scene::SceneOp]) {
-        use lince_scene::{SceneOp, WorkspaceValue};
-        if ops.iter().any(|op| {
-            !matches!(
-                op,
+    fn workspace_stamp(&self, pid: lince_scene::Pid) -> &AtomicU64 {
+        &self.workspace_changes[pid.0 as usize % self.workspace_changes.len()]
+    }
+
+    fn changed(&self, sequence: u64, scene: &Scene, ops: &[lince_scene::SceneOp]) {
+        use lince_scene::{Pid, SceneOp, WorkspaceValue};
+        let mut changed = false;
+        for op in ops {
+            let workspace = match op {
                 SceneOp::SetOutput { .. }
-                    | SceneOp::SetWorkspace {
-                        value: WorkspaceValue::Cameras(_),
-                        ..
-                    }
-                    | SceneOp::Setting {
-                        pid: lince_scene::Pid::NIL,
-                        ..
-                    }
-            )
-        }) {
+                | SceneOp::SetWorkspace {
+                    value: WorkspaceValue::Cameras(_),
+                    ..
+                }
+                | SceneOp::Setting { pid: Pid::NIL, .. } => continue,
+                SceneOp::SetWorkspace { pid, .. } => Some(*pid),
+                SceneOp::Setting { pid, .. } if scene.workspaces.contains_key(pid) => Some(*pid),
+                SceneOp::Setting { pid, .. }
+                | SceneOp::SetPlacement { pid, .. }
+                | SceneOp::SetSpatial { pid, .. } => {
+                    scene.placements.get(pid).map(|p| p.workspace)
+                }
+                _ => None,
+            };
+            changed = true;
+            let Some(pid) = workspace else {
+                self.any_workspace.store(sequence, Ordering::Release);
+                break;
+            };
+            self.workspace_stamp(pid).store(sequence, Ordering::Release);
+        }
+        if changed {
             self.workspace_sequence.store(sequence, Ordering::Release);
         }
     }
@@ -160,6 +178,11 @@ impl std::fmt::Debug for Sender {
 impl Sender {
     pub fn workspace_sequence(&self) -> u64 {
         self.shared.workspace_sequence.load(Ordering::Acquire)
+    }
+
+    pub fn workspace_changed_since(&self, pid: lince_scene::Pid, sequence: u64) -> bool {
+        self.shared.any_workspace.load(Ordering::Acquire) > sequence
+            || self.shared.workspace_stamp(pid).load(Ordering::Acquire) > sequence
     }
 
     pub fn sequence(&self) -> u64 {
@@ -713,7 +736,7 @@ fn run<S: Storage>(
                 Msg::Batch(batch) => {
                     let (pushed, result) = core.push(t, wall, &batch);
                     if pushed.written > 0 {
-                        shared.changed(core.next_seq(), &batch.ops);
+                        shared.changed(core.next_seq(), core.scene(), &batch.ops);
                     }
                     if batch.group != 0 && pushed.written > 0 {
                         relabel(&mut core, &mut events, &mut waiting);
@@ -780,7 +803,7 @@ fn run<S: Storage>(
                         }
                         let (pushed, disk) = core.push(t, wall, &batch);
                         if pushed.written > 0 {
-                            shared.changed(core.next_seq(), &batch.ops);
+                            shared.changed(core.next_seq(), core.scene(), &batch.ops);
                         }
                         if let Err(e) = disk {
                             shared.fail(&mut events, &e);
@@ -801,7 +824,7 @@ fn run<S: Storage>(
                     }
                     let (undone, result) = core.undo(t, wall, redo);
                     if let Some(group) = &undone {
-                        shared.changed(core.next_seq(), &group.applied);
+                        shared.changed(core.next_seq(), core.scene(), &group.applied);
                     }
                     relabel(&mut core, &mut events, &mut waiting);
                     let _ = reply.send(undone);

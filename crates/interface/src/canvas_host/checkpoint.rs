@@ -390,7 +390,7 @@ impl Service {
                 || covered != Some(current)
                     && (quiet.elapsed() >= QUIET || since.elapsed() >= self.sources.interval())
             {
-                match self.pass(closing) {
+                match self.pass(closing, covered) {
                     Ok(()) => {
                         error = None;
                         covered = Some(current);
@@ -413,7 +413,7 @@ impl Service {
         }
     }
 
-    fn pass(&mut self, closing: bool) -> io::Result<()> {
+    fn pass(&mut self, closing: bool, covered: Option<u64>) -> io::Result<()> {
         let (sequence, scene) = self
             .reader
             .read_version()
@@ -422,7 +422,15 @@ impl Service {
         self.reader
             .flush_blocking(TIMEOUT)
             .map_err(|e| io::Error::other(format!("Journal flush failed: {e:?}")))?;
-        let definitions = capture::definitions(&scene).map_err(io::Error::other)?;
+        let definitions = capture::changed(&scene, |pid| {
+            covered.is_none_or(|last| self.reader.workspace_changed_since(pid, last))
+                || self
+                    .files
+                    .cache
+                    .get(&pid)
+                    .is_none_or(|cached| !self.files.fresh(pid, cached))
+        })
+        .map_err(io::Error::other)?;
         self.files.cache.retain(|pid, _| {
             scene.workspaces.contains_key(pid) && crate::trash::trashed_at(&scene, *pid).is_none()
         });
@@ -438,7 +446,8 @@ impl Service {
                 .then_some(*pid)
             })
             .collect();
-        let mut status = BTreeMap::new();
+        let mut status = self.status.clone();
+        status.retain(|pid, _| self.files.cache.contains_key(pid));
         let mut failure = None;
         for (pid, workspace, definition) in definitions {
             let result = self
@@ -637,6 +646,28 @@ mod tests {
                 .unwrap();
         }
         (scene, ws)
+    }
+
+    #[test]
+    fn unchanged_workspaces_skip_component_projection() {
+        let (mut scene, old) = desk();
+        let new = Pid::generate();
+        scene
+            .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+                workspace: Workspace::new(new, "Empty desk", 1),
+                settings: vec![],
+            })))
+            .unwrap();
+        let item = scene.workspaces[&old].z_order[0];
+        scene.settings.insert(
+            (item, super::super::METADATA.into()),
+            Value::Text("invalid".into()),
+        );
+        assert!(capture::definitions(&scene).is_err());
+        let result = capture::changed(&scene, |pid| pid == new).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].0, new);
+        assert_eq!(result[0].2.name, "Empty desk");
     }
 
     #[test]

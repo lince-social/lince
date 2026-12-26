@@ -15,6 +15,7 @@ const SAFETY_DECAY_FRAMES: u32 = 600;
 pub const SAFETY_MIN_NS: u32 = NS_PER_MS as u32;
 pub const SAFETY_MAX_NS: u32 = 3 * NS_PER_MS as u32;
 pub const LEAD_MIN_NS: u64 = 1_500_000;
+const FULL_FLAT_GPU_PRIOR_NS: u32 = 4_000_000;
 pub(crate) const SPATIAL_GPU_PRIOR_NS: u32 = 10_000_000;
 
 #[derive(Clone, Debug)]
@@ -87,7 +88,7 @@ impl LeadEstimator {
             cpu: [Window::new(), Window::new(), Window::new()],
             gpu: [Window::new(), Window::new(), Window::new()],
             cpu_p95: [500_000, 600_000, 1_500_000],
-            gpu_p95: [1_000_000, 4_000_000, SPATIAL_GPU_PRIOR_NS],
+            gpu_p95: [1_000_000, FULL_FLAT_GPU_PRIOR_NS, SPATIAL_GPU_PRIOR_NS],
             gpu_tail: [0; 3],
             safety_ns: SAFETY_MIN_NS,
             on_time_run: 0,
@@ -189,7 +190,9 @@ impl LeadEstimator {
             let mut tail = self.gpu_tail[c].max(self.late_hold(class));
             if self.full_redraw_pressure(class) {
                 let p95 = self.gpu_p95[c];
-                tail = tail.max(p95.saturating_add(p95 / 2));
+                tail = tail
+                    .max(p95.saturating_add(p95 / 2))
+                    .max(self.late_gpu[c].min(FULL_FLAT_GPU_PRIOR_NS));
             }
             g.max(u64::from(tail).min(period_ns / 2))
         };
@@ -868,6 +871,31 @@ mod tests {
             e.record_gpu(full, 4_000_000);
         }
         assert_eq!(e.lead(full, 0, 0, P), 7_500_000, "old GPU miss");
+    }
+
+    #[test]
+    fn sparse_full_redraw_misses_outlast_the_short_sample_window() {
+        let full = FrameClass::FullFlat;
+        let mut c = clock(800, 1_250);
+        for _ in 0..4 {
+            c.lead.record_gpu(full, 6_400_000);
+            c.lead.record_late_gpu(full, 6_400_000);
+            c.lead.record_flip(true);
+            for _ in 0..74 {
+                c.lead.record_gpu(full, 1_250_000);
+                c.lead.record_flip(false);
+            }
+        }
+        let (latch, target) = c.pick(&ctx(1_000 * MS, full), 0);
+        assert!(latch + 800_000 + 6_400_000 <= target);
+        assert_eq!(c.lead.gpu_estimate(full, 0), 1_250_000);
+        assert_eq!(c.lead.lead(FrameClass::Partial, 0, 0, P), 5_050_000);
+        assert_eq!(c.lead.lead(full, 0, 0, 6 * MS), 5 * MS);
+        for _ in 0..SAFETY_DECAY_FRAMES {
+            c.lead.record_gpu(full, 1_250_000);
+            c.lead.record_flip(false);
+        }
+        assert_eq!(c.lead.lead(full, 0, 0, P), 4_950_000);
     }
 
     #[test]

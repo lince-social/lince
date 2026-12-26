@@ -82,6 +82,15 @@ def plans(args):
                                    study=name, copies=copies, rep=rep+1, side=side)
 
 
+def remaining(trials, start_at):
+    for index, trial in enumerate(trials):
+        if trial["name"] == start_at:
+            if trial.get("side") == "enabled":
+                index -= 1
+            return trials[index:]
+    raise ValueError(f"Unknown trial {start_at}")
+
+
 def case(plan):
     mode = plan["mode"]
     if mode=="requirements":
@@ -387,6 +396,7 @@ def main():
     parser.add_argument("--suite",choices=["all","requirements","memory","workflow","motion","live","studies","media","proxy","adoption","idle"],required=True)
     parser.add_argument("--study",choices=COMPARISONS)
     parser.add_argument("--only",help="Repeat one named media, proxy or requirements case")
+    parser.add_argument("--start-at",help="Continue an interrupted full Park run from this case or pair in a fresh directory")
     parser.add_argument("--scale",type=int,choices=(1,10,100))
     parser.add_argument("--repetition",type=int,choices=range(1,6))
     parser.add_argument("--short",action="store_true",help="Rehearsal only")
@@ -403,6 +413,13 @@ def main():
     if args.scale and (args.suite not in ("motion","live","workflow") or args.short):
         parser.error("--scale selects a full motion, live or workflow trial")
     trials = list(plans(args))
+    if args.start_at is not None:
+        if args.host != "park" or args.short or args.suite != "all" or args.only is not None:
+            parser.error("--start-at requires the full Park suite")
+        try:
+            trials = remaining(trials,args.start_at)
+        except ValueError as error:
+            parser.error(str(error))
     if args.only is not None:
         if args.suite not in ("media","proxy","requirements") or not any(c["name"]==args.only for c in trials):
             parser.error("Choose a named media, proxy or requirements trial in the selected suite")

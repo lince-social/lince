@@ -45,6 +45,16 @@ Run the relevant compositor, output configuration, input mapping and DRM policy 
 
 Resume only when the owner is in Park and has requested this session. Verify the running session and the pinned revision. Save the original display layout, modes, transforms, scaling and policy settings. Arrange automatic rollback before any change that could interrupt control. Use a test workspace and private data. Restore the baseline between experiments and at the end.
 
+### Unattended overnight run
+
+The owner will be asleep and unavailable. The 7–9 hours are an estimate for the Geist suite. Finish as soon as the required evidence is collected. Do not wait for answers, add filler work or repeat successful coverage.
+
+- Keep control of the session. Never log out, lock, suspend, reboot, replace the live compositor or disable the last usable output. Defer any transition without a tested independent return path. Check the connection and restore settings after each change. Bound every process and wait, preserve its logs and terminate only test processes on timeout.
+- Review existing evidence first. Run the full matrix once, without a duplicate setup pair. Its 165 passive/enabled pairs cover nine playback studies and two live controllers at three scales with five repetitions. They account for 6 h 25 min, measuring variation and the worst repetition. The other 45 cases cover controls, workflow, resources, media and idle behavior. Keep timing isolated from builds, downloads and other trials.
+- Collect per-case input, scene, flip, presentation, CPU, GPU, memory, resource and failure data where applicable. Monitor progress and remaining time. On interruption inspect the first failure, confirm a healthy session and [continue from the first outstanding case](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) in a new directory. Keep complete pairs together. Stop repeating a common failure and move to independent checks. Prioritize coverage before optional debugging.
+- If a fix is useful, reproduce narrowly, add a regression test and push coherent changes to `main`. Use `nix develop .#interface -c cargo fast` locally or manual Actions builds. Verify downloaded artifacts before use. Use release builds for timing. Wait for CI tests started here. Keep new results separate by revision and retest the affected paths first.
+- A new client or isolated nested build can run inside the current session. A rebuilt **Park host** needs a new session to take effect. Record the running host separately from each client. Leave a host replacement and its dependent measurements for a later login with the owner. Finish the report even if fixes or hardware checks remain open.
+
 ### Geist display measurements
 
 Verify that the [Actions display build](../../../.github/workflows/geist-display.yml) matches the revision in `audit.json`. Check its SHA-256 using the [artifact procedure](../../../.github/park-fixtures/geist/README.md#prepare-the-artifact) before reserving the laptop. Use Park’s presentation timestamps for the changed scene. Keep these results separate from offscreen Niri rehearsals.

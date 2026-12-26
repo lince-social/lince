@@ -52,7 +52,7 @@ python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
 
 ## Deferred Park timing
 
-Wait until the reference machine is running Park and available for an uninterrupted session. To check setup, run a complete passive and active pair at 10 roles for the first swing repetition.
+Wait until the reference machine is running Park and available for an uninterrupted session. Start with the full suite below. Use a single pair only for focused diagnosis, for example the first swing repetition at 10 roles.
 
 ```bash
 python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
@@ -69,6 +69,8 @@ python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
   --host park --isolated --suite all \
   --out "target/geist-audit/$run/park-all"
 ```
+
+If the full display run stops, inspect the failing case and verify the same session, revision, display settings and bundle before continuing. Use the full command with a fresh output directory and `--start-at NAME` for the first unattempted case. Starting at the enabled half also runs its passive partner to preserve a contiguous comparison. Each continuation reports only its own cases. Preserve all segments, including failures and incomplete pairs. Reconcile the 375 unique planned names and full pairs across segments before claiming coverage.
 
 ## Suites and evidence
 

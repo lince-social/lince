@@ -12,6 +12,7 @@ description = "The built-in components of the interface, on the content core."
 measure = ["lince-content/measure"]
 
 [dependencies]
+fastrand = "=2.5.0"
 lince-content = { path = "../content" }
 # The old icons and icon buttons, and tooltips (the Custom heading's info, refresh and save).
 lince-controls = { path = "../controls" }

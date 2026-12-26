@@ -7219,6 +7219,7 @@ dependencies = [
 name = "lince-components"
 version = "0.1.0"
 dependencies = [
+ "fastrand",
  "image 0.25.10",
  "lince-boards",
  "lince-component-hosts",

@@ -1,5 +1,6 @@
 pub mod card;
 pub mod castles;
+mod catwalk;
 pub mod composition;
 pub mod editor;
 pub mod kanban;
@@ -24,6 +25,7 @@ pub enum Kind {
     TerminalCastle(terminal::TerminalDef),
     Composition(composition::CompositionDef),
     Castles,
+    Catwalk,
     Organ(organ::OrganDef),
 }
 
@@ -112,6 +114,7 @@ impl Components {
             Kind::TerminalCastle(def) => terminal::terminal_castle(self.sessions.clone(), def),
             Kind::Composition(def) => composition::composition_in(def, self.compositions.clone()),
             Kind::Castles => castles::castles_component(self.castles.clone()),
+            Kind::Catwalk => catwalk::castle(),
             Kind::Organ(def) => organ::organ_castle(def, self.organ.clone()),
         }
     }

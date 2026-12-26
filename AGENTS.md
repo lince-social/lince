@@ -1,16 +1,17 @@
 Push coherent changes to `main`. No worktrees. No code comments.
 Ignore disk space and backward compatibility.
 
-Run Cargo in a Nix shell. Keep all Cargo targets under `target/`.
-Reserve `target/` for build outputs and test results.
+Run builds and compute-intensive tests in GitHub Actions whenever possible.
+Use debug builds by default. Use release builds for performance measurements
+and other work that requires an optimized binary.
+CI is manual. Wait for any CI tests you start.
+Wait for release builds only when I ask.
 
-Build the dev desktop with `nix develop .#interface -c cargo fast`.
-Reuse `target/debug/lince` across tests.
+Local tests are fine. Reuse matching Actions artifacts and existing binaries
+across tests to keep the local workload light.
+Run local Cargo commands in a Nix shell. If a local dev desktop build is
+necessary, use `nix develop .#interface -c cargo fast` and reuse `target/debug/lince`.
+Keep all Cargo targets under `target/`. Reserve it for build outputs and test results.
 
 Never write to `~/.local/state/lince`, `~/.local/share/lince` or `~/.config/lince`.
 Use a scratch HOME and XDG directories for tests and captures.
-
-CI is manual. Use it for parallel tests or fallback builds.
-Wait for any CI tests you start.
-
-Use release builds for performance. Wait for them only when I ask.

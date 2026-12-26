@@ -612,7 +612,9 @@ fn the_keyboard_reaches_the_panel_its_run_and_its_stop() {
             break;
         }
     }
-    assert_eq!(to_run.len(), 17, "{to_run:?}");
+    assert_eq!(to_run.len(), 19, "{to_run:?}");
+    assert_eq!(&to_run[2..4], ["History of Weekly pay", "Delete Weekly pay"]);
+    assert_eq!(&to_run[10..12], ["History of Rent", "Delete Rent"]);
     d.press(ENTER);
     assert_eq!(runs(&d).len(), 1);
     assert_eq!(focused(&d), "Stop", "the same button, now Stop");

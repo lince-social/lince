@@ -89,7 +89,8 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>, rule: Recor
         .iter()
         .find(|r| r.id == rule)
         .map_or_else(|| "rule".into(), super::Rule::label);
-    let row = look::row(w, frame, 8.0);
+    let row = look::wrap_row(w, frame);
+    w.reveal_after_layout(row);
     crate::form::title(w, row, &format!("Rule history · {label}"));
     let k1 = k.clone();
     look::button(w, row, "Close history", move |w| {

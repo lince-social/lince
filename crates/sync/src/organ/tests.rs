@@ -401,3 +401,27 @@ fn discovery_keeps_search_terms_and_the_selected_kind_across_independent_tools()
         && v["request"]["services"] == json!([]))
     );
 }
+
+#[test]
+fn public_profile_reads_the_published_name_without_promoting_a_read_only_viewer() {
+    let (mut d, calls) = loaded();
+    open_page(&mut d, "Public profile");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1, Request::Organ(Command::Act(v))
+        if v["request"]["command"] == "overview")
+    );
+    finish(
+        &mut d,
+        &calls,
+        json!({"profile":{
+            "editor":{"can_edit":false, "fields":null},
+            "published":{"fields":{"name":"Community garden","description":"Tools","claims":[]}}
+        }}),
+    );
+    let name = d.find(Role::TextInput, "Public display name").unwrap();
+    assert_eq!(d.c.w.field_text(name), Some("Community garden"));
+    let save = d.find(Role::Button, "Save shared public profile").unwrap();
+    assert!(d.c.w.rows.semantics[&save].disabled);
+    click(&mut d, "Back");
+    assert_eq!(calls.borrow().len(), 2);
+}

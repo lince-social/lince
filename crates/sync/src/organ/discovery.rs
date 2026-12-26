@@ -401,7 +401,11 @@ pub(super) fn profile(p: &Rc<Panel>, w: &mut W, parent: Node, saved: &Value) {
         parent,
         "One public profile for this Organ. Authorized saves sync to your devices and queue updates to the hosts you choose.",
     );
-    let fields = saved["editor"].get("fields").or_else(|| saved["published"].get("fields")).filter(|f| !f.is_null()).cloned().unwrap_or_else(|| json!({"name":"","description":"","area":"","contact":"","avatar":null,"banner":null,"claims":[]}));
+    let fields = [&saved["editor"]["fields"], &saved["published"]["fields"]]
+        .into_iter()
+        .find(|fields| fields.is_object())
+        .cloned()
+        .unwrap_or_else(|| json!({"name":"","description":"","area":"","contact":"","avatar":null,"banner":null,"claims":[]}));
     let image = w.signal(String::new());
     let container = look::stack(w, parent);
     gated(

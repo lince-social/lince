@@ -15,7 +15,7 @@ use crate::runs::Proposal;
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Overflow, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, World};
@@ -625,8 +625,11 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
         );
         let sheet = w.node(
             scroll,
-            NodeKind::Box,
-            LayoutStyle::column().w(Sizing::Fill(1.0)).clip(),
+            NodeKind::Scroll,
+            LayoutStyle {
+                overflow: [Overflow::Scroll, Overflow::Clip],
+                ..LayoutStyle::column().w(Sizing::Fill(1.0))
+            },
             Visual::NONE,
         );
         headings(w, sheet, &k, shown);
@@ -1043,10 +1046,10 @@ fn line(w: &mut World, parent: NodeIdx, owner: bool) -> Line {
         row,
         NodeKind::Box,
         LayoutStyle {
-            padding: [0.0, 8.0, 2.0, 0.0],
-            ..LayoutStyle::column()
-                .w(Sizing::Fixed(MARGIN))
-                .align(Align::End, Align::Start)
+            padding: [look::FOCUS_PAD, 0., 2., 0.],
+            ..LayoutStyle::row()
+                .gap(look::FOCUS_PAD)
+                .align(Align::Start, Align::Centre)
         },
         Visual::NONE,
     );
@@ -1741,10 +1744,27 @@ fn rule_cells(
             track(w, &k4, b, id);
         },
     );
+    let history_owner = k.clone();
+    let history = look::named_button(
+        w,
+        l.right,
+        "History",
+        &format!("History of {label}"),
+        move |w| history::open(w, &history_owner, id),
+    );
+    let showing = k.history.rule;
+    look::bind_button_selection(w, history, move |w| w.get(showing) == Some(id));
+    track(w, k, history, id);
+    let remove = w.node(
+        l.right,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fixed(MARGIN)),
+        Visual::NONE,
+    );
     let k5 = k.clone();
     form::part(
         w,
-        l.right,
+        remove,
         0.0,
         move |w| w.read(actions).then_some(()),
         move |w, slot, ()| {

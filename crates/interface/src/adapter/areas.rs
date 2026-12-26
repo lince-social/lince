@@ -220,8 +220,10 @@ impl super::Adapter {
         changes: RecordChanges,
         planar: Option<&crate::bus::PlanarTransition>,
     ) -> Result<MutationOk, Arc<str>> {
+        let persistent = planar.map_or(Ok(true), |g| g.permit.persistent())?;
+        let writer = self.area_writer.as_ref().filter(|_| persistent);
         let defaults = planar
-            .filter(|g| g.permit.is_board())
+            .filter(|g| persistent && g.permit.is_board())
             .and_then(|guard| board_concepts(&guard.quantity, &changes));
         let preview = Action::PreviewAreaTransition {
             target,
@@ -281,7 +283,7 @@ impl super::Adapter {
             }
         }
         let request_id = nucleus::new_uid("area");
-        if let Some(writer) = &self.area_writer {
+        if let Some(writer) = writer {
             writer.prepare(&request_id, &preview).await?;
         }
         if let Some(guard) = planar {
@@ -293,7 +295,7 @@ impl super::Adapter {
                 tokio::time::timeout(std::time::Duration::from_secs(2), receive).await,
                 Ok(Ok(true))
             ) {
-                if let Some(writer) = &self.area_writer {
+                if let Some(writer) = writer {
                     writer.finish(&request_id).await;
                 }
                 return Err(
@@ -306,7 +308,7 @@ impl super::Adapter {
             preview,
         };
         let outcome = self.runtime.engine.act(apply, None).await;
-        if let Some(writer) = &self.area_writer {
+        if let Some(writer) = writer {
             writer.finish(&request_id).await;
         }
         match outcome {

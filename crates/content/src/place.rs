@@ -234,6 +234,44 @@ impl World {
         }
     }
 
+    pub fn set_crossing_scope(&mut self, temporary: fn(&World) -> bool) {
+        self.set_ext(std::rc::Rc::new(CrossingScope {
+            temporary,
+            approval: Default::default(),
+        }));
+    }
+
+    pub fn allow_temporary_crossing(&self) {
+        if let Some(scope) = self.ext::<CrossingScope>()
+            && !self.gated()
+            && (scope.temporary)(self)
+        {
+            scope
+                .approval
+                .set(Some((self.crossing_epoch(), std::time::Instant::now())));
+        }
+    }
+
+    fn crossing_access(&self) -> Access {
+        if self.gated() {
+            return Access::Denied;
+        }
+        if let Some(scope) = self.ext::<CrossingScope>()
+            && (scope.temporary)(self)
+        {
+            return match scope.approval.take() {
+                Some((epoch, time))
+                    if epoch == self.crossing_epoch()
+                        && time.elapsed() < std::time::Duration::from_secs(30) =>
+                {
+                    Access::Temporary(time)
+                }
+                _ => Access::Denied,
+            };
+        }
+        Access::Persistent
+    }
+
     pub fn invalidate_crossings(&mut self) {
         self.set_ext(std::rc::Rc::new(CrossingEpoch(
             self.crossing_epoch().wrapping_add(1),
@@ -281,6 +319,7 @@ impl World {
             record: change.record,
             poster: self.poster(),
             epoch: self.crossing_epoch(),
+            access: self.crossing_access(),
             crossing: Some(rules),
         }
     }
@@ -310,6 +349,7 @@ impl World {
                 record,
                 poster: self.poster(),
                 epoch: self.crossing_epoch(),
+                access: self.crossing_access(),
                 crossing: None,
             },
         ))
@@ -322,6 +362,18 @@ impl World {
     ) -> Option<()> {
         if self.gated() || permit.epoch != self.crossing_epoch() {
             return None;
+        }
+        let temporary = self
+            .ext::<CrossingScope>()
+            .is_some_and(|scope| (scope.temporary)(self));
+        match permit.access {
+            Access::Persistent if !temporary => (),
+            Access::Temporary(at)
+                if temporary && at.elapsed() < std::time::Duration::from_secs(30) =>
+            {
+                ()
+            }
+            _ => return None,
         }
         if let Some(rules) = &permit.crossing {
             let field = self.schema.id("quantity")?;
@@ -349,11 +401,24 @@ impl World {
     }
 }
 
+struct CrossingScope {
+    temporary: fn(&World) -> bool,
+    approval: std::cell::Cell<Option<(u64, std::time::Instant)>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Access {
+    Denied,
+    Temporary(std::time::Instant),
+    Persistent,
+}
+
 struct CrossingEpoch(u64);
 type CrossingRules = Vec<(ItemId, u32, AreaId, AreaRules)>;
 
 #[derive(Clone, Debug)]
 pub struct PlanarPermit {
+    access: Access,
     epoch: u64,
     crossing: Option<CrossingRules>,
     world: WorldId,
@@ -364,13 +429,24 @@ pub struct PlanarPermit {
 
 impl PartialEq for PlanarPermit {
     fn eq(&self, other: &Self) -> bool {
-        self.epoch == other.epoch
+        self.access == other.access
+            && self.epoch == other.epoch
             && self.crossing == other.crossing
             && (self.world, self.press, self.record) == (other.world, other.press, other.record)
     }
 }
 
 impl PlanarPermit {
+    pub fn persistent(&self) -> Result<bool, &'static str> {
+        match self.access {
+            Access::Persistent => Ok(true),
+            Access::Temporary(_) => Ok(false),
+            Access::Denied => {
+                Err("Unlock the workspace and approve the next Record change before crossing.")
+            }
+        }
+    }
+
     pub fn is_board(&self) -> bool {
         self.crossing.is_none()
     }

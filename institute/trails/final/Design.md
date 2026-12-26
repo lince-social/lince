@@ -1,6 +1,6 @@
 # Design
 
-[Final](README.md) · [Feature coverage](#coverage) · [Design primitives](#design-primitives) · [Visual standard](#standard) · [Component plan](#sequence) · [Acceptance](#release) · [Live sessions](#desk)
+[Final](README.md) · [Feature coverage](#coverage) · [Design primitives](#design-primitives) · [Visual standard](#standard) · [Core Castles](#sequence) · [Models and simulation](#models) · [Acceptance](#release) · [Live sessions](#desk)
 
 **Refactor the working interface in place.** Keep every feature and make the work easier to see and control. At rest, the Record, conversation, board or other subject should dominate. Within a page, a person should be able to name the subject, see its state, predict the next action and find the way back.
 
@@ -198,11 +198,13 @@ Distinguish first load, empty collection, no matches, offline, stale data, permi
 
 ## Component plan and order
 
+Track **everyday Castles and Sands** separately from **modeling tools** and **example models**. Count each workflow once in its own group. A motor example earns no coverage for Command, Karma, Transfer or a general mechanism. Preserve specialized tools and their numerical references. Prioritize the main components and the ability to create previously unknown objects.
+
 Start the [Sync live review](#sync) independently. Use **Organ** as the first complete pass through the inventory, rendering checks and [owner trial](#pilot). Carry the verified patterns into Sync, Record and comparisons, then Karma and Transfer, Fiote, Edit and simple Sands. Check Kanban and its dependencies whenever a shared change touches them. Extend the review to [all default components](#defaults).
 
 The names below describe proposed destinations. Keep existing names and routes where they already work. A section, inspector or disclosure can serve a focused task without adding another page. Each batch starts with the actual code and ends with a working round trip. These examples seed the inventory. They cannot substitute for it.
 
-[Shell](#shell) · [Organ](#organ) · [Sync](#sync) · [Record](#record) · [Comparisons](#comparisons) · [Karma](#karma) · [Transfer](#transfer) · [Fiote](#fiote) · [Edit](#edit) · [Sands](#sands) · [Kanban, Protein and Todo](#kanban)
+[Shell](#shell) · [Command](#command) · [Organ](#organ) · [Sync](#sync) · [Record](#record) · [Comparisons](#comparisons) · [Karma](#karma) · [Transfer](#transfer) · [Fiote](#fiote) · [Edit](#edit) · [Sands](#sands) · [Kanban, Protein and Todo](#kanban)
 
 <a id="shell"></a>
 
@@ -212,6 +214,14 @@ The names below describe proposed destinations. Keep existing names and routes w
 - **Back.** The [Organ header](../../../crates/sync/src/organ/navigation.rs) and [Sync header](../../../crates/sync/src/castle.rs) use [Previous](../../../crates/controls/src/icon_art.rs) to return to a page. Reserve overlapping squares for **Send to back** in the [workspace toolbar](../../../crates/workspace/src/item/bar.rs). Preserve the accessible name, focus return and the stacking command's icon.
 - **Behavior controls.** Inspect [Geist's controls](../../../crates/interface/src/geist/sync.rs) in the mounted Castle. At 363 px, keep **Prepare next action** below the primary content. Show Cancel only during preparation and Stop only while watching. While preparing or watching, surface the target, status, expiry and applicable Cancel or Stop control. Preserve review, withdrawal, authority boundaries and [existing tests](../../../crates/interface/src/geist/coverage_tests/sync_tests.rs).
 - **Local settings.** Keep device, interface and language preferences distinct from editing a contact or sharing with another Cell. Check search, direct navigation, reset scope and return to an unsaved form after switching language or theme.
+
+<a id="command"></a>
+
+### Command Castle
+
+- [ ] **Find and create.** Keep title and slug search, keyboard opening, shell draft and cancel together. Identify the match Enter opens. Distinguish creating a Command from executing it. Preserve pending drafts after a refusal, detour or late reply and prevent duplicate creation.
+- [ ] **Edit and run.** Keep the selected Command, language, editor choice, directory, save status and execution target clear. Preserve Bash, Lingua, checking, suggestions, undo, input, stop, credits and the output toggle. Make Run unavailable while starting or running. Never let the displayed directory differ from the submitted directory.
+- [ ] **Activity.** Retain running and finished processes, identity, outcome, output, terminal input and retention limits. Check [a Lingua run](../../../crates/interface/cases/lingua-command.case) and [restart](../../../crates/interface/cases/lingua-command-reopen.case). Check narrow and full size, refusal and removing a running view.
 
 <a id="organ"></a>
 
@@ -255,6 +265,38 @@ Keep the [existing routes](../../../crates/sync/src/castle.rs) and [process iden
 - **Record.** Give title and body the reading space. Keep identity, audience and pending edits visible. Group quantity, slug, assertions, planning, assignees, dates, estimates, timers, work logs and threads in the [existing view](../../../crates/records/src/view.rs). Preserve full, description, call and Fiote arrangements. Reveal empty properties on demand.
 - **Properties and related work.** Preserve schema and extension editing, links, rich content, assignment history, Trust and simulation entry points. Trace [actions](../../../crates/records/src/actions.rs) through the [adapter](../../../crates/interface/src/adapter/records.rs). Distinguish changing the Record from renaming or removing one presentation.
 - **Prove it.** Open two Records with the same title and two views of one Record. Edit one field, change the selection during a reply, undo a presentation change and reopen. Check real data, both views and which revision received the edit. Start with [direct opening](../../../crates/interface/verification/design/25-record-direct.case) and [Escape](../../../crates/interface/verification/design/25-record-esc.case).
+
+<a id="models"></a>
+
+### Build a model without changing Lince
+
+**A new arrangement of supported physical primitives must be authorable, inspectable, simulatable, reusable and shareable as data.** Keep numerical laws in the appropriate engine. A native Castle can edit many definitions. An optimized preset must leave a route to the underlying primitives. Document genuinely unsupported physics and approximations. Never execute arbitrary code when loading a definition.
+
+Use the same acceptance conditions for models built by hand, generated externally and supplied with Lince. Keep revisions of definitions distinct from per-instance state and simulation history. Start with the existing [Ailuros library](../../../crates/interface/src/driver/ailuros_project/library/behavior), [assembly editor](../../../crates/interface/src/driver/ailuros_project/assembly.rs), [dynamics](../../../crates/dynamics/src/jointed.rs) and [network solver](../../../crates/network-solver/src/lib.rs).
+
+#### Definition and placement
+
+- [ ] M1. Define a versioned portable model with stable part identities, explicit units, dimensions, material or measured mass, initial pose, connections and parameter values. Round trip without lossy conversions.
+- [ ] M2. Route editing, imports, generated data, presets and reopening through one validator per format. Reject unknown fields and unsupported versions, oversized graphs, invalid numbers, dangling endpoints and incompatible connections. Keep the last usable model and the rejected draft.
+- [ ] M3. Start blank, add, inspect, change, duplicate and remove bodies without adding a Store entry. Show dependent connections before removal. Preserve untouched parts and references through edits.
+- [ ] M4. Use selected workspace geometry and Ailuros occurrences as inputs. State scale, collision approximations and whether the operation copies or links. Keep the original editable and safe on cancellation.
+- [ ] M5. Save, export, import and place a custom model twice, then twenty times. Exercise different inputs. Verify independent running state, explicit revision changes, reset and restart.
+
+#### Dynamics and interaction
+
+- [ ] M6. Author arbitrary body pairs, anchors, axes and travel limits. Exercise fixed, hinge, slider, cylindrical, planar and spherical connections and invalid configurations. Preserve assembly mating, fit checks and wheel studies.
+- [ ] M7. Configure gravity and contact, choose a fixed support and apply a push. Start, pause, step, resume and reset the real solver. Check motion, limits, mass, energy where applicable and repeatability against physical expectations.
+- [ ] M8. Show movement on a stable scale, with the selected body, joints, elapsed time and measured state. Drag and release a body, offer equivalent keyboard controls and test invalidation on edits. Bound work per update. Stop work for idle, removed and inactive instances.
+- [ ] M9. Build the five-piece hanging mechanism from a blank workspace. Observe oscillation after a push, change a joint and gravity, save and reopen. Exercise another topology with the same editor and engine.
+
+#### Cross-domain behavior and reuse
+
+- [ ] M10. Author a reusable circuit with ports and parameters. Test resistor, capacitor, loading, transient behavior, invalid mappings and export/import with the [component case](../../../crates/interface/cases/ailuros-component-behavior.case) and [sheet](../../../crates/interface/cases/ailuros-commodity-sheet.case).
+- [ ] M11. Connect electrical output to a chosen mechanical joint. Return speed to the electrical calculation. Observe load, current, direction and heat under running, locked and unpowered conditions. Check signs, units, timestep and model limits.
+- [ ] M12. Route dissipated power to a thermal model and validate temperature and cooling against a reference. Distinguish one-way coupling from feedback. Retain [existing studies](#comparisons).
+- [ ] M13. Inspect inputs, outputs, dependencies, controls and assumptions of user-created models without a new custom panel. Check stale results, corrections, copy isolation and restart through the desktop.
+- [ ] M14. Preserve preconfigured motor, filter and arm workflows. Expose the corresponding editable arrangements wherever representable. Verify existing controls and results separately from authoring a new component.
+- [ ] M15. Compare main Castles and modeling tasks separately in the [evidence report](#release). Keep physical, account and unaided checks open until actually observed. Delete this roadmap only after every task is verified and durable evidence and the design primitives remain discoverable.
 
 <a id="comparisons"></a>
 

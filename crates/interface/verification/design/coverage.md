@@ -85,3 +85,14 @@ The workflow includes `inventory.md` with the captures. To regenerate it, run `p
 | Fiote | The [ledger](../../../fiote/tests/castle_ledger.rs) maps 95 request keys across Fiote, provider connections, speech and voice. Seven have an explicit reason for no separate control. | The ledger tests source and request keys. Signed-in provider and device trials remain open. |
 
 The [Store placement case](../../cases/components.case) walks the live registry. Its report gives the kind, starting size, registered purpose and live control count. The inventory joins these with explicit placements in the same run. Inspect any open rows, non-Store mounts and changed capability keys before claiming complete preservation. A smoke pass cannot establish every operation or replace the owner trial.
+
+## Everyday tasks and modeling at `560172277`
+
+| Key and task | Current access and owner | Preservation and candidate proof |
+|---|---|---|
+| C1 · Find or create a saved Command | Files → Command Castle, Title or Slug → Enter, Create → CommandNew, Cancel → previous Record or close | Keep query and script drafts, prevent duplicate submissions, recheck identity and edits on reply. Exercise empty, matched and revised drafts. |
+| C2 · Edit and run | Record title, slug, Bash or Lingua source, directory, Run → CommandStart | Preserve editor hooks, directory, status, listing and scope. Check refusal, output, saved run and restart in the Lingua desktop pair. |
+| C3 · Control a run | CommandHistory → CommandOutput, terminal input and Stop | Keep the process separate from view lifetime. Check run IDs on late replies and output retention on restart. |
+| K3 · Review selection | Karma header → Filter rules → Pause or Delete selected | Report selection hidden by a filter. Keep batch confirmation scoped to visible eligible IDs. Test filter, refusal and recovery. |
+| T3 · Filter transfers | Transfer Castle → ownership, status, search, list or tree → Reset filters | Separate ownership from status. Keep selected view and sorting. Check signer changes, refresh and restart. |
+| M1–M15 · Build from primitives | Jointed body, Ailuros Project, dynamics and network solver | Track authoring, validation, actual simulation, persistence and individual examples separately. A screenshot or a passing preset alone leaves the general workflow open. |

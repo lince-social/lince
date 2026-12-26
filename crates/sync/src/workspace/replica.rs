@@ -4,12 +4,18 @@ use lince_content::style::Dir;
 fn bounds(value: &Value) -> Option<[f32; 4]> {
     let v = &value["geometry"];
     let number = |k: &str, i: usize| v[k][i].as_f64().filter(|n| n.is_finite()).map(|n| n as f32);
-    Some([
-        number("position", 0)?,
-        number("position", 1)?,
-        number("size", 0)?,
-        number("size", 1)?,
-    ])
+    let width = number("size", 0)?;
+    let height = number("size", 1)?;
+    if width <= 0. || height <= 0. {
+        return None;
+    }
+    let rect = [
+        number("position", 0)? - width * 0.5,
+        number("position", 1)? - height * 0.5,
+        width,
+        height,
+    ];
+    rect.iter().all(|n| n.is_finite()).then_some(rect)
 }
 
 pub(super) fn draw(w: &mut W, root: Node, layout: &Value, change: Node, selection: Node) {
@@ -127,4 +133,19 @@ pub(super) fn editor(
             });
         }
     });
+}
+
+#[cfg(test)]
+mod geometry_tests {
+    use super::*;
+
+    #[test]
+    fn unequal_items_share_the_same_center_as_host_area_checks() {
+        for size in [[240., 120.], [50., 30.]] {
+            let element = json!({"geometry":{"position":[10,-45],"size":size}});
+            let [x, y, width, height] = bounds(&element).unwrap();
+            assert_eq!([x + width / 2., y + height / 2.], [10., -45.]);
+        }
+        assert!(bounds(&json!({"geometry":{"position":[0,0],"size":[0,2]}})).is_none());
+    }
 }

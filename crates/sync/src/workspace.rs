@@ -2,7 +2,7 @@ use super::*;
 use serde_json::json;
 mod replica;
 pub enum Command {
-    Capture,
+    Capture { selected_only: bool },
     BoardFeed {
         host: String,
         query: Value,
@@ -132,12 +132,18 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         262144,
     );
     super::policy::controls(w, root, policy, true, feedback);
-    let p = panel.clone();
-    button(w, root, "Capture current local workspace", move |w| {
-        p.call(w, Request::Workspace(Command::Capture), move |w, v| {
-            w.set_field_text(layout, &pretty(v))
-        })
-    });
+    note(w, root, "Capture fills a private draft. Plain notes become text. Local themes stay private. Review the layout before sending it to the host for validation.");
+    for (label, selected_only) in [
+        ("Capture selected items", true),
+        ("Capture current local workspace", false),
+    ] {
+        let p = panel.clone();
+        button(w, root, label, move |w| {
+            p.call(w, Request::Workspace(Command::Capture { selected_only }), move |w, v| {
+                w.set_field_text(layout, &pretty(v))
+            })
+        });
+    }
     let validated = w.signal(None::<(String, Value)>);
     for (name, op) in [
         ("Create shared workspace", "create"),

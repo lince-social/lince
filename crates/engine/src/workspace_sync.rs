@@ -452,7 +452,7 @@ impl Policy {
 }
 
 impl Layout {
-    fn validate(&self) -> Result<(), EngineError> {
+    pub fn validate(&self) -> Result<(), EngineError> {
         let _validation = crate::performance::Span::new("workspace-layout-validation");
         if !document::reference_valid(self.document.as_deref()) {
             return Err(invalid(

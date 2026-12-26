@@ -190,6 +190,8 @@ pub struct Placement {
 }
 
 impl Placement {
+    pub const DEFAULT_DEPTH: f32 = 10.0;
+
     pub fn new(
         pid: Pid,
         workspace: Pid,
@@ -203,7 +205,7 @@ impl Placement {
             content,
             pos,
             natural,
-            depth: 10.0,
+            depth: Self::DEFAULT_DEPTH,
             orientation: None,
             pin: None,
             flags: PlacementFlags::default(),

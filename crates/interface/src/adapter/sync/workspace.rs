@@ -247,7 +247,7 @@ pub(super) async fn execute(
 ) -> Answer {
     use ui::workspace::Command::*;
     match cmd {
-        Capture => capture(cell).await,
+        Capture { selected_only } => capture(cell, selected_only).await,
         Connect { host, .. } if host.is_empty() => list(cell).await,
         Connect { host, catalogue } => {
             let c = connect(cell, &host).await?;
@@ -519,8 +519,10 @@ pub(super) async fn protein_feed(
     }
 }
 
-async fn capture(cell: &CellRuntime) -> Answer {
-    use nucleus::canvas::{self, Component};
+mod publication;
+
+async fn capture(cell: &CellRuntime, selected_only: bool) -> Answer {
+    use nucleus::canvas;
     let mut workspace = None;
     let mut revision = None;
     let mut offset = 0;
@@ -532,7 +534,7 @@ async fn capture(cell: &CellRuntime) -> Answer {
                 canvas: None,
                 request: canvas::Request::Inspect {
                     workspace,
-                    selected_only: false,
+                    selected_only,
                     offset,
                     limit: canvas::MAX_PLACEMENTS,
                 },
@@ -551,43 +553,21 @@ async fn capture(cell: &CellRuntime) -> Answer {
                 continue;
             }
         }
-        for p in snap
-            .placements
-            .into_iter()
-            .filter(|p| Some(p.workspace) == workspace)
-        {
-            if matches!(&p.component,Component::Native{kind,..}if kind=="sync.castle") {
-                continue;
-            }
-            if p.group.is_some()
-                || p.metadata.material.is_some()
-                || p.metadata.light.is_some()
-                || p.metadata.pinned.is_some()
-                || p.metadata.attachment.is_some()
-                || p.metadata.group_pose.is_some()
-                || !p.metadata.event_boundary.is_empty()
-                || p.metadata.spatial != canvas::Spatial::default()
-            {
-                return Err(format!(
-                    "Placement {} contains spatial or grouping data that cannot be published",
-                    p.id
-                ));
-            }
-            if layout.elements.len() >= 256 {
-                return Err("Hosted workspace element limit exceeded".into());
-            }
-            layout.elements.push(ws::Element {
-                id: p.id,
-                component: p.component,
-                geometry: p.geometry,
-            });
+        if workspace != Some(snap.active_workspace) {
+            return Err("Open the original workspace and capture again.".into());
         }
-        match snap.next_offset {
+        let next_offset = snap.next_offset;
+        publication::append(&mut layout, snap, selected_only)?;
+        match next_offset {
             Some(next) if next > offset => offset = next,
             None => break,
             _ => return Err("Invalid workspace page".into()),
         }
     }
+    if selected_only && layout.elements.is_empty() {
+        return Err("Select items to capture in the current workspace.".into());
+    }
+    layout.validate().map_err(strerr)?;
     serde_json::to_value(layout).map_err(strerr)
 }
 

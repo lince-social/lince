@@ -198,13 +198,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
-      - name: Build the separate adapter manifest
+      - name: Build the comparison adapter
         shell: bash
         run: |
           set -euo pipefail
-          manifest="crates/laboratory/cad-workers/$ADAPTER/Cargo.toml"
-          cargo build --release --manifest-path "$manifest" --target-dir "$PWD/target/cad"
-          cp "$(dirname "$manifest")/Cargo.lock" target/cad/release/
+          bash .github/scripts/build-cad-adapter.sh
           cd target/cad/release
           tar -czf "cad-$ADAPTER.tar.gz" "lince-cad-$ADAPTER" Cargo.lock
           sha256sum "cad-$ADAPTER.tar.gz" > "cad-$ADAPTER.tar.gz.sha256"

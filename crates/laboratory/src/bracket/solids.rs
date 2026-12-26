@@ -15,13 +15,11 @@ pub use lince_world::cad::solid::METHOD;
 pub const MAX_PROGRAM_BYTES: usize = 16 * 1024 * 1024;
 
 pub fn evaluate(program: &Program, cancel: &Cancel) -> Result<Evaluation, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let root = exe.parent().ok_or("application directory unavailable")?;
-    evaluate_in(root, program, cancel)
+    evaluate_with(&executable()?, program, cancel)
 }
 
-pub fn evaluate_in(
-    workers: &Path,
+pub fn evaluate_with(
+    executable: &Path,
     program: &Program,
     cancel: &Cancel,
 ) -> Result<Evaluation, String> {
@@ -37,42 +35,32 @@ pub fn evaluate_in(
             input.len()
         ));
     }
-    let answer = run_released(workers, METHOD, &input, &[], cancel)?;
+    let answer = run_released(executable, METHOD, &input, &[], cancel)?;
     Evaluation::from_json(&answer, program)
 }
 
 fn run_released(
-    workers: &Path,
+    executable: &Path,
     method: &str,
     input: &[u8],
     parameters: &[u8],
     cancel: &Cancel,
 ) -> Result<Vec<u8>, String> {
-    let path = kernels::worker_path(workers, kernels::RELEASED_DRIVER);
-    if !path.is_file() {
-        return Err(format!(
-            "the solid evaluator {} is not installed beside Lince",
-            path.display()
-        ));
-    }
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let launcher = Launcher::new(&path, vec![lince_worker::CHILD_COMMAND.into()], scratch.path());
+    let launcher = Launcher::new(executable, vec![lince_worker::CHILD_COMMAND.into()], scratch.path());
     kernels::dispatch(&launcher, method, input, parameters, cancel)
 }
 
-fn installed() -> Result<std::path::PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    exe.parent()
-        .map(Path::to_path_buf)
-        .ok_or_else(|| "application directory unavailable".to_owned())
+fn executable() -> Result<std::path::PathBuf, String> {
+    std::env::current_exe().map_err(|e| e.to_string())
 }
 
 pub fn import(file: &str, bytes: &[u8], cancel: &Cancel) -> Result<ImportReport, String> {
-    import_in(&installed()?, file, bytes, cancel)
+    import_with(&executable()?, file, bytes, cancel)
 }
 
-pub fn import_in(
-    workers: &Path,
+pub fn import_with(
+    executable: &Path,
     file: &str,
     bytes: &[u8],
     cancel: &Cancel,
@@ -84,7 +72,7 @@ pub fn import_in(
         ));
     }
     let request = ImportRequest::new(file, &hex(&Sha256::digest(bytes)))?;
-    let answer = run_released(workers, IMPORT_METHOD, bytes, &request.to_json(), cancel)?;
+    let answer = run_released(executable, IMPORT_METHOD, bytes, &request.to_json(), cancel)?;
     let report: ImportReport = serde_json::from_slice(&answer)
         .map_err(|e| format!("unreadable import report: {e}"))?;
     report.check(&request)?;
@@ -92,11 +80,11 @@ pub fn import_in(
 }
 
 pub fn export(request: &ExportRequest, cancel: &Cancel) -> Result<ExportAnswer, String> {
-    export_in(&installed()?, request, cancel)
+    export_with(&executable()?, request, cancel)
 }
 
-pub fn export_in(
-    workers: &Path,
+pub fn export_with(
+    executable: &Path,
     request: &ExportRequest,
     cancel: &Cancel,
 ) -> Result<ExportAnswer, String> {
@@ -108,7 +96,7 @@ pub fn export_in(
             input.len()
         ));
     }
-    let answer = run_released(workers, EXPORT_METHOD, &input, &[], cancel)?;
+    let answer = run_released(executable, EXPORT_METHOD, &input, &[], cancel)?;
     ExportAnswer::from_json(&answer, request)
 }
 
@@ -288,8 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn an_absent_evaluator_is_named() {
-        let empty = tempfile::tempdir().expect("a folder");
+    fn cancellation_prevents_launching_the_evaluator() {
         let cancel = Cancel::new().expect("a cancel handle");
         let program = Program {
             steps: vec![Step::Extrude {
@@ -301,9 +288,8 @@ mod tests {
             }],
             ..Program::default()
         };
-        let why = evaluate_in(empty.path(), &program, &cancel).unwrap_err();
-        assert!(why.contains("lince-cad-brepkit"), "{why}");
-        assert!(why.contains("not installed"), "{why}");
-        assert!(evaluate_in(empty.path(), &Program::default(), &cancel).is_err());
+        cancel.cancel();
+        assert_eq!(evaluate(&program, &cancel).unwrap_err(), "CAD run cancelled");
+        assert!(evaluate(&Program::default(), &cancel).is_err());
     }
 }

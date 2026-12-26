@@ -89,6 +89,9 @@ jobs:
           chmod +x target/debug/lince
           target/debug/lince --build-info > target/debug/debug-build-info.json
           bash .github/scripts/build-identity.sh debug target/debug/debug-build-info.json
+      - name: Verify the institute server behind an HTTPS proxy
+        if: matrix.mode == 'general'
+        run: python3 .github/scripts/test-institute-server.py target/debug/lince
       - name: Run the Protein smoke test
         if: inputs.smoke_only
         run: bash .github/scripts/desktop-smoke.sh target/debug/lince protein
@@ -178,7 +181,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify the selected release desktop and CAD worker
+      - name: Verify the selected release desktop
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_RUN: ${{ inputs.release_run_id }}
@@ -205,6 +208,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash .github/scripts/test-build-inputs.sh
+      - run: python3 -B .github/scripts/test-desktop-release.py
+      - run: bash .github/scripts/test-release-order.sh
+      - run: bash .github/scripts/test-package-flake.sh
       - name: Verify the release artifact identity
         shell: bash
         run: |

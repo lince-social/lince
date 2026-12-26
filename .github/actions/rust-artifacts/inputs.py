@@ -7,7 +7,7 @@ import subprocess
 import tomllib
 
 
-def snapshot(root, inputs, worker=None):
+def snapshot(root, inputs):
     paths = subprocess.check_output(
         ["git", "ls-files", "-z", "--", *inputs],
         cwd=root,
@@ -18,8 +18,6 @@ def snapshot(root, inputs, worker=None):
         if not raw:
             continue
         name = os.fsdecode(raw)
-        if worker and name.startswith("crates/laboratory/cad-workers/") and not name.startswith(worker):
-            continue
         path = root / name
         if path.is_symlink() or not path.is_file():
             continue
@@ -64,25 +62,18 @@ def workspace_packages(packages):
 
 scope = os.environ["CACHE_SCOPE"]
 target = os.environ["CACHE_TARGET"]
-cad = scope == "linux-cad"
-release = cad or scope == "linux-release"
+release = scope == "linux-release"
 profile = "release" if release else "debug"
-directory = "target/cad" if cad else "target"
-lockfile = Path("crates/laboratory/cad-workers/brepkit/Cargo.lock" if cad else "Cargo.lock")
+directory = "target"
+lockfile = Path("Cargo.lock")
 packages = workspace_packages(tomllib.loads(lockfile.read_text())["package"])
 native = Path(os.environ["RUNNER_TEMP"]) / "lince-native-inputs"
-manifest = tomllib.loads(Path("Cargo.toml").read_text())
-if cad:
-    related = [member for member in manifest["workspace"]["members"]
-               if tomllib.loads(Path(member, "Cargo.toml").read_text())["package"]["name"] in packages]
-    sources = snapshot(Path.cwd(), ["Cargo.toml", *related], f"{lockfile.parent}/")
-else:
-    inputs = [
-        "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", ".cargo", "crates",
-        "institute/assets", "institute/packaging", "institute/trails/Lince.lingua",
-        "institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua",
-    ]
-    sources = snapshot(Path.cwd(), inputs)
+inputs = [
+    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", ".cargo", "crates",
+    "institute/assets", "institute/packaging", "institute/trails/Lince.lingua",
+    "institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua",
+]
+sources = snapshot(Path.cwd(), inputs)
 profiles = tomllib.loads((lockfile.parent / "Cargo.toml").read_text()).get("profile", {})
 profile_key = "release" if release else "dev"
 flags = (
@@ -111,17 +102,15 @@ prefix = f'rust-v4-{os.environ["RUNNER_OS"]}-{os.environ["RUNNER_ARCH"]}-{scope}
 
 dependencies = ["~/.cargo/registry/cache", "~/.cargo/registry/index", "~/.cargo/git/db"]
 workspace = [f"{directory}/ci-source-cache.json"]
-if cad:
-    workspace.append(f"{directory}/{target}/{profile}/lince-cad-brepkit")
 roots = [f"{directory}/{profile}/build"]
 if release:
     roots.append(f"{directory}/{target}/{profile}/build")
 for root in roots:
-    dependencies.append(root if cad else f"{root}/*")
+    dependencies.append(f"{root}/*")
     for name in packages:
         path = f"{root}/{name}"
         dependencies.append(f"!{path}")
-        if cad or name != "lince":
+        if name != "lince":
             workspace.append(path)
 
 pending = native.with_name("lince-source-snapshot.json")
@@ -130,7 +119,7 @@ with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
     print(f"dependency-key={prefix}-deps-{lock}", file=output)
     print(f"dependency-prefix={prefix}-deps-", file=output)
     print(f"workspace-key={prefix}-local-{lock}-{revision}", file=output)
-    print(f"workspace-prefix={prefix}-local-{lock}-{revision if cad else ''}", file=output)
+    print(f"workspace-prefix={prefix}-local-{lock}-", file=output)
     print(f"state={workspace[0]}", file=output)
     emit("dependencies", dependencies)
     emit("workspace", workspace)

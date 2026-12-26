@@ -6,7 +6,7 @@ Reads the output of
 
     cargo metadata --locked --format-version 1 --features lince/instinct,lince/park,lince/facade
 
-(the features the packaged application is built with, `cargo xtask park release`) on stdin, or
+(the features the packaged application is built with, `cargo xtask release`) on stdin, or
 runs it, and checks the resolved graph against the plan's "Rust ownership and dependencies":
 
 1. The two new crates are workspace members, and every workspace crate that depends on one of
@@ -42,6 +42,7 @@ APPLICATION_REACHES = [
     "lince-ailuros-package",
     "lince-ailuros",
     "lince-worker",
+    "lince-brepkit",
 ]
 UI = ["lince-interface", "lince-content", "lince-controls", "lince-workspace", "lince-components",
       "lince-stage", "lince-compositor"]
@@ -193,7 +194,8 @@ def self_test():
     whole = {name: [] for name in DOMAIN}
     whole.update({
         "lince": ["lince-interface"],
-        "lince-interface": ["lince-ailuros-project", "lince-ailuros", "lince-worker"],
+        "lince-interface": ["lince-ailuros-project", "lince-ailuros", "lince-worker", "lince-brepkit"],
+        "lince-brepkit": [],
         "lince-ailuros-project": ["lince-ailuros-package"],
     })
     workflow = "lince-interface lince-ailuros-project lince-ailuros-package ailuros-installed.sh"
@@ -212,6 +214,9 @@ def self_test():
         "a domain crate depends on the interface": (
             {**whole, "lince-worker": ["lince-interface"]}, {}, workflow,
             "lince-worker depends on lince-interface: it must build without the Castle"),
+        "the desktop lacks built-in CAD": (
+            {**whole, "lince-interface": ["lince-ailuros-project", "lince-ailuros", "lince-worker"]}, {}, workflow,
+            "the application does not build lince-brepkit"),
         "the application lacks the session": (
             {**whole, "lince-interface": ["lince-ailuros", "lince-worker"]}, {}, workflow,
             "the application does not build lince-ailuros-project"),

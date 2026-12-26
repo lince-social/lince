@@ -25,62 +25,8 @@ env:
   RUST_MIN_STACK: "33554432"
 
 jobs:
-  check:
-    name: Release compiler checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/desktop-toolchain
-      - uses: ./.github/actions/rust-artifacts
-        with:
-          scope: linux-release
-      - run: cargo check --locked --release --target "$BUILD_TARGET" -p lince --features instinct,park,facade --timings
-      - name: Test release ordering and Nix packaging
-        run: |
-          python3 -B .github/scripts/test-desktop-release.py
-          bash .github/scripts/test-release-order.sh
-          bash .github/scripts/test-package-flake.sh
-          bash .github/scripts/test-build-inputs.sh
-
-  cad:
-    name: Release CAD worker
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/desktop-toolchain
-        with:
-          desktop: 'false'
-      - uses: ./.github/actions/rust-artifacts
-        with:
-          scope: linux-cad
-          save: 'true'
-      - name: Verify standalone CAD worker lockfiles
-        run: |
-          for manifest in crates/laboratory/cad-workers/*/Cargo.toml; do
-            echo "Checking $manifest"
-            cargo metadata --locked --format-version 1 --filter-platform "$BUILD_TARGET" \
-              --manifest-path "$manifest" > /dev/null
-          done
-      - run: |
-          cargo build --locked --release --target "$BUILD_TARGET" --timings \
-            --manifest-path crates/laboratory/cad-workers/brepkit/Cargo.toml --target-dir target/cad
-          cd "target/cad/$BUILD_TARGET/release"
-          sha256sum lince-cad-brepkit > CAD.sha256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-cad
-          path: |
-            target/cad/${{ env.BUILD_TARGET }}/release/lince-cad-brepkit
-            target/cad/${{ env.BUILD_TARGET }}/release/CAD.sha256
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 7
-          compression-level: 1
-
   application:
-    name: Optimized desktop
+    name: Build and package Linux desktop
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -118,20 +64,8 @@ jobs:
             (( objects > 0 ))
             echo "Cached release link produced or retained $objects ThinLTO objects." >> "$GITHUB_STEP_SUMMARY"
           fi
-          timeout 10 "$directory/lince" --build-info > "$directory/release-build-info.json"
-          bash .github/scripts/build-identity.sh release "$directory/release-build-info.json"
-          (cd "$directory" && sha256sum lince release-build-info.json > SHA256SUMS)
-      - name: Verify the institute server behind an HTTPS proxy
-        run: python3 .github/scripts/test-institute-server.py "target/$BUILD_TARGET/release/lince"
-      - run: tar -I 'zstd -T0 -3' -cf target/application.tar.zst -C "target/$BUILD_TARGET/release" lince release-build-info.json SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-application
-          path: target/application.tar.zst
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 7
-          compression-level: 0
+          timeout 10 "$directory/lince" --build-info > target/release-build-info.json
+          bash .github/scripts/build-identity.sh release target/release-build-info.json
       - name: Upload build timings
         if: always() && !cancelled()
         uses: actions/upload-artifact@v4
@@ -143,29 +77,6 @@ jobs:
             target/${{ env.BUILD_TARGET }}/cargo-timings/*.html
           if-no-files-found: ignore
           retention-days: 7
-
-  binary:
-    name: Release Build
-    needs: [application, cad, check]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: linux-application
-          path: target
-      - uses: actions/download-artifact@v4
-        with:
-          name: linux-cad
-          path: target/${{ env.BUILD_TARGET }}/release
-      - name: Verify the application and worker
-        run: |
-          directory="target/$BUILD_TARGET/release"
-          tar --zstd -xf target/application.tar.zst -C "$directory" lince release-build-info.json SHA256SUMS
-          (cd "$directory" && sha256sum --check --strict SHA256SUMS CAD.sha256)
-          cp "$directory/release-build-info.json" target/
-          bash .github/scripts/build-identity.sh release target/release-build-info.json
 
       - name: Package Linux binary
         shell: bash
@@ -182,13 +93,10 @@ jobs:
           cp target/release-build-info.json "$root/build-info.json"
           jq -L institute/packaging/linux -es 'include "build-info"; institute_release' "$root/build-info.json" >/dev/null
           install -Dm755 "$executable" "$root/bin/lince"
-          kernel=$(dirname "$executable")/lince-cad-brepkit
-          [[ $(od -An -tx1 -N4 "$kernel" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected the lince-cad-brepkit ELF beside the application' >&2; exit 1; }
-          install -Dm755 "$kernel" "$root/bin/lince-cad-brepkit"
           for mapping in \
               'LICENSE:LICENSE' \
-              'crates/laboratory/cad-workers/brepkit/licenses/brepkit-AGPL-3.0-only.txt:share/licenses/brepkit/LICENSE.txt' \
-              'crates/laboratory/cad-workers/brepkit/licenses/SOURCE.txt:share/licenses/brepkit/SOURCE.txt' \
+              'crates/brepkit/licenses/brepkit-AGPL-3.0-only.txt:share/licenses/brepkit/LICENSE.txt' \
+              'crates/brepkit/licenses/SOURCE.txt:share/licenses/brepkit/SOURCE.txt' \
               'institute/packaging/linux/wayland-sessions/lince.desktop:share/wayland-sessions/lince.desktop' \
               'crates/vendor/smithay/LICENSE.txt:share/licenses/smithay/LICENSE.txt' \
               'institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf:share/lince/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf' \

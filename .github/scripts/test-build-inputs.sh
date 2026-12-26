@@ -181,7 +181,6 @@ PYTHON
 cd "$scratch"
 mkdir -p lince/bin
 printf '\177ELFapplication' > lince/bin/lince
-printf '\177ELFworker' > lince/bin/lince-cad-brepkit
 echo "$GITHUB_SHA" > lince/revision
 jq -n --arg revision "$GITHUB_SHA" --arg target "$BUILD_TARGET" \
   '{revision:$revision,target:$target,version:"0.8.0",instrumented:false,profile:"release",opt_level:"3",optimized:true,
@@ -243,5 +242,4 @@ for mode in debug release; do
 done
 cmp lince/bin/lince target/debug/lince
 cmp lince/bin/lince "target/$BUILD_TARGET/release/lince"
-cmp lince/bin/lince-cad-brepkit "target/$BUILD_TARGET/release/lince-cad-brepkit"
 echo "Build identity and artifact reuse checks passed"

@@ -189,10 +189,10 @@
           installPhase = ''
             runHook preInstall
             install -Dm755 bin/lince "$out/bin/lince"
-            # The released solid evaluator beside the application (Ailuros 04), in releases
-            # packaged since it ships; bin/lince looks for lince-cad-<slug> in its own directory.
             if [ -f bin/lince-cad-brepkit ]; then
               install -Dm755 bin/lince-cad-brepkit "$out/bin/lince-cad-brepkit"
+            fi
+            if [ -d share/licenses/brepkit ]; then
               mkdir -p "$out/share/licenses"
               cp -r share/licenses/brepkit "$out/share/licenses/"
             fi
@@ -243,7 +243,7 @@
           meta = {
             description = "Lince with its native interface and Cell runtime";
             mainProgram = "lince";
-            license = pkgs.lib.licenses.gpl3Plus;
+            license = pkgs.lib.licenses.agpl3Only;
             platforms = [ "x86_64-linux" ];
           };
         };
@@ -1121,7 +1121,10 @@
                 install -Dm644 institute/packaging/linux/ufw/lince "$out/etc/ufw/applications.d/lince"
                 install -Dm644 institute/packaging/linux/firewalld/lince.xml "$out/lib/firewalld/services/lince.xml"
                 install -Dm644 institute/packaging/linux/firewalld/lince-test.xml "$out/lib/firewalld/services/lince-test.xml"
-              '' + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && ui) (installGraphicsRuntime pkgs interfaceLinuxRuntimeLibraries + installInterfaceFonts)
+              '' + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && ui) (installGraphicsRuntime pkgs interfaceLinuxRuntimeLibraries + installInterfaceFonts + ''
+                install -Dm644 crates/brepkit/licenses/brepkit-AGPL-3.0-only.txt "$out/share/licenses/brepkit/LICENSE.txt"
+                install -Dm644 crates/brepkit/licenses/SOURCE.txt "$out/share/licenses/brepkit/SOURCE.txt"
+              '')
               + lib.optionalString withPark (''
                 install -Dm644 crates/vendor/smithay/LICENSE.txt "$out/share/licenses/smithay/LICENSE.txt"
               '' + installParkSession pkgs);
@@ -1168,7 +1171,7 @@
                   else
                     "Lince, headless: the Cell runtime with no window";
                 mainProgram = "lince";
-                license = lib.licenses.gpl3Plus;
+                license = if ui && pkgs.stdenv.hostPlatform.isLinux then lib.licenses.agpl3Only else lib.licenses.gpl3Plus;
                 platforms = supportedSystems;
               };
             };

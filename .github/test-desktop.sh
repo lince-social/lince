@@ -43,8 +43,6 @@ if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     container=$(docker create --network none lince-desktop-test /bin/true)
     docker export "$container" | tar --no-same-owner --exclude='dev/*' -xf - -C "$root"
     install -m755 "$1" "$bin/lince"
-    kernel=$(dirname "$1")/lince-cad-brepkit
-    if [[ -x "$kernel" ]]; then install -m755 "$kernel" "$bin/"; fi
     install -m755 .github/test-linux.sh "$root/test.sh"
     mkdir -p "$root/crates/radio"
     cp -R crates/radio/tests "$root/crates/radio/"

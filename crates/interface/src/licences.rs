@@ -21,6 +21,16 @@ enum Terms {
 
 const ENTRIES: &[(&str, &str, Terms)] = &[
     ("Lato (font)", "Łukasz Dziedzic", Terms::Ofl),
+    #[cfg(target_os = "linux")]
+    (
+        "Lince with Brepkit (AGPL-3.0-only)",
+        "Lince and Brepkit contributors",
+        Terms::Notice(concat!(
+            include_str!("../../brepkit/licenses/SOURCE.txt"),
+            "\n",
+            include_str!("../../brepkit/licenses/brepkit-AGPL-3.0-only.txt")
+        )),
+    ),
     (
         "DejaVu Sans Mono (font)",
         "the DejaVu fonts team, after Bitstream Vera by Bitstream, Inc.",

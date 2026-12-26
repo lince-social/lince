@@ -1,6 +1,6 @@
 use super::*;
 use crate::canvas_host::inspector;
-use engine::actions::Action;
+use crate::workspace::lifecycle::canvas;
 use engine::file_grants::{GrantToken, Mode, Origin, Scope};
 use lince_content::vocab::{FileMode, FileScope};
 use lince_controls::look;
@@ -89,21 +89,6 @@ async fn source(
     Ok(contents)
 }
 
-async fn canvas(engine: &engine::Engine, request: api::Request) -> Result<api::Response, String> {
-    let result = engine
-        .act(
-            Action::Canvas {
-                canvas: None,
-                request,
-            },
-            None,
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    serde_json::from_value(result.data.ok_or("Missing workspace response.")?)
-        .map_err(|e| e.to_string())
-}
-
 fn summarize(text: &str) -> Result<String, String> {
     let definition = Definition::parse(text)?;
     let request = api::Request::Mutate {
@@ -155,6 +140,7 @@ async fn review(
         .map_err(|e| e.to_string())??;
     let api::Response::Snapshot { snapshot } = canvas(
         engine,
+        None,
         api::Request::Inspect {
             workspace: Some(active),
             selected_only: false,
@@ -190,7 +176,7 @@ async fn create(engine: &engine::Engine, proposal: &Proposal) -> Result<(), Stri
         expected_revision: proposal.revision,
         mutation,
     };
-    let api::Response::Receipt { receipt } = canvas(engine, request).await? else {
+    let api::Response::Receipt { receipt } = canvas(engine, None, request).await? else {
         return Err("Missing workspace receipt.".into());
     };
     if receipt.persistence != api::Persistence::Saved {

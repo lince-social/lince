@@ -99,6 +99,9 @@ pub(super) fn plan(
                 }
             }
         } else {
+            if s.workspaces.len() >= crate::spaces::MAX_PLACED {
+                return Err(format!("At most {} workspaces can be kept.", crate::spaces::MAX_PLACED));
+            }
             let pid = Pid::generate();
             i.spaces.insert(ws.id, pid);
             ops.push(SceneOp::AddWorkspace(Box::new(NewWorkspace {

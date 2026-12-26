@@ -273,3 +273,76 @@ pub(super) async fn exercise(cases: &mut Cases) {
     broker.abort();
     assert!(broker.await.unwrap_err().is_cancelled());
 }
+
+#[tokio::test]
+async fn approved_workspace_rename_returns_the_canvas_receipt_and_rejects_a_stale_guard() {
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut stage = StageDouble::new(content, block, [1024., 768.]);
+    let engine = Arc::new(identity::engine().await);
+    let dir = tempfile::tempdir().unwrap();
+    let ws = Pid::generate();
+    let mut scene = Scene::new();
+    scene
+        .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: lince_scene::Workspace::new(ws, "Desk", 0),
+            settings: vec![],
+        })))
+        .unwrap();
+    let w = stage.w();
+    install_store(w, dir.path());
+    let mut feed = crate::workspace::Feed::from_scene(
+        &scene,
+        ws,
+        commands::table(),
+        dir.path().join("interface.lingua"),
+    );
+    feed.placed(ws, 0, Default::default());
+    let (_inbox, adder) = crate::adding::Ext::new(None, 0, ws, None).unwrap();
+    let placing = w.ext::<Placing>().unwrap();
+    let _run = crate::workspace::install(w, &placing.workspace, feed, adder);
+    let _desktop = attach(&engine, w.poster(), true).unwrap();
+    let (_, broker) = mounted_tests::start(&engine, w.poster(), scene, ws);
+    let local = engine.clone();
+    let rt = tokio::runtime::Handle::current();
+    inspector::connect(w, Rc::new(move || Some((rt.clone(), local.clone()))));
+    stage.attach();
+    let work = async {
+        let owner = engine.behaviors.owner("desktop").unwrap();
+        let mut call = desktop("workspace/rename-workspace", json!({"name":"Reading"}));
+        call.subject = ws.ulid();
+        let preview = owner
+            .handle(None, Intent::Check(call.clone()))
+            .await
+            .unwrap();
+        assert_eq!(preview["review"], true);
+        assert_eq!(preview["mutation"]["operation"], "rename-workspace");
+        assert!(
+            owner
+                .handle(None, apply(&call, json!("different")))
+                .await
+                .is_err()
+        );
+        assert_eq!(snapshot(&engine).await.workspaces[0].name, "Desk");
+        let guard = preview["guard"].clone();
+        let response = owner
+            .handle(None, apply(&call, guard.clone()))
+            .await
+            .unwrap();
+        let after = snapshot(&engine).await;
+        assert_eq!(after.workspaces[0].name, "Reading");
+        assert_eq!(response["outcome"]["queued"], false);
+        assert_eq!(response["outcome"]["receipt"]["revision"], after.revision);
+        assert!(owner.handle(None, apply(&call, guard)).await.is_err());
+        assert_eq!(snapshot(&engine).await.revision, after.revision);
+    };
+    tokio::pin!(work);
+    loop {
+        tokio::select! {
+            ()=&mut work=>break,
+            _=tokio::time::sleep(Duration::from_millis(1))=>{stage.pump();}
+        }
+    }
+    assert!(placing.workspace.model().take_ops().is_empty());
+    broker.abort();
+}

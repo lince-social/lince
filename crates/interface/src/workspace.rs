@@ -1,6 +1,7 @@
 pub mod config;
 pub mod interface;
 pub mod layout_panel;
+pub(crate) mod lifecycle;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -1118,6 +1119,12 @@ pub fn install(
             if let Some(pid) = pid {
                 adder.show(pid, item);
             }
+        }
+        Op::CreateWorkspace | Op::RenameWorkspace { .. }
+            if shared.feed.borrow().config_files.is_some()
+                && !crate::lesson::temporary_workspace(w, shared.feed.borrow().active) =>
+        {
+            lifecycle::submit(w, &op);
         }
         Op::SaveWorkspaceNow => {
             if let Some(files)=&shared.feed.borrow().config_files {files.save();}

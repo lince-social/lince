@@ -95,6 +95,14 @@ impl Owner for Desktop {
         } else {
             (Some(self.capacity.try_acquire().map_err(|_| "Content is busy")?), None)
         };
+        if workspace::lifecycle::handles(&intent) {
+            return tokio::time::timeout(
+                Duration::from_secs(5),
+                workspace::lifecycle::dispatch(&self.poster, self.session, intent),
+            )
+            .await
+            .map_err(|_| "Workspace action expired")?;
+        }
         let (sender, receiver) = tokio::sync::oneshot::channel();
         let session = self.session;
         let press = engine::geist::current_press();

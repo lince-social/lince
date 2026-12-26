@@ -409,26 +409,13 @@ async fn edit(
     old: Dynamics,
     next: Dynamics,
 ) -> Result<(), String> {
-    use engine::actions::Action;
     let read = api::Request::Inspect {
         workspace: Some(id),
         selected_only: false,
         offset: 0,
         limit: 1,
     };
-    let output = engine
-        .act(
-            Action::Canvas {
-                canvas: None,
-                request: read,
-            },
-            None,
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    let response: api::Response =
-        serde_json::from_value(output.data.ok_or("Missing workspace snapshot.")?)
-            .map_err(|e| e.to_string())?;
+    let response = super::lifecycle::canvas(engine, None, read).await?;
     let api::Response::Snapshot { snapshot } = response else {
         return Err("Expected a workspace snapshot.".into());
     };
@@ -448,16 +435,14 @@ async fn edit(
             value: next,
         },
     };
-    engine
-        .act(
-            Action::Canvas {
-                canvas: None,
-                request,
-            },
-            None,
-        )
-        .await
-        .map_err(|e| e.to_string())?;
+    let api::Response::Receipt { receipt } =
+        super::lifecycle::canvas(engine, None, request).await?
+    else {
+        return Err("Missing workspace settings receipt.".into());
+    };
+    if receipt.persistence != api::Persistence::Saved {
+        return Err("Workspace settings changed. Journal confirmation is pending.".into());
+    }
     Ok(())
 }
 

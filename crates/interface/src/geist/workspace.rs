@@ -1,3 +1,4 @@
+pub(super) mod lifecycle;
 use super::*;
 use crate::{
     commands,
@@ -461,8 +462,6 @@ pub(super) fn invoke(
         }
         Op::OpenGallery
         | Op::SaveWorkspaceNow
-        | Op::CreateWorkspace
-        | Op::RenameWorkspace { .. }
         | Op::SwitchWorkspace(_)
         | Op::RestoreWorkspace(_)
         | Op::EditText(_)
@@ -470,7 +469,9 @@ pub(super) fn invoke(
         | Op::SurfaceEffect(_)
         | Op::OpenWorkspace { .. }
         | Op::SetSpatial { .. } => false,
-        Op::DeleteItems(_)
+        Op::CreateWorkspace
+        | Op::RenameWorkspace { .. }
+        | Op::DeleteItems(_)
         | Op::RemoveItem(_)
         | Op::TrashWorkspace(_)
         | Op::Tutorial(_)

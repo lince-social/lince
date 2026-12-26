@@ -1,3 +1,5 @@
+#[cfg(feature = "cad")]
+pub mod brepkit;
 pub mod exchange;
 pub mod history;
 pub mod kernels;

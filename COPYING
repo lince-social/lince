@@ -1,0 +1,11 @@
+Lince release executables are distributed under the GNU Affero General Public
+License version 3 only. See institute/packaging/licenses/AGPL-3.0-only.txt.
+
+The MIT licence in LICENSE applies to original Lince source except where
+otherwise indicated. The Brepkit adapter in crates/laboratory/src/bracket/brepkit.rs
+and crates/laboratory/src/bracket/brepkit/ retains its AGPL-3.0-only terms.
+Third-party code, fonts and other assets retain their own terms. The independent
+Freedoom program and data are covered by the files in crates/interface/freedoom/vendor.
+
+The corresponding source archive is lince-source.tar.gz on the same GitHub
+release. See institute/packaging/licenses/SOURCE.txt and README.md.

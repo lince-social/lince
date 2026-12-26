@@ -26,7 +26,7 @@ let
     chmod +x "$out/bin/lince-park-session"
     cp ${./wayland-sessions/lince.desktop} "$out/share/wayland-sessions/lince.desktop"
     substituteInPlace "$out/share/wayland-sessions/lince.desktop" \
-      --replace-fail "Exec=lince-park-session" "Exec=$out/bin/lince-park-session"
+      --replace-fail "Exec=dbus-run-session -- lince --park" "Exec=$out/bin/lince-park-session"
   '';
 
   # gpu.priority: the session starts through a capability wrapper, which raises CAP_SYS_NICE into
@@ -58,7 +58,7 @@ let
     mkdir -p "$out/share/wayland-sessions"
     cp ${./wayland-sessions/lince.desktop} "$out/share/wayland-sessions/lince.desktop"
     substituteInPlace "$out/share/wayland-sessions/lince.desktop" \
-      --replace-fail "Exec=lince-park-session" "Exec=${wrapped}"
+      --replace-fail "Exec=dbus-run-session -- lince --park" "Exec=${wrapped}"
   '';
   sessionCommand = if gpu.priority then wrapped else "${session}/bin/lince-park-session";
 

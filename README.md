@@ -71,7 +71,7 @@ cargo build --locked -p lince --bin lince
 target/debug/lince
 ```
 
-Add `--no-default-features` to the build for a headless server. To exercise the renderer independently on Windows or macOS, run `cargo run --locked -p lince-stage --example desktop-smoke`. It creates a window, draws a scene and exits after Stage reports a presented frame. Use `-- --window-only` to check window creation on a host without a Vulkan GPU. On Linux the same example supports Wayland or `-- --headless` with a Vulkan device.
+Pass `--server` to the same executable to run without a window. Add `--facade` to serve the HTTP API. On Linux, `--park` starts a Wayland session. To exercise the renderer independently on Windows or macOS, run `cargo run --locked -p lince-stage --example desktop-smoke`. It creates a window, draws a scene and exits after Stage reports a presented frame. Use `-- --window-only` to check window creation on a host without a Vulkan GPU. On Linux the same example supports Wayland or `-- --headless` with a Vulkan device.
 
 ## GitHub Actions
 
@@ -82,9 +82,8 @@ All workflows are manual. Pushing to `main` starts no jobs.
 - Run **Development Build** when you need a CI-built desktop. It uploads `lince-desktop-debug`, its build identity and Cargo timings.
 - Run **Testing** directly for the full suite. Rust tests and the headless check start independently. The general and specialized desktop suites run in parallel on the same verified binary. Testing reuses a matching **Development Build** or builds the desktop once if none is available. A Rust candidate always gets its own build.
 - Select `smoke_only` for the Protein smoke test on an existing **Development Build** for that commit. Supply a **Release Build** run ID on a full run to include optimized desktop tests.
-- **Release Build** (`build.yml`) remains the Linux-only release workflow used by `trigger-lin` and `cargo xtask ship`.
-- Run **Desktop Release (Linux, Windows, macOS)** (`release-desktops.yml`) on request for [all desktop targets](institute/packaging/desktop-release.md). It builds the same optimized Linux package plus Windows x64, Apple Silicon and Intel Mac archives. All targets must succeed before publication.
-- Both workflows default to artifacts only. Select `publish_release` on `main` for a signed rolling update and the Linux-only `main-binary` archive and Nix flake consumed by `lin`. An all-platform run can extend a Linux-only release of the same commit. On a `v*` tag, publication creates the versioned release and leaves `main-binary` unchanged.
+- **Release Build** (`build.yml`) creates one executable per target. Linux x64 is the default for `trigger-lin` and `cargo xtask ship`. Select `all_desktops` to include Windows x64 and both Mac architectures. See [desktop downloads](institute/packaging/desktop-release.md).
+- The workflow uploads artifacts by default. Select `publish_release` on `main` for a signed rolling update and the Linux `main-binary` archive and prebuilt flake. Version tags use the same packages. Each publication includes one `lince-source.tar.gz` with the locked Rust dependencies, local patches, licences and [build instructions](institute/packaging/source-build.md). Ailuros runs CAD qualification separately.
 - `cargo xtask ship` explicitly requests publication of the commit it tests and pushes, then waits for that exact release run before installation.
 - Select `cached_lto` for an unpublished manual **Release Build** to reuse ThinLTO objects across revisions. Publishing always uses the standard linker. The first cached comparison on `main` also saves objects for later manual builds.
 - Choose `rebuilds` in **Build comparisons** for three independent clean runners per profile. It reports average dev, release and cached release times, ranges, sample counts and the time Cargo spent on the final binary before and after a driver edit. Comparisons start without restored ThinLTO objects.
@@ -99,11 +98,13 @@ All workflows are manual. Pushing to `main` starts no jobs.
 
 Lince is a non-profit project that builds the Lince tool, it tries to facilitate the connection between people and resources, by transforming needs and contributions into data. The gains and losses related to the interaction, such as transportation, production and services themselves, remain the responsibility and risk of the parties involved.
 
-Lince embeds required licenses of dependencies, check in the interface on the Licenses tab in edit mode.
-
 # License
 
-Lince source is [MIT licensed](LICENSE) except where indicated. The Linux desktop links
-[Brepkit](crates/brepkit) and the combined executable is distributed under
-[AGPL-3.0-only](crates/brepkit/licenses/brepkit-AGPL-3.0-only.txt).
-[Get the source for a released build](crates/brepkit/licenses/SOURCE.txt).
+Lince releases use [AGPL-3.0-only](institute/packaging/licenses/AGPL-3.0-only.txt).
+The original Lince source remains [MIT licensed](LICENSE) except where indicated in [COPYING](COPYING).
+The Linux build links [Brepkit](crates/laboratory/src/bracket/brepkit.rs) through Cargo. Its confined
+CAD jobs reuse the Lince executable. Freedoom runs as an independent embedded program.
+
+Run `lince --source`, open Licenses in the interface, or request `GET /source` from the HTTP API.
+See `THIRD-PARTY.txt` in the download for the dependency notices and
+[the dependency inventory](institute/packaging/dependencies.md) for local patches and Git pins.

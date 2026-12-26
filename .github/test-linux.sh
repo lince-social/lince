@@ -85,11 +85,13 @@ if selected components; then
     run_tests -p lince-lan -p lince-radio
     run_tests -p lince-resources --features publication --test medicine
     run_tests -p nucleus --lib transfer
+    run_tests -p lince-utils --test build_revision
+    run_tests -p xtask --bin xtask -- park::tests::
 fi
 if selected interface; then
     # Local fixtures only. The signed-in Fiote session remains a separate review.
     run_tests -p lince-interface --lib -- \
-        canvas_host::desk::tests:: driver::compare_behaviors::tests:: \
+        licences::tests:: canvas_host::desk::tests:: driver::compare_behaviors::tests:: \
         driver::steady_heat::tests:: region_review::tests:: \
         selected_option_contrast_does_not_regress_in_the_preset_themes
 fi
@@ -105,6 +107,7 @@ if selected design; then
         op_arrows_tab_and_clicks_complete_without_running
 fi
 if selected engine; then
+    run_tests -p lince-facade --lib facade_serves_apis_without_the_html_frontend
     run_tests -p engine --test '*transfer*' --test transport_journey --test map_geometry
     run_tests -p engine --test file_sync_lingua --test workspace_sync \
         --test karma_actions --test karma_editor -- \

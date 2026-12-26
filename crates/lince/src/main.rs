@@ -75,6 +75,10 @@ fn main() -> Result<(), Error> {
     utils::build_info::set_revision(option_env!("LINCE_REVISION").unwrap_or("unknown"));
     let mut args = env::args().collect::<Vec<String>>();
     match args.get(1).map(String::as_str) {
+        Some("--source") => {
+            println!("{}", utils::build_info::source_url());
+            return Ok(());
+        }
         Some("lan") => return lince_lan::run(&args[2..]),
         Some("radio") => return radio::run(&args[2..]),
         _ => {}
@@ -554,6 +558,7 @@ fn initial_admin_password(args: &[String]) -> Result<Option<String>, Error> {
 
 fn print_help() {
     println!("Usage: lince [OPTIONS]");
+    println!("  --source                     Print the source URL for this build");
     println!(
         "  --build-info                 Print build revision, target and capabilities as JSON"
     );

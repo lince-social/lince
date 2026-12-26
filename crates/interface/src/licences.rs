@@ -9,6 +9,7 @@ const DEJAVU: &str = include_str!("../../../institute/assets/fonts/DejaVuSans/LI
 
 #[derive(Clone, Copy)]
 enum Terms {
+    Distribution,
     Mit,
     Apache,
     MitOrApache,
@@ -21,16 +22,7 @@ enum Terms {
 
 const ENTRIES: &[(&str, &str, Terms)] = &[
     ("Lato (font)", "Łukasz Dziedzic", Terms::Ofl),
-    #[cfg(target_os = "linux")]
-    (
-        "Lince with Brepkit (AGPL-3.0-only)",
-        "Lince and Brepkit contributors",
-        Terms::Notice(concat!(
-            include_str!("../../brepkit/licenses/SOURCE.txt"),
-            "\n",
-            include_str!("../../brepkit/licenses/brepkit-AGPL-3.0-only.txt")
-        )),
-    ),
+    ("Lince (AGPL-3.0-only)", "Lince contributors", Terms::Distribution),
     (
         "DejaVu Sans Mono (font)",
         "the DejaVu fonts team, after Bitstream Vera by Bitstream, Inc.",
@@ -306,6 +298,12 @@ const ENTRIES: &[(&str, &str, Terms)] = &[
 fn text(authors: &str, terms: Terms) -> String {
     let mit = || format!("MIT License\n\nCopyright (c) {authors}\n\n{MIT}");
     match terms {
+        Terms::Distribution => format!(
+            "Corresponding source\n{}\n\n{}\n{}",
+            utils::build_info::source_url(),
+            include_str!("../../../institute/packaging/licenses/SOURCE.txt"),
+            include_str!("../../../institute/packaging/licenses/AGPL-3.0-only.txt")
+        ),
         Terms::Mit => mit(),
         Terms::Apache => APACHE.to_string(),
         Terms::MitOrApache => format!(

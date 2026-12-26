@@ -2,6 +2,7 @@
 name = "lince-dynamics-rooms"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Dynamics' spatial piles bench in the product's room: the H2 fixture's static colliders as the Stage sends them."
 

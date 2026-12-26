@@ -2,6 +2,7 @@
 name = "lince-files"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "File components on the content core: the file explorer, saved Commands and their runs, operations, the document viewer and what a drop from outside becomes."
 

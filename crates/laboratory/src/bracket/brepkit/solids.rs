@@ -17,7 +17,7 @@ use brepkit_topology::{
     vertex::Vertex,
     wire::Wire,
 };
-use lince_laboratory::bracket::solids::SolidKernel;
+use crate::bracket::solids::SolidKernel;
 use lince_world::cad::solid::{
     BodyMeasure, BooleanOp, Descendant, Evaluation, FaceMatch, FaceWatch, Frame, Loop, Program,
     Region, SCHEMA, SectionMeasure, Segment, Step,
@@ -217,7 +217,7 @@ impl Brepkit {
             } => {
                 let solid = live(bodies, body)?;
                 let open = face_at(m, solid, *face_point, *face_normal)?;
-                let out = crate::hollow::shell(m, solid, open, *thickness_mm)?;
+                let out = super::hollow::shell(m, solid, open, *thickness_mm)?;
                 validated(m, out)?;
                 bodies.insert(body.clone(), out);
             }
@@ -227,7 +227,7 @@ impl Brepkit {
                 let text = step
                     .as_deref()
                     .ok_or_else(|| format!("{file} is not attached to the program"))?;
-                let solid = crate::exchange::read_one(m, text).map_err(|e| format!("{file}: {e}"))?;
+                let solid = super::exchange::read_one(m, text).map_err(|e| format!("{file}: {e}"))?;
                 bodies.insert(body.clone(), solid);
             }
         }

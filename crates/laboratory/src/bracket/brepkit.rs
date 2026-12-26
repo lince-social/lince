@@ -15,7 +15,7 @@ use brepkit_topology::{
     face::{FaceId, FaceSurface},
     solid::SolidId,
 };
-use lince_laboratory::bracket::{
+use crate::bracket::{
     history::History,
     kernels::{
         KernelAdapter, METHOD, Operation, OperationResult, ResultKind, Trial, adapter_method,

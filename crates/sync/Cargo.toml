@@ -2,6 +2,7 @@
 name = "lince-sync"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Sharing, access, transfers and synchronization on the Lince content core"
 

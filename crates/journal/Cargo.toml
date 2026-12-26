@@ -2,6 +2,7 @@
 name = "lince-journal"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The saved scene of the interface core and model documents on the one store: operations, journal files, snapshots, recovery."
 

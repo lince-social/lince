@@ -33,9 +33,7 @@ hash="sha256-$(openssl dgst -sha256 -binary "$asset" | base64 -w0)"
 tar -xOf release-artifacts/lince-flake.tar.gz lince/binary.json |
   jq -e --arg url "$url" --arg hash "$hash" --arg target "$target" \
     '.url == $url and .hash == $hash and .target == $target and .features.park' >/dev/null
-pin=$(jq -er '.nodes["lince-binary"] | select(.locked.url == .original.url) | .locked.url' flake.lock)
-[[ $pin =~ /rolling-[0-9]+-[0-9]+/"$name"$ ]]
-grep -Fq "\"$pin\"" flake.nix
+jq -e '.nodes | has("lince-binary") | not' flake.lock >/dev/null
 
 reject() {
   if bash "$package" > "$scratch/log" 2>&1; then

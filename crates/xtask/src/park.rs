@@ -7,7 +7,6 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
         Some("release") => release(&arguments[1..]),
         Some("ci") if arguments.len() == 1 => {
             for arguments in [
-                vec!["check", "--locked", "-p", "lince", "--features", "park"],
                 vec!["check", "--locked", "-p", "lince"],
                 vec![
                     "check",
@@ -51,8 +50,6 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
                 "--locked",
                 "-p",
                 "lince",
-                "--features",
-                "park",
                 "--",
                 "--park",
             ]);
@@ -66,8 +63,6 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
                 "--locked",
                 "-p",
                 "lince",
-                "--features",
-                "park",
                 "--",
                 "--park-nested",
             ]);
@@ -96,7 +91,6 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
 
 pub(super) fn release(arguments: &[OsString]) -> Result<()> {
     let mut target = None;
-    let mut headless = false;
     let mut cached = false;
     let mut desktop_only = false;
     let mut arguments = arguments.iter();
@@ -109,23 +103,19 @@ pub(super) fn release(arguments: &[OsString]) -> Result<()> {
                         .ok_or("--target requires a target triple")?,
                 );
             }
-            Some("--headless") if !headless => headless = true,
             Some("--desktop-only") if !desktop_only => desktop_only = true,
             Some("--cached") if !cached => cached = true,
-            _ => return Err("Use cargo xtask release [--target TARGET] [--headless] [--desktop-only] [--cached]".into()),
+            _ => return Err("Use cargo xtask release [--target TARGET] [--desktop-only] [--cached]".into()),
         }
-    }
-    if headless && (desktop_only || cached) {
-        return Err("The desktop build options require the interface".into());
     }
     let host = OsString::from(rustc_print("host-tuple")?);
     let target = target.unwrap_or(&host);
-    let park = !headless && target.to_string_lossy().ends_with("-linux-gnu");
+    let park = target.to_string_lossy().ends_with("-linux-gnu");
     if cached && (target != &host || !park) {
         return Err("Cached linking requires a native GNU/Linux build".into());
     }
-    let revision = match std::env::var("LINCE_REVISION") {
-        Ok(revision) if !revision.trim().is_empty() => revision,
+    let revision = match std::env::var("LINCE_REVISION").or_else(|_| std::fs::read_to_string("revision")) {
+        Ok(revision) if !revision.trim().is_empty() => revision.trim().to_owned(),
         _ => {
             let output = std::process::Command::new("git")
                 .args(["rev-parse", "HEAD"])
@@ -155,21 +145,12 @@ pub(super) fn release(arguments: &[OsString]) -> Result<()> {
             "lince",
             "--bin",
             "lince",
-            "--features",
-            if park {
-                "instinct,park,facade"
-            } else {
-                "instinct"
-            },
             "--target",
         ])
         .arg(target)
         .arg("--timings")
         .env("LINCE_REVISION", revision)
         .env("RUST_MIN_STACK", "33554432");
-    if headless {
-        command.arg("--no-default-features");
-    }
     if cached {
         cached_link(&mut command, target)?;
     } else if !desktop_only {
@@ -274,10 +255,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rejects_conflicting_desktop_options() {
+    fn rejects_duplicate_release_options() {
         for option in ["--cached", "--desktop-only"] {
-            let error = release(&["--headless".into(), option.into()]).unwrap_err();
-            assert!(error.contains("require the interface"));
             let error = release(&[option.into(), option.into()]).unwrap_err();
             assert!(error.contains("Use cargo xtask release"));
         }

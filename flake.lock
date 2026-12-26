@@ -56,19 +56,6 @@
         "type": "github"
       }
     },
-    "lince-binary": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798175753,
-        "narHash": "sha256-K5tnF4AQzPc4WmUpM0yfb/FnVsXPIxctei21t145+74=",
-        "type": "tarball",
-        "url": "https://github.com/lince-social/lince/releases/download/rolling-618-1/lince-x86_64-unknown-linux-gnu.tar.gz"
-      },
-      "original": {
-        "type": "tarball",
-        "url": "https://github.com/lince-social/lince/releases/download/rolling-618-1/lince-x86_64-unknown-linux-gnu.tar.gz"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1767799921,
@@ -105,7 +92,6 @@
       "inputs": {
         "esp-dev": "esp-dev",
         "flake-utils": "flake-utils_2",
-        "lince-binary": "lince-binary",
         "nixpkgs": "nixpkgs_2",
         "rust-overlay": "rust-overlay"
       }

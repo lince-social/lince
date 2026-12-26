@@ -2,6 +2,7 @@
 name = "lince-incremental"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The incremental engine of the Workspace plan (M4): memoised queries with early cutoff, a content-keyed cache of derived products, operators that return their element maps."
 

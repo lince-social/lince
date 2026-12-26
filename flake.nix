@@ -8,10 +8,6 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    lince-binary = {
-      url = "https://github.com/lince-social/lince/releases/download/rolling-618-1/lince-x86_64-unknown-linux-gnu.tar.gz";
-      flake = false;
-    };
     esp-dev.url = "github:mirrexagon/nixpkgs-esp-dev/5287d6e1ca9e15ebd5113c41b9590c468e1e001b";
   };
 
@@ -22,7 +18,6 @@
       flake-utils,
       rust-overlay,
       esp-dev,
-      lince-binary,
     }:
     let
       binaryRelease =
@@ -160,7 +155,7 @@
         install -Dm755 ${parkLauncher pkgs} "$out/bin/lince-park-session"
         install -Dm644 institute/packaging/linux/wayland-sessions/lince.desktop "$out/share/wayland-sessions/lince.desktop"
         substituteInPlace "$out/share/wayland-sessions/lince.desktop" \
-          --replace-fail "Exec=lince-park-session" "Exec=$out/bin/lince-park-session"
+          --replace-fail "Exec=dbus-run-session -- lince --park" "Exec=$out/bin/lince-park-session"
       '';
 
       mkBinaryPackage =
@@ -189,13 +184,11 @@
           installPhase = ''
             runHook preInstall
             install -Dm755 bin/lince "$out/bin/lince"
-            if [ -f bin/lince-cad-brepkit ]; then
-              install -Dm755 bin/lince-cad-brepkit "$out/bin/lince-cad-brepkit"
-            fi
-            if [ -d share/licenses/brepkit ]; then
-              mkdir -p "$out/share/licenses"
-              cp -r share/licenses/brepkit "$out/share/licenses/"
-            fi
+            mkdir -p "$out/share"
+            cp -r share/licenses "$out/share/"
+            install -Dm644 SOURCE.txt "$out/share/licenses/lince/SOURCE.txt"
+            install -Dm644 THIRD-PARTY.txt "$out/share/licenses/lince/THIRD-PARTY.txt"
+            install -Dm644 COPYING "$out/share/licenses/lince/COPYING"
             install -Dm644 LICENSE "$out/share/licenses/lince/LICENSE"
             install -Dm644 revision "$out/share/lince/revision"
             install -Dm644 build-info.json "$out/share/lince/build-info.json"
@@ -203,18 +196,8 @@
             install -Dm755 ${parkLauncher pkgs} "$out/bin/lince-park-session"
             install -Dm644 share/wayland-sessions/lince.desktop "$out/share/wayland-sessions/lince.desktop"
             substituteInPlace "$out/share/wayland-sessions/lince.desktop" \
-              --replace-fail "Exec=lince-park-session" "Exec=$out/bin/lince-park-session"
-            cp -r share/licenses/smithay "$out/share/licenses/"
-            # The interface's CJK face, in releases packaged since the interface was switched
-            # (crates/interface/src/cjk.rs looks in share/lince/fonts beside bin/).
-            if [ -d share/lince/fonts ]; then
-              mkdir -p "$out/share/lince"
-              cp -r share/lince/fonts "$out/share/lince/"
-            fi
-            if [ -d share/licenses/lince ]; then
-              mkdir -p "$out/share/licenses"
-              cp -r share/licenses/lince "$out/share/licenses/"
-            fi
+              --replace-fail "Exec=dbus-run-session -- lince --park" "Exec=$out/bin/lince-park-session"
+            cp -r share/lince/fonts "$out/share/lince/"
             install -Dm644 ${./institute/packaging/linux/ufw/lince} "$out/etc/ufw/applications.d/lince"
             install -Dm644 ${./institute/packaging/linux/firewalld/lince.xml} "$out/lib/firewalld/services/lince.xml"
             install -Dm644 ${./institute/packaging/linux/firewalld/lince-test.xml} "$out/lib/firewalld/services/lince-test.xml"
@@ -262,13 +245,7 @@
           isDesktop = cfg.mode == "desktop";
           isUserScope = cfg.scope == "user";
 
-          package =
-            if cfg.package != null then
-              cfg.package
-            else if isDesktop then
-              cfg.uiPackage
-            else
-              cfg.serverPackage;
+          package = cfg.package;
 
           execStart =
             if isDesktop then
@@ -372,11 +349,10 @@
               ];
               default = "server";
               description = ''
-                "server" passes --server: the Cell runs headless, with no window, and
-                login is forced on. "desktop" runs the same crate built with its `ui`
-                feature — one process holding the Cell and its native window — and
-                defaults to scope = "user". "front-door" is a carrier for YOUR OWN Organ:
-                same headless binary as server, no admin password, tighter limits. It holds no signing
+                "server" passes --server and forces login. "desktop" opens the native
+                window and defaults to user scope. "front-door" runs the same executable
+                as a carrier for your Organ with tighter limits and no admin password.
+                It holds no signing
                 material because your Organ's roster gives it no capabilities — enrol
                 it, then remove every capability from a device that holds your root key.
               '';
@@ -395,20 +371,9 @@
               '';
             };
 
-            serverPackage = lib.mkOption {
-              type = lib.types.package;
-              description = "The headless `lince` package. Used by server and front-door modes.";
-            };
-
-            uiPackage = lib.mkOption {
-              type = lib.types.package;
-              description = "The windowed `lince` package (its `ui` feature). Used by desktop mode.";
-            };
-
             package = lib.mkOption {
-              type = lib.types.nullOr lib.types.package;
-              default = null;
-              description = "Override the package for the chosen mode. Rarely needed.";
+              type = lib.types.package;
+              description = "Lince executable for desktop, server and front-door modes.";
             };
 
             binarySource = lib.mkOption {
@@ -689,19 +654,8 @@
               };
         in
         {
-          services.lince.serverPackage = lib.mkDefault (
-            if binaryPackage != null then
-              binaryPackage
-            else if config.services.lince.facadeOrigin != null && binaryRelease == null then
-              self.packages.${pkgs.stdenv.hostPlatform.system}.lince-source
-            else
-              self.packages.${pkgs.stdenv.hostPlatform.system}.lince
-          );
-          services.lince.uiPackage = lib.mkDefault (
-            if binaryPackage != null then
-              binaryPackage
-            else
-              self.packages.${pkgs.stdenv.hostPlatform.system}.lince-ui
+          services.lince.package = lib.mkDefault (
+            if binaryPackage != null then binaryPackage else self.packages.${pkgs.stdenv.hostPlatform.system}.lince
           );
         };
 
@@ -1042,6 +996,7 @@
                   "Cargo.lock"
                   "rust-toolchain.toml"
                   "LICENSE"
+                  "COPYING"
                   "institute/trails/Lince.lingua"
                 ]
                 || lib.hasPrefix (rel + "/") linguaExamples
@@ -1060,15 +1015,13 @@
           interfaceLinuxRuntimeLibraries = linuxRuntimeLibraries pkgs;
           interfaceLinuxRuntimeTools = parkRuntimeTools pkgs;
 
-          mkLince =
-            { pname, ui }:
+          sourcePackage =
             let
-              withPark = ui && pkgs.stdenv.hostPlatform.isLinux;
-              features = [ "instinct" "facade" ] ++ lib.optional withPark "park";
-              cargoFlags = [ "--package" "lince" "--features" (lib.concatStringsSep "," features) ]
-                ++ lib.optional (!ui) "--no-default-features";
+              withPark = pkgs.stdenv.hostPlatform.isLinux;
+              cargoFlags = [ "--package" "lince" "--bin" "lince" ];
             in rustPlatform.buildRustPackage {
-              inherit pname version;
+              pname = "lince";
+              inherit version;
               src = cleanSrc;
 
               cargoLock = {
@@ -1080,7 +1033,7 @@
                 };
               };
 
-              LINCE_REVISION = self.rev or self.dirtyRev or "unknown";
+              LINCE_REVISION = if builtins.pathExists ./revision then lib.removeSuffix "\n" (builtins.readFile ./revision) else self.rev or self.dirtyRev or "unknown";
 
               RUSTC_WORKSPACE_WRAPPER = rustcWorkspaceWrapper pkgs;
 
@@ -1088,44 +1041,30 @@
                 " -C linker=${pkgs.clang}/bin/clang -C link-arg=-fuse-ld=${pkgs.wild-unwrapped}/bin/wild";
               LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";
 
-              dontUseNinjaBuild = ui;
-              dontUseNinjaCheck = ui;
-              dontUseNinjaInstall = ui;
+              dontUseNinjaBuild = true;
+              dontUseNinjaCheck = true;
+              dontUseNinjaInstall = true;
 
               cargoBuildFlags = cargoFlags;
               cargoTestFlags = cargoFlags;
 
-              nativeBuildInputs =
-                (with pkgs; [
-                  pkg-config
-                  makeWrapper
-                ])
-                ++ lib.optionals ui (
-                  [
-                    pkgs.clang
-                    pkgs.libclang
-                    pkgs.jq
-                    pkgs.python3
-                  ]
-                  ++ lib.remove pkgs.pkg-config interfaceLinuxNativeBuildInputs
-                );
+              nativeBuildInputs = (with pkgs; [
+                pkg-config makeWrapper clang libclang jq python3
+              ]) ++ lib.remove pkgs.pkg-config interfaceLinuxNativeBuildInputs;
 
-              buildInputs =
-                (with pkgs; [
-                  openssl
-                  sqlite
-                ])
-                ++ lib.optionals ui interfaceLinuxBuildInputs;
+              buildInputs = [ pkgs.openssl pkgs.sqlite ] ++ interfaceLinuxBuildInputs;
 
-              postInstall = lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+              postInstall = ''
+                install -Dm644 LICENSE "$out/share/licenses/lince/LICENSE"
+                install -Dm644 COPYING "$out/share/licenses/lince/COPYING"
+                install -Dm644 institute/packaging/licenses/AGPL-3.0-only.txt "$out/share/licenses/lince/AGPL-3.0-only.txt"
+                install -Dm644 institute/packaging/licenses/SOURCE.txt "$out/share/licenses/lince/SOURCE.txt"
+                python3 -B institute/packaging/notices.py ${pkgs.stdenv.hostPlatform.rust.rustcTarget} "$out/share/licenses/lince/THIRD-PARTY.txt"
+              '' + lib.optionalString withPark ''
                 install -Dm644 institute/packaging/linux/ufw/lince "$out/etc/ufw/applications.d/lince"
                 install -Dm644 institute/packaging/linux/firewalld/lince.xml "$out/lib/firewalld/services/lince.xml"
                 install -Dm644 institute/packaging/linux/firewalld/lince-test.xml "$out/lib/firewalld/services/lince-test.xml"
-              '' + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && ui) (installGraphicsRuntime pkgs interfaceLinuxRuntimeLibraries + installInterfaceFonts + ''
-                install -Dm644 crates/brepkit/licenses/brepkit-AGPL-3.0-only.txt "$out/share/licenses/brepkit/LICENSE.txt"
-                install -Dm644 crates/brepkit/licenses/SOURCE.txt "$out/share/licenses/brepkit/SOURCE.txt"
-              '')
-              + lib.optionalString withPark (''
+              '' + lib.optionalString withPark (installGraphicsRuntime pkgs interfaceLinuxRuntimeLibraries + installInterfaceFonts + ''
                 install -Dm644 crates/vendor/smithay/LICENSE.txt "$out/share/licenses/smithay/LICENSE.txt"
               '' + installParkSession pkgs);
 
@@ -1139,15 +1078,15 @@
                 lincePark.clearsInheritedCapabilities = true;
               };
 
-              postFixup = lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && (ui || system == "x86_64-linux")) ''
+              postFixup = lib.optionalString withPark ''
                 wrapProgram "$out/bin/lince" ${
                   lib.escapeShellArgs (
-                    lib.optionals ui (graphicsWrapperArgs pkgs interfaceLinuxRuntimeLibraries)
+                    (graphicsWrapperArgs pkgs interfaceLinuxRuntimeLibraries)
                     ++ [
                       "--prefix"
                       "PATH"
                       ":"
-                      (lib.makeBinPath (if ui then interfaceLinuxRuntimeTools else [ pkgs.bash ]))
+                      (lib.makeBinPath interfaceLinuxRuntimeTools)
                     ]
                   )
                 }
@@ -1165,13 +1104,9 @@
               doInstallCheck = withPark;
 
               meta = {
-                description =
-                  if ui then
-                    "Lince: the Cell runtime and its interface (the window and Park), one process"
-                  else
-                    "Lince, headless: the Cell runtime with no window";
+                description = "Lince desktop and server";
                 mainProgram = "lince";
-                license = if ui && pkgs.stdenv.hostPlatform.isLinux then lib.licenses.agpl3Only else lib.licenses.gpl3Plus;
+                license = lib.licenses.agpl3Only;
                 platforms = supportedSystems;
               };
             };
@@ -1182,58 +1117,36 @@
             cp ${./LICENSE} "$out/LICENSE"
           '';
 
-          binaryPackage = assert binaryRelease == null || (
-            binaryRelease.features == { ui = true; instinct = true; park = true; facade = true; }
-            && binaryRelease.target == "x86_64-unknown-linux-gnu"
-          ); mkBinaryPackage ({
-            inherit pkgs;
-            src =
-              if binaryRelease != null then
-                pkgs.fetchurl { inherit (binaryRelease) url hash; }
-              else
-                lince-binary;
-          } // lib.optionalAttrs (binaryRelease != null) {
-            version = "${binaryRelease.version}-${builtins.substring 0 12 binaryRelease.revision}";
-          });
-
           lince =
-            if pkgs.stdenv.hostPlatform.isLinux then
-              lince-ui
+            if binaryRelease != null && system == "x86_64-linux" then
+              assert binaryRelease.features == { ui = true; instinct = true; park = true; facade = true; }
+                && binaryRelease.target == "x86_64-unknown-linux-gnu";
+              mkBinaryPackage {
+                inherit pkgs;
+                src = pkgs.fetchurl { inherit (binaryRelease) url hash; };
+                version = "${binaryRelease.version}-${builtins.substring 0 12 binaryRelease.revision}";
+              }
             else
-              mkLince {
-                pname = "lince";
-                ui = false;
-              };
-
-          lince-ui =
-            if system == "x86_64-linux" then
-              binaryPackage
-            else
-              mkLince {
-                pname = "lince-ui";
-                ui = true;
-              };
+              sourcePackage;
         in
         {
           packages = {
             rust-toolchain = rustToolchain;
             lince-content = contentPackage;
-            default = lince-ui;
-            inherit lince lince-ui;
-            lince-source = mkLince { pname = "lince"; ui = false; };
-            lince-ui-source = mkLince { pname = "lince-ui"; ui = true; };
+            default = lince;
+            inherit lince;
           } // lib.optionalAttrs (system == "x86_64-linux") {
             ailuros-silicon = import ./institute/packaging/linux/ailuros-silicon.nix { inherit pkgs; };
           } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             # The Park session: its launcher starts `lince --park`, the one interface on the
             # displays themselves (institute/packaging/linux/park.md).
-            lince-park = lince-ui;
+            lince-park = lince;
           };
 
           apps = {
             default =
               (flake-utils.lib.mkApp {
-                drv = lince-ui;
+                drv = lince;
               })
               // {
                 meta.description = "Lince desktop";
@@ -1241,21 +1154,14 @@
 
             lince =
               (flake-utils.lib.mkApp {
-                drv = lince-ui;
+                drv = lince;
               })
               // {
                 meta.description = "Lince desktop";
               };
 
-            lince-headless =
-              (flake-utils.lib.mkApp {
-                drv = self.packages.${system}.lince-source;
-              })
-              // {
-                meta.description = "Lince headless";
-              };
           } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-            park = { type = "app"; program = "${lince-ui}/bin/lince-park-session"; };
+            park = { type = "app"; program = "${lince}/bin/lince-park-session"; };
           };
 
           formatter = pkgs.nixfmt;
@@ -1281,7 +1187,7 @@
                         services.lince = {
                           enable = true;
                           mode = "front-door";
-                          serverPackage = pkgs.hello;
+                          package = pkgs.hello;
                         };
                         services.iroh-relay = {
                           enable = true;
@@ -1349,8 +1255,7 @@
                     modules = [
                       self.nixosModules.default
                       {
-                        services.lince.serverPackage = pkgs.hello;
-                        services.lince.uiPackage = pkgs.hello;
+                        services.lince.package = pkgs.hello;
                         system.stateVersion = "24.05";
                       }
                       overrides
@@ -1396,7 +1301,7 @@
                   printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"instrumented":false,"profile":"release","opt_level":"3","features":{"ui":true,"instinct":true,"park":true,"facade":true}}'
                   EXECUTABLE
                   chmod +x "$out/bin/lince"
-                  ${self.packages.${system}.lince-ui-source.postInstallCheck}
+                  ${sourcePackage.postInstallCheck}
                   cmp ${./LICENSE} "$out/share/licenses/lince/LICENSE"
                   cmp build-info.json "$out/share/lince/build-info.json"
                   grep -Fx fixture "$out/share/lince/revision"
@@ -1429,7 +1334,6 @@
                   assert refuses "desktop system service" {
                     services.lince.mode = lib.mkForce "desktop";
                     services.lince.scope = "system";
-                    services.lince.uiPackage = pkgs.hello;
                   } "scope";
                   "touch $out"
                 );
@@ -1708,9 +1612,6 @@
     in
     eachSystem
     // {
-      # One module for every posture. `services.lince.mode` picks between
-      # `--server` (headless, login forced) and the windowed application, which
-      # is the same binary built with its `ui` feature.
       nixosModules.default = {
         imports = [ linceModule lincePackageDefaults ];
       };

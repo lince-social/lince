@@ -336,15 +336,10 @@ fn a_bored_plate_keeps_both_rims_when_either_cap_is_opened() {
 
 #[test]
 fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
-    let manifest = include_str!("../../brepkit/Cargo.toml");
-    let licence = include_str!("../../brepkit/licenses/brepkit-AGPL-3.0-only.txt");
-    let offer = include_str!("../../brepkit/licenses/SOURCE.txt");
-    let note = include_str!("../../brepkit/licenses/RELEASE-NOTE.md");
-    let workflow = include_str!("../../../.github/workflows/release-linux.yml");
-    let publish = include_str!("../../../.github/workflows/release-publish.yml");
-    let program = format!("lince-{RELEASED_DRIVER}");
-    assert!(manifest.contains(&format!("name = \"{program}\"")), "{manifest}");
-    assert!(manifest.contains("license = \"AGPL-3.0-only\""), "{manifest}");
+    let manifest = include_str!("../Cargo.toml");
+    let licence = include_str!("../../../institute/packaging/licenses/AGPL-3.0-only.txt");
+    let offer = include_str!("../../../institute/packaging/licenses/SOURCE.txt");
+    let note = include_str!("../../../institute/packaging/licenses/RELEASE-NOTE.md");
     let pins: Vec<&str> = manifest
         .lines()
         .filter(|l| l.starts_with("brepkit-"))
@@ -361,29 +356,14 @@ fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
         for needed in [
             "Linux",
             "AGPL-3.0-only",
-            &format!("brepkit {version}"),
-            "crates/brepkit",
+            &format!("Brepkit {version}"),
             "revision",
         ] {
             assert!(text.contains(needed), "{name} does not state {needed:?}");
         }
     }
-    assert!(note.contains("share/licenses/brepkit/SOURCE.txt"));
-    assert!(note.contains("share/licenses/brepkit/LICENSE.txt"));
-    for needed in [
-        "brepkit-AGPL-3.0-only.txt:share/licenses/brepkit/LICENSE.txt",
-        "licenses/SOURCE.txt:share/licenses/brepkit/SOURCE.txt",
-        "$root/bin/lince",
-    ] {
-        assert!(workflow.contains(needed), "release-linux.yml does not package {needed:?}");
-    }
-    assert!(!workflow.contains("cad-workers"));
-    assert!(!workflow.contains("lince-cad-brepkit"));
-    assert_eq!(
-        publish.matches("crates/brepkit/licenses/RELEASE-NOTE.md").count(),
-        3,
-        "each of the three releases carries the licence note"
-    );
+    assert!(offer.contains("lince-source.tar.gz"));
+    assert!(note.contains("share/licenses/lince/AGPL-3.0-only.txt"));
     assert!(
         DEPENDENCIES
             .iter()

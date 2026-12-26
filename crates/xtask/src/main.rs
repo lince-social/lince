@@ -229,32 +229,14 @@ fn dispatch() -> Result<()> {
             test_interface(selection)
         }
         Some("release") => park::release(&extra),
-        Some("server") => {
+        Some(mode @ ("server" | "facade")) => {
             no_extra(&extra)?;
-            checked(cargo_command().args([
-                "run",
-                "--release",
-                "-p",
-                "lince",
-                "--no-default-features",
-                "--",
-                "--server",
-            ]))
-        }
-        Some("facade") => {
-            no_extra(&extra)?;
-            checked(cargo_command().args([
-                "run",
-                "--release",
-                "-p",
-                "lince",
-                "--no-default-features",
-                "--features",
-                "facade",
-                "--",
-                "--server",
-                "--facade",
-            ]))
+            let mut command = cargo_command();
+            command.args(["run", "--locked", "--release", "-p", "lince", "--", "--server"]);
+            if mode == "facade" {
+                command.arg("--facade");
+            }
+            checked(&mut command)
         }
         Some("check-instinct") => {
             no_extra(&extra)?;
@@ -348,8 +330,6 @@ fn desktop_command(operation: &str) -> Command {
         "lince",
         "--bin",
         "lince",
-        "--features",
-        "instinct,park,facade",
         "--timings",
     ]);
     command

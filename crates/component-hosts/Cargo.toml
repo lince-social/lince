@@ -2,6 +2,7 @@
 name = "lince-component-hosts"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The shapes of components hosted inside other components' views: keys and handle traits, no logic."
 

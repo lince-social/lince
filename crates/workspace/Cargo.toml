@@ -2,6 +2,7 @@
 name = "lince-workspace"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Components that act on the workspace, built on the content core as ordinary elements: the edit panel, the operation palette, overview, the shortcut editor, the tutorial, confirmations, and the default buttons and toolbar."
 

@@ -29,7 +29,7 @@ jobs:
     permissions:
       contents: write
     env:
-      ROLLING_TAG: rolling-${{ inputs.all_desktops && github.run_id || github.run_number }}-${{ github.run_attempt }}
+      ROLLING_TAG: rolling-${{ github.run_number }}-${{ github.run_id }}
 
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +41,13 @@ jobs:
           pattern: lince-binary-artifacts-*
           path: release-artifacts
           merge-multiple: true
+
+      - &source
+        name: Download matching source
+        uses: actions/download-artifact@v4
+        with:
+          name: lince-source
+          path: release-artifacts
 
       - &manifest
         name: Verify release archives and write the update manifest
@@ -83,8 +90,8 @@ jobs:
           notes=$(mktemp)
           { printf 'Latest native Lince release from the main branch.\n\n'
             if [[ $ALL_DESKTOPS == true ]]; then cat institute/packaging/desktop-release.md; echo; fi
-            cat crates/brepkit/licenses/RELEASE-NOTE.md
-            printf '\n[Download the corresponding source](https://github.com/%s/archive/%s.tar.gz)\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"; } > "$notes"
+            cat institute/packaging/licenses/RELEASE-NOTE.md
+            printf '\n[Download the corresponding source](https://github.com/%s/releases/download/%s/lince-source.tar.gz)\n' "$GITHUB_REPOSITORY" "$ROLLING_TAG"; } > "$notes"
           gh release create "$ROLLING_TAG" release-artifacts/* \
             --repo "$GH_REPO" \
             --target "$GITHUB_SHA" \
@@ -136,8 +143,8 @@ jobs:
           assets=("$archive" "$archive.sha256" "$archive.target")
           notes=$(mktemp)
           { printf 'Native binaries and a prebuilt Nix flake from the latest successful main build.\n\n'
-            cat crates/brepkit/licenses/RELEASE-NOTE.md
-            printf '\n[Download the corresponding source](https://github.com/%s/archive/%s.tar.gz)\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"; } > "$notes"
+            cat institute/packaging/licenses/RELEASE-NOTE.md
+            printf '\n[Download the corresponding source](https://github.com/%s/releases/download/%s/lince-source.tar.gz)\n' "$GITHUB_REPOSITORY" "$ROLLING_TAG"; } > "$notes"
           if [[ "${{ steps.release.outputs.action }}" == create ]]; then
             gh release create main-binary "${assets[@]}" \
               release-artifacts/lince-flake.tar.gz release-artifacts/lince-flake.tar.gz.sha256 \
@@ -176,10 +183,11 @@ jobs:
           git cliff --latest -o RELEASE_NOTES.md
           { printf '\n'
             if [[ $ALL_DESKTOPS == true ]]; then cat institute/packaging/desktop-release.md; echo; fi
-            cat crates/brepkit/licenses/RELEASE-NOTE.md
-            printf '\n[Download the corresponding source](https://github.com/%s/archive/%s.tar.gz)\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"; } >> RELEASE_NOTES.md
+            cat institute/packaging/licenses/RELEASE-NOTE.md
+            printf '\n[Download the corresponding source](https://github.com/%s/releases/download/%s/lince-source.tar.gz)\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"; } >> RELEASE_NOTES.md
 
       - *download
+      - *source
       - *manifest
       - *sign
 

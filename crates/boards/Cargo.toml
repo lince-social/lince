@@ -2,6 +2,7 @@
 name = "lince-boards"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Lists and boards on the content core: calendar, threads, communication, notifications, assertions, ontology."
 

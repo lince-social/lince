@@ -4,6 +4,7 @@ pub fn print() -> io::Result<()> {
     let information = serde_json::json!({
         "version": utils::build_info::VERSION,
         "revision": utils::build_info::revision(),
+        "source": utils::build_info::source_url(),
         "target": utils::build_info::target_triple(),
         "instrumented": cfg!(feature = "measure"),
         "profile": env!("LINCE_PROFILE"),

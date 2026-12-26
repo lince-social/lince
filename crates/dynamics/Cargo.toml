@@ -2,6 +2,7 @@
 name = "lince-dynamics"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "The physics thread of the interface core: rigid bodies, Areas of Influence, the graph layout, pose snapshots."
 

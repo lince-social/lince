@@ -2,6 +2,7 @@
 name = "lince-sands"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Sands on the content core: the Square, the plain and editable text Sands, the Image Sand and the Link Sand, and a dropped picture's preview."
 

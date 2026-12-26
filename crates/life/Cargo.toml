@@ -2,6 +2,7 @@
 name = "lince-life"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 publish = false
 description = "Time and habit components on the content core: the Time Castle with the work timer and time limits, the Karma Castle, frequency, trust and instinct."
 

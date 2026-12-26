@@ -1,4 +1,5 @@
 use super::*;
+use crate::owner_backup::projects::transfer_files;
 use engine::edit_journal;
 use lince_journal::{DirStorage, model::ModelStore};
 use std::{
@@ -100,7 +101,9 @@ fn checked(root: &Path, name: &str) -> io::Result<PathBuf> {
         || path
             .components()
             .any(|c| !matches!(c, Component::Normal(_)))
-        || (name != DATABASE && !TREES.iter().any(|folder| path.starts_with(folder)))
+        || (name != DATABASE
+            && !TREES.iter().any(|folder| path.starts_with(folder))
+            && !(path.parent() == Some(Path::new("workspaces")) && name.ends_with(".lingua")))
     {
         return Err(invalid("Unexpected recovery path"));
     }
@@ -116,7 +119,14 @@ pub(super) fn copy_file(from: &Path, to: Option<&Path>) -> io::Result<Entry> {
     let mut out = if let Some(to) = to {
         let parent = to.parent().ok_or_else(|| invalid("Missing destination"))?;
         fs::create_dir_all(parent)?;
-        Some(File::create_new(to)?)
+        let mut options = File::options();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        Some(options.open(to)?)
     } else {
         None
     };
@@ -229,7 +239,7 @@ fn collect(root: &Path, rel: &Path, names: &mut BTreeSet<String>) -> io::Result<
     Ok(())
 }
 fn data_files(root: &Path) -> io::Result<BTreeSet<String>> {
-    let mut names = BTreeSet::new();
+    let mut names = transfer_files(root)?;
     for tree in TREES {
         collect(root, Path::new(tree), &mut names)?;
     }
@@ -258,6 +268,13 @@ async fn rehearse(
     files: &BTreeMap<String, Entry>,
     before: &Cut,
 ) -> io::Result<Recovery> {
+    let projects = transfer_files(dir)?;
+    if !projects
+        .iter()
+        .eq(files.keys().filter(|name| name.starts_with("workspaces/")))
+    {
+        return Err(invalid("Incomplete workspace project inventory"));
+    }
     let mut journals = BTreeMap::new();
     let scene = dir.join("scene");
     if scene.is_dir() {

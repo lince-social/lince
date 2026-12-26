@@ -165,9 +165,19 @@ fn reject_undeclared_wrong_ambiguous_and_executable_inputs() {
         "kind \"program\"",
         "kind \"program\" config { command \"launch\" }",
     );
-    let selected = read(&script).unwrap().bind(&values()).unwrap();
+    assert!(read(&script).is_err());
+    let mut selected = read(SOURCE).unwrap().bind(&values()).unwrap();
+    selected.layout.items[3]
+        .config
+        .insert("command".into(), "launch".into());
     assert!(selected.copy(&nucleus::new_uid("request")).is_err());
     assert!(Template::export(&selected).is_err());
+    let mut notes = Definition::parse(include_str!("../examples/Workspace.lingua")).unwrap();
+    notes.layout.items[1].state.insert(
+        "text".into(),
+        "file:0123456789abcdef0123456789abcdef".into(),
+    );
+    assert!(Template::export(&notes).is_err());
 }
 
 #[test]

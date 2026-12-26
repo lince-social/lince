@@ -315,3 +315,99 @@ fn forged_reply_or_anonymous_owner_bindings_are_refused_with_matching_wallet_key
         fixture.no_staging();
     }
 }
+
+fn saved_project(root: &Path) -> nucleus::canvas::declaration::Project {
+    use nucleus::canvas::declaration::{Definition, Project};
+    let definition =
+        Definition::parse(include_str!("../../../nucleus/examples/Workspace.lingua")).unwrap();
+    let project = Project::render(&definition, true).unwrap();
+    let folder = root.join("workspaces");
+    fs::create_dir(&folder).unwrap();
+    fs::write(
+        folder.join(format!("Workspace-{}.lingua", &definition.uid[2..])),
+        &project.root,
+    )
+    .unwrap();
+    for (name, part) in &project.parts {
+        fs::write(folder.join(name), part).unwrap();
+    }
+    project
+}
+
+#[test]
+fn encrypted_split_workspace_restores_only_its_referenced_files_as_an_inert_project() {
+    let original = Fixture::new(false);
+    let expected = saved_project(&original.data);
+    let root = original.data.join("workspaces");
+    fs::create_dir(root.join(".accepted")).unwrap();
+    fs::write(root.join(".accepted/recovery.base"), b"untrusted").unwrap();
+    fs::write(root.join("file-grants.kept"), b"local grant").unwrap();
+    fs::write(root.join("Part-orphan.lingua"), b"unreferenced").unwrap();
+    let request = original.request("split.lince-backup");
+    let archive = request.destination.clone();
+    let manifest = capture_stopped(&original.data, request).unwrap();
+    assert!(
+        manifest
+            .files
+            .iter()
+            .any(|f| f.kind == FileKind::WorkspaceProjects)
+    );
+    let encrypted = fs::read(&archive).unwrap();
+    let secret = b"What should I read next?";
+    assert!(!encrypted.windows(secret.len()).any(|w| w == secret));
+    let fresh = tempfile::tempdir().unwrap();
+    let transferred = fresh.path().join("backup");
+    fs::copy(&archive, &transferred).unwrap();
+    let key = original.request("unused").passphrase;
+    drop(original);
+    let restored = open_workspaces(&transferred, &key).unwrap();
+    assert_eq!(restored, [expected]);
+    let definition = restored[0].definition().unwrap();
+    let first = definition.copy(&nucleus::new_uid("request")).unwrap();
+    let second = definition.copy(&nucleus::new_uid("request")).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(fs::read_dir(fresh.path()).unwrap().count(), 1);
+    assert!(open_workspaces(&transferred, &Passphrase::new("wrong".into()).unwrap()).is_err());
+    let mut damaged = encrypted;
+    *damaged.last_mut().unwrap() ^= 1;
+    fs::write(&transferred, damaged).unwrap();
+    assert!(open_workspaces(&transferred, &key).is_err());
+}
+
+#[test]
+fn bad_workspace_sources_block_capture_instead_of_losing_or_trusting_partial_state() {
+    let data = tempfile::tempdir().unwrap();
+    let project = saved_project(data.path());
+    let folder = data.path().join("workspaces");
+    let (part, contents) = project.parts.first_key_value().unwrap();
+    let path = folder.join(part);
+    fs::remove_file(&path).unwrap();
+    assert!(projects::transfer_files(data.path()).is_err());
+    #[cfg(unix)]
+    {
+        let outside = data.path().join("other");
+        fs::write(&outside, contents).unwrap();
+        std::os::unix::fs::symlink(&outside, &path).unwrap();
+        assert!(projects::transfer_files(data.path()).is_err());
+        fs::remove_file(&path).unwrap();
+        fs::hard_link(&outside, &path).unwrap();
+        assert!(projects::transfer_files(data.path()).is_err());
+        fs::remove_file(&path).unwrap();
+    }
+    fs::write(&path, contents).unwrap();
+    let uid = project.definition().unwrap().uid;
+    let root = folder.join(format!("Workspace-{}.lingua", &uid[2..]));
+    fs::write(
+        &root,
+        project.root.replace("lince.workspace", "lince.other"),
+    )
+    .unwrap();
+    assert!(projects::transfer_files(data.path()).is_err());
+    fs::write(&root, &project.root).unwrap();
+    fs::rename(
+        &root,
+        folder.join(format!("Workspace-{}.lingua", nucleus::ulid_from(12, 13))),
+    )
+    .unwrap();
+    assert!(projects::transfer_files(data.path()).is_err());
+}

@@ -14,13 +14,15 @@ use zeroize::Zeroizing;
 pub const CHUNK_BYTES: usize = 1024 * 1024;
 pub const MAX_DATABASE_BYTES: u64 = 1024 * 1024 * 1024;
 pub const MAX_KEYRING_BYTES: u64 = 64 * 1024;
+pub const MAX_WORKSPACE_BYTES: u64 = 128 * 1024 * 1024;
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_ARCHIVE_BYTES: u64 = MAX_DATABASE_BYTES
     + MAX_KEYRING_BYTES
+    + MAX_WORKSPACE_BYTES
     + 64
     + MAX_MANIFEST_BYTES as u64
     + 48
-    + (MAX_DATABASE_BYTES / CHUNK_BYTES as u64 + 5) * 20;
+    + ((MAX_DATABASE_BYTES + MAX_WORKSPACE_BYTES) / CHUNK_BYTES as u64 + 5) * 20;
 
 const MAGIC: &[u8; 16] = b"lince.owner.v1\0\0";
 
@@ -64,6 +66,7 @@ pub enum FileKind {
     OwnerRoot,
     AuthorityWallet,
     RecordKeyring,
+    WorkspaceProjects,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,7 +105,7 @@ impl Manifest {
                 return Err(invalid("Invalid owner backup identity"));
             }
         }
-        if self.created_at < 0 || !(2..=4).contains(&self.files.len()) {
+        if self.created_at < 0 || !(2..=5).contains(&self.files.len()) {
             return Err(invalid("Invalid owner backup manifest"));
         }
         let mut kinds = BTreeSet::new();
@@ -113,6 +116,7 @@ impl Manifest {
             let valid = match entry.kind {
                 FileKind::Database => (100..=MAX_DATABASE_BYTES).contains(&entry.bytes),
                 FileKind::OwnerRoot | FileKind::AuthorityWallet => entry.bytes == 32,
+                FileKind::WorkspaceProjects => (1..=MAX_WORKSPACE_BYTES).contains(&entry.bytes),
                 FileKind::RecordKeyring => (1..=MAX_KEYRING_BYTES).contains(&entry.bytes),
             };
             if !valid {

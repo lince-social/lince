@@ -501,3 +501,50 @@ async fn a_transfer_keeps_fact_positions_and_the_compacted_change_cursor() {
     saved.shutdown().await;
     cancel(a, b, &id).unwrap();
 }
+
+#[tokio::test]
+async fn module_transfer_seals_all_referenced_workspace_parts_and_excludes_local_recovery_and_grants()
+ {
+    use nucleus::canvas::declaration::{Definition, Project};
+    let desk = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let (a, b) = (desk.path(), base.path());
+    let (original, _, _) = starting_cell(a).await;
+    original.shutdown().await;
+    let mut definition =
+        Definition::parse(include_str!("../../../nucleus/examples/Workspace.lingua")).unwrap();
+    definition.uid = format!("r_{}", Pid(81).ulid());
+    let project = Project::render(&definition, true).unwrap();
+    let folder = a.join("workspaces");
+    fs::create_dir_all(folder.join(".accepted")).unwrap();
+    let manifest = format!("Workspace-{}.lingua", Pid(81).ulid());
+    fs::write(folder.join(&manifest), &project.root).unwrap();
+    for (name, part) in &project.parts {
+        fs::write(folder.join(name), part).unwrap();
+    }
+    fs::write(folder.join(".accepted/original.base"), b"private").unwrap();
+    fs::write(folder.join("Part-orphan.lingua"), b"orphan").unwrap();
+    fs::write(folder.join("file-grants.kept"), b"permissions").unwrap();
+    let id = prepare(a, request(b, "base")).await.unwrap();
+    let staged = b.join(CONTROL).join(&id).join("workspaces");
+    assert_eq!(
+        fs::read_dir(&staged).unwrap().count(),
+        project.parts.len() + 1
+    );
+    let (name, part) = project.parts.first_key_value().unwrap();
+    fs::write(staged.join(name), format!("{part}\n")).unwrap();
+    assert!(retire(a, b, &id).await.is_err());
+    fs::write(staged.join(name), part).unwrap();
+    retire(a, b, &id).await.unwrap();
+    accept_on_bench(a, b, &id, "base").await;
+    let folder = b.join("workspaces");
+    assert_eq!(
+        fs::read_dir(&folder).unwrap().count(),
+        project.parts.len() + 1
+    );
+    let restored = Project::read(fs::read_to_string(folder.join(manifest)).unwrap(), |name| {
+        fs::read_to_string(folder.join(name)).map_err(|e| e.to_string())
+    })
+    .unwrap();
+    assert_eq!(restored, (project, definition));
+}

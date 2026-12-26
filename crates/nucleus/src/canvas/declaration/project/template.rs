@@ -162,6 +162,7 @@ impl Template {
     ) -> Result<(Project, Self), String> {
         let mut slots = Slots::default();
         let (project, definition) = Project::decode(root, load, Some(&mut slots))?;
+        project.check_transfer(&definition)?;
         let used = slots.targets.values().collect::<BTreeSet<_>>();
         if used.len() != slots.inputs.len() {
             return Err("Every workspace input must have a destination.".into());
@@ -224,10 +225,17 @@ impl Template {
 
 impl Template {
     pub fn export(source: &Definition) -> Result<Self, String> {
+        let mut template = Self::rebind(source)?;
+        template.definition.uid = crate::new_uid("r");
+        template.definition.slug =
+            format!("template-{}", template.definition.uid[2..].to_lowercase());
+        Ok(template)
+    }
+
+    pub fn rebind(source: &Definition) -> Result<Self, String> {
+        source.check_transfer()?;
         source.copy(&crate::new_uid("request"))?;
         let mut definition = source.clone();
-        definition.uid = crate::new_uid("r");
-        definition.slug = format!("template-{}", definition.uid[2..].to_lowercase());
         definition.layout.rules.paused = true;
         definition.layout.physics = false;
         let mut slots = Slots::default();

@@ -11,6 +11,10 @@ fn fixture() -> (Manifest, Files) {
     let files = BTreeMap::from([
         (FileKind::Database, database),
         (FileKind::OwnerRoot, vec![0x38; 32]),
+        (
+            FileKind::WorkspaceProjects,
+            b"Private workspace notes".to_vec(),
+        ),
         (FileKind::AuthorityWallet, vec![0x42; 32]),
         (
             FileKind::RecordKeyring,
@@ -114,6 +118,7 @@ fn encrypted_owner_archive_streams_multiple_chunks_and_hides_identity_and_conten
         b"Private retained message marker",
         &files[&FileKind::OwnerRoot],
         &files[&FileKind::AuthorityWallet],
+        &files[&FileKind::WorkspaceProjects],
     ] {
         assert!(!first.windows(marker.len()).any(|bytes| bytes == marker));
     }
@@ -192,6 +197,9 @@ fn untrusted_manifest_entries_are_validated_before_staging_even_with_a_valid_pas
     let mut oversized = serde_json::to_value(&manifest).unwrap();
     oversized["files"][0]["bytes"] = serde_json::json!(MAX_DATABASE_BYTES + 1);
     invalid.push(oversized);
+    let mut too_many_projects = serde_json::to_value(&manifest).unwrap();
+    too_many_projects["files"][4]["bytes"] = serde_json::json!(MAX_WORKSPACE_BYTES + 1);
+    invalid.push(too_many_projects);
     let mut missing_root = serde_json::to_value(&manifest).unwrap();
     missing_root["files"].as_array_mut().unwrap().remove(1);
     invalid.push(missing_root);

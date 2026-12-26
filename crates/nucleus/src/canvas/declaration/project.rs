@@ -1,3 +1,4 @@
+mod safety;
 mod template;
 use super::*;
 use lingua::ProjectedRecord;

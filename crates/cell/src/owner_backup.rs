@@ -10,6 +10,9 @@ pub use utils::owner_backup::{BackupRequest, Passphrase};
 use utils::owner_backup::{Entry, FileKind, Manifest};
 use zeroize::Zeroizing;
 
+pub(crate) mod projects;
+pub use projects::open_workspaces;
+
 #[cfg(test)]
 mod tests;
 
@@ -133,6 +136,7 @@ fn filename(kind: FileKind) -> &'static str {
         FileKind::OwnerRoot => "root-ed25519-v1.key",
         FileKind::AuthorityWallet => "social-authority-wallet-v1.key",
         FileKind::RecordKeyring => "cell-x25519-keyring-v1.json",
+        FileKind::WorkspaceProjects => "workspaces.json",
     }
 }
 
@@ -141,6 +145,7 @@ fn limit(kind: FileKind) -> u64 {
         FileKind::Database => utils::owner_backup::MAX_DATABASE_BYTES,
         FileKind::OwnerRoot | FileKind::AuthorityWallet => 32,
         FileKind::RecordKeyring => utils::owner_backup::MAX_KEYRING_BYTES,
+        FileKind::WorkspaceProjects => utils::owner_backup::MAX_WORKSPACE_BYTES,
     }
 }
 
@@ -278,12 +283,14 @@ pub fn capture_stopped(data_directory: &Path, request: BackupRequest) -> io::Res
         .build()?;
     let (organ, cell) = runtime.block_on(prepare_snapshot(&database, stage.path(), &keys))?;
     drop(runtime);
+    projects::capture(&directory, stage.path())?;
     let mut files = Vec::new();
     for kind in [
         FileKind::Database,
         FileKind::OwnerRoot,
         FileKind::AuthorityWallet,
         FileKind::RecordKeyring,
+        FileKind::WorkspaceProjects,
     ] {
         if stage.path().join(filename(kind)).try_exists()? {
             files.push(entry(stage.path(), kind)?);

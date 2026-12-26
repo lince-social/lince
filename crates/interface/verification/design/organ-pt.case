@@ -7,10 +7,12 @@ click button "Português (Brasil)"
 settle 0.7
 camera 1400 0
 place "Organ Castle"
+wait for label "Connection" value "Organ local conectado"
 wait for button "Adicionar contato"
 click button "Adicionar contato"
 wait for field "Código de pareamento"
 click field "Nome local do contato"
 type "Lúcia"
 expect field "Nome local do contato" value "Lúcia"
+settle 0.6
 snapshot "pt"

@@ -10,6 +10,8 @@
 
 **Run builds in GitHub Actions.** Prefer a debug build for development, desktop replays and visual review. Use release only when required, including performance measurements. Reuse a matching debug artifact across cases. Local focused tests are fine. Move heavy compilation, large suites and parallel runs to Actions whenever possible. Trigger workflows manually and wait for any tests you start.
 
+The manual [Design checks workflow](../../../.github/workflows/design.yml) runs the component tests alongside one debug desktop build. It uses the [repository's desktop image](../../../.github/test-desktop.sh) for software Vulkan. Download `design-captures` for the report and frames. The [route inventory and outstanding checks](../../../crates/interface/verification/design/coverage.md) distinguish source references, scripted coverage and live work.
+
 Begin with the running application, its source and its tests. Inspect the real component in its workspace, including controls added by the host. **Never rebuild a Castle from a description, screenshot, mock-up or another agent's summary.** A sketch can answer a layout question. The existing implementation defines the features, their composition and their effects. Move or extract working parts incrementally. Keep each step usable.
 
 For each component, capture the current workflow, reconcile the two inventories below, then refactor one task from entry to result. Verify it before moving on. Keep behavior changes, newly connected capabilities and visual changes distinguishable in review. Check the first shared change in a second component before applying it widely.
@@ -41,12 +43,13 @@ Keep one reviewable table per component alongside its cases. Start it **before**
 
 Report both counts with their denominators. **Preservation** measures existing tasks still working out of all existing tasks. **Coverage** measures intended user-facing capabilities reachable through a verified route out of all intended user-facing capabilities. Both must reach 100% for the batch. Compare the actual keys too. Adding a feature cannot offset losing another.
 
-### First rows to investigate
+### First rows reviewed
 
 | Task | Evidence in the current implementation | Required outcome |
 |---|---|---|
 | Exchange a pairing code | [Identity and pairing](../../../crates/sync/src/organ/overview.rs), [Add contact](../../../crates/sync/src/organ/pairing.rs) and the [Organ adapter](../../../crates/interface/src/adapter/sync/organ.rs) already cover display, paste, file and camera paths. | Retain every path. Verify a valid QR fills the intended field, cancellation leaves the draft intact and only **Add known contact** pairs once. |
-| Recover a saved message | [Mail](../../../crates/sync/src/organ/pages.rs) offers a status check. The adapter lists `mailbox-retry-saved` and the [Engine](../../../crates/engine/src/actions/dispatch/mailboxes.rs) handles it. Of 47 action names in the Organ adapter's `GROUPS` at `fbaecd7aa`, this was the only one without a matching literal in the Sync UI sources. | Trace a real pending item. If the route is missing, add **Retry recovery** to its row under **Mail → Saved messages**. Pass the message UID, honor [eligibility](../../../crates/store/src/mailbox/delivery.rs), handle stale refusal and refresh the actual inbox state. Distinguish local recovery from delivery to another person. |
+| Recover a saved message | At `fbaecd7aa` the adapter listed `mailbox-retry-saved` and the [Engine](../../../crates/engine/src/actions/dispatch/mailboxes.rs) handled it. It was the sole action among the adapter's 47 with no corresponding name in the Sync UI. | [Mail → Saved messages](../../../crates/sync/src/organ/pages.rs) now offers **Retry recovery** for eligible rows. The [test](../../../crates/sync/src/organ/tests.rs) verifies the submitted UID and replacement list. Test an actual quarantined message and stale refusal before closing live review. |
+| Inspect a rule's history | The original double-click and lesson link open a following query for a single Record. Its [test](../../../crates/life/tests/karma_panels.rs) was disabled while a visible entry point was missing. | Each row now offers **History**. Keep double-click, keyboard navigation, live updates and cancellation on close. |
 | Prepare a transfer | The [Engine tests](../../../crates/engine/tests/transfer.rs) require direct creation and certain direct edits to be refused. | Guide people through the supported draft and invitation paths. Verify an unavailable action explains the prerequisite and leaves the draft unchanged. |
 | Move a Kanban card | The [board](../../../crates/interface/src/canvas_host/kanban.rs) composes a Protein source Area and seven column Areas of Influence. | Keep the real Areas, filters, layout, gestures and enter/leave effects. Inspect the Record after a move and the Areas after saving and reopening. A board of lookalike lists fails this test. |
 
@@ -327,7 +330,7 @@ Use the shared defaults for navigation, typography, controls and feedback. Keep 
 
 <a id="release"></a>
 
-## Evidence required before merging
+## Evidence required before completion
 
 Use disposable fixtures and a scratch HOME and XDG directories. Keep the owner's data and Park session untouched. Match the binary to the recorded revision, reuse it across scenarios and keep the first failure beside each retry. Use the repository's [build and testing instructions](../../../AGENTS.md).
 

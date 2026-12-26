@@ -6,6 +6,7 @@ wait for label "Organ overview"
 wait for label "Connection" value "Local Organ connected"
 expect field "Pairing code" absent
 expect button "Delete Organ" absent
+settle 0.6
 snapshot "overview"
 click button "Register Organ"
 wait for field "Name"
@@ -17,6 +18,7 @@ click button "Save Organ"
 wait for button "Open registered Organ"
 click button "Organs"
 wait for button "North test"
+settle 0.6
 snapshot "registered"
 click button "North test"
 wait for field "Name" value "North test"
@@ -34,6 +36,7 @@ click button "Organs"
 wait for button "North draft"
 click button "North draft"
 expect field "Name" value "North draft"
+settle 0.6
 snapshot "details"
 click button "Delete Organ"
 wait for button "Cancel"
@@ -51,6 +54,7 @@ click field "Local contact name"
 type "Luna"
 click button "Scan with camera"
 expect field "Camera number" value "0"
+settle 0.6
 snapshot "camera"
 click button "Cancel"
 expect field "Camera number" absent
@@ -58,4 +62,5 @@ click button "Nearby"
 click button "Add contact"
 expect field "Local contact name" value "Luna"
 expect field "Pairing code" value ""
+settle 0.6
 snapshot "pair"

@@ -600,6 +600,7 @@ fn build(
     let b = look::named_button(w, header, "Run query", RUN, move |w| {
         run(w, &s, item, false)
     });
+    w.set_layout(b, look::button_layout().h(Sizing::Fill(1.)));
     look::bind_action_style(w, b, look::ActionStyle::Primary, |_| false);
     kit::tip(w, b, RUN);
     let s = st.clone();
@@ -739,8 +740,12 @@ struct Press<'a> {
 
 impl<'a> Press<'a> {
     fn named(name: &'a str) -> Press<'a> {
+        Self::labelled(name, name)
+    }
+
+    fn labelled(label: &'a str, name: &'a str) -> Press<'a> {
         Press {
-            label: name,
+            label,
             name,
             tip: None,
             focus: None,
@@ -754,11 +759,7 @@ fn icon_of(name: &str) -> Option<lince_controls::icon::Icon> {
         "Move earlier" => Icon::Forward,
         "Move later" => Icon::Backward,
         "Remove" | "Remove this property from the results" => Icon::Close,
-        "Add a condition"
-        | "Add a property sort. Earlier rules have higher priority."
-        | "Add a numeric assertion priority"
-        | "Include this data" => Icon::Plus,
-        "Add a nested group" | "Add a relation sort" => Icon::Group,
+        "Include this data" => Icon::Plus,
         "Exclude this data" => Icon::Check,
         _ => return None,
     })
@@ -1146,7 +1147,7 @@ fn filter(
                     adds,
                     cx,
                     &children,
-                    Press::named("Add a condition"),
+                    Press::labelled("+ Condition", "Add a condition"),
                     move |q| query::append(q, &c, query::condition(start)),
                 );
             }
@@ -1157,7 +1158,7 @@ fn filter(
                     adds,
                     cx,
                     &children,
-                    Press::named("Add a nested group"),
+                    Press::labelled("+ Group", "Add a nested group"),
                     move |q| query::append(q, &c, json!({"all": []})),
                 );
             }
@@ -1352,10 +1353,10 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
             head,
             cx,
             "/order",
-            Press {
-                label: "Add a property sort",
-                ..Press::named("Add a property sort. Earlier rules have higher priority.")
-            },
+            Press::labelled(
+                "+ Property",
+                "Add a property sort. Earlier rules have higher priority.",
+            ),
             move |q| query::append(q, "/order", json!({ "asc": start })),
         );
     }
@@ -1365,7 +1366,7 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
             head,
             cx,
             "/order",
-            Press::named("Add a numeric assertion priority"),
+            Press::labelled("+ Assertion", "Add a numeric assertion priority"),
             |q| query::append(q, "/order", json!({"desc": "#task"})),
         );
     }
@@ -1375,7 +1376,7 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
             head,
             cx,
             "/order",
-            Press::named("Add a relation sort"),
+            Press::labelled("+ Relation", "Add a relation sort"),
             |q| query::append(q, "/order", json!({"link": {"kind": "", "higher": "from"}})),
         );
     }

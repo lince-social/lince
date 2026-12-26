@@ -423,6 +423,11 @@ fn workspace_profile_placement_and_named_theme_report_the_same_winner_as_renderi
         let read = token_read(w, &pid.ulid(), json!({"scope":"placement"})).unwrap();
         assert_eq!(read["effective"], color);
         assert_eq!(read["source"], source);
+        let frame = crate::canvas_host::native_parts::face_node(w, w.items[&1].root)
+            .unwrap()
+            .unwrap();
+        let painted = w.styles.v(w.rows.vstyle[frame as usize]).fill.to_le_bytes();
+        assert_eq!(TokenValue::Color(painted), token.parse(color).unwrap());
         assert_eq!(
             themes.resolve(Some(1), token),
             (token.parse(color).unwrap(), source)
@@ -461,7 +466,26 @@ fn workspace_profile_placement_and_named_theme_report_the_same_winner_as_renderi
     workspace(stage, document);
     check(stage.w(), "#336699", "Workspace");
     let local = token_read(stage.w(), &ws.ulid(), json!({"scope":"workspace"})).unwrap();
-    assert_eq!(local["reset"]["value"], "#323266");
+    assert_eq!(local["reset"]["value"], "#326632");
+    assert_eq!(local["reset"]["source"], "All Sands");
+    let square = token_read(
+        stage.w(),
+        &ws.ulid(),
+        json!({"scope":"workspace","kind":"Square"}),
+    )
+    .unwrap();
+    assert_eq!(square["effective"], "#336699");
+    assert_eq!(square["reset"]["value"], "#323266");
+    assert_eq!(square["reset"]["source"], "Sand type");
+    assert_eq!(square["consumers"], json!([pid.ulid()]));
+    assert!(
+        token_read(
+            stage.w(),
+            &ws.ulid(),
+            json!({"scope":"workspace","kind":"Unknown"})
+        )
+        .is_err()
+    );
     let mut style = themes.item(1);
     style.own.set(token, token.parse("#551122").unwrap());
     themes.restore_item(stage.w(), 1, style);

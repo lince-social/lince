@@ -1034,21 +1034,18 @@ fn face_mounted(w: &mut World, item: ItemId, face: NodeIdx) {
         return;
     };
     {
-        let mut saved = cache.0.borrow_mut();
-        let Some(parts) = saved.get_mut(&item) else {
+        let saved = cache.0.borrow();
+        let Some(parts) = saved.get(&item) else {
             return;
         };
         if !w.rows.is_live(root)
             || parts.get("root") != Some(&(root, w.rows.ver[root as usize]))
+            || !parts.contains_key("face")
             || face_node(w, root) != Ok(Some(face))
             || w.rows.item[face as usize] != item
         {
             return;
         }
-        let Some(original) = parts.get_mut("face") else {
-            return;
-        };
-        *original = (face, w.rows.ver[face as usize]);
     }
     let edits = Rc::new(api::authoring::edits(&state.component.borrow()));
     if edits.parts.get("face").is_some_and(|edit| edit.removed) {
@@ -1056,6 +1053,14 @@ fn face_mounted(w: &mut World, item: ItemId, face: NodeIdx) {
         return;
     }
     bind_part(w, face, "face", &edits, extent);
+    if let Some(original) = cache
+        .0
+        .borrow_mut()
+        .get_mut(&item)
+        .and_then(|parts| parts.get_mut("face"))
+    {
+        *original = (face, w.rows.ver[face as usize]);
+    }
 }
 
 pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
@@ -1195,6 +1200,9 @@ pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
                     }
                 }
                 bind_part(w, n, id, &edits, extent);
+            }
+            for row in state.rows.borrow_mut().values_mut() {
+                row.generation = w.rows.ver[row.node as usize];
             }
             let snapshot = parts
                 .into_iter()

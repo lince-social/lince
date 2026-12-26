@@ -6,7 +6,7 @@ use serde_json::{Value as Json, json};
 #[serde(tag = "scope", rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) enum Target {
     Profile { kind: Option<String> },
-    Workspace,
+    Workspace { kind: Option<String> },
     Theme { name: String },
     Placement,
     Face,
@@ -235,19 +235,34 @@ pub(crate) fn read(w: &World, call: &Call) -> Result<Json, String> {
                 result["active"] = json!(selected);
                 return Ok(result);
             }
+            let Target::Workspace { kind } = scope else {
+                return Err("Choose a workspace token.".into());
+            };
+            let kind = parse_kind(kind.as_deref(), token)?;
             let mut workspace = layer(&style)?;
             let actual = ItemStyle {
+                kind,
                 workspace: Some(Rc::new(workspace.clone())),
                 ..Default::default()
             };
             let value = workspace.tokens.0.remove(&token);
             let reset = ItemStyle {
+                kind,
                 workspace: Some(Rc::new(workspace)),
                 ..Default::default()
             };
-            let ids = consumers(w, &kept, token, &themes, &profile, |_, space, _, source| {
-                space == ws && source != "This Sand"
-            });
+            let ids = consumers(
+                w,
+                &kept,
+                token,
+                &themes,
+                &profile,
+                |_, space, style, source| {
+                    space == ws
+                        && source != "This Sand"
+                        && kind.is_none_or(|k| style.kind == Some(k))
+                },
+            );
             Ok(report(
                 value,
                 actual.resolve(&profile, token),

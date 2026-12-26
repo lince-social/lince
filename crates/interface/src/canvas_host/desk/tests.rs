@@ -1509,6 +1509,21 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     stage.pump();
     assert_eq!(grants(stage.w(), 1).len(), 1);
     turn(stage.w(), (record.clone(), thread.clone()), false, Some(1));
+    let stale = engine.ask_workspace(
+        &record, &record, "Design", &thread,
+        json!({"op":"edit","request_id":"stale-turn","revision":results[3]["revision"],
+            "pieces":[{"id":"note","x":17}]}),
+    );
+    tokio::pin!(stale);
+    let refused = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            tokio::select! {
+                result = &mut stale => break result.unwrap_err(),
+                _ = tokio::time::sleep(Duration::from_millis(2)) => { stage.pump(); }
+            }
+        }
+    }).await.unwrap();
+    assert!(refused.contains("Inspect the subject again in this turn"), "{refused}");
     host.send(
         &thread,
         "Check the copy and place the Demeter sand to the right of this Fiote sand",
@@ -1531,7 +1546,8 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     .unwrap();
     assert_eq!(checked["ok"], true, "{checked}");
     let latest = &checked["result"];
-    assert_eq!(latest["revision"], results[3]["revision"]);
+    assert_eq!(latest["pieces"], results[3]["pieces"]);
+    assert_ne!(latest["revision"], results[3]["revision"]);
     let mut confirmations = 0;
     let placed = tokio::time::timeout(Duration::from_secs(12), async {
         loop {
@@ -2089,6 +2105,7 @@ fn native_authored_parts_keep_links_and_geometry_on_group_detach_and_color_reset
     let nodes = native_parts::public_rows(stage.w(), 1).unwrap();
     let click = nodes["user/a"];
     assert!(stage.w().rows.handlers[&click].click.is_some());
+    let mounted_version = stage.w().rows.ver[click as usize];
     change(
         &mut d,
         &mut s,
@@ -2132,6 +2149,7 @@ fn native_authored_parts_keep_links_and_geometry_on_group_detach_and_color_reset
     assert!(after.parts["user/a"].tokens.is_empty());
     assert_eq!(native_parts::public_rows(stage.w(), 1).unwrap(), nodes);
     assert!(stage.w().rows.handlers[&click].click.is_some());
+    assert_eq!(stage.w().rows.ver[click as usize], mounted_version);
     stage.w().rows.rebind(click);
     assert!(native_parts::public_rows(stage.w(), 1).is_none());
     s.grant.interrupt();

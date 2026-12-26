@@ -291,7 +291,7 @@ pub(crate) fn describe() -> Value {
         "profile_schemes":theme::ColorScheme::ALL,
         "profile_kinds":theme::SandStyleKind::ALL,
         "appearance_read":schemars::schema_for!(super::inspect::Target),
-        "appearance_inspection":"Read appearance with one token in part and a scope in args. Use an empty subject for profile, the workspace UID for workspace or theme, or a Sand UID for placement or face. For face, inspect SandBackground or SandBorder. Profile-token writes require a separate local decision. Supply a string or null to reset.",
+        "appearance_inspection":"Read appearance with one token in part and a scope in args. Use an empty subject for profile, the workspace UID for workspace or theme, or a Sand UID for placement or face. For workspace, supply kind to check the inherited value for a specific Sand type. For face, inspect SandBackground or SandBorder. Profile-token writes require a separate local decision. Supply a string or null to reset.",
     })
 }
 

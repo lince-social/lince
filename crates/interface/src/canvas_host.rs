@@ -251,7 +251,7 @@ impl Host {
                 );
             }
         }
-        let reply = self.writer.commit(
+        let reply = self.writer.commit_status(
             version,
             live,
             Batch {
@@ -259,7 +259,7 @@ impl Host {
                 ops: ops.clone(),
             },
         );
-        self.await_reply(reply)??;
+        let persistent = self.await_reply(reply)??;
         let mut updated = BTreeSet::new();
         let mut created = BTreeSet::new();
         for op in &ops {
@@ -315,7 +315,7 @@ impl Host {
         if !self.adder.canvas_edits(ops, refresh) {
             return Err("Scene saved while the canvas was closing.".into());
         }
-        Ok(self.writer.flush_blocking(Duration::from_secs(2)).is_ok())
+        Ok(persistent && self.writer.flush_blocking(Duration::from_secs(2)).is_ok())
     }
 
     fn action(&mut self, call: &Arc<engine::canvas::Call>) -> Result<api::Response, String> {
@@ -332,6 +332,9 @@ impl Host {
             call.request.validate()?;
             let (view, _, scene) = self.read()?;
             let ws = view.active.ok_or("No active workspace.")?;
+            if lince_journal::temporary::is(&scene, ws) {
+                return Err("Keep this workspace before using a saved scene document.".into());
+            }
             if snapshot::workspace_id(&scene, ws) != *workspace {
                 return Err("Open the requested scene in the active workspace.".into());
             }
@@ -472,6 +475,15 @@ impl Host {
                         && let (Some(&source), Some(&target)) =
                             (index.items.get(placement), index.items.get(copy))
                     {
+                        if let Some(from) = scene.placements.get(&source)
+                            && let Some(to) = next.snapshot.placements.iter().find(|p| &p.id == copy)
+                            && let Some(&ws) = index.spaces.get(&to.workspace)
+                            && ws != from.workspace
+                            && (lince_journal::temporary::is(&scene, ws)
+                                || lince_journal::temporary::is(&scene, from.workspace))
+                        {
+                            return Err("Keep this workspace before copying placements between workspaces.".into());
+                        }
                         apply::duplicate_sand(&scene, source, target, &mut changes);
                     }
                 }

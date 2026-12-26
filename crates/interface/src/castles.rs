@@ -1082,7 +1082,12 @@ pub fn drain(w: &mut World, castles: Rc<Castles>, worker: Worker, resolve: Resol
 }
 
 pub fn journal_reader(mut tx: lince_journal::Sender) -> ReadScene {
-    Box::new(move || tx.read_scene().recv_timeout(Duration::from_secs(2)).ok())
+    Box::new(move || {
+        tx.read_persistent_version()
+            .recv_timeout(Duration::from_secs(2))
+            .ok()
+            .map(|(_, scene)| scene)
+    })
 }
 
 #[cfg(test)]

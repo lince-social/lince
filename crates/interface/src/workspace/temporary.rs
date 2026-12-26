@@ -1,0 +1,188 @@
+use super::*;
+use lince_controls::look;
+use lince_journal::{Sender, temporary::KEY};
+use std::{cell::Cell, sync::Mutex, time::Duration};
+
+struct Controller {
+    writer: Arc<Mutex<Sender>>,
+    saving: Cell<Option<Pid>>,
+}
+
+pub(crate) fn install(w: &mut World, writer: Sender) {
+    w.set_ext(Rc::new(Controller {
+        writer: Arc::new(Mutex::new(writer)),
+        saving: Default::default(),
+    }));
+}
+
+pub(crate) fn is(w: &World, pid: Pid) -> bool {
+    w.ext::<Shared>().is_some_and(|sh| {
+        sh.feed
+            .borrow()
+            .workspaces
+            .iter()
+            .any(|s| s.pid == pid && s.temporary)
+    })
+}
+
+pub(super) fn closing(w: &mut World, pid: Pid) -> bool {
+    if w.ext::<Controller>()
+        .is_some_and(|c| c.saving.get() == Some(pid))
+    {
+        w.notices.push("Wait until Keep workspace finishes.".into());
+        return false;
+    }
+    true
+}
+
+fn create(feed: &mut Feed) -> Option<(Pid, Vec<SceneOp>)> {
+    let (pid, mut ops) = feed.create("Temporary workspace")?;
+    let SceneOp::AddWorkspace(new) = ops.first_mut()? else {
+        return None;
+    };
+    new.settings.push((KEY.into(), Value::Bool(true)));
+    feed.workspaces.last_mut()?.temporary = true;
+    Some((pid, ops))
+}
+
+fn open(w: &mut World, sh: &Shared) {
+    let Some((pid, ops)) = create(&mut sh.feed.borrow_mut()) else {
+        w.notices
+            .push("No more workspaces fit on this desktop.".into());
+        return;
+    };
+    let adder = sh.adder.clone();
+    place_created(
+        w,
+        &sh.adder,
+        ops,
+        Box::new(move |w, stage| {
+            if stage.is_some() {
+                adder.show(pid, None);
+                w.notices.push("Temporary workspace. Closing discards the layout. Record edits, files and app changes still persist.".into());
+            }
+        }),
+    );
+    set_workspaces(w, sh);
+}
+
+fn save(writer: Arc<Mutex<Sender>>, pid: Pid) -> Result<(), String> {
+    let mut writer = writer.lock().map_err(|_| "The journal is unavailable.")?;
+    writer
+        .flush_blocking(Duration::from_secs(5))
+        .map_err(|_| "The journal could not confirm the previous changes.")?;
+    let result = writer.keep_temporary(pid);
+    while !writer.pump() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    result
+        .recv()
+        .map_err(|_| "The journal closed while keeping the workspace.")?
+}
+
+fn kept(w: &mut World, pid: Pid, result: Result<(), String>) {
+    if let Some(controller) = w.ext::<Controller>() {
+        controller.saving.set(None);
+    }
+    if let Err(message) = result {
+        w.notices
+            .push(format!("The workspace remains temporary. {message}").into());
+        return;
+    }
+    let Some(sh) = w.ext::<Shared>() else { return };
+    {
+        let mut feed = sh.feed.borrow_mut();
+        if let Some(space) = feed.workspaces.iter_mut().find(|s| s.pid == pid) {
+            space.temporary = false;
+            space.file_status = "Journal saved. Preparing the Lingua file.".into();
+        }
+        feed.show_config();
+        if let Some(files) = &feed.config_files {
+            files.save();
+        }
+    }
+    set_workspaces(w, &sh);
+    w.notices
+        .push("Workspace kept. Future edits will be saved.".into());
+}
+
+fn keep(w: &mut World, pid: Pid) {
+    let Some(controller) = w.ext::<Controller>() else {
+        return;
+    };
+    if controller.saving.get().is_some() {
+        w.notices.push("Another workspace is being saved.".into());
+        return;
+    }
+    let Some((rt, _)) = crate::canvas_host::inspector::backend(w) else {
+        w.notices
+            .push("Unlock the desktop before keeping the workspace.".into());
+        return;
+    };
+    controller.saving.set(Some(pid));
+    let writer = controller.writer.clone();
+    let poster = w.poster();
+    rt.spawn_blocking(move || {
+        let result = save(writer, pid);
+        poster.post(move |w| kept(w, pid, result));
+    });
+}
+
+fn discard_current(w: &mut World, sh: &Shared, pid: Pid) {
+    if !closing(w, pid) {
+        return;
+    }
+    let next = {
+        let feed = sh.feed.borrow();
+        feed.workspaces
+            .iter()
+            .position(|space| space.pid == pid)
+            .and_then(|index| feed.neighbour(index as u32))
+    };
+    let Some(next) = next else {
+        w.notices
+            .push("Open another workspace before discarding this one.".into());
+        return;
+    };
+    sh.adder.show(next, None);
+    discard(w, pid);
+}
+
+pub(super) fn controls(w: &mut World, parent: lince_sync::Node) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let item = w.rows.item[parent as usize];
+    let settings = sh.components.model().settings;
+    let available = move |w: &World| {
+        !w.gated() && w.cell_source(item).is_none() && w.ext::<Controller>().is_some()
+    };
+    w.effect(move |w| {
+        w.with(settings, |s| s.workspace_sync.clone());
+        let Some(pid) = active(w) else { return };
+        if crate::lesson::temporary_workspace(w, pid) { return; }
+        let row = look::wrap_row(w, parent);
+        if is(w, pid) {
+            look::button(w, row, "Keep workspace", move |w| {
+                if available(w) && active(w) == Some(pid) && is(w, pid) { keep(w, pid); }
+            });
+            let shared = sh.clone();
+            look::button(w, row, "Discard temporary workspace", move |w| {
+                if available(w) && active(w) == Some(pid) && is(w, pid) {
+                    discard_current(w, &shared, pid);
+                }
+            });
+            look::button(w, row, "Allow one Record change", move |w| {
+                if available(w) && active(w) == Some(pid) && is(w, pid) {
+                    w.allow_temporary_crossing();
+                    w.notices.push("One Area crossing may edit Records within 30 seconds. Switching workspaces or locking cancels approval.".into());
+                }
+            });
+            lince_sync::note(w, parent, "Closing discards this layout and its undo history. Files, external apps and explicit Record edits still persist. Area changes to Records need approval for each crossing.");
+        } else {
+            let shared = sh.clone();
+            look::button(w, row, "New temporary workspace", move |w| {
+                if available(w) && active(w) == Some(pid) { open(w, &shared); }
+            });
+            lince_sync::note(w, parent, "Temporary layouts stay in memory until you keep or close them. Files, external apps and Record edits still persist.");
+        }
+    });
+}

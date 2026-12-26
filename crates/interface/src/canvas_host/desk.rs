@@ -331,6 +331,9 @@ impl Desk {
                 view.selected = selected_subjects(&scene, turn);
             }
             let ws = view.active.ok_or("Open a workspace")?;
+            if lince_journal::temporary::is(&scene, ws) {
+                return Err("Keep this workspace before granting desktop access.".into());
+            }
             let name = scene
                 .workspaces
                 .get(&ws)

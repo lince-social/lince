@@ -7,8 +7,10 @@ use crate::frame;
 use crate::recover::{Recovered, recover};
 use crate::snapshot;
 use crate::storage::{Fsync, Storage};
+use crate::temporary::Temporary;
+use lince_scene::Pid;
 use lince_scene::model::{Scene, Text};
-use lince_scene::op::{ApplyError, Batch};
+use lince_scene::op::{ApplyError, Batch, SceneOp};
 use lince_scene::undo::{UndoHistory, Undone};
 
 pub type Nanos = u64;
@@ -63,6 +65,7 @@ impl std::fmt::Debug for SyncTask {
 #[derive(Debug, Default)]
 pub struct Pushed {
     pub written: usize,
+    pub persisted: usize,
     pub rejected: Vec<(usize, ApplyError)>,
 }
 
@@ -124,6 +127,7 @@ struct Pending {
 pub struct JournalCore<S: Storage> {
     storage: S,
     shadow: Scene,
+    temporary: Temporary,
     next_seq: u64,
     segments: Vec<u64>,
     snapshots: Vec<u64>,
@@ -184,6 +188,7 @@ impl<S: Storage> JournalCore<S> {
         let core = JournalCore {
             storage,
             shadow: recovered.scene.clone(),
+            temporary: Temporary::default(),
             next_seq: base,
             segments,
             snapshots: recovered.listing.snapshots.clone(),
@@ -209,6 +214,44 @@ impl<S: Storage> JournalCore<S> {
 
     pub fn scene(&self) -> &Scene {
         &self.shadow
+    }
+
+    pub fn persistent_scene(&self) -> Scene {
+        self.temporary.project(&self.shadow, None)
+    }
+
+    pub(crate) fn version(&self) -> u64 {
+        self.next_seq + self.temporary.changes
+    }
+
+    pub(crate) fn keep_temporary(
+        &mut self,
+        pid: Pid,
+        now: Nanos,
+        wall_ms: u64,
+    ) -> io::Result<Cleanup> {
+        if !crate::temporary::is(&self.shadow, pid) || !self.shadow.workspaces.contains_key(&pid) {
+            return Err(io::Error::other("The temporary workspace closed."));
+        }
+        if !self.is_synced() {
+            return Err(io::Error::other(
+                "The journal is busy. Try keeping this workspace again.",
+            ));
+        }
+        let scene = self.temporary.project(&self.shadow, Some(pid));
+        scene.check().map_err(io::Error::other)?;
+        let seq = self.next_seq;
+        let bytes = snapshot::encode(&scene, seq, wall_ms);
+        if let Err(error) = self.storage.snapshot_writer().write(seq, &bytes) {
+            let _ = self.storage.remove_snapshot(seq);
+            return Err(error);
+        }
+        self.undo.forget_where(|op| self.temporary.belongs(op, pid));
+        self.redo.forget_where(|op| self.temporary.belongs(op, pid));
+        self.temporary.promote(&mut self.shadow, pid);
+        self.next_seq += 1;
+        self.dirty_since = None;
+        self.finish_snapshot(seq, Ok(()), now)
     }
 
     pub fn stats(&self) -> &Stats {
@@ -247,6 +290,14 @@ impl<S: Storage> JournalCore<S> {
     pub fn push(&mut self, now: Nanos, wall_ms: u64, batch: &Batch) -> (Pushed, io::Result<()>) {
         self.see(now);
         let mut out = Pushed::default();
+        let scope = match self.temporary.plan(&self.shadow, &batch.ops) {
+            Ok(scope) => scope,
+            Err(error) => {
+                self.stats.rejected += 1;
+                out.rejected.push((0, error));
+                return (out, Ok(()));
+            }
+        };
         let mut applied = Vec::with_capacity(batch.ops.len());
         let label = (batch.group != 0).then(|| lince_scene::undo::label(&self.shadow, &batch.ops));
         for (i, op) in batch.ops.iter().enumerate() {
@@ -263,12 +314,21 @@ impl<S: Storage> JournalCore<S> {
             self.undo.label(batch.group, label);
             self.redo.clear();
         }
-        self.write_entries(wall_ms, batch.group, applied.iter().map(|&i| &batch.ops[i]));
+        self.temporary.register(&scope, &batch.ops);
         out.written = applied.len();
-        if out.written > 0 {
-            self.stats.batches += 1;
-            self.stats.entries += out.written as u64;
-            self.dirty_since.get_or_insert(now);
+        out.persisted = self.record(
+            now,
+            wall_ms,
+            batch.group,
+            applied.iter().map(|&i| &batch.ops[i]),
+            scope.owner.is_some(),
+        );
+        if scope.discard
+            && let Some(ws) = scope.owner
+        {
+            self.undo.forget_where(|op| self.temporary.belongs(op, ws));
+            self.redo.forget_where(|op| self.temporary.belongs(op, ws));
+            self.temporary.discard(&mut self.shadow, ws);
         }
         let result = if self.retry_at.is_some() {
             Ok(())
@@ -276,6 +336,34 @@ impl<S: Storage> JournalCore<S> {
             self.write_out(now)
         };
         (out, result)
+    }
+
+    fn record<'a>(
+        &mut self,
+        now: Nanos,
+        wall_ms: u64,
+        group: u64,
+        ops: impl ExactSizeIterator<Item = &'a SceneOp>,
+        local: bool,
+    ) -> usize {
+        let n = ops.len();
+        let written = if self.temporary.isolated() {
+            let kept: Vec<_> = ops
+                .filter_map(|op| self.temporary.persistent(op, local))
+                .collect();
+            self.temporary.changes += (n - kept.len()) as u64;
+            self.write_entries(wall_ms, group, kept.iter());
+            kept.len()
+        } else {
+            self.write_entries(wall_ms, group, ops);
+            n
+        };
+        if written > 0 {
+            self.stats.batches += 1;
+            self.stats.entries += written as u64;
+            self.dirty_since.get_or_insert(now);
+        }
+        written
     }
 
     fn write_entries<'a>(
@@ -317,12 +405,7 @@ impl<S: Storage> JournalCore<S> {
         let Some(undone) = from.undo_into(&mut self.shadow, to) else {
             return (None, Ok(()));
         };
-        self.write_entries(wall_ms, undone.group, undone.applied.iter());
-        if !undone.applied.is_empty() {
-            self.stats.batches += 1;
-            self.stats.entries += undone.applied.len() as u64;
-            self.dirty_since.get_or_insert(now);
-        }
+        self.record(now, wall_ms, undone.group, undone.applied.iter(), false);
         let result = if self.retry_at.is_some() {
             Ok(())
         } else {
@@ -583,7 +666,7 @@ impl<S: Storage> JournalCore<S> {
             Some(SnapshotJob {
                 seq,
                 wall_ms,
-                scene: self.shadow.clone(),
+                scene: self.persistent_scene(),
             }),
         ))
     }

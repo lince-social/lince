@@ -435,7 +435,7 @@ impl Service {
     fn pass(&mut self, closing: bool, covered: Option<u64>) -> io::Result<()> {
         let (sequence, scene) = self
             .reader
-            .read_version()
+            .read_persistent_version()
             .recv_timeout(TIMEOUT)
             .map_err(io::Error::other)?;
         self.reader

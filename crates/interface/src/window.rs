@@ -637,7 +637,7 @@ fn run_window(
     let (journal, recovered, mut senders) = Journal::open(
         &config.scene_dir(),
         Options {
-            senders: 5,
+            senders: 6,
             ..Options::default()
         },
     )?;
@@ -867,6 +867,7 @@ fn run_window(
     let canvas_writer = senders.pop();
     let checkpoint_reader = senders.pop();
     let area_writer = senders.pop();
+    let temporary_writer = senders.pop();
     let (topology_ui, topology_jobs) = tokio::sync::mpsc::channel(16);
     let restored_items = crate::store::restorable(
         &scene,
@@ -1661,6 +1662,9 @@ fn run_window(
                     })
                     .collect();
                 feed.show(first_shown);
+                if let Some(writer) = temporary_writer {
+                    crate::workspace::temporary::install(&mut c.w, writer);
+                }
                 let rest =
                     crate::workspace::install(&mut c.w, &workspace_elements, feed, adder.clone());
                 crate::appearance::install(

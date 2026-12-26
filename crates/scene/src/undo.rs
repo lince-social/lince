@@ -194,6 +194,12 @@ impl UndoHistory {
         }
     }
 
+    pub fn forget_where(&mut self, mut forget: impl FnMut(&SceneOp) -> bool) {
+        self.receipts
+            .retain(|r| !r.parts.iter().flatten().any(|guarded| forget(&guarded.op)));
+        self.bytes = self.receipts.iter().map(|r| r.bytes).sum();
+    }
+
     pub fn clear(&mut self) {
         self.receipts.clear();
         self.bytes = 0;

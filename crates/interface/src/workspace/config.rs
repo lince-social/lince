@@ -309,12 +309,16 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
     let parent = look::column(w, parent, look::INPUT_PAD);
     w.part_key(parent, "geist-authority");
     import::mount(w, parent);
+    super::temporary::controls(w, parent);
     let settings = sh.components.model().settings;
     let version = w.signal(0u32);
     let limits = files.clone();
     look::status(w, parent, "Local workspace", move |w| {
         w.get(version);
         let status = w.with(settings, |s| s.workspace_sync.clone());
+        if crate::workspace::active(w).is_some_and(|pid| super::temporary::is(w, pid)) {
+            return status;
+        }
         let on_switch = if limits.switch.load(Ordering::Acquire) {
             " and on switch"
         } else {
@@ -343,6 +347,7 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
                 return;
             };
             if !crate::lesson::temporary_workspace(w, pid)
+                && !super::temporary::is(w, pid)
                 && adder.record(vec![SceneOp::Setting {
                     pid,
                     key: SPLIT.into(),
@@ -415,6 +420,7 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
             };
             if !w.gated()
                 && !crate::lesson::temporary_workspace(w, pid)
+                && !super::temporary::is(w, pid)
                 && adder.record(vec![SceneOp::Setting {
                     pid,
                     key: INTERVAL.into(),
@@ -481,8 +487,9 @@ pub fn request(w: &mut World, sh: &Shared, pid: Pid, change: Change) {
         return;
     };
     let poster = w.poster();
+    let temporary = super::temporary::is(w, pid);
     runtime.spawn(async move {
-        let result = edit(&engine, id, config.value(), next.value()).await;
+        let result = edit(&engine, id, config.value(), next.value(), temporary).await;
         if let Err(error) = result {
             poster.post(move |w: &mut World| w.notices.push(error.into()));
         }
@@ -494,6 +501,7 @@ async fn edit(
     id: u64,
     old: Dynamics,
     next: Dynamics,
+    temporary: bool,
 ) -> Result<(), String> {
     let read = api::Request::Inspect {
         workspace: Some(id),
@@ -526,7 +534,7 @@ async fn edit(
     else {
         return Err("Missing workspace settings receipt.".into());
     };
-    if receipt.persistence != api::Persistence::Saved {
+    if !temporary && receipt.persistence != api::Persistence::Saved {
         return Err("Workspace settings changed. Journal confirmation is pending.".into());
     }
     Ok(())

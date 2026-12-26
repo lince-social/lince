@@ -2,6 +2,7 @@ pub mod config;
 pub mod interface;
 pub mod layout_panel;
 pub(crate) mod lifecycle;
+pub(crate) mod temporary;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -42,6 +43,7 @@ mod key {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     canvas_id: u64,
+    temporary: bool,
     pub pid: Pid,
     order: i32,
     pub name: Arc<str>,
@@ -72,6 +74,7 @@ impl Saved {
         let toolbar = pid_of(lince_workspace::Kind::Toolbar);
         Saved {
             pid: ws.pid,
+            temporary: lince_journal::temporary::is(scene, ws.pid),
             order: ws.order,
             name: Arc::from(&*ws.name),
             trashed: match scene.settings.get(&(ws.pid, Text::from(TRASHED))) {
@@ -251,7 +254,7 @@ impl Feed {
     }
 
     pub fn output_shown(&mut self, o: usize, stage: u8) -> Option<SceneOp> {
-        let pid = self.workspaces.iter().find(|w| w.stage == Some(stage))?.pid;
+        let pid = self.workspaces.iter().find(|w| w.stage == Some(stage) && !w.temporary)?.pid;
         let rec = self.outputs.get_mut(o)?;
         rec.saved = rec.shown(pid)?;
         self.save_outputs.then(|| SceneOp::SetOutput {
@@ -271,7 +274,10 @@ impl Feed {
             self.settings.physics = physics;
             self.settings.settings_error = error;
         }
-        if let Some(files) = &self.config_files {
+        if self.shown().is_some_and(|space| space.temporary) {
+            self.settings.settings_path = "Temporary workspace".into();
+            self.settings.workspace_sync = "In memory only. Closing discards this layout.".into();
+        } else if let Some(files) = &self.config_files {
             self.settings.settings_path = files.path(self.active);
         }
     }
@@ -345,9 +351,15 @@ impl Feed {
         } else {
             (at + 1..rows.len()).find(|&i| rows[i].1.trashed.is_none())
         }.ok_or("There is no workspace in that direction.")?;
+        if rows[at].1.temporary || rows[next].1.temporary {
+            return Err("Keep the temporary workspace before changing its order.");
+        }
         rows.swap(at, next);
         let changes: Vec<_> = rows.into_iter().enumerate()
             .filter_map(|(rank, (slot, w))| {
+                if w.temporary {
+                    return None;
+                }
                 let order = rank as i32;
                 (order != w.order).then_some((slot, w.pid, order))
             }).collect();
@@ -449,6 +461,7 @@ impl Feed {
                     .workspaces
                     .get_mut(*id as usize)
                     .filter(|w| w.trashed.is_none())?;
+                let now_ms = if w.temporary { DISCARDED } else { now_ms };
                 w.trashed = Some(now_ms);
                 Some(vec![SceneOp::Setting {
                     pid: w.pid,
@@ -460,7 +473,7 @@ impl Feed {
                 let w = self
                     .workspaces
                     .get_mut(*id as usize)
-                    .filter(|w| w.trashed.is_some())?;
+                    .filter(|w| w.trashed.is_some() && !w.temporary)?;
                 w.trashed = None;
                 Some(vec![SceneOp::Setting {
                     pid: w.pid,
@@ -823,7 +836,11 @@ pub(crate) fn canvas_changed(
             {
                 current.name.clone_from(&update.name);
                 current.order = update.order;
-                current.trashed = update.trashed;
+                current.trashed = if current.temporary && update.trashed.is_some() {
+                    Some(DISCARDED)
+                } else {
+                    update.trashed
+                };
             } else {
                 feed.workspaces.push(update.clone());
             }
@@ -1020,6 +1037,7 @@ pub fn install(
         adder: adder.clone(),
     });
     w.set_ext(shared.clone());
+    w.set_crossing_scope(|w| active(w).is_none_or(|pid| temporary::is(w, pid)));
     config::install(w);
     interface::install(w, &shared);
     layout_panel::install(w, &adder);
@@ -1150,6 +1168,12 @@ pub fn install(
             spatial,
         } => set_spatial(w, &shared, &adder, ws, spatial),
         op => {
+            if let Op::TrashWorkspace(id) = &op {
+                let space = shared.feed.borrow().workspaces.get(*id as usize).map(|s| s.pid);
+                if space.is_some_and(|pid| !temporary::closing(w, pid)) {
+                    return;
+                }
+            }
             let (active, neighbour) = {
                 let f = shared.feed.borrow();
                 match op {

@@ -71,8 +71,8 @@ fn declare(
         item,
         title,
         Rc::new(move |w, item, parent| {
-            let panel = look::column(w, parent, 6.);
-            let row = look::row(w, panel, 5.);
+            let panel = look::castle_frame(w, parent, "");
+            let row = look::row(w, panel, look::COLUMN_GAP);
             let h = w.label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
@@ -80,8 +80,10 @@ fn declare(
                 "Motor and rigid load",
             );
             w.rows.handlers.entry(h).or_default().drag = true;
-            look::button(w, row, "Remove", move |w| w.remove(&[item]));
-            controls(w, panel, cfg);
+            let remove = look::button(w, row, "Remove", move |w| w.remove(&[item]));
+            look::bind_action_style(w, remove, look::ActionStyle::Destructive, |_| false);
+            let body = look::form_body(w, panel);
+            controls(w, body, cfg);
         }),
     );
     true
@@ -161,35 +163,34 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     let status = w.signal(Arc::<str>::from(
         "6 V · 2 Ω · 40 mH · rotor 0.001 kg·m² · load 0.002 kg·m²",
     ));
+    let resets = look::wrap_row(w, p);
     for (name, locked) in [("Reset free flywheel", false), ("Reset locked shaft", true)] {
         let rig = rig.clone();
-        look::button(w, p, name, move |w| {
+        look::button(w, resets, name, move |w| {
             *rig.borrow_mut() = Rig::new(locked);
             w.set(cfg, Config { locked });
             w.set(status, name.into());
         });
     }
-    let load = look::input(
-        w,
-        p,
-        LayoutStyle::default(),
-        "Opposing torque (N·m, −0.3 to 0.3)",
-        "0",
-        18,
-    );
+    let load = look::field(w, p, "Opposing torque (N·m, −0.3 to 0.3)", "0", 18);
+    let steps = look::wrap_row(w, p);
     for (name, dt) in [
         ("Advance 5 ms", 5_000_000u64),
         ("Advance 10 ms", 10_000_000),
         ("Advance 20 ms", 20_000_000),
     ] {
         let rig = rig.clone();
-        look::button(w, p, name, move |w| {
-            let val = look::field_text(w, load).parse::<f64>().unwrap_or(f64::NAN);
+        look::button(w, steps, name, move |w| {
+            let val = look::field_text(w, load)
+                .trim()
+                .parse::<f64>()
+                .unwrap_or(f64::NAN);
             if !(-0.3..=0.3).contains(&val) {
                 w.set(
                     status,
                     "Choose an opposing torque between −0.3 and 0.3 N·m".into(),
                 );
+                w.set_focus(Some(load));
                 return;
             }
             let out = match rig.borrow_mut().as_mut() {

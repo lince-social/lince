@@ -36,18 +36,23 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     let initial = w.get(cfg).pulse;
     let draft = w.signal(initial.clone());
     let captured = w.signal(None::<f64>);
+    let inputs = look::wrap_row(w, p);
+    let mut field = |(name, n)| {
+        let cell = look::form_column(w, inputs, 110.);
+        numeric(w, cell, name, n)
+    };
     let fields = [
         ("Pulse origin X", initial.x),
         ("Pulse origin Y", initial.y),
         ("Falloff radius", initial.radius),
         ("Pulse period (s)", initial.period_s),
     ]
-    .map(|(s, n)| numeric(w, p, s, n));
-    let instant = numeric(w, p, "Captured time (s)", 0.);
+    .map(&mut field);
+    let instant = field(("Captured time (s)", 0.));
     let status = w.signal(Arc::<str>::from(
         "Edit the normalized origin, radius and pulse period.",
     ));
-    let row = look::row(w, p, 4.);
+    let row = look::wrap_row(w, p);
     for name in [
         "Preview pulse",
         "Save pulse",

@@ -1,0 +1,70 @@
+case design_benches
+tags design
+output 920x1000
+timeout 15
+provider scripted
+place "Reusable electrical subcircuit"
+wait for field "PWM duty (%)" value "50"
+expect label "Resistance at 298.15 K (Ω)" painted
+expect label "Capacitance (F)" painted
+expect label "Local temperature (K)" painted
+expect label "Imposed illuminance (lx)" painted
+expect label "PWM duty (%)" painted
+click button "Run both placements"
+wait for label "Subcircuit results" value ".subckt Filter drive sense return*"
+settle 0.6
+snapshot "accepted"
+click field "PWM duty (%)"
+key Ctrl+A
+type "invalid"
+click button "Run both placements"
+wait for label "Subcircuit input" value "Enter a whole PWM duty percentage from 1 to 99."
+expect field "PWM duty (%)" focused
+expect field "PWM duty (%)" value "invalid"
+expect label "Subcircuit results" value ".subckt Filter drive sense return*"
+settle 0.5
+snapshot "correction"
+key Ctrl+A
+type "64"
+click button "Run both placements"
+wait for label "Subcircuit input" value ""
+expect field "PWM duty (%)" value "64"
+expect label "Subcircuit results" value ".subckt Filter drive sense return*"
+camera 2000 0
+place "Motor and rigid load"
+wait for button "Advance 10 ms"
+expect label "Opposing torque (N·m, −0.3 to 0.3)" painted
+click field "Opposing torque (N·m, −0.3 to 0.3)"
+key Ctrl+A
+type "1"
+click button "Advance 10 ms"
+wait for label "Motor and load readout" value "Choose an opposing torque*"
+click field "Opposing torque (N·m, −0.3 to 0.3)"
+key Ctrl+A
+type "0.1"
+click button "Advance 10 ms"
+wait for label "Motor and load readout" value "10 ms*winding*"
+settle 0.5
+snapshot "advanced"
+camera 4000 0
+place "Editable hatch"
+wait for field "Frame rail (mm)"
+expect label "Hold duration (ms)" painted
+expect label "Width (mm)" painted
+expect label "Height (mm)" painted
+expect label "Pulse period (s)" painted
+click field "Width (mm)"
+key Ctrl+A
+type "650"
+click button "Publish dimensions"
+wait for label "Hatch source" value "*650.0 × 800.0 mm*"
+settle 0.6
+snapshot "dimensions"
+camera 6000 0
+place "Lamp housing"
+wait for field "Constant flux in lumens"
+expect label "Constant flux in lumens" painted
+expect label "Source placement ID" painted
+expect button "Set constant" painted
+settle 0.6
+snapshot "housing"

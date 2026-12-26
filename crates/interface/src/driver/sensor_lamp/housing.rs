@@ -380,7 +380,8 @@ pub(super) fn declare(
         item,
         title,
         Rc::new(move |w, _, root| {
-            let panel = look::castle_frame(w, root, &title_text);
+            let frame = look::castle_frame(w, root, &title_text);
+            let panel = look::form_body(w, frame);
             panel_body(w, panel, item, ws, housing, &b)
         }),
     );
@@ -679,24 +680,13 @@ fn panel_body(w: &mut World, panel: NodeIdx, item: ItemId, ws: u8, housing: Hous
         Binding::Timed(bound) => bound.source.as_str(),
         Binding::Constant(_) => "",
     };
-    let constant = look::input(
-        w,
-        panel,
-        LayoutStyle::default(),
-        "Constant flux in lumens",
-        &constant,
-        24,
-    );
-    let driver = look::input(
-        w,
-        panel,
-        LayoutStyle::default(),
-        "Source placement ID",
-        id,
-        26,
-    );
+    let fields = look::wrap_row(w, panel);
+    let flux = look::form_column(w, fields, 153.);
+    let constant = look::field(w, flux, "Constant flux in lumens", &constant, 24);
+    let source = look::form_column(w, fields, 208.);
+    let driver = look::field(w, source, "Source placement ID", id, 26);
     let message = w.signal(Arc::<str>::from(""));
-    let row = look::row(w, panel, 4.);
+    let row = look::wrap_row(w, panel);
     look::button(w, row, "Set constant", move |w| {
         let lm = look::field_text(w, constant)
             .parse::<f64>()

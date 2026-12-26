@@ -71,8 +71,8 @@ fn declare(
         item,
         title,
         Rc::new(move |w, item, parent| {
-            let panel = look::column(w, parent, 6.);
-            let row = look::row(w, panel, 5.);
+            let panel = look::castle_frame(w, parent, "");
+            let row = look::row(w, panel, look::COLUMN_GAP);
             let h = w.label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
@@ -80,8 +80,10 @@ fn declare(
                 "Reusable electrical subcircuit",
             );
             w.rows.handlers.entry(h).or_default().drag = true;
-            look::button(w, row, "Remove", move |w| w.remove(&[item]));
-            controls(w, panel, cfg);
+            let remove = look::button(w, row, "Remove", move |w| w.remove(&[item]));
+            look::bind_action_style(w, remove, look::ActionStyle::Destructive, |_| false);
+            let body = look::form_body(w, panel);
+            controls(w, body, cfg);
         }),
     );
     true
@@ -108,24 +110,37 @@ impl Default for Config {
 }
 fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     let initial = w.get(cfg);
-    let mut field =
-        |name: &str, x: f64| look::input(w, p, LayoutStyle::default(), name, &x.to_string(), 20);
+    let inputs = look::wrap_row(w, p);
+    let mut field = |name: &str, x: f64| {
+        let cell = look::form_column(w, inputs, 176.);
+        look::field(w, cell, name, &x.to_string(), 20)
+    };
     let r = field("Resistance at 298.15 K (Ω)", initial.r);
     let c = field("Capacitance (F)", initial.c);
     let k = field("Local temperature (K)", initial.k);
     let lx = field("Imposed illuminance (lx)", initial.lx);
     let d = field("PWM duty (%)", f64::from(initial.duty));
+    let problem = w.signal(Arc::<str>::from(""));
     let status = w.signal(Arc::<str>::from(
         "drive → R → sense → C → return · initially discharged",
     ));
-    look::button(w, p, "Run both placements", move |w| {
-        let v = |idx| look::field_text(w, idx).parse().unwrap_or(f64::NAN);
+    let actions = look::wrap_row(w, p);
+    let run = look::button(w, actions, "Run both placements", move |w| {
+        let Ok(duty) = look::field_text(w, d).trim().parse::<u8>() else {
+            w.set(
+                problem,
+                "Enter a whole PWM duty percentage from 1 to 99.".into(),
+            );
+            w.set_focus(Some(d));
+            return;
+        };
+        let v = |idx| look::field_text(w, idx).trim().parse().unwrap_or(f64::NAN);
         let next = Config {
             r: v(r),
             c: v(c),
             k: v(k),
             lx: v(lx),
-            duty: look::field_text(w, d).parse().unwrap_or(0),
+            duty,
         };
         let model = Parameters {
             ohms_at_298k: next.r,
@@ -164,11 +179,20 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         match result {
             Ok(s) => {
                 w.set(cfg, next);
+                w.set(problem, "".into());
                 w.set(status, s.into());
             }
-            Err(s) => w.set(status, s.into()),
+            Err(s) => w.set(problem, s.into()),
         }
     });
+    look::bind_action_style(w, run, look::ActionStyle::Primary, |_| false);
+    look::live_output(
+        w,
+        p,
+        "Subcircuit input",
+        look::text(look::SMALL, look::DANGER),
+        move |w| w.get(problem),
+    );
     look::value_label(
         w,
         p,

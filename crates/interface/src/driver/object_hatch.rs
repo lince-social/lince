@@ -73,8 +73,8 @@ fn declare(
         item,
         title,
         Rc::new(move |w, item, parent| {
-            let panel = look::column(w, parent, 6.);
-            let row = look::row(w, panel, 5.);
+            let panel = look::castle_frame(w, parent, "");
+            let row = look::row(w, panel, look::COLUMN_GAP);
             let h = w.label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
@@ -82,11 +82,13 @@ fn declare(
                 "Editable hatch",
             );
             w.rows.handlers.entry(h).or_default().drag = true;
-            look::button(w, row, "Remove", move |w| {
+            let remove = look::button(w, row, "Remove", move |w| {
                 w.remove(&[item]);
                 crate::store::forget(w, &[item]);
             });
-            controls(w, panel, cfg);
+            look::bind_action_style(w, remove, look::ActionStyle::Destructive, |_| false);
+            let body = look::form_body(w, panel);
+            controls(w, body, cfg);
         }),
     );
     true
@@ -160,22 +162,22 @@ impl Config {
     }
 }
 fn numeric(w: &mut World, p: NodeIdx, name: &str, n: f64) -> NodeIdx {
-    look::input(
-        w,
-        p,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        name,
-        &n.to_string(),
-        24,
-    )
+    look::field(w, p, name, &n.to_string(), 24)
 }
 fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     let c = w.get(cfg);
     fragment::controls(w, p, cfg);
-    let width = numeric(w, p, "Width (mm)", c.width_mm);
-    let height = numeric(w, p, "Height (mm)", c.height_mm);
-    let rail = numeric(w, p, "Frame rail (mm)", c.rail_mm);
-    let row = look::row(w, p, 4.);
+    let dimensions = look::wrap_row(w, p);
+    let [width, height, rail] = [
+        ("Width (mm)", c.width_mm),
+        ("Height (mm)", c.height_mm),
+        ("Frame rail (mm)", c.rail_mm),
+    ]
+    .map(|(name, n)| {
+        let cell = look::form_column(w, dimensions, 134.);
+        numeric(w, cell, name, n)
+    });
+    let row = look::wrap_row(w, p);
     let status = w.signal(Arc::<str>::from(
         "Editable controls • Width, Height and Frame rail (mm) • Action Open/Close (boolean).",
     ));
@@ -184,7 +186,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         c.source = format!("hatch.{}", Pid::generate());
         w.set(cfg, c);
     });
-    look::button(w, row, "Publish dimensions", move |w| {
+    let publish = look::button(w, row, "Publish dimensions", move |w| {
         let result = (|| {
             let mut c = w.get(cfg);
             for (control, out, label) in [
@@ -206,6 +208,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         })();
         w.set(status, result.unwrap_or_else(|e| e).into());
     });
+    look::bind_action_style(w, publish, look::ActionStyle::Primary, |_| false);
     look::button(w, row, "Open or close hatch", move |w| {
         let mut c = w.get(cfg);
         c.open = !c.open;

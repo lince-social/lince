@@ -96,7 +96,7 @@ async fn fiote_discovers_patches_exports_native_items_and_edits_files_in_one_reg
                     name: "Main".into(),
                     center: [0.0; 2],
                     zoom: 1.0,
-                    tiling: None, dynamics: Default::default(), style: Default::default(), view: None,
+                    tiling: None, dynamics: Default::default(), environment: Default::default(), style: Default::default(), view: None,
                 }],
                 placements: vec![canvas::Placement {
                     id: placement.clone(),

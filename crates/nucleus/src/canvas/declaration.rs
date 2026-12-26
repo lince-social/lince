@@ -1,4 +1,6 @@
 mod copy;
+mod environment;
+pub use environment::{Environment, Lighting, SavedView};
 pub mod fields;
 mod project;
 pub mod tiling;
@@ -64,6 +66,8 @@ pub struct Definition {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
+    #[serde(default, skip_serializing_if = "Environment::is_empty")]
+    pub environment: Environment,
     pub version: u32,
     pub physics: bool,
     #[serde(default)]
@@ -217,11 +221,12 @@ fn map_keys(value: &mut Value, encode: bool) -> Result<(), String> {
 impl Definition {
     pub fn validate(&self) -> Result<(), String> {
         super::validation::workspace_name(&self.name)?;
+        self.layout.environment.validate()?;
         if !crate::valid_uid(&self.uid, "r")
             || !crate::valid_slug(&self.slug)
             || self.layout.version != 1
             || !self.layout.rules.valid()
-            || self.layout.items.len() > 4096
+            || self.layout.items.len() > super::MAX_STATE_PLACEMENTS
             || !(Style {
                 themes: self.layout.themes.clone(),
                 theme: self.layout.theme.clone(),
@@ -317,6 +322,10 @@ impl Definition {
         }
         accepted.name.clone_from(&incoming.name);
         let (base, live, file) = (&self.layout, &current.layout, &incoming.layout);
+        if let Some(value) = base.environment.merge(&live.environment, &file.environment)? {
+            mutations.push(Mutation::SetEnvironment { workspace, value });
+        }
+        accepted.layout.environment.clone_from(&file.environment);
         let physics = changed(&base.physics, &live.physics, &file.physics)?;
         let rules = changed(&base.rules, &live.rules, &file.rules)?;
         if physics || rules {

@@ -45,6 +45,7 @@ impl State {
                     match &mut resolved {
                         Mutation::SetTheme { workspace, .. }
                         | Mutation::SetTiling { workspace, .. }
+                        | Mutation::SetEnvironment { workspace, .. }
                         | Mutation::SetDynamics { workspace, .. }
                         | Mutation::DefineTheme { workspace, .. }
                         | Mutation::SetToken { workspace, .. }
@@ -105,6 +106,15 @@ impl State {
                 }
                 space.tiling.clone_from(layout);
                 Ok((touched.into_iter().collect(), Some(*workspace)))
+            }
+            Mutation::SetEnvironment { workspace, value } => {
+                next.workspaces
+                    .iter_mut()
+                    .find(|space| space.id == *workspace)
+                    .ok_or("Workspace unavailable.")?
+                    .environment
+                    .clone_from(value);
+                Ok((vec![], Some(*workspace)))
             }
             Mutation::SetDynamics { workspace, value } => {
                 next.workspaces
@@ -450,6 +460,7 @@ impl State {
                     zoom: 1.0,
                     tiling: None,
                     dynamics: Default::default(),
+                    environment: Default::default(),
                     style: Default::default(),
                     view: None,
                 });

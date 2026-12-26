@@ -16,7 +16,7 @@ fn state() -> State {
                 center: [0.0, 0.0],
                 zoom: 1.0,
                 tiling: None,
-                dynamics: Default::default(),
+                dynamics: Default::default(), environment: Default::default(),
                 style: Default::default(),
                 view: None,
             }],

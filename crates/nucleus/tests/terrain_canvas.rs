@@ -18,7 +18,7 @@ fn state() -> State {
                 name: "Main".into(),
                 center: [0.0; 2],
                 zoom: 1.0,
-                tiling: None, dynamics: Default::default(), style: Default::default(),
+                tiling: None, dynamics: Default::default(), environment: Default::default(), style: Default::default(),
                 view: None,
             }],
             placements: Vec::new(),

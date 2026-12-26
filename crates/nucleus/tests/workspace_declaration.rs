@@ -126,7 +126,7 @@ fn copy_remaps_local_links_is_paused_replays_and_undoes_once() {
                 zoom: 1.,
                 style: Default::default(),
                 tiling: None,
-                dynamics: Default::default(),
+                dynamics: Default::default(), environment: Default::default(),
                 view: None,
             }],
             placements: vec![],

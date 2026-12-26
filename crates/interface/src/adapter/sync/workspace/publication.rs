@@ -150,7 +150,7 @@ mod tests {
                 center: [0.; 2],
                 zoom: 1.,
                 style: Default::default(),
-                dynamics: Default::default(),
+                dynamics: Default::default(), environment: Default::default(),
                 tiling: None,
                 view: None,
             }],

@@ -546,7 +546,8 @@ fn safe_edit(scene: &Scene, ws: Pid, request: &api::Request) -> io::Result<()> {
                 ..
             }
             | Mutation::SetSetting { placement, .. } => placement,
-            Mutation::SetDynamics { .. }
+            Mutation::SetEnvironment { .. }
+            | Mutation::SetDynamics { .. }
             | Mutation::RenameWorkspace { .. }
             | Mutation::SetTheme { .. }
             | Mutation::DefineTheme { .. }

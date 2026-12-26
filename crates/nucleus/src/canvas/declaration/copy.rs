@@ -54,6 +54,12 @@ impl Definition {
         if !self.layout.rules.valid() {
             return Err("Invalid workspace rules.".into());
         }
+        if !self.layout.environment.is_empty() {
+            mutations.push(Mutation::SetEnvironment {
+                workspace: CREATED,
+                value: self.layout.environment.clone(),
+            });
+        }
         let mut rules = self.layout.rules;
         rules.paused = true;
         mutations.push(Mutation::SetDynamics {

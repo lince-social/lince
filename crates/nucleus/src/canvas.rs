@@ -298,6 +298,8 @@ pub struct Workspace {
     pub tiling: Option<declaration::tiling::Tiling>,
     #[serde(default)]
     pub dynamics: declaration::Dynamics,
+    #[serde(default, skip_serializing_if = "declaration::Environment::is_empty")]
+    pub environment: declaration::Environment,
     #[serde(default)]
     pub style: style::Style,
     pub id: u64,
@@ -342,6 +344,10 @@ pub enum Mutation {
     SetTiling {
         workspace: u64,
         layout: Option<declaration::tiling::Tiling>,
+    },
+    SetEnvironment {
+        workspace: u64,
+        value: declaration::Environment,
     },
     SetDynamics {
         workspace: u64,

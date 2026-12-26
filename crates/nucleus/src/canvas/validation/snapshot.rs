@@ -19,7 +19,7 @@ use super::{
 const MAX_STATE_BYTES: usize = 16 * 1024 * 1024;
 
 impl View {
-    fn validate(&self) -> bool {
+    pub(in crate::canvas) fn validate(&self) -> bool {
         self.position.iter().all(|n| n.is_finite())
             && self.yaw.is_finite()
             && self.pitch.is_finite()
@@ -100,6 +100,7 @@ impl Snapshot {
         let mut spaces = BTreeSet::new();
         for space in &self.workspaces {
             workspace_name(&space.name)?;
+            space.environment.validate()?;
             if let Some(layout) = &space.tiling {
                 layout.validate()?;
             }

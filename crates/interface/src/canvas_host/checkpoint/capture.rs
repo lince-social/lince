@@ -262,6 +262,7 @@ pub(super) fn changed(
                 description: String::new(),
                 layout: Layout {
                     version: 1,
+                    environment: workspace.environment,
                     physics: workspace.dynamics.physics,
                     rules: workspace.dynamics.rules,
                     themes: workspace.style.themes,

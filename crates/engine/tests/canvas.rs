@@ -17,7 +17,7 @@ fn initial() -> State {
                 name: "Main".into(),
                 center: [0.0, 0.0],
                 zoom: 1.0,
-                tiling: None, dynamics: Default::default(),
+                tiling: None, dynamics: Default::default(), environment: Default::default(),
                 style: Default::default(),
                 view: None,
             }],

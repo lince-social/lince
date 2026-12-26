@@ -46,7 +46,10 @@ impl Mutation {
                         workspace: CREATED,
                         layout: Some(layout),
                     } if layout.members().all(|id| allocated.contains(id)) => {}
-                    Mutation::SetDynamics {
+                    Mutation::SetEnvironment {
+                        workspace: CREATED, ..
+                    }
+                    | Mutation::SetDynamics {
                         workspace: CREATED, ..
                     }
                     | Mutation::SetTheme {
@@ -105,6 +108,10 @@ impl Mutation {
                         placement_id(id)?;
                     }
                 }
+            }
+            Mutation::SetEnvironment { workspace, value } => {
+                workspace_id(*workspace)?;
+                value.validate()?;
             }
             Mutation::SetDynamics { workspace, value } => {
                 workspace_id(*workspace)?;

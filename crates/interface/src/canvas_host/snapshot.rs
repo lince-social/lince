@@ -197,6 +197,7 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
             tiling: tiling::capture(s, &ws.arrangement, &i.items),
             dynamics: crate::workspace::config::saved(s, ws.pid, ws.physics),
             style: crate::theme::workspace(s, ws.pid)?,
+            environment: super::environment::capture(s, ws.pid)?,
 
             id,
             name: ws.name.to_string(),

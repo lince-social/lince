@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       link:
-        description: Link the native debug executables after checking
+        description: Build and run the native debug executables
         type: boolean
         default: false
 
@@ -39,12 +39,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - if: runner.os == 'macOS'
+        run: echo "RUSTC_WORKSPACE_WRAPPER=$PWD/institute/packaging/rustc-workspace.sh" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force target
+          rustc --edition=2024 institute/packaging/rustc-workspace-windows.rs -o target/lince-rustc.exe
+          "RUSTC_WORKSPACE_WRAPPER=$PWD\target\lince-rustc.exe" >> $env:GITHUB_ENV
       - uses: actions/cache@v4
         with:
           path: target/debug
-          key: desktop-check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: desktop-check-${{ runner.os }}-${{ runner.arch }}-
-      - run: cargo check --locked -p lince --bin lince
+          key: desktop-${{ inputs.link }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: desktop-${{ inputs.link }}-${{ runner.os }}-${{ runner.arch }}-
+      - if: ${{ !inputs.link }}
+        run: cargo check --locked -p lince --bin lince
       - if: inputs.link
         run: cargo build --locked -p lince --bin lince
       - if: inputs.link

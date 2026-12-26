@@ -517,13 +517,29 @@ impl Controller {
 
     fn finish(&self, host: &mut Host, work: Work, result: Result<Option<api::Receipt>, String>) {
         let mut restore = Restore::default();
-        let accepted = result.is_ok();
-        let mut message = match result {
+        let (accepted, mut message) = match result {
             Ok(Some(receipt)) if receipt.persistence != api::Persistence::Saved => {
-                Some("Workspace changed. Waiting for the journal.".to_string())
+                let held = matches!(&work.edit, Edit::Layout(Gesture { edit: LayoutEdit::Boxes(items), .. })
+                    if items.iter().any(|b| b.record.is_some()));
+                if held && host.writer.flush_blocking(Duration::from_secs(2)).is_err() {
+                    (
+                        false,
+                        Some(
+                            "The layout is awaiting storage. Area changes were cancelled."
+                                .to_string(),
+                        ),
+                    )
+                } else if held {
+                    (true, None)
+                } else {
+                    (
+                        true,
+                        Some("Workspace changed. Waiting for the journal.".to_string()),
+                    )
+                }
             }
-            Err(e) => Some(e),
-            _ => None,
+            Err(e) => (false, Some(e)),
+            _ => (true, None),
         };
         let serial = match &work.edit {
             Edit::Layout(g) => g.serial,
@@ -548,8 +564,43 @@ impl Controller {
         self.queue.done();
         host.adder.native_finished(serial, accepted, message);
         if let Some((ops, refresh)) = reconcile {
-            host.adder.canvas_edits(ops, refresh);
+            host.adder.restore_native(ops, refresh);
         }
+    }
+}
+
+pub(crate) fn restore_settings(adder: &Adder, scene: &Scene, settings: Vec<(Pid, Text)>) {
+    let mut ids = BTreeMap::new();
+    for (pid, key) in settings {
+        let Some(p) = scene.placements.get(&pid) else {
+            continue;
+        };
+        let Content::Native { kind } = &p.content else {
+            continue;
+        };
+        let force = key.as_ref() == crate::sands::key::LOCAL_TARGET
+            || api::declaration::fields::keys(kind)
+                .iter()
+                .any(|name| factories::saved_key(kind, name) == key.as_ref());
+        if force || matches!(key.as_ref(), COMPONENT | METADATA) {
+            *ids.entry(pid).or_insert(false) |= force;
+        }
+    }
+    let (mut mounts, mut update) = (Vec::new(), Vec::new());
+    for (pid, force) in ids {
+        if let Some(item) = saved(scene, pid) {
+            if force {
+                mounts.push(item);
+            } else {
+                update.push(item);
+            }
+        }
+    }
+    if !mounts.is_empty() {
+        adder.restore_native(Vec::new(), mounts);
+    }
+    if !update.is_empty() {
+        adder.canvas_edits(Vec::new(), update);
     }
 }
 
@@ -723,6 +774,18 @@ fn split_fields(
         if before.as_ref() != current {
             return Err("The component changed elsewhere. The saved value was restored.".into());
         }
+        if key.as_ref() == crate::sands::key::LOCAL_TARGET {
+            if kind != crate::sands::SQUARE || snapshot::protected(scene, p) {
+                return Err("Only an editable square can choose a local target.".into());
+            }
+            let id = match value {
+                Some(Value::Pid(target)) if !target.is_nil() => Some(placement_id(scene, *target)),
+                None | Some(Value::Pid(_)) => None,
+                _ => return Err("Invalid local target.".into()),
+            };
+            fields.insert(key.to_string(), json!(id));
+            continue;
+        }
         let field = fields::keys(kind)
             .iter()
             .copied()
@@ -739,7 +802,23 @@ fn split_fields(
             Some(Value::Bool(b)) => json!(b),
             Some(Value::Int(i)) => json!(i),
             Some(Value::Float(n)) if n.is_finite() => json!(n),
-            Some(Value::Text(s)) => json!(s.as_ref()),
+            Some(Value::Text(s)) => {
+                let public = factories::public_text(kind, name, s)
+                    .ok_or("Invalid public component state.")?;
+                if matches!(kind, "spaces.shader" | "spaces.simulation") {
+                    recovery.push(SceneOp::Setting {
+                        pid,
+                        key: key.clone(),
+                        value: value.clone(),
+                    });
+                    if let Some(Value::Text(was)) = current
+                        && factories::public_text(kind, name, was).as_ref() == Some(&public)
+                    {
+                        continue;
+                    }
+                }
+                json!(public)
+            }
             None => match schema.get(name).ok_or("Unknown component field.")? {
                 api::Setting::Boolean { default } => json!(default),
                 api::Setting::Integer { default, .. } => json!(default),
@@ -759,32 +838,68 @@ fn configure(
     scene: &Scene,
     snapshot: &api::Snapshot,
     pid: Pid,
-    fields: Fields,
+    mut fields: Fields,
 ) -> Result<Vec<Mutation>, String> {
     let p = placement(scene, snapshot, pid)?;
+    let mut changes = Vec::new();
+    if let Some(target) = fields.remove(crate::sands::key::LOCAL_TARGET) {
+        let mut metadata = p.metadata.clone();
+        metadata.target = target.as_str().map(str::to_owned);
+        changes.push(Mutation::SetMetadata {
+            placement: p.id.clone(),
+            metadata,
+        });
+    }
     if fields.values().all(|v| !v.is_string()) {
-        return Ok(fields
-            .into_iter()
-            .map(|(key, value)| Mutation::SetSetting {
-                placement: p.id.clone(),
-                key,
-                value,
-            })
-            .collect());
+        changes.extend(fields.into_iter().map(|(key, value)| Mutation::SetSetting {
+            placement: p.id.clone(),
+            key,
+            value,
+        }));
+        return Ok(changes);
     }
     let mut component = p.component.clone();
     let base = match &mut component {
         api::Component::Authored { base, .. } => base.as_mut(),
         base => base,
     };
-    let api::Component::Native { settings, .. } = base else {
+    let api::Component::Native {
+        kind,
+        settings,
+        bindings,
+    } = base
+    else {
         return Err("Choose a component with registered settings.".into());
     };
     settings.extend(fields);
-    Ok(vec![Mutation::Configure {
+    let mut checked = if kind == "todo" {
+        BTreeSet::new()
+    } else {
+        bindings.iter().cloned().collect()
+    };
+    for (key, value) in settings.iter() {
+        if kind == "kanban"
+            && (key == "state" || key == "kanban.query" && kanban::remote_query(settings))
+        {
+            continue;
+        }
+        if let Some(text) = value.as_str() {
+            if matches!(key.as_str(), "todo.protein" | "kanban.query")
+                && nucleus::valid_uid(text, "r")
+            {
+                checked.insert(text.to_owned());
+            }
+            if let Ok(v) = serde_json::from_str(text) {
+                factories::references(&v, &mut checked);
+            }
+        }
+    }
+    *bindings = checked.into_iter().collect();
+    changes.push(Mutation::Configure {
         placement: p.id.clone(),
         component,
-    }])
+    });
+    Ok(changes)
 }
 
 impl Plan {
@@ -868,10 +983,22 @@ impl Plan {
             }
             Edit::Settings(change) => {
                 changes.refresh.retain(|n| n.placement.pid != change.pid);
-                changes.ops.retain(|op| match op {
+                changes.ops.retain_mut(|op| match op {
                     SceneOp::SetPlacement { pid, .. } if *pid == change.pid => false,
-                    SceneOp::Setting { pid, key, .. } if *pid == change.pid => {
-                        key.as_ref() == COMPONENT || change.fields.contains_key(key)
+                    SceneOp::Setting { pid, key, value } if *pid == change.pid => {
+                        if key.as_ref() == COMPONENT {
+                            return true;
+                        }
+                        if change
+                            .fields
+                            .get(key)
+                            .is_some_and(|(_, after)| after.is_none())
+                        {
+                            *value = None;
+                        }
+                        change.fields.contains_key(key) && !self.recovery.iter().any(|op| {
+                            matches!(op, SceneOp::Setting { key: private, .. } if private == key)
+                        })
                     }
                     _ => true,
                 });
@@ -882,3 +1009,7 @@ impl Plan {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "native_tests.rs"]
+mod tests;

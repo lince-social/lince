@@ -146,7 +146,7 @@ enum Job {
     CanvasDocument(crate::scene_doc::canvas::Task),
     CanvasCall(Pid, nucleus::component::CallStart),
     CanvasParts(Pid, mpsc::Sender<Vec<nucleus::canvas::authoring::PartInfo>>),
-    CanvasEdits(Vec<SceneOp>, Vec<NewItem>),
+    CanvasEdits(Vec<SceneOp>, Vec<NewItem>, bool),
     CanvasSpaces(Vec<crate::workspace::Saved>, Vec<crate::spaces::Load>),
     Bind(Vec<(u32, u32, Option<u32>)>),
     Size {
@@ -434,7 +434,11 @@ impl Adder {
     }
 
     pub(crate) fn canvas_edits(&self, ops: Vec<SceneOp>, refresh: Vec<NewItem>) -> bool {
-        self.job(Job::CanvasEdits(ops, refresh))
+        self.job(Job::CanvasEdits(ops, refresh, false))
+    }
+
+    pub(crate) fn restore_native(&self, ops: Vec<SceneOp>, refresh: Vec<NewItem>) -> bool {
+        self.job(Job::CanvasEdits(ops, refresh, true))
     }
 
     pub fn desktop(&self, job: crate::desktop_settings::StageJob) -> bool {
@@ -848,7 +852,24 @@ impl Ext {
     ) {
         let done = undone.map(|u| {
             let spaces = &self.spaces;
-            let replay = crate::undo::replay(stage, &|ws| spaces.stage_of(ws), &u.applied);
+            let mut replay = crate::undo::replay(stage, &|ws| spaces.stage_of(ws), &u.applied);
+            let settings = u.applied.iter().filter_map(|op| match op {
+                SceneOp::Setting { pid, key, .. } if !pid.is_nil()
+                    && !replay.placed.iter().any(|(n, _, _)| n.placement.pid == *pid) =>
+                {
+                    Some((*pid, key.clone()))
+                }
+                _ => None,
+            }).collect::<Vec<_>>();
+            if !settings.is_empty() && let Some(sink) = self.sink.as_mut() {
+                let me = self.me.clone();
+                let count = settings.len();
+                if sink.query(Box::new(move |scene| {
+                    crate::canvas_host::native::restore_settings(&me, scene, settings);
+                })) {
+                    replay.later = replay.later.saturating_sub(count);
+                }
+            }
             crate::theme::replay(self.content.as_ref(), &u.applied);
             self.spaces.world_changes(stage, &u.applied);
             crate::spaces::components::surface::replay(self.content.as_ref(), &u.applied);
@@ -1447,7 +1468,7 @@ impl Ext {
                         poster.post(move |w| crate::workspace::canvas_changed(w, updates, created));
                     }
                 }
-                Job::CanvasEdits(ops, refresh) => {
+                Job::CanvasEdits(ops, refresh, force) => {
                     crate::theme::replay(self.content.as_ref(), &ops);
                     crate::spaces::components::surface::replay(self.content.as_ref(), &ops);
                     self.spaces.world_changes(stage, &ops);
@@ -1475,7 +1496,7 @@ impl Ext {
                                 crate::store::declare_in(w, item, &n, Some(ws));
                             }
                             for (ws, item, n) in refreshed {
-                                if crate::canvas_host::native_parts::refresh(w, item, &n) {
+                                if !force && crate::canvas_host::native_parts::refresh(w, item, &n) {
                                     continue;
                                 }
                                 let early =

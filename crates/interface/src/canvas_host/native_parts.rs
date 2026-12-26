@@ -69,11 +69,16 @@ pub(crate) fn part_id(w: &World, item: ItemId, node: NodeIdx) -> Option<String> 
     part_ids(w, item, None).remove(&node)
 }
 
-pub(crate) fn part_ids(w: &World, item: ItemId, organ: Option<NodeIdx>) -> BTreeMap<NodeIdx, String> {
+pub(crate) fn part_ids(
+    w: &World,
+    item: ItemId,
+    organ: Option<NodeIdx>,
+) -> BTreeMap<NodeIdx, String> {
     let Some(row) = w.items.get(&item).filter(|row| row.is_live()) else {
         return BTreeMap::new();
     };
-    organ.map(|body| read_nodes(w, row.root, Some(body)))
+    organ
+        .map(|body| read_nodes(w, row.root, Some(body)))
         .unwrap_or_else(|| mounted_nodes(w, item, row.root))
         .into_iter()
         .filter(|(_, n)| w.rows.is_live(*n) && w.rows.item[*n as usize] == item)
@@ -242,6 +247,14 @@ fn parents(parts: &[PartInfo], edits: &Edits) -> Result<Ids, String> {
         }
     }
     let active = |id: &str| ids.contains_key(id) && !edits.parts.get(id).is_some_and(|e| e.removed);
+    if edits
+        .groups
+        .values()
+        .flatten()
+        .any(|id| !active(id) || id == "root")
+    {
+        return Err("Choose exposed members of this component.".into());
+    }
     for b in edits.behaviors.values() {
         if !active(&b.part) {
             return Err("Choose a mounted event source.".into());
@@ -341,13 +354,9 @@ pub(super) fn validate(parts: &[PartInfo], edits: &Edits) -> Result<(), String> 
 
 fn apply_style(w: &mut World, n: NodeIdx, e: &api::authoring::PartEdit, extent: [f32; 2]) {
     let i = n as usize;
-    let mut layout = w.styles.layout[w.rows.lstyle[i].0 as usize];
-    let mut visual = w.styles.visual[w.rows.vstyle[i].0 as usize];
-    let mut text = w
-        .rows
-        .text
-        .get(&n)
-        .map(|t| w.styles.text[t.style.0 as usize]);
+    let mut layout = w.styles.l_src(w.rows.lstyle[i]);
+    let mut visual = w.styles.v_src(w.rows.vstyle[i]);
+    let mut text = w.rows.text.get(&n).map(|t| w.styles.t_src(t.style));
     let mut all = tokens(w, n);
     all.extend(e.tokens.clone());
     let mut usage = e.tokens.clone();
@@ -510,17 +519,316 @@ fn route(w: &mut World, edits: &Edits, part: &str, event: &str) {
     }
 }
 
-pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
-    let Some(component) = new.settings.iter().find_map(|(k, v)| match v {
+struct Instance {
+    item: RefCell<NewItem>,
+    component: RefCell<api::Component>,
+    rows: RefCell<BTreeMap<String, Original>>,
+}
+
+#[derive(Default)]
+struct Instances(RefCell<BTreeMap<ItemId, Rc<Instance>>>);
+
+struct Original {
+    node: NodeIdx,
+    generation: u32,
+    visual: Visual,
+    layout: LayoutStyle,
+}
+
+fn instance(w: &World, item: ItemId) -> Option<Rc<Instance>> {
+    w.ext::<Instances>()?.0.borrow().get(&item).cloned()
+}
+
+fn portable(new: &NewItem) -> bool {
+    matches!(&new.placement.content, lince_scene::Content::Native {kind} if matches!(kind.as_ref(), "composition" | balloon::KIND))
+}
+
+fn body(new: &NewItem) -> Option<&Text> {
+    new.settings.iter().find_map(|(k, v)| match v {
+        Value::Text(text) if k.as_ref() == crate::store::COMPOSITION_BODY => Some(text),
+        _ => None,
+    })
+}
+
+pub(super) fn portable_body(w: &World, item: ItemId) -> Option<Text> {
+    body(&instance(w, item)?.item.borrow()).cloned()
+}
+
+fn component(new: &NewItem) -> Option<api::Component> {
+    let saved = new.settings.iter().find_map(|(k, v)| match v {
         Value::Text(t) if k.as_ref() == COMPONENT => serde_json::from_str::<api::Component>(t).ok(),
         _ => None,
-    }) else {
+    });
+    if saved.is_some() || !portable(new) {
+        return saved;
+    }
+    let doc = nucleus::component::Document::decode(body(new)?).ok()?;
+    Some(api::Component::Builtin {
+        state: nucleus::component::ComponentState::Composition {
+            composition: doc.composition,
+        },
+    })
+}
+
+fn record_rows(w: &World, state: &Instance, rows: Nodes) {
+    let mut saved = state.rows.borrow_mut();
+    saved.clear();
+    for (key, node) in rows {
+        let i = node as usize;
+        saved.insert(
+            key,
+            Original {
+                node,
+                generation: w.rows.ver[i],
+                layout: w.styles.l_src(w.rows.lstyle[i]),
+                visual: w.styles.v_src(w.rows.vstyle[i]),
+            },
+        );
+    }
+}
+
+pub(super) fn public_rows(w: &World, item: ItemId) -> Option<Nodes> {
+    let state = instance(w, item)?;
+    let current = w
+        .items
+        .get(&item)
+        .filter(|it| it.is_live() && !it.presentational)?;
+    if w.is_inert(item) || w.cell_source(item).is_some() {
+        return None;
+    }
+    let mut out = Nodes::new();
+    for (key, row) in state.rows.borrow().iter() {
+        let mut node = row.node;
+        if !w.rows.is_live(node) || w.rows.ver[node as usize] != row.generation {
+            return None;
+        }
+        loop {
+            if !w.rows.is_live(node)
+                || w.rows.item[node as usize] != item
+                || w.private_control_root(node, None)
+                || w.fields.contains_key(&node)
+            {
+                return None;
+            }
+            if node == current.root {
+                break;
+            }
+            node = w.rows.parent[node as usize];
+        }
+        out.insert(key.clone(), row.node);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+fn mounted_portable(w: &mut World, item: ItemId, parts: Nodes) {
+    let Some(state) = instance(w, item) else {
         return;
     };
-    let api::Component::Authored { base, edits } = component else {
+    if !portable(&state.item.borrow()) {
+        return;
+    }
+    record_rows(w, &state, parts);
+    present(w, item, &state, &state.component.borrow());
+}
+
+fn arrange_rows(w: &mut World, item: ItemId, parent: NodeIdx, desired: &[NodeIdx]) {
+    if w.rows.children(parent).eq(desired.iter().copied()) {
+        return;
+    }
+    for &child in desired {
+        w.rows.detach(child);
+        w.rows.append(parent, child);
+    }
+    use lince_content::rows::dirty;
+    w.rows
+        .mark(parent, dirty::STRUCT | dirty::MEASURE | dirty::HIT);
+    w.layout_dirty.insert(item);
+    w.hit_dirty.insert(item);
+    w.paint_dirty.insert(w.rows.boundary[parent as usize]);
+}
+
+fn present(w: &mut World, item: ItemId, state: &Instance, next: &api::Component) -> bool {
+    let current = state.rows.borrow();
+    let owner = state.item.borrow();
+    let edits = api::authoring::edits(next);
+    let mut groups: BTreeMap<NodeIdx, Vec<(usize, NodeIdx)>> = BTreeMap::new();
+    let mut layout = BTreeMap::new();
+    if portable(&owner) {
+        let g = api::Geometry {
+            position: [0.; 2],
+            size: owner.placement.natural.map(f64::from),
+        };
+        let Ok(doc) = authoring::composition(next, &g) else {
+            return false;
+        };
+        for (order, (id, _, part)) in authoring::portable_parts(&doc).into_iter().enumerate() {
+            let Some(row) = current.get(&id) else {
+                return false;
+            };
+            let parent = w.rows.parent[row.node as usize];
+            let mut style = row.layout;
+            style.free_pos = part.position.map(|v| v as f32);
+            style.size = part.size.map(|v| Sizing::Fixed(v as f32));
+            layout.insert(id, style);
+            groups.entry(parent).or_default().push((order, row.node));
+        }
+    } else {
+        let Some(root) = w.items.get(&item).map(|it| it.root) else {
+            return false;
+        };
+        for (id, part) in &edits.added {
+            let Some(row) = current.get(id) else {
+                return false;
+            };
+            let edit = edits.parts.get(id);
+            let target = edit
+                .and_then(|e| e.layout_parent.as_ref().or(e.parent.as_ref()))
+                .unwrap_or(&part.parent);
+            let parent = if target == "root" {
+                root
+            } else if let Some(target) = current.get(target) {
+                target.node
+            } else {
+                return false;
+            };
+            layout.insert(id.clone(), row.layout);
+            groups
+                .entry(parent)
+                .or_default()
+                .push((edit.and_then(|e| e.order).unwrap_or(usize::MAX), row.node));
+        }
+    }
+    if layout.len() != current.len() {
+        return false;
+    }
+    for (&parent, children) in &mut groups {
+        children.sort_by_key(|(order, _)| *order);
+        let desired: Vec<_> = children.iter().map(|(_, child)| *child).collect();
+        if !portable(&owner)
+            && w.rows
+                .children(parent)
+                .any(|node| !current.values().any(|row| row.node == node))
+        {
+            if !w
+                .rows
+                .children(parent)
+                .filter(|node| desired.contains(node))
+                .eq(desired.iter().copied())
+            {
+                return false;
+            }
+            continue;
+        }
+        arrange_rows(w, item, parent, &desired);
+    }
+    for (id, style) in layout {
+        let row = &current[&id];
+        w.set_visual(row.node, row.visual);
+        w.set_layout(row.node, style);
+        if let Some(edit) = edits.parts.get(&id) {
+            let mut visual = edit.clone();
+            visual.text = None;
+            if portable(&owner) {
+                visual.geometry = None;
+            }
+            apply_style(w, row.node, &visual, owner.placement.natural);
+        }
+    }
+    true
+}
+
+pub(super) fn structure(c: &api::Component) -> api::authoring::Edits {
+    let native = matches!(api::authoring::base(c), api::Component::Native { .. });
+    let mut edits = api::authoring::edits(c);
+    edits.groups.clear();
+    edits.parts.retain(|id, edit| {
+        if !native || edits.added.contains_key(id) {
+            edit.geometry = None;
+            edit.order = None;
+            if native {
+                edit.parent = None;
+            }
+            edit.tokens.remove("background");
+            edit.tokens.remove("border");
+        }
+        *edit != Default::default()
+    });
+    edits
+}
+
+pub(crate) fn refresh(w: &mut World, item: ItemId, new: &NewItem) -> bool {
+    let Some(state) = instance(w, item) else {
+        return false;
+    };
+    let Some(next) = component(new) else {
+        return false;
+    };
+    {
+        let old = state.item.borrow();
+        let current = state.component.borrow();
+        fn settings(item: &NewItem) -> BTreeMap<&str, &Value> {
+            item.settings
+                .iter()
+                .filter(|(k, _)| {
+                    !matches!(
+                        k.as_ref(),
+                        COMPONENT | METADATA | SAVED_ID | crate::store::COMPOSITION_BODY
+                    )
+                })
+                .map(|(key, value)| (key.as_ref(), value))
+                .collect()
+        }
+        if old.placement.pid != new.placement.pid
+            || old.placement.content != new.placement.content
+            || settings(&old) != settings(new)
+            || api::authoring::base(&current) != api::authoring::base(&next)
+            || structure(&current) != structure(&next)
+        {
+            return false;
+        }
+    }
+    if w.items.get(&item).is_some_and(|it| it.is_live())
+        && (public_rows(w, item).is_none() || !present(w, item, &state, &next))
+    {
+        return false;
+    }
+    state.item.replace(new.clone());
+    state.component.replace(next);
+    inspector::remember(w, item, new);
+    true
+}
+
+pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
+    let Some(component) = component(new) else {
         return;
     };
-    if !matches!(&*base, api::Component::Native { .. }) {
+    let portable = portable(new);
+    if !portable
+        && !matches!(&component, api::Component::Authored { base, .. } if matches!(&**base, api::Component::Native { .. }))
+    {
+        return;
+    }
+    let instances = w.ext::<Instances>().unwrap_or_else(|| {
+        let instances = Rc::new(Instances::default());
+        w.set_ext(instances.clone());
+        w.set_ext(Rc::new(lince_components::composition::OnMount(
+            mounted_portable,
+        )));
+        instances
+    });
+    let state = Rc::new(Instance {
+        item: RefCell::new(new.clone()),
+        component: RefCell::new(component),
+        rows: Default::default(),
+    });
+    instances.0.borrow_mut().insert(item, state.clone());
+    let scope = w.kept_scope(item);
+    w.within(scope, |w| {
+        w.on_cleanup(move |_| {
+            instances.0.borrow_mut().remove(&item);
+        })
+    });
+    if portable {
         return;
     }
     let Some(build) = w.items.get(&item).and_then(|it| it.builder.clone()) else {
@@ -531,11 +839,11 @@ pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
         w.set_ext(cache.clone());
         cache
     });
-    let edits = Rc::new(edits);
     w.set_builder(
         item,
         Rc::new(move |w, item, root| {
             build(w, item, root);
+            let edits = Rc::new(api::authoring::edits(&state.component.borrow()));
             let mut parts = nodes(w, root);
             for (id, a) in &edits.added {
                 let n = w.node(
@@ -569,6 +877,15 @@ pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
                 }
                 parts.insert(id.clone(), n);
             }
+            record_rows(
+                w,
+                &state,
+                edits
+                    .added
+                    .keys()
+                    .filter_map(|id| parts.get(id).map(|node| (id.clone(), *node)))
+                    .collect(),
+            );
             let extent = w.items.get(&item).map_or([1.; 2], |it| it.size);
             let mut order: Vec<_> = parts.iter().collect();
             order.sort_by_key(|(id, _)| {

@@ -13,6 +13,7 @@ pub(super) struct Candidate {
     pub pid: Pid,
     pub title: String,
     pub editable: bool,
+    pub parts: Option<parts::Scope>,
     pub existing: Option<Arc<Pieces>>,
 }
 
@@ -92,6 +93,9 @@ pub(crate) fn turn(w: &mut World, key: Key, stop: bool, source: Option<ItemId>) 
             bump(w, &s);
         }
         return;
+    }
+    if let Some(b) = s.rows.borrow().get(&key) {
+        b.grant.interrupt();
     }
     s.subjects.borrow_mut().remove(&key.1);
     if let Some(ws) = crate::workspace::active(w) {
@@ -308,6 +312,7 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
         b.grant.subject = choice.filter(|c| c.existing.is_none()).map(|c| c.pid);
         b.grant.existing = choice.and_then(|c| c.existing.clone()).unwrap_or_default();
         b.grant.editable = choice.is_some_and(|c| c.editable);
+        b.grant.parts = choice.and_then(|c| c.parts.clone());
         b.grant.label = choice.map_or_else(|| p.workspace_name.clone(), |c| c.title.clone());
         p.work.grant = b.grant.clone();
     }
@@ -479,6 +484,8 @@ fn banner(
         let editable = p.choices.iter().any(|c| c.editable);
         let scope = if p.choices.iter().any(|c| c.existing.is_some()) {
             "Read and edit selected group"
+        } else if p.choices.iter().any(|c| c.parts.is_some()) {
+            "Share part positions and colors · allow moves, grouping and color edits"
         } else if editable {
             "Read and edit chosen Sand"
         } else if p.choices.is_empty() {
@@ -527,7 +534,13 @@ fn banner(
                         |(_, e)| format!("Place {}", e.name),
                     )
                 },
-                |c| format!("Allow here · {}", c.title),
+                |c| {
+                    if c.parts.is_some() {
+                        format!("Allow part edits · {}", c.title)
+                    } else {
+                        format!("Allow here · {}", c.title)
+                    }
+                },
             );
             let k = key.clone();
             let n = look::button(w, row, &label, move |w| {

@@ -1,6 +1,7 @@
 mod access;
 mod actions;
 mod edits;
+mod parts;
 pub(super) use actions::Completion;
 #[cfg(test)]
 mod tests;
@@ -36,6 +37,7 @@ struct Grant {
     existing: Arc<Pieces>,
     label: String,
     editable: bool,
+    parts: Option<parts::Scope>,
     live: Arc<AtomicBool>,
     images: Arc<AtomicBool>,
     generation: Arc<AtomicU64>,
@@ -106,6 +108,8 @@ struct Session {
     origin: [f64; 2],
     pieces: Pieces,
     files: BTreeMap<String, SavedCastle>,
+    inspection: Option<parts::Inspection>,
+    inspected_generation: Option<u64>,
     receipts: BTreeMap<String, Receipt>,
 }
 
@@ -211,14 +215,20 @@ fn candidates(
         if snapshot::protected(scene, p) || kind(p).is_none() {
             continue;
         }
-        let editable = matches!(kind(p), Some(sands::SQUARE | sands::TEXT | sands::EDITABLE))
-            && p.pin.is_none();
+        let parts = parts::Scope::subject(scene, p);
+        if parts::portable(p) && parts.is_none() {
+            continue;
+        }
+        let editable = parts.is_none()
+            && matches!(kind(p), Some(sands::SQUARE | sands::TEXT | sands::EDITABLE))
+            && parts::shareable(p);
         let [x, y, _] = p.pos.to_units();
         choices.push(access::Candidate {
             pid: id,
             title: format!("{} ({x:.0}, {y:.0})", p.summary.title),
             existing: None,
             editable,
+            parts,
         });
     }
     if choices.iter().any(|c| view.selected.contains(&c.pid)) {
@@ -252,6 +262,7 @@ fn candidates(
             pid: choices[0].pid,
             title: format!("{name} · {} selected Sands", choices.len()),
             editable: true,
+            parts: None,
             existing: Some(Arc::new(existing)),
         }]);
     }
@@ -351,6 +362,7 @@ impl Desk {
                         subject: None,
                         existing: Default::default(),
                         editable: false,
+                        parts: None,
                         label: String::new(),
                         live: Arc::new(AtomicBool::new(true)),
                         images: Default::default(),
@@ -405,6 +417,8 @@ impl Desk {
             grant: grant.clone(),
             pieces: (*grant.existing).clone(),
             files: Default::default(),
+            inspection: None,
+            inspected_generation: None,
             receipts: Default::default(),
         });
         if !Arc::ptr_eq(&s.grant.live, &grant.live) {
@@ -435,6 +449,21 @@ impl Desk {
             return work.fail("This grant is for a different subject. Revoke access to change it.");
         }
         let op = work.call.request["op"].as_str().unwrap_or("");
+        if op != "inspect" && s.inspected_generation != Some(work.generation) {
+            return work.fail("Inspect the subject again in this turn before continuing.");
+        }
+        if op == "inspect" {
+            s.inspection = match parts::Inspection::read(host, poster, &work) {
+                Ok(rows) => rows,
+                Err(e) => return work.fail(&e),
+            };
+            s.inspected_generation = Some(work.generation);
+        } else if grant.parts.is_some() {
+            match parts::Inspection::read(host, poster, &work) {
+                Ok(rows) if rows == s.inspection => (),
+                _ => return work.fail(WorkspaceCall::CHANGED),
+            }
+        }
         if op == "inspect" || op == "navigate" {
             let mut answer = match s.inspect(&scene) {
                 Ok(v) => v,
@@ -470,7 +499,7 @@ impl Desk {
                 if !work.live() || w.gated() || crate::workspace::active(w) != Some(ws) {
                     return work.fail("Workspace is no longer available");
                 }
-                if let Some(id) = grant.subject {
+                if let Some(id) = grant.subject.filter(|_| grant.parts.is_none()) {
                     let Some(item) = w
                         .ext::<crate::areas::Placed>()
                         .and_then(|map| map.item_of(id))
@@ -487,7 +516,9 @@ impl Desk {
                     }
                 }
                 access::status(w, key, &grant, "Access on".into(), sketch);
-                let _ = work.call.reply.send(Ok(answer));
+                if work.live() {
+                    let _ = work.call.reply.send(Ok(answer));
+                }
             });
             return;
         }

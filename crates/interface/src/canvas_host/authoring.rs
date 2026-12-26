@@ -1,4 +1,5 @@
 use super::*;
+use lince_components::composition::part_path;
 use nucleus::component::{ComponentState, Composition, EventBinding, Part};
 use std::collections::BTreeMap;
 
@@ -82,68 +83,26 @@ pub(super) fn composition(c: &api::Component, g: &api::Geometry) -> Result<Compo
                 doc.parts.push(p);
                 parents.insert(id.clone(), added.parent.clone());
             }
-            for (id, edit) in &edits.parts {
-                if id == "root" {
-                    continue;
-                }
-                if edit.removed {
-                    doc.parts.retain(|p| &p.id != id);
-                    continue;
-                }
-                let p = doc
-                    .parts
-                    .iter_mut()
-                    .find(|p| &p.id == id)
-                    .ok_or_else(|| format!("Unknown component part {id}."))?;
-                if let Some(parent) = &edit.parent {
-                    parents.insert(id.clone(), parent.clone());
-                }
-                if let Some(text) = &edit.text {
-                    match &mut p.component {
-                        ComponentState::Text { text: t } => *t = text.clone(),
-                        ComponentState::Button { label, .. } => *label = text.clone(),
-                        _ => return Err(format!("{id} has no editable text.")),
-                    }
-                }
-                p.settings.extend(edit.settings.clone());
-                if let Some(geom) = &edit.geometry {
-                    (p.position, p.size) = shape(geom)?;
-                }
-                if edit.native_actions_enabled == Some(false) {
-                    p.events.clear();
-                    if let ComponentState::Button { label, .. } = &p.component {
-                        p.component = ComponentState::Text {
-                            text: label.clone(),
-                        };
-                    }
-                }
-                if !edit.tokens.is_empty()
-                    || !edit.token_uses.is_empty()
-                    || !edit.style.dimensions.is_empty()
-                    || !edit.style.numbers.is_empty()
-                    || !edit.style.choices.is_empty()
-                    || edit.layout.is_some()
-                {
-                    return Err(
-                        "This portable component does not expose those native style properties."
-                            .into(),
-                    );
-                }
+            let mut present = BTreeSet::new();
+            edit_parts(&mut doc, "root", edits, &mut parents, &mut present)?;
+            if edits
+                .parts
+                .keys()
+                .any(|id| id != "root" && !present.contains(id))
+                || edits.groups.values().flatten().any(|id| {
+                    !present.contains(id) || edits.parts.get(id).is_some_and(|edit| edit.removed)
+                })
+            {
+                return Err("A portable part or group member is unavailable.".into());
             }
-            doc.parts.sort_by_key(|p| {
-                edits
-                    .parts
-                    .get(&p.id)
-                    .and_then(|e| e.order)
-                    .unwrap_or(usize::MAX)
-            });
             let local: BTreeMap<_, _> = doc
                 .parts
                 .iter()
-                .map(|p| (p.id.clone(), p.position))
+                .map(|p| (part_path("root", &p.id), p.position))
                 .collect();
             for p in &mut doc.parts {
-                let mut cursor = &p.id;
+                let key = part_path("root", &p.id);
+                let mut cursor = &key;
                 let mut visited = BTreeSet::new();
                 while let Some(parent) = parents.get(cursor).filter(|p| p.as_str() != "root") {
                     if !visited.insert(parent) {
@@ -162,7 +121,7 @@ pub(super) fn composition(c: &api::Component, g: &api::Geometry) -> Result<Compo
                 let p = doc
                     .parts
                     .iter_mut()
-                    .find(|p| p.id == behavior.part)
+                    .find(|p| part_path("root", &p.id) == behavior.part)
                     .ok_or("The event source no longer exists.")?;
                 p.events.push(EventBinding {
                     event: behavior.event.clone(),
@@ -181,24 +140,111 @@ pub(super) fn composition(c: &api::Component, g: &api::Geometry) -> Result<Compo
     }
 }
 
+fn edit_parts(
+    doc: &mut Composition,
+    owner: &str,
+    edits: &api::authoring::Edits,
+    parents: &mut BTreeMap<String, String>,
+    present: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    for part in &mut doc.parts {
+        let id = part_path(owner, &part.id);
+        if !present.insert(id.clone()) {
+            return Err("Ambiguous portable part identity.".into());
+        }
+        if let Some(edit) = edits.parts.get(&id) {
+            if let Some(parent) = &edit.parent {
+                if owner != "root" {
+                    return Err("Keep nested parts with their composition state owner.".into());
+                }
+                parents.insert(id.clone(), parent.clone());
+            }
+            if let Some(text) = &edit.text {
+                match &mut part.component {
+                    ComponentState::Text { text: t } => *t = text.clone(),
+                    ComponentState::Button { label, .. } => *label = text.clone(),
+                    _ => return Err("Choose a part with editable text.".into()),
+                }
+            }
+            part.settings.extend(edit.settings.clone());
+            if let Some(geom) = &edit.geometry {
+                (part.position, part.size) = shape(geom)?;
+            }
+            if edit.native_actions_enabled == Some(false) {
+                part.events.clear();
+                if let ComponentState::Button { label, .. } = &part.component {
+                    part.component = ComponentState::Text {
+                        text: label.clone(),
+                    };
+                }
+            }
+            if edit.tokens.iter().any(|(key, token)| {
+                !matches!(key.as_str(), "background" | "border")
+                    || !matches!(token, api::authoring::TokenValue::Color(_))
+            }) || !edit.token_uses.is_empty()
+                || edit.style != Default::default()
+                || edit.layout.is_some()
+                || edit.layout_parent.is_some()
+                || edit.layout_detached
+            {
+                return Err("Portable parts accept background and border colors only.".into());
+            }
+        }
+        if let ComponentState::Composition { composition } = &mut part.component {
+            edit_parts(composition, &id, edits, parents, present)?;
+        }
+    }
+    doc.parts.retain(|p| {
+        !edits
+            .parts
+            .get(&part_path(owner, &p.id))
+            .is_some_and(|e| e.removed)
+    });
+    doc.parts.sort_by_cached_key(|p| {
+        edits
+            .parts
+            .get(&part_path(owner, &p.id))
+            .and_then(|edit| edit.order)
+            .unwrap_or(usize::MAX)
+    });
+    Ok(())
+}
+
+pub(super) fn portable_parts(doc: &Composition) -> Vec<(String, String, &Part)> {
+    fn walk<'a>(doc: &'a Composition, owner: &str, out: &mut Vec<(String, String, &'a Part)>) {
+        for part in &doc.parts {
+            let key = part_path(owner, &part.id);
+            out.push((key.clone(), owner.to_owned(), part));
+            if let ComponentState::Composition { composition } = &part.component {
+                walk(composition, &key, out);
+            }
+        }
+    }
+    let mut parts = Vec::new();
+    walk(doc, "root", &mut parts);
+    parts
+}
+
 pub(super) fn inspect(element: &mut api::authoring::Element, offset: usize, limit: usize) {
     let c = &element.placement.component;
     let edits = api::authoring::edits(c);
     let mut parts = vec![(
         "root".to_owned(),
+        None,
         element.placement.geometry.clone(),
         None,
         "Component".to_owned(),
     )];
     if let Ok(doc) = composition(c, &element.placement.geometry) {
-        for p in doc.parts {
+        for (id, parent, p) in portable_parts(&doc) {
             let text = match &p.component {
                 ComponentState::Text { text } => Some(text.clone()),
                 ComponentState::Button { label, .. } => Some(label.clone()),
                 _ => None,
             };
             parts.push((
-                p.id,
+                id,
+                Some(parent),
                 api::Geometry {
                     position: p.position.map(f64::from),
                     size: p.size.map(f64::from),
@@ -214,14 +260,10 @@ pub(super) fn inspect(element: &mut api::authoring::Element, offset: usize, limi
         .into_iter()
         .skip(offset)
         .take(limit)
-        .map(|(id, g, text, role)| {
+        .map(|(id, owner, g, text, role)| {
             let e = edits.parts.get(&id).cloned().unwrap_or_default();
             api::authoring::PartInfo {
-                parent: if id == "root" {
-                    None
-                } else {
-                    e.parent.or_else(|| Some("root".into()))
-                },
+                parent: e.parent.or(owner),
                 name: id.clone(),
                 role,
                 id: id.clone(),
@@ -246,4 +288,7 @@ pub(super) fn inspect(element: &mut api::authoring::Element, offset: usize, limi
     element
         .capabilities
         .retain(|s| !matches!(s.as_str(), "tokens" | "event-links"));
+    element
+        .capabilities
+        .extend(["background".into(), "border".into()]);
 }

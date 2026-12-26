@@ -459,6 +459,10 @@ impl Session {
     pub(super) fn revision(&self, scene: &Scene) -> String {
         let mut hash = blake3::Hasher::new();
         hash.update(&self.grant.ws.0.to_le_bytes());
+        hash.update(&self.grant.generation.load(Ordering::Acquire).to_le_bytes());
+        if let Some(parts) = &self.inspection {
+            hash.update(parts.digest().as_bytes());
+        }
         for (name, id) in &self.pieces.ids {
             hash.update(name.as_bytes());
             hash.update(fingerprint(scene, *id).as_bytes());
@@ -502,7 +506,9 @@ impl Session {
                 "x":x-self.origin[0], "y":y-self.origin[1], "width":p.natural[0], "height":p.natural[1],
                 "fiote_can_edit":id!="subject"||self.grant.editable
             });
-            if let Some(k @ (sands::EDITABLE | sands::TEXT | sands::SQUARE)) = native {
+            if let Some(k @ (sands::EDITABLE | sands::TEXT | sands::SQUARE)) = native
+                && !(id == "subject" && self.grant.parts.is_some())
+            {
                 let d = sands::sand_def(k, &saved(scene, pid).unwrap().settings);
                 let area = d.areas.first();
                 piece["text"] = json!(area.map(|a| &*a.text));
@@ -526,6 +532,9 @@ impl Session {
                         .map(|(token, value)| (token.identifier(), value.display()))
                         .collect::<BTreeMap<_, _>>()
                 );
+            }
+            if id == "subject" && self.grant.parts.is_some() {
+                self.inspect_parts(scene, &mut piece)?;
             }
             pieces.push(piece);
         }
@@ -636,7 +645,8 @@ impl Session {
                 saved(scene, pid).ok_or("The item was removed")?
             };
             let p = &mut n.placement;
-            if p.workspace != self.grant.ws || p.pin.is_some() || snapshot::protected(scene, p) {
+            if p.workspace != self.grant.ws || !parts::shareable(p) || snapshot::protected(scene, p)
+            {
                 return Err("This piece is unavailable".into());
             }
             let k = kind(p)
@@ -995,6 +1005,7 @@ impl Session {
             if !work.live() {
                 return Err("Workspace permission expired.".into());
             }
+            self.inspect(scene)?;
             if receipt.hash != hash {
                 return Err("Choose a new request_id for a changed operation".into());
             }

@@ -148,6 +148,12 @@ pub enum Change {
         token: String,
         value: Option<TokenValue>,
     },
+    ArrangePart {
+        part: String,
+        geometry: Option<Geometry>,
+        order: Option<usize>,
+        parent: Option<String>,
+    },
     SetPart {
         part: String,
         edit: PartEdit,

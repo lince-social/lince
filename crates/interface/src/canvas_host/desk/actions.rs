@@ -65,6 +65,17 @@ impl Session {
                 undo: Some(id.into()),
             });
         }
+        if req["op"] == "edit"
+            && let Some(mutation) = self.patch_parts(scene, &req["pieces"])?
+        {
+            return Ok(Plan {
+                mutation,
+                pieces,
+                created: Default::default(),
+                groups: Default::default(),
+                undo: None,
+            });
+        }
         let ops = self.proposed_ops(scene, &mut pieces, work, library)?;
         let mut trial = scene.clone();
         let mut created = BTreeMap::new();
@@ -276,6 +287,19 @@ impl Desk {
             if input.0.active != Some(work.grant.ws) || input.1 != pending.sequence {
                 return Err(WorkspaceCall::CHANGED.into());
             }
+            if work.grant.parts.is_some() {
+                let poster = self.poster.as_ref().ok_or("Desktop unavailable.")?;
+                let session = self
+                    .sessions
+                    .get(&work.key())
+                    .ok_or("Workspace access expired.")?;
+                if !Arc::ptr_eq(&session.grant.live, &work.grant.live)
+                    || parts::Inspection::read(host, poster, work)? != session.inspection
+                {
+                    return Err(WorkspaceCall::CHANGED.into());
+                }
+                session.inspect(&input.2)?;
+            }
             host.apply_received(
                 call.request.clone(),
                 Box::new(move || guard() && !call.is_cancelled()),
@@ -315,6 +339,15 @@ impl Desk {
         let verified = host
             .synchronized(&scene, &view, &index)
             .is_ok_and(|state| state.snapshot.revision == receipt.revision);
+        if let Some(prior) = &session.inspection {
+            let Some(poster) = &self.poster else {
+                return work.fail("Desktop unavailable.");
+            };
+            match parts::Inspection::read(host, poster, &work) {
+                Ok(Some(next)) if prior.same_mount(&next) => session.inspection = Some(next),
+                _ => return work.fail(WorkspaceCall::CHANGED),
+            }
+        }
         let result = match session.accept(&scene, &index, plan, &work, receipt, verified) {
             Ok(result) => result,
             Err(e) => return work.fail(&e),
@@ -373,6 +406,7 @@ impl Session {
             _ if !verified => "Edit applied · inspect again before continuing",
             Some("undo") => "Edit undone",
             Some("add") => "Copy added",
+            Some("edit") if req["pieces"][0]["parts"].is_array() => "Component updated",
             _ => "Sketch updated",
         });
         if let Some((_, entry)) = work.placement

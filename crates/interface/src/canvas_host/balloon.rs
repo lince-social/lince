@@ -267,7 +267,8 @@ fn controls(
             return;
         }
         let name = look::field_text(w, name);
-        match organ.save(w, &name, &body) {
+        let current = native_parts::portable_body(w, item);
+        match organ.save(w, &name, current.as_ref().unwrap_or(&body)) {
             Ok(id) => {
                 w.set(pending, true);
                 w.set(status, "Saving component…".into());

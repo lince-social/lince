@@ -116,6 +116,16 @@ pub(super) fn plan(
             ops.extend(crate::elements::seed_ops(pid));
         }
         let old = before.workspaces.iter().find(|old| old.id == ws.id);
+        if old.is_some_and(|old| old.environment != ws.environment)
+            || old.is_none() && !ws.environment.is_empty()
+        {
+            super::environment::operations(
+                i.spaces[&ws.id],
+                old.map(|w| &w.environment).unwrap_or(&Default::default()),
+                &ws.environment,
+                &mut ops,
+            )?;
+        }
         let previous = old.map(|old| old.dynamics).unwrap_or_default();
         if previous != ws.dynamics {
             ops.extend(crate::workspace::config::operations(
@@ -233,6 +243,18 @@ pub(super) fn plan(
         } else {
             saved(s, pid).ok_or("Placement disappeared.")?
         };
+        if rebuild
+            && let (Some(old), Some(original)) = (b, previous)
+            && matches!(&original.content, Content::Native {kind} if matches!(kind.as_ref(), "composition" | balloon::KIND))
+            && matches!(&item.placement.content, Content::Native {kind} if kind.as_ref() == balloon::KIND)
+            && api::authoring::base(&old.component) == api::authoring::base(&a.component)
+        {
+            let mut retained = saved(s, pid).ok_or("Composition owner is unavailable.")?;
+            for (key, value) in item.settings {
+                put(&mut retained.settings, &key, value);
+            }
+            item = retained;
+        }
         if rebuild
             && previous.is_some_and(|p| p.content == item.placement.content)
             && matches!(&item.placement.content,Content::Native{kind} if matches!(&**kind,crate::sands::SQUARE|crate::sands::EDITABLE|crate::sands::TEXT))

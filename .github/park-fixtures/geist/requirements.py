@@ -69,7 +69,7 @@ def case(plan):
     if fixture in SOURCES:
         orig = (FOLDER/(fixture+".case")).read_text().splitlines()
         lines += [s for s in orig if s.startswith("record ")]
-        body = [s for s in orig if s and not s.startswith(("#","case ","covers ","tags ","output ","record "))]
+        body = [s for s in orig if s and not s.startswith(("#","case ","covers ","tags ","output ","record ","snapshot "))]
         if fixture=="edit-panel":
             # The original tall scaled viewport runs in native(). Keep its
             # logical width and top bar inside the private 1080p output.

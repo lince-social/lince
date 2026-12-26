@@ -155,7 +155,9 @@ class Controls(unittest.TestCase):
         plan = dict(cases[0],host="park")
         script = run.case(plan)
         paints = [s for s in script.splitlines() if s.endswith(" painted")]
-        self.assertEqual(len(paints),7)
+        self.assertEqual(len(paints),8)
+        self.assertEqual(paints.count('expect button "Text contains" painted'),2)
+        self.assertIn('expect button "Kind" ringed',script)
         self.assertTrue(script.index('expect button "Kind" painted')<script.index('type "plain"'))
         steps = [dict(step=s,detail=dict(skipped="this host gives no picture")) for s in paints]
         data = dict(steps=steps)
@@ -238,6 +240,15 @@ class Controls(unittest.TestCase):
         self.assertEqual(len(cases),375)
         self.assertEqual(len(cases),len(set(c["name"] for c in cases)))
         self.assertTrue(all('data "shared-scene"' in run.case(dict(c,host="park",short=False)) for c in cases))
+
+    def test_resume_preserves_pairs_and_skips_finished_cases(self):
+        args = SimpleNamespace(suite="all",study=None,scale=None,repetition=None,short=False)
+        trials = list(run.plans(args))
+        for index,trial in enumerate(trials):
+            first = index - int(trial.get("side")=="enabled")
+            self.assertEqual(run.remaining(trials,trial["name"]),trials[first:])
+        with self.assertRaises(ValueError):
+            run.remaining(trials,"missing")
 
     def test_missing_or_duplicate_press(self):
         for duplicate in (False,True):

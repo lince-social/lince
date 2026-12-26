@@ -316,13 +316,16 @@ pub fn paired(
 ) -> Value {
     let mut attempts: Vec<Value> = Vec::new();
     let mut first_divergence = None;
-    let mut increases = std::collections::BTreeMap::<String, usize>::new();
+    let mut history = authoring::History::default();
+    let mut authoring = false;
     let mut remaining_noise = NOISE_RETRIES;
     let mut remaining_confirmations = REPEATS;
     for attempt in 0..=REPEATS + NOISE_RETRIES {
+        let start = if authoring { history.start(attempt) } else { 0 };
+        let pressure = authoring::Pressure::start();
         let (mut candidate, mut baseline) = (Vec::new(), Vec::new());
         for trial in 0..trials {
-            for (position, version) in order(trial).into_iter().enumerate() {
+            for (position, version) in order(trial + start).into_iter().enumerate() {
                 let result = run(version, trial, attempt);
                 if first_divergence.is_none()
                     && result["passed"] == false
@@ -341,30 +344,31 @@ pub fn paired(
                 }
             }
         }
+        let pressure = pressure.and_then(authoring::Pressure::finish);
         let (candidate, baseline) = (summary(&candidate), summary(&baseline));
         let comparison = compare(&candidate, &baseline, trials);
-        let flags = comparison["authoring"]["above_ten_percent"]
+        authoring |= comparison["authoring"].is_object();
+        let flagged = comparison["authoring"]["above_ten_percent"]
             .as_array()
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        for key in flags.iter().filter_map(Value::as_str) {
-            *increases.entry(key.to_owned()).or_default() += 1;
+            .is_some_and(|flags| !flags.is_empty());
+        if authoring {
+            history.observe(start, &comparison);
         }
         let stable = comparison["state"] == "compared";
-        let again = !stable || !flags.is_empty();
-        let new_increase = stable && !flags.is_empty() && increases.values().all(|&n| n == 1);
+        let confirm = authoring && stable && (!history.balanced() || (flagged && history.repeated().is_empty()));
         let noise_only = comparison["noise_only"] == true;
         let incomplete = comparison["measurement_complete"] != true;
         attempts.push(json!({
             "attempt": attempt,
+            "io_pressure": pressure,
             "order": (0..trials)
-                .map(|t| order(t).map(Version::word).to_vec())
+                .map(|t| order(t + start).map(Version::word).to_vec())
                 .collect::<Vec<_>>(),
             "candidate": candidate,
             "baseline": baseline,
             "comparison": comparison,
         }));
-        if !again {
+        if stable && !confirm {
             break;
         }
         if noise_only && remaining_noise > 0 {
@@ -374,21 +378,17 @@ pub fn paired(
             if incomplete {
                 remaining_noise = 0;
             }
-        } else if new_increase && remaining_noise > 0 {
+        } else if confirm && remaining_noise > 0 {
             remaining_noise -= 1;
         } else {
             break;
         }
     }
     let mut last = attempts.last().cloned().unwrap_or(Value::Null);
-    if attempts.len() > 1
-        && last["comparison"]["authoring"].is_object()
-    {
-        let repeated: Vec<_> = increases
-            .into_iter()
-            .filter_map(|(key, n)| (n > 1).then_some(key))
-            .collect();
-        last["comparison"]["authoring"]["repeated_increases"] = json!(repeated);
+    if last["comparison"]["authoring"].is_object() {
+        let detail = &mut last["comparison"]["authoring"];
+        detail["repeated_increases"] = json!(history.repeated());
+        detail["balanced"] = json!(history.balanced());
     }
     json!({
         "trials": trials,
@@ -416,7 +416,10 @@ pub(super) fn finish(result: &mut Value, report: Value, file: &std::path::Path) 
     let outstanding = report["comparison"]["authoring"]["above_ten_percent"]
         .as_array()
         .is_some_and(|flags| !flags.is_empty());
+    let balanced = !report["comparison"]["authoring"].is_object()
+        || report["comparison"]["authoring"]["balanced"] == true;
     let clean = complete
+        && balanced
         && repeated.is_none()
         && !outstanding
         && report["comparison"]["state"] == "compared";
@@ -431,6 +434,8 @@ pub(super) fn finish(result: &mut Value, report: Value, file: &std::path::Path) 
             "An authoring increase still needs confirmation. See paired.comparison.authoring.above_ten_percent."
         } else if report["comparison"]["state"] == "review" {
             "The repeated comparison exceeds the review threshold. See paired.comparison.review."
+        } else if !balanced {
+            "Authoring needs two stable comparisons with opposite starting versions."
         } else {
             "The comparison is still noisy or incomplete. See paired.comparison.repeat."
         };

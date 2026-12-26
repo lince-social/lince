@@ -267,6 +267,37 @@ def comparison(measured):
 
 
 class Checks(unittest.TestCase):
+    def test_retries_must_cover_both_starting_orders_and_record_the_storage_interval(self):
+        versions = ["candidate", "baseline"]
+        series = dict(attempt=2, order=[versions[::-1] if i % 2 == 0 else versions for i in range(5)],
+                      io_pressure=dict(before_us=50, after_us=59, stalled_us=9, elapsed_us=80))
+        validate = check["check_round"]
+        self.assertEqual(validate(series, 2, {0}), 1)
+        for earlier in ({1}, set(), {0, 1}):
+            with self.assertRaisesRegex(ValueError, "pairing"):
+                validate(series, 2, earlier)
+        for broken in (dict(stalled_us=10), dict(before_us=60), dict(elapsed_us=0)):
+            with self.assertRaisesRegex(ValueError, "pressure"):
+                validate(dict(series, io_pressure=dict(series["io_pressure"], **broken)), 2, {0})
+
+    def test_only_a_noisy_metric_in_a_noisy_round_needs_remeasurement(self):
+        key = "bench-1/save_to_receipt/elapsed_ns"
+        def side(samples):
+            return dict(authoring=dict(costs={key: dict(samples=samples, median=samples[2])}))
+        detail = dict(noisy_increases=[key])
+        trial = dict(candidate=side([111, 111, 111, 111, 950]), baseline=side([100] * 5),
+                     comparison=dict(state="repeat", authoring=detail))
+        confirm = check["confirmation_keys"]
+        self.assertEqual(confirm(trial, [key]), set())
+        trial["comparison"]["state"] = "compared"
+        self.assertEqual(confirm(trial, [key]), {key})
+        trial["comparison"]["state"] = "repeat"
+        trial["candidate"] = side([111] * 5)
+        with self.assertRaisesRegex(ValueError, "classification"):
+            confirm(trial, [key])
+        detail["noisy_increases"] = []
+        self.assertEqual(confirm(trial, [key]), {key})
+
     def test_every_run_and_peak_is_required_in_its_mode(self):
         for measured in (True, False):
             self.assertEqual(totals(comparison(measured), 0, measured), [])
@@ -331,7 +362,7 @@ class Checks(unittest.TestCase):
                          dict(elapsed_minus_cpu_ns=[9, 5, 5], median_ns=5, worst_ns=9))
         self.assertEqual(timing["baseline"]["median_ns"], 2)
         self.assertEqual(series[-1]["above_ten_percent"], [])
-        result = dict(temperature="warm", comparison="compared", review=[elapsed],
+        result = dict(temperature="warm", comparison="compared", balanced=True, review=[elapsed],
                       repeated_alerts=[], outstanding=[], series=series)
         report = dict(cases=[dict(passed=False)], passed=0, failed=1)
         with self.assertRaisesRegex(ValueError, "repeated increase in assembly-1/publish_repair"):
@@ -339,9 +370,9 @@ class Checks(unittest.TestCase):
 
     def test_reconciliation_does_not_approve_recurring_flags_or_a_failed_attempt(self):
         report = dict(cases=[dict(passed=True)], passed=1, failed=0)
-        result = dict(temperature="warm", comparison="compared", review=[], repeated_alerts=[], outstanding=[])
+        result = dict(temperature="warm", comparison="compared", balanced=True, review=[], repeated_alerts=[], outstanding=[])
         qualify(report, result)
-        for change in (dict(comparison="repeat"), dict(review=["operation"]),
+        for change in (dict(comparison="repeat"), dict(balanced=False), dict(review=["operation"]),
                        dict(repeated_alerts=["cpu_ms"]), dict(outstanding=["new operation"])):
             with self.assertRaises(ValueError):
                 qualify(report, dict(result, **change))

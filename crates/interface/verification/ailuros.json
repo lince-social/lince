@@ -27281,7 +27281,7 @@
      },
      "positive": "One isolated slow undo is followed by a stable series with the original duration.",
      "failure": "Repeat the 11% undo increase during a second noisy series before a stable result.",
-     "expected": "Keep six complete series. Reject only the repeated increase, by operation name.",
+     "expected": "Keep five noisy series and two stable series with opposite starting versions. Reject a repeated, stable undo increase even when total CPU is noisy.",
      "independent": "One baseline CPU outlier in each of the first five series forces a repeat without changing the aggregate median. A separately controlled undo takes 111 ns against 100 ns.",
      "units": "CPU milliseconds, undo nanoseconds, alternating trial counts",
      "tolerance": "The same ten percent review and spread limits apply to all series.",

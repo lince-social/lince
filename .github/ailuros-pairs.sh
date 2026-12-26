@@ -99,7 +99,7 @@ if [[ $1 == diagnose ]]; then
     status=0
     replay "$program" program || status=1
     replay "$baseline" baseline || status=1
-    if [[ -s $report ]] && jq -e '.cases[0].paired.comparison.authoring.repeated_increases | length > 0' "$report" >/dev/null; then
+    if [[ -s $report ]] && jq -e '.cases[0].paired.attempts | (length > 0) and all(.[]; .comparison.measurement_complete == true)' "$report" >/dev/null; then
         unset LINCE_AUTHORING_WAITS ALLOW_STORAGE_RETRY
         scratch_profile
         control="$out/control-$TEMPERATURE"

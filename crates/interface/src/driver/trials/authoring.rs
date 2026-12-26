@@ -1,6 +1,92 @@
 use super::median;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::time::Instant;
+
+pub(super) struct Pressure {
+    start: Instant,
+    before: u64,
+}
+
+impl Pressure {
+    fn stalled() -> Option<u64> {
+        std::fs::read_to_string("/proc/pressure/io")
+            .ok()?
+            .lines()
+            .find(|line| line.starts_with("some "))?
+            .split_ascii_whitespace()
+            .find_map(|s| s.strip_prefix("total="))?
+            .parse()
+            .ok()
+    }
+
+    pub(super) fn start() -> Option<Self> {
+        Some(Self {
+            start: Instant::now(),
+            before: Self::stalled()?,
+        })
+    }
+
+    pub(super) fn finish(self) -> Option<Value> {
+        let after = Self::stalled()?;
+        let stalled = after.checked_sub(self.before)?;
+        Some(json!({
+            "elapsed_us": self.start.elapsed().as_micros(),
+            "before_us": self.before,
+            "after_us": after,
+            "stalled_us": stalled,
+        }))
+    }
+}
+
+#[derive(Default)]
+pub(super) struct History {
+    compared: [bool; 2],
+    counts: BTreeMap<String, usize>,
+}
+
+impl History {
+    pub(super) fn start(&self, attempt: usize) -> usize {
+        match self.compared {
+            [true, false] => 1,
+            [false, true] => 0,
+            _ => attempt % 2,
+        }
+    }
+
+    pub(super) fn observe(&mut self, start: usize, comparison: &Value) {
+        if comparison["measurement_complete"] != true {
+            return;
+        }
+        self.compared[start] |= comparison["state"] == "compared";
+        let detail = &comparison["authoring"];
+        for key in detail["above_ten_percent"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            if comparison["state"] != "repeat"
+                || !detail["noisy_increases"]
+                    .as_array()
+                    .is_some_and(|keys| keys.iter().any(|k| k == key))
+            {
+                *self.counts.entry(key.to_owned()).or_default() += 1;
+            }
+        }
+    }
+
+    pub(super) fn balanced(&self) -> bool {
+        self.compared == [true, true]
+    }
+
+    pub(super) fn repeated(&self) -> Vec<&str> {
+        self.counts
+            .iter()
+            .filter_map(|(key, &n)| (n > 1).then_some(key.as_str()))
+            .collect()
+    }
+}
 
 const EDIT: &str = "ailuros.open-and-edit";
 const BOARD: &str = "ailuros.board-and-assembly";
@@ -132,6 +218,7 @@ pub(super) fn compare(candidate: &Value, baseline: &Value, repeat: &mut Vec<Stri
     }
     let mut ratios = BTreeMap::new();
     let mut increases = Vec::new();
+    let mut noisy_increases = Vec::new();
     for (side, report) in [("candidate", candidate), ("baseline", baseline)] {
         if report["missing"]
             .as_array()
@@ -150,13 +237,24 @@ pub(super) fn compare(candidate: &Value, baseline: &Value, repeat: &mut Vec<Stri
             let ratio = (b > 0.).then(|| c / b);
             if c > 1.10 * b {
                 increases.push(key);
+                if [measure, &baseline["costs"][key]].iter().any(|metric| {
+                    let samples: Vec<_> = metric["samples"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_f64)
+                        .collect();
+                    super::noisy(&samples)
+                }) {
+                    noisy_increases.push(key);
+                }
             }
             ratios.insert(key, ratio);
         } else {
             repeat.push(format!("incomplete authoring comparison for {key}"));
         }
     }
-    json!({"median_ratios":ratios,"above_ten_percent":increases})
+    json!({"median_ratios":ratios,"above_ten_percent":increases,"noisy_increases":noisy_increases})
 }
 
 #[cfg(test)]
@@ -197,10 +295,12 @@ mod tests {
     }
 
     fn cost_result(sample: Value) -> Value {
-        let mark = |key, ms| json!({
-            "cost":key, "elapsed_ms":ms, "cpu_ms":ms, "sim_ms":null,
-            "rss_kib":1024, "peak_kib":1024, "peak_reset":true
-        });
+        let mark = |key, ms| {
+            json!({
+                "cost":key, "elapsed_ms":ms, "cpu_ms":ms, "sim_ms":null,
+                "rss_kib":1024, "peak_kib":1024, "peak_reset":true
+            })
+        };
         json!({
             "case":"edit", "passed":true,
             "steps":[
@@ -231,12 +331,20 @@ mod tests {
             });
             let attempts = report["attempts"].as_array().unwrap();
             assert_eq!(attempts.len(), expected);
-            assert_eq!(report["comparison"]["authoring"]["repeated_increases"], json!([]));
+            assert_eq!(
+                report["comparison"]["authoring"]["repeated_increases"],
+                json!([])
+            );
             let mut result = json!({"case":"edit", "passed":true});
             finish(&mut result, report, Path::new("edit.case"));
             assert_eq!(result["passed"], clean);
             if !clean {
-                assert!(result["failure"]["reason"].as_str().unwrap().contains("confirmation"));
+                assert!(
+                    result["failure"]["reason"]
+                        .as_str()
+                        .unwrap()
+                        .contains("confirmation")
+                );
             }
         }
     }
@@ -260,7 +368,7 @@ mod tests {
                 result
             });
             let attempts = report["attempts"].as_array().unwrap();
-            assert_eq!(attempts.len(), 6);
+            assert_eq!(attempts.len(), 7);
             for a in &attempts[..5] {
                 assert_eq!(a["comparison"]["noise_only"], true);
                 assert_eq!(a["baseline"]["cpu_ms"]["samples"][1], 1.25);
@@ -295,8 +403,12 @@ mod tests {
             });
             assert_eq!(pairs["comparison"]["state"], "compared");
             let attempts = pairs["attempts"].as_array().unwrap();
-            assert_eq!(attempts.len(), if cost > 110 { 2 } else { 1 });
-            assert!(attempts.iter().all(|a| a["comparison"]["elapsed_ms_median_ratio"] == 1.));
+            assert_eq!(attempts.len(), 2);
+            assert!(
+                attempts
+                    .iter()
+                    .all(|a| a["comparison"]["elapsed_ms_median_ratio"] == 1.)
+            );
             let mut run = json!({"case":"edit", "passed":true});
             finish(&mut run, pairs, Path::new("edit.case"));
             assert_eq!(run["passed"], clean);
@@ -307,6 +419,66 @@ mod tests {
                 );
                 assert!(run["failure"]["reason"].as_str().unwrap().contains("10%"));
             }
+        }
+    }
+
+    #[test]
+    fn noisy_operation_needs_opposite_stable_replays_and_cannot_hide_a_real_increase() {
+        use crate::driver::trials::{TRIALS, Version, finish, paired};
+        use std::path::Path;
+
+        for (until, persistent, passes) in [(2, false, true), (2, true, false), (7, false, false)] {
+            let mut starts = Vec::new();
+            let report = paired(TRIALS, |side, trial, attempt| {
+                if trial == 0 && starts.len() == attempt {
+                    starts.push(side.word());
+                }
+                let mut sample = fixture(100);
+                if side == Version::Candidate && (attempt < until || persistent) {
+                    let ns = if trial == 0 && attempt < until {
+                        300
+                    } else {
+                        111
+                    };
+                    sample["observations"][0]["observation"]["samples"][0]["undo"]["elapsed_ns"] =
+                        json!(ns);
+                }
+                let mut result = cost_result(sample);
+                if attempt < until && trial == 0 {
+                    result["steps"][5]["detail"]["elapsed_ms"] = json!(1.20);
+                }
+                result
+            });
+            let attempts = report["attempts"].as_array().unwrap();
+            let key = "bench-1/undo/elapsed_ns";
+            for (i, attempt) in attempts.iter().enumerate() {
+                assert_eq!(attempt["order"][0][0], starts[i]);
+                for trial in 0..TRIALS {
+                    for side in ["candidate", "baseline"] {
+                        let position = attempt[side]["runs"][trial]["position"].as_u64().unwrap();
+                        assert_eq!(attempt["order"][trial][position as usize], side);
+                    }
+                }
+                if i < until {
+                    let detail = &attempt["comparison"]["authoring"];
+                    assert_eq!(detail["above_ten_percent"], json!([key]));
+                    assert_eq!(detail["noisy_increases"], json!([key]));
+                }
+            }
+            let verdict = &report["comparison"]["authoring"];
+            if until == 2 {
+                assert_eq!(starts, ["candidate", "baseline", "candidate", "baseline"]);
+                assert_eq!(verdict["balanced"], true);
+            } else {
+                assert_eq!(verdict["balanced"], false);
+            }
+            assert_eq!(
+                verdict["repeated_increases"],
+                if persistent { json!([key]) } else { json!([]) }
+            );
+            let mut run = json!({"case":"edit", "passed":true});
+            finish(&mut run, report, Path::new("edit.case"));
+            assert_eq!(run["passed"], passes);
         }
     }
 

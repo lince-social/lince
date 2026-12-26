@@ -130,11 +130,11 @@ def check_intervals(workloads, phases, temperature, measured, label):
         previous_end = end
 
 
-def validate_trial(row, index, version, temperature, measured, attempt, *, control=False):
+def validate_trial(row, index, version, temperature, measured, attempt, start, *, control=False):
     label = f"{temperature}/{attempt}/{version}/{index}"
     warm = temperature == "warm"
     require(row["passed"] and row["failure"] is None and row["trial"] == index
-            and row["position"] == (index + VERSIONS.index(version)) % 2
+            and row["position"] == (start + index + VERSIONS.index(version)) % 2
             and row["version"] == version, f"{label}: failed or out of order")
     features = row["measurement"]
     require(features["optimized"] and features["test_clock"] and features["host"] == "null"
@@ -258,9 +258,39 @@ def review_series(attempts, flagged):
         series.append(dict(attempt=attempt["attempt"], state=comparison["state"],
                            noise=comparison["repeat"], alerts=comparison["review"],
                            above_ten_percent=comparison["authoring"]["above_ten_percent"],
+                           noisy_increases=comparison["authoring"].get("noisy_increases", []),
+                           io_pressure=attempt.get("io_pressure"),
                            medians=costs, order=attempt["order"],
                            timing={key: thread_timing(attempt, key) for key in sorted(operations)}))
     return series
+
+
+def check_round(attempt, number, compared):
+    start = (1 - next(iter(compared))) if len(compared) == 1 else number % 2
+    expected = [list(VERSIONS[::(-1)**(i + start)]) for i in range(5)]
+    require(attempt["attempt"] == number and attempt["order"] == expected,
+            f"incorrect pairing in attempt {number}")
+    pressure = attempt.get("io_pressure")
+    require(isinstance(pressure, dict)
+            and all(type(pressure.get(k)) is int and pressure[k] >= 0
+                    for k in ("elapsed_us", "before_us", "after_us", "stalled_us"))
+            and pressure["elapsed_us"] > 0
+            and pressure["stalled_us"] == pressure["after_us"] - pressure["before_us"],
+            f"invalid I/O pressure in attempt {number}")
+    return start
+
+
+def confirmation_keys(attempt, flags):
+    def noisy(cost):
+        samples = cost["samples"]
+        return cost["median"] > 0 and (max(samples) - min(samples)) * 10 > cost["median"]
+
+    unstable = [key for key in flags if any(
+        noisy(attempt[side]["authoring"]["costs"][key]) for side in VERSIONS)]
+    comparison = attempt["comparison"]
+    require(comparison["authoring"]["noisy_increases"] == unstable,
+            "incorrect classification of noisy increases")
+    return set(flags) - set(unstable) if comparison["state"] == "repeat" else set(flags)
 
 
 def verify(report, root, temperature, instrumented, *, control=False):
@@ -282,16 +312,14 @@ def verify(report, root, temperature, instrumented, *, control=False):
             and report["instrumentation"] == ("on" if instrumented else "off"),
             f"{temperature}: incomplete authoring report")
     paired = case["paired"]
-    require(paired["trials"] == 5 and paired["attempts"], "expected five pairs")
+    require(paired["trials"] == 5 and 1 <= len(paired["attempts"]) <= 8, "expected five pairs")
     repeated = collections.Counter()
     alerts = collections.Counter()
+    compared = set()
     fixture, features = None, None
     directories = set()
     for number, attempt in enumerate(paired["attempts"]):
-        require(attempt["attempt"] == number
-                and attempt["order"] == [list(VERSIONS if i % 2 == 0 else reversed(VERSIONS))
-                                         for i in range(5)],
-                f"{temperature}/{number}: incorrect pairing")
+        start = check_round(attempt, number, compared)
         medians = {}
         for version in VERSIONS:
             rows = attempt[version]["runs"]
@@ -299,7 +327,7 @@ def verify(report, root, temperature, instrumented, *, control=False):
                     f"{temperature}/{number}/{version}: incomplete trials")
             collected = collections.defaultdict(list)
             for i, row in enumerate(rows):
-                inputs, costs = validate_trial(row, i, version, temperature, instrumented, number,
+                inputs, costs = validate_trial(row, i, version, temperature, instrumented, number, start,
                                                control=control)
                 check_profile(row, report["cost"]["installation"], directories,
                               f"{temperature}/{number}/{version}/{i}")
@@ -329,17 +357,21 @@ def verify(report, root, temperature, instrumented, *, control=False):
             ratio = comparison["median_ratios"][key]
             require(math.isclose(ratio, value / prior[key]) if prior[key] else ratio is None,
                     f"{temperature}/{number}/{key}: inconsistent ratio")
-        repeated.update(flags)
+        repeated.update(confirmation_keys(attempt, flags))
+        if attempt["comparison"]["state"] == "compared":
+            compared.add(start)
     issues = sorted(k for k, count in repeated.items() if count > 1)
     last = paired["comparison"]
+    balanced = compared == {0, 1}
+    require(last["authoring"]["balanced"] is balanced, "incorrect balance of stable comparisons")
     require(issues == last["authoring"].get("repeated_increases", []),
             f"{temperature}: incorrect recurring flags")
     final = dict(last, authoring={k: v for k, v in last["authoring"].items()
-                                  if k != "repeated_increases"})
+                                  if k not in ("repeated_increases", "balanced")})
     require(final == paired["attempts"][-1]["comparison"], f"{temperature}: stale comparison")
     return dict(revision=revision, baseline=previous, temperature=temperature, control=control,
                 instrumented=instrumented, runs=10 * len(paired["attempts"]),
-                costs_per_run=len(current), comparison=last["state"], review=issues,
+                costs_per_run=len(current), comparison=last["state"], review=issues, balanced=balanced,
                 repeated_alerts=sorted(k for k, count in alerts.items() if count > 1),
                 outstanding=last["authoring"]["above_ten_percent"],
                 series=review_series(paired["attempts"], issues + last["authoring"]["above_ten_percent"]),
@@ -350,6 +382,8 @@ def qualify(report, result):
     require(not result.get("control"), "a same-binary control cannot qualify a comparison")
     temperature = result["temperature"]
     reasons = []
+    if not result["balanced"]:
+        reasons.append("need stable comparisons with opposite starting versions")
     if result["comparison"] != "compared":
         if result.get("series"):
             reasons.extend(result["series"][-1]["noise"])

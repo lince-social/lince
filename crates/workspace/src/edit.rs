@@ -1388,6 +1388,9 @@ fn store_tasks(name: &str) -> &'static str {
     match name {
         "Organ" => "saved components componentes salvos",
         "Organ Castle" => "contacts address book add contact pair QR code devices mail backup invitations contatos pareamento código dispositivos correio convite",
+        "Command Castle" => "Bash Lingua script shell run history output working directory executar comando histórico saída diretório",
+        "Mechanism editor" => "hinge physics gravity joint impulse slider rigid body motor simulation mechanism física gravidade junta dobradiça corpo rígido mecanismo",
+        "Ailuros Project" => "circuit resistor capacitor component library assembly electronics circuito resistência montagem eletrônica",
         "Sync Castle" => "synchronize folders send files conflict history sincronizar pastas arquivos conflito histórico",
         "Transfer Castle" => "commitment promises transport delivery signer transferências promessas entrega transporte",
         "Karma Castle" => "rules automation schedule pause simulation regras automação agendar pausar simulação",

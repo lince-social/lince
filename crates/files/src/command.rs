@@ -23,7 +23,8 @@ pub const COMMANDS: &str = r#"{"source":"record","where":[{"kind_eq":"command"}]
 const TERM_FG: u32 = rgba(220, 222, 228, 255);
 const TERM_BG: u32 = rgba(0, 0, 0, 255);
 const READY: &str = "Ready · removing this Castle keeps commands running";
-const FIND_HINT: &str = "Search by title or slug. Enter opens the first match. Create saves a new Command without running it.";
+const FIND_HINT: &str =
+    "Enter opens the first match. Create saves a new Command without running it.";
 const NOTE: f32 = look::SMALL;
 const STATUS: f32 = 12.0;
 const EDITOR: f32 = 22.0;
@@ -950,7 +951,7 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
                     list,
                     BODY,
                     INK,
-                    "No saved Command matches. Create saves a new Command.",
+                    "No saved Command matches this title and slug.",
                 );
             }
             for (record, head, slug) in all.iter() {
@@ -1146,8 +1147,29 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
     look::bind_action_style(w, start, look::ActionStyle::Primary, move |w| {
         w.get(starting) || w.with(runs, |runs| runs.iter().any(|r| r.finished_ms.is_none()))
     });
-    let identity = look::column(w, parent, 4.0);
-    look::label(w, identity, NOTE, INK, "Slug");
+    let expanded = w.signal(false);
+    let item = k.item;
+    let editor = w.node(
+        parent,
+        NodeKind::Scroll,
+        LayoutStyle::column().scroll_y(),
+        Visual::NONE,
+    );
+    w.effect(move |w| {
+        let height = w.item_size(item)[1];
+        let limit = if w.get(expanded) { 0.22 } else { 0.67 };
+        let mut layout = LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fit)
+            .gap(look::COLUMN_GAP)
+            .scroll_y();
+        layout.max[1] = (height * limit).min((height - 190.).max(64.));
+        w.set_layout(editor, layout);
+    });
+    let source = look::stack(w, editor);
+    let settings = look::wrap_row(w, editor);
+    let identity = look::form_column(w, settings, 136.);
+    look::label(w, identity, NOTE, look::MUTED, "Slug · Enter to save");
     if let Some(slug) = slug {
         let now = match w.store.peek(record, slug) {
             Value::None => Arc::from(""),
@@ -1193,7 +1215,7 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             say(w, &k3, "Saving the slug…");
             let k = k3.clone();
             w.on_receipt(id, move |w, r| {
-                if w.rt_ref().signal_alive(k.status.id) {
+                if w.rt_ref().signal_alive(k.status.id) && w.peek(k.record) == Some(Some(record)) {
                     match r {
                         Ok(()) => say(w, &k, "Slug saved"),
                         Err(why) => say(w, &k, why),
@@ -1221,7 +1243,7 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
                 NodeKind::Scroll,
                 LayoutStyle::column()
                     .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fixed(240.0))
+                    .h(Sizing::Fixed(208.0))
                     .scroll_y(),
                 look::field_visual(),
             );
@@ -1262,16 +1284,16 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             });
         };
         if let Some(hook) = w.ext::<lince_component_hosts::CommandSource>() {
-            (hook.0)(w, parent, record, 240.0, Rc::new(raw));
+            (hook.0)(w, source, record, 208.0, Rc::new(raw));
         } else {
-            look::label(w, parent, NOTE, INK, "Shell script");
-            raw(w, parent);
+            look::label(w, source, NOTE, INK, "Shell script");
+            raw(w, source);
         }
-        status_line(w, parent, "Script save status", move |w| {
+        status_line(w, source, "Script save status", move |w| {
             w.save_status_tracked(record, body).label().into()
         });
     }
-    let directory = look::column(w, parent, 4.0);
+    let directory = look::form_column(w, settings, 238.);
     let language = w
         .ext::<Languages>()
         .and_then(|all| all.0.borrow().get(&record).copied());
@@ -1283,15 +1305,17 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             Some(Ok(Some(CommandSettings {
                 language: CommandLanguage::Lingua,
                 ..
-            }))) => "Lingua runs in this Lince · The directory applies to Bash only".into(),
-            _ => "Bash working directory on this machine · ~ is your home".into(),
+            }))) => "Working directory · unused in Lingua".into(),
+            _ => "Bash working directory · ~ is home".into(),
         },
     );
     let initial = k.cwd.borrow().clone();
     let cwd = look::input(
         w,
         directory,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(LINE_H)),
         "Working directory",
         &initial,
         MAX_CWD_BYTES,
@@ -1304,7 +1328,7 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             w.untrack(|w| bump(w, k5.cwd_rev));
         }
     });
-    let block = credits::block(w, parent);
+    let block = credits::block(w, editor);
     let controls = look::wrap_row(w, block);
     credits::credits(w, block, controls, credits::CREDITS);
     let (k6, k7) = (k.clone(), k.clone());
@@ -1323,12 +1347,15 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             w.set(k7.show_output, !on);
         },
     );
-    look::paragraph(
+    let activity = look::wrap_row(w, parent);
+    look::label(w, activity, look::SUBTITLE, INK, "Recent runs");
+    look::toggle_button(
         w,
-        parent,
-        NOTE,
-        look::MUTED,
-        "Recent runs · 10 finished runs retained · 256 MiB output limit per run",
+        activity,
+        expanded,
+        "Run history size",
+        "Expand output",
+        "Restore editor",
     );
     let k8 = k.clone();
     status_line(w, parent, "Command status", move |w| status(w, &k8));
@@ -1341,6 +1368,13 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             .gap(look::COLUMN_GAP)
             .scroll_y(),
         Visual::NONE,
+    );
+    look::paragraph(
+        w,
+        history,
+        NOTE,
+        look::MUTED,
+        "10 finished runs retained · 256 MiB output limit per run",
     );
     let k9 = k.clone();
     let k10 = k.clone();

@@ -146,7 +146,7 @@ pub const KINDS: &[Entry] = &[
     Entry {
         kind: crate::files::COMMAND,
         name: "Command Castle",
-        description: "A saved shell script: edit it, run it on this machine, and read its recent runs.",
+        description: "Find or write a Bash or Lingua command, run it locally and inspect its output.",
         size: lince_files::command::SIZE,
         group: StoreGroup::Castles,
     },

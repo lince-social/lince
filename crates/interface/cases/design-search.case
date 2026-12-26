@@ -20,3 +20,18 @@ wait for button "Organ Castle"
 key Ctrl+A
 type "promessas"
 wait for button "Transfer Castle"
+key Ctrl+A
+type "Bash"
+wait for button "Command Castle"
+key Ctrl+A
+type "comando"
+wait for button "Command Castle"
+key Ctrl+A
+type "dobradiça"
+wait for button "Mechanism editor"
+key Ctrl+A
+type "gravity"
+wait for button "Mechanism editor"
+key Ctrl+A
+type "capacitor"
+wait for button "Ailuros Project"

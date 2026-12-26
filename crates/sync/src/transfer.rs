@@ -293,7 +293,7 @@ fn build(
         },
     );
     let find = look::wrap_row(w, root);
-    look::label(w, find, SMALL, look::MUTED, "Search transfers");
+    filter_caption(w, find, "Search transfers");
     let group = look::form_column(w, find, SEARCH_W);
     let search = look::input(
         w,
@@ -574,11 +574,15 @@ fn counts(all: &[Value], mine: bool) -> (usize, usize, [usize; 7]) {
     (all.len(), own, counts)
 }
 
+fn filter_caption(w: &mut W, row: Node, caption: &str) {
+    w.label(row, LayoutStyle::default().min_w(98.), look::text(SMALL, look::MUTED), caption);
+}
+
 fn controls(ctx: &Ctx, w: &mut W, root: Node, find: Node) {
     let ownership = look::wrap_row(w, root);
-    look::label(w, ownership, SMALL, look::MUTED, "Participation");
+    filter_caption(w, ownership, "Participation");
     let row = look::wrap_row(w, root);
-    look::label(w, row, SMALL, look::MUTED, "Stage");
+    filter_caption(w, row, "Stage");
     let c = ctx.clone();
     w.effect(move |w| {
         let data = w.get(c.snap);

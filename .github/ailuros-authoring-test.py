@@ -171,17 +171,21 @@ class StorageChecks(unittest.TestCase):
             (work / "authoring-baseline").mkdir()
             binary = Path(shutil.which("bash")).resolve()
             digest = hashlib.sha256(binary.read_bytes()).hexdigest()
-            for name, path in [("program", "candidate"), ("baseline", "authoring-baseline/program")]:
+            candidate = "b" * 40
+            for name, path, revision in [("program", "candidate", candidate),
+                                         ("baseline", "authoring-baseline/program", "c" * 40)]:
                 (work / path).symlink_to(binary)
-                (out / f"{name}.log").write_text(f"{digest}  target/release/lince-interface\n")
+                (out / f"{name}.log").write_text(
+                    f"revision {revision}\n{digest}  target/release/lince-interface\n")
             launch = root / ".github/ailuros-authoring.sh"
             launch.parent.mkdir()
-            launch.write_text('if [[ $BLOCKED == yes ]]; then touch "$RUNNER_TEMP/out/storage-blocked"; fi\nexit 75\n')
+            launch.write_text('printf "%s\\n" "$LINCE_REVISION" "$@" > "$RUNNER_TEMP/launch"\n'
+                              'if [[ $BLOCKED == yes ]]; then touch "$RUNNER_TEMP/out/storage-blocked"; fi\nexit 75\n')
             output = root / "output"
             report = out / "drive-pairs-warm-report.json"
             env = dict(os.environ, RUNNER_TEMP=directory, TEMPERATURE="warm", GROUP=group,
                        GITHUB_REF="refs/heads/main", GITHUB_SHA="a" * 40, GITHUB_ACTIONS="true",
-                       GITHUB_RUN_ID="local", GITHUB_RUN_ATTEMPT="1", GH_TOKEN="", GITHUB_TOKEN="",
+                       GITHUB_RUN_ID="local", CANDIDATE_RUN="123", GITHUB_RUN_ATTEMPT="1", GH_TOKEN="", GITHUB_TOKEN="",
                        GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(root / "summary"))
             for allowed, blocked, started, retry in [("true", "yes", False, True),
                                                       ("true", "no", False, False),
@@ -195,6 +199,10 @@ class StorageChecks(unittest.TestCase):
                                             env=dict(env, BLOCKED=blocked, ALLOW_STORAGE_RETRY=allowed),
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0 if retry else 1, result.stderr)
+                    revision, *arguments = (work / "launch").read_text().splitlines()
+                    self.assertEqual(revision, candidate)
+                    self.assertEqual(arguments[arguments.index("--revision") + 1], candidate)
+                    (work / "launch").unlink()
                     self.assertEqual(output.read_text(), f"retry={group}\n" if retry else "")
                     self.assertEqual((out / "status.txt").read_text(),
                                      f"drive-pairs-warm {'blocked' if retry else '1'}\n")

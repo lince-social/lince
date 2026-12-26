@@ -63,7 +63,7 @@ async fn clock_ready(engine: &Arc<engine::Engine>, context: &Context, now: i64) 
 
 #[test]
 fn estimate_edits_refresh_existing_and_future_occurrences_without_replaying_effects() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let case = simulation::fixtures::daily();
         let base = case.start_ms;
@@ -246,7 +246,7 @@ fn clock_alerts(queue: &mut sound::Queue, entries: &[time_castle::Entry], now: i
 
 #[test]
 fn real_recurrence_subscription_and_clock_alerts_keep_scheduled_work_first_class() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut case = simulation::fixtures::daily();
         let base = case.start_ms;
@@ -345,7 +345,7 @@ fn real_recurrence_subscription_and_clock_alerts_keep_scheduled_work_first_class
 
 #[test]
 fn concurrent_calendars_share_one_window_without_recomputing_each_other() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut case = simulation::fixtures::daily();
         let now = chrono::Utc::now();
@@ -467,7 +467,7 @@ async fn authorize_projection(node: &simulation::world::Node) {
 
 #[test]
 fn unavailable_rule_execution_preserves_manual_schedule_and_reports_incomplete() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let case = simulation::fixtures::daily();
         let base = case.start_ms;
@@ -527,7 +527,7 @@ fn unavailable_rule_execution_preserves_manual_schedule_and_reports_incomplete()
 
 #[test]
 fn recurring_schedule_uses_cost_even_when_the_occurrence_changes_no_quantity() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut case = simulation::fixtures::daily();
         let base = case.start_ms;
@@ -617,7 +617,7 @@ fn recurring_schedule_uses_cost_even_when_the_occurrence_changes_no_quantity() {
 
 #[test]
 fn calendar_combines_work_and_future_needs_and_reuses_disk_without_execution() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let case = simulation::fixtures::daily();
         let base = case.start_ms;
@@ -835,7 +835,7 @@ fn calendar_combines_work_and_future_needs_and_reuses_disk_without_execution() {
 
 #[test]
 fn restricted_projection_does_not_reveal_private_rules_and_expiry_invalidates_cache() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let case = simulation::fixtures::daily();
         let base = case.start_ms;
@@ -889,7 +889,7 @@ fn restricted_projection_does_not_reveal_private_rules_and_expiry_invalidates_ca
 
 #[test]
 fn priority_ranges_compact_into_the_clock_aperture_and_estimate_crud_refreshes_the_cache() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut case = simulation::fixtures::daily();
         for invocation in &mut case.cells[0].seed {

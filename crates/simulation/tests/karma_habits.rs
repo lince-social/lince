@@ -13,7 +13,7 @@ use simulation::scenario::{Database, Event, Input, Invocation};
 
 #[test]
 fn the_instinct_import_uses_the_shared_runtime_and_replays_daily_completion_and_restart() {
-    run(async {
+    run(|| async {
         let start = 1_893_456_000_000;
         let directory = tempfile::tempdir().unwrap();
         let source = Engine::open_memory().await.unwrap();

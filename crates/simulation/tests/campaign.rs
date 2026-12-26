@@ -6,7 +6,7 @@ use runtime::run;
 
 #[test]
 fn campaign_check_selection_has_an_independent_cursor_and_unverified_results() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut selection = simulation::campaign::CheckSelection {
             checks: Vec::new(),
@@ -55,7 +55,7 @@ fn campaign_check_selection_has_an_independent_cursor_and_unverified_results() {
 
 #[test]
 fn completed_cases_resume_without_repeating_their_indices() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         assert_eq!(
             simulation::campaign::run(directory.path(), Some(1))
@@ -90,7 +90,7 @@ fn completed_cases_resume_without_repeating_their_indices() {
 
 #[test]
 fn reduction_removes_irrelevant_inputs_and_reexecutes_the_same_failure() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut case = simulation::fixtures::daily();
         case.checks.push(simulation::scenario::Check {
@@ -121,7 +121,7 @@ fn reduction_removes_irrelevant_inputs_and_reexecutes_the_same_failure() {
 
 #[test]
 fn reduction_keeps_a_prerequisite_when_removing_it_introduces_another_failure() {
-    run(async {
+    run(|| async {
         use engine::actions::Action;
         use simulation::scenario::{Event, Input, Invocation};
         let directory = tempfile::tempdir().unwrap();

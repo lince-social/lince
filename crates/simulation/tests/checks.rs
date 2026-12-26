@@ -60,7 +60,7 @@ fn case() -> Scenario {
 
 #[test]
 fn check_schedules_leave_domain_events_and_final_state_unchanged() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let original = simulation::artifacts::execute(case(), &directory.path().join("none"))
             .await
@@ -199,7 +199,7 @@ fn check_schedules_leave_domain_events_and_final_state_unchanged() {
 
 #[test]
 fn stop_budget_initial_bounds_and_missing_records_are_explicit() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut stopped = case();
         stopped.checking.on_failure = FailureMode::Stop;
@@ -280,7 +280,7 @@ fn stop_budget_initial_bounds_and_missing_records_are_explicit() {
 
 #[test]
 fn generic_quantity_checks_follow_existing_karma_and_saved_sets_are_versioned() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut scenario = simulation::fixtures::daily();
         scenario.checks = vec![limit(Evaluation::EveryChange, Comparison::AtLeast, "0")];

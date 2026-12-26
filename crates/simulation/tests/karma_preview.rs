@@ -91,7 +91,7 @@ fn request(proposals: Vec<ProposedRule>) -> Request {
 
 #[test]
 fn component_presentation_preview_records_incomplete_external_coverage_without_live_pushes() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let mut components = engine.subscribe_components();
         let before = engine.store.state_hash().await.unwrap();
@@ -129,7 +129,7 @@ async fn preview(engine: &Engine, request: Request) -> Report {
 
 #[test]
 fn geist_preview_requires_a_recorded_reply_and_never_changes_live_state() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let before = engine.store.state_hash().await.unwrap();
         let binding = nucleus::karma::GeistBinding {
@@ -178,7 +178,7 @@ fn geist_preview_requires_a_recorded_reply_and_never_changes_live_state() {
 
 #[test]
 fn command_queries_and_consequences_use_controlled_responses_in_a_private_copy() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let command = engine
             .act_at(
@@ -278,7 +278,7 @@ fn command_queries_and_consequences_use_controlled_responses_in_a_private_copy()
 
 #[test]
 fn an_unsaved_edit_runs_in_a_copy_and_a_changed_proposal_has_a_new_fingerprint() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let initial = proposal("1", "@stock = -9");
         let uid = engine
@@ -317,7 +317,7 @@ fn an_unsaved_edit_runs_in_a_copy_and_a_changed_proposal_has_a_new_fingerprint()
 
 #[test]
 fn an_authorized_actor_can_save_and_preview_in_copied_data() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let person = actor(&engine, true).await;
         let before = engine.store.state_hash().await.unwrap();
@@ -355,7 +355,7 @@ fn an_authorized_actor_can_save_and_preview_in_copied_data() {
 
 #[test]
 fn a_proposed_rule_reports_the_first_broken_restriction_and_actual_stopping_value() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let mut request = request(vec![proposal("-1", "@stock")]);
         request.checks.push(CheckDefinition {
@@ -393,7 +393,7 @@ fn a_proposed_rule_reports_the_first_broken_restriction_and_actual_stopping_valu
 
 #[test]
 fn an_unmet_threshold_is_a_complete_preview_without_a_change() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let mut draft = proposal("-1", "@stock");
         draft.fields[1] = RuleFieldInput::Text {
@@ -417,7 +417,7 @@ fn an_unmet_threshold_is_a_complete_preview_without_a_change() {
 
 #[test]
 fn rising_feedback_stops_inside_the_chain_and_names_its_rules() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let mut request = request(vec![
             proposal("@stock + 1", "@other"),
@@ -447,7 +447,7 @@ fn rising_feedback_stops_inside_the_chain_and_names_its_rules() {
 
 #[test]
 fn native_tools_run_an_isolated_proposal_and_replay_only_unchanged_source_data() {
-    run(async {
+    run(|| async {
         let engine = std::sync::Arc::new(engine().await);
         let agent = engine
             .act(
@@ -509,7 +509,7 @@ fn native_tools_run_an_isolated_proposal_and_replay_only_unchanged_source_data()
 
 #[test]
 fn a_signed_preview_retains_verification_and_replay_checks_without_blocking_live_edits() {
-    run(async {
+    run(|| async {
         use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
         let engine = std::sync::Arc::new(engine().await);
         let person = actor(&engine, true).await;
@@ -655,7 +655,7 @@ fn a_signed_preview_retains_verification_and_replay_checks_without_blocking_live
 
 #[test]
 fn a_tool_preview_keeps_other_tools_and_connection_closure_available() {
-    run(async {
+    run(|| async {
         let engine = std::sync::Arc::new(engine().await);
         let agent = engine
             .act(
@@ -732,7 +732,7 @@ fn a_tool_preview_keeps_other_tools_and_connection_closure_available() {
 
 #[test]
 fn an_interrupted_tool_preview_releases_its_slot_and_keeps_a_refusal_receipt() {
-    run(async {
+    run(|| async {
         let engine = std::sync::Arc::new(engine().await);
         let agent = engine
             .act(
@@ -801,7 +801,7 @@ fn an_interrupted_tool_preview_releases_its_slot_and_keeps_a_refusal_receipt() {
 
 #[test]
 fn a_command_consequence_is_incomplete_and_cannot_escape_the_copy() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let temporary = tempfile::tempdir().unwrap();
         let path = temporary.path().join("escaped");
@@ -824,7 +824,7 @@ fn a_command_consequence_is_incomplete_and_cannot_escape_the_copy() {
 
 #[test]
 fn an_empty_assumption_list_does_not_pretend_saving_a_rule_fired_it() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let mut request = request(vec![proposal("-1", "@stock")]);
         request.inputs.clear();
@@ -843,7 +843,7 @@ fn an_empty_assumption_list_does_not_pretend_saving_a_rule_fired_it() {
 
 #[test]
 fn controlled_execution_cannot_recursively_start_a_preview() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let execution = nucleus::execution::Execution::new([7; 32], now().timestamp_millis())
             .unwrap()
@@ -935,7 +935,7 @@ async fn actor(engine: &Engine, can_create: bool) -> String {
 
 #[test]
 fn a_reader_cannot_use_simulation_to_author_an_unauthorized_rule() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let actor = actor(&engine, false).await;
         let before = engine.store.state_hash().await.unwrap();
@@ -955,7 +955,7 @@ fn a_reader_cannot_use_simulation_to_author_an_unauthorized_rule() {
 
 #[test]
 fn nested_value_inputs_remain_private_even_when_the_outer_record_is_readable() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let secret = engine
             .act_at(
@@ -1033,7 +1033,7 @@ impl engine::karma_preview::Runner for HeldResult {
 
 #[test]
 fn access_revoked_after_running_is_checked_before_returning_the_report() {
-    run(async {
+    run(|| async {
         let engine = engine().await;
         let actor = actor(&engine, true).await;
         let stock = store::records::resolve(&engine.store.pool, "stock")

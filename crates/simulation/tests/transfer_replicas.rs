@@ -7,7 +7,7 @@ use simulation::scenario::{Cell, Event, Input};
 
 #[test]
 fn sibling_cells_receive_loan_terms_and_private_effects_after_offline_recovery() {
-    runtime::run(async {
+    runtime::run(|| async {
         for replicated in [false, true] {
             for corrected in [false, true] {
                 let mut scenario =
@@ -188,7 +188,7 @@ fn sibling_cells_receive_loan_terms_and_private_effects_after_offline_recovery()
 
 #[test]
 fn only_the_transfer_executor_sends_a_shared_pending_envelope() {
-    runtime::run(shared_pending_envelope());
+    runtime::run(shared_pending_envelope);
 }
 
 async fn shared_pending_envelope() {

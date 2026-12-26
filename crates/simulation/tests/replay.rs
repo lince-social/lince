@@ -13,7 +13,7 @@ fn scenario() -> Scenario {
 
 #[test]
 fn refused_actions_require_an_explicit_expected_refusal() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut case = scenario();
         case.inputs.push(simulation::scenario::Input {
@@ -63,7 +63,7 @@ fn refused_actions_require_an_explicit_expected_refusal() {
 
 #[test]
 fn daily_karma_runs_through_real_cells_and_replays_every_identity_and_clock() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let original = directory.path().join("original");
         let result = simulation::artifacts::execute(scenario(), &original)
@@ -113,7 +113,7 @@ fn daily_karma_runs_through_real_cells_and_replays_every_identity_and_clock() {
 
 #[test]
 fn witnessed_failure_survives_completion_and_replay_and_corruption_is_distinct() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let original = directory.path().join("original");
         let mut case = scenario();
@@ -151,7 +151,7 @@ fn witnessed_failure_survives_completion_and_replay_and_corruption_is_distinct()
 
 #[test]
 fn event_budget_does_not_claim_a_finished_projection() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut case = scenario();
         case.limits.steps = 1;
@@ -165,7 +165,7 @@ fn event_budget_does_not_claim_a_finished_projection() {
 
 #[test]
 fn four_cells_converge_after_duplicates_partition_loss_and_restart() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let case = simulation::fixtures::network(false);
         let original = directory.path().join("original");
@@ -233,7 +233,7 @@ fn unknown_actions_and_unprovided_external_effect_adapters_are_rejected_before_s
 
 #[test]
 fn a_saved_sqlite_seed_is_copied_and_the_input_database_is_unchanged() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let original = directory.path().join("original");
         simulation::artifacts::execute(scenario(), &original)
@@ -261,7 +261,7 @@ fn a_saved_sqlite_seed_is_copied_and_the_input_database_is_unchanged() {
 
 #[test]
 fn two_organs_enrol_discover_and_sync_through_four_cells() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let original = directory.path().join("original");
         let mut session = simulation::artifacts::Session::open(
@@ -338,7 +338,7 @@ fn organ_sharing_requires_outbound_and_inbound_permission() {
     use nucleus::simulation::Refusal;
     use simulation::scenario::{Event, Input};
 
-    run(async {
+    run(|| async {
         for (sync_out, sync_in) in [(false, false), (true, false), (false, true), (true, true)] {
             let directory = tempfile::tempdir().unwrap();
             let mut case = simulation::fixtures::network(true);
@@ -470,7 +470,7 @@ fn organ_sharing_requires_outbound_and_inbound_permission() {
 
 #[test]
 fn reviewed_transfer_settles_and_delivers_through_duplicates_and_restart() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let original = directory.path().join("original");
         let result =
@@ -538,7 +538,7 @@ fn reviewed_transfer_settles_and_delivers_through_duplicates_and_restart() {
 
 #[test]
 fn transfer_item_visibility_survives_delivery_and_replay() {
-    run(async {
+    run(|| async {
         for mode in [
             nucleus::transfer_delivery::TransferDeliveryMode::Replicated,
             nucleus::transfer_delivery::TransferDeliveryMode::Hosted,
@@ -595,7 +595,7 @@ fn transfer_item_visibility_survives_delivery_and_replay() {
 
 #[test]
 fn five_second_frequency_runs_twelve_beats_and_keeps_its_renamed_binding() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let mut case = scenario();
         case.end_ms = case.start_ms + 60_000;
@@ -662,7 +662,7 @@ fn five_second_frequency_runs_twelve_beats_and_keeps_its_renamed_binding() {
 
 #[test]
 fn replay_reports_the_first_changed_typed_field() {
-    run(async {
+    run(|| async {
         let directory = tempfile::tempdir().unwrap();
         let original = directory.path().join("original");
         simulation::artifacts::execute(scenario(), &original)

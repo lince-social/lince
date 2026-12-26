@@ -148,7 +148,7 @@ async fn execute(case: Scenario, expected: u8, cancelled: bool) {
 
 #[test]
 fn hosted_and_replicated_rules_deliver_signed_targets_after_loss_and_restart() {
-    run(async {
+    run(|| async {
         for replicated in [false, true] {
             let mut case = case(replicated);
             add(&mut case, "lost", send(true, 1));
@@ -170,7 +170,7 @@ fn hosted_and_replicated_rules_deliver_signed_targets_after_loss_and_restart() {
 
 #[test]
 fn pausing_cancels_an_unsent_remote_assignment() {
-    run(async {
+    run(|| async {
         for replicated in [false, true] {
             let mut case = case(replicated);
             add(
@@ -195,7 +195,7 @@ fn pausing_cancels_an_unsent_remote_assignment() {
 
 #[test]
 fn pausing_after_dispatch_preserves_the_issued_command_and_origin_receipt() {
-    run(async {
+    run(|| async {
         let mut case = case(false);
         add(&mut case, "issued-but-lost", send(true, 1));
         add(
@@ -248,7 +248,7 @@ fn projection(case: &mut Scenario, id: &str) {
 
 #[test]
 fn signed_remote_state_wakes_calculated_agreements_without_a_backing_record() {
-    run(async {
+    run(|| async {
         for replicated in [false, true] {
             let mut case = case(replicated);
             for input in &mut case.inputs {
@@ -337,7 +337,7 @@ fn signed_remote_state_wakes_calculated_agreements_without_a_backing_record() {
 
 #[test]
 fn a_single_cell_remote_proposal_reports_pending_origin_work_without_live_changes() {
-    run(async {
+    run(|| async {
         let mut case = case(false);
         case.inputs.retain(|input| !matches!(&input.event, Event::Action { invocation } if matches!(invocation.action, Action::CreateRecurrence { .. } | Action::ApplyRecurrenceOccurrence { .. })));
         let directory = tempfile::tempdir().unwrap();
@@ -415,7 +415,7 @@ fn a_single_cell_remote_proposal_reports_pending_origin_work_without_live_change
 
 #[test]
 fn an_observed_level_change_cancels_the_original_unsent_dispatch() {
-    run(async {
+    run(|| async {
         for replicated in [false, true] {
             let mut case = case(replicated);
             case.checks
@@ -454,7 +454,7 @@ fn an_observed_level_change_cancels_the_original_unsent_dispatch() {
 
 #[test]
 fn retreat_can_keep_automation_enabled_or_pause_it_explicitly() {
-    run(async {
+    run(|| async {
         for replicated in [false, true] {
             for pause in [false, true] {
                 let mut case = case(replicated);

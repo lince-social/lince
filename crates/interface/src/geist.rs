@@ -80,6 +80,12 @@ pub(crate) fn install(w: &mut World) {
 #[async_trait::async_trait]
 impl Owner for Desktop {
     async fn handle(&self, actor: Option<&str>, intent: Intent) -> Result<Value, String> {
+        if engine::operation_origin::is_delegated()
+            && matches!(&intent, Intent::Read(call) | Intent::Check(call) | Intent::Apply { call, .. }
+                if call.member.starts_with("sync-workspace/") || call.member == "sync-request/Workspace")
+        {
+            return Err("Workspace sharing requires a verified participant on this host.".into());
+        }
         if actor.is_some() || (engine::operation_origin::is_fiote()
             && !matches!(&intent, Intent::Describe(_))) {
             return Err("This presentation belongs to the local operator".into());

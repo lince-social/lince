@@ -191,6 +191,7 @@ pub(super) async fn confirm(
 }
 
 pub(super) async fn replay(
+    engine: &Engine,
     tx: &mut Transaction<'_, Sqlite>,
     hosted: &Hosted,
     actor: Option<&str>,
@@ -208,6 +209,10 @@ pub(super) async fn replay(
     .ok_or_else(changed)?;
     crate::login::require_workspace_origin_on(tx, &author, login.as_deref()).await?;
     let original = (!author.is_empty()).then_some(author.as_str());
+    engine.workspace_admission_on(tx, original, hosted).await?;
+    engine
+        .workspace_permission_on(tx, original, hosted, "workspace:update")
+        .await?;
     if authority(tx, actor, original).await? != stamp {
         return Err(changed());
     }

@@ -1316,6 +1316,13 @@ impl Engine {
         actor: Option<&str>,
     ) -> Result<ActionOutcome, EngineError> {
         request.client.validate()?;
+        if crate::operation_origin::is_delegated()
+            && !matches!(request.command, Command::Capabilities)
+        {
+            return Err(EngineError::Forbidden(
+                "Workspace sharing requires a verified participant on this host.".into(),
+            ));
+        }
         if let Command::Propose {
             change: Change::Area { changes, .. } | Change::ChangeRecord { changes, .. },
             ..
@@ -1941,7 +1948,7 @@ impl Engine {
             if original != payload { return Err(invalid("Workspace request identity was reused for different content")); }
             let data: Value = serde_json::from_str(&result)?;
             if let Some(approval) = authority {
-                approval::replay(&mut tx, &hosted, actor, &data, &approval).await?;
+                approval::replay(self, &mut tx, &hosted, actor, &data, &approval).await?;
             }
             return Ok(ActionOutcome { data: Some(data), ..Default::default() });
         }

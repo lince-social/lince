@@ -137,6 +137,20 @@ fn capture_guard(w:&World,request:&Request)->Result<Option<String>,String> {
     let selected=match request {
         Request::Workspace(ui::workspace::Command::Capture{selected_only,..})=>*selected_only,
         Request::Workspace(ui::workspace::Command::CompareSelection{..})=>true,
+        Request::Workspace(ui::workspace::Command::Operation{op,..})=>{
+            let command=serde_json::from_value(op.clone()).map_err(|_|"Review this operation on the sharing panel")?;
+            let action=engine::actions::Action::Workspace { request:engine::workspace_sync::Request{
+                client:Default::default(),command,
+            }};
+            if !action.observes_state() {
+                return Err("Submit shared workspace changes directly on the sharing panel.".into());
+            }
+            return Ok(None);
+        }
+        Request::Workspace(ui::workspace::Command::Component{..}
+            |ui::workspace::Command::EditBoardField{..})=>{
+            return Err("Submit shared workspace changes directly on the sharing panel.".into());
+        }
         _=>return Ok(None),
     };
     let expected=crate::sync::expected(w,selected)?;

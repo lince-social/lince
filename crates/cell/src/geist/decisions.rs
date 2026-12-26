@@ -359,6 +359,9 @@ impl Context<'_> {
         trace.decision = decision;
         if let Some(source) = karma {
             use nucleus::karma::GeistOperation;
+            if trace.decision.actions.iter().any(|(call, _)| owners::workspace_sharing(call)) {
+                return Err("Karma cannot delegate a participant's workspace access.".into());
+            }
             if matches!(source.origin, store::karma::geist::Origin::Operand { .. })
                 && !trace.next_state.is_empty() {
                 return Err("A fresh Rule calculation cannot advance model memory".into());
@@ -604,6 +607,11 @@ impl Context<'_> {
             }
         }
         let mut prepared = Vec::with_capacity(t.decision.actions.len());
+        if (!reviewed || karma.is_some() || t.ticket.starts_with("karma:"))
+            && t.decision.actions.iter().any(|(call, _)| owners::workspace_sharing(call))
+        {
+            return Err("Review shared workspace changes directly on their host.".into());
+        }
         let retry = t.unresolved();
         for (index,(call, _)) in t.decision.actions.iter().enumerate() {
             if t.children.get(index).is_some_and(|d|d.receipt.is_some() || d.withdrawn ||

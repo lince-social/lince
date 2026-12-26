@@ -364,7 +364,16 @@ pub(super) async fn check_action(
     Ok(checked)
 }
 
+pub(super) fn workspace_sharing(call: &Call) -> bool {
+    call.owner == "engine" && call.member == "workspace"
+        || call.owner == "desktop"
+            && (call.member.starts_with("sync-workspace/") || call.member == "sync-request/Workspace")
+}
+
 pub(super) fn workspace_consent(call: &Call) -> Result<(), String> {
+    if engine::operation_origin::is_delegated() && workspace_sharing(call) {
+        return Err("Workspace sharing requires a verified participant on this host.".into());
+    }
     if engine::operation_origin::is_fiote()
         && (matches!(call.owner.as_str(), "desktop" | "design")
             || call.owner == "engine" && matches!(call.member.as_str(), "canvas" | "inspect-canvases"))
@@ -396,7 +405,7 @@ async fn check_owner(
         "engine" => {
             let a = action(call)?;
             engine.authorize_action(&a, actor).await.map_err(error)?;
-            let review = a.requires_behavior_review();
+            let review = a.requires_behavior_review() || workspace_sharing(call);
             Ok((Prepared::Native(Box::new(a)), review))
         }
         "protein" => {

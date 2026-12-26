@@ -100,6 +100,29 @@ fn finish_stream(w:&mut World,id:u64) {
 
 async fn submit(engine:&Arc<engine::Engine>,cases:&mut Cases,d:&mut StageDouble,panel:&Rc<ui::Panel>,mut trial:Trial) {
     let call=operation(d.w(),&trial);
+    if trial.family=="sync-workspace" && matches!(trial.member,"Component"|"EditBoardField"|"Operation") {
+        let denied=if trial.member=="Operation" {
+            Native::Workspace(ui::workspace::Command::Operation{host:"host".into(),
+                op:json!({"operation":"delete","workspace":nucleus::new_uid("workspace"),"expected_revision":1})})
+        } else {
+            trial.private.take().unwrap()
+        };
+        d.click(Role::Button,"Prepare next action").unwrap();
+        let w=d.w();
+        let scope=w.items[&ITEM].scope.unwrap();
+        w.within(scope,|w|panel.call(w,denied,|_,_|panic!("Unverified hosted edit was delivered")));
+        assert!(w.peek(panel.status).unwrap().starts_with("Submit shared workspace changes"));
+        assert!(handle(w,Intent::Check(call.clone()),true).is_err());
+        assert!(panel.pending.get().is_none());
+        assert!(!w.store.out.iter().any(|row|matches!(row,Bus::Run{..})));
+        if trial.member!="Operation" {
+            cases.save(trial.family,trial.member,json!({
+                "kind":"mounted Sync panel","queued":false,
+                "refusal":"The destination host cannot verify the initiating binding."
+            }));
+            return;
+        }
+    }
     let receipt=trial.private.take().map(|request| {
         assert!(handle(d.w(),Intent::Check(call.clone()),true).is_err());
         let flag=prepare(d,panel,request,trial.stream);

@@ -124,6 +124,7 @@ fn engine_selector(call: &Call, path: &str, domain: &nucleus::geist::Domain) -> 
     match (member, keys.next()) {
         (_, Some("action" | "target" | "subject" | "record" | "uid"))
         | ("set-record-stock-limit", Some("person"))
+        | ("workspace", _)
         | ("canvas", Some("canvas")) => true,
         ("add-quantity-group-exact", Some("changes")) => keys.next().is_none(),
         ("canvas", _) => !canvas_slots::permits(call,path,domain),
@@ -187,6 +188,9 @@ impl Context<'_> {
             }
         }
         for a in &draft.actions {
+            if !draft.karma.is_empty() && owners::workspace_sharing(&a.call) {
+                return Err("Karma cannot delegate a participant's workspace access.".into());
+            }
             if a.call.owner == "geist" && a.call.member == "invoke"
                 && !a.slots.is_empty() && matches!(&draft.runtime, Runtime::Graph(g) if !g.retain)
             {

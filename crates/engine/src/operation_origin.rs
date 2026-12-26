@@ -131,6 +131,10 @@ pub fn is_fiote() -> bool {
     ORIGIN.try_with(|_| ()).is_ok()
 }
 
+pub fn is_delegated() -> bool {
+    is_fiote() || EXTERNAL.try_with(|_| ()).is_ok()
+}
+
 pub(crate) fn component_origin() -> Option<nucleus::component::composition::Origin> {
     ORIGIN
         .try_with(|origin| nucleus::component::composition::Origin {

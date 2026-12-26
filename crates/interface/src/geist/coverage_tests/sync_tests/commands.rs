@@ -53,7 +53,7 @@ pub(super) fn pages()->Vec<(Page,Vec<Native>)> {
             Workspace(W::Connect{host:"host".into(),catalogue:true}),
             Workspace(W::Login{host:"host".into(),username:"test".into(),password:hidden(),catalogue:false}),
             Workspace(W::Logout{host:"host".into()}),
-            Workspace(W::Operation{host:"host".into(),op:data()}),
+            Workspace(W::Operation{host:"host".into(),op:json!({"operation":"capabilities"})}),
             Workspace(W::Protein{host:"host".into(),query:query()}),
             Workspace(W::FollowProtein{host:"host".into(),query:query()}),
             Workspace(W::BoardFeed{host:"host".into(),query:query()}),

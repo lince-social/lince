@@ -338,8 +338,16 @@ async fn presentation_is_shared_but_area_effects_never_lend_authority() {
         .unwrap();
     let result = act(&engine, request.clone(), Some(&person)).await.unwrap();
     assert_eq!(result.data.as_ref().unwrap()["state"], "applied");
-    let replay = act(&engine, request, Some(&person)).await.unwrap();
+    let replay = act(&engine, request.clone(), Some(&person)).await.unwrap();
     assert_eq!(replay.data, result.data);
+    store::auth::revoke(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
+    assert!(act(&engine, request.clone(), Some(&person)).await.is_err());
+    store::auth::grant(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
+    assert!(act(&engine, request, Some(&person)).await.is_err());
     assert_eq!(
         store::records::get(&engine.store.pool, &record)
             .await
@@ -2176,7 +2184,21 @@ async fn identity_refinement_and_restoration_use_separate_declared_authority() {
 
 #[tokio::test]
 async fn history_pages_bound_large_record_drafts_without_skipping_changes() {
-    let (engine, workspace, record, _) = fixture().await;
+    let (engine, _, record, _) = fixture().await;
+    let mut text = policy(true);
+    text["ceiling"]["grants"][0]["properties"] = json!(["head", "body"]);
+    let workspace = act(
+        &engine,
+        Command::Create {
+            name: "Draft history".into(),
+            policy: text,
+        },
+        None,
+    )
+    .await
+    .unwrap()
+    .created
+    .unwrap();
     propose(
         &engine,
         &workspace,
@@ -2348,6 +2370,42 @@ async fn composed_record_crossings_use_local_part_coordinates_and_current_actor(
 
 #[path = "workspace_sync/presentation.rs"]
 mod presentation;
+
+#[tokio::test]
+async fn delegated_requests_cannot_borrow_operators_or_replay_their_receipts() {
+    let (engine, workspace, _, person) = fixture().await;
+    let rename = |name: &str| Command::Propose {
+        workspace: workspace.clone(),
+        request_id: nucleus::new_uid("request"),
+        base_revision: 1,
+        change: Change::Rename { name: name.into() },
+    };
+    let saved = rename("Reviewed");
+    act(&engine, saved.clone(), None).await.unwrap();
+    let agent = engine::operation_origin::ExternalAgent {
+        id: nucleus::new_uid("mcp"),
+        write: true,
+        manage_commands: true,
+        execute_commands: true,
+    };
+    for command in [Command::List, rename("Unreviewed"), saved] {
+        for actor in [None, Some(person.as_str())] {
+            let delegated = act(&engine, command.clone(), actor);
+            assert!(agent.scope(delegated).await.is_err());
+            let delegated = act(&engine, command.clone(), actor);
+            assert!(
+                engine::operation_origin::fiote("assistant", "thread", delegated)
+                    .await
+                    .is_err()
+            );
+        }
+    }
+    assert_eq!(revision(&engine, &workspace).await, 2);
+    assert_eq!(
+        act(&engine, Command::List, None).await.unwrap().data.unwrap()["workspaces"][0]["name"],
+        "Reviewed"
+    );
+}
 
 #[tokio::test]
 async fn host_effect_previews_bind_exact_change_caller_record_version_and_review() {

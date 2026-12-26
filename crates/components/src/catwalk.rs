@@ -226,7 +226,7 @@ pub fn castle() -> Builder {
                 .align(Align::Centre, Align::Centre),
             Visual::NONE,
         );
-        let node = w.node(area, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+        let node = paint::field(w, area);
         w.semantics(node, Semantics {
             name: Some("Catwalk. Move with arrows, reveal with Enter, flag or clear neighbours with Space.".into()),
             ..Default::default()

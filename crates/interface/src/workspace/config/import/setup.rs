@@ -216,6 +216,12 @@ impl Access {
                         inline += 1;
                     }
                 }
+                "calendar" | "boards--calendar" => {
+                    if let Some(area) = item.config.get("area") {
+                        record_query(area["query"].clone())?;
+                        inline += 1;
+                    }
+                }
                 "area" => {
                     if let Some(cfg) = item.config.get("configuration") {
                         self.crossings(&format!("Area {}", item.id), cfg)?;

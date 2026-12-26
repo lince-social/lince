@@ -3,9 +3,10 @@ mod contract;
 mod projection;
 pub use area::{area_fields, board_fields};
 pub use contract::{
-    Adapter, Contract, Field, Projection, Section, Write, projection, reviewed_copy, section,
+    Adapter, Contract, Effect, Export, Field, Projection, Reset, Section, Write, projection,
+    reviewed_copy, section,
 };
-pub use projection::{accepts, for_canvas, for_file, safe_link, validate_item};
+pub use projection::{accepts, for_canvas, for_file, safe_link, simulation, validate_item};
 
 pub const TASK_QUERY_BYTES: usize = 1024;
 
@@ -40,7 +41,15 @@ pub fn slug(kind: &str) -> String {
 
 pub fn keys(kind: &str) -> &'static [&'static str] {
     match kind {
-        "boards.calendar" => &["calendar.year", "calendar.month", "calendar.zone"],
+        "boards.calendar" => &[
+            "calendar.year",
+            "calendar.month",
+            "calendar.zone",
+            "calendar.start",
+            "calendar.end",
+            "calendar.setting-end",
+            "calendar.area",
+        ],
         "life.time-castle" => &[
             "castle.mode",
             "castle.aperture-ms",
@@ -89,6 +98,16 @@ pub fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
                         default: 1,
                         min: 1,
                         max: 12,
+                    },
+                    "calendar.start" | "calendar.end" => api::Setting::Integer {
+                        default: 0,
+                        min: -719_162,
+                        max: 2_932_896,
+                    },
+                    "calendar.setting-end" => api::Setting::Boolean { default: false },
+                    "calendar.area" => api::Setting::Text {
+                        default: "{}".into(),
+                        max_bytes: 1024,
                     },
                     "todo.protein" | "kanban.query" => api::Setting::Text {
                         default: String::new(),

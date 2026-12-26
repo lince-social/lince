@@ -258,7 +258,7 @@ impl Item {
         let state: &[&str] = match self.kind.as_str() {
             "text" => &["text"],
             "note" | "text-sand" | "editable-sand" | "square" => &["text", "areas"],
-            "calendar" | "boards--calendar" => &["month", "year"],
+            "calendar" | "boards--calendar" => &["month", "year", "start", "end", "setting-end"],
             "instinct" => &["page"],
             "drawing" | "simulation" | "recorder" | "kanban" | "builtin" | "composition" => {
                 &["data"]

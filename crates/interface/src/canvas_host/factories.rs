@@ -158,12 +158,16 @@ pub(super) fn public_text(kind: &str, key: &str, raw: &str) -> Option<String> {
             Some(raw.to_owned())
         }
         ("spaces.simulation", "state") => {
-            use lince_spaces::simulation::{Draft, Folder};
-            let mut state: Draft = serde_json::from_str(raw).ok()?;
-            state.source = Folder::Private;
-            state.output = Folder::Private;
-            state.run = None;
-            serde_json::to_string(&state).ok()
+            use lince_spaces::simulation::Draft;
+            let state: Draft = serde_json::from_str(raw).ok()?;
+            let projected = json!(Draft {
+                scenario: state.scenario,
+                count: state.count,
+                through: state.through,
+                set_name: state.set_name,
+                ..Default::default()
+            });
+            fields::simulation(&projected).then(|| projected.to_string())
         }
         ("media.recorder", "state") => {
             let settings = recorder(raw).ok()?;
@@ -256,6 +260,13 @@ fn capture_base(s: &Scene, p: &Placement) -> Result<api::Component, String> {
                     let saved_key = saved_key(kind, key);
                     let val = match s.settings.get(&(p.pid, saved_key.into()))? {
                         Value::Text(t) if t.len() <= 65536 => json!(public_text(kind, key, t)?),
+                        Value::List(pair) if key == "calendar.area" => {
+                            let [Value::Text(name), Value::Text(query)] = pair.as_ref() else {
+                                return None;
+                            };
+                            let query: Json = serde_json::from_str(query).ok()?;
+                            json!(json!({"name":name.as_ref(),"query":query}).to_string())
+                        }
                         Value::Float(f) => json!(f),
                         Value::Bool(b) => json!(b),
                         Value::Int(n) => json!(n),
@@ -264,6 +275,21 @@ fn capture_base(s: &Scene, p: &Placement) -> Result<api::Component, String> {
                     fields::accepts(key, schema.get(key)?, &val).then(|| (key.to_owned(), val))
                 })
                 .collect();
+            if &**kind == "boards.calendar" {
+                if settings.contains_key("calendar.year") != settings.contains_key("calendar.month")
+                {
+                    settings.remove("calendar.year");
+                    settings.remove("calendar.month");
+                }
+                if let (Some(start), Some(end)) = (
+                    settings.get("calendar.start").and_then(Json::as_i64),
+                    settings.get("calendar.end").and_then(Json::as_i64),
+                ) && start > end
+                {
+                    settings.remove("calendar.start");
+                    settings.remove("calendar.end");
+                }
+            }
             let mut region_bindings = Vec::new();
             if &**kind == "kanban"
                 && let Some((state, bindings)) = kanban::capture(s, p)?
@@ -472,6 +498,29 @@ pub(super) fn build(
                 }
                 let saved_key = saved_key(e.kind, key);
                 let value = match val {
+                    Json::String(raw) if key == "calendar.area" => {
+                        let area: Json = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+                        let mut ids = BTreeSet::new();
+                        references(&area, &mut ids);
+                        if ids.iter().any(|id| !bindings.contains(id)) {
+                            return Err(
+                                "Include the Calendar Area's Record UIDs in bindings.".into()
+                            );
+                        }
+                        let name = area["name"]
+                            .as_str()
+                            .ok_or("Expected a Calendar Area name.")?;
+                        let query: protein::Protein = serde_json::from_value(area["query"].clone())
+                            .map_err(|_| "Invalid Calendar Area query.")?;
+                        if query.source != protein::Source::Record || query.aggregate.is_some() {
+                            return Err("Use a local Record query for the Calendar Area.".into());
+                        }
+                        protein::validate(&query).map_err(|e| e.to_string())?;
+                        Value::List(Arc::from([
+                            Value::Text(name.into()),
+                            Value::Text(area["query"].to_string().into()),
+                        ]))
+                    }
                     Json::String(raw) => {
                         let mut text = raw.clone();
                         if key == "state" && raw == "{}" {
@@ -507,17 +556,11 @@ pub(super) fn build(
                                 recorder(raw)?;
                             }
                             ("spaces.simulation", "state") => {
-                                let d: lince_spaces::simulation::Draft =
+                                let data: Json =
                                     serde_json::from_str(raw).map_err(|e| e.to_string())?;
-                                if !matches!(d.source, lince_spaces::simulation::Folder::Private)
-                                    || !matches!(
-                                        d.output,
-                                        lince_spaces::simulation::Folder::Private
-                                    )
-                                    || d.run.is_some()
-                                {
+                                if !fields::simulation(&data) {
                                     return Err(
-                                        "The Simulation Castle must choose its own folders.".into(),
+                                        "Review private Simulation inputs with their owner.".into(),
                                     );
                                 }
                             }
@@ -744,7 +787,10 @@ pub(super) mod area {
                 _ => return Err(format!("Unknown or owned Area field {k}.")),
             }
         }
-        if [ENTER, LEAVE, CHANGES_OFF].iter().any(|key| cfg.get(*key).is_some()) {
+        if [ENTER, LEAVE, CHANGES_OFF]
+            .iter()
+            .any(|key| cfg.get(*key).is_some())
+        {
             options.push((CHANGES_OFF.into(), Value::Bool(true)));
         }
         let spec = from_saved("Area", size, Some(&a), &options);

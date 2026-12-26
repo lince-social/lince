@@ -321,8 +321,13 @@ impl Template {
                     .as_ref()
                     .is_some_and(|m| matches!(m.texture, Texture::Asset { .. }))
                 || item.kind == "import"
+                || matches!(item.kind.as_str(), "calendar" | "boards--calendar")
+                    && item.config.contains_key("area")
                 || item.kind == "kanban"
-                    && item.state.get("data").is_some_and(|data| !board::portable(data))
+                    && item
+                        .state
+                        .get("data")
+                        .is_some_and(|data| !board::portable(data))
                 || item.kind == "area"
                     && item
                         .config

@@ -52,11 +52,27 @@ fn owner_contract_describes_config_state_and_the_restricted_file_write_set() {
     assert_eq!(c.fields["month"].section, fields::Section::State);
     assert!(c.fields["year"].file_write && !c.fields["zone"].file_write);
     assert!(c.owner_only_by_default);
+    assert_eq!(c.fields["start"].setting_key, "calendar.start");
+    assert_eq!(c.fields["start"].reset, fields::Reset::OmitWhenConfiguring);
+    assert_eq!(c.fields["area"].effect, fields::Effect::ReadRecords);
+    assert_eq!(c.fields["area"].section, fields::Section::Binding);
+    assert_eq!(c.fields["area"].template, fields::Export::Excluded);
+    assert!(!c.fields["area"].file_write);
+    assert_eq!(c.fields["zone"].reset, fields::Reset::SettingDefault);
     assert_eq!(
         serde_json::from_value::<fields::Contract>(serde_json::to_value(&c).unwrap()).unwrap(),
         c
     );
     d.kind = "unknown-without-an-adapter".into();
+    let unknown = d.contract();
+    assert!(unknown.fields.values().all(|field| {
+        field.canvas_write == fields::Write::OwnerOnly
+            && field.reset == fields::Reset::OwnerOnly
+            && field.template == fields::Export::Excluded
+            && field.effect == fields::Effect::OwnerManaged
+            && !field.file_write
+            && !field.reviewed_copy
+    }));
     d.settings.clear();
     assert_eq!(d.contract().adapter, fields::Adapter::OwnerManaged);
     assert!(d.contract().fields.is_empty());
@@ -263,5 +279,67 @@ fn advanced_kanban_areas_preserve_projected_overrides_and_reject_hidden_private_
         json!({"plugin":"unclassified"}),
     ] {
         assert!(fields::board_fields(&board(invalid), true).is_err());
+    }
+}
+
+#[test]
+fn calendar_date_ranges_and_local_query_references_are_checked_before_copy_or_export() {
+    let mut d = desk("boards--calendar");
+    let item = &mut d.layout.items[0];
+    item.state = BTreeMap::from([
+        ("start".into(), json!(20000)),
+        ("end".into(), json!(20012)),
+        ("setting-end".into(), json!(true)),
+    ]);
+    let area = json!({"name":"Garden","query":{"source":"record"}});
+    item.config.insert("area".into(), area.clone());
+    assert_eq!(Definition::parse(&d.render().unwrap()).unwrap(), d);
+    let Component::Native { settings, .. } = component(&d) else {
+        panic!()
+    };
+    assert_eq!(settings["calendar.start"], 20000);
+    assert_eq!(settings["calendar.end"], 20012);
+    assert_eq!(settings["calendar.setting-end"], true);
+    assert_eq!(
+        serde_json::from_str::<Value>(settings["calendar.area"].as_str().unwrap()).unwrap(),
+        area
+    );
+    assert!(Template::export(&d).is_err());
+    for invalid in [
+        json!({"name":"hidden","query":{"source":"record","organ":"remote"}}),
+        json!({"name":"hidden","query":{"source":"record","access_token":"private"}}),
+        json!({"name":"A","query":"raw"}),
+        json!({"name":"A","query":{"source":"record"},"private":true}),
+    ] {
+        d.layout.items[0].config.insert("area".into(), invalid);
+        assert!(d.validate().is_err());
+    }
+    d.layout.items[0].config.remove("area");
+    assert!(Template::export(&d).is_ok());
+    for day in [json!(-719_163), json!(2_932_897), json!(19999)] {
+        d.layout.items[0].state.insert("end".into(), day);
+        assert!(d.validate().is_err());
+    }
+}
+
+#[test]
+fn simulation_rejects_private_or_unclassified_inputs_and_unarmed_files_are_portable() {
+    let mut d = desk("simulation");
+    let public = json!({"scenario":"Review","count":"3","through":"2030-01-03"});
+    d.layout.items[0].state.insert("data".into(), public);
+    assert!(d.validate().is_ok());
+    assert!(Template::export(&d).is_ok());
+    for invalid in [
+        json!({"assumptions":[{"private":"value"}]}),
+        json!({"current_database":true}),
+        json!({"record":"private-uid"}),
+        json!({"saved_set":{"private":true}}),
+        json!({"source":{"Grant":"opaque"}}),
+        json!({"run":"Private"}),
+        json!({"unknown":false}),
+    ] {
+        d.layout.items[0].state.insert("data".into(), invalid);
+        assert!(d.validate().is_err());
+        assert!(d.copy(&nucleus::new_uid("request")).is_err());
     }
 }

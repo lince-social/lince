@@ -47,6 +47,38 @@ fn text_areas(value: &Value) -> bool {
     })
 }
 
+fn calendar_area(value: &Value) -> bool {
+    let Some(fields) = value.as_object() else {
+        return false;
+    };
+    let query = &value["query"];
+    fields.len() == 2
+        && value["name"].as_str().is_some_and(|s| {
+            !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control)
+        })
+        && query["source"] == "record"
+        && query.get("organ").is_none()
+        && query.to_string().len() <= 128
+        && !super::super::project::safety::private(value)
+}
+
+pub fn simulation(value: &Value) -> bool {
+    value.as_object().is_some_and(|fields| {
+        fields.iter().all(|(key, value)| match key.as_str() {
+            "scenario" | "count" | "through" | "set_name" => value.as_str().is_some_and(|s| {
+                s.len() <= 256 && !s.chars().any(char::is_control) && !s.contains("file:")
+            }),
+            "current_database" => value == false,
+            "selected_cell" => value == "a",
+            "source" | "output" => value == "Private",
+            "run" | "saved_set" => value.is_null(),
+            "record" => value == "",
+            "assumptions" => value.as_array().is_some_and(Vec::is_empty),
+            _ => false,
+        })
+    })
+}
+
 pub fn accepts(key: &str, setting: &api::Setting, value: &Value) -> bool {
     setting.accepts(value)
         && match key {
@@ -55,6 +87,11 @@ pub fn accepts(key: &str, setting: &api::Setting, value: &Value) -> bool {
                 .and_then(|raw| serde_json::from_str(raw).ok())
                 .as_ref()
                 .is_some_and(text_areas),
+            "calendar.area" => value
+                .as_str()
+                .and_then(|raw| serde_json::from_str(raw).ok())
+                .as_ref()
+                .is_some_and(calendar_area),
             "ide.autosave" => matches!(value.as_i64(), Some(0 | 2 | 5)),
             "calendar.zone" | "castle.zone" => value
                 .as_str()
@@ -171,6 +208,29 @@ pub fn validate_item(item: &Item) -> Result<(), String> {
                 return Err(failed());
             }
         }
+    }
+    if kind == "boards.calendar"
+        && item.state.contains_key("year") != item.state.contains_key("month")
+    {
+        return Err(format!(
+            "Calendar {} needs a year and month together.",
+            item.id
+        ));
+    }
+    if kind == "boards.calendar"
+        && let (Some(start), Some(end)) = (
+            item.state.get("start").and_then(Value::as_i64),
+            item.state.get("end").and_then(Value::as_i64),
+        )
+        && start > end
+    {
+        return Err(format!("Calendar {} starts after its end date.", item.id));
+    }
+    if kind == "spaces.simulation" && item.state.get("data").is_some_and(|v| !simulation(v)) {
+        return Err(format!(
+            "Review private Simulation inputs in {} with its owner.",
+            item.id
+        ));
     }
     if item.state.contains_key("text") && item.state.contains_key("areas") {
         return Err(format!("Item {} declares text twice.", item.id));

@@ -181,6 +181,16 @@ fn calendar_navigation_round_trips_as_typed_state_and_invalid_fields_need_the_ow
         vec![
             ("calendar.year".into(), Value::Int(2027)),
             ("calendar.month".into(), Value::Int(11)),
+            ("calendar.start".into(), Value::Int(20000)),
+            ("calendar.end".into(), Value::Int(20010)),
+            ("calendar.setting-end".into(), Value::Bool(true)),
+            (
+                "calendar.area".into(),
+                Value::List(Arc::from([
+                    Value::Text("Garden".into()),
+                    Value::Text(json!({"source":"record"}).to_string().into()),
+                ])),
+            ),
             ("calendar.zone".into(), Value::Text("Europe/Paris".into())),
         ],
     );
@@ -189,6 +199,13 @@ fn calendar_navigation_round_trips_as_typed_state_and_invalid_fields_need_the_ow
     assert_eq!(calendar.state["month"], 11);
     assert_eq!(calendar.state["year"], 2027);
     assert_eq!(calendar.config["zone"], "Europe/Paris");
+    assert_eq!(
+        calendar.config["area"],
+        json!({"name":"Garden","query":{"source":"record"}})
+    );
+    assert_eq!(calendar.state["start"], 20000);
+    assert_eq!(calendar.state["end"], 20010);
+    assert_eq!(calendar.state["setting-end"], true);
     let restored = remount(&copy_component(&d));
     assert_eq!(restored.layout.items[0].state, calendar.state);
     assert_eq!(restored.layout.items[0].config, calendar.config);
@@ -313,6 +330,10 @@ fn simulation_folders_and_untrusted_recorder_paths_stay_with_the_owner() {
         "source":{"Grant":"private-string"},
         "output":{"Grant":"file:0123456789abcdef0123456789abcdef"},
         "run":{"WithinOutput":"private-string"},
+        "record":"private-string",
+        "saved_set":{"private":"private-string"},
+        "assumptions":[{"label":"private-string"}],
+        "current_database":true,
         "unknown":"private-string"
     });
     place(
@@ -349,6 +370,10 @@ fn simulation_folders_and_untrusted_recorder_paths_stay_with_the_owner() {
     assert_eq!(data["source"], "Private");
     assert_eq!(data["output"], "Private");
     assert!(data["run"].is_null());
+    assert!(data["saved_set"].is_null());
+    assert_eq!(data["assumptions"], json!([]));
+    assert_eq!(data["record"], "");
+    assert_eq!(data["current_database"], false);
     let recorder = d
         .layout
         .items

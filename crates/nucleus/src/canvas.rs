@@ -230,6 +230,8 @@ pub struct View {
 #[serde(deny_unknown_fields)]
 pub struct Pinned {
     pub anchor: [f64; 2],
+    #[serde(default)]
+    pub offset: [f64; 2],
     pub scale: f64,
 }
 

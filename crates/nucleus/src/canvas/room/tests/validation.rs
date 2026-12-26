@@ -35,6 +35,7 @@ fn room_hierarchy_roundtrip_preserves_local_poses_and_rejects_invalid_metadata()
     metadata = room(&restored).metadata.clone();
     metadata.pinned = Some(Pinned {
         anchor: [0.5; 2],
+        offset: [0.0; 2],
         scale: 1.0,
     });
     assert!(!metadata.validate());

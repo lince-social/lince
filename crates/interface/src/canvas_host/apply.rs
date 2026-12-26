@@ -420,7 +420,7 @@ pub(super) fn plan(
         p.orientation = Some(snapshot::rotation(m.spatial.rotation).map(|x| x as f32));
         p.pin = m.pinned.as_ref().map(|pin| Pin {
             anchor: pin.anchor.map(|n| n as f32),
-            offset: previous.and_then(|p| p.pin).map_or([0.; 2], |p| p.offset),
+            offset: pin.offset.map(|n| n as f32),
             scale: pin.scale as f32,
         });
         p.flags = previous

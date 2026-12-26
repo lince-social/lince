@@ -58,7 +58,9 @@ impl Metadata {
             && self.light.as_ref().is_none_or(appearance::Light::valid)
             && self.binding.as_ref().is_none_or(SpatialBinding::valid)
             && self.pinned.as_ref().is_none_or(|p| {
-                p.anchor.iter().all(|n| n.is_finite()) && (0.1..=3.0).contains(&p.scale)
+                p.anchor.iter().all(|n| (0.0..=1.0).contains(n))
+                    && p.offset.iter().all(|n| (*n as f32).is_finite())
+                    && (0.1..=3.0).contains(&p.scale)
             })
             && self.event_boundary.len() <= 64
             && self

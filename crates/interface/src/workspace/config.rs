@@ -197,6 +197,7 @@ impl Change {
     }
 }
 
+pub(crate) const SPLIT: &str = "workspace.checkpoint-split";
 const INTERVAL: &str = "workspace.checkpoint-seconds";
 const SWITCH: &str = "workspace.checkpoint-on-switch";
 
@@ -300,6 +301,33 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
         .into()
     });
     let row = look::wrap_row(w, parent);
+    for (label, split) in [("Split file", true), ("Combine files", false)] {
+        let adder = sh.adder.clone();
+        look::button(w, row, label, move |w| {
+            if w.gated() {
+                return;
+            }
+            let Some(pid) = crate::workspace::active(w) else {
+                return;
+            };
+            if !crate::lesson::temporary_workspace(w, pid)
+                && adder.record(vec![SceneOp::Setting {
+                    pid,
+                    key: SPLIT.into(),
+                    value: Some(Value::Bool(split)),
+                }])
+            {
+                w.notices.push(
+                    if split {
+                        "Saving workspace items in Lingua parts."
+                    } else {
+                        "Combining items when the file fits the Lingua size limit."
+                    }
+                    .into(),
+                );
+            }
+        });
+    }
     let save = files.clone();
     look::button(w, row, "Save workspace now", move |w| {
         if !w.gated() {

@@ -1,6 +1,8 @@
 mod copy;
 pub mod fields;
+mod project;
 pub(super) use copy::CREATED;
+pub use project::Project;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -242,59 +244,14 @@ impl Definition {
     }
 
     pub fn parse(source: &str) -> Result<Self, String> {
-        if source.len() > MAX_SOURCE {
-            return Err("Workspace source exceeds 4 MiB.".into());
-        }
-        let document = lingua::parse(source).map_err(error)?;
-        let mut projected = lingua::project(&document).map_err(error)?;
-        if !projected.imports.is_empty()
-            || !projected.rules.is_empty()
-            || !projected.frequencies.is_empty()
-            || projected.records.len() != 1
-            || projected.extensions.len() != 1
-        {
-            return Err("Use one local header and one workspace Extension.".into());
-        }
-        let record = projected.records.remove(0);
-        let mut extension = projected.extensions.remove(0);
-        if record.slug.as_ref() != Some(&extension.target_slug)
-            || extension.namespace != NAMESPACE
-            || !record.assertions.is_empty()
-            || record.quantity != Some(("0".into(), None))
-        {
-            return Err("Invalid workspace header or Extension target.".into());
-        }
-        map_keys(&mut extension.fields, false)?;
-        let definition = Self {
-            uid: record.uid,
-            slug: extension.target_slug,
-            name: record.head,
-            description: record.body,
-            layout: serde_json::from_value(extension.fields).map_err(error)?,
-        };
-        definition.validate()?;
-        Ok(definition)
+        Project::read(source.to_owned(), |_| {
+            Err("Open the full workspace project to resolve its parts.".into())
+        })
+        .map(|(_, definition)| definition)
     }
 
     pub fn render(&self) -> Result<String, String> {
-        self.validate()?;
-        let header = lingua::ProjectedRecord {
-            uid: self.uid.clone(),
-            slug: Some(self.slug.clone()),
-            head: self.name.clone(),
-            body: self.description.clone(),
-            quantity: Some(("0".into(), None)),
-            assertions: vec![],
-        };
-        let mut fields = serde_json::to_value(&self.layout).map_err(error)?;
-        map_keys(&mut fields, true)?;
-        let mut source = lingua::render_record(&header).map_err(error)?;
-        source.push('\n');
-        source.push_str(&lingua::extension::render(&self.slug, NAMESPACE, &fields).map_err(error)?);
-        if Self::parse(&source)? != *self {
-            return Err("The workspace did not round-trip through Lingua.".into());
-        }
-        Ok(source)
+        Project::single(self).map(|project| project.root)
     }
 
     pub fn external_edit(
@@ -474,4 +431,34 @@ pub fn token_changes(
         }
     }
     Ok(())
+}
+
+fn parse_document(
+    source: &str,
+    namespace: &str,
+) -> Result<(lingua::ProjectedRecord, Value), String> {
+    if source.len() > MAX_SOURCE {
+        return Err("Workspace source exceeds 4 MiB.".into());
+    }
+    let document = lingua::parse(source).map_err(error)?;
+    let mut projected = lingua::project(&document).map_err(error)?;
+    if !projected.imports.is_empty()
+        || !projected.rules.is_empty()
+        || !projected.frequencies.is_empty()
+        || projected.records.len() != 1
+        || projected.extensions.len() != 1
+    {
+        return Err("Use one local header and one workspace Extension.".into());
+    }
+    let record = projected.records.remove(0);
+    let mut extension = projected.extensions.remove(0);
+    if record.slug.as_ref() != Some(&extension.target_slug)
+        || extension.namespace != namespace
+        || !record.assertions.is_empty()
+        || record.quantity != Some(("0".into(), None))
+    {
+        return Err("Invalid workspace header or Extension target.".into());
+    }
+    map_keys(&mut extension.fields, false)?;
+    Ok((record, extension.fields))
 }

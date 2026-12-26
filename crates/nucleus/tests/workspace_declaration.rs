@@ -211,3 +211,46 @@ fn copies_cannot_launch_commands_and_file_edits_only_restrict_rules() {
     );
     assert!(paused.external_edit(&paused, &desk(), 1, 0).is_err());
 }
+
+#[test]
+fn split_projects_resolve_once_preserve_order_and_never_follow_user_paths() {
+    use nucleus::canvas::declaration::Project;
+    let mut full = desk();
+    let mut second = full.layout.items[0].clone();
+    second.id = "other".into();
+    full.layout.items.push(second);
+    let project = Project::render(&full, true).unwrap();
+    assert_eq!(project.parts.len(), 2);
+    assert_eq!(project.definition().unwrap(), full);
+    assert!(Definition::parse(&project.root).is_err());
+    let first = project.parts.keys().next().unwrap();
+    assert!(
+        Project::read(
+            project.root.replace(first, "../outside.lingua"),
+            |_| panic!("path followed")
+        )
+        .is_err()
+    );
+    let mut missing = project.clone();
+    missing.parts.remove(first);
+    assert!(missing.definition().is_err());
+    let mut newer = full.clone();
+    newer.layout.items[0].center[0] += 200.;
+    let updated = Project::render(&newer, true).unwrap();
+    assert_eq!(
+        updated
+            .parts
+            .keys()
+            .filter(|k| project.parts.contains_key(*k))
+            .count(),
+        1
+    );
+    assert_eq!(
+        Project::render(&newer, false).unwrap().root,
+        newer.render().unwrap()
+    );
+    let mut wrong = project.clone();
+    let value = wrong.parts.get_mut(first).unwrap();
+    *value = value.replace("lince.workspace.part", "lince.workspace");
+    assert!(wrong.definition().is_err());
+}

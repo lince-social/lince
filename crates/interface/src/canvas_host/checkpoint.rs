@@ -2,7 +2,7 @@ mod capture;
 
 use super::{api, snapshot, uid};
 use crate::private;
-use api::declaration::{Definition, MAX_SOURCE};
+use api::declaration::{Definition, MAX_SOURCE, Project};
 use engine::{Engine, actions::Action};
 use lince_journal::Sender;
 use lince_scene::{Content, Pid, Scene};
@@ -91,6 +91,11 @@ pub(crate) fn start(
 }
 
 fn read(dir: &File, name: &str) -> io::Result<Option<String>> {
+    let limit = if name.ends_with(".base") {
+        Project::MAX_BYTES * 2 + 4096
+    } else {
+        MAX_SOURCE
+    };
     let file = match private::read(dir, name) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         other => other?,
@@ -99,9 +104,8 @@ fn read(dir: &File, name: &str) -> io::Result<Option<String>> {
         return Err(io::Error::other("Expected a regular workspace file."));
     }
     let mut text = String::new();
-    file.take((MAX_SOURCE + 1) as u64)
-        .read_to_string(&mut text)?;
-    if text.len() > MAX_SOURCE {
+    file.take((limit + 1) as u64).read_to_string(&mut text)?;
+    if text.len() > limit {
         return Err(io::Error::other("Workspace file is too large."));
     }
     Ok(Some(text))
@@ -125,6 +129,16 @@ fn stamp(dir: &File, name: &str) -> Option<Stamp> {
 }
 
 fn replace(dir: &File, name: &str, expected: Option<&str>, source: &str) -> io::Result<()> {
+    publish(dir, name, expected, source, || Ok(()))
+}
+
+fn publish(
+    dir: &File,
+    name: &str,
+    expected: Option<&str>,
+    source: &str,
+    verify: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
     let temp = format!(".{}.tmp", Pid::generate().ulid());
     private::replace_checked(
         dir,
@@ -132,6 +146,7 @@ fn replace(dir: &File, name: &str, expected: Option<&str>, source: &str) -> io::
         &temp,
         |file| file.write_all(source.as_bytes()),
         || {
+            verify()?;
             if read(dir, name)?.as_deref() != expected {
                 return Err(io::Error::other(
                     "Workspace file changed before replacement.",
@@ -142,11 +157,47 @@ fn replace(dir: &File, name: &str, expected: Option<&str>, source: &str) -> io::
     )
 }
 
+struct Cached {
+    definition: Definition,
+    stamps: BTreeMap<String, Stamp>,
+    baseline: Stamp,
+    split: bool,
+}
+
 struct Files {
     root: File,
     recovery: File,
-    observed: BTreeMap<String, Stamp>,
-    cache: BTreeMap<String, (String, Definition)>,
+    cache: BTreeMap<Pid, Cached>,
+    split: std::collections::BTreeSet<Pid>,
+}
+
+fn archive(project: &Project) -> io::Result<String> {
+    if project.parts.is_empty() {
+        return Ok(project.root.clone());
+    }
+    serde_json::to_string(project).map_err(io::Error::other)
+}
+
+fn restore(raw: &str) -> io::Result<Definition> {
+    if raw.starts_with("{\"root\":") {
+        serde_json::from_str::<Project>(raw)
+            .map_err(io::Error::other)?
+            .definition()
+            .map_err(io::Error::other)
+    } else {
+        Definition::parse(raw).map_err(io::Error::other)
+    }
+}
+
+fn unchanged(dir: &File, files: &BTreeMap<String, String>) -> io::Result<()> {
+    for (name, text) in files {
+        if read(dir, name)?.as_ref() != Some(text) {
+            return Err(io::Error::other(
+                "A workspace part changed. Review the complete project.",
+            ));
+        }
+    }
+    Ok(())
 }
 
 impl Files {
@@ -156,15 +207,21 @@ impl Files {
         Ok(Self {
             root,
             recovery,
-            observed: BTreeMap::new(),
-            cache: BTreeMap::new(),
+            cache: Default::default(),
+            split: Default::default(),
         })
     }
 
+    fn fresh(&self, pid: Pid, cached: &Cached) -> bool {
+        stamp(&self.recovery, &format!("{}.base", pid.ulid())) == Some(cached.baseline)
+            && cached
+                .stamps
+                .iter()
+                .all(|(name, last)| stamp(&self.root, name) == Some(*last))
+    }
+
     fn changed(&self) -> bool {
-        self.observed
-            .iter()
-            .any(|(name, last)| stamp(&self.root, name).as_ref() != Some(last))
+        self.cache.iter().any(|(pid, c)| !self.fresh(*pid, c))
     }
 
     fn checkpoint(
@@ -175,84 +232,116 @@ impl Files {
     ) -> io::Result<()> {
         let name = format!("Workspace-{}.lingua", pid.ulid());
         let base = format!("{}.base", pid.ulid());
-        if let Some((_, definition)) = self.cache.get(&name)
-            && self
-                .observed
-                .get(&name)
-                .is_some_and(|last| stamp(&self.root, &name) == Some(*last))
+        let split = self.split.contains(&pid);
+        if let Some(cached) = self.cache.get(&pid)
+            && self.fresh(pid, cached)
         {
-            live.description.clone_from(&definition.description);
-            if &live == definition && stamp(&self.recovery, &base).is_some() {
+            live.description.clone_from(&cached.definition.description);
+            if live == cached.definition && split == cached.split {
                 return Ok(());
             }
         }
         let baseline = read(&self.recovery, &base)?;
         let disk = read(&self.root, &name)?;
-        let mut expected = disk.as_deref();
-        let mut source = None;
-        let mut did_apply = false;
-        match (baseline.as_deref(), disk.as_deref()) {
-            (None, None) => {}
-            (None, Some(text)) => {
-                if Definition::parse(text).map_err(io::Error::other)? != live {
+        if baseline.is_some() && disk.is_none() {
+            return Err(io::Error::other(
+                "Workspace file is missing. Saving is paused.",
+            ));
+        }
+        let mut original = None;
+        let mut preserve = false;
+        if let Some(raw) = disk.as_ref() {
+            let (project, incoming) = Project::read(raw.clone(), |path| {
+                if !path.starts_with(&format!("Part-{}-", pid.ulid())) {
+                    return Err("This part belongs to a different workspace.".into());
+                }
+                read(&self.root, path)
+                    .map_err(|e| e.to_string())?
+                    .ok_or_else(|| "Missing workspace part.".into())
+            })
+            .map_err(io::Error::other)?;
+            if incoming.uid != live.uid {
+                return Err(io::Error::other("Workspace identity changed."));
+            }
+            match &baseline {
+                None if incoming != live => {
                     return Err(io::Error::other(
                         "An unrecognized workspace file requires review.",
                     ));
                 }
-            }
-            (Some(_), None) => {
-                return Err(io::Error::other(
-                    "Workspace file is missing. Saving is paused.",
-                ));
-            }
-            (Some(accepted), Some(text)) => {
-                let old = match self.cache.get(&name) {
-                    Some((raw, definition)) if raw == accepted => definition.clone(),
-                    _ => Definition::parse(accepted).map_err(io::Error::other)?,
-                };
-                if old.uid != live.uid {
-                    return Err(io::Error::other("Workspace baseline identity changed."));
-                }
-                live.description.clone_from(&old.description);
-                let mut saved = old;
-                if text != accepted {
-                    let incoming = Definition::parse(text).map_err(io::Error::other)?;
-                    did_apply = apply(&saved, &live, &incoming)?;
+                None => (),
+                Some(accepted) => {
+                    let old = restore(accepted)?;
+                    if old.uid != live.uid {
+                        return Err(io::Error::other("Workspace baseline identity changed."));
+                    }
                     live.description.clone_from(&incoming.description);
-                    saved = incoming;
-                }
-                if !did_apply && saved == live {
-                    if accepted != text {
-                        replace(&self.recovery, &base, Some(accepted), text)?;
+                    if old != incoming && incoming != live && apply(&old, &live, &incoming)? {
+                        live = incoming.clone();
+                        preserve = true;
                     }
-                    self.cache.insert(name.clone(), (text.to_owned(), live));
-                    if let Some(stamp) = stamp(&self.root, &name) {
-                        self.observed.insert(name, stamp);
-                    }
-                    return Ok(());
                 }
-                if did_apply {
-                    source = Some(text.to_owned());
-                    live = saved;
+            }
+            preserve |= incoming == live
+                && (split != project.parts.is_empty()
+                    || !split && Project::requires_split(&live).map_err(io::Error::other)?
+                    || live.layout.items.is_empty());
+            original = Some(project);
+        }
+        let output = if preserve {
+            original
+                .clone()
+                .ok_or_else(|| io::Error::other("Missing workspace project."))?
+        } else {
+            Project::render(&live, split).map_err(io::Error::other)?
+        };
+        for (path, text) in &output.parts {
+            match read(&self.root, path)? {
+                None => replace(&self.root, path, None, text)?,
+                Some(old) if &old == text => (),
+                Some(_) => {
+                    return Err(io::Error::other(
+                        "A different workspace part already exists.",
+                    ));
                 }
             }
         }
-        let output = match source {
-            Some(output) => output,
-            None => live.render().map_err(io::Error::other)?,
-        };
-        if expected != Some(&output) {
-            replace(&self.root, &name, expected, &output)?;
-            expected = Some(&output);
+        if disk.as_ref() != Some(&output.root) {
+            publish(&self.root, &name, disk.as_deref(), &output.root, || {
+                if let Some(old) = &original {
+                    unchanged(&self.root, &old.parts)?;
+                }
+                unchanged(&self.root, &output.parts)
+            })?;
         }
-        if read(&self.root, &name)?.as_deref() != expected {
-            return Err(io::Error::other("Workspace changed during checkpoint."));
+        let mut stamps = BTreeMap::new();
+        for (path, text) in output
+            .parts
+            .iter()
+            .chain(std::iter::once((&name, &output.root)))
+        {
+            let before = stamp(&self.root, path).ok_or(io::ErrorKind::NotFound)?;
+            if read(&self.root, path)?.as_ref() != Some(text)
+                || stamp(&self.root, path) != Some(before)
+            {
+                return Err(io::Error::other("Workspace changed during checkpoint."));
+            }
+            stamps.insert(path.clone(), before);
         }
-        replace(&self.recovery, &base, baseline.as_deref(), &output)?;
-        self.cache.insert(name.clone(), (output, live));
-        if let Some(stamp) = stamp(&self.root, &name) {
-            self.observed.insert(name, stamp);
+        let raw = archive(&output)?;
+        if baseline.as_ref() != Some(&raw) {
+            replace(&self.recovery, &base, baseline.as_deref(), &raw)?;
         }
+        let baseline = stamp(&self.recovery, &base).ok_or(io::ErrorKind::NotFound)?;
+        self.cache.insert(
+            pid,
+            Cached {
+                definition: live,
+                stamps,
+                baseline,
+                split,
+            },
+        );
         Ok(())
     }
 }
@@ -334,12 +423,21 @@ impl Service {
             .flush_blocking(TIMEOUT)
             .map_err(|e| io::Error::other(format!("Journal flush failed: {e:?}")))?;
         let definitions = capture::definitions(&scene).map_err(io::Error::other)?;
-        let active: std::collections::BTreeSet<_> = definitions
+        self.files.cache.retain(|pid, _| {
+            scene.workspaces.contains_key(pid) && crate::trash::trashed_at(&scene, *pid).is_none()
+        });
+        self.files.split = definitions
             .iter()
-            .map(|(pid, _, _)| format!("Workspace-{}.lingua", pid.ulid()))
+            .filter_map(|(pid, _, _)| {
+                matches!(
+                    scene
+                        .settings
+                        .get(&(*pid, crate::workspace::config::SPLIT.into())),
+                    Some(lince_scene::Value::Bool(true))
+                )
+                .then_some(*pid)
+            })
             .collect();
-        self.files.observed.retain(|name, _| active.contains(name));
-        self.files.cache.retain(|name, _| active.contains(name));
         let mut status = BTreeMap::new();
         let mut failure = None;
         for (pid, workspace, definition) in definitions {
@@ -673,6 +771,48 @@ mod tests {
         fs::remove_file(&path).unwrap();
         assert!(save(&mut reopened).is_err());
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn split_is_atomic_preserves_external_part_changes_and_combines_after_recovery() {
+        let dir = tempfile::tempdir().unwrap();
+        let (scene, pid) = desk();
+        let live = capture::definitions(&scene).unwrap().remove(0).2;
+        let mut files = Files::open(dir.path()).unwrap();
+        files.split.insert(pid);
+        files
+            .checkpoint(pid, live.clone(), |_, _, _| unreachable!())
+            .unwrap();
+        let folder = dir.path().join("workspaces");
+        let manifest = folder.join(format!("Workspace-{}.lingua", pid.ulid()));
+        let root = fs::read_to_string(&manifest).unwrap();
+        let (project, loaded) = Project::read(root.clone(), |name| {
+            Ok(fs::read_to_string(folder.join(name)).unwrap())
+        })
+        .unwrap();
+        assert_eq!(loaded, live);
+        assert_eq!(project.parts.len(), 2);
+        let (name, raw) = project.parts.first_key_value().unwrap();
+        let path = folder.join(name);
+        fs::write(&path, "partial").unwrap();
+        assert!(files.changed());
+        assert!(
+            files
+                .checkpoint(pid, live.clone(), |_, _, _| panic!("partial set"))
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(&manifest).unwrap(), root);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "partial");
+        fs::write(&path, raw).unwrap();
+        let mut reopened = Files::open(dir.path()).unwrap();
+        reopened
+            .checkpoint(pid, live.clone(), |_, _, _| unreachable!())
+            .unwrap();
+        assert_eq!(
+            Definition::parse(&fs::read_to_string(&manifest).unwrap()).unwrap(),
+            live
+        );
+        assert!(!reopened.changed());
     }
 
     #[test]

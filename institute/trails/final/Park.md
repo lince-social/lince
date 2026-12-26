@@ -4,6 +4,8 @@
 
 <a id="park"></a>
 
+**[Offscreen report](#offscreen-report) · Awaiting activation from Park.** The software audit passed on `fabf95c1a`. Two Intel media cases passed only on retry. Keep both open for physical timing.
+
 Park stays outside the regular rotation. Work in three sessions, using one pinned commit for the audit, verified display build and measurements. Report the tested commit even if `main` moves. Never install the instrumented build as the desktop.
 
 1. **Autonomous, outside Park.** Complete the software audit, prepare the display build and run the offscreen checks below. Leave the active desktop, monitor settings and input alone. Report results and remaining work, then **stop**. Wait for the owner to resume from Park.
@@ -25,13 +27,11 @@ revision=$(git rev-parse HEAD)
 python3 -IB .github/scripts/geist_download.py "${run:?Set run to the Geist integration run ID}" audit "$revision"
 ```
 
-- [ ] Retain all four receipts (acceptance, regular, optimized and desktop) and `audit.json` under `target/geist-audit/`. Verify the run ID, attempt, revision and hashes. All four must come from **one successful attempt**. Collect a fresh complete run if evidence is missing or mixed.
-- [ ] Confirm that the interface worker ran with enforced process limits. Check staging, cancellation, rail splitting, refusal and reopening the resulting bench through the engineering worker.
-- [ ] Confirm 27 passing contracts with none skipped, evidence for all 16 groups, complete software and native coverage, and no unresolved source or case gaps. All 64 trials must match the regular results in both the optimized and desktop comparisons.
+- [x] Retain all four receipts (acceptance, regular, optimized and desktop) and `audit.json` under `target/geist-audit/`. Verify the run ID, attempt, revision and hashes. All four must come from **one successful attempt**. Collect a fresh complete run if evidence is missing or mixed.
+- [x] Confirm that the interface worker ran with enforced process limits. Check staging, cancellation, rail splitting, refusal and reopening the resulting bench through the engineering worker.
+- [x] Confirm 27 passing contracts with none skipped, evidence for all 16 groups, complete software and native coverage, and no unresolved source or case gaps. All 64 trials must match the regular results in both the optimized and desktop comparisons.
 
 If a check fails, retain the evidence and finish independent checks. Use the relevant commands from the [focused checks](../../../.github/scripts/geist_focus.sh) in a Nix shell with private HOME and XDG directories, or run the corresponding Actions job. Use the worker built for that lane and leave `LINCE_MCP_TEST_BIN` unset. Fix reproducible faults, add regression tests, push coherent changes and repeat the audit on the new commit. Only measure in Park after that commit passes. Repeat the build and affected checks on any replacement commit.
-
-[Run 51628823680](https://github.com/lince-social/lince/actions/runs/51628823680), attempt 1, passed the software audit on `eabb9ef1b3ea85c385101b7ff2ee728320c5e705`. Its receipts apply only to that revision. Physical timing remains unmeasured.
 
 ### Prepare the display tests
 
@@ -50,6 +50,7 @@ Resume only when the owner is in Park and has requested this session. Verify the
 The owner will be asleep and unavailable. The 7–9 hours are an estimate for the Geist suite. Finish as soon as the required evidence is collected. Do not wait for answers, add filler work or repeat successful coverage.
 
 - Keep control of the session. Never log out, lock, suspend, reboot, replace the live compositor or disable the last usable output. Defer any transition without a tested independent return path. Check the connection and restore settings after each change. Bound every process and wait, preserve its logs and terminate only test processes on timeout.
+- Supervise the long run independently of individual terminal calls. Keep its process ID, progress log and final status in the run directory. During the Intel rehearsal the terminal call ended after ten minutes while the driver continued and wrote the complete summary. Check the process, display lock and latest case before restarting anything. Never treat a lost terminal as a failed trial.
 - Review existing evidence first. Run the full matrix once, without a duplicate setup pair. Its 165 passive/enabled pairs cover nine playback studies and two live controllers at three scales with five repetitions. They account for 6 h 25 min, measuring variation and the worst repetition. The other 45 cases cover controls, workflow, resources, media and idle behavior. Keep timing isolated from builds, downloads and other trials.
 - Collect per-case input, scene, flip, presentation, CPU, GPU, memory, resource and failure data where applicable. Monitor progress and remaining time. On interruption inspect the first failure, confirm a healthy session and [continue from the first outstanding case](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) in a new directory. Keep complete pairs together. Stop repeating a common failure and move to independent checks. Prioritize coverage before optional debugging.
 - If a fix is useful, reproduce narrowly, add a regression test and push coherent changes to `main`. Use `nix develop .#interface -c cargo fast` locally or manual Actions builds. Verify downloaded artifacts before use. Use release builds for timing. Wait for CI tests started here. Keep new results separate by revision and retest the affected paths first.
@@ -90,3 +91,36 @@ Only after the owner resumes again, request help for outstanding actions that ca
 - Return to the session or log back in only if the required transition cannot be reversed independently.
 
 The agent runs the checks around each action, records physical evidence separately and reports any remaining gaps.
+
+## Offscreen report
+
+26 December 2026
+
+**Stop here until the owner resumes from Park.** The audit and display release use `fabf95c1abc84f669f91f3a2805c2c623d49621b`. Later changes on `main`, including frame clock changes, are outside these results. No live Park measurements, display changes or session transitions were made.
+
+[Geist integration 51889419191](https://github.com/lince-social/lince/actions/runs/51889419191), attempt 1, passed. The four verified receipts are under `target/geist-audit/51889419191/`. Use `acceptance-5te6z4bw/audit.json` and `regular-review.log` in that directory.
+
+- All 27 contracts passed with none skipped. All 16 groups had evidence. All 2,310 native operations had positive and refusal receipts, including 997 from the mounted desktop. No source or case gaps remained. Both worker comparisons matched all 64 regular trials.
+- The interface ran 86/86 cases with the CPU, memory and process controllers enabled. The bench tests covered staging, cancellation, rail splitting, rejection of invalid edits, reopening and topology checks. The separate headless engineering records report `trusted (not held: processes)`. These records establish behavior only. Credit process controls to the interface run.
+- Two virtual outputs exercised mode changes, scale 1.5, Keep, manual and timed rollback, and recovery after a refused revert. The virtual Identify command requested zero visible labels. Check actual labels in Park.
+
+[Geist native display 51889419103](https://github.com/lince-social/lince/actions/runs/51889419103), attempt 1, passed all ten Mesa suites. The verified release is `target/geist-audit/51889419103/display-h4im4bm3/payload/isolated`. Its archive SHA-256 is `6ff9e472f5ce98b167fe5460fbc8055b315444e91e379f6c661443ff90c1ec4f`. Preserve `display-h4im4bm3/verified.json`, the producer digest in `160443421322.log`, `software-review.log`, `intel-review.log` and each case directory under `target/geist-audit/51889419103/`.
+
+| Check | Observed result |
+|---|---|
+| Software Vulkan | 64/64 functional cases, 26 painted controls and three native UI cases. |
+| Headless Iris Xe | `intel-all` passed 62/64 at reduced process priority. Only `single` and `hidden` were repeated at normal priority in `intel-single-2` and `intel-hidden-2`. Both passed on retry. All results have `reference=false` and `measured=false`. |
+| Media to investigate in Park | Single preview lost the rule effect at frame 270 despite processing all 600 frames. Hidden preview lost five audio and video blocks with no picture uploaded. The CPU package throttle count rose by 2,148 during that case. Causation is unknown. The successful single and multiple previews met 578 and 591 distinct deadlines out of 600. Check both against 594 in Park. |
+| Resources and idle | Ten opens and closes ended with zero active workers. Closed GPU memory, file descriptors, items and rows stayed at their warm peaks. Waiting for 1,000 greetings added no wakes, frames or policy evaluations in the short rehearsal. |
+
+The earlier Intel rehearsal of display build [51872036178](https://github.com/lince-social/lince/actions/runs/51872036178) also lost single-preview effects at frames 270 and 390. Its focused retry passed. Keep those traces separate under `target/geist-audit/51872036178/`. [Integration 51872040262](https://github.com/lince-social/lince/actions/runs/51872040262) failed the service selection, desktop revision and source audit. The next [build 51885235836](https://github.com/lince-social/lince/actions/runs/51885235836) failed on a missing permission choice field. The superseded jobs were canceled. Earlier display builds [51867611497](https://github.com/lince-social/lince/actions/runs/51867611497) and [51868163899](https://github.com/lince-social/lince/actions/runs/51868163899) exposed stale instrumentation. The verified runs above include the fixes and regression checks.
+
+### Independent desktop checks
+
+Under `target/park-offscreen-nzuxIALu/`, `tests.log` records 619 passes on `66d88ce10`. Only the frame governor changed in the Stage, compositor and DRM host sources between that run and the pinned release. Its five focused tests passed in `governor-VkEVcLpD`. Another 54 input, cursor, overlay, media and buffer export checks passed in `input-hBhrAUsz` on `7712502a1`. In `measure-HcfgjF3H` on `0f4db3991`, three virtual frame and input tests and eleven Vulkan checks ran successfully, including the seven device cases skipped in the first group. Debug probe timings are excluded.
+
+The read-only inventory in `drm.json` found HDMI-A-1 at 1920 × 1080, 60 Hz with 39 modes across 16 resolutions, plus eDP-1 at 1366 × 768, 60.059 Hz. Neither reported adaptive sync. The driver advertises asynchronous flips. The session had write access to `/dev/uinput`. No physical touch or tablet device was detected.
+
+### Next activation
+
+Verify the running compositor and the client separately. Both installed login entries pointed to host `9ba55d18c9b6` at inspection. Recheck before measuring and identify any version difference in the report. If these modes are still available, protect the return path and automate a reversible HDMI preview at 1280 × 720 and 60 Hz with the internal display active. Verify the 15-second rollback, restore 1080p60 at scale 1 and check session health before the timed matrix. Count the preview toward the desktop checklist. Complete the remaining independent tests, restore the original settings and stop for review.

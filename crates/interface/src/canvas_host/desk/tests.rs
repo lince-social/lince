@@ -1658,3 +1658,69 @@ fn explicit_selection_disambiguates_two_castles_without_revealing_a_neighbor() {
     );
     assert!(candidates(&d.scene, &d.view, ws, Some("Wrong subject")).is_err());
 }
+
+#[test]
+fn approved_sketch_becomes_one_durable_canvas_batch_with_native_targets_and_tokens() {
+    use super::super::{api, apply, factories};
+    let (mut d, s) = setup();
+    let (reply, _rx) = tokio::sync::oneshot::channel();
+    let work = Work {
+        call: WorkspaceCall {
+            record: "fiote".into(),
+            who: "Design".into(),
+            thread: "here".into(),
+            request: json!({"op":"edit","request_id":"one","revision":s.revision(&d.scene),"pieces":[
+                {"id":"note","kind":"note","text":"Milk"},
+                {"id":"toggle","kind":"square","text":"Details","target":"note","tone":"accent"}
+            ]}),
+            live: Arc::new(AtomicBool::new(true)),
+            reply,
+        },
+        placement: None,
+        grant: s.grant.clone(),
+        generation: 0,
+    };
+    let mut index = snapshot::Index::new(&d.scene).unwrap();
+    let before = snapshot::capture(&d.scene, &index, &d.view).unwrap();
+    let plan = s.prepare(&d.scene, &d.view, &work, &before).unwrap();
+    assert!(matches!(plan.mutation, api::Mutation::Batch { .. }));
+    let mut state = api::State::new(before.clone(), factories::registry()).unwrap();
+    let id = nucleus::new_uid("request");
+    let request = api::Request::Mutate {
+        request_id: id.clone(),
+        expected_revision: 0,
+        mutation: plan.mutation,
+    };
+    let first = state.handle(&request).unwrap();
+    assert_eq!(first, state.handle(&request).unwrap());
+    let changes = apply::plan(&d.scene, &mut index, &before, &state.snapshot).unwrap();
+    for op in changes.ops {
+        d.scene.apply(&op).unwrap();
+    }
+    let button = state
+        .snapshot
+        .placements
+        .iter()
+        .find(|p| p.metadata.target.is_some())
+        .unwrap();
+    let target = &index.items[button.metadata.target.as_ref().unwrap()];
+    let button_pid = index.items[&button.id];
+    assert_eq!(
+        d.scene.settings[&(button_pid, crate::sands::key::LOCAL_TARGET.into())],
+        Setting::Pid(*target)
+    );
+    assert!(button.metadata.tokens.contains_key("SandBackground"));
+    assert!(
+        super::super::setting(&d.scene, *target, crate::sands::key::AREAS)
+            .unwrap()
+            .contains("Milk")
+    );
+    state
+        .handle(&api::Request::Mutate {
+            request_id: nucleus::new_uid("request"),
+            expected_revision: 1,
+            mutation: api::Mutation::UndoChanges { receipt: id },
+        })
+        .unwrap();
+    assert_eq!(state.snapshot.placements, before.placements);
+}

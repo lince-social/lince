@@ -129,6 +129,16 @@ pub(super) fn plan(
     for a in &after.placements {
         i.items.entry(a.id.clone()).or_insert_with(Pid::generate);
     }
+    for a in &after.placements {
+        if let Some(target) = &a.metadata.target
+            && !after
+                .placements
+                .iter()
+                .any(|p| &p.id == target && p.workspace == a.workspace && p.id != a.id)
+        {
+            return Err("A local control must stay with its target.".into());
+        }
+    }
     let mut room_removals = Vec::new();
     for b in &before.placements {
         if after_ids.contains(b.id.as_str())
@@ -268,6 +278,41 @@ pub(super) fn plan(
             }
         }
         let m = &a.metadata;
+        if b.and_then(|old| old.metadata.target.as_ref()) != m.target.as_ref() {
+            if !matches!(&item.placement.content, Content::Native {kind} if kind.as_ref()==crate::sands::SQUARE)
+                || previous.is_some_and(|p| snapshot::protected(s, p))
+            {
+                return Err("Only an editable square can control another Sand.".into());
+            }
+            let target = if let Some(name) = &m.target {
+                let target = after
+                    .placements
+                    .iter()
+                    .find(|other| &other.id == name)
+                    .ok_or("The target Sand is missing.")?;
+                if target.id == a.id
+                    || target.workspace != a.workspace
+                    || !matches!(api::authoring::base(&target.component),api::Component::Native {kind,..}
+                        if matches!(kind.as_str(),"square"|"text-sand"|"editable-sand"))
+                    || s.placements
+                        .get(&i.items[name])
+                        .is_some_and(|p| snapshot::protected(s, p))
+                {
+                    return Err("Choose another editable Sand in this workspace.".into());
+                }
+                i.items[name]
+            } else {
+                Pid::NIL
+            };
+            put(
+                &mut item.settings,
+                crate::sands::key::LOCAL_TARGET,
+                Value::Pid(target),
+            );
+            if !rebuild {
+                refresh_ids.push(pid);
+            }
+        }
         if b.is_none_or(|prev| prev.metadata.tokens != m.tokens) && !m.tokens.is_empty()
             || b.is_some_and(|prev| {
                 !prev.metadata.tokens.is_empty() && (rebuild || m.tokens.is_empty())

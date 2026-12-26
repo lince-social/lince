@@ -1,5 +1,7 @@
 mod access;
+mod actions;
 mod edits;
+pub(super) use actions::Completion;
 #[cfg(test)]
 mod tests;
 pub(crate) use edits::{free, free_beside};
@@ -87,6 +89,7 @@ struct Pieces {
     written: BTreeMap<Pid, Arc<str>>,
 }
 struct Receipt {
+    canvas: Option<String>,
     hash: blake3::Hash,
     result: Value,
     inverse: Vec<Guarded>,
@@ -120,6 +123,10 @@ impl Session {
 }
 
 pub(super) struct Desk {
+    canvas: String,
+    pending: BTreeMap<String, actions::Pending>,
+    complete: mpsc::Sender<actions::Completion>,
+    pub(super) completed: mpsc::Receiver<Completion>,
     poster: Option<Poster>,
     library: castles::Library,
     send: mpsc::Sender<Work>,
@@ -130,6 +137,7 @@ pub(super) fn open(
     engine: &engine::Engine,
     poster: Option<Poster>,
     data: PathBuf,
+    canvas: String,
 ) -> (mpsc::Receiver<WorkspaceCall>, mpsc::Receiver<Work>, Desk) {
     let requests = if poster.is_some() {
         engine.attach_workspace()
@@ -137,10 +145,15 @@ pub(super) fn open(
         mpsc::channel(1).1
     };
     let (send, rx) = mpsc::channel(16);
+    let (complete, completed) = mpsc::channel(16);
     (
         requests,
         rx,
         Desk {
+            canvas,
+            pending: Default::default(),
+            complete,
+            completed,
             poster,
             library: castles::Library::new(&data),
             send,
@@ -377,6 +390,9 @@ impl Desk {
             return work.fail("Return to the agreed workspace or revoke access and choose another");
         }
         let key = work.key();
+        if self.pending.values().any(|p| p.work.key() == key) {
+            return work.fail("Wait for the pending workspace edit to finish.");
+        }
         let grant = work.grant.clone();
         let s = self.sessions.entry(key.clone()).or_insert_with(|| Session {
             origin: edits::free(
@@ -438,7 +454,7 @@ impl Desk {
                     .iter()
                     .map(|(id, r)| json!({
                         "id":id,"status":r.result["status"],"undone":r.undone,
-                        "can_undo":!r.undone && !r.inverse.is_empty()
+                        "can_undo":!r.undone && (!r.inverse.is_empty() || r.canvas.is_some())
                     }))
                     .collect::<Vec<_>>()
             );
@@ -476,6 +492,18 @@ impl Desk {
             });
             return;
         }
+        if (op == "edit"
+            || (op == "undo"
+                && work.call.request["receipt"]
+                    .as_str()
+                    .and_then(|id| s.receipts.get(id))
+                    .is_some_and(|r| r.canvas.is_some())))
+            && work.call.request["request_id"]
+                .as_str()
+                .is_none_or(|id| !s.receipts.contains_key(id))
+        {
+            return self.submit(host, work, view, version, scene);
+        }
         let result = if op == "view" {
             s.view(host, &work, &scene, poster)
         } else {
@@ -496,6 +524,10 @@ impl Desk {
                 access::status(w, key, &grant, status, sketch)
             }
         });
-        let _ = work.call.reply.send(result);
+        if work.live() {
+            let _ = work.call.reply.send(result);
+        } else {
+            work.fail("Workspace permission expired");
+        }
     }
 }

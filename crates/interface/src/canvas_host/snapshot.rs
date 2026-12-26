@@ -237,6 +237,19 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
                 depth: (p.depth > 0.).then(|| p.depth.into()),
                 world_pinned: p.flags.has(Flags::WORLD_PINNED),
             };
+            meta.target = match s
+                .settings
+                .get(&(pid, crate::sands::key::LOCAL_TARGET.into()))
+            {
+                Some(Value::Pid(target))
+                    if s.placements.get(target).is_some_and(|target| {
+                        target.workspace == p.workspace && !protected(s, target)
+                    }) && *target != pid =>
+                {
+                    Some(placement_id(s, *target))
+                }
+                _ => None,
+            };
             meta.tokens = setting(s, pid, crate::theme::ITEM_KEY)
                 .and_then(crate::theme::tokens_of)
                 .map(|own| {

@@ -31,7 +31,7 @@ fn keys(kind: &str) -> &'static [&'static str] {
         "boards.calendar" => &["calendar.year", "calendar.month", "calendar.zone"],
         "todo" => &["todo.protein", "todo.show-ids"],
         "kanban" => &["kanban.query", "state"],
-        "sands.square" => &["sand.name", "sand.event", "sand.toggles", "sand.hover"],
+        "sands.square" => &["sand.name", "sand.event", "sand.toggles", "sand.hover", "sand.areas"],
         "sands.text" | "sands.editable" => &["sand.areas"],
         "spaces.drawing" => &["state"],
         "spaces.shader" => &["slug"],

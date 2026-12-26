@@ -98,7 +98,7 @@ fn pair_buttons(list: &mut Vec<Piece>, pieces: &Pieces, automatic: bool) -> Resu
 }
 
 impl Pieces {
-    fn remember_note(&mut self, scene: &Scene, pid: Pid) {
+    pub(super) fn remember_note(&mut self, scene: &Scene, pid: Pid) {
         let Some(item) = saved(scene, pid) else {
             return;
         };
@@ -116,7 +116,7 @@ impl Pieces {
     }
 }
 
-fn alias(name: &str) -> Result<(), String> {
+pub(super) fn alias(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name.len() > 64
         || !name
@@ -450,7 +450,7 @@ fn add(n: NewItem) -> SceneOp {
         at: ZAt::Top,
     }))
 }
-fn fingerprint(scene: &Scene, id: Pid) -> blake3::Hash {
+pub(super) fn fingerprint(scene: &Scene, id: Pid) -> blake3::Hash {
     let mut hash = blake3::Hasher::new();
     if let Some(p) = scene.placements.get(&id) {
         hash.update(format!("{p:?}").as_bytes());
@@ -542,7 +542,7 @@ impl Session {
         )
     }
 
-    fn plan(
+    pub(super) fn plan(
         &self,
         scene: &Scene,
         pieces: &mut Pieces,
@@ -1102,6 +1102,7 @@ impl Session {
             request_id.into(),
             Receipt {
                 hash,
+                canvas: None,
                 result: result.clone(),
                 inverse,
                 created,

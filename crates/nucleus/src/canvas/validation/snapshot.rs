@@ -36,7 +36,10 @@ impl Metadata {
             (quaternion.iter().map(|value| value * value).sum::<f64>() - 1.0).abs() < 1e-6
         };
         let pose = |p: &Pose| p.position.iter().all(|n| n.is_finite()) && rotation(&p.rotation);
-        super::super::style::valid_tokens(&self.tokens)
+        self.target
+            .as_deref()
+            .is_none_or(|target| super::placement_id(target).is_ok())
+            && super::super::style::valid_tokens(&self.tokens)
             && self.room.as_ref().is_none_or(room::Room::valid)
             && self.room_member.as_ref().is_none_or(room::Member::valid)
             && !(self.room.is_some() && self.room_member.is_some())

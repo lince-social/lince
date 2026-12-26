@@ -73,6 +73,7 @@ fn item(
     included: &BTreeSet<Pid>,
 ) -> Result<Item, String> {
     let native = scene.placements.get(&pid);
+    placement.metadata.target = None;
     let mut result = Item {
         id: placement.id,
         center: placement.geometry.position,

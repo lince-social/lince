@@ -442,3 +442,96 @@ async fn registered_native_compositions_save_with_platform_owned_provenance() {
         .await;
     assert!(result.is_err());
 }
+
+#[tokio::test]
+async fn scoped_workspace_action_keeps_its_origin_and_revocation_cancels_delivery() {
+    use std::sync::atomic::AtomicBool;
+    let engine = Arc::new(Engine::open_memory().await.unwrap());
+    let canvas = nucleus::new_uid("canvas");
+    let mut receiver = engine
+        .register_canvas(canvas.clone(), "Local".into(), vec![])
+        .unwrap();
+    let mut desk = engine.attach_workspace();
+    let request = Request::Mutate {
+        request_id: nucleus::new_uid("request"),
+        expected_revision: 0,
+        mutation: Mutation::Batch {
+            mutations: vec![Mutation::RenameWorkspace {
+                workspace: 1,
+                name: "Test".into(),
+            }],
+        },
+    };
+    assert!(
+        engine
+            .act_workspace_edit(
+                Arc::new(AtomicBool::new(true)),
+                canvas.clone(),
+                request.clone()
+            )
+            .await
+            .is_err()
+    );
+    let tool = tokio::spawn({
+        let engine = engine.clone();
+        async move {
+            engine
+                .ask_workspace(
+                    "agent",
+                    "record",
+                    "Author",
+                    "thread",
+                    serde_json::json!({"op":"edit"}),
+                )
+                .await
+        }
+    });
+    let work = desk.recv().await.unwrap();
+    let submit = tokio::spawn({
+        let engine = engine.clone();
+        let live = work.live.clone();
+        async move { engine.act_workspace_edit(live, canvas, request).await }
+    });
+    let call = receiver.recv().await.unwrap();
+    assert!(call.from_workspace(&work));
+    let origin = call.context.origin.as_ref().unwrap();
+    assert_eq!((&*origin.agent, &*origin.thread), ("agent", "thread"));
+    engine.revoke_canvas_requests("agent", "thread");
+    assert!(call.is_cancelled());
+    assert!(!call.from_workspace(&work));
+    drop(call);
+    drop(work);
+    assert!(submit.await.unwrap().is_err());
+    assert!(tool.await.unwrap().is_err());
+}
+
+#[test]
+fn reads_and_writes_have_separate_canvas_review_and_authorization_classes() {
+    let read = Action::Canvas {
+        canvas: None,
+        request: Request::Registry,
+    };
+    assert!(read.is_read_only());
+    let mutating = Action::Canvas {
+        canvas: None,
+        request: Request::Mutate {
+            expected_revision: 0,
+            request_id: nucleus::new_uid("request"),
+            mutation: Mutation::Batch {
+                mutations: vec![
+                    Mutation::Move {
+                        workspace: 1,
+                        placement: nucleus::new_uid("placement"),
+                        position: [1., 1.],
+                    },
+                    Mutation::SetTheme {
+                        workspace: 1,
+                        value: Some("night".into()),
+                    },
+                ],
+            },
+        },
+    };
+    assert!(!mutating.is_read_only());
+    assert!(mutating.requires_behavior_review());
+}

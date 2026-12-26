@@ -1,0 +1,379 @@
+use super::super::api;
+use super::*;
+use api::{Mutation, Request, Response};
+use lince_scene::Value as Setting;
+
+pub(crate) struct Completion {
+    id: String,
+    result: Result<api::Receipt, String>,
+}
+
+pub(super) struct Pending {
+    pub(super) work: Work,
+    sequence: u64,
+    request: Request,
+    plan: Plan,
+}
+
+pub(super) struct Plan {
+    pub(super) mutation: Mutation,
+    pieces: Pieces,
+    created: BTreeMap<String, Pid>,
+    groups: BTreeMap<Pid, String>,
+    undo: Option<String>,
+}
+
+impl Session {
+    pub(super) fn prepare(
+        &self,
+        scene: &Scene,
+        view: &View,
+        work: &Work,
+        before: &api::Snapshot,
+    ) -> Result<Plan, String> {
+        let req = &work.call.request;
+        edits::alias(req["request_id"].as_str().ok_or("Include request_id")?)?;
+        if self.receipts.len() >= 512 {
+            return Err("Renew access for another editing session".into());
+        }
+        if req["revision"] != self.revision(scene) {
+            return Err(WorkspaceCall::CHANGED.into());
+        }
+        self.inspect(scene)?;
+        let mut pieces = self.pieces.clone();
+        if req["op"] == "undo" {
+            let id = req["receipt"].as_str().ok_or("Choose the edit receipt")?;
+            let receipt = self
+                .receipts
+                .get(id)
+                .filter(|r| !r.undone)
+                .ok_or("Choose a completed edit")?;
+            if receipt
+                .created
+                .iter()
+                .any(|(pid, hash)| edits::fingerprint(scene, *pid) != *hash)
+            {
+                return Err("A person changed a created piece. Keep their edits.".into());
+            }
+            let receipt = receipt.canvas.clone().ok_or("Choose a Canvas receipt")?;
+            return Ok(Plan {
+                mutation: Mutation::UndoChanges { receipt },
+                pieces,
+                created: Default::default(),
+                groups: Default::default(),
+                undo: Some(id.into()),
+            });
+        }
+        let ops = self.plan(scene, &mut pieces, req["pieces"].clone())?;
+        let mut trial = scene.clone();
+        let mut created = BTreeMap::new();
+        let mut groups = BTreeMap::new();
+        let mut changed = BTreeSet::new();
+        for op in ops {
+            trial.apply(&op).map_err(|e| e.to_string())?;
+            match op {
+                SceneOp::AddGroup { group, .. } => {
+                    groups.insert(group.pid, format!("{:032x}", group.pid.0));
+                }
+                SceneOp::AddPlacement(p) => {
+                    let pid = p.placement.pid;
+                    changed.insert(pid);
+                    created.insert(placement_id(&trial, pid), pid);
+                    pieces.remember_note(&trial, pid);
+                }
+                SceneOp::SetPlacement { pid, .. } => {
+                    changed.insert(pid);
+                }
+                SceneOp::Setting { pid, key, .. } => {
+                    changed.insert(pid);
+                    if key.as_ref() == sands::key::AREAS {
+                        pieces.remember_note(&trial, pid);
+                    }
+                }
+                _ => return Err("Unsupported sketch operation.".into()),
+            }
+        }
+        for (pid, group) in &groups {
+            trial
+                .apply(&SceneOp::Setting {
+                    pid: *pid,
+                    key: "canvas.group-id".into(),
+                    value: Some(Setting::Text(group.as_str().into())),
+                })
+                .map_err(|e| e.to_string())?;
+        }
+        let index = snapshot::Index::new(&trial)?;
+        let after = snapshot::capture(&trial, &index, view)?;
+        let workspace = snapshot::workspace_id(scene, self.grant.ws);
+        let mut mutations = Vec::new();
+        for pid in changed {
+            let placement = placement_id(&trial, pid);
+            let a = after
+                .placements
+                .iter()
+                .find(|p| p.id == placement && p.workspace == workspace)
+                .ok_or("Sketch member is unavailable.")?;
+            if !pieces.ids.values().any(|id| *id == pid) || trial.placements[&pid].room.is_some() {
+                return Err("Choose a shared sketch piece outside a room.".into());
+            }
+            let b = before.placements.iter().find(|p| p.id == placement);
+            if let Some(b) = b {
+                if a.geometry.position != b.geometry.position {
+                    mutations.push(Mutation::Move {
+                        placement: placement.clone(),
+                        workspace,
+                        position: a.geometry.position,
+                    });
+                }
+                if a.geometry.size != b.geometry.size {
+                    mutations.push(Mutation::Resize {
+                        placement: placement.clone(),
+                        size: a.geometry.size,
+                    });
+                }
+                if a.component != b.component {
+                    mutations.push(Mutation::Configure {
+                        placement: placement.clone(),
+                        component: a.component.clone(),
+                    });
+                }
+                if a.metadata.target != b.metadata.target {
+                    let mut metadata = b.metadata.clone();
+                    metadata.target.clone_from(&a.metadata.target);
+                    mutations.push(Mutation::SetMetadata {
+                        placement: placement.clone(),
+                        metadata,
+                    });
+                }
+                for token in a
+                    .metadata
+                    .tokens
+                    .keys()
+                    .chain(b.metadata.tokens.keys())
+                    .collect::<BTreeSet<_>>()
+                {
+                    if a.metadata.tokens.get(token) != b.metadata.tokens.get(token) {
+                        mutations.push(Mutation::SetToken {
+                            workspace,
+                            placement: Some(placement.clone()),
+                            theme: None,
+                            token: token.clone(),
+                            value: a.metadata.tokens.get(token).cloned(),
+                        });
+                    }
+                }
+            } else {
+                mutations.push(Mutation::AddWithMetadata {
+                    placement: placement.clone(),
+                    workspace,
+                    geometry: a.geometry.clone(),
+                    component: a.component.clone(),
+                    metadata: a.metadata.clone(),
+                });
+            }
+            if b.and_then(|p| p.group.as_ref()) != a.group.as_ref() {
+                mutations.push(Mutation::Group {
+                    placements: vec![placement],
+                    group: a.group.clone(),
+                });
+            }
+        }
+        if mutations.is_empty() {
+            return Err("The requested sketch already matches the workspace.".into());
+        }
+        Ok(Plan {
+            mutation: Mutation::Batch { mutations },
+            pieces,
+            created,
+            groups,
+            undo: None,
+        })
+    }
+}
+
+impl Desk {
+    pub(super) fn submit(
+        &mut self,
+        host: &mut Host,
+        work: Work,
+        view: View,
+        sequence: u64,
+        scene: Scene,
+    ) {
+        let prepare = || -> Result<_, String> {
+            if self.pending.len() >= 16 {
+                return Err("The workspace is busy.".into());
+            }
+            let index = snapshot::Index::new(&scene)?;
+            let state = host.synchronized(&scene, &view, &index)?;
+            let session = self
+                .sessions
+                .get(&work.key())
+                .ok_or("Expired workspace grant")?;
+            let plan = session.prepare(&scene, &view, &work, &state.snapshot)?;
+            let id = nucleus::new_uid("request");
+            let request = Request::Mutate {
+                request_id: id.clone(),
+                expected_revision: state.snapshot.revision,
+                mutation: plan.mutation.clone(),
+            };
+            request.validate()?;
+            Ok((id, request, plan))
+        };
+        let (id, request, plan) = match prepare() {
+            Ok(plan) => plan,
+            Err(e) => return work.fail(&e),
+        };
+        let engine = host.cell.engine.clone();
+        let canvas = self.canvas.clone();
+        let live = work.call.live.clone();
+        self.pending.insert(
+            id.clone(),
+            Pending {
+                work,
+                sequence,
+                request: request.clone(),
+                plan,
+            },
+        );
+        let complete = self.complete.clone();
+        tokio::runtime::Handle::current().spawn(async move {
+            let result = engine
+                .act_workspace_edit(live, canvas, request)
+                .await
+                .and_then(|outcome| {
+                    let response: Response =
+                        serde_json::from_value(outcome.data.ok_or("Missing workspace receipt.")?)
+                            .map_err(|e| e.to_string())?;
+                    let Response::Receipt { receipt } = response else {
+                        return Err("Expected a workspace receipt.".into());
+                    };
+                    Ok(receipt)
+                });
+            let _ = complete.send(Completion { id, result }).await;
+        });
+    }
+
+    pub(in crate::canvas_host) fn authorized(
+        &self,
+        host: &mut Host,
+        call: &Arc<engine::canvas::Call>,
+    ) -> Option<Result<Response, String>> {
+        let Request::Mutate { request_id, .. } = &call.request else {
+            return None;
+        };
+        let pending = self.pending.get(request_id)?;
+        let work = &pending.work;
+        if !call.from_workspace(&work.call)
+            || call.request != pending.request
+            || !work.live()
+            || call.is_cancelled()
+            || call.context.origin.is_none()
+        {
+            return Some(Err("This workspace request was not approved.".into()));
+        }
+        let guard = work.guard();
+        let call = call.clone();
+        Some(host.read().and_then(|input| {
+            if input.0.active != Some(work.grant.ws) || input.1 != pending.sequence {
+                return Err(WorkspaceCall::CHANGED.into());
+            }
+            host.apply_received(
+                call.request.clone(),
+                Box::new(move || guard() && !call.is_cancelled()),
+                input,
+                &pending.plan.created,
+            )
+        }))
+    }
+
+    pub(in crate::canvas_host) fn finish(&mut self, host: &mut Host, completion: Completion) {
+        let Some(Pending { work, mut plan, .. }) = self.pending.remove(&completion.id) else {
+            return;
+        };
+        let receipt = match completion.result {
+            Ok(r) => r,
+            Err(e) => return work.fail(&e),
+        };
+        let (view, _, scene) = match host.read() {
+            Ok(input) => input,
+            Err(e) => return work.fail(&e),
+        };
+        let key = work.key();
+        let Some(session) = self
+            .sessions
+            .get_mut(&key)
+            .filter(|s| Arc::ptr_eq(&s.grant.live, &work.grant.live))
+        else {
+            return work.fail("The workspace grant has changed.");
+        };
+        if !work.live() || view.active != Some(work.grant.ws) {
+            return work.fail("Workspace access expired.");
+        }
+        let index = match snapshot::Index::new(&scene) {
+            Ok(index) => index,
+            Err(e) => return work.fail(&e),
+        };
+        for id in plan.pieces.groups.values_mut() {
+            if let Some(name) = plan.groups.get(id)
+                && let Some(actual) = index.groups.get(name)
+            {
+                *id = *actual;
+            }
+        }
+        plan.pieces
+            .ids
+            .retain(|_, pid| scene.placements.contains_key(pid));
+        plan.pieces
+            .groups
+            .retain(|_, pid| scene.groups.contains_key(pid));
+        plan.pieces
+            .written
+            .retain(|pid, _| scene.placements.contains_key(pid));
+        session.pieces = plan.pieces;
+        if let Some(id) = &plan.undo
+            && let Some(prev) = session.receipts.get_mut(id)
+        {
+            prev.undone = true;
+        }
+        let mut result = match session.inspect(&scene) {
+            Ok(data) => data,
+            Err(e) => return work.fail(&e),
+        };
+        let req = &work.call.request;
+        let alias = req["request_id"].as_str().unwrap_or_default();
+        let status = if plan.undo.is_some() {
+            "Edit undone"
+        } else {
+            "Sketch updated"
+        };
+        result["status"] = json!(status);
+        result["receipt"] = json!(alias);
+        result["flushed"] = json!(receipt.persistence == api::Persistence::Saved);
+        result["verified"] = json!(true);
+        session.receipts.insert(
+            alias.into(),
+            Receipt {
+                hash: blake3::hash(req.to_string().as_bytes()),
+                result: result.clone(),
+                inverse: vec![],
+                canvas: Some(receipt.request_id),
+                undone: false,
+                anchor: None,
+                created: plan
+                    .created
+                    .values()
+                    .map(|pid| (*pid, edits::fingerprint(&scene, *pid)))
+                    .collect(),
+            },
+        );
+        if let Some(poster) = self.poster.as_ref() {
+            let grant = work.grant.clone();
+            let sketch = session.sketch();
+            poster.post(move |w| access::status(w, key, &grant, status.into(), sketch));
+        }
+        if work.live() {
+            let _ = work.call.reply.send(Ok(result));
+        }
+    }
+}

@@ -76,6 +76,9 @@ impl Host<'_> {
             expected_revision:self.revision+1,mutation};
         assert!(self.engine.act(self.action(stale),None).await.is_err());
         let effect=Box::pin(records::execute(self.engine,self.action(request))).await;
+        let applied=effect["data"]["receipt"]["request_id"].as_str().unwrap().to_owned();
+        assert_ne!(request_id,applied);
+        let request_id=applied;
         let data=self.read(Query::Receipt{request_id:request_id.clone()}).await;
         self.revision+=1;
         assert_eq!(data["receipt"]["revision"],self.revision);
@@ -215,7 +218,7 @@ pub(super) async fn exercise(out:&mut Receipts) {
     let registry=vec![descriptor()];
     let mut receiver=engine.register_canvas(canvas.clone(),"Private".into(),registry.clone()).unwrap();
     let mut state=State::new(Snapshot{revision:0,active_workspace:1,
-        workspaces:vec![Workspace{id:1,name:"Main".into(),center:[0.;2],zoom:1.,view:None}],
+        workspaces:vec![Workspace{id:1,name:"Main".into(),center:[0.;2],zoom:1.,style:Default::default(),view:None}],
         placements:vec![],next_offset:None},registry).unwrap();
     let task=tokio::spawn(async move {
         while let Some(call)=receiver.recv().await {

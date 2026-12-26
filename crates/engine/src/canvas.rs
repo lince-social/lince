@@ -62,7 +62,12 @@ impl From<&Request> for ExpectedResponse {
     }
 }
 
+tokio::task_local! {
+    static WORKSPACE_EDIT: (Arc<AtomicBool>, [u8;32]);
+}
+
 pub struct Call {
+    workspace: Option<Arc<AtomicBool>>,
     pub request: Request,
     pub context: Context,
     #[cfg(feature = "measure")]
@@ -73,8 +78,17 @@ pub struct Call {
 }
 
 impl Call {
+    pub fn from_workspace(&self, work: &WorkspaceCall) -> bool {
+        self.workspace
+            .as_ref()
+            .is_some_and(|live| Arc::ptr_eq(live, &work.live) && live.load(Ordering::Acquire))
+    }
+
     pub fn is_cancelled(&self) -> bool {
-        !self.live.load(Ordering::Acquire)
+        self.workspace
+            .as_ref()
+            .is_some_and(|live| !live.load(Ordering::Acquire))
+            || !self.live.load(Ordering::Acquire)
             || !self.canvas_live.load(Ordering::Acquire)
             || self.reply.as_ref().is_none_or(oneshot::Sender::is_closed)
     }
@@ -369,6 +383,7 @@ impl Broker {
             None
         };
         let call = Call {
+            workspace: WORKSPACE_EDIT.try_with(|(live, _)| live.clone()).ok(),
             #[cfg(feature = "measure")]
             scene_enqueued,
             request,
@@ -427,6 +442,47 @@ impl WorkspaceCall {
 }
 
 impl Engine {
+    pub async fn act_workspace_edit(
+        &self,
+        live: Arc<AtomicBool>,
+        canvas: String,
+        request: Request,
+    ) -> Result<ActionOutcome, String> {
+        let Request::Mutate { .. } = &request else {
+            return Err("Only a reviewed workspace edit can use this route.".into());
+        };
+        request.validate()?;
+        let origin = self
+            .canvas
+            .pending
+            .lock()
+            .map_err(|_| "Desktop unavailable")?
+            .iter()
+            .find_map(|(context, weak)| {
+                weak.upgrade()
+                    .filter(|pending| {
+                        Arc::ptr_eq(pending, &live) && pending.load(Ordering::Acquire)
+                    })
+                    .and(context.origin.clone())
+            })
+            .ok_or("Expired workspace request.")?;
+        let hash = nucleus::json::sha256(&(&canvas, &request)).map_err(|e| e.to_string())?;
+        let action = crate::actions::Action::Canvas {
+            canvas: Some(canvas),
+            request,
+        };
+        let result = crate::operation_origin::fiote(
+            &origin.agent,
+            &origin.thread,
+            WORKSPACE_EDIT.scope((live.clone(), hash), self.act(action, None)),
+        )
+        .await;
+        if !live.load(Ordering::Acquire) {
+            return Err("This workspace request expired.".into());
+        }
+        result.map_err(|e| e.to_string())
+    }
+
     pub fn attach_workspace(&self) -> mpsc::Receiver<WorkspaceCall> {
         let (tx, rx) = mpsc::channel(16);
         *self
@@ -585,6 +641,19 @@ impl Engine {
             });
         }
         let origin = crate::operation_origin::component_origin();
+        let scoped = if let Ok((live, expected)) = WORKSPACE_EDIT.try_with(Clone::clone) {
+            if !live.load(Ordering::Acquire)
+                || origin.is_none()
+                || expected != nucleus::json::sha256(&(&id, &request))?
+            {
+                return Err(EngineError::Forbidden(
+                    "The approved workspace edit changed.".into(),
+                ));
+            }
+            true
+        } else {
+            false
+        };
         if let Request::Mutate { mutation, .. } = &mut request {
             for mutation in mutation.operations_mut() {
                 let configuring = matches!(mutation, Mutation::Configure { .. });
@@ -639,6 +708,7 @@ impl Engine {
                         self.resolve_canvas_component(component, actor).await?;
                         if let Some(origin) = &origin
                             && !configuring
+                            && !scoped
                         {
                             if let Component::Builtin {
                                 state:

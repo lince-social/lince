@@ -87,7 +87,7 @@ pub(crate) fn start(
         registry.clone(),
     )?;
     let mut presentations = cell.engine.subscribe_components();
-    let (mut requests, mut approved, mut desktop) = desk::open(&cell.engine, poster, data);
+    let (mut requests, mut approved, mut desktop) = desk::open(&cell.engine, poster, data, uid("canvas",home));
     let mut host = Host {
         adder,
         writer,
@@ -107,6 +107,7 @@ pub(crate) fn start(
             let request = tokio::select! {
                 Some(call) = requests.recv() => Input::Access(call),
                 Some(work) = approved.recv() => Input::Work(work),
+                Some(done) = desktop.completed.recv() => Input::Completed(done),
                 Some(job) = panel.recv() => Input::Ui(job),
                 _ = physical_ticks.tick(), if host.physical.values().any(physical::Session::active)=>Input::Tick,
                 call = receiver.recv() => match call {
@@ -131,8 +132,9 @@ pub(crate) fn start(
                     Input::Tick=>physical::tick(&mut host),
                     Input::Access(call)=>desktop.request(&mut host,call),
                     Input::Work(work)=>desktop.handle(&mut host,work),
+                    Input::Completed(done)=>desktop.finish(&mut host, done),
                     Input::Action(call) => {
-                        let response = host.action(&call);
+                        let response = desktop.authorized(&mut host, &call).unwrap_or_else(|| host.action(&call));
                         if let Ok(call) = Arc::try_unwrap(call) { let _ = call.complete(response); }
                     }
                     Input::Present(message) => if let Err(e) = host.present(message) {
@@ -150,6 +152,7 @@ pub(crate) fn start(
 enum Input {
     Access(engine::canvas::WorkspaceCall),
     Work(desk::Work),
+    Completed(desk::Completion),
     Ui(topology::Job),
     Tick,
     Action(Arc<engine::canvas::Call>),
@@ -350,17 +353,36 @@ impl Host {
         request: api::Request,
         live: Box<dyn FnOnce() -> bool + Send>,
     ) -> Result<api::Response, String> {
-        let (view, version, scene) = self.read()?;
-        let mut index = snapshot::Index::new(&scene)?;
-        let current = snapshot::capture(&scene, &index, &view)?;
-        let mut next = match self.state.clone() {
+        let input = self.read()?;
+        self.apply_received(request, live, input, &Default::default())
+    }
+
+    fn synchronized(&self, scene: &Scene, view: &View, index: &snapshot::Index) -> Result<api::State, String> {
+        let current = snapshot::capture(scene, index, view)?;
+        match self.state.clone() {
             Some(mut state) => {
                 state.refresh_registry(self.registry.clone())?;
                 state.synchronize(current)?;
-                state
+                Ok(state)
             }
-            None => history::recover(&scene, current, self.registry.clone())?,
-        };
+            None => history::recover(scene, current, self.registry.clone()),
+        }
+    }
+
+    fn apply_received(
+        &mut self,
+        request: api::Request,
+        live: Box<dyn FnOnce() -> bool + Send>,
+        (view, version, scene): (View,u64,Scene),
+        reserved: &std::collections::BTreeMap<String,Pid>,
+    ) -> Result<api::Response, String> {
+        let mut index = snapshot::Index::new(&scene)?;
+        let mut next = self.synchronized(&scene,&view,&index)?;
+        for (id,pid) in reserved {
+            if index.items.insert(id.clone(), *pid).is_some() || scene.placements.contains_key(pid) {
+                return Err("The proposed placement identity is no longer available.".into());
+            }
+        }
         let before = next.snapshot.clone();
         let mut response = next.handle(&request)?;
         if let (

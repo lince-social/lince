@@ -224,6 +224,7 @@ impl State {
                     ]);
                 }
                 duplicate.group = None;
+                duplicate.metadata.target = None;
                 duplicate.selected = false;
                 duplicate.metadata.attachment = None;
                 duplicate.metadata.group_pose = None;
@@ -361,6 +362,10 @@ impl State {
                 affected.extend(room::detach_descendants(&mut next.placements, placement));
                 next.placements.retain(|p| &p.id != placement);
                 for item in &mut next.placements {
+                    if item.metadata.target.as_ref() == Some(placement) {
+                        item.metadata.target = None;
+                        affected.push(item.id.clone());
+                    }
                     if let Some(binding) = &mut item.metadata.binding
                         && matches!(&binding.anchor, Anchor::Item(id) if id == placement)
                     {

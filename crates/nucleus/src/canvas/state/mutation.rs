@@ -84,7 +84,7 @@ impl State {
         match mutation {
             Mutation::Batch { .. } => unreachable!(),
             Mutation::CreateFrom { .. } => {
-                return Err("Expand the workspace definition before activation.".into());
+                Err("Expand the workspace definition before activation.".into())
             }
             Mutation::SetDynamics { workspace, value } => {
                 next.workspaces

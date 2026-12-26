@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "b133d6c4954c3cc88a02aad4f84c36818331108fcf073ba44cfd741264f81443",
+      "source": "67813b38b5aa77e94718794c6afb3ae0ac682a6730385c41f4bceaff5f306ffb",
       "at": "network-solver/src/domains/mod.rs::Domain",
       "role": "payload",
       "members": [
@@ -22,7 +22,7 @@
       "parents": []
     },
     {
-      "source": "bf79079fe7b1c710787c60b46f5483b9c06201f149e22cb76b55855910434e84",
+      "source": "0a8874a93357a3a766193222df97a4881ce2b1cd16ffaec795c538ca011da56f",
       "at": "network-solver/src/electrothermal.rs::Event",
       "role": "payload",
       "members": [
@@ -36,7 +36,7 @@
       "parents": []
     },
     {
-      "source": "0dddeffae027788c3c25b9b8b26e6c244609d881dce25c94be16b4a8d2209a95",
+      "source": "944d81560d186ff1bc25015d821d7336fe2c6649001e12978dc0aa6bcac1cf15",
       "at": "network-solver/src/policy/budget.rs::Decision",
       "role": "outcome",
       "members": [

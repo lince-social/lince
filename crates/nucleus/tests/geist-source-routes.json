@@ -36,11 +36,11 @@
     }
   },
   "sources": [
-    {"source":"f86228814abe340153a615e60d6d42f1fd32f8da10b8149c5a6bdc5ed20876c3","at":"nucleus/src/description_asset.rs::Request","targets":{"Put":"Request.Put","Get":"Request.Get"}}
+    {"source":"11bc4ffa881a38c013806915d6ace5dc322bd3fc40eeb2ff3a3ff9c3f86bc98e","at":"nucleus/src/description_asset.rs::Request","targets":{"Put":"Request.Put","Get":"Request.Get"}}
   ],
   "supporting_types": [
     {
-      "source": "dfdf5c5697372452e81ca7dd0a55bbe29104a9f3d39aa11010724e97ce9a9037",
+      "source": "211b214c4a3b7acc4528cf052e071be70c490f0f8491fd5c87d1f35e15806db7",
       "at": "nucleus/src/canvas/scene/operation.rs::Effect",
       "role": "outcome",
       "members": [
@@ -64,7 +64,7 @@
       ]
     },
     {
-      "source": "2aba6be18fd1f3911aa81f17143d0747f3a2856ff984aae12351ca2f50f2f8fd",
+      "source": "89d1900a681ec3f7f2181fac1170a743a89ffc4a49cd7906d00bd1ffad43a70a",
       "at": "nucleus/src/expr.rs::BinOp",
       "role": "parameter",
       "members": [
@@ -95,7 +95,7 @@
       ]
     },
     {
-      "source": "920022a7a8216ef8542ff1042008409f918942b59160f32f1ace2e364613496a",
+      "source": "e11e8c9ae4730187e085779b521199912a17786460ae32e1692489d96f766afc",
       "at": "nucleus/src/expr.rs::UnOp",
       "role": "parameter",
       "members": [
@@ -115,7 +115,7 @@
       ]
     },
     {
-      "source": "7082299538d985b3131f8640a860ce292e86ef43ec9b64e04ca38ec977877b7b",
+      "source": "0a8cfa41158657b442ea5c573e07ec4ced7beb480fa0e086329146d6a3d9fc23",
       "at": "nucleus/src/location.rs::PeerRequest",
       "role": "internal protocol",
       "members": [
@@ -138,7 +138,7 @@
       "parents": []
     },
     {
-      "source": "7f001c2469c0f90e143ebb1fdc8442b818ce000b5455530152ba29dc53dc78b1",
+      "source": "dbda1f9176a4e22845eddf89a57beb1bb15cbf22698e3fba3dae003d65a1f840",
       "at": "nucleus/src/physical_workspace/replay.rs::Event",
       "role": "payload",
       "members": [
@@ -160,7 +160,7 @@
       "parents": []
     },
     {
-      "source": "81832d7aacfb33f6f52409cf96cae08e7c0390ced0163444b8caf633ffcd6313",
+      "source": "bdecdc50ccbec185909d6e008d4f033cd971c800914b280dd28dd22e2b5c71b8",
       "at": "nucleus/src/rows.rs::ListOp",
       "role": "payload",
       "members": [
@@ -182,7 +182,7 @@
       ]
     },
     {
-      "source": "5b1b62f0ee60cfff461ccdefd6d684e57ebcb2030ad20d0b2ca503b7531e9589",
+      "source": "ae661dbd42353c6ae05fa8aa29c6db3828df6deff76e40c0e59073f7cfaa82c2",
       "at": "nucleus/src/simulation.rs::Predicate",
       "role": "payload",
       "members": [
@@ -207,7 +207,7 @@
       "parents": []
     },
     {
-      "source": "1139a0742a8b59a3a96f14ee2393d21c0c9c52edacbbd5e8e9d9949e9d59c843",
+      "source": "2000cb8156ba0f068f7e702ff81c0f9f4387255b43ac2fcdf0424a79527941dd",
       "at": "nucleus/src/social.rs::PublicRequest",
       "role": "internal protocol",
       "members": [
@@ -249,7 +249,7 @@
       "parents": []
     },
     {
-      "source": "bf2e2a6f7d4704a41a99f7294fc08bd1f981cd4a4e8c0e845452195d384f4189",
+      "source": "17f07ea60ba897d283b058a519b6ffc74637a6b96ef511c3c5aae04844f582bc",
       "at": "nucleus/src/social.rs::RequestDecision",
       "role": "parameter",
       "members": [
@@ -270,7 +270,7 @@
       ]
     },
     {
-      "source": "fee8c64cf0b193bd835d9583c246eab370a9260d8973357ae8779625e67660c9",
+      "source": "ec1a01cb7dd0d352f78d7d36318a4dde602fec3dd14cd71a8f93f0c5fc9df71f",
       "at": "nucleus/src/transfer/revision.rs::OpenPromiseReusePolicy",
       "role": "parameter",
       "members": [
@@ -301,7 +301,7 @@
       ]
     },
     {
-      "source": "00a5991a4b52f96b58d5a11ff77a9f8a2f00d956ec615b4b121c9c7e2f03d371",
+      "source": "ddb79ac27e8be3eefbc0e9e4633f366da9825d58f419bd255407a3132040a265",
       "at": "nucleus/src/transfer/settlement.rs::TransferRemainderPolicy",
       "role": "parameter",
       "members": [

@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "0f0875ac8b19d6a3edcccee636d2594afa823cea02a26b48ccf685c158fd6058",
+      "source": "ce557112377381ce6c401a4cbba8b74b5a326d1187154c9b129ca2780946b875",
       "at": "stage/src/gpu/wsi.rs::WlEvent",
       "role": "internal protocol",
       "members": [
@@ -19,7 +19,7 @@
       "parents": []
     },
     {
-      "source": "b0e853220d35e699745eef478d454dd5c20c6160cb7c95b5acc476e3ab72f7d0",
+      "source": "2f92fa85eeeb909d2529e8761796babe39e81cdcaf234d65a1a0fe8c036fd98f",
       "at": "stage/src/host/mod.rs::HostEvent",
       "role": "internal protocol",
       "members": [
@@ -52,7 +52,7 @@
       "parents": []
     },
     {
-      "source": "a6543eb52f13beccb5fe80857105adb4759c08abf829bdddf0d53cd8c1643d54",
+      "source": "b41c193d4f29d736aedce85d17467619e53f7e2a8e019caa285f83abec02f16e",
       "at": "stage/src/host/seat.rs::SeatEvent",
       "role": "device input",
       "members": [
@@ -73,7 +73,7 @@
       "parents": []
     },
     {
-      "source": "f328a0ea8ec4b53bdd0cb457f7e4a456d7d47c9cd904e6ceafbcd5b501f53413",
+      "source": "79be04e86330ba83f5174d68e175ed45920921e743ab64eb64a61878aafbbbdc",
       "at": "stage/src/input/gesture.rs::Gesture",
       "role": "outcome",
       "members": [
@@ -92,7 +92,7 @@
       "parents": []
     },
     {
-      "source": "f43d080f6c5fc7c1a5fe5847a80528f3f94965114a5631e3bec6b8fe96dbe672",
+      "source": "22ae5055c60528fe7ff866bfbd5022fcde3f7d425d993fb2918a58ae37bb6ae1",
       "at": "stage/src/input/programs.rs::PadGesture",
       "role": "device input",
       "members": [
@@ -114,7 +114,7 @@
       "parents": []
     },
     {
-      "source": "7d8b3b5a041212ff78179e42bd33a192f480900178a01255355e2d6b2e5ea37b",
+      "source": "765912bee405f6642b2906b959118da591b9baf2ac70f9b45037b06da80ee632",
       "at": "stage/src/present/clock.rs::TimerAction",
       "role": "outcome",
       "members": [
@@ -130,7 +130,7 @@
       "parents": []
     },
     {
-      "source": "ff77592d8a8e40981c54607319a74a8f978eff5f6ceee45bd4ccb4dde8cf3dc0",
+      "source": "65ccf6e066e8d5238afcf972586a7edb531c266852de45fd09a3159abbee4453",
       "at": "stage/src/stage/guests.rs::GuestEvent",
       "role": "device input",
       "members": [
@@ -147,7 +147,7 @@
       "parents": []
     },
     {
-      "source": "d4223ed33406963e90d458faa7971a1f26020515b2b5690cc2a452f75c6dfcfd",
+      "source": "39aeb195ef54406812669b6495fbd779628d53b0a08711ecfac01c3e31160b42",
       "at": "stage/src/stage/mod.rs::GlidePolicy",
       "role": "payload",
       "members": [
@@ -162,7 +162,7 @@
       "parents": []
     },
     {
-      "source": "e5329c2366a11a195353e781170ad41fc2c70451b403c47b3c851e6a2336ecb2",
+      "source": "de547e8ce7b086475c6f182d60859ef3d29399f1ffef08c22da42d7006d5ea2d",
       "at": "stage/src/surfaces.rs::CaptureEvent",
       "role": "outcome",
       "members": [
@@ -177,7 +177,7 @@
       "parents": []
     },
     {
-      "source": "86955ed7f3fd4afdeb6bcea19fefd00665716ec2d0cf03e0794d44737dce93cb",
+      "source": "9520dc72c66993b0283a5c6990c92607337a0a4df15c2d58e7a18b73d2db087a",
       "at": "stage/src/surfaces.rs::SurfaceEvent",
       "role": "internal protocol",
       "members": [
@@ -197,7 +197,7 @@
       "parents": []
     },
     {
-      "source": "96553f413d44f726f9be3f5dbfd2903cbfaa3c33cc89a4b9bf34f0836ef48fa8",
+      "source": "3049df598e6acd5dfc2ecec9c5f49dbbf4ff44c5a1eea230ba3dda9eb3cf1d71",
       "at": "stage/src/host/mod.rs::ClipboardEvent",
       "role": "internal protocol",
       "members": [

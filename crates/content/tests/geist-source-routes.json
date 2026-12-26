@@ -68,16 +68,16 @@
     }
   },
   "sources": [
-    {"source":"0550481330f45c73472f73d87cebe9766c1033b9f4f1ee57a6f3eec49224abd5","at":"content/src/markdown.rs::md_block_in#0","targets":{"crate::rows::Action::Fn":"node.click"}},
-    {"source":"d20d164e22107d6cf8f4da503b1a6cc3d52026ba93c0e085592a86f174c8f2ae","at":"content/src/markdown.rs::md_block_in#1","targets":{"crate::rows::Action::Fn":"node.click"}},
-    {"source":"4ca0ee15ab1b4f2835f739ce77ac8166c15f26ec2ea96311c86ce88f4e231d59","at":"content/src/template.rs::instantiate#0","targets":{"Action::Id":"template.action"}},
-    {"source":"7810b0e892c4c9023952989318e267c849d5449064ca26f07e60fd88d3871cfa","at":"content/src/template.rs::instantiate#1","targets":{"Action::Id":"template.action"}},
-    {"source":"87926e170d26a9e09341febbaefc78b2bbd1d0d5147d34dd844ff9b12b4c2e2d","at":"content/src/template.rs::logic_click_action#2","targets":{"register_action":"template.action"}},
-    {"source":"3e3909b9ae7d15b98236499785dd736fb35765673752218a4bd3e3ce469b4137","at":"content/src/rows.rs::Action","targets":{"Id":"Action.Id","Fn":"Action.Fn"}}
+    {"source":"09d48c61a8a8cb7045ba0c36d63863001aeac5582724e3c69e4b4ae07327c051","at":"content/src/markdown.rs::md_block_in#0","targets":{"crate::rows::Action::Fn":"node.click"}},
+    {"source":"5d5f2a393e269cc5512f14c3328ec12ba003f82686c13cb7393f17eed10d2fbc","at":"content/src/markdown.rs::md_block_in#1","targets":{"crate::rows::Action::Fn":"node.click"}},
+    {"source":"c9b10c64b53744ebf07911822992d16660ea1f36852e5a9d9bafdc2f67218bef","at":"content/src/template.rs::instantiate#0","targets":{"Action::Id":"template.action"}},
+    {"source":"332ee46e1c989f5ed517d3e55f35f34718228eb805651cea5644017891a637ea","at":"content/src/template.rs::instantiate#1","targets":{"Action::Id":"template.action"}},
+    {"source":"1d1c590c53ec0a55ce37cb7563ad3800406d70acb2779d07dd4f21c2b5c0b989","at":"content/src/template.rs::logic_click_action#2","targets":{"register_action":"template.action"}},
+    {"source":"eba9e08ab43f888c8a2a6277a910444767473efe8e86ddc760b683e82d76fd19","at":"content/src/rows.rs::Action","targets":{"Id":"Action.Id","Fn":"Action.Fn"}}
   ],
   "supporting_types": [
     {
-      "source": "a440996609e58381e152c615ef087526fe8011feea4df4a47d2168ca60918266",
+      "source": "b5bbc0535c5fc6b7e38fb5a4bbb6beb5e6080250903814a5fc755a67f03f7eb1",
       "at": "content/src/bus.rs::ListOp",
       "role": "payload",
       "members": [
@@ -98,7 +98,7 @@
       ]
     },
     {
-      "source": "a18834750c4d447d44cead206070afcfe4a4d92c6c1da4fb439cbe9cfa82efd7",
+      "source": "95aed99fd1f444ddd54c4e66cd0ccac162c859931b7fccd618101f39633192b3",
       "at": "content/src/bus.rs::Request",
       "role": "internal protocol",
       "members": [
@@ -127,7 +127,7 @@
       "parents": []
     },
     {
-      "source": "74c3303e6639097c1d27d3bdba9a0e3740d8a5781b58c9380d1ffb6a4f9368d5",
+      "source": "03e61af56f213f028ab7bdc364e416472619e925d6ab7a511951454df1602bd7",
       "at": "content/src/drag.rs::PreviewDragEvent",
       "role": "outcome",
       "members": [
@@ -142,7 +142,7 @@
       "parents": []
     },
     {
-      "source": "04b7af23d3ac658f4cdf861f5c82b642b0e1185d7975c190246bf137c98b976d",
+      "source": "5b1239f1d618e8cc8fb1a66ff9bb6145ab4ac126d2b58f893b00e2340f654d11",
       "at": "content/src/text/field.rs::Edit",
       "role": "outcome",
       "members": [
@@ -171,7 +171,7 @@
       ]
     },
     {
-      "source": "59a38f5010190f994b0f43631323317277056f58477a338a9cb3e6dddd84482d",
+      "source": "3d806104e2b30c933cedc32d398a517183245ecd1a54bbc8e9a1183bd7a4f788",
       "at": "content/src/world.rs::ShellEvent",
       "role": "internal protocol",
       "members": [

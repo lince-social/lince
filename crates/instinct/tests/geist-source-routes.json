@@ -37,21 +37,21 @@
     }
   },
   "sources": [
-    {"source":"faa903da1a3163f3b356c62c01ffa531b7aaddeabc0ba9f741c9656246d31afd","at":"instinct/src/habit.rs::panel#0","targets":{"look::button":"look.button"}},
-    {"source":"4dfbeca2851d21594b9dc0192ba0c79ff8156686aca17b825009a4e5af950eca","at":"instinct/src/habit.rs::panel#1","targets":{"look::button":"look.button"}},
-    {"source":"f2774e6824c19e7ebeb5c31abc773af7d8a9d92965eabd562a590d843907fa7a","at":"instinct/src/habit.rs::panel#2","targets":{"look::button":"look.button"}},
-    {"source":"19ff774073ce53a30e4f3a934787d2ce0b6bf5eb2e14049af5d480c975734056","at":"instinct/src/import.rs::controls#0","targets":{"look::button":"look.button"}},
-    {"source":"8540c96e4b6ed9f58d2c40a879d93487a6a7680e1d9d4c9ea36f426dfe7e1685","at":"instinct/src/import.rs::status#1","targets":{"look::button":"look.button"}},
-    {"source":"a350ac2ddfb76ad7d9e08006a9ffa0f5b814e7fca01e85415fc67e04e716957c","at":"instinct/src/import.rs::preview#2","targets":{"look::button":"look.button"}},
-    {"source":"5a8f8bdc9c7cb23d998b1f9cefa96a7ab443ded52a8cdf1ec5282a2eed75e5f6","at":"instinct/src/import.rs::preview#3","targets":{"look::button":"look.button"}},
-    {"source":"4afbdc0d052e9df658a6838715a159dc60c551d858082ddb552bd4196eb0f67e","at":"instinct/src/reader.rs::search_row#0","targets":{"look::button":"look.button"}},
-    {"source":"9156322a4a1baecc1d4ffb380d0285586350171e6edb6f99cede9517abc0509b","at":"instinct/src/reader.rs::search_row#1","targets":{"look::button":"look.button"}},
-    {"source":"64cd7b62a7ef605b6a86d45f2c823666e63b08eed462842a5ce76a9440197fce","at":"instinct/src/reader.rs::entry#2","targets":{"look::make_button":"look.make_button"}},
-    {"source":"15c6c3c3bc8f6ab2ab232dbafe832cb2fc088f6b8ff420444cbed5b17d765370","at":"instinct/src/reader.rs::page_pane#3","targets":{"look::button":"look.button"}},
-    {"source":"ce5e223b5133f867516efe95500e48bd1c120d4b0bf8a60a47bce8470bc00808","at":"instinct/src/reader.rs::jump#4","targets":{"look::button":"look.button"}},
-    {"source":"560ac2ce2d3903d1f590a3d14c7353f259ea8d6d790b80a3ffc949e43107dcc9","at":"instinct/src/reader.rs::link#5","targets":{"look::button":"look.button"}},
-    {"source":"ba3888ee467806b55d9c8ed52402c8152dfd0e347718c97fd898a998a623696f","at":"instinct/src/reader.rs::link#6","targets":{"look::button":"look.button"}},
-    {"source":"64cb35975850b0dda087909fdc59fb988c2c151f13f662dae303818cd5586318","at":"instinct/src/reader.rs::link#7","targets":{"look::button":"look.button"}},
-    {"source":"4ab97b55a4964b91870d6e669d241661b46854a93313a499776254cb146a4fd1","at":"instinct/src/reader.rs::footer#8","targets":{"look::button":"look.button"}}
+    {"source":"758c3578541430e738828114a655d319ddd2d0f626fac6d3dae5cb5815efac60","at":"instinct/src/habit.rs::panel#0","targets":{"look::button":"look.button"}},
+    {"source":"6590d5607f0861d9d5a06f46d33cbe36081090dddb6a724f6f231b7e46b7b0bf","at":"instinct/src/habit.rs::panel#1","targets":{"look::button":"look.button"}},
+    {"source":"848d4a6351751ca151f09b88dc562b2ea8f5599fc5912232c9c4eff1385dd26b","at":"instinct/src/habit.rs::panel#2","targets":{"look::button":"look.button"}},
+    {"source":"aceaa044108e1ef4e36e03af1d232d1245384aa09f148eb46710de7c5737b7d7","at":"instinct/src/import.rs::controls#0","targets":{"look::button":"look.button"}},
+    {"source":"86b1ad3717ff5e17735b5c465cd8f32933ce0c94058b479f87c0443c9716a47b","at":"instinct/src/import.rs::status#1","targets":{"look::button":"look.button"}},
+    {"source":"729f1ab6d307e7acb6ff0165e2f83b2c7accaac15750fec0f4ca9bd664ea6db8","at":"instinct/src/import.rs::preview#2","targets":{"look::button":"look.button"}},
+    {"source":"111b19145ab7205ed72d069617ef1c6fcde208168ff981ca25b7852ad1929de1","at":"instinct/src/import.rs::preview#3","targets":{"look::button":"look.button"}},
+    {"source":"cec1a03a114ded9d03bb5022c2b7cff50e8ef8b0a54dd5c22ec4d3adee09d863","at":"instinct/src/reader.rs::search_row#0","targets":{"look::button":"look.button"}},
+    {"source":"21a062bc9f858b738ec4177c29146b19b276da4632a394fd11aec5c544abcbaf","at":"instinct/src/reader.rs::search_row#1","targets":{"look::button":"look.button"}},
+    {"source":"67fb52ea8e357f990ed759f6ddbeb22047414ef8993dd89cda8c2a72967aad04","at":"instinct/src/reader.rs::entry#2","targets":{"look::make_button":"look.make_button"}},
+    {"source":"bf71d2036300e5b490bfe25ccade5127390f181a8456e9d5524d1ae1004d6aac","at":"instinct/src/reader.rs::page_pane#3","targets":{"look::button":"look.button"}},
+    {"source":"54f8d4eb29573a50531b78b3730c9a8ee4c0047aaa160bf6eafb33febb15865d","at":"instinct/src/reader.rs::jump#4","targets":{"look::button":"look.button"}},
+    {"source":"efb78d5bdcc0bdc68220feec9f2a7c4a85eb82e4d53d28348d6d6ef7f16a8bfe","at":"instinct/src/reader.rs::link#5","targets":{"look::button":"look.button"}},
+    {"source":"21c7ad0ba7284b32c7df7fb43806172df3429eb950f6862e75abe1957b9c9b45","at":"instinct/src/reader.rs::link#6","targets":{"look::button":"look.button"}},
+    {"source":"084e7414e50f334bdda1979bf2e93fc02be1474b23a862bdbe66f0ba03fc2e0c","at":"instinct/src/reader.rs::link#7","targets":{"look::button":"look.button"}},
+    {"source":"15d764c99c25ae7e400ac04b9e77c4c0ddf01aa0e0c69541e18b18f018081c3b","at":"instinct/src/reader.rs::footer#8","targets":{"look::button":"look.button"}}
   ]
 }

@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "105dd63ba5c2e83a02eed9d652d5221e2f10c5c5ed68701b2daa9fbed54ac55d",
+      "source": "6da0194fea763446bdac91b144fb8abefccad9142092b094d88f6874808489d5",
       "at": "mixed-signal/src/i2c.rs::Event",
       "role": "outcome",
       "members": [
@@ -21,7 +21,7 @@
       "parents": []
     },
     {
-      "source": "12e1879e00ecd40cdf3d0e9ae83df4041c0be5a315dac2774e9a768ae396a0c3",
+      "source": "c99e36405e2da5201cadcec5f3ae04a1a342bbad892516b01b13aad7a1d700ee",
       "at": "mixed-signal/src/behavior/compose.rs::Edit",
       "role": "internal protocol",
       "members": [
@@ -47,7 +47,7 @@
       "parents": []
     },
     {
-      "source": "29bd0f877edd81017e9b92dbe70a47171d57531e4c1dc2ade8bbf23b846e6a49",
+      "source": "5e944bdcaa82aeed5df6e090e19fdce5d676c7fbf1746f24e1cf0bba97e0433b",
       "at": "mixed-signal/src/behavior/expand.rs::Setting",
       "role": "payload",
       "members": [
@@ -63,7 +63,7 @@
       "parents": []
     },
     {
-      "source": "3b3a638bc7fd161a43b34ece6fcde7cb1e7e4196e8f5febc237de2af3cc9b981",
+      "source": "c9fa05bd27792c3f183bda972e56bd10490da8ebd75a11f86bcff1f6e21163b2",
       "at": "mixed-signal/src/mapped.rs::Reading",
       "role": "outcome",
       "members": [

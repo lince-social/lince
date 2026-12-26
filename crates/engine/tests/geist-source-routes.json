@@ -138,11 +138,11 @@
     }
   },
   "sources": [
-    {"source":"4b703fadf0fdf735a4571438760e023a701c1e2e08b4d94e7b0b8a8f1988dcaa","at":"engine/src/calls.rs::Operation","targets":{"Inspect":"Operation.Inspect","Start":"Operation.Start","Join":"Operation.Join","Poll":"Operation.Poll","Tracks":"Operation.Tracks","Signal":"Operation.Signal","Leave":"Operation.Leave","End":"Operation.End"}}
+    {"source":"a3a74503cafb88f7efa839c675401ff4f8c6797629f5cb8ee39b7347bf3f10e6","at":"engine/src/calls.rs::Operation","targets":{"Inspect":"Operation.Inspect","Start":"Operation.Start","Join":"Operation.Join","Poll":"Operation.Poll","Tracks":"Operation.Tracks","Signal":"Operation.Signal","Leave":"Operation.Leave","End":"Operation.End"}}
   ],
   "supporting_types": [
     {
-      "source": "b7b0f5dbfce43c3f03b62bd9c0f3feee983cc7760c3031d9bb968569d0c9fc74",
+      "source": "cdfeec5fc9ff53349529d812354d2c0891e8c6d365d35c13ffc85bdc50c99a32",
       "at": "engine/src/area_transition.rs::QuantityOperation",
       "role": "parameter",
       "members": [
@@ -171,7 +171,7 @@
       ]
     },
     {
-      "source": "c0176e62880db15ff143a067035e4ad8fcd191029b24e254cd7df60fcd6592e2",
+      "source": "34606b25b7e6ef716d945f8c0bd099921418353cd0930bd39e10677d37249e45",
       "at": "engine/src/blob_sync/network.rs::Request",
       "role": "internal protocol",
       "members": [
@@ -189,7 +189,7 @@
       "parents": []
     },
     {
-      "source": "de012bcdf48d5e798ca21d35ecec2bf9c0650f263bcdc269896fa091565e6e1d",
+      "source": "04f455750d26cba8354eeda1a7ed29ca08239fd2bbe000705a2d9bca1f40bdb0",
       "at": "engine/src/calls.rs::InputEvent",
       "role": "device input",
       "members": [
@@ -211,7 +211,7 @@
       ]
     },
     {
-      "source": "cb8aaf0c44e39ba8bdd9cb4026580c35223e1d8d85cfa50894a78f7310d41939",
+      "source": "2985fc0ecaa888615567c8756946fdc9b0af8c0a25930de9d6c5f6e790748c53",
       "at": "engine/src/geist.rs::Intent",
       "role": "internal protocol",
       "members": [
@@ -230,7 +230,7 @@
       "parents": []
     },
     {
-      "source": "cd8e63e4c7c0530afee16b57c82e08b62d36edfcdf785f37129b7c61203989c3",
+      "source": "68431907f0de07f92970e1df67b9e0048e175fb8b2f260457dca9b1338cb0078",
       "at": "engine/src/private_admin_catalog.rs::AdminOperation",
       "role": "internal protocol",
       "members": [
@@ -265,7 +265,7 @@
       "parents": []
     },
     {
-      "source": "645fb86c659af7b86de640a91e04ff918eb052a88eafba9115c3c2b96d0ccad0",
+      "source": "7e9fc9a259509ceaa681fcfb6f5d8411290cff85e670ef0c9fe5bafda15e2be4",
       "at": "engine/src/private_admin_catalog.rs::ControlEffect",
       "role": "outcome",
       "members": [
@@ -286,7 +286,7 @@
       "parents": []
     },
     {
-      "source": "17bc887d7e3ddb253514c0ae55a204afabbc5a6dde485a9aa8c2318498b822c3",
+      "source": "44bc088eae4362e035482ddce9a1f25700e46a5dcc15fe3b9375c80a768df533",
       "at": "engine/src/private_admin_catalog.rs::RecordEffect",
       "role": "outcome",
       "members": [
@@ -302,7 +302,7 @@
       "parents": []
     },
     {
-      "source": "4c521b300813c95b44d8d8850218887f11c3e34e6bbb9030fa3e792cd0e2d16c",
+      "source": "423d598f7de6cc81c3a5c75447b45f625725e137b9ce93c5a73977e71c689f7b",
       "at": "engine/src/private_requests.rs::Command",
       "role": "payload",
       "members": [
@@ -324,7 +324,7 @@
       "parents": []
     },
     {
-      "source": "95d55cbeb90258151407066766ba8881f97c3afcb0794da4b97049142446aefa",
+      "source": "d703c829bf5aab9693eba2e4f9aae880eab6ab2e7d5e15469521468a9deaded1",
       "at": "engine/src/wire/protocol.rs::WireRequest",
       "role": "internal protocol",
       "members": [

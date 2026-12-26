@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "1230d34cef09af00163edaee8631eff40159390f3f0c4606f377281381f45191",
+      "source": "0c5cf4249c286abe1ad44bd737f0f4948fa146d7ca7dfd309a397ed0b520a1d2",
       "at": "instrumentation/src/lib.rs::Reading",
       "role": "outcome",
       "members": [

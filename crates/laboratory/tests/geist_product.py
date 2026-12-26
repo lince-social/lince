@@ -29,6 +29,10 @@ def digest(path):
 CONTRACTS = "test-laboratory-geist_contracts"
 DISPATCH = "test-cell-geist_dispatch"
 COVERAGE = "test-cell-geist_coverage"
+FIOTE_CASES = [
+    "fiote::tests::working_directory::project_access_is_local_to_one_thread_and_can_be_restricted_after_selection",
+    "fiote::tests::calls_and_pairings::external_clients_restore_scopes_reject_stale_edits_and_revoke_the_listener",
+]
 JOURNEY = "captured_site_through_a_fresh_occupied_branch_and_authorized_undo"
 HOST = "test-laboratory-geist_host"
 INTERFACE = "test-interface-lince_interface"
@@ -382,6 +386,9 @@ def collect_tests(status, output, report, selected):
     require(status["tests"]["passed"], f"{program} selected no passing tests")
     require(len({k for k, v in outcomes if v == "ok"}) == status["tests"]["passed"],
             "Missing or ambiguous case results")
+    if program == "test-cell-services-lince_cell_services":
+        for case in FIOTE_CASES:
+            require(status["cases"].get(case) == "ok", f"Missing Fiote service verdict for {case}")
     if program == CONTRACTS:
         for stage in ([selected] if selected and selected != "16" else STAGES):
             require(any(k.startswith("g" + stage + "::") and v == "ok" for k, v in outcomes),
@@ -1385,8 +1392,7 @@ def run_suite(handoff):
                 "store": ["karma"], "nucleus": ["geist", "karma::rule_field"],
                 "workspace": ["scene", "behavior", "areas", "model::"],
                 "stage": ["closing_the_focus"],
-                "cell": ["geist", "fiote::tests::working_directory::project_access",
-                         "fiote::tests::calls_and_pairings::external_clients"],
+                "cell-services": FIOTE_CASES,
                 "interface": ["geist", "commands::tests", "automation::tests", "verified_organ_tabs_reacquire",
                               "canvas_host::topology::behavior", "driver::suite", "driver::action_binding", "driver::bench_castle",
                               "driver::joint", "driver::observed_layer", "driver::sensor_lamp",

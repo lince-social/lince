@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "4a0701cd8b6fcaf02178544d2ef0c2574ff0640f41ed40c9e0715a2deb77cebd",
+      "source": "2fac510b218ed4a3da2aede610f97b09549653099f792dc36f56402d7f8a0338",
       "at": "practice/src/practice.rs::Effect",
       "role": "outcome",
       "members": [
@@ -25,7 +25,7 @@
       ]
     },
     {
-      "source": "00e5a382bdebffb143f30e465e531b2d9ccb56b6e54901a3bb0d6787f93c7ee6",
+      "source": "32c815332f95f93d9f3d5cdf0072008789d96f791ba55a6a6d52f93ae3ef515d",
       "at": "practice/src/practice.rs::Operation",
       "role": "parameter",
       "members": [

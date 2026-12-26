@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "573de4d68e37ac4ff84a219cf3fd5be747d666e6b8ec00c6458c21d6e24d4ce8",
+      "source": "2008c4dfecb80f58d75ca7ddf881bcb409e84c2b540e2c02bdfd06bf5e6b8a36",
       "at": "incremental/src/placements.rs::Selector",
       "role": "payload",
       "members": [

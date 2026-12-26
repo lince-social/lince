@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "9e3057349456142d81c90ab588809fa2e5c7850cb6fcb10802a5d39e8e3e7325",
+      "source": "5d43c904b3dce06bdb9c480f4928fa998a4cbd770a195d5a282338db404fcd02",
       "at": "ailuros/src/processor.rs::Event",
       "role": "outcome",
       "members": [
@@ -20,7 +20,7 @@
       "parents": []
     },
     {
-      "source": "d1481c1718d99ae35a6ec02476c5ab9d69a1bacc32ccba74195675bc0a1d09e2",
+      "source": "b94ff695dec057599425770db6e8b9c25eb1c7e402d620fb43f5bfe296416107",
       "at": "ailuros/src/processor/parallel.rs::Policy",
       "role": "payload",
       "members": [
@@ -34,7 +34,7 @@
       "parents": []
     },
     {
-      "source": "7f1bf98f5a59df3a25b62e981134c7590fcc172a03c53b903029fa94771447e9",
+      "source": "3f7d030d438c25ef80ac15f8693502308f29fc8aea84f053bae046d7eec52bc4",
       "at": "ailuros/src/project/counter.rs::Reading",
       "role": "outcome",
       "members": [

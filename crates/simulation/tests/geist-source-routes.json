@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "2ac0261f005d1e093973c1414f34fabba5e906c0b5bb2c5519a3a11fd127eb0d",
+      "source": "5e68f10c50341cfc6eb9ccf0d983c72e90e43342bedc506cf521c4c57a3e056b",
       "at": "simulation/src/scenario.rs::Event",
       "role": "payload",
       "members": [

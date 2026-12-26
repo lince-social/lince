@@ -34,15 +34,45 @@
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
+    },
+    "look.text_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The text button binds the selected row to a click callback through make_button. Activate checks that the part is still live.",
+      "via": [
+        "controls/src/look.rs::text_button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
     }
   },
   "sources": [
-    {"source":"ed02a8db90d64508bec757eab813a0c81e5a9df1abc98df61a517ae144fc6e23","at":"sync/src/directory.rs::action#1","targets":{"look::button":"look.button"}},
-    {"source":"0435acbe1d513182a1b71ee12a2d8ba21d616080b592237f60ecb8c59cc8c45a","at":"sync/src/directory.rs::folder_box#2","targets":{"look::make_button":"look.make_button"}},
-    {"source":"6fb770704feacd50952d10f9366273c624a5da0188816fa1566d6406e29bfb5b","at":"sync/src/organ/discovery.rs::profile#0","targets":{"look::button":"look.button"}},
-    {"source":"0eea96cf402eb7edff34853198e9124d057cb90a9561a58b8078f677187d0a64","at":"sync/src/organ/forms.rs::gated#0","targets":{"look::button":"look.button"}},
-    {"source":"2e920c9a867ed0ecf088a08b5293671d358b643cab1ff9f9b7ca8972016d6909","at":"sync/src/transfer.rs::cards#1","targets":{"look::make_button":"look.make_button"}},
-    {"at":"sync/src/lib.rs::button#1","source":"f31d509c01b5bfd87b915273c583f8aeb50c875a650f47e2233e8b516533bc17","targets":{"look::button":"look.button"}},
-    {"at":"sync/src/organ.rs::mount#1","source":"4c524f08367cfac02529a848a9e7fad895896e0042936abaa31bfec18ae3296b","targets":{"look::button":"look.button"}}
+    {"source":"2f9ec772a54497cec03266745cf5883c05ce2085717feb7fdd33be4e0b0d82ae","at":"sync/src/organ/discovery.rs::profile#0","targets":{"look::button":"look.button"}},
+    {"source":"3d941553d2757602bf5e01c3169e2e5a09b21467b18276d72dfb3ea9d2d82d35","at":"sync/src/organ/forms.rs::gated#0","targets":{"look::button":"look.button"}},
+    {"at":"sync/src/lib.rs::button#1","source":"57a108777ac724982628be5c7a2eaaef5039d0e8920ca4434d4c06629493fb71","targets":{"look::button":"look.button"}},
+    {"source":"478931122f7222fa4a209372252ad2eaf9be30142315fd20f391898ae2c67aed","at":"sync/src/castle.rs::menu#0","targets":{"look::button":"look.button"}},
+    {"source":"ec919b9c0b0b9c850fb889239def3d2d87a2a61453068c5b05f0ab6e28b0ebbd","at":"sync/src/castle.rs::menu#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"124c08ed05f799068101f6badc99d2433a3cc46c22e6a9076ff0f5aa02a2b7be","at":"sync/src/castle/processes.rs::link#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"ebe43ea3afcf3f57eeb9a212663a16bfa06eef2bf753b5e6e30b5d075e3c5672","at":"sync/src/castle/processes.rs::home#1","targets":{"look::button":"look.button"}},
+    {"source":"c7bcf95e059d1ed2f24658bdd5e66de737405d49373c5aa0048895a04e90f100","at":"sync/src/castle/processes.rs::home#2","targets":{"look::text_button":"look.text_button"}},
+    {"source":"96b8a40f9c4f1cbf7448c8d657d046fb84f75b2d338699f4b4b9a24286aeb9be","at":"sync/src/directory.rs::folder_box#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"c1bd3c279e91ac20b8446c49d027e32bbe524d3ed01575e35796ac3567d6f5e5","at":"sync/src/organ/navigation.rs::destinations#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"56984346770924e7c151777237cac07cc238a9e5ee581aeb50e9d899f2d515ff","at":"sync/src/organ/navigation.rs::header#1","targets":{"look::button":"look.button"}},
+    {"source":"0f035af50a38dcce27b0f43c14e525790941885054e879e9b0f8bf1172fbd5fe","at":"sync/src/organ/overview.rs::link#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"4d430fad5dcb9f49636fa230cdd3d021ac17a1e778082894aa17dacc5e079495","at":"sync/src/organ/overview.rs::details#1","targets":{"look::button":"look.button"}},
+    {"source":"64b77e2ae94548932c7ac5cbd960d65470523575f7cf7895f47b1ce3af83082b","at":"sync/src/organ/pairing.rs::scanner#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"56a66e4d34b5725e2755881322674bbbad82c0054326ba1de172de4433236fd7","at":"sync/src/organ/pairing.rs::scanner#1","targets":{"look::button":"look.button"}},
+    {"source":"dda1b014dd36339797d0c70a7430a6fcb2c7c0b23627d82cdf5e199db06ce60b","at":"sync/src/transfer.rs::controls#1","targets":{"look::button":"look.button"}},
+    {"source":"065d6da50c4d70237dc0b0819b1a7412a1cd792646dbc670597f6719d81ed3a7","at":"sync/src/transfer.rs::controls#2","targets":{"look::button":"look.button"}},
+    {"source":"f35a9a2227e37512f326b7cbc298d1b2882e1e416471a14eb8bbd52e3c59b2a1","at":"sync/src/transfer.rs::summary#3","targets":{"look::button":"look.button"}},
+    {"source":"d0c1dcf1f8a2c5087b7c557596eab47f10177f334aef7a294d8e6bdb989a5fad","at":"sync/src/transfer.rs::cards#4","targets":{"look::make_button":"look.make_button"}}
   ]
 }

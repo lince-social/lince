@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "4c40b9dce471a5cc663d0e30296fa99d347aa95f3d6646602154a64b964d0eab",
+      "source": "1e9c29139cdfff1123f2d9fc7204709db5b758c5056d82df59e9b83797dc820a",
       "at": "protein-authority/src/authority/selector.rs::Selector",
       "role": "internal protocol",
       "members": [
@@ -24,7 +24,7 @@
       "parents": []
     },
     {
-      "source": "5276b6530ae12e7b20acfec768b837d44293ef5d4b718253bbb54a6a0ae42883",
+      "source": "b987e887bed1c0a227397533d1ddc4d75754921a112c3ab0424425e7518b2dad",
       "at": "protein-authority/src/authority/types.rs::Operation",
       "role": "outcome",
       "members": [

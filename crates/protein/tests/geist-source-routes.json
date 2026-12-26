@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "81be5c24bfe79a6b68e95c2558da5891de3cc83ecdf3b7b14ee93e76c910cbda",
+      "source": "ae1141ac914ea1af144e73253477c60aaa19ffee1ca5a709b8cc9c7dcb97a583",
       "at": "protein/src/dependencies.rs::Effect",
       "role": "outcome",
       "members": [

@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "3db716d299f44eda5e8320a597c18fc2305c9153721848e0f0499de661895070",
+      "source": "48c544adda0d3bdbb3a0b4d733afbb74789bff52dfd8c7964a29b926f98c7c85",
       "at": "dynamics/src/areas.rs::Effect",
       "role": "payload",
       "members": [
@@ -20,7 +20,7 @@
       "parents": []
     },
     {
-      "source": "1a8f947bfdef908ddbc6352e60db9db25e3de688e5a7430d54d88731f0a9ff4d",
+      "source": "d448c3e3b993aaf95fa5aff8cfb5e79f587196d647c7a5efc92a8889fd9f8616",
       "at": "dynamics/src/articulation.rs::LinkPort",
       "role": "internal protocol",
       "members": [
@@ -36,7 +36,7 @@
       "parents": []
     },
     {
-      "source": "0b9e75af3fcf78075b752db446e2c8da6f28de10aa89cc96c080503c8bb27709",
+      "source": "fff055d00fa06a01bd6d2c216c4c68c7cdc004427f7f3f721f259392c4df7015",
       "at": "dynamics/src/material_transition.rs::Decision",
       "role": "outcome",
       "members": [
@@ -56,7 +56,7 @@
       "parents": []
     },
     {
-      "source": "2e036b1c4bcd9b5eeed31753dcfabf98e6a4629bea38b9818b8c88f6ebb39c81",
+      "source": "94434b6f3530cd7764411e6586f38daa92fa47d288d2f0d469b3ac367e870ce1",
       "at": "dynamics/src/material_transition.rs::Policy",
       "role": "parameter",
       "members": [
@@ -77,7 +77,7 @@
       ]
     },
     {
-      "source": "c8367c2814aa800b7fee86c43b6dbcca95f52835e68bb4206ea8072e61b27dc8",
+      "source": "33e5c556746415895559038d2dc9b82a4953dc511474a8e6e3b980cfde40bae5",
       "at": "dynamics/src/triggers.rs::Decision",
       "role": "outcome",
       "members": [

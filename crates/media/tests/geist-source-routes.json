@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "9b53221a88621d453e5314290ce276ae1afca26ab3411a353744a07db1010646",
+      "source": "43bb77ab37b9870ac3f4f0ac4fea2f494ac80e9dfd525a79487b949d284464a5",
       "at": "media/src/native/preview.rs::Command",
       "role": "internal protocol",
       "members": [
@@ -30,7 +30,7 @@
       "parents": []
     },
     {
-      "source": "a5bce906f0fbcebc4e22bd279e10cad9564f1f60222b4971bf024e79f18c34df",
+      "source": "462a9a7573c5da0032b0dd78cc3499fda006c48f99bd19c1903c3ac25fc721d5",
       "at": "media/src/native/session.rs::Command",
       "role": "internal protocol",
       "members": [
@@ -58,7 +58,7 @@
       ]
     },
     {
-      "source": "7c1eb0807ef7002f5f594e6f57dc0193ebb9dc8e3fb476fa72cce44c12784cd1",
+      "source": "bc9b1ce1d13eb232fb95fded886d9f6a9228af455b03d8f914f52b902aeb8f7a",
       "at": "media/src/native/session.rs::Event",
       "role": "outcome",
       "members": [

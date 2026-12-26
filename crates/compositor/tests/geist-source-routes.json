@@ -30,21 +30,21 @@
     }
   },
   "sources": [
-    {"source":"43b0447a06a58997094d5193dd33e4560a218dc2b40c5283d07804b1888cce8b","at":"compositor/src/bin/virtual-pointer.rs::main#0","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
-    {"source":"b7f45e5021515651f467a813166dfd83a58398beb93e30ce41979c36f38e8a05","at":"compositor/src/bin/virtual-pointer.rs::main#1","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
-    {"source":"9e7ef898b2a04bfd6dae1d6d075c8e6f33f86514971a378f0b970b3ecbdf233a","at":"compositor/src/bin/virtual-pointer.rs::main#2","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
-    {"source":"c92a87745330c9a62ee4ab03cf8107942b02b06b22098ffe032a72b283579687","at":"compositor/src/bin/virtual-pointer.rs::main#3","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
-    {"source":"fc3010981801196dce014aaa95bf2d3ed9e9d13b96b04de1ebd7715b66b4886f","at":"compositor/src/bin/virtual-pointer.rs::main#4","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
-    {"source":"f62732cb3ccfb6f60acc66f7b3a2098c3ed7c161a727b6994e7606da32d01714","at":"compositor/src/bin/virtual-pointer.rs::main#5","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
-    {"source":"c8da4204abc4af86cbe32f8efb650b5470ae023fe3c336b18d427bc9ed51a7ca","at":"compositor/src/seat.rs::pointer_button#0","targets":{"button":"compositor/src/seat.rs::pointer_button"}},
-    {"source":"e4d5f5aa72db196a956c70aae7287ba30d917293c8c5c6c002ec2c88a663b851","at":"compositor/src/seat.rs::pointer_button#1","targets":{"button":"compositor/src/seat.rs::pointer_button"}},
-    {"source":"234e386a8737853ccfc876f648a233bd618c59a94fab98738faf71704ebce813","at":"compositor/src/seat.rs::pointer_taken#2","targets":{"button":"compositor/src/seat.rs::pointer_taken"}},
-    {"source":"1941e51b758479458aea3b0ca2d7d166fdc3622f247e4a6def3840e5d07a0b3c","at":"compositor/src/tablet.rs::tablet_tool_button#0","targets":{"button":"compositor/src/tablet.rs::tablet_tool_button"}},
-    {"at":"compositor/src/bin/virtual-pointer.rs::main#6","source":"c598b4e0333df58b05081c9b34aa91233c2890e76827d7ff742f2d3836ba87d2","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}}
+    {"source":"fdc955ac168db69618a3db6438280d7e822858234637667ebfeb893cef3ad836","at":"compositor/src/bin/virtual-pointer.rs::main#0","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"5fe7dff10e5dcc02a1c842c1b25d2ed90d44f0e907dffacb90ac8c20d9f87af4","at":"compositor/src/bin/virtual-pointer.rs::main#1","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"b4b7243b2d9d3c8808ddd53ec1a6375bc1b20fce525834d563a69aa6014f1d09","at":"compositor/src/bin/virtual-pointer.rs::main#2","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"cef08adcedb62eaef8078877e4d447cbd96e1b4530e6666bd0872d7105bc9175","at":"compositor/src/bin/virtual-pointer.rs::main#3","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"fde7af5fe7fe3400bbb5d8651fcc1310d0f2339412154b715dd1916c4d66cb3c","at":"compositor/src/bin/virtual-pointer.rs::main#4","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"a79319ec12488c077b130d0e5655632f7b4e5d7b7025f6ff043306dfcd9618f1","at":"compositor/src/bin/virtual-pointer.rs::main#5","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"6f72af11dd3a6c480ec56b4a4123088774e623c78439633824507e459594bf6e","at":"compositor/src/seat.rs::pointer_button#0","targets":{"button":"compositor/src/seat.rs::pointer_button"}},
+    {"source":"524ac9b90639786e07f9c34a2f2280189527970fdf0b2b92d372a2077f26fe0a","at":"compositor/src/seat.rs::pointer_button#1","targets":{"button":"compositor/src/seat.rs::pointer_button"}},
+    {"source":"577cb1ea7c2bcd3d6aa1fc07085cfaa46225b015d6980556a4965e7326f1f6ff","at":"compositor/src/seat.rs::pointer_taken#2","targets":{"button":"compositor/src/seat.rs::pointer_taken"}},
+    {"source":"43b01f0014cc2940a0a0869308977d8eb40d844c13f803b09ae89f7fc342c69a","at":"compositor/src/tablet.rs::tablet_tool_button#0","targets":{"button":"compositor/src/tablet.rs::tablet_tool_button"}},
+    {"at":"compositor/src/bin/virtual-pointer.rs::main#6","source":"7612493a3752f2647cf68be86f65917810db3e53725d937a1cf7a0c9431235aa","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}}
   ],
   "supporting_types": [
     {
-      "source": "1932a7a6d1db7556e8c7c6ce629271c2e799621060ed28881b557eef8d6d5db7",
+      "source": "5d3d0bf356ca6b0b834f4db7f501cf74b30ed625b2684f4567de5150b55dfc2c",
       "at": "compositor/src/event.rs::Event",
       "role": "internal protocol",
       "members": [
@@ -127,7 +127,7 @@
       "parents": []
     },
     {
-      "source": "bec01c8e5ac014e9342cf5acd629a26773e697dc381fad14d075e37a7a57f834",
+      "source": "46d4789410457b9be2b99d7b9bf2351a803488ab7eef13f111e66c2cc2d933b2",
       "at": "compositor/src/types.rs::DecorationPolicy",
       "role": "payload",
       "members": [
@@ -142,7 +142,7 @@
       "parents": []
     },
     {
-      "source": "dba2ab93b4f1ec29da7397f36fb94fa2cbcad9b3c3cda37d515d8bddece63dbe",
+      "source": "db60a6a22960eb899449ba73751a5b1aef1918ee42b756abc8af3bb15938580e",
       "at": "compositor/src/types.rs::DropAction",
       "role": "payload",
       "members": [
@@ -158,7 +158,7 @@
       "parents": []
     },
     {
-      "source": "a19174c4cc0a5bcf2b27788fc9e988a56e58c158fd46e3453338ab6f1535aec6",
+      "source": "1c1cfbbc8e65b40a52d64f843a846c344365fb9ecf6f93ca953309de6c5d21ac",
       "at": "compositor/src/types.rs::Gesture",
       "role": "device input",
       "members": [
@@ -178,7 +178,7 @@
       "parents": []
     },
     {
-      "source": "c53ed5d1c9ae3b9494c7f7a758735f6314ca9687c85dd3df03ecd6978bed27f5",
+      "source": "53a444d047deb52eb6b8a806f3205fdd20de2ed236fc08dc8a0a1445dd390bb1",
       "at": "compositor/src/types.rs::InputSource",
       "role": "device input",
       "members": [
@@ -193,7 +193,7 @@
       "parents": []
     },
     {
-      "source": "8b12650148739ee7e447d28bb0613ca38e2ae37deb4e04f6700c993bf82adc8a",
+      "source": "14807a73a72a75278deef812b8e3709f56987921f6a9316241c6d6b013946214",
       "at": "compositor/src/types.rs::RegionOp",
       "role": "payload",
       "members": [

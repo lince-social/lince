@@ -78,6 +78,7 @@ impl<'a> Visit<'a> for Scan {
             let path = p.path.to_token_stream().to_string().replace(' ', "");
             if path.ends_with("Action::Id") || path.ends_with("Action::Fn")
                 || path.ends_with("::button") || path.ends_with("::make_button")
+                || path.ends_with("look::text_button")
             {
                 self.call(&path,"control");
             }

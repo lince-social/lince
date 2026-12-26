@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "0c914b815d5ffd54cd4e259d1b0cccd8d42d9567d894dda6112ea945a1940d2f",
+      "source": "3e869eb0adabe2184c1b6f676034e4a5d367a7f5d6d909593707c1a09aaae6ea",
       "at": "editor/src/lsp.rs::Command",
       "role": "internal protocol",
       "members": [
@@ -21,7 +21,7 @@
       "parents": []
     },
     {
-      "source": "874c55322c5a932b5178bbe63e4b9ceba4ae507bb2b8b5c736d0f4d218b08399",
+      "source": "3e5887d616ed6a1341e2d60b111d997bc42497354b21dfdb52db383d7e86cb19",
       "at": "editor/src/lsp.rs::Event",
       "role": "outcome",
       "members": [

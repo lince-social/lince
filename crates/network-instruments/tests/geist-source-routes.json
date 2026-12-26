@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "460964bdec64cb8d70c072f8f1f866b60fa84faf2b5d3b61de4a4d21a6e3ff77",
+      "source": "15cd4a55bf6a5acbac7a6c64de97a55e4939f035bdc5b75c69da49b1204c7de2",
       "at": "network-instruments/src/capture.rs::Trigger",
       "role": "payload",
       "members": [
@@ -17,7 +17,7 @@
       "parents": []
     },
     {
-      "source": "3f9cf9844b0e8652d3bb67c311110fa4a69b0e16a273a0d96177dc489b1ba1fd",
+      "source": "ae2f1677d57ab92b5609bdec8275a20ff00cff7cc411463c674a820c9756611e",
       "at": "network-instruments/src/watch.rs::Reading",
       "role": "outcome",
       "members": [
@@ -32,7 +32,7 @@
       "parents": []
     },
     {
-      "source": "ff368fcda60b370ba24561a399cbd32da8c8ccb9949bbc0c395332f5f11dbc91",
+      "source": "a3b9ca986d686c1ae37556cb73f58bde576177583feee98f3e6d5358d96cc841",
       "at": "network-instruments/src/bench.rs::Setting",
       "role": "payload",
       "members": [

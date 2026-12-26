@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "87ca8c7627cf672d010bfb0d528819ef0c4157a421d5f92d7c44bf59ad57b94c",
+      "source": "7817c59525ae3958b1eb8aea503466961edde8d5eca2d07ca0e515adb17c557c",
       "at": "worker/src/launcher.rs::CancelEvent",
       "role": "outcome",
       "members": [
@@ -20,7 +20,7 @@
       "parents": []
     },
     {
-      "source": "ef01e98541710863e15d41f5d48d042e56be37b31306713536a138ecff61868e",
+      "source": "72ce36dc3ca3d10afa5aa8bafbb8a1980db313d0a230e54ce5a618dd2c508d5e",
       "at": "worker/src/tool/ngspice.rs::Command",
       "role": "internal protocol",
       "members": [

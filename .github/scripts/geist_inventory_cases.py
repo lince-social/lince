@@ -95,6 +95,18 @@ class PrivateButton(unittest.TestCase):
         self.assertIn("The Fiote operator button must retain its private catalogue guard", self.reasons)
 
 
+class PreparationControls(unittest.TestCase):
+    def test_preparation_buttons_keep_the_private_catalogue_guard(self):
+        file = Path(__file__).resolve().parents[2] / "crates/interface/tests/geist-source-routes.json"
+        entries = {row["at"]: row for row in API["source_routes"](API["load"](file))}
+        for module in ("spaces", "sync"):
+            site = f"interface/src/geist/{module}.rs::mount#0"
+            link = entries[site]["targets"]["look::text_button"]
+            self.assertEqual((link["family"], link["member"]), ("controls", "activate"))
+            self.assertIn("controls/src/look.rs::text_button", link["via"])
+            self.assertIn("interface/src/geist/control.rs::catalog", link["via"])
+
+
 class PhysicalPanel(unittest.TestCase):
     def setUp(self):
         panel = "interface/src/canvas_host/physical/panel.rs"

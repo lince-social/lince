@@ -98,11 +98,11 @@
     }
   },
   "sources": [
-    {"source":"e660a1b596c03bbaf514598a4bf4299f005467dad8d89ba136a77c9286d8d5ea","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
+    {"source":"be29276f37f0dabdf0415254f9147aba8b23ffe337a96bde2b0eda42b5400bbe","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
   ],
   "supporting_types": [
     {
-      "source": "8c5d15ee22f58c025d7c75d2e97c57b99d48b8ac58c0f0af54a311f3b8c86db9",
+      "source": "b7214a4487417cfe7cf0ba5740879fbffec0e207ad16a8e9500db2e06bbed1b3",
       "at": "wire/src/drag.rs::DropAction",
       "role": "payload",
       "members": [
@@ -117,7 +117,7 @@
       "parents": []
     },
     {
-      "source": "4a3ab1fb60b15801b04737fd5935d1ce0750ea3824c8b9092dff33a226ae0886",
+      "source": "b7983acf0a02d2219395bcedee40f6ec949a8c0c9d52c2e9515d4fc596d885a7",
       "at": "wire/src/dynamics.rs::DynContentEvent",
       "role": "outcome",
       "members": [
@@ -136,7 +136,7 @@
       "parents": []
     },
     {
-      "source": "32de0db664dd02804a929b42cba3d2d82914b462534942ad78d03ae58a1bec67",
+      "source": "8af426dab980f73d07c2ab864ed58a8611428f1ac2bd032d1d439420df00de88",
       "at": "wire/src/dynamics.rs::DynEvent",
       "role": "outcome",
       "members": [
@@ -155,7 +155,7 @@
       "parents": []
     },
     {
-      "source": "6d32a899132376e852bbb70d455a4f2f83806241c12b04909120acfdf9ddca31",
+      "source": "351987654716592abd0b9d9aef60410c25c3f4a6556678c6163015dcc2f69e64",
       "at": "wire/src/dynamics.rs::QuantityOp",
       "role": "parameter",
       "members": [
@@ -182,7 +182,7 @@
       ]
     },
     {
-      "source": "298b7df99e68b118223462f68427c0ec3303b418155b4148ddd67d7f2d1964f1",
+      "source": "d863857cd2d860f916e5fdf409af71d6565a2b3497fca41c4d89b08495cf1d4b",
       "at": "wire/src/event.rs::AccessAction",
       "role": "device input",
       "members": [
@@ -200,7 +200,7 @@
       "parents": []
     },
     {
-      "source": "83232880e871fe9a604a8add52a363f0dfd56d3014716ee9e44eaa5c3dfe6a82",
+      "source": "f4dfde28b858f688d6a82dda88cb286716d7a6863d0bc93bc4fc7159abe475f5",
       "at": "wire/src/event.rs::ImeEvent",
       "role": "device input",
       "members": [
@@ -216,7 +216,7 @@
       "parents": []
     },
     {
-      "source": "95fedcfcfa354fc200b6dacb55b9423d6bd37b0896c5d8a7db7217d2a0d4667a",
+      "source": "0fce33454db46cfba2b286548443eaa22d76e2a270abe623046293ca2d28b275",
       "at": "wire/src/event.rs::SwitcherEvent",
       "role": "outcome",
       "members": [
@@ -233,7 +233,7 @@
       "parents": []
     },
     {
-      "source": "1e4f3cc0cd933b71dcc689e844cc44d7d4aefcabbf5aa12a316d04f7bf20ff7a",
+      "source": "90a68b4da15fb78c24097aa6fb6013de4aed2d9e25412539c0bf0bd2270bd66e",
       "at": "wire/src/event.rs::UiEvent",
       "role": "internal protocol",
       "members": [
@@ -293,7 +293,7 @@
       "parents": []
     },
     {
-      "source": "db4991295f1328f7621fc5b159d741fff82f8122d5e98a54523ac2f49b7b9b6d",
+      "source": "90da898700ba353469e09ba63da3d1f9cc326ddc4e610ebe6d68a5b4199ea5f9",
       "at": "wire/src/txn.rs::FocusRequest",
       "role": "payload",
       "members": [
@@ -309,7 +309,7 @@
       "parents": []
     },
     {
-      "source": "8d54f3c37ec85278cc7e65cb6adaba361d82d9e89d57412ea4c1a6e018e68467",
+      "source": "dad2c7b988795dc59450fc5faec6909965ff75581fc5f3985e2dad6d5db2e2a3",
       "at": "wire/src/txn.rs::ShellRequest",
       "role": "internal protocol",
       "members": [

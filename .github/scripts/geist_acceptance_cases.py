@@ -129,6 +129,27 @@ class MeasurementIsolation(unittest.TestCase):
                              [str(bundle / host), str(bundle / other)])
 
 
+class FioteEvidence(unittest.TestCase):
+    def test_both_service_verdicts_are_required(self):
+        product = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_product.py"
+        runner = runpy.run_path(str(product))
+        program = "test-cell-services-lince_cell_services"
+        first, second = runner["FIOTE_CASES"]
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            for cases in ([first], [second], [first, second]):
+                with self.subTest(cases=cases):
+                    (output / (program + ".log")).write_text(
+                        "".join(f"test {case} ... ok\n" for case in cases)
+                        + f"test result: ok. {len(cases)} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+                    status = dict(case=program, exit_code=0)
+                    if len(cases) == 2:
+                        runner["collect_tests"](status, output, {"full": True}, None)
+                    else:
+                        with self.assertRaisesRegex(AssertionError, "Missing Fiote service verdict"):
+                            runner["collect_tests"](status, output, {"full": True}, None)
+
+
 class PlacementEvidence(unittest.TestCase):
     def setUp(self):
         product = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_product.py"

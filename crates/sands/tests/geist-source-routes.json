@@ -37,10 +37,10 @@
     }
   },
   "sources": [
-    {"source":"5fc6f6f00bc73b829abb4449853677d509a9b648883ca02a6d313b3a74c95019","at":"sands/src/overview.rs::overview#0","targets":{"look::make_button":"look.make_button"}},
-    {"source":"39a27d3ec58a4a2fbe5c86747fd68770d101c02bdfba4955930eae092d1ec960","at":"sands/src/sand.rs::build#0","targets":{"look::make_button":"look.make_button"}},
-    {"source":"ab7c7a42707c84b56e2b36830c480b13d71bc7929adf14921d292a7bef671d1c","at":"sands/src/settings.rs::changing#0","targets":{"look::button":"look.button"}},
-    {"source":"529319732859911df58dafa71b0636b2f5cc129fc81a720147d165454a232370","at":"sands/src/settings.rs::build#1","targets":{"look::button":"look.button"}},
-    {"source":"532b6f7ea6bd3b96a58366490d30bcad1196ac2cc62b4f233701110f1c7d323b","at":"sands/src/settings.rs::text_areas#2","targets":{"look::button":"look.button"}}
+    {"source":"866d488eeff2bc21a21115e67caf9c565fdae5fde723703dc6c25892e1e790bb","at":"sands/src/overview.rs::overview#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"a9a790482d924987298b67ace38560874d4ebdf1c943a826c08cf9fdc9cb87dd","at":"sands/src/sand.rs::build#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"f1b75eaa3d30a3cba548d1d157812a7732c457dc1ac08784b40d0b7226b45545","at":"sands/src/settings.rs::changing#0","targets":{"look::button":"look.button"}},
+    {"source":"0e9475d9ff73905fe0c85ce3c36993c1bbceda9c14c0d785a4d6ba98122bbd62","at":"sands/src/settings.rs::build#1","targets":{"look::button":"look.button"}},
+    {"source":"6d8caff01dd90f8097f8792bd9b9756fd471ac29aa21879779ddcb8d94b72a85","at":"sands/src/settings.rs::text_areas#2","targets":{"look::button":"look.button"}}
   ]
 }

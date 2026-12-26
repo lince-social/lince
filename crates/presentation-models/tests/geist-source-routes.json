@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "b21bfb758f0f7836c722121c28cbfc31e7decb8f6f3671b48adbbcd5cfadba5d",
+      "source": "863fe48914dca177511c012aa703a69d4cbd694fcc92877b6c75a72199be584c",
       "at": "presentation-models/src/settings.rs::Control",
       "role": "parameter",
       "members": [

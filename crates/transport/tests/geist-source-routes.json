@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "51d745246ce29f91607d46ba7d49fc4209b45096132feb53ff6f60875489f708",
+      "source": "a700327f7d2453a309fa50e0d3c869216050037d015da39e72c883ac027b6903",
       "at": "transport/src/command.rs::Event",
       "role": "outcome",
       "members": [
@@ -13,7 +13,7 @@
         "Finished"
       ],
       "via": [
-        "transport/src/terminal/commands.rs::handle",
+        "transport/src/terminal/commands.rs::dispatch",
         "transport/src/terminal/commands.rs::start"
       ],
       "reason": "The private Command journal records start, output, resize and exit. The read operation pages those events at an authenticated run offset.",
@@ -25,7 +25,7 @@
       ]
     },
     {
-      "source": "78403907f99d6da2e7f2e7fd5ce93d11e7da6eb1900fb14c104a6609e5d65a8f",
+      "source": "52c048576b3042bbcc9652555279a47f1fa7e43280d47afabbb9260cb7e5b9d5",
       "at": "transport/src/sync_events.rs::SyncEvent",
       "role": "internal protocol",
       "members": [

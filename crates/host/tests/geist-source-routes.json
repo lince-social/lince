@@ -241,11 +241,11 @@
     }
   },
   "sources": [
-    {"source":"7983677c556573a499159e78eaeb7a0c6b4cd794c0b0b53b13944ead75d18f9f","at":"host/src/external.rs::Action","targets":{"BrightnessDown":"Action.BrightnessDown","BrightnessUp":"Action.BrightnessUp","VolumeDown":"Action.VolumeDown","VolumeUp":"Action.VolumeUp","VolumeMute":"Action.VolumeMute","MicrophoneMute":"Action.MicrophoneMute","MediaPlayPause":"Action.MediaPlayPause","MediaNext":"Action.MediaNext","MediaPrevious":"Action.MediaPrevious","ScreenshotScreen":"Action.ScreenshotScreen","ScreenshotRegion":"Action.ScreenshotRegion","Editor":"Action.Editor","DisplayOff":"Action.DisplayOff","DisplayOn":"Action.DisplayOn"}}
+    {"source":"361913f8a02c56bbbcd2c86b595636fa0b9a0b17b112cc20dbe2f95ab37a2af3","at":"host/src/external.rs::Action","targets":{"BrightnessDown":"Action.BrightnessDown","BrightnessUp":"Action.BrightnessUp","VolumeDown":"Action.VolumeDown","VolumeUp":"Action.VolumeUp","VolumeMute":"Action.VolumeMute","MicrophoneMute":"Action.MicrophoneMute","MediaPlayPause":"Action.MediaPlayPause","MediaNext":"Action.MediaNext","MediaPrevious":"Action.MediaPrevious","ScreenshotScreen":"Action.ScreenshotScreen","ScreenshotRegion":"Action.ScreenshotRegion","Editor":"Action.Editor","DisplayOff":"Action.DisplayOff","DisplayOn":"Action.DisplayOn"}}
   ],
   "supporting_types": [
     {
-      "source": "e98db2a4495f7da1ea275ac9d07c941c7c5601d8881daeb0a23660232bffe4b8",
+      "source": "3a559b204e2166ff1310bf032894ef74ab5fb33250df5ad7255081cb5ce12b06",
       "at": "host/src/desktop.rs::DesktopAction",
       "role": "internal protocol",
       "members": [
@@ -319,7 +319,7 @@
       "parents": []
     },
     {
-      "source": "57316dc7855acefeffcb5cd75fce3b077832967267d3bef7552a8c2a6826dee3",
+      "source": "09934362adaab3a1fdb7fe7bc6629c24acaba1cf0e88bac8d8746c3a9805a64a",
       "at": "host/src/desktop.rs::HostEvent",
       "role": "outcome",
       "members": [
@@ -337,7 +337,7 @@
       "parents": []
     },
     {
-      "source": "1c2099d7cc20e337dcc440db2633f6cbce6fc142c63606b4d9be99cbc10989cc",
+      "source": "b1dfd675d1e5076c2ea73d928a5c1a84b1dcb73cc43c0f8b09854cdd00b56524",
       "at": "host/src/desktop.rs::HostRequest",
       "role": "internal protocol",
       "members": [
@@ -374,7 +374,7 @@
       "parents": []
     },
     {
-      "source": "328902c722d2492b8af3b02373ced43421ba7a7ecb4117eac13a47186a29ff4b",
+      "source": "6cb334f4fd639496fb7cc5d56b5cc10c6bc705500959dddc9dabc48d353293d1",
       "at": "host/src/display.rs::DisplayAction",
       "role": "internal protocol",
       "members": [
@@ -416,7 +416,7 @@
       ]
     },
     {
-      "source": "0e005c7c952f40e72e63182eaa9771aba5d2c125c71d0bb32032334ca2542b4f",
+      "source": "3efc4c163d50bed04c8e7a0fbf37c89e7193b902ed3ecca653a93f2f94f87b91",
       "at": "host/src/input/absolute.rs::AbsoluteCommand",
       "role": "internal protocol",
       "members": [
@@ -433,7 +433,7 @@
       "parents": []
     },
     {
-      "source": "ca4b8a3e3037f912c62591b5a19020fa99b09cb023ae9d8f53da4107be9b3433",
+      "source": "b10bfbd193871873dfd52274ecd0b19be04a2111dbff361ba4035101ed35381a",
       "at": "host/src/testing/mod.rs::Event",
       "role": "internal protocol",
       "members": [

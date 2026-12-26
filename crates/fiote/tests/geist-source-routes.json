@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "41dd3263ab627ad310ab7fc769f763c5d15afb70ff693b68a77e91a72b48487d",
+      "source": "10ccccb952c28f2954b5478971c2cd4fc4f96c1bb4676aaee668c755d17491aa",
       "at": "fiote/src/communication/provider.rs::Message",
       "role": "payload",
       "members": [
@@ -33,7 +33,7 @@
       ]
     },
     {
-      "source": "c767bee0d2e4e603ac2b9fafe6febc1d92b84ec055a5fe38bb5b5374d39e5c22",
+      "source": "e7874fcbbdb19d2ad5ca873334c5f60578307e43448a6f712f5218ca5f2deff0",
       "at": "fiote/src/communication/speech/segment.rs::Event",
       "role": "outcome",
       "members": [

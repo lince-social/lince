@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "d54bb4bfb97ccbd36b49f129738e306655ad2d4ee4bb4075193c1ef91ab00b66",
+      "source": "500b83801c7018ad2bbb6f69bbc9378e3c14cf69c914ebfb6b6ccddc03ef83a4",
       "at": "av/src/audio/service.rs::AudioEvent",
       "role": "outcome",
       "members": [
@@ -23,7 +23,7 @@
       "parents": []
     },
     {
-      "source": "ba6bd2d38f0f458f05b187f463638ab6c0f2e6123036148cf40afa4df9c66087",
+      "source": "ecfad2ac1b1021177a82e380223e88bc857ea6139a40031f4889bf3fe8b4c018",
       "at": "av/src/audio/service.rs::TakeEvent",
       "role": "outcome",
       "members": [
@@ -39,7 +39,7 @@
       "parents": []
     },
     {
-      "source": "d92e4fdd07e9dc1fabfdd6ba28b8ab0b11be1d1c67882f7680a1aeb8e1cc1c45",
+      "source": "244e84a9c048c66c499c2bea32b11b3211dfc924d34f2be5565db0c436fb43df",
       "at": "av/src/camera.rs::CameraEvent",
       "role": "outcome",
       "members": [
@@ -55,7 +55,7 @@
       "parents": []
     },
     {
-      "source": "015675886c9d8d0556c7f0533412de5fb2cc0dc75ce9d736ed58be9d17cd9469",
+      "source": "2b847202715d372e229c213a2b31dbd93c65a024e6358bf9c1db5f6c974fd59a",
       "at": "av/src/feed/ingress.rs::Operation",
       "role": "payload",
       "members": [
@@ -75,7 +75,7 @@
       "parents": []
     },
     {
-      "source": "71e2cd3560b74194959f9fc8d2303eb937b8feb45c5620db3fb872ffd40429a9",
+      "source": "03e7d073f99a24fb7209c433f4bc8b5ca83602751fe12c0079d3b2c115bb252d",
       "at": "av/src/player.rs::Command",
       "role": "internal protocol",
       "members": [
@@ -99,7 +99,7 @@
       "parents": []
     },
     {
-      "source": "30822b04c36367bec7e6c307e427fe6bcfed9be679fd37d1d274f31ffd77d2c0",
+      "source": "8a2ee98ef40e3fd1d32bb6507754a4e84c4d886bc03aae5b90ea984b15c63dc6",
       "at": "av/src/player.rs::Event",
       "role": "outcome",
       "members": [
@@ -116,7 +116,7 @@
       "parents": []
     },
     {
-      "source": "5ae843308a80b858d6b8f7a1d55c4336f5c3fe6de731dd09d62c62496f04b7ea",
+      "source": "8ea471257db4cc83150de14f9c85de709ae18e92613dfab084fd661af9771be1",
       "at": "av/src/vision_watch.rs::Predicate",
       "role": "parameter",
       "members": [
@@ -145,7 +145,7 @@
       ]
     },
     {
-      "source": "2b32564a1c5d52132e9be0f833e11207c2576da3e910d2c364f8139304bf055c",
+      "source": "881e708484456969fff64532d56ce5c3c2bb0d903be28ad291293a496e7f23ff",
       "at": "av/src/feed/observation.rs::Reading",
       "role": "device input",
       "members": [
@@ -163,7 +163,7 @@
       "parents": []
     },
     {
-      "source": "d3e808303509278ca91f5616c9655dc25150d312c906a203455034e8ce6ec5a7",
+      "source": "068fb8cc067f90307141a2c878709ebf53df22c1d8e4dcd32f5bba20d7397a4e",
       "at": "av/src/feed/observation.rs::NoAction",
       "role": "uninhabited",
       "members": [],

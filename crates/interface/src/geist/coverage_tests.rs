@@ -338,6 +338,10 @@ async fn run_group(name: &str, work: impl std::future::Future<Output = Cases>) -
 
 #[tokio::test]
 async fn attached_desktop_reports_only_observed_native_receipts() {
+    let revision=option_env!("LINCE_REVISION").or(option_env!("GIT_REVISION"));
+    if let Some(revision)=revision {
+        utils::build_info::set_revision(revision);
+    }
     let dir=tempfile::tempdir().unwrap();
     let (content,block)=headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
     let mut stage=StageDouble::new(content,block,[1024.,768.]);
@@ -356,6 +360,9 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     };
     assert_eq!(report["deployments"]["desktop"],"available");
     assert_eq!(report["deployments"]["design"],"available");
+    if let Some(revision)=revision.filter(|s|s.len()==40 && s.bytes().all(|c|c.is_ascii_hexdigit())) {
+        assert_eq!(report["implementation"]["revision"],revision);
+    }
     let mut names=json!({});
     for family in ["items","builders"] {
         names[family]=engine.geist(None,Request::Describe{owner:Some("native".into()),

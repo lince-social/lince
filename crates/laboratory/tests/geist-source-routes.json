@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "7086ece3b3d9cd7f92c07082e9ef18d88d0f24542017d3bce433e057d54aaeb8",
+      "source": "eacd8698e81cc1d33f1cc6be4803a0084b30df6f8a1b42646a2e2ccadffb1712",
       "at": "laboratory/src/bracket/kernels.rs::Operation",
       "role": "internal protocol",
       "members": [
@@ -32,7 +32,7 @@
       "parents": []
     },
     {
-      "source": "a669675ce4b9590bca07addee4b3b00d7a9af9b02b7bb18803cdcd9ff33cdb51",
+      "source": "6d6ea39f64621805413313364f1989f68cc9179ff0f15d305fc8478c73ab1e48",
       "at": "laboratory/src/firmware_mcu/board.rs::Action",
       "role": "parameter",
       "members": [
@@ -54,7 +54,7 @@
       ]
     },
     {
-      "source": "b1f86743c590b60a5fa075cc06a0cf8f274934f859270e2da13ec012e5c97786",
+      "source": "d3d265814d2f5b9d2999324d2de14bc19244602a40350a1b215e910c2743ec10",
       "at": "laboratory/src/geist/control/binding.rs::Decision",
       "role": "outcome",
       "members": [
@@ -78,7 +78,7 @@
       ]
     },
     {
-      "source": "da5d435dedbbbf69cf33263a85096693eec308f62f925ae57098c2e0c6fe321c",
+      "source": "60f41e92605dcad1753f04a025e82ed4bbad6383264c611cda6369125703d1c8",
       "at": "laboratory/src/geist/control/model/legacy.rs::Policy",
       "role": "internal protocol",
       "members": [
@@ -102,7 +102,7 @@
       ]
     },
     {
-      "source": "89c1c94ab86b3b719c051bb89d8ff79bb7264b448182492409ce0e8c7dfd37dd",
+      "source": "ae796c50fa5a28187b064f916bdf6ec5c43aa923a8fa5bb644fadb1c0182f68b",
       "at": "laboratory/src/geist/control/model/onnx/ops.rs::Op",
       "role": "internal protocol",
       "members": [
@@ -134,7 +134,7 @@
       ]
     },
     {
-      "source": "b0ef8d60abbfe099005071a24489f5f2ac0569af75e11fccd3571b81c35ecdf2",
+      "source": "9865142f6b2cb1aab5af4c80b3b336eadd12990bc850ee1da4b4c7fb1231b7f7",
       "at": "laboratory/src/geist/control/policy.rs::Policy",
       "role": "internal protocol",
       "members": [
@@ -155,7 +155,7 @@
       ]
     },
     {
-      "source": "24d974332d8f1a698eab21491f133e956af2a4f71c49a541787bc7abd1519433",
+      "source": "d6a0818d1e718ae5a95a944e8d5e8b818db876673fc2258bb9a01181d455746d",
       "at": "laboratory/src/geist/control/project.rs::Method",
       "role": "parameter",
       "members": [
@@ -179,7 +179,7 @@
       ]
     },
     {
-      "source": "2567dffbcaed1b6bebc7b7e28093e6e9d63beadb5875140220c064027fa25e63",
+      "source": "a8bbf032a80aeedb123195fed4c7ee4a8a62fdd2b0c41d53d8237de5da5aac1b",
       "at": "laboratory/src/geist/control/scene/motion/action.rs::Effect",
       "role": "outcome",
       "members": [
@@ -201,7 +201,7 @@
       ]
     },
     {
-      "source": "fe994ae25e38319a6340e306eb7293e6f40bc88405a0c6c88f0bbe86c3aa37b6",
+      "source": "22315d2680a71339f096ac64e6bb2f0863fe473b3bb5bd44cbef40fc518d8aae",
       "at": "laboratory/src/geist/control/worker/campaign.rs::Method",
       "role": "parameter",
       "members": [
@@ -231,7 +231,7 @@
       ]
     },
     {
-      "source": "6a3526b7d5d925d5c2688b7fb8b1e5a02e58abd3ca4b0a944cada860e87506be",
+      "source": "0da5612ee5d1804dad4366c894a6685bdd3137b12c5edcf4f94dc0e457fb1cfc",
       "at": "laboratory/src/geist/goals.rs::Edit",
       "role": "parameter",
       "members": [
@@ -256,7 +256,7 @@
       ]
     },
     {
-      "source": "19f9ebbcde7e920b77fa95e974f74f2b738b5b8529f37f717ecb3af6d30929a5",
+      "source": "a649ef4e29155d624a3cd0d51625b2b7d97cd3848b58797626858812fc4e915d",
       "at": "laboratory/src/geist/learning/karma/offline.rs::Request",
       "role": "parameter",
       "members": [
@@ -275,7 +275,7 @@
       ]
     },
     {
-      "source": "1b9e801f794e28486a4679beaad8087a278188bb2e689d6f51cdc0d76a67a6ad",
+      "source": "d68e20cc5724b28a6ba6f6c6d7a596a24b6bee2b00b478a48e636729727d71fc",
       "at": "laboratory/src/geist/runtime.rs::Decision",
       "role": "outcome",
       "members": [
@@ -297,7 +297,7 @@
       ]
     },
     {
-      "source": "e58abe696287cea95f031a37e463a8769af6371db72c8bf9515ba882e0bb7f05",
+      "source": "cd47acb1ac044ad38148841d94b7c45dc4ce3230ee4fa7c2b9303d59cabb7640",
       "at": "laboratory/src/geist/runtime/authority.rs::Command",
       "role": "payload",
       "members": [
@@ -321,7 +321,7 @@
       ]
     },
     {
-      "source": "79b6348e02122b3e19a7e37eb4f685fd50a8a74eddb7a54bb565c9aaafcd7ac4",
+      "source": "3adae75921f3f144687d406625c28b68f2954588732374bfe3d4d47d87514467",
       "at": "laboratory/src/geist/runtime/authority.rs::LimitPolicy",
       "role": "parameter",
       "members": [
@@ -341,7 +341,7 @@
       ]
     },
     {
-      "source": "59afc07ab3b5ecc74b3cf27bbb0dbb245dec3551bc0f72768ec9278bcd5f635f",
+      "source": "33c2a8120d38728612d0f396640395ea6bf3b4b126bf9b4d36e11765b81c086a",
       "at": "laboratory/src/geist/runtime/room.rs::Event",
       "role": "parameter",
       "members": [
@@ -369,7 +369,7 @@
       ]
     },
     {
-      "source": "ea5028e981be42bd142b6ea678cad67bd6a65ef7a123a9ba158d29d96ff5d2d5",
+      "source": "6c2b9d07b5258ccb6950fe21a66eddf5ffbec0b318f3c0a63895f98c5a714c49",
       "at": "laboratory/src/geist/scenarios.rs::WaterPolicy",
       "role": "internal protocol",
       "members": [
@@ -390,7 +390,7 @@
       ]
     },
     {
-      "source": "2d78371872ee56feb5cbe2f5415009455a66af3a134a3742571de3ba941b3237",
+      "source": "d1ce4cac871bc6707605edf62629859db35017c3be7785f5ce2e94520a30ff59",
       "at": "laboratory/src/geist/scenarios/bridge.rs::Policy",
       "role": "parameter",
       "members": [
@@ -410,7 +410,7 @@
       ]
     },
     {
-      "source": "9d4497cdc47d9bc1ad7f88357164b7974224f1b141a9efd685c83920c1d3a8d4",
+      "source": "bbbc582369427bc0dcd8da9844eaab8b92590d0aad28bb4d9641cd6d40562c60",
       "at": "laboratory/src/geist/site/project/publication/author.rs::DesignCommand",
       "role": "parameter",
       "members": [

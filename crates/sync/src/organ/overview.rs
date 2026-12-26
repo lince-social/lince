@@ -11,28 +11,28 @@ fn status(row: &Value, snap: &Value) -> (String, String, u32) {
             .and_then(|r| r["extension"]["cells"].as_array())
             .map(Vec::len);
         let devices = match count {
-            None => "Set up devices".to_owned(),
-            Some(1) => "1 device".to_owned(),
-            Some(n) => format!("{n} devices"),
+            None => look::tr_text("Set up devices").to_owned(),
+            Some(1) => look::tr_text("1 device").to_owned(),
+            Some(n) => format!("{n} {}", look::tr_text("devices")),
         };
-        return ("This Cell".into(), devices, look::INK);
+        return (look::tr_text("This Cell").into(), devices, look::INK);
     }
     if !c.is_object() {
         return (
             string(row, "body").into(),
-            "Address only".into(),
+            look::tr_text("Address only").into(),
             look::MUTED,
         );
     }
     let mut identity = pages::fingerprint(string(c, "node_id"));
     let (state, ink) = if c["trust"] == "blocked" {
-        ("Blocked", look::DANGER)
+        (look::tr_text("Blocked"), look::DANGER)
     } else if c["pending_introduction"] == true {
-        ("Pending", look::WARNING)
+        (look::tr_text("Pending"), look::WARNING)
     } else if c["trust"] != "known" {
-        ("Unverified", look::WARNING)
+        (look::tr_text("Unverified"), look::WARNING)
     } else {
-        ("Known", look::INK)
+        (look::tr_text("Known"), look::INK)
     };
     if c["trust"] == "blocked" {
         return (identity, state.into(), ink);
@@ -87,6 +87,7 @@ fn link(
     }
     look::label(w, row, look::SECTION, look::MUTED, "›");
     look::make_button(w, row, Some(name.into()), open);
+    w.set_navigates(row, true);
     look::hover_visual(
         w,
         row,
@@ -110,13 +111,13 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
         move |w| {
             let v = w.get(snap);
             match rows(&v, "organs").len() {
-                0 if v.is_null() => "Loading Organs…".into(),
+                0 if v.is_null() => look::tr_text("Loading Organs…").into(),
                 1 => "1 Organ".into(),
                 n => format!("{n} Organs").into(),
             }
         },
     );
-    button(w, bar, "Register Organ", move |w| {
+    look::primary_button(w, bar, look::tr_text("Register Organ"), move |w| {
         nav.open(w, Route::Register)
     });
     let list = look::stack(w, root);
@@ -165,14 +166,14 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                 note(
                     w,
                     empty,
-                    "Add a contact with a pairing code or register an address.",
+                    look::tr_text("Add a contact with a pairing code or register an address."),
                 )
             });
         }
     });
     let more = look::wrap_row(w, root);
-    button(w, more, "My devices", move |w| nav.open(w, Route::Devices));
-    button(w, more, "Local settings", move |w| {
+    button(w, more, look::tr_text("My devices"), move |w| nav.open(w, Route::Devices));
+    button(w, more, look::tr_text("Local settings"), move |w| {
         nav.open(w, Route::Settings)
     });
 }
@@ -181,25 +182,25 @@ pub(super) fn register(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, snap: Sig
     note(
         w,
         root,
-        "Save an address without pairing or granting access.",
+        look::tr_text("Save an address without pairing or granting access."),
     );
-    let name = field(w, root, "Name", "", 256);
-    let address = field(w, root, "Address", "", 2048);
+    let name = field(w, root, look::tr_text("Name"), "", 256);
+    let address = field(w, root, look::tr_text("Address"), "", 2048);
     let saved = w.signal(None::<(String, String)>);
     let panel = p.clone();
     let status = p.feedback();
     let send = look::action_button(
         w,
         root,
-        "Save Organ",
+        look::tr_text("Save Organ"),
         p.busy,
         look::ActionStyle::Primary,
         move |w| {
             let head = value(w, name);
             let body = value(w, address);
             for (field, input, problem) in [
-                (name, &head, "Enter an Organ name."),
-                (address, &body, "Enter an address."),
+                (name, &head, look::tr_text("Enter an Organ name.")),
+                (address, &body, look::tr_text("Enter an address.")),
             ] {
                 if input.trim().is_empty() {
                     w.set_focus(Some(field));
@@ -230,7 +231,7 @@ pub(super) fn register(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, snap: Sig
                 .any(|r| r["uid"] == id && r["head"] == label.trim())
             {
                 w.untrack(|w| {
-                    button(w, root, "Open registered Organ", move |w| {
+                    button(w, root, look::tr_text("Open registered Organ"), move |w| {
                         nav.open(w, Route::Organ(id.clone(), Detail::Summary))
                     })
                 });
@@ -266,7 +267,7 @@ pub(super) fn details(
             let data = w.peek(snap).unwrap_or_default();
             let Some(row) = rows(&data, "organs").iter().find(|r| r["uid"] == uid) else {
                 line(w, body, "This Organ is no longer in the list.");
-                button(w, body, "Back to overview", move |w| {
+                button(w, body, look::tr_text("Back to overview"), move |w| {
                     nav.open(w, Route::Home)
                 });
                 return;
@@ -293,7 +294,7 @@ pub(super) fn details(
                             let n = w.peek(reload).unwrap_or_default();
                             w.set(reload, n.wrapping_add(1));
                         });
-                        button(w, actions, "Cancel", move |w| {
+                        button(w, actions, look::tr_text("Cancel"), move |w| {
                             w.set(ask, false);
                             w.set_focus(Some(reset));
                         });
@@ -339,10 +340,10 @@ pub(super) fn details(
                     }
                     if local {
                         let actions = look::wrap_row(w, body);
-                        button(w, actions, "Local settings", move |w| {
+                        button(w, actions, look::tr_text("Local settings"), move |w| {
                             nav.open(w, Route::Settings)
                         });
-                        button(w, actions, "My devices", move |w| {
+                        button(w, actions, look::tr_text("My devices"), move |w| {
                             nav.open(w, Route::Devices)
                         });
                     }
@@ -364,16 +365,16 @@ pub(super) fn details(
                     if contact {
                         pages::contact_settings(p, w, body, row);
                     } else if !local {
-                        section(w, body, "Registered address");
+                        section(w, body, look::tr_text("Registered address"));
                         form(
                             p,
                             w,
                             body,
-                            "Save Organ",
+                            look::tr_text("Save Organ"),
                             json!({"action":"edit-record-text","target":uid,"head":"","body":""}),
                             vec![
-                                text("/head", "Name", name),
-                                text("/body", "Address", string(row, "body")),
+                                text("/head", look::tr_text("Name"), name),
+                                text("/body", look::tr_text("Address"), string(row, "body")),
                             ],
                             None,
                         );
@@ -381,7 +382,7 @@ pub(super) fn details(
                             p,
                             w,
                             body,
-                            "Delete Organ",
+                            look::tr_text("Delete Organ"),
                             json!({"action":"delete-record","target":uid}),
                             vec![],
                             Some("Delete this Organ Record?"),
@@ -418,7 +419,7 @@ fn identity_page(w: &mut W, body: Node, snap: Signal<Value>, uid: &str) {
                 .and_then(|r| r["extension"]["invite"].as_str())
                 .filter(|s| !s.is_empty())
             {
-                section(w, body, "Pairing code");
+                section(w, body, look::tr_text("Pairing code"));
                 pages::qr_code(w, body, invite);
             } else {
                 note(w, body, "Pairing code unavailable");

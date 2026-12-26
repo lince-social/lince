@@ -316,3 +316,55 @@ fn registration_requires_an_address_and_deletion_requires_a_second_press() {
     click(&mut d, "Back to overview");
     assert!(d.find(Role::Button, "East").is_none());
 }
+
+#[test]
+fn recovery_retries_only_the_chosen_local_envelope_and_reads_the_new_status() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "Organ pages");
+    click(&mut d, "Mail");
+    click(&mut d, "Check saved message recovery");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1, Request::Organ(Command::Act(v))
+        if v["action"] == "mailbox-saved-status")
+    );
+    finish(
+        &mut d,
+        &calls,
+        json!({"saved_mail":[
+            {"uid":"gone","state":"expired","attempts":4},
+            {"uid":"recover","state":"quarantine","attempts":8,"error":"Try again"}
+        ]}),
+    );
+    click(&mut d, "Retry recovery");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1, Request::Organ(Command::Act(v))
+        if v == &json!({"action":"mailbox-retry-saved", "uid":"recover"}))
+    );
+    finish(&mut d, &calls, json!({"imported":1,"saved_mail":[]}));
+    assert!(d.find(Role::Button, "Retry recovery").is_none());
+    assert!(d.find(Role::Label, "Imported locally · 1").is_some());
+}
+
+#[test]
+fn mail_keeps_one_target_and_rechecks_it_at_confirmation() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "Organ pages");
+    click(&mut d, "Mail");
+    click(&mut d, "Carriers and pickup points");
+    let target = d.find(Role::TextInput, "Organ UID").unwrap();
+    click(&mut d, "Send mail now");
+    assert_eq!(calls.borrow().len(), 1);
+    d.w().set_field_text(target, "a");
+    click(&mut d, "Stop carrying");
+    d.w().set_field_text(target, "b");
+    click(&mut d, "Confirm");
+    assert_eq!(calls.borrow().len(), 1);
+    click(&mut d, "Back");
+    click(&mut d, "Carriers and pickup points");
+    assert_eq!(d.c.w.field_text(target), Some("b"));
+    click(&mut d, "Send mail now");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1, Request::Organ(Command::Act(v))
+        if v == &json!({"action":"mailbox-mail-now", "organ_uid":"b"}))
+    );
+}

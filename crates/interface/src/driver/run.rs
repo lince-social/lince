@@ -2794,9 +2794,9 @@ mod tests {
             };
             for hovered in [false, true] {
                 let fill = look::choice_fill(true, hovered);
-                let ratio = contrast(rgb(table.readable_on(look::INK, fill)), rgb(fill));
+                let ratio = contrast(rgb(table.readable_text_on(look::INK, fill)), rgb(fill));
                 assert!(
-                    ratio >= 3.0,
+                    ratio >= 4.5,
                     "{scheme:?} selected contrast {ratio}, hover {hovered}"
                 );
             }

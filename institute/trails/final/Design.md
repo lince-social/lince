@@ -6,7 +6,9 @@
 
 ## How to start the refactor
 
-**The next implementation belongs on a dedicated branch in a separate Git worktree.** The owner approved this exception for the redesign. Start from current `main`, record the base revision and keep unrelated changes out. Make small, reviewable commits by workflow. Reconcile changes that land on `main` during the work, repeat the affected checks and apply the [merge criteria](#release). Merge into `main`, push, verify the remote revision, then remove only the completed worktree and its temporary branch.
+**Work directly on `main` under the current [repository instructions](../../../AGENTS.md).** Keep each change scoped to a working task. Record the base revision, reconcile concurrent changes, repeat affected checks and push coherent commits. Keep unverified paths open in the [evidence report](#release).
+
+**Run builds in GitHub Actions.** Prefer a debug build for development, desktop replays and visual review. Use release only when required, including performance measurements. Reuse a matching debug artifact across cases. Local focused tests are fine. Move heavy compilation, large suites and parallel runs to Actions whenever possible. Trigger workflows manually and wait for any tests you start.
 
 Begin with the running application, its source and its tests. Inspect the real component in its workspace, including controls added by the host. **Never rebuild a Castle from a description, screenshot, mock-up or another agent's summary.** A sketch can answer a layout question. The existing implementation defines the features, their composition and their effects. Move or extract working parts incrementally. Keep each step usable.
 
@@ -14,7 +16,7 @@ For each component, capture the current workflow, reconcile the two inventories 
 
 <a id="coverage"></a>
 
-## Two conditions for every merge
+## Two conditions for completion
 
 1. **Zero lost functionality.** Every existing task must remain reachable with its full range of inputs, shortcuts, permissions, side effects, failure handling and saved state. Preserve direct entry, advanced operations, customization, editable parts, automation and composition. A smaller default page can move detail to a named place. Dropping it, leaving a stub, reducing precision or making a visual imitation fails review.
 2. **Zero disconnected user-facing capabilities.** Account for every backend feature intended for this interface, including features without controls today. Give each a working home in the component that owns the task. A schema entry, internal command, debug view, dead button or success message alone cannot establish coverage. An unassigned operation or a missing intended route blocks completion.
@@ -334,7 +336,7 @@ Use disposable fixtures and a scratch HOME and XDG directories. Keep the owner's
 - [ ] **Function.** Check an allowed action through the real adapter and independently read the result. Check refusal, duplicate activation, interruption, late replies, a changed selection and recovery. Confirm unrelated data stays intact. Verify restart in both a clean workspace and an existing disposable composition. Keep actual integrations distinct from simulated checks.
 - [ ] **Rendering.** Pair each critical action with a settled frame and behavior check. Compare base and candidate at matched sizes, locales, scale, data and camera. Run the [adoption matrix](#adoption), including both sides of the first wrap. Inspect clipped glyphs, baselines, borders, contrast, focus, scrolling, hit areas and the final reachable item. Include the host and overlays.
 - [ ] **Use.** Repeat the applicable [unaided tasks](#journeys). Record whether the person could identify the subject and predict the effect, any new detour, and whether they could recover. Test the common keyboard path as well as first use. Fix wrong targets, lost work and misleading success before comparing aesthetic alternatives.
-- [ ] **Report.** List revisions, coverage counts, linked checks, observations, remaining blocks and proposed corrections. Continue unaffected checks after a failure. A skipped live path stays open. Keep unverified work on the branch until its required evidence is available.
+- [ ] **Report.** List revisions, coverage counts, linked checks, observations, remaining blocks and proposed corrections. Continue unaffected checks after a failure. A skipped live path stays open. Report any missing evidence explicitly before marking a task complete.
 
 ### Organ baseline for the next pass
 

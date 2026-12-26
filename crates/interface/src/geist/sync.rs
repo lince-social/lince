@@ -1,5 +1,5 @@
 use super::*;
-use lince_content::reactive::ScopeId;
+use lince_content::reactive::{ScopeId,Signal};
 use lince_controls::look;
 use lince_sync::{self as ui, Delivery, Page, Panel, Request};
 use nucleus::geist::Revision;
@@ -24,6 +24,8 @@ struct Endpoint {
     full: bool,
     revision: Cell<u64>,
     armed: Cell<bool>,
+    preparing: Signal<bool>,
+    watching: Signal<bool>,
     held: RefCell<Option<Preparation>>,
     timer: Cell<Option<u64>>,
     stream: RefCell<Option<(Revision,ScopeId)>>,
@@ -33,10 +35,12 @@ impl Endpoint {
     fn clear(&self,w:&mut World) {
         if let Some(timer)=self.timer.take() { w.cancel_timer(timer); }
         self.armed.set(false);
+        w.set(self.preparing,false);
         self.held.take();
         self.revision.set(self.revision.get().saturating_add(1));
     }
     fn stop(&self,w:&mut World) {
+        w.set(self.watching,false);
         if let Some((_,scope)) = self.stream.take() && w.rt.scope_alive(scope) {
             w.dispose(scope);
         }
@@ -76,15 +80,17 @@ fn mount(w:&mut World,panel:&Rc<Panel>,body:NodeIdx,full:bool) {
         panel:panel.clone(),body,scope:w.current_scope(),full,instance:Pid::generate().ulid(),
         revision:Cell::new(1),armed:Cell::new(false),held:RefCell::default(),
         timer:Cell::new(None),stream:RefCell::default(),
+        preparing:w.signal(false),watching:w.signal(false),
     });
     registry.0.borrow_mut().insert(id,endpoint.clone());
     w.part_key(body,"geist-authority");
     let row=look::wrap_row(w,body);
     w.part_key(row, "geist-authority");
     let arm=endpoint.clone();
-    look::button(w,row,"Prepare next action",move |w| {
+    look::text_button(w,row,look::tr_text("Prepare next action"),move |w| {
         arm.clear(w);
         arm.armed.set(true);
+        w.set(arm.preparing,true);
         let weak=Rc::downgrade(&arm);
         arm.timer.set(Some(w.after(60_000_000_000,move |w| {
             if let Some(slot)=weak.upgrade() {
@@ -95,13 +101,20 @@ fn mount(w:&mut World,panel:&Rc<Panel>,body:NodeIdx,full:bool) {
         })));
         w.set(arm.panel.status,"Choose one action in this panel. It waits for behavior review for up to 60 seconds.".into());
     });
-    let cancel=endpoint.clone();
-    look::button(w,row,"Cancel preparation",move |w| {
-        cancel.clear(w);
-        w.set(cancel.panel.status,"Preparation cleared".into());
+    let state=endpoint.clone();
+    w.effect(move |w| {
+        if w.get(state.preparing) {
+            let cancel=state.clone();
+            look::button(w,row,look::tr_text("Cancel preparation"),move |w| {
+                cancel.clear(w);
+                w.set(cancel.panel.status,"Preparation cleared".into());
+            });
+        }
+        if w.get(state.watching) {
+            let cancel=state.clone();
+            look::button(w,row,look::tr_text("Stop behavior watch"),move |w| cancel.withdraw(w));
+        }
     });
-    let cancel=endpoint.clone();
-    look::button(w,row,"Stop behavior watch",move |w| cancel.withdraw(w));
     w.on_cleanup(move |w| {
         endpoint.clear(w);
         let mut slots = registry.0.borrow_mut();
@@ -208,6 +221,7 @@ pub(super) fn invoke(w:&mut World,call:&Call,session:bool,binding:Option<Revisio
         }
         None=> {
             let private=slot.held.take().ok_or("Preparation withdrawn")?;
+            w.set(slot.preparing,false);
             if let Some(timer)=slot.timer.take() { w.cancel_timer(timer); }
             private.delivery
         }
@@ -222,6 +236,7 @@ pub(super) fn invoke(w:&mut World,call:&Call,session:bool,binding:Option<Revisio
     if stream {
         slot.stop(w);
         slot.stream.replace(Some((binding,scope)));
+        w.set(slot.watching,true);
     }
     Ok(json!({"queued":true,"revision":next,"member":call.member,"stream":stream}))
 }

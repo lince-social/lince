@@ -947,20 +947,7 @@ fn full(
                         ..Default::default()
                     },
                 );
-                let h = w.label(
-                    gc,
-                    LayoutStyle::default().w(Sizing::Fill(1.0)),
-                    kit::text(kit::LEAD, kit::SAND_INK),
-                    name,
-                );
-                w.semantics(
-                    h,
-                    Semantics {
-                        role: Role::Label,
-                        name: Some(name.into()),
-                        ..Default::default()
-                    },
-                );
+                lince_controls::look::section_heading(w, gc, name);
                 let mut wrap: Option<NodeIdx> = None;
                 let mut dates: Option<NodeIdx> = None;
                 for p in props {

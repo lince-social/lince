@@ -584,7 +584,7 @@ fn build(
     let title = w.label(
         header,
         LayoutStyle::default(),
-        kit::text(22.0, kit::SAND_INK),
+        kit::text(look::TITLE, kit::INK),
         "Protein",
     );
     w.semantics(
@@ -597,7 +597,10 @@ fn build(
     );
     use lince_controls::icon::{Icon, icon_button};
     let s = st.clone();
-    let b = icon_button(w, header, Icon::Play, RUN, move |w| run(w, &s, item, false));
+    let b = look::named_button(w, header, "Run query", RUN, move |w| {
+        run(w, &s, item, false)
+    });
+    look::bind_action_style(w, b, look::ActionStyle::Primary, |_| false);
     kit::tip(w, b, RUN);
     let s = st.clone();
     let b = icon_button(w, header, Icon::Stop, STOP, move |w| stop(w, &s));
@@ -613,25 +616,13 @@ fn build(
     let b = icon_button(w, header, Icon::Close, REMOVE, move |w| w.remove(&[item]));
     kit::tip(w, b, REMOVE);
 
-    let body = w.node(
-        frame,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.0))
-            .h(Sizing::Fill(1.0))
-            .gap(16.0),
-        Visual::NONE,
-    );
-    let left = w.node(
-        body,
-        NodeKind::Scroll,
-        LayoutStyle::column()
-            .w(Sizing::Fill(0.55))
-            .h(Sizing::Fill(1.0))
-            .gap(8.0)
-            .scroll_y(),
-        Visual::NONE,
-    );
+    let body = look::stack(w, frame);
+    let query_layout = look::column_layout()
+        .w(Sizing::Fill(0.55))
+        .h(Sizing::Fill(1.))
+        .gap(look::COLUMN_GAP)
+        .scroll_y();
+    let left = w.node(body, NodeKind::Scroll, query_layout, Visual::NONE);
     w.semantics(
         left,
         Semantics {
@@ -640,15 +631,13 @@ fn build(
             ..Default::default()
         },
     );
-    let right = w.node(
-        body,
-        NodeKind::Box,
-        LayoutStyle::column()
-            .w(Sizing::Fill(0.45))
-            .h(Sizing::Fill(1.0))
-            .gap(6.0),
-        Visual::NONE,
-    );
+    let result_layout = look::column_layout()
+        .w(Sizing::Fill(0.45))
+        .h(Sizing::Fill(1.))
+        .gap(look::CASTLE_GAP);
+    let right = w.node(body, NodeKind::Box, result_layout, Visual::NONE);
+    look::split_view(w, body, (left, query_layout), (right, result_layout), 610.);
+    look::section_heading(w, right, "Results");
     w.semantics(
         right,
         Semantics {
@@ -665,6 +654,7 @@ fn build(
             if open {
                 saved_list(w, left, &s, item, saved)
             } else {
+                look::section_heading(w, left, "Query");
                 form(w, left, &s)
             }
         });

@@ -2,17 +2,8 @@ use super::answers::{action, choices, field, form, gated};
 use super::forms::{F, Kind, boolean, line};
 use super::*;
 
-pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node) {
-    line(
-        w,
-        root,
-        "Publish small Needs and Contributions, anonymously or with your Organ profile. Public copies may remain after withdrawal.",
-    );
-    line(
-        w,
-        root,
-        "A signature proves control of a posting key; it does not verify a person's name, skills or claims. Anonymous posts still expose their text and network activity to selected services.",
-    );
+pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav) {
+    nav.destinations(w, root, &[Route::Announce, Route::Privacy]);
     form(
         p,
         w,
@@ -68,7 +59,19 @@ pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node) {
         ],
         None,
     );
-    section(w, root, "New announcement");
+}
+
+pub(super) fn announce(p: &Rc<Panel>, w: &mut W, root: Node) {
+    line(
+        w,
+        root,
+        "Publish small Needs and Contributions, anonymously or with your Organ profile. Public copies may remain after withdrawal.",
+    );
+    line(
+        w,
+        root,
+        "A signature proves control of a posting key; it does not verify a person's name, skills or claims. Anonymous posts still expose their text and network activity to selected services.",
+    );
     form(
         p,
         w,
@@ -85,7 +88,9 @@ pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node) {
     );
 
     compose(p, w, root, None, &json!({}));
-    section(w, root, "Server and privacy");
+}
+
+pub(super) fn privacy(p: &Rc<Panel>, w: &mut W, root: Node) {
     form(
         p,
         w,

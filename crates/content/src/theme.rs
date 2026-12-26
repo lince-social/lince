@@ -156,6 +156,14 @@ fn luminance(c: u32) -> f32 {
 
 impl Theme {
     pub fn readable_on(&self, foreground: u32, background: u32) -> u32 {
+        self.contrasting(foreground, background, 3.)
+    }
+
+    pub fn readable_text_on(&self, foreground: u32, background: u32) -> u32 {
+        self.contrasting(foreground, background, 4.5)
+    }
+
+    fn contrasting(&self, foreground: u32, background: u32, minimum: f32) -> u32 {
         let fg = self.colour(foreground);
         let bg = self.colour(background);
         if fg >> 24 != 255 || bg >> 24 != 255 {
@@ -164,7 +172,7 @@ impl Theme {
         let surface = luminance(bg) + 0.05;
         for c in [fg, self.colours[slot::INK as usize]] {
             let l = luminance(c) + 0.05;
-            if c >> 24 == 255 && l.max(surface) >= 3. * l.min(surface) {
+            if c >> 24 == 255 && l.max(surface) >= minimum * l.min(surface) {
                 return c;
             }
         }

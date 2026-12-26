@@ -317,9 +317,15 @@ impl Panel {
         if full_sync {
             castle::mount(self, w, body, framed, true);
         }
+        let content = if framed && !full_sync && matches!(w.peek(self.page), Some(Page::Organs | Page::Transfers)) {
+            w.node(body, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.)).clip(), Visual::NONE)
+        } else {
+            body
+        };
         if let Some(bridge) = w.ext::<Behaviors>() {
             (bridge.mount)(w, self, body, full_sync);
         }
+        let body = content;
         if full_sync {
             return;
         }

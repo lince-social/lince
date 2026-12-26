@@ -722,7 +722,7 @@ pub(super) fn devices(
     w: &mut W,
     root: Node,
     snap: Signal<Value>,
-    camera: Signal<Option<Node>>,
+    nav: Nav,
 ) {
     let roster = w.signal(Value::Null);
     w.effect(move |w| {
@@ -740,8 +740,17 @@ pub(super) fn devices(
         let roster = w.get(roster);
         w.untrack(|w| roster_part(&panel, w, part, &roster));
     });
-    let p = p.clone();
-    section(w, root, "Automation on this Cell");
+    request(
+        p,
+        w,
+        root,
+        look::tr_text("Refresh device status and waiting visitors"),
+        json!({"action":"roster-status"}),
+    );
+    nav.destinations(w, root, &[Route::Enrol, Route::Automation, Route::Backup]);
+}
+
+pub(super) fn automation(p: &Rc<Panel>, w: &mut W, root: Node) {
     line(
         w,
         root,
@@ -752,38 +761,34 @@ pub(super) fn devices(
         ("Run permitted Karma on this Cell", true),
     ] {
         request(
-            &p,
+            p,
             w,
             root,
             caption,
             json!({"action":"set-cell-config","namespace":"lince.karma-runtime","fds":{"running":running}}),
         );
     }
-    request(
-        &p,
-        w,
-        root,
-        "Refresh device status and waiting visitors",
-        json!({"action":"roster-status"}),
-    );
+}
+
+pub(super) fn enrol(p: &Rc<Panel>, w: &mut W, root: Node, camera: Signal<Option<Node>>) {
     line(
         w,
         root,
         "Add a device · the one-use code expires after ten minutes. Keep it private.",
     );
     request(
-        &p,
+        p,
         w,
         root,
-        "Issue device enrolment code",
+        look::tr_text("Issue device enrolment code"),
         json!({"action":"roster-enrol-token"}),
     );
     section(w, root, "Join another Organ");
     let editors = form(
-        &p,
+        p,
         w,
         root,
-        "Join my existing Organ",
+        look::tr_text("Join my existing Organ"),
         json!({"action":"roster-join-organ","code":""}),
         vec![text("/code", "Enrolment code (lincecell1|)", "")],
         Some(
@@ -791,9 +796,11 @@ pub(super) fn devices(
         ),
     );
     if let Some(&code) = editors.first() {
-        pairing::scanner(&p, w, root, code, camera);
+        pairing::scanner(p, w, root, code, camera);
     }
-    section(w, root, "Root key backup");
+}
+
+pub(super) fn backup(p: &Rc<Panel>, w: &mut W, root: Node) {
     for (caption, action, key, mode, question) in [
         (
             "Export root key",
@@ -877,11 +884,11 @@ pub(super) fn devices(
                 (true, Some(q)) => {
                     line(w, out, q);
                     let send = send.clone();
-                    button(w, out, "Confirm", move |w| {
+                    button(w, out, look::tr_text("Confirm"), move |w| {
                         w.set(asking, false);
                         send(w);
                     });
-                    button(w, out, "Cancel", move |w| w.set(asking, false));
+                    button(w, out, look::tr_text("Cancel"), move |w| w.set(asking, false));
                 }
                 _ => info(w, out, &v),
             });
@@ -894,13 +901,13 @@ fn roster_part(p: &Rc<Panel>, w: &mut W, parent: Node, roster: &Value) {
         line(
             w,
             parent,
-            "First create your Organ on this device to generate its root key, then issue an enrolment QR for your other device. To join an existing Organ instead, use its enrolment code below.",
+            "First create your Organ on this device to generate its root key, then issue an enrolment QR for your other device. To join an existing Organ instead, open Device enrolment and use its code.",
         );
         form(
             p,
             w,
             parent,
-            "Create my Organ",
+            look::tr_text("Create my Organ"),
             json!({"action":"roster-create-organ"}),
             vec![],
             Some(
@@ -931,6 +938,7 @@ fn roster_part(p: &Rc<Panel>, w: &mut W, parent: Node, roster: &Value) {
     }
     let version = roster["version"].clone();
     for cell in cells {
+        look::section_heading(w, parent, string(cell, "label"));
         let id = cell["cell_uid"].clone();
         form(
             p,
@@ -1033,8 +1041,7 @@ fn roster_part(p: &Rc<Panel>, w: &mut W, parent: Node, roster: &Value) {
     }
 }
 
-pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
-    section(w, root, "Outgoing copies");
+pub(super) fn copies(p: &Rc<Panel>, w: &mut W, root: Node) {
     line(
         w,
         root,
@@ -1044,7 +1051,7 @@ pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
         p,
         w,
         root,
-        "Save mailbox copy policy",
+        look::tr_text("Save mailbox copy policy"),
         json!({"action":"mailbox-set-copies","copies":2}),
         vec![F(
             "/copies",
@@ -1054,24 +1061,102 @@ pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
         )],
         None,
     );
-    line(
-        w,
-        root,
-        "Mail · carry sealed mail for others, choose pickup points, and deliver changes while a contact is offline.",
-    );
-    section(w, root, "Mail activity");
+}
+
+pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav) {
+    nav.destinations(w, root, &[Route::Carriers, Route::Invitations, Route::Copies]);
+    look::section_heading(w, root, look::tr_text("Mail activity"));
     for (caption, action) in [
         ("Refresh carried mail", "mailbox-status"),
-        ("Check saved message recovery", "mailbox-saved-status"),
-        ("Refresh requests", "mailbox-requests"),
         ("Refresh pickup points", "mailbox-pickup-points"),
         ("Refresh outgoing mail", "mailbox-outbound"),
         ("Collect mail now", "mailbox-collect-now"),
-        ("Issue carrying invite", "mailbox-issue-invite"),
     ] {
         request(p, w, root, caption, json!({ "action": action }));
     }
-    section(w, root, "Carriers and pickup points");
+    look::section_heading(w, root, look::tr_text("Saved messages"));
+    saved_mail(p, w, root);
+}
+
+fn saved_mail(p: &Rc<Panel>, w: &mut W, root: Node) {
+    let result = w.signal(Value::Null);
+    let panel = p.clone();
+    look::guarded_button(w, root, look::tr_text("Check saved message recovery"), p.busy, move |w| {
+        super::submit(&panel, w, json!({"action":"mailbox-saved-status"}), result);
+    });
+    let panel = p.clone();
+    let out = look::column(w, root, look::PANEL_GAP);
+    w.effect(move |w| {
+        let data = w.get(result);
+        if data.is_null() {
+            return;
+        }
+        w.untrack(|w| {
+            let Some(items) = data["saved_mail"].as_array() else {
+                note(w, out, look::tr_text("Recovery status unavailable"));
+                return;
+            };
+            if let Some(count) = data["imported"].as_u64() {
+                line(w, out, &format!("{} · {count}", look::tr_text("Imported locally")));
+            }
+            if items.is_empty() {
+                note(w, out, look::tr_text("No saved messages waiting for recovery"));
+            }
+            for row in items {
+                let uid = string(row, "uid");
+                let state = string(row, "state");
+                let group = look::column(w, out, look::FOCUS_PAD);
+                let label = match state {
+                    "pending" => "Pending",
+                    "quarantine" => "Quarantined",
+                    "expired" => "Expired",
+                    _ => state,
+                };
+                line(w, group, &format!("{} · {uid}", look::tr_text(label)));
+                line(w, group, &format!("{} · {} · {} {}", string(row, "carrier"),
+                    string(row, "received_at"), look::tr_text("Attempts"), row["attempts"]));
+                if let Some(error) = row["error"].as_str().filter(|e| !e.is_empty()) {
+                    let n = look::paragraph(w, group, look::BODY, look::WARNING, error);
+                    look::copyable_output(w, n);
+                }
+                if !uid.is_empty() && matches!(state, "pending" | "quarantine") {
+                    let panel = panel.clone();
+                    let payload = json!({"action":"mailbox-retry-saved", "uid":uid});
+                    let button = look::guarded_button(w, group, look::tr_text("Retry recovery"), panel.busy, move |w| {
+                        super::submit(&panel, w, payload.clone(), result);
+                    });
+                    w.part_key(button, format!("mail-retry-{uid}"));
+                }
+            }
+        });
+    });
+}
+
+pub(super) fn carriers(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>) {
+    let target = field(w, root, look::tr_text("Organ UID"), "", 256);
+    let people = w.memo(move |w| {
+        rows(&w.get(snap), "organs").iter()
+            .filter(|o| o["slug"] != "local-organ" && o["uid"].is_string())
+            .map(|o| (string(o, "uid").to_owned(), string(o, "head").to_owned()))
+            .collect::<Vec<_>>()
+    });
+    lince_controls::dropdown::dropdown(
+        w, root, lince_controls::dropdown::DropdownDef {
+            name: look::tr_text("Choose an Organ"),
+            placeholder: look::tr_text("Choose an Organ"),
+        },
+        move |w| w.read(people).iter().map(|(id, name)| format!("{name} · {id}").into()).collect(),
+        move |w| {
+            let (id, _) = w.field_value(target)?;
+            w.read(people).iter().position(|(uid, _)| uid == id.as_ref())
+        },
+        move |w, index| {
+            if let Some((uid, _)) = w.read(people).get(index) {
+                w.set_field_text(target, uid);
+            }
+        },
+    );
+    look::section_heading(w, root, look::tr_text("Delivery"));
     for (caption, action) in [
         ("Offer to carry mail", "mailbox-carry-for"),
         ("Ask them to carry mail", "mailbox-ask-carry"),
@@ -1080,18 +1165,26 @@ pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
         ("Stop carrying", "mailbox-stop-carrying"),
         ("Remove pickup point", "mailbox-remove-pickup"),
     ] {
-        let question = (action == "mailbox-stop-carrying")
-            .then_some("Stop carrying mail for this Organ? Stored envelopes will be removed.");
+        let question = match action {
+            "mailbox-stop-carrying" => Some("Stop carrying mail for this Organ? Stored envelopes will be removed."),
+            "mailbox-remove-pickup" => Some("Remove this pickup point?"),
+            _ => None,
+        };
         form(
             p,
             w,
             root,
             caption,
             json!({"action":action,"organ_uid":""}),
-            vec![text("/organ_uid", "Organ UID", "")],
+            vec![F("/organ_uid", String::new(), Kind::Organ(target), Value::Null)],
             question,
         );
     }
+}
+
+pub(super) fn invitations(p: &Rc<Panel>, w: &mut W, root: Node) {
+    request(p, w, root, "Refresh requests", json!({"action":"mailbox-requests"}));
+    request(p, w, root, "Issue carrying invite", json!({"action":"mailbox-issue-invite"}));
     form(
         p,
         w,

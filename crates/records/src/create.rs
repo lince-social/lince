@@ -13,6 +13,7 @@ use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{ItemId, Mods, PopupSide, layer};
 use lince_content::world::{Builder, FieldBinding, World};
+use lince_controls::look;
 use lince_controls::popup::{self, PopupDef};
 use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
@@ -31,8 +32,7 @@ const ROW_H: f32 = 32.0;
 const KP_ENTER: u32 = 0xff8d;
 
 pub const HEADING: &str = "Find or create a Record";
-pub const READY: &str =
-    "Fill any fields to filter. Enter opens the first match. Create saves a new Record.";
+pub const READY: &str = "Enter opens the selected match. Create saves a new Record.";
 pub const CREATING: &str = "Creating…";
 pub const COMPOSING: &str = "Finish editing before creating the Record";
 pub const BAD_ESTIMATE: &str = "Enter an estimate in minutes";
@@ -423,10 +423,10 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
             ..Default::default()
         },
     );
-    let top = kit::row(w, frame, 12.0);
+    let top = look::wrap_row(w, frame);
     let h = w.label(
         top,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        LayoutStyle::default().w(Sizing::Fill(1.0)).min_w(210.),
         kit::text(kit::TITLE, kit::INK),
         heading,
     );
@@ -439,9 +439,10 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
         },
     );
     let s = st.clone();
-    kit::form_button(
+    look::named_button(
         w,
         top,
+        if command { "Records" } else { "Commands" },
         if command { TO_RECORD } else { TO_COMMAND },
         move |w| {
             if !w.peek(s.pending).unwrap_or(false) {
@@ -475,8 +476,9 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     let fields = w.node(frame, NodeKind::Scroll, sl, Visual::NONE);
     let saved = |s: Slot| st.texts.borrow().get(&s).cloned().unwrap_or_default();
     let add = |w: &mut World, parent: NodeIdx, i: Input| {
-        let col = kit::column(w, parent, 6.0);
-        caption(w, col, i.label_in(mode));
+        let col = kit::column(w, parent, look::INPUT_PAD);
+        let caption_row = look::row(w, col, look::INPUT_PAD);
+        caption(w, caption_row, i.label_in(mode));
         let f = input(
             w,
             col,
@@ -491,7 +493,7 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
             && let Some(choice) = host::date_choice(w)
         {
             let pending = st.pending;
-            let under = kit::row(w, col, 6.0);
+            let under = caption_row;
             (choice.0)(
                 w,
                 under,
@@ -538,10 +540,17 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
             *fm.draft.borrow_mut() = Some(handle);
         }
         add(w, fields, Input::Description);
-        let properties = kit::column(w, fields, 6.0);
-        add(w, properties, Input::Start);
-        add(w, properties, Input::Due);
-        add(w, properties, Input::Estimate);
+        look::section_heading(w, fields, "Planning");
+        let properties = look::wrap_row(w, fields);
+        for i in [Input::Start, Input::Due, Input::Estimate] {
+            let cell = w.node(
+                properties,
+                NodeKind::Box,
+                look::column_layout().min_w(148.),
+                Visual::NONE,
+            );
+            add(w, cell, i);
+        }
         rows(w, fields, st, &fm);
     }
 
@@ -566,7 +575,14 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     );
     let buttons = kit::row(w, frame, 8.0);
     let (s, f) = (st.clone(), fm.clone());
-    kit::form_button(w, buttons, "Create", move |w| create(w, &s, &f));
+    look::action_button(
+        w,
+        buttons,
+        "Create",
+        st.pending,
+        look::ActionStyle::Primary,
+        move |w| create(w, &s, &f),
+    );
     let (s, f) = (st.clone(), fm.clone());
     kit::form_button(w, buttons, kit::tr(kit::Tr::Cancel), move |w| {
         if w.peek(s.pending).unwrap_or(false) {
@@ -825,23 +841,21 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         w.untrack(|w| set_highlight(w, &s, &f, 0));
     });
     let pending = st.pending;
-    let anchor: Memo<Option<NodeIdx>> = w.memo(move |w| {
+    let anchor = w.memo(move |w| {
         if w.get(pending) || w.get(hidden) {
-            None
-        } else {
-            w.read(which)
+            return None;
         }
+        let node = w.read(which)?;
+        let count = w.sub_keys(find).len().clamp(1, 6);
+        Some((node, count))
     });
     let (s, f) = (st.clone(), fm.clone());
     w.effect(move |w| {
         let a = w.read(anchor);
         w.untrack(|w| {
-            if a == f.anchor.get() && f.popup.get().is_some_and(popup::is_open) {
-                return;
-            }
             f.close_popup(w);
-            if let Some(a) = a {
-                open_matches(w, &s, &f, a);
+            if let Some((a, count)) = a {
+                open_matches(w, &s, &f, a, count);
             }
         });
     });
@@ -921,7 +935,7 @@ fn list_key(
     }
 }
 
-fn open_matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, anchor: NodeIdx) {
+fn open_matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, anchor: NodeIdx, count: usize) {
     let (s, f) = (st.clone(), fm.clone());
     let build: Builder = Rc::new(move |w: &mut World, _item, root| matches_rows(w, root, &s, &f));
     let (s, f) = (st.clone(), fm.clone());
@@ -938,7 +952,7 @@ fn open_matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, anchor: Node
         anchor,
         PopupDef {
             title: "Matches".into(),
-            size: LIST_SIZE,
+            size: [LIST_SIZE[0], (ROW_H * count as f32 + 42.).min(LIST_SIZE[1])],
             side: PopupSide::Below,
             layer: layer::MENU,
         },
@@ -1080,7 +1094,10 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
                     "{FIND} of {n} matches shown. Keep typing to narrow the list."
                 )),
                 None => Arc::from(LOADING),
-                _ => Arc::from(""),
+                _ => Arc::from(format!(
+                    "{n} {} · Enter to open",
+                    if n == 1 { "match" } else { "matches" }
+                )),
             }
         },
     );

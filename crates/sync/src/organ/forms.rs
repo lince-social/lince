@@ -9,6 +9,7 @@ pub(super) enum Kind {
     Choice(Vec<(&'static str, Value)>),
     Scope,
     Hidden(Signal<String>),
+    Organ(Node),
     Value(Signal<Value>),
 }
 
@@ -43,6 +44,7 @@ enum Input {
     Choice(Signal<Value>),
     Scope(Signal<&'static str>, Node),
     Hidden(Signal<String>),
+    Organ(Node),
     Value(Signal<Value>),
 }
 
@@ -122,6 +124,10 @@ pub(super) fn form_then(
     let mut editors = Vec::new();
     for F(path, caption, kind, value) in fields {
         match kind {
+            Kind::Organ(n) => {
+                inputs.push((path, Input::Organ(n)));
+                continue;
+            }
             Kind::Hidden(s) => {
                 inputs.push((path, Input::Hidden(s)));
                 continue;
@@ -246,7 +252,7 @@ pub(super) fn form_then(
                     Kind::DateTime => look::FieldWidth::Columns(32),
                     _ => look::FieldWidth::Full,
                 };
-                let n = look::sized_field(w, field, &caption, &initial, 8192, width);
+                let n = look::sized_field(w, field, look::tr_text(&caption), &initial, 8192, width);
                 editors.push(n);
                 let parse = match kind {
                     Kind::Number => Parse::Number,
@@ -293,6 +299,13 @@ pub(super) fn form_then(
                                 .collect::<Vec<_>>()
                         ),
                     },
+                    Input::Organ(n) => {
+                        let uid = crate::value(w, *n);
+                        if uid.trim().is_empty() {
+                            return Err(look::tr_text("Choose an Organ").to_owned());
+                        }
+                        json!(uid.trim())
+                    }
                     Input::Hidden(s) => json!(w.peek(*s).unwrap_or_default()),
                     Input::Value(s) => w.peek(*s).unwrap_or_default(),
                 };
@@ -307,7 +320,7 @@ pub(super) fn form_then(
     let send = look::action_button(
         w,
         container,
-        caption,
+        look::tr_text(caption),
         disabled,
         style,
         move |w| match prepare(w) {
@@ -324,6 +337,9 @@ pub(super) fn form_then(
             if let (Some(v), Some(q)) = (question, confirm) {
                 let warning = look::paragraph(w,out,look::BODY,look::WARNING,q);
                 look::copyable_output(w,warning);
+                if let Some(uid) = v["organ_uid"].as_str() {
+                    line(w, out, &format!("Organ · {uid}"));
+                }
                 if v["action"] == "social" && v["request"]["command"] == "save-profile" {
                     let request = &v["request"];
                     for claim in rows(&request["fields"], "claims") {
@@ -337,7 +353,7 @@ pub(super) fn form_then(
                 }
                 let p = panel.clone();
                 let current = build.clone();
-                let confirm = look::action_button(w, out, "Confirm", disabled, style, move |w| {
+                let confirm = look::action_button(w, out, look::tr_text("Confirm"), disabled, style, move |w| {
                     if w.peek(asking).flatten().as_ref() != Some(&v) { return; }
                     w.set(asking, None);
                     w.set_focus(Some(send));
@@ -347,7 +363,7 @@ pub(super) fn form_then(
                         Err(e) => w.set(p.feedback(), e.into()),
                     }
                 });
-                button(w, out, "Cancel", move |w| {
+                button(w, out, look::tr_text("Cancel"), move |w| {
                     w.set(asking, None);
                     w.set_focus(Some(send));
                 });

@@ -169,6 +169,7 @@ fn link(w: &mut W, body: Node, label: &str, detail: &str, open: impl Fn(&mut W) 
         },
     );
     look::make_button(w, row, Some(label.into()), open);
+    w.set_navigates(row, true);
     row
 }
 
@@ -209,7 +210,7 @@ impl Hub {
             }
             summary.into()
         });
-        let list = look::column(w, body, 2.);
+        let list = look::column(w, body, look::CASTLE_GAP);
         let hub = self.clone();
         look::keyed(
             w,
@@ -231,7 +232,7 @@ impl Hub {
             }
         });
         let hub = self.clone();
-        let hidden = look::column(w, body, 2.);
+        let hidden = look::column(w, body, look::CASTLE_GAP);
         look::keyed(
             w,
             hidden,
@@ -245,7 +246,14 @@ impl Hub {
             move |w, parent, item| hub.row(w, parent, item),
         );
         let reload = self.reload;
-        button(w, body, "Reload syncs", move |w| {
+        let actions = look::wrap_row(w, body);
+        if full && w.ext::<lince_component_hosts::SyncActivity>().is_some() {
+            let nav = self.nav;
+            look::button(w, actions, "Activity", move |w| {
+                nav.open(w, Route::Activity)
+            });
+        }
+        look::text_button(w, actions, "Reload syncs", move |w| {
             let next = w.get(reload).wrapping_add(1);
             w.set(reload, next);
         });
@@ -263,7 +271,9 @@ impl Hub {
             main,
             look::SMALL,
             if item.attention {
-                look::DANGER
+                look::WARNING
+            } else if !item.enabled {
+                look::MUTED
             } else {
                 look::INK
             },
@@ -622,24 +632,33 @@ impl Hub {
         let (p, key, nav) = (self.panel.clone(), key.clone(), self.nav);
         let actions = look::wrap_row(w, body);
         button(w, actions, look::tr(look::Tr::Cancel), move |w| nav.back(w));
-        button(w, actions, "Confirm removal", move |w| {
-            let stop = item.enabled && !matches!(key, Key::Plugin(_));
-            if stop && !w.operation_allowed("stop a folder sync") {
-                return;
-            }
-            let request = match &key {
-                Key::Personal => Request::Directory(Command::Remove(PERSONAL_FILE_ORIGIN.into())),
-                Key::Folder(uid) => Request::Directory(Command::Remove(uid.clone())),
-                Key::Plugin(uid) => plugin_action(uid, "remove_binding"),
-            };
-            let page = Route::Remove(key.clone());
-            let id = p.item;
-            p.call(w, request, move |w, _| {
-                if stop {
-                    w.report_operation(id, "stop a folder sync");
+        look::action_button(
+            w,
+            actions,
+            "Confirm removal",
+            p.busy,
+            look::ActionStyle::Destructive,
+            move |w| {
+                let stop = item.enabled && !matches!(key, Key::Plugin(_));
+                if stop && !w.operation_allowed("stop a folder sync") {
+                    return;
                 }
-                nav.done(w, &page);
-            });
-        });
+                let request = match &key {
+                    Key::Personal => {
+                        Request::Directory(Command::Remove(PERSONAL_FILE_ORIGIN.into()))
+                    }
+                    Key::Folder(uid) => Request::Directory(Command::Remove(uid.clone())),
+                    Key::Plugin(uid) => plugin_action(uid, "remove_binding"),
+                };
+                let page = Route::Remove(key.clone());
+                let id = p.item;
+                p.call(w, request, move |w, _| {
+                    if stop {
+                        w.report_operation(id, "stop a folder sync");
+                    }
+                    nav.done(w, &page);
+                });
+            },
+        );
     }
 }

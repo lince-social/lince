@@ -1,0 +1,16 @@
+case organ-pt
+output 930x780
+timeout 10
+place "Configuration"
+wait for button "Português (Brasil)"
+click button "Português (Brasil)"
+settle 0.7
+camera 1400 0
+place "Organ Castle"
+wait for button "Adicionar contato"
+click button "Adicionar contato"
+wait for field "Código de pareamento"
+click field "Nome local do contato"
+type "Lúcia"
+expect field "Nome local do contato" value "Lúcia"
+snapshot "pt"

@@ -2,11 +2,11 @@ use super::*;
 use lince_controls::dropdown;
 
 pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node, show: Signal<Option<Node>>) {
-    let invite = field(w, root, "Pairing code", "", 8192);
+    let invite = field(w, root, look::tr_text("Pairing code"), "", 8192);
     w.part_key(invite, "organ-pairing-code");
     scanner(p, w, root, invite, show);
-    let name = field(w, root, "Local contact name", "", 256);
-    note(w, root, "Only add a code from someone you trust.");
+    let name = field(w, root, look::tr_text("Local contact name"), "", 256);
+    note(w, root, look::tr_text("Only add a code from someone you trust."));
     let panel = p.clone();
     let answer = w.signal(Value::Null);
     let submitted = w.signal((String::new(), String::new()));
@@ -14,19 +14,19 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node, show: Signal<Opt
     let send = look::action_button(
         w,
         root,
-        "Add known contact",
+        look::tr_text("Add known contact"),
         p.busy,
         look::ActionStyle::Primary,
         move |w| {
             let code = value(w, invite);
             let label = value(w, name);
             if code.trim().is_empty() {
-                w.set(status, "Paste a pairing code or read a QR code.".into());
+                w.set(status, look::tr_text("Paste a pairing code or read a QR code.").into());
                 w.set_focus(Some(invite));
                 return;
             }
             if label.trim().is_empty() {
-                w.set(status, "Enter a local contact name.".into());
+                w.set(status, look::tr_text("Enter a local contact name.").into());
                 w.set_focus(Some(name));
                 return;
             }
@@ -71,20 +71,20 @@ fn read(
     let status = p.feedback();
     p.call(w, Request::Organ(cmd), move |w, v| {
         if !w.rt.scope_alive(source) {
-            w.set(status, "Scan cancelled.".into());
+            w.set(status, look::tr_text("Scan cancelled.").into());
             return;
         }
         if value(w, target) != original {
-            w.set(status, "Code edited during scan. Kept your draft.".into());
+            w.set(status, look::tr_text("Code edited during scan. Kept your draft.").into());
             return;
         }
         let code = string(v, "scanned");
         if code.is_empty() {
-            w.set(status, "No code found. Try another image.".into());
+            w.set(status, look::tr_text("No code found. Try another image.").into());
             return;
         }
         w.set_field_text(target, code);
-        w.set(status, "Code filled. Review before submitting.".into());
+        w.set(status, look::tr_text("Code filled. Review before submitting.").into());
         w.set(close, None);
         if w.focus_order(w.rows.item[target as usize])
             .contains(&target)
@@ -108,7 +108,7 @@ pub(super) fn scanner(
     picker(
         w,
         row,
-        "Read QR image",
+        look::tr_text("Read QR image"),
         p.item,
         FileMode::Read,
         FileScope::File,
@@ -127,10 +127,10 @@ pub(super) fn scanner(
         row,
         look::button_layout(),
         look::text(look::BODY, look::INK),
-        "Scan with camera",
+        look::tr_text("Scan with camera"),
     );
     w.set_visual(trigger, look::button_visual());
-    look::make_button(w, trigger, Some("Scan with camera".into()), move |w| {
+    look::make_button(w, trigger, Some(look::tr_text("Scan with camera").into()), move |w| {
         let open = w.peek(show).flatten() != Some(trigger);
         w.set(show, open.then_some(trigger));
     });
@@ -148,7 +148,7 @@ pub(super) fn scanner(
             let camera = look::sized_field(
                 w,
                 fields,
-                "Camera number",
+                look::tr_text("Camera number"),
                 "0",
                 4,
                 look::FieldWidth::Columns(4),
@@ -158,9 +158,9 @@ pub(super) fn scanner(
             let source = w.current_scope();
             let scan = Rc::new(Cell::new(None));
             let scanning = scan.clone();
-            look::guarded_button(w, actions, "Scan", p.busy, move |w| {
+            look::guarded_button(w, actions, look::tr_text("Scan"), p.busy, move |w| {
                 let Ok(index) = value(w, camera).trim().parse::<u32>() else {
-                    w.set(status, "Enter a camera number.".into());
+                    w.set(status, look::tr_text("Enter a camera number.").into());
                     w.set_focus(Some(camera));
                     return;
                 };
@@ -175,7 +175,7 @@ pub(super) fn scanner(
                     w.stop(id);
                 }
             });
-            button(w, actions, "Cancel", move |w| {
+            button(w, actions, look::tr_text("Cancel"), move |w| {
                 w.set(show, None);
                 w.set_focus(Some(trigger));
             });

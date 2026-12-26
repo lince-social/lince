@@ -178,12 +178,12 @@ impl Hub {
             Visual::NONE,
         );
         let nav = self.nav;
-        let header = look::row(w, root, look::COLUMN_GAP);
-        if *route != Route::Home {
-            icon::icon_button(w, header, Icon::Back, "Back", move |w| nav.back(w));
-        }
-        let heading = look::heading(w, header, route.title());
-        w.set_layout(heading, LayoutStyle::default().w(Sizing::Fill(1.)));
+        let header = look::page_header(
+            w,
+            root,
+            route.title(),
+            (*route != Route::Home).then_some(move |w: &mut W| nav.back(w)),
+        );
         if *route == Route::Home {
             icon::icon_button(w, header, Icon::Plus, "Add sync", move |w| {
                 nav.open(w, Route::Add)

@@ -1,8 +1,5 @@
 use super::*;
-use lince_controls::{
-    icon::{self, Icon},
-    popup,
-};
+use lince_controls::popup;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Detail {
@@ -22,8 +19,16 @@ pub(super) enum Route {
     Register,
     Settings,
     Devices,
+    Enrol,
+    Backup,
+    Automation,
     Mail,
+    Carriers,
+    Copies,
+    Invitations,
     Discovery,
+    Announce,
+    Privacy,
     Profile,
     Connect,
     Credits,
@@ -39,7 +44,15 @@ impl Route {
             Self::Register => "Register Organ",
             Self::Settings => "Local settings",
             Self::Devices => "My devices",
+            Self::Enrol => "Device enrolment",
+            Self::Backup => "Root key backup",
+            Self::Automation => "Automation on this Cell",
             Self::Mail => "Mail",
+            Self::Carriers => "Carriers and pickup points",
+            Self::Copies => "Outgoing copies",
+            Self::Invitations => "Carrying requests",
+            Self::Announce => "New announcement",
+            Self::Privacy => "Server and privacy",
             Self::Discovery => "Discovery",
             Self::Profile => "Public profile",
             Self::Connect => "Connect by UID",
@@ -80,6 +93,44 @@ impl Nav {
         w.set(self.path, path);
     }
 
+    pub(super) fn destinations(self, w: &mut W, parent: Node, routes: &[Route]) {
+        let area = look::column(w, parent, look::FOCUS_PAD);
+        for route in routes.iter().cloned() {
+            let name = look::tr_text(route.title());
+            let n = look::row(w, area, look::COLUMN_GAP);
+            w.set_layout(
+                n,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.))
+                    .min_h(look::BUTTON_MIN_H)
+                    .pad_xy(look::BUTTON_PAD[0], look::BUTTON_PAD[1])
+                    .gap(look::COLUMN_GAP)
+                    .align(
+                        lince_content::style::Align::Start,
+                        lince_content::style::Align::Centre,
+                    ),
+            );
+            look::paragraph(w, n, look::BODY, look::INK, name);
+            look::label(w, n, look::LEAD, look::MUTED, "›");
+            look::make_button(w, n, Some(name.into()), move |w| {
+                self.open(w, route.clone())
+            });
+            w.set_navigates(n, true);
+            look::hover_visual(
+                w,
+                n,
+                Visual {
+                    fill: look::DIVIDER,
+                    ..Visual::NONE
+                },
+                Visual {
+                    fill: look::HOVER_TINT,
+                    ..Visual::NONE
+                },
+            );
+        }
+    }
+
     fn back(self, w: &mut W) {
         if let Some(trigger) = w.peek(self.camera).flatten() {
             w.set(self.camera, None);
@@ -95,12 +146,12 @@ impl Nav {
 }
 
 fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
-    let bar = look::row(w, root, look::COLUMN_GAP);
-    if *route != Route::Home {
-        icon::icon_button(w, bar, Icon::Back, "Back", move |w| nav.back(w));
-    }
-    let heading = look::heading(w, bar, route.title());
-    w.set_layout(heading, LayoutStyle::default().w(Sizing::Fill(1.)));
+    let bar = look::page_header(
+        w,
+        root,
+        look::tr_text(route.title()),
+        (*route != Route::Home).then_some(move |w: &mut W| nav.back(w)),
+    );
     let mut pages = vec![
         Route::Register,
         Route::Connect,
@@ -115,9 +166,12 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
     crate::castle::menu(
         w,
         bar,
-        "Pages",
-        "Organ pages",
-        pages.iter().map(Route::title).collect(),
+        look::tr_text("Pages"),
+        look::tr_text("Organ pages"),
+        pages
+            .iter()
+            .map(|page| look::tr_text(page.title()))
+            .collect(),
         move |w, index| nav.open(w, pages[index].clone()),
     );
     let shortcuts = look::wrap_row(w, root);
@@ -127,7 +181,9 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
         (3, "Add contact", Route::Pair),
     ] {
         let current = *route == page || (key == 1 && matches!(route, Route::Organ(..)));
-        let n = look::button(w, shortcuts, name, move |w| nav.open(w, page.clone()));
+        let n = look::button(w, shortcuts, look::tr_text(name), move |w| {
+            nav.open(w, page.clone())
+        });
         w.part_key(n, format!("organ-page-{key}"));
         w.set_navigates(n, true);
         look::bind_button_selection(w, n, move |_| current);
@@ -148,7 +204,7 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         w.get(generation);
         w.untrack(|w| {
             w.set(connected, false);
-            w.set(global, "Connecting…".into());
+            w.set(global, look::tr_text("Connecting…").into());
             p.watch(w, Page::Organs, move |w, v| {
                 w.set(connected, !v.is_null());
                 if !v.is_null() {
@@ -213,9 +269,9 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                     if home || !online {
                         let row = look::row(w, alerts, look::COLUMN_GAP);
                         let label = if online {
-                            "Local Organ connected".into()
+                            look::tr_text("Local Organ connected").into()
                         } else if state.is_empty() {
-                            "Disconnected".into()
+                            look::tr_text("Disconnected").into()
                         } else {
                             state.clone()
                         };
@@ -229,7 +285,7 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                             ),
                             move |_| label.clone(),
                         );
-                        button(w, row, "Reconnect", move |w| {
+                        button(w, row, look::tr_text("Reconnect"), move |w| {
                             let n = w.peek(generation).unwrap_or_default();
                             w.set(generation, n.wrapping_add(1));
                         });
@@ -274,9 +330,17 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                         note(w, body, "Local settings unavailable");
                     }
                 }
-                Route::Devices => pages::devices(&p, w, body, snap, nav.camera),
-                Route::Mail => pages::mail(&p, w, body),
-                Route::Discovery => discovery::page(&p, w, body),
+                Route::Devices => pages::devices(&p, w, body, snap, nav),
+                Route::Enrol => pages::enrol(&p, w, body, nav.camera),
+                Route::Automation => pages::automation(&p, w, body),
+                Route::Backup => pages::backup(&p, w, body),
+                Route::Mail => pages::mail(&p, w, body, nav),
+                Route::Carriers => pages::carriers(&p, w, body, snap),
+                Route::Copies => pages::copies(&p, w, body),
+                Route::Invitations => pages::invitations(&p, w, body),
+                Route::Discovery => discovery::page(&p, w, body, nav),
+                Route::Announce => discovery::announce(&p, w, body),
+                Route::Privacy => discovery::privacy(&p, w, body),
                 Route::Profile => discovery::profile(&p, w, body, &json!({})),
                 Route::Connect => identity::mount(&p, w, body),
                 Route::Credits => lince_components::parts::credits(w, body, body, CREDITS),

@@ -631,7 +631,7 @@ fn emit_node(
             let mut st = *w.styles.t(ts);
             let scope = w.styles.scope_of(w.rows.item[i]);
             if crate::theme::is_reference(w.styles.t_src(ts).colour) {
-                st.colour = w.styles.theme(scope).readable_on(st.colour, backdrop(w, n));
+                st.colour = w.styles.theme(scope).readable_text_on(st.colour, backdrop(w, n));
             }
             if let Some((p, r)) =
                 crate::over_effect::scrim(w, n, [pos[0], pos[1], b.w, b.h], slot, clip)
@@ -831,7 +831,7 @@ fn emit_node(
             }
             let Some((tl, _)) = line else { return };
             let mut st = fs.field.style;
-            st.colour = styles.theme(scope).readable_on(st.colour, bg);
+            st.colour = styles.theme(scope).readable_text_on(st.colour, bg);
             if fs.field.focused {
                 for s in fs.field.selection(text) {
                     out.push(
@@ -936,7 +936,7 @@ fn emit_node(
                 return;
             };
             let mut st = fs.field.style;
-            st.colour = styles.theme(scope).readable_on(st.colour, bg);
+            st.colour = styles.theme(scope).readable_text_on(st.colour, bg);
             let a = fs.field.area();
             if !a.laid(k) {
                 return;

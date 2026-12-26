@@ -120,7 +120,7 @@ pub fn bind_button_selection(
         let item = w.rows.item[n as usize];
         w.track_theme();
         let theme = w.theme_of(item);
-        let ink = theme.readable_on(INK, if fill == 0 { SAND_FILL } else { fill });
+        let ink = theme.readable_text_on(INK, if fill == 0 { SAND_FILL } else { fill });
         let scope = w.styles.scope_of(item);
         let style = w.styles.intern_text_in(scope, text(BODY, ink));
         w.set_text_style(n, style);
@@ -247,6 +247,43 @@ fn titled(w: &mut World, parent: NodeIdx, title: &str, pad: f32, gap: f32) -> No
         column_layout().h(Sizing::Fill(1.0)).gap(gap),
         Visual::NONE,
     )
+}
+
+pub fn split_view(
+    w: &mut World,
+    parent: NodeIdx,
+    first: (NodeIdx, LayoutStyle),
+    second: (NodeIdx, LayoutStyle),
+    breakpoint: f32,
+) {
+    let item = w.rows.item[parent as usize];
+    w.effect(move |w| {
+        w.track_theme();
+        let narrow = w.item_size(item)[0] < breakpoint * w.theme_of(item).font();
+        let layout = if narrow {
+            LayoutStyle::column()
+        } else {
+            LayoutStyle::row()
+        };
+        w.set_layout(
+            parent,
+            layout
+                .w(Sizing::Fill(1.))
+                .h(Sizing::Fill(1.))
+                .gap(COLUMN_GAP)
+                .clip(),
+        );
+        for (node, wide) in [first, second] {
+            w.set_layout(
+                node,
+                if narrow {
+                    wide.w(Sizing::Fill(1.)).h(Sizing::Fill(1.))
+                } else {
+                    wide
+                },
+            );
+        }
+    });
 }
 
 pub fn form_body(w: &mut World, frame: NodeIdx) -> NodeIdx {
@@ -536,7 +573,7 @@ pub fn choice(
         let fill = choice_fill(chosen, over);
         w.track_theme();
         let theme = w.theme_of(w.rows.item[row as usize]);
-        let ink = theme.readable_on(INK, if fill == 0 { SURFACE } else { fill });
+        let ink = theme.readable_text_on(INK, if fill == 0 { SURFACE } else { fill });
         w.set_visual(
             row,
             Visual {
@@ -628,15 +665,29 @@ pub fn action_button(
             f(w);
         }
     });
+    bind_action_style(w, n, style, move |w| w.get(disabled));
+    n
+}
+
+pub fn bind_action_style(
+    w: &mut World,
+    n: NodeIdx,
+    style: ActionStyle,
+    disabled: impl Fn(&mut World) -> bool + 'static,
+) {
     w.effect(move |w| {
-        let off = w.get(disabled);
+        let off = disabled(w);
         let item = w.rows.item[n as usize];
         let (fill, border_colour, colour) = match (off, style) {
             (true, _) => (0, DIVIDER, MUTED),
             (false, ActionStyle::Normal) => (0, BORDER, INK),
             (false, ActionStyle::Primary) => {
                 w.track_theme();
-                (ACCENT, ACCENT, w.theme_of(item).readable_on(INK, ACCENT))
+                (
+                    ACCENT,
+                    ACCENT,
+                    w.theme_of(item).readable_text_on(INK, ACCENT),
+                )
             }
             (false, ActionStyle::Destructive) => (0, DANGER, DANGER),
         };
@@ -656,7 +707,51 @@ pub fn action_button(
             },
         );
     });
+}
+
+pub fn primary_button(
+    w: &mut World,
+    parent: NodeIdx,
+    caption: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let n = button(w, parent, caption, f);
+    bind_action_style(w, n, ActionStyle::Primary, |_| false);
     n
+}
+
+pub fn page_header(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    back: Option<impl Fn(&mut World) + 'static>,
+) -> NodeIdx {
+    let bar = row(w, parent, COLUMN_GAP);
+    if let Some(back) = back {
+        let n =
+            crate::icon::icon_button(w, bar, crate::icon::Icon::Previous, tr_text("Back"), back);
+        w.set_navigates(n, true);
+    }
+    let label = heading(w, bar, title);
+    w.set_layout(label, LayoutStyle::default().w(Sizing::Fill(1.)));
+    bar
+}
+
+pub fn section_heading(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
+    let bar = row(w, parent, COLUMN_GAP);
+    let name = label(w, bar, SUBTITLE, INK, caption);
+    w.node(
+        bar,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fixed(LINE)),
+        Visual {
+            fill: DIVIDER,
+            ..Visual::NONE
+        },
+    );
+    name
 }
 
 #[track_caller]

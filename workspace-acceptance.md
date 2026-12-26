@@ -17,6 +17,16 @@ A green test on an earlier revision establishes regression coverage. Sign off ea
 | K. Performance | [Paired baseline](.github/scripts/workspace-timing.sh) checks p95 and p99 Stage intervals, next-frame feedback and p95 move receipts within 5% of main. [Desktop](.github/scripts/workspace-desktop.sh) measures accepted input, journal, active subscriptions, setup, file work and reopen. | Preliminary paired run passed. Repeat on integrated code. Native and file measurements pending. |
 | L. Integration | Run affected packages and inspect warnings and skipped tests. Verify against current main with no unrelated changes. | Open until all applicable gates pass together. |
 
+## Reproducing the acceptance check
+
+Dispatch the manual Stage checks workflow on a single branch revision with all affected packages. Run both long test selections on that revision, first `nucleus lince-stage` and then `lince-interface nucleus`. Retrieve fresh main and check out the tested revision. With GitHub CLI access to the Actions logs, run the following command with the three workflow run IDs in that order.
+
+```sh
+python3 -B .github/scripts/workspace-acceptance.py "$tests" "$paired" "$desktop"
+```
+
+The [checker](.github/scripts/workspace-acceptance.py) requires successful runs from one commit, all six debug test jobs, 104 named regression tests, paired baseline data and measurements from each of the five routes before and after undo. A missing or skipped required test fails the check. Review remaining ignored targets and advisory Clippy separately.
+
 ## Measurements
 
 The [initial paired run](https://github.com/lince-social/lince/actions/runs/52018860792) compared main `86188e673` to `551610570` in five alternating optimized rounds on one runner. Headless Stage reported one frame of feedback at p95 and unchanged simulated 240 Hz intervals. The clock is simulated. These numbers do not establish physical display or GPU performance. The receipt measurement below is the common Canvas state handler, excluding consent, journal and file I/O.

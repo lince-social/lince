@@ -1,0 +1,75 @@
+case record_identity
+tags interface design
+output 2130x1090
+timeout 55
+patience 4
+data "same-names"
+record plain "Night shift" "Blue waiting room" slug "first-blue" quantity 4
+record plain "Night shift" "Green waiting room" slug "second-green" quantity 9
+camera -672 0
+place "Record Castle"
+wait for field "Title" in "Record Castle"
+click field "Title" in "Record Castle"
+type "Night shift"
+wait for button "Night shift*" in "Matches" count 2
+settle 0.6
+snapshot "matches"
+click button "Night shift*second-green" in "Matches"
+settle 0.7
+wait for field "Slug" value "second-green"
+expect field "Quantity" value "9"
+wait for group "Rendered description" value "Green waiting room"
+camera 0 0
+settle 0.55
+place "Record Castle"
+wait for field "Title" count 2
+click field "Title" #2
+type "Night shift"
+wait for button "Night shift*first-blue" in "Matches"
+click button "Night shift*first-blue" in "Matches"
+wait for field "Slug" #2 value "first-blue"
+expect field "Quantity" #2 value "4"
+expect group "Rendered description" #2 value "Blue waiting room"
+camera 672 0
+settle 0.5
+place "Record Castle"
+camera 0 0
+settle 0.55
+wait for field "Title" count 3
+click field "Title" #3
+type "Night shift"
+wait for button "Night shift*second-green" in "Matches"
+click button "Night shift*second-green" in "Matches"
+wait for group "Rendered description" #3 value "Green waiting room"
+click tab "Raw" #1
+click field "Description"
+key Ctrl+A
+type "Green inspection finished"
+click field "Title" #2
+wait for field "Description" #2 value "Green inspection finished"
+expect group "Rendered description" #1 value "Blue waiting room"
+expect field "Slug" #2 value "first-blue"
+expect field "Quantity" #2 value "4"
+settle 0.6
+snapshot "linked"
+click tab "Pretty" #1
+wait for group "Rendered description" #3 value "Green inspection finished"
+click button "Change presentation…" #1
+settle 0.6
+choose combo "Present as" "Description Castle"
+wait for label "Matching: head, body"
+click button "Apply presentation"
+settle 0.6
+wait for field "Slug" count 2
+expect field "Slug" #1 value "first-blue"
+expect field "Slug" #2 value "second-green"
+expect group "Rendered description" #1 value "Green inspection finished"
+expect group "Rendered description" #2 value "Blue waiting room"
+snapshot "reduced"
+click button "Undo presentation" #1
+settle 0.7
+expect field "Slug" #1 value "second-green"
+expect field "Quantity" #1 value "9"
+expect field "Slug" #2 value "first-blue"
+expect field "Quantity" #2 value "4"
+expect group "Rendered description" #3 value "Green inspection finished"

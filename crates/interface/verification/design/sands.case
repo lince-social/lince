@@ -1,0 +1,86 @@
+case sand_controls
+tags interface design
+output 1740x1090
+timeout 40
+patience 4
+data "sand-checks"
+camera -370 -130
+place "Plain text"
+wait for label "Text in Sand" value "Plain text"
+camera -60 -130
+settle 0.5
+place "Editable text"
+wait for field "Editable text in Sand"
+click field "Editable text in Sand"
+key Ctrl+A
+type "Update schedule"
+key Ctrl+A
+key Ctrl+C
+key End
+key Enter
+key Ctrl+V
+expect field "Editable text in Sand" value "Update schedule\nUpdate schedule"
+expect label "Text in Sand" value "Plain text"
+camera -220 105
+settle 0.45
+place "Link Sand"
+wait for field "Link address"
+click field "Link address"
+type "wrong"
+key Enter
+wait for label "Link Sand status" value "Enter a valid HTTP or HTTPS URL."
+expect field "Link address" value "wrong"
+click field "Link address"
+key Ctrl+A
+type "https://example.org/notes"
+key Enter
+wait for label "Link Sand status" value ""
+settle 0.45
+tree
+snapshot "draft"
+camera 380 0
+settle 0.45
+place "Dropdown Sand"
+wait for button "New schema"
+click button "New schema"
+wait for field "Schema name" focused
+key Ctrl+A
+type "Workweek"
+click field "Field name"
+key Ctrl+A
+type "Shift"
+click button "New choice · 0 assertions"
+wait for field "Choice label"
+click field "Choice label"
+key Ctrl+A
+type "Morning"
+click button "Archive choice"
+wait for button "Restore choice"
+click button "Restore choice"
+wait for button "Morning · 0 assertions"
+expect button "Morning · 0 assertions" height 30 within 1
+expect button "Archive choice" height 30 within 1
+expect button "Archive field" height 30 within 1
+camera 0 0
+settle 0.5
+tree
+snapshot "schema"
+click button "Save schema"
+wait for label "Schema" value "Workweek"
+expect label "status" in "Dropdown Sand" value "Schema saved.*"
+settle 0.5
+tree
+snapshot "saved"
+camera -370 -430
+settle 0.55
+place "Overview"
+wait for button "Overview"
+click button "Overview"
+settle 0.6
+expect label "Overview help" value "*Arrow keys*"
+snapshot "overview"
+key Escape
+wait gone label "Overview help"
+camera 0 0
+settle 0.55
+tree

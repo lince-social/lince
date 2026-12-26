@@ -1,0 +1,21 @@
+case record_identity_reopen
+after "record_identity"
+tags interface design
+output 2130x1090
+timeout 20
+patience 4
+data "same-names"
+relaunch
+camera 0 0
+settle 0.8
+snapshot "restored"
+wait for field "Slug" count 3
+expect field "Slug" #1 value "second-green"
+expect field "Quantity" #1 value "9"
+expect field "Slug" #2 value "first-blue"
+expect field "Quantity" #2 value "4"
+expect field "Slug" #3 value "second-green"
+expect field "Quantity" #3 value "9"
+expect group "Rendered description" #1 value "Green inspection finished"
+expect group "Rendered description" #2 value "Blue waiting room"
+expect group "Rendered description" #3 value "Green inspection finished"

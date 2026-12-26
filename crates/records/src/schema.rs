@@ -10,6 +10,7 @@ use lince_content::store::ReceiptState;
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
 use lince_controls::dropdown::{self, DropdownDef};
+use lince_controls::look;
 use serde_json::{Value as J, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -22,7 +23,7 @@ pub const NAME_MAX: usize = 160;
 pub const PART_BYTES: usize = 160;
 pub const QUANTITY_BYTES: usize = 128;
 pub const SCHEMA_BYTES: usize = 512 * 1024;
-const ROW_H: f32 = 28.0;
+const ROW_H: f32 = look::BUTTON_MIN_H;
 
 pub const NEW_SCHEMA: &str = "New schema";
 pub const NEW_CHOICE: &str = "New choice";
@@ -591,7 +592,7 @@ pub fn form(
         w.set_focus(Some(name_input));
     }
     kit::label(w, parent, kit::SMALL, kit::MUTED, HINT);
-    let bar = kit::row(w, parent, 8.0);
+    let bar = look::wrap_row(w, parent);
     let (s, d2) = (st.clone(), done.clone());
     kit::button(w, bar, "Save schema", move |w| save(w, &s, message, &d2));
     let (s, d2) = (st.clone(), done.clone());
@@ -704,7 +705,7 @@ fn field_button(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, id: Arc<str>
     let b = kit::text_button(
         w,
         parent,
-        lince_controls::look::button_layout(),
+        look::button_layout(),
         kit::text(kit::BODY, kit::INK),
         label,
         move |w| {
@@ -813,13 +814,13 @@ fn field_part(
             },
         );
     }
-    let bar = kit::row(w, group, 8.0);
+    let bar = look::wrap_row(w, group);
     let (s, f) = (st.clone(), field.clone());
     let (s2, f2) = (st.clone(), field.clone());
     kit::text_button(
         w,
         bar,
-        LayoutStyle::default().pad(3.0),
+        look::button_layout(),
         kit::text(kit::SMALL, kit::ACCENT),
         move |w| {
             let _ = w.get(s.fields);
@@ -915,10 +916,7 @@ fn choices_part(
             let row = w.owner_node(
                 list,
                 NodeKind::Box,
-                LayoutStyle::row()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fixed(ROW_H))
-                    .pad(2.0),
+                LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)),
                 Visual::NONE,
             );
             let (s2, f2) = (s.clone(), f.clone());
@@ -947,7 +945,7 @@ fn choices_part(
             kit::text_button(
                 w,
                 row,
-                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::button_layout().w(Sizing::Fill(1.0)),
                 kit::text(kit::BODY, kit::INK),
                 label,
                 move |w| {
@@ -1081,13 +1079,13 @@ fn choice_part(
         });
         s.bump(w, s.choices);
     });
-    let bar = kit::row(w, group, 8.0);
+    let bar = look::wrap_row(w, group);
     let (s, f, c) = (st.clone(), field.clone(), choice.clone());
     let (s2, f2, c2) = (st.clone(), field.clone(), choice.clone());
     kit::text_button(
         w,
         bar,
-        LayoutStyle::default().pad(3.0),
+        look::button_layout(),
         kit::text(kit::SMALL, kit::ACCENT),
         move |w| {
             let _ = w.get(s.choices);

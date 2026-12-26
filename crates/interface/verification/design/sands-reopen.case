@@ -1,0 +1,26 @@
+case sand_controls_reopen
+after "sand_controls"
+tags interface design
+output 1740x1090
+timeout 28
+patience 4
+data "sand-checks"
+relaunch
+camera 0 0
+settle 0.8
+tree
+snapshot "restored"
+expect field "Editable text in Sand" value "Update schedule\nUpdate schedule"
+expect field "Link address" value "https://example.org/notes"
+expect label "Text in Sand" value "Plain text"
+wait for label "Schema" value "Workweek"
+click button "Edit schema"
+wait for field "Schema name" value "Workweek"
+expect field "Field name" value "Shift"
+wait for button "Morning · 0 assertions"
+click button "Morning · 0 assertions"
+wait for field "Choice label" value "Morning"
+expect button "Archive choice" shown
+settle 0.5
+tree
+snapshot "choice"

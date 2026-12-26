@@ -30,6 +30,7 @@ const STATUS: f32 = 12.0;
 const EDITOR: f32 = 22.0;
 const LINE_H: f32 = 36.0;
 const CODE: f32 = 14.0;
+const SCRIPT_HEIGHT: f32 = 208.0;
 
 fn status_line(
     w: &mut World,
@@ -1155,15 +1156,18 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
         LayoutStyle::column().scroll_y(),
         Visual::NONE,
     );
-    w.effect(move |w| {
+    let editor_height = w.memo(move |w| {
         let height = w.item_size(item)[1];
         let limit = if w.get(expanded) { 0.22 } else { 0.67 };
+        (height * limit).min((height - 190.).max(64.))
+    });
+    w.effect(move |w| {
         let mut layout = LayoutStyle::column()
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fit)
             .gap(look::COLUMN_GAP)
             .scroll_y();
-        layout.max[1] = (height * limit).min((height - 190.).max(64.));
+        layout.max[1] = w.read(editor_height);
         w.set_layout(editor, layout);
     });
     let source = look::stack(w, editor);
@@ -1241,12 +1245,20 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             let scroll = w.node(
                 parent,
                 NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fixed(208.0))
-                    .scroll_y(),
+                LayoutStyle::column().scroll_y(),
                 look::field_visual(),
             );
+            w.effect(move |w| {
+                let toolbar = look::BUTTON_MIN_H + look::COLUMN_GAP;
+                let height = (w.read(editor_height) - toolbar).clamp(60.0, SCRIPT_HEIGHT);
+                w.set_layout(
+                    scroll,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(height))
+                        .scroll_y(),
+                );
+            });
             let style = TextStyle {
                 face: w.mono_face,
                 size: CODE,
@@ -1284,7 +1296,7 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             });
         };
         if let Some(hook) = w.ext::<lince_component_hosts::CommandSource>() {
-            (hook.0)(w, source, record, 208.0, Rc::new(raw));
+            (hook.0)(w, source, record, SCRIPT_HEIGHT, Rc::new(raw));
         } else {
             look::label(w, source, NOTE, INK, "Shell script");
             raw(w, source);

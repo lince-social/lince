@@ -1,5 +1,5 @@
 use super::*;
-use forms::{form, line, text};
+use forms::line;
 use lince_content::style::Align;
 
 fn status(row: &Value, snap: &Value) -> (String, String, u32) {
@@ -38,21 +38,23 @@ fn status(row: &Value, snap: &Value) -> (String, String, u32) {
         return (identity, state.into(), ink);
     }
     if c["organ_access"]["granted"] == true {
-        identity.push_str(" · Login available");
+        identity.push_str(" · ");
+        identity.push_str(look::tr_text("Login available"));
     }
     if let (Some(send), Some(receive)) = (c["sync_out"].as_bool(), c["sync_in"].as_bool()) {
-        identity.push_str(match (send, receive) {
-            (true, true) => " · Two-way sync",
-            (true, false) => " · Send only",
-            (false, true) => " · Receive only",
-            (false, false) => " · Sync off",
-        });
+        identity.push_str(" · ");
+        identity.push_str(look::tr_text(match (send, receive) {
+            (true, true) => "Two-way sync",
+            (true, false) => "Send only",
+            (false, true) => "Receive only",
+            (false, false) => "Sync off",
+        }));
     }
     let queued = c["delivery_status"]["queued_operations"]
         .as_u64()
         .unwrap_or_default();
     if queued > 0 {
-        identity.push_str(&format!(" · {queued} queued"));
+        identity.push_str(&format!(" · {queued} {}", look::tr_text("queued")));
     }
     (identity, state.into(), ink)
 }
@@ -101,6 +103,60 @@ fn link(
 
 pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
     let bar = look::row(w, root, look::COLUMN_GAP);
+    let filter = field(
+        w,
+        root,
+        look::tr_text("Find by name, address or UID"),
+        "",
+        2048,
+    );
+    let matches = w.memo(move |w| {
+        let query = w.field_value(filter).map(|(s, _)| s).unwrap_or_default();
+        let query = query.trim().to_lowercase();
+        let data = w.get(snap);
+        let organs = rows(&data, "organs");
+        let mut names = std::collections::HashMap::new();
+        for row in organs {
+            *names
+                .entry(string(row, "head").trim().to_lowercase())
+                .or_insert(0usize) += 1;
+        }
+        let mut items = Vec::new();
+        for row in organs {
+            let uid = string(row, "uid");
+            let name = string(row, "head").trim();
+            if !query.is_empty()
+                && ![
+                    name,
+                    uid,
+                    string(row, "body"),
+                    string(&row["contact"], "node_id"),
+                ]
+                .iter()
+                .any(|s| s.to_lowercase().contains(&query))
+            {
+                continue;
+            }
+            let label = if name.is_empty() {
+                uid.to_owned()
+            } else if names[&name.to_lowercase()] > 1 {
+                format!("{name} · {uid}")
+            } else {
+                name.to_owned()
+            };
+            let (sub, state, ink) = status(row, &data);
+            items.push((
+                row["slug"] != "local-organ",
+                uid.to_owned(),
+                label,
+                sub,
+                state,
+                ink,
+            ));
+        }
+        items.sort_by_key(|row| row.0);
+        (data.is_null(), organs.len(), items)
+    });
     look::value_label(
         w,
         bar,
@@ -109,11 +165,15 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
         look::INK,
         "Organ count",
         move |w| {
-            let v = w.get(snap);
-            match rows(&v, "organs").len() {
-                0 if v.is_null() => look::tr_text("Loading Organs…").into(),
-                1 => "1 Organ".into(),
-                n => format!("{n} Organs").into(),
+            let (loading, total, items) = w.read(matches);
+            if loading {
+                look::tr_text("Loading Organs…").into()
+            } else if items.len() != total {
+                format!("{} / {total} Organs", items.len()).into()
+            } else if total == 1 {
+                "1 Organ".into()
+            } else {
+                format!("{total} Organs").into()
             }
         },
     );
@@ -124,31 +184,7 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
     look::keyed(
         w,
         list,
-        move |w| {
-            let data = w.get(snap);
-            let mut items = rows(&data, "organs")
-                .iter()
-                .map(|row| {
-                    let (sub, state, ink) = status(row, &data);
-                    let uid = string(row, "uid").to_owned();
-                    let name = string(row, "head");
-                    (
-                        row["slug"] != "local-organ",
-                        uid.clone(),
-                        if name.is_empty() {
-                            uid
-                        } else {
-                            name.to_owned()
-                        },
-                        sub,
-                        state,
-                        ink,
-                    )
-                })
-                .collect::<Vec<_>>();
-            items.sort_by_key(|row| row.0);
-            items
-        },
+        move |w| w.read(matches).2,
         move |w, parent, (_, uid, name, sub, state, ink)| {
             let part = look::column(w, parent, 0.);
             let uid = uid.clone();
@@ -158,21 +194,31 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
             part
         },
     );
-    let empty = look::column(w, root, 0.);
+    let empty = look::stack(w, root);
     w.effect(move |w| {
-        let data = w.get(snap);
-        if !data.is_null() && rows(&data, "organs").is_empty() {
+        let (loading, total, items) = w.read(matches);
+        if !loading && items.is_empty() {
             w.untrack(|w| {
-                note(
-                    w,
-                    empty,
-                    look::tr_text("Add a contact with a pairing code or register an address."),
-                )
+                if total == 0 {
+                    note(
+                        w,
+                        empty,
+                        look::tr_text("Add a contact with a pairing code or register an address."),
+                    );
+                } else {
+                    note(w, empty, look::tr_text("No matching Organs"));
+                    button(w, empty, look::tr_text("Clear search"), move |w| {
+                        w.set_field_text(filter, "");
+                        w.set_focus(Some(filter));
+                    });
+                }
             });
         }
     });
     let more = look::wrap_row(w, root);
-    button(w, more, look::tr_text("My devices"), move |w| nav.open(w, Route::Devices));
+    button(w, more, look::tr_text("My devices"), move |w| {
+        nav.open(w, Route::Devices)
+    });
     button(w, more, look::tr_text("Local settings"), move |w| {
         nav.open(w, Route::Settings)
     });
@@ -184,8 +230,8 @@ pub(super) fn register(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, snap: Sig
         root,
         look::tr_text("Save an address without pairing or granting access."),
     );
-    let name = field(w, root, look::tr_text("Name"), "", 256);
-    let address = field(w, root, look::tr_text("Address"), "", 2048);
+    let fields = address::Fields::new(w, root, None);
+    let address::Fields { name, address } = fields;
     let saved = w.signal(None::<(String, String)>);
     let panel = p.clone();
     let status = p.feedback();
@@ -196,18 +242,9 @@ pub(super) fn register(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, snap: Sig
         p.busy,
         look::ActionStyle::Primary,
         move |w| {
-            let head = value(w, name);
-            let body = value(w, address);
-            for (field, input, problem) in [
-                (name, &head, look::tr_text("Enter an Organ name.")),
-                (address, &body, look::tr_text("Enter an address.")),
-            ] {
-                if input.trim().is_empty() {
-                    w.set_focus(Some(field));
-                    w.set(status, problem.into());
-                    return;
-                }
-            }
+            let Some((head, body)) = fields.read(w, status) else {
+                return;
+            };
             let payload = json!({"action":"register-organ","head":head.trim(),"body":body.trim()});
             panel.call(w, Request::Organ(Command::Act(payload)), move |w, v| {
                 if let Some(id) = v["created"].as_str() {
@@ -216,12 +253,14 @@ pub(super) fn register(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, snap: Sig
                         w.set_field_text(address, "");
                     }
                     w.set(saved, Some((id.to_owned(), head.clone())));
-                    w.set(status, format!("Registered {}", head.trim()).into());
+                    w.set(
+                        status,
+                        format!("{} · {}", look::tr_text("Address saved"), head.trim()).into(),
+                    );
                 }
             });
         },
     );
-    look::on_submit(w, name, move |w| w.set_focus(Some(address)));
     look::on_submit(w, address, move |w| w.set_focus(Some(send)));
     w.effect(move |w| {
         if let Some((id, label)) = w.get(saved) {
@@ -266,18 +305,23 @@ pub(super) fn details(
         w.untrack(|w| {
             let data = w.peek(snap).unwrap_or_default();
             let Some(row) = rows(&data, "organs").iter().find(|r| r["uid"] == uid) else {
-                line(w, body, "This Organ is no longer in the list.");
+                line(
+                    w,
+                    body,
+                    look::tr_text("This Organ is no longer in the list."),
+                );
                 button(w, body, look::tr_text("Back to overview"), move |w| {
                     nav.open(w, Route::Home)
                 });
                 return;
             };
-            let name = string(row, "head");
             let subject = look::row(w, body, look::COLUMN_GAP);
             let id = look::paragraph(w, subject, look::SMALL, look::MUTED, &uid);
             look::copyable_output(w, id);
             let ask = w.signal(false);
-            let reset = look::button(w, subject, "Reload", move |w| w.set(ask, true));
+            let reset = look::button(w, subject, look::tr_text("Reload"), move |w| {
+                w.set(ask, true)
+            });
             let confirmation = look::column(w, body, 0.);
             w.effect(move |w| {
                 if w.get(ask) {
@@ -287,13 +331,18 @@ pub(super) fn details(
                             confirmation,
                             look::SMALL,
                             look::WARNING,
-                            "Replace the draft on this page with saved settings?",
+                            look::tr_text("Replace the draft on this page with saved settings?"),
                         );
                         let actions = look::wrap_row(w, confirmation);
-                        button(w, actions, "Reload saved settings", move |w| {
-                            let n = w.peek(reload).unwrap_or_default();
-                            w.set(reload, n.wrapping_add(1));
-                        });
+                        button(
+                            w,
+                            actions,
+                            look::tr_text("Reload saved settings"),
+                            move |w| {
+                                let n = w.peek(reload).unwrap_or_default();
+                                w.set(reload, n.wrapping_add(1));
+                            },
+                        );
                         button(w, actions, look::tr_text("Cancel"), move |w| {
                             w.set(ask, false);
                             w.set_focus(Some(reset));
@@ -301,12 +350,15 @@ pub(super) fn details(
                     });
                 }
             });
+            let Some((local, contact)) = kind else { return };
+            let editing_address = matches!(detail, Detail::Summary) && !local && !contact;
             let key = uid.clone();
             let original = row.clone();
             let changes = look::column(w, body, 0.);
             w.effect(move |w| {
                 let data = w.get(snap);
-                if let Some(now) = rows(&data, "organs").iter().find(|r| r["uid"] == key)
+                if !editing_address
+                    && let Some(now) = rows(&data, "organs").iter().find(|r| r["uid"] == key)
                     && (now["head"] != original["head"]
                         || now["body"] != original["body"]
                         || now["extension"] != original["extension"]
@@ -318,12 +370,11 @@ pub(super) fn details(
                             changes,
                             look::SMALL,
                             look::WARNING,
-                            "Saved data changed. Reload replaces this draft.",
+                            look::tr_text("Saved data changed. Reload replaces this draft."),
                         );
                     });
                 }
             });
-            let Some((local, contact)) = kind else { return };
             let p = &panel;
             match detail {
                 Detail::Identity => identity_page(w, body, snap, &uid),
@@ -358,38 +409,23 @@ pub(super) fn details(
                             continue;
                         }
                         let id = uid.clone();
-                        link(w, body, next.title(), "", "", look::INK, move |w| {
-                            nav.open(w, Route::Organ(id.clone(), next))
-                        });
+                        link(
+                            w,
+                            body,
+                            look::tr_text(next.title()),
+                            "",
+                            "",
+                            look::INK,
+                            move |w| nav.open(w, Route::Organ(id.clone(), next)),
+                        );
                     }
                     if contact {
                         pages::contact_settings(p, w, body, row);
                     } else if !local {
-                        section(w, body, look::tr_text("Registered address"));
-                        form(
-                            p,
-                            w,
-                            body,
-                            look::tr_text("Save Organ"),
-                            json!({"action":"edit-record-text","target":uid,"head":"","body":""}),
-                            vec![
-                                text("/head", look::tr_text("Name"), name),
-                                text("/body", look::tr_text("Address"), string(row, "body")),
-                            ],
-                            None,
-                        );
-                        form(
-                            p,
-                            w,
-                            body,
-                            look::tr_text("Delete Organ"),
-                            json!({"action":"delete-record","target":uid}),
-                            vec![],
-                            Some("Delete this Organ Record?"),
-                        );
+                        address::editor(p, w, body, row, snap);
                     }
                 }
-                _ => note(w, body, "This Organ is no longer a contact."),
+                _ => note(w, body, look::tr_text("This Organ is no longer a contact.")),
             }
         });
     });
@@ -401,7 +437,7 @@ fn identity_page(w: &mut W, body: Node, snap: Signal<Value>, uid: &str) {
     button(
         w,
         body,
-        "Compare or recover Organ owner identity",
+        look::tr_text("Compare or recover Organ owner identity"),
         move |w| crate::transfer::open_trust_for(w, &root),
     );
     let uid = uid.to_owned();
@@ -422,7 +458,7 @@ fn identity_page(w: &mut W, body: Node, snap: Signal<Value>, uid: &str) {
                 section(w, body, look::tr_text("Pairing code"));
                 pages::qr_code(w, body, invite);
             } else {
-                note(w, body, "Pairing code unavailable");
+                note(w, body, look::tr_text("Pairing code unavailable"));
             }
         });
     });

@@ -74,18 +74,23 @@ async fn allowed(cell: &CellRuntime, payload: &Value) -> Result<(), String> {
     let organ = |uid: &str| {
         let uid = uid.to_owned();
         async move {
-            let row=query(cell,json!({"source":"record","where":[{"all":[{"uid_eq":uid},{"kind_eq":"organ"}]}],"fields":["uid"],"limit":1})).await?;
-            if row.is_empty() {
-                Err("Choose an Organ".to_string())
-            } else {
-                Ok(())
-            }
+            let rows = query(
+                cell,
+                json!({"source":"record","where":[{"all":[{"uid_eq":uid},{"kind_eq":"organ"}]}],"fields":["uid","head","body"],"limit":1}),
+            ).await?;
+            rows.into_iter().next().ok_or_else(|| "Choose an Organ".to_string())
         }
     };
     match payload["action"].as_str().unwrap_or("") {
         "edit-record-text" | "delete-record" => {
             let target = payload["target"].as_str().unwrap_or("");
-            organ(target).await?;
+            let row = organ(target).await?;
+            let expected = &payload["expected_address"];
+            if ["head", "body"].iter().any(|key| {
+                !expected[*key].is_string() || expected[*key] != row[*key]
+            }) {
+                return Err("The address changed. Review it again.".into());
+            }
             if store::organs::local(&cell.store.pool)
                 .await
                 .map_err(strerr)?
@@ -107,7 +112,7 @@ async fn allowed(cell: &CellRuntime, payload: &Value) -> Result<(), String> {
             Ok(())
         }
         "set-extension" if payload["namespace"] == "lince.file_sync" => {
-            organ(payload["target"].as_str().unwrap_or("")).await
+            organ(payload["target"].as_str().unwrap_or("")).await.map(|_| ())
         }
         "set-extension" => Err("Unknown Organ operation".into()),
         "set-cell-config" if payload["namespace"] == "lince.karma-runtime" => Ok(()),
@@ -392,6 +397,9 @@ pub(super) async fn execute(
                     .ok_or("File selection unavailable")? = json!(path);
             }
             allowed(cell, &payload).await?;
+            if let Some(fields) = payload.as_object_mut() {
+                fields.remove("expected_address");
+            }
             if set_extension {
                 let chosen = payload["fds"]["path"].as_str().unwrap_or("").to_owned();
                 let path = if chosen.is_empty() {

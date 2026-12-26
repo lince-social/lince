@@ -92,8 +92,10 @@ fn overview_opens_only_the_requested_record_and_never_retargets_a_draft() {
     );
     assert_eq!(d.c.w.field_text(name), Some("Draft"));
     click(&mut d, "Save Organ");
+    assert_eq!(calls.borrow().len(), 1);
+    click(&mut d, "Confirm");
     assert!(
-        matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v)) if v["target"]=="a" && v["head"]=="Draft")
+        matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v)) if v["target"]=="a" && v["head"]=="Draft" && v["expected_address"]["head"]=="External")
     );
     finish(&mut d, &calls, json!({}));
     click(&mut d, "Delete Organ");
@@ -106,6 +108,77 @@ fn overview_opens_only_the_requested_record_and_never_retargets_a_draft() {
     );
     assert!(d.find(Role::Button, "Delete Organ").is_none());
     assert!(d.find(Role::Button, "Save Organ").is_none());
+}
+
+#[test]
+fn same_names_keep_their_uid_after_filtering_and_reordering() {
+    let (mut d, calls) = loaded();
+    let first = json!({"uid":"abc1","head":"Lúcia","body":"https://north.example"});
+    let second = json!({"uid":"abc2","head":"Lúcia","body":"https://south.example"});
+    snapshot(&mut d, &calls, json!({"organs":[first,second]}));
+    let find = d
+        .find(Role::TextInput, "Find by name, address or UID")
+        .unwrap();
+    for term in ["ABC2", "south.example", "LÚCIA"] {
+        d.w().set_field_text(find, term);
+        d.pump();
+        assert_eq!(
+            d.find(Role::Button, "Lúcia · abc1").is_some(),
+            term == "LÚCIA"
+        );
+        assert!(d.find(Role::Button, "Lúcia · abc2").is_some());
+    }
+    d.w().set_field_text(find, "unknown");
+    d.pump();
+    click(&mut d, "Clear search");
+    assert_eq!(d.c.w.field_text(find), Some(""));
+    snapshot(&mut d, &calls, json!({"organs":[second,first]}));
+    click(&mut d, "Lúcia · abc2");
+    let field = d.find(Role::TextInput, "Address").unwrap();
+    assert_eq!(d.c.w.field_text(field), Some("https://south.example"));
+    click(&mut d, "Delete Organ");
+    click(&mut d, "Confirm");
+    assert!(
+        matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v))
+        if v["target"]=="abc2" && v["expected_address"]["body"]=="https://south.example")
+    );
+}
+
+#[test]
+fn a_changed_address_or_draft_invalidates_review_and_keeps_the_edit() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "North");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    d.w().set_field_text(name, "   ");
+    click(&mut d, "Save Organ");
+    assert_eq!(calls.borrow().len(), 1);
+    d.w().set_field_text(name, "Draft");
+    click(&mut d, "Delete Organ");
+    snapshot(
+        &mut d,
+        &calls,
+        json!({"organs":[{"uid":"a","head":"North","body":"changed"}]}),
+    );
+    click(&mut d, "Confirm");
+    assert_eq!(calls.borrow().len(), 1);
+    click(&mut d, "Save Organ");
+    d.w().set_field_text(name, "New draft");
+    click(&mut d, "Confirm");
+    assert_eq!(calls.borrow().len(), 1);
+    assert_eq!(d.c.w.field_text(name), Some("New draft"));
+    click(&mut d, "Save Organ");
+    click(&mut d, "Confirm");
+    d.w().set_field_text(name, "More edits");
+    finish(&mut d, &calls, json!({}));
+    snapshot(
+        &mut d,
+        &calls,
+        json!({"organs":[{"uid":"a","head":"New draft","body":"https://north.example"}]}),
+    );
+    assert_eq!(d.c.w.field_text(name), Some("More edits"));
+    click(&mut d, "Save Organ");
+    assert_eq!(calls.borrow().len(), 3);
+    assert!(d.find(Role::Button, "Confirm").is_none());
 }
 
 #[test]
@@ -348,7 +421,7 @@ fn registration_requires_an_address_and_deletion_requires_a_second_press() {
     assert_eq!(calls.borrow().len(), 2);
     click(&mut d, "Confirm");
     assert!(
-        matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v)) if v==&json!({"action":"delete-record","target":"e"}))
+        matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v)) if v==&json!({"action":"delete-record","target":"e","expected_address":{"head":"East","body":"https://east.example"}}))
     );
     finish(&mut d, &calls, json!({}));
     snapshot(&mut d, &calls, json!({"organs":[]}));

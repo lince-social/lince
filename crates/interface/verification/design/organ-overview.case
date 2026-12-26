@@ -20,6 +20,18 @@ click button "Organs"
 wait for button "North test"
 settle 0.6
 snapshot "registered"
+click field "Find by name, address or UID"
+type "absent"
+wait for button "Clear search"
+expect button "North test" absent
+click button "Clear search"
+expect field "Find by name, address or UID" value ""
+type "NORTH.EXAMPLE"
+wait for button "North test"
+expect button "Local Lince" absent
+snapshot "filtered"
+key Ctrl+A
+key Backspace
 click button "North test"
 wait for field "Name" value "North test"
 expect field "Address" value "https://north.example"
@@ -31,7 +43,7 @@ expect field "Name" absent
 click button "Back"
 expect field "Name" value "North draft"
 click button "Save Organ"
-wait for label "Status" value "Request completed"
+wait for label "Status" value "Address saved · North draft"
 click button "Organs"
 wait for button "North draft"
 click button "North draft"

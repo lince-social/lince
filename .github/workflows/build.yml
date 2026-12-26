@@ -61,6 +61,13 @@ jobs:
         with:
           scope: linux-cad
           save: 'true'
+      - name: Verify standalone CAD worker lockfiles
+        run: |
+          for manifest in crates/laboratory/cad-workers/*/Cargo.toml; do
+            echo "Checking $manifest"
+            cargo metadata --locked --format-version 1 --filter-platform "$BUILD_TARGET" \
+              --manifest-path "$manifest" > /dev/null
+          done
       - run: |
           cargo build --locked --release --target "$BUILD_TARGET" --timings \
             --manifest-path crates/laboratory/cad-workers/brepkit/Cargo.toml --target-dir target/cad

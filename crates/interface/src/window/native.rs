@@ -32,6 +32,7 @@ pub(super) struct Work {
     revoked: Arc<AtomicBool>,
     queued: Instant,
     updated: Instant,
+    temporary: bool,
 }
 
 impl Work {
@@ -147,6 +148,7 @@ impl Queue {
                 revoked,
                 queued: now,
                 updated: now,
+                temporary: false,
             });
         }
         drop(flow);
@@ -198,6 +200,7 @@ impl Queue {
                 revoked: flow.revoked.clone(),
                 queued: now,
                 updated: now,
+                temporary: false,
             })
         });
         flow.running = work.is_some();
@@ -359,7 +362,7 @@ impl Controller {
 
     pub(super) fn handle(&mut self, host: &mut Host, event: Event) {
         match event {
-            Event::Submit(work) => match self.prepare(host, &work) {
+            Event::Submit(mut work) => match self.prepare(host, &mut work) {
                 Ok(Some((request, active, version, recovery))) => {
                     let (reply, answer) = oneshot::channel();
                     let engine = host.cell.engine.clone();
@@ -410,7 +413,7 @@ impl Controller {
     fn prepare(
         &self,
         host: &mut Host,
-        work: &Work,
+        work: &mut Work,
     ) -> Result<Option<(Request, Option<Pid>, u64, Vec<SceneOp>)>, String> {
         if matches!(work.edit, Edit::Rejected(_)) {
             return Err("The canvas was busy. The last gesture was cancelled.".into());
@@ -419,6 +422,9 @@ impl Controller {
             return Err("The canvas locked or the component closed before the edit.".into());
         }
         let (view, version, scene) = host.read()?;
+        work.temporary = view
+            .active
+            .is_some_and(|ws| lince_journal::temporary::is(&scene, ws));
         let mut recovery = Vec::new();
         let fields = if let Edit::Settings(settings) = &work.edit {
             let fields = split_fields(&scene, settings, &mut recovery)?;
@@ -518,7 +524,9 @@ impl Controller {
     fn finish(&self, host: &mut Host, work: Work, result: Result<Option<api::Receipt>, String>) {
         let mut restore = Restore::default();
         let (accepted, mut message) = match result {
-            Ok(Some(receipt)) if receipt.persistence != api::Persistence::Saved => {
+            Ok(Some(receipt))
+                if receipt.persistence != api::Persistence::Saved && !work.temporary =>
+            {
                 let held = matches!(&work.edit, Edit::Layout(Gesture { edit: LayoutEdit::Boxes(items), .. })
                     if items.iter().any(|b| b.record.is_some()));
                 if held && host.writer.flush_blocking(Duration::from_secs(2)).is_err() {

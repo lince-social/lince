@@ -70,6 +70,15 @@ on:
         description: Prior main run with passing scale jobs for paired Divider and assembly costs
         type: string
         default: ''
+      authoring_replay:
+        description: Reuse a main run with a passing scale job. Select scale-audit or scale-release in groups and supply a baseline.
+        type: string
+        default: ''
+      replay_temperature:
+        description: Cache state for an authoring replay
+        type: choice
+        options: [warm, cold]
+        default: warm
       build_root:
         description: Absolute path to build at; empty builds in the workspace
         type: string
@@ -79,7 +88,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ailuros-${{ github.ref }}-${{ inputs.groups }}
+  group: ailuros-${{ github.ref }}-${{ inputs.groups }}-${{ inputs.authoring_replay }}-${{ inputs.replay_temperature }}
   cancel-in-progress: true
 
 env:
@@ -100,6 +109,7 @@ jobs:
       matrix: ${{ steps.select.outputs.matrix }}
       scale_matrix: ${{ steps.select.outputs.scale_matrix }}
       authoring: ${{ steps.select.outputs.authoring }}
+      replay: ${{ steps.select.outputs.replay }}
       tests: ${{ steps.select.outputs.tests }}
       cad: ${{ steps.select.outputs.cad }}
       firmware: ${{ steps.select.outputs.firmware }}
@@ -113,9 +123,21 @@ jobs:
       - id: select
         env:
           GROUPS: ${{ inputs.groups }}
+          REPLAY: ${{ inputs.authoring_replay }}
+          BASELINE: ${{ inputs.authoring_baseline }}
         shell: python3 {0}
         run: |
-          import json, os
+          import json, os, re
+          if source := os.environ.get("REPLAY"):
+              group = os.environ["GROUPS"].strip()
+              baseline = os.environ["BASELINE"]
+              if group not in ("scale-audit", "scale-release"):
+                  raise SystemExit("Replay exactly one group, scale-audit or scale-release")
+              if source == baseline or not all(re.fullmatch("[1-9][0-9]*", run) for run in (source, baseline)):
+                  raise SystemExit("Supply distinct main run IDs for the candidate and the baseline")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  print(f"replay={group}", file=out)
+              raise SystemExit(0)
           # name: (packages, cargo test arguments after the package list, extra Ubuntu packages)
           # or, for a drive group: (package, "", extra Ubuntu packages, drive arguments, features,
           # cargo test arguments whose log the drive counts in its verification tally)
@@ -613,6 +635,18 @@ jobs:
       TEMPERATURE: warm
       PAIR_GROUPS: ${{ needs.plan.outputs.authoring }}
       ALLOW_STORAGE_RETRY: 'true'
+    steps: *authoring_steps
+
+  authoring-replay:
+    needs: plan
+    if: ${{ github.ref == 'refs/heads/main' && needs.plan.outputs.replay != '' }}
+    permissions: *pair_permissions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CANDIDATE_RUN: ${{ inputs.authoring_replay }}
+      TEMPERATURE: ${{ inputs.replay_temperature }}
+      PAIR_GROUPS: ${{ needs.plan.outputs.replay }}
     steps: *authoring_steps
 
   authoring-cold-retry:

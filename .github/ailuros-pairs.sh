@@ -18,18 +18,23 @@ if [[ $GROUP == scale-release ]]; then
 fi
 
 if [[ $1 == fetch ]]; then
-    gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+    source_run=${CANDIDATE_RUN:-$GITHUB_RUN_ID}
+    revision=$GITHUB_SHA
+    if [[ -n ${CANDIDATE_RUN:-} ]]; then
+        revision=$(bash .github/ailuros-scale-revision.sh "$source_run")
+    fi
+    gh run download "$source_run" --repo "$GITHUB_REPOSITORY" \
         -n "ailuros-logs-$GROUP" -D "$RUNNER_TEMP/logs"
     cp "$RUNNER_TEMP/logs/program.log" "$out/program.log"
     cp "$RUNNER_TEMP/logs/machine.log" "$out/build-machine.log"
-    grep -Fx "revision $GITHUB_SHA" "$out/program.log"
+    grep -Fx "revision $revision" "$out/program.log"
     grep -Fx "features $FEATURES" "$out/program.log"
     grep -Fx "drive-authoring-cost-$TEMPERATURE 0" "$RUNNER_TEMP/logs/status.txt"
-    gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+    gh run download "$source_run" --repo "$GITHUB_REPOSITORY" \
         -n "ailuros-binaries-$GROUP" -D "$RUNNER_TEMP/binaries"
     tar --zstd -xOf "$RUNNER_TEMP/binaries/binaries.tar.zst" "$target" > "$program"
     chmod 500 "$program"
-    bash .github/ailuros-baseline.sh
+    bash .github/ailuros-baseline.sh "$revision"
 elif [[ $1 == compare || $1 == diagnose ]]; then
     [[ -z ${GH_TOKEN:-} && -z ${GITHUB_TOKEN:-} ]]
 else
@@ -47,11 +52,16 @@ check() {
 check "$out/program.log" "$program"
 check "$out/baseline.log" "$baseline"
 [[ $1 != fetch ]] || exit 0
+revision=$(awk '$1 == "revision" {print $2}' "$out/program.log")
+[[ $revision =~ ^[0-9a-f]{40}$ ]]
+export LINCE_REVISION="$revision"
 unset LINCE_AUTHORING_WAITS
 machine="$out/machine.log"
 if [[ $1 == diagnose ]]; then machine="$out/replay-machine.log"; fi
 {
-    echo "revision $GITHUB_SHA"
+    echo "revision $revision"
+    echo "candidate run ${CANDIDATE_RUN:-$GITHUB_RUN_ID}"
+    echo "workflow revision $GITHUB_SHA"
     echo "run $GITHUB_RUN_ID"
     echo "attempt $GITHUB_RUN_ATTEMPT"
     echo "temperature $TEMPERATURE"
@@ -79,7 +89,7 @@ run_pairs() {
     bash .github/ailuros-authoring.sh "$program" drive --host null \
         --suite ailuros-authoring-cost --limit 300 --baseline "$1" --trials 5 \
         --temperature "$TEMPERATURE" --instrumentation "$instrumentation" \
-        --revision "$GITHUB_SHA" --report "$2" > "$3" 2>&1
+        --revision "$revision" --report "$2" > "$3" 2>&1
 }
 if [[ $1 == diagnose ]]; then
     # Always after BOTH comparisons. Never overwrite paired data or its exit status.
@@ -88,6 +98,7 @@ if [[ $1 == diagnose ]]; then
         local trace="$out/waits-$TEMPERATURE" log="$out/$2.log" revision
         if [[ $2 == baseline ]]; then trace+=-baseline; fi
         revision=$(awk '$1 == "revision" {print $2}' "$log") || return 1
+        export LINCE_REVISION="$revision"
         scratch_profile || return 1
         bash .github/ailuros-authoring.sh "$1" drive --host null \
             --suite ailuros-authoring-cost --limit 300 --temperature "$TEMPERATURE" \

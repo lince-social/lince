@@ -79,17 +79,8 @@ fn declare(
         item,
         title,
         Rc::new(move |w, item, parent| {
-            let panel = w.node(
-                parent,
-                lince_content::rows::NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.))
-                    .h(Sizing::Fill(1.))
-                    .gap(6.)
-                    .scroll_y(),
-                lince_content::style::Visual::NONE,
-            );
-            let row = look::row(w, panel, 5.);
+            let panel = look::castle_frame(w, parent, "");
+            let row = look::row(w, panel, look::COLUMN_GAP);
             let h = w.label(
                 row,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
@@ -97,11 +88,13 @@ fn declare(
                 "Simulated firmware devices",
             );
             w.rows.handlers.entry(h).or_default().drag = true;
-            look::button(w, row, "Remove", move |w| w.remove(&[item]));
+            let remove = look::button(w, row, "Remove", move |w| w.remove(&[item]));
+            look::bind_action_style(w, remove, look::ActionStyle::Destructive, |_| false);
+            let body = look::form_body(w, panel);
             if !w.is_inert(item) {
-                xtensa::controls(w, panel);
+                xtensa::controls(w, body);
             }
-            controls(w, panel, cfg);
+            controls(w, body, cfg);
         }),
     );
     true
@@ -140,47 +133,40 @@ fn image(c: &Config) -> Result<Vec<u8>, String> {
 }
 fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     let initial = w.get(cfg);
-    let elf = look::input(
+    look::paragraph(w, p, look::LEAD, look::INK, m::TARGET);
+    let elf = look::field(
         w,
         p,
-        LayoutStyle::default(),
         "ELF32 hex (blank for GPIO fixture)",
         &initial.elf_hex,
         32768,
     );
-    let hash = look::input(
+    let hash = look::field(
         w,
         p,
-        LayoutStyle::default(),
         "Pinned BLAKE3 (required for custom ELF)",
         &initial.digest,
         64,
     );
-    look::paragraph(w, p, look::BODY, look::INK, m::TARGET);
     look::paragraph(
         w,
         p,
-        look::BODY,
-        look::INK,
+        look::SMALL,
+        look::MUTED,
         "Lab I/O 0x7ff00000 · +0/+4 ADC12 · +8 timer period in 25 ns ticks · +12 counter · +16 PWM compare /4096 · +20 output. WFI waits for the timer.",
     );
-    let adc = look::input(
-        w,
-        p,
-        LayoutStyle::default(),
-        "ADC0 volts for devices 1 and 2",
-        "1 2",
-        42,
-    );
+    let adc = look::field(w, p, "ADC0 volts for devices 1 and 2", "1 2", 42);
     let status = w.signal(Arc::<str>::from(
         "Power-cycle initializes RAM. Reset retains RAM. Snapshots include registers and timer phase.",
     ));
     let busy = w.signal(false);
+    let powered = w.signal(false);
+    let captured = w.signal(false);
     let running = Arc::new(AtomicBool::new(false));
     let devices = Rc::new(RefCell::new(None::<[m::Device; 2]>));
     let snapshots = Rc::new(RefCell::new(None::<[m::Device; 2]>));
     let row = look::wrap_row(w, p);
-    look::button(w, row, "Load SRAM and PWM example", move |w| {
+    let load = look::button(w, row, "Load SRAM and PWM example", move |w| {
         if !w.get(busy) {
             let bytes = m::state_fixture();
             let text = bytes.iter().map(|v| format!("{v:02x}")).collect::<String>();
@@ -192,14 +178,20 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             );
         }
     });
+    look::bind_action_style(w, load, look::ActionStyle::Normal, move |w| w.get(busy));
     let saved = snapshots.clone();
     let current = devices.clone();
-    look::button(w, row, "Snapshot both", move |w| {
+    let snapshot = look::button(w, row, "Snapshot both", move |w| {
         if !w.get(busy) && current.borrow().is_some() {
             *saved.borrow_mut() = current.borrow().clone();
+            w.set(captured, true);
             w.set(status, "Both snapshots retained in this session".into());
         }
     });
+    look::bind_action_style(w, snapshot, look::ActionStyle::Normal, move |w| {
+        w.get(busy) || !w.get(powered)
+    });
+    let row = look::wrap_row(w, p);
     for (label, action, instructions, restore) in [
         (
             "Power-cycle and run two occurrences",
@@ -221,8 +213,16 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         let launching = running.clone();
         let devices = devices.clone();
         let snapshots = snapshots.clone();
-        look::button(w, row, label, move |w| {
-            if w.get(busy) {
+        let needs_state = !matches!(action, Action::PowerCycle);
+        let available = if restore { captured } else { powered };
+        let disabled = move |w: &mut World| w.get(busy) || (needs_state && !w.get(available));
+        let style = if !needs_state && instructions == 4096 {
+            look::ActionStyle::Primary
+        } else {
+            look::ActionStyle::Normal
+        };
+        let button = look::button(w, row, label, move |w| {
+            if disabled(w) {
                 return;
             }
             let c = Config {
@@ -242,6 +242,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
                 .collect::<Vec<_>>();
             if volts.len() != 2 || volts.iter().any(|v| !(0.0..=3.3).contains(v)) {
                 w.set(status, "Enter two voltages in 0–3.3 V".into());
+                w.set_focus(Some(adc));
                 return;
             }
             let previous = if restore {
@@ -307,6 +308,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
                     let text = match result {
                         Ok((pair, text)) => {
                             *publish.borrow_mut() = Some(pair);
+                            w.set(powered, true);
                             w.set(cfg, c);
                             text
                         }
@@ -317,6 +319,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
                 },
             );
         });
+        look::bind_action_style(w, button, style, disabled);
     }
     let admitted: Rc<RefCell<Option<Arc<str>>>> = Rc::default();
     look::button(
@@ -370,13 +373,11 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             w.set(status, format!("Admitted image loads from {name}").into());
         },
     );
-    look::value_label(
+    look::live_output(
         w,
         p,
-        LayoutStyle::default(),
-        look::BODY,
-        look::INK,
         "Firmware device results",
+        look::text(look::BODY, look::INK),
         move |w| w.get(status),
     );
 }

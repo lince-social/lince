@@ -68,3 +68,32 @@ expect label "Source placement ID" painted
 expect button "Set constant" painted
 settle 0.6
 snapshot "housing"
+camera 8000 0
+place "Simulated firmware devices"
+wait for field "ADC0 volts for devices 1 and 2" value "1 2"
+settle 0.5
+expect label "ELF32 hex (blank for GPIO fixture)" painted
+expect label "Pinned BLAKE3 (required for custom ELF)" painted
+expect label "ADC0 volts for devices 1 and 2" painted
+expect field "ELF32 hex (blank for GPIO fixture)" width 806 within 10
+expect field "Pinned BLAKE3 (required for custom ELF)" width 806 within 10
+expect field "ADC0 volts for devices 1 and 2" width 806 within 10
+expect button "Snapshot both" disabled
+expect button "Step" disabled
+expect button "Continue" disabled
+expect button "Reset and run" disabled
+expect button "Resume snapshots" disabled
+snapshot "devices"
+click field "ADC0 volts for devices 1 and 2"
+key Ctrl+A
+type "4 1"
+click button "Power-cycle and run two occurrences"
+wait for label "Firmware device results" value "Enter two voltages in 0–3.3 V"
+expect field "ADC0 volts for devices 1 and 2" focused
+expect field "ADC0 volts for devices 1 and 2" value "4 1"
+expect button "Snapshot both" disabled
+click button "Load SRAM and PWM example"
+wait for label "Firmware device results" value "Power-cycle to run.*"
+expect button "Resume snapshots" disabled
+settle 0.5
+snapshot "example"

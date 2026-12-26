@@ -71,6 +71,15 @@ pub enum Command {
     },
 }
 pub struct OpenSharedWorkspaces(pub Rc<dyn Fn(&mut W, &str)>);
+
+fn access_changed(previous: &Value, next: &Value) -> bool {
+    !previous.is_null()
+        && (["access", "host", "uid", "can_edit", "can_review", "policy_unavailable", "separate_view"]
+            .iter()
+            .any(|key| previous[*key] != next[*key])
+            || previous["revision"] == next["revision"] && previous["layout"] != next["layout"])
+}
+
 pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     let feedback = panel.feedback();
     if panel.page_status.get().is_none() {
@@ -84,13 +93,19 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     let selection = w.signal(None::<(String, String)>);
     let result = w.signal(Value::Null);
     let draft = w.signal(Value::Null);
+    let validated = w.signal(None::<(String, Value)>);
+    let reset = move |w: &mut W| {
+        w.set(selection, None);
+        w.set(catalogue, Value::Null);
+        w.set(result, Value::Null);
+        w.set(draft, Value::Null);
+        w.set(validated, None);
+    };
     let p = panel.clone();
     let connect = move |w: &mut W| {
         let host = value(w, host);
         w.set(destination, host.clone());
-        w.set(selection, None);
-        w.set(catalogue, Value::Null);
-        w.set(result, Value::Null);
+        reset(w);
         p.call(
             w,
             Request::Workspace(Command::Connect {
@@ -112,6 +127,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         let username = value(w, username);
         let pw = value(w, password);
         w.set_field_text(password, "");
+        reset(w);
         p.call(
             w,
             Request::Workspace(Command::Login {
@@ -126,9 +142,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     let p = panel.clone();
     button(w, root, "Sign out", move |w| {
         let host = w.get(destination);
-        w.set(catalogue, Value::Null);
-        w.set(selection, None);
-        w.set(result, Value::Null);
+        reset(w);
         p.send(w, Request::Workspace(Command::Logout { host }));
     });
     panel.watch(w, Page::Workspace, move |w, v| {
@@ -155,7 +169,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     note(
         w,
         root,
-        "Capture fills a private draft. Plain notes become text. Local themes stay private. Review the layout before sending it to the host for validation.",
+        "Capture fills a private draft. Plain notes become text. Local themes and Area recipes stay private. Review the layout before sending it to the host for validation.",
     );
     let colours = toggle(
         w,
@@ -183,7 +197,6 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
             )
         });
     }
-    let validated = w.signal(None::<(String, Value)>);
     for (name, op) in [
         ("Create shared workspace", "create"),
         ("Validate publication", "validate_import"),
@@ -311,6 +324,13 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         let target = host.clone();
         let ws = workspace.clone();
         let watcher = p.clone();
+        let revoke = move |w: &mut W| {
+            w.set(current,Value::Null);
+            w.set(baseline,Value::Null);
+            w.set(reviewed,None);
+            w.set(reviewed_proposal,None);
+            reset(w);
+        };
         w.effect(move |w| {
             let filtered = w.get(permitted);
             let cmd = Command::Follow { host: target.clone(), workspace: ws.clone(), permitted: filtered };
@@ -331,12 +351,12 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                 let data=v.get("workspace").unwrap_or(v);
                 let rev=data["revision"].as_i64().unwrap_or(0);
                 if rev <= 0 {
-                    w.set(current,Value::Null);
-                    w.set(baseline,Value::Null);
-                    w.set(result,Value::Null);
-                    w.set(catalogue,Value::Null);
-                    w.set(draft,Value::Null);
-                    w.set(selection,None);
+                    revoke(w);
+                    return;
+                }
+                if w.peek(current).is_some_and(|old| access_changed(&old,data)) {
+                    revoke(w);
+                    w.set(feedback,"Your workspace access changed. Refresh the catalog and reopen the workspace.".into());
                     return;
                 }
                 if w.peek(revision) != Some(rev) {
@@ -427,6 +447,11 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                     if op=="inspect" {
                         let data=v.get("workspace").unwrap_or(v);
                         if data["revision"].as_i64().is_none_or(|r| r < w.get(revision)) || data["separate_view"] != filtered {return;}
+                        if w.peek(current).is_some_and(|old| access_changed(&old,data)) {
+                            revoke(w);
+                            w.set(feedback,"Your workspace access changed. Refresh the catalog and reopen the workspace.".into());
+                            return;
+                        }
                         w.set(revision,data["revision"].as_i64().unwrap_or_default());
                         w.set(current,data.clone());
                     }
@@ -491,6 +516,24 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
 mod tests {
     use super::*;
     use crate::organ::testing::double;
+
+    #[test]
+    fn current_access_is_independent_of_presence_and_workspace_revision() {
+        let view = json!({"uid":"first","revision":9,"access":"current","can_review":true,
+            "layout":{"elements":[1]},"participants":[]});
+        let mut next = view.clone();
+        next["participants"] = json!(["new"]);
+        assert!(!access_changed(&view, &next));
+        next["layout"]["elements"] = json!([]);
+        assert!(access_changed(&view, &next));
+        next["revision"] = json!(10);
+        assert!(!access_changed(&view, &next));
+        next["can_review"] = json!(false);
+        assert!(access_changed(&view, &next));
+        let mut refreshed = view.clone();
+        refreshed["access"] = json!("revoked");
+        assert!(access_changed(&view, &refreshed));
+    }
 
     #[test]
     fn a_sync_castle_opened_on_an_organ_types_its_host_and_connects() {

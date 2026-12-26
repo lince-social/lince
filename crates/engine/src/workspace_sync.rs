@@ -1337,9 +1337,10 @@ impl Engine {
             false
         };
         let host: String = store::sqlx::query_scalar("SELECT uid FROM record WHERE slug='local-organ' AND kind='organ' AND deleted_at IS NULL").fetch_one(&mut *tx).await?;
+        let access = approval::audience(&mut tx, actor, &hosted.uid).await?;
         tx.commit().await?;
         Ok(
-            json!({ "uid": if permitted_view { format!("permitted:{}", hosted.uid) } else { hosted.uid.clone() }, "host":host, "participants":if permitted_view { vec![] } else { self.workspace_presence.participants(&hosted.uid) }, "hosted_workspace":hosted.uid, "name":hosted.name, "revision":hosted.revision, "layout":layout, "separate_view":permitted_view, "can_edit":can_edit, "can_review":can_review, "policy_unavailable":can_review && !may_read_policy, "policy":if may_read_policy { serde_json::to_value(hosted.policy)? } else { Value::Null }, "client":Client::default() }),
+            json!({ "uid": if permitted_view { format!("permitted:{}", hosted.uid) } else { hosted.uid.clone() }, "host":host, "access":access, "participants":if permitted_view { vec![] } else { self.workspace_presence.participants(&hosted.uid) }, "hosted_workspace":hosted.uid, "name":hosted.name, "revision":hosted.revision, "layout":layout, "separate_view":permitted_view, "can_edit":can_edit, "can_review":can_review, "policy_unavailable":can_review && !may_read_policy, "policy":if may_read_policy { serde_json::to_value(hosted.policy)? } else { Value::Null }, "client":Client::default() }),
         )
     }
 

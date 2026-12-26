@@ -401,27 +401,49 @@ pub(super) async fn follow(
     };
     if host.is_empty() || permitted {
         let mut previous = None;
+        let connection = if host.is_empty() {
+            None
+        } else {
+            Some(get(sessions, &host).await?)
+        };
+        let mut session = connection.as_ref().map(|c| c.login.clone());
+        if let Some(login) = &mut session {
+            login.borrow_and_update();
+        }
         loop {
             let changed = ctx.changed();
-            let v = if host.is_empty() {
+            let v = if let Some(c) = &connection {
+                c.action(ws::Command::Inspect {
+                    workspace: workspace.clone(),
+                    permitted_view: true,
+                })
+                .await?
+            } else {
                 cell.engine
                     .workspace_view(None, &workspace, &Client::default(), permitted)
                     .await
                     .map_err(strerr)?
-            } else {
-                get(sessions, &host)
-                    .await?
-                    .action(ws::Command::Inspect {
-                        workspace: workspace.clone(),
-                        permitted_view: true,
-                    })
-                    .await?
             };
+            if session
+                .as_ref()
+                .is_some_and(|s| s.has_changed().unwrap_or(true))
+            {
+                return Err("Reconnect to this Organ.".into());
+            }
             if previous.as_ref() != Some(&v) {
                 previous = Some(v.clone());
                 emit(v);
             }
-            tokio::select! {_=changed=>(),_=tokio::time::sleep(Duration::from_secs(5))=>()}
+            tokio::select! {
+                _ = changed => (),
+                _ = tokio::time::sleep(Duration::from_secs(5)) => (),
+                _ = async {
+                    match &mut session {
+                        Some(login) => { let _ = login.changed().await; },
+                        None => std::future::pending().await,
+                    }
+                } => return Err("Reconnect to this Organ.".into()),
+            }
         }
     }
     let connection = get(sessions, &host).await?;

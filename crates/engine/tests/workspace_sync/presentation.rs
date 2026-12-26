@@ -684,6 +684,18 @@ async fn detached_card_geometry_and_author_identity_stay_private_on_reconnect() 
         .data
         .unwrap();
     assert_eq!(all["changes"].as_array().unwrap().len(), 5);
+    let initial = engine
+        .workspace_view(Some(&guest), &workspace, &Client::default(), false)
+        .await
+        .unwrap();
+    assert!(initial["access"].is_string());
+    assert_eq!(
+        initial["access"],
+        engine
+            .workspace_view(Some(&guest), &workspace, &Client::default(), false)
+            .await
+            .unwrap()["access"]
+    );
     assert_eq!(
         act(&engine, movement.clone(), Some(&guest))
             .await
@@ -704,6 +716,13 @@ async fn detached_card_geometry_and_author_identity_stay_private_on_reconnect() 
     )
     .await
     .unwrap();
+    let restricted = engine
+        .workspace_view(Some(&guest), &workspace, &Client::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(initial["revision"], restricted["revision"]);
+    assert_eq!(initial["layout"], restricted["layout"]);
+    assert_ne!(initial["access"], restricted["access"]);
     drop(engine);
     let engine = Engine::open(&db).await.unwrap();
     let limited = act(&engine, history.clone(), Some(&guest))

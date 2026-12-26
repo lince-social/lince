@@ -57,6 +57,22 @@ pub(super) async fn authority(
     ))?)
 }
 
+pub(super) async fn audience(
+    tx: &mut Transaction<'_, Sqlite>,
+    actor: Option<&str>,
+    workspace: &str,
+) -> Result<Option<String>, EngineError> {
+    static INSTANCE: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| nucleus::new_uid("audience"));
+    if actor.is_none() {
+        return Ok(None);
+    }
+    let current = rights(tx, actor).await?;
+    Ok(Some(nucleus::json::sha256_hex(&(
+        &*INSTANCE, workspace, current,
+    ))?))
+}
+
 pub(super) struct Review {
     pub condition: Option<String>,
     pub record_scope: Option<String>,

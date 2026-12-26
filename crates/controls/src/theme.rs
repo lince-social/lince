@@ -90,13 +90,17 @@ pub fn literal(w: &mut World, c: u32) -> u32 {
 }
 
 pub fn table(settings: &ThemeSettings, kind: Option<SandStyleKind>, own: &TokenOverrides) -> Theme {
+    resolved_table(kind, |token| settings.resolve(token, kind, own).0)
+}
+
+fn resolved_table(kind: Option<SandStyleKind>, value: impl Fn(Token) -> TokenValue) -> Theme {
     let mut t = Theme {
         colours: [0; lince_content::theme::SLOTS],
         numbers: [0.0; lince_content::theme::SLOTS],
     };
     for d in TOKENS {
         let slot = d.token as usize;
-        match settings.resolve(d.token, kind, own).0 {
+        match value(d.token) {
             TokenValue::Color([r, g, b, a]) => t.colours[slot] = rgba(r, g, b, a),
             TokenValue::Number(v) => t.numbers[slot] = v,
         }
@@ -151,6 +155,7 @@ pub fn syntax(ink: u32) -> &'static SyntaxColours {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WorkspaceStyle {
     pub scheme: Option<ColorScheme>,
+    pub definition: TokenOverrides,
     pub tokens: TokenOverrides,
 }
 
@@ -162,13 +167,26 @@ pub struct ItemStyle {
 }
 
 impl ItemStyle {
-    fn resolve(&self, profile: &ThemeSettings, token: Token) -> (TokenValue, &'static str) {
+    pub fn resolve(&self, profile: &ThemeSettings, token: Token) -> (TokenValue, &'static str) {
         if let Some(value) = self.own.0.get(&token) {
             return (*value, "This Sand");
         }
         if let Some(layer) = &self.workspace {
             if let Some(value) = layer.tokens.0.get(&token) {
                 return (*value, "Workspace");
+            }
+            if let Some(value) = self
+                .kind
+                .and_then(|kind| profile.kinds.get(&kind))
+                .and_then(|values| values.0.get(&token))
+            {
+                return (*value, "Sand type");
+            }
+            if let Some(value) = profile.global.0.get(&token) {
+                return (*value, "All Sands");
+            }
+            if let Some(value) = layer.definition.0.get(&token) {
+                return (*value, "Workspace theme");
             }
             if let Some(scheme) = layer.scheme {
                 let theme = ThemeSettings {
@@ -177,7 +195,7 @@ impl ItemStyle {
                 };
                 return (
                     theme.resolve(token, self.kind, &self.own).0,
-                    "Workspace theme",
+                    "Workspace scheme",
                 );
             }
         }
@@ -185,24 +203,7 @@ impl ItemStyle {
     }
 
     fn table(&self, profile: &ThemeSettings) -> Theme {
-        let Some(layer) = &self.workspace else {
-            return table(profile, self.kind, &self.own);
-        };
-        let mut own = layer.tokens.clone();
-        own.0
-            .extend(self.own.0.iter().map(|(key, value)| (*key, *value)));
-        if let Some(scheme) = layer.scheme {
-            table(
-                &ThemeSettings {
-                    scheme,
-                    ..Default::default()
-                },
-                self.kind,
-                &own,
-            )
-        } else {
-            table(profile, self.kind, &own)
-        }
+        resolved_table(self.kind, |token| self.resolve(profile, token).0)
     }
 }
 
@@ -305,7 +306,7 @@ impl Themes {
             || style
                 .workspace
                 .as_ref()
-                .is_some_and(|layer| !layer.tokens.validate())
+                .is_some_and(|layer| !layer.tokens.validate() || !layer.definition.validate())
         {
             return false;
         }

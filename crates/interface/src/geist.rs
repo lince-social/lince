@@ -182,6 +182,7 @@ fn handle(w: &mut World, intent: Intent, session: bool) -> Result<Value, String>
             insight::read(w,&call,session),
         Intent::Read(call) => match call.member.as_str() {
             "control" => control::read(w, &call),
+            "appearance" => crate::theme::inspect::read(w, &call),
             "organ" | "castle" => features::read(w, &call),
             "event" => events::read(w, &call),
             "area-event" => area::read(w, &call),

@@ -332,3 +332,140 @@ fn a_previously_visible_control_cannot_confirm_after_becoming_operator_only() {
     assert!(!control::list(w, 1).unwrap().to_string().contains("Allow"));
     assert_eq!(count.get(), 0);
 }
+
+#[tokio::test]
+async fn withdrawing_a_profile_token_decision_preserves_existing_settings() {
+    let mut fixture = mount();
+    let engine = engine(fixture.dir.path()).await;
+    let stage = &mut fixture.stage;
+    let _owner = attach(&engine, stage.w().poster(), true).unwrap();
+    let themes = theme::themes(stage.w());
+    let initial = themes.settings_now();
+    let call = desktop(
+        "appearance/profile-token",
+        json!({"token":"SandBackground","value":"#AA4433"}),
+    );
+    let draft = json!({"name":"A separate profile action","runtime":"rule","budget_ms":30000,"reads":{},"actions":[{"call":call}]});
+    let mut mixed = draft.clone();
+    mixed["actions"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"call":desktop("appearance/profile",json!({"scheme":"Moss"}))}));
+    assert!(
+        drive(
+            stage,
+            request(&engine, json!({"do":"install","draft":mixed}))
+        )
+        .await
+        .is_err()
+    );
+    let binding = drive(stage, enable(&engine, draft)).await;
+    let proposal = drive(
+        stage,
+        request(
+            &engine,
+            json!({"do":"invoke","binding":binding,"ticket":"withdraw-me"}),
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(proposal["status"], "proposed");
+    assert_eq!(themes.settings_now(), initial);
+    drive(
+        stage,
+        request(
+            &engine,
+            json!({"do":"change","binding":binding,"change":"release"}),
+        ),
+    )
+    .await
+    .unwrap();
+    assert!(
+        drive(
+            stage,
+            request(
+                &engine,
+                json!({"do":"review","binding":binding,"ticket":"withdraw-me","accept":true})
+            )
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(themes.settings_now(), initial);
+    assert_eq!(themes.take_unsaved(), Unsaved::default());
+}
+
+#[test]
+fn workspace_profile_placement_and_named_theme_report_the_same_winner_as_rendering() {
+    let mut fixture = mount();
+    let stage = &mut fixture.stage;
+    let ws = fixture.ws;
+    let pid = fixture.pid;
+    let token = Token::SandBackground;
+    let themes = theme::themes(stage.w());
+    let workspace = |stage: &mut StageDouble, raw: Value| {
+        let ops = [SceneOp::Setting {
+            pid: ws,
+            key: crate::theme::WORKSPACE_KEY.into(),
+            value: Some(Setting::Text(raw.to_string().into())),
+        }];
+        crate::theme::replay(Some(&stage.w().poster()), &ops);
+        stage.pump();
+    };
+    let mut document = json!({"theme":"night","themes":{
+        "night":{"scheme":"Moss","tokens":{"SandBackground":"#113344"}},
+        "day":{"scheme":"Light","tokens":{"SandBackground":"#EEEEEE"}}
+    }});
+    workspace(stage, document.clone());
+    let check = |w: &mut World, color: &str, source: &str| {
+        let read = token_read(w, &pid.ulid(), json!({"scope":"placement"})).unwrap();
+        assert_eq!(read["effective"], color);
+        assert_eq!(read["source"], source);
+        assert_eq!(
+            themes.resolve(Some(1), token),
+            (token.parse(color).unwrap(), source)
+        );
+    };
+    check(stage.w(), "#113344", "Workspace theme");
+    let active = token_read(
+        stage.w(),
+        &ws.ulid(),
+        json!({"scope":"theme","name":"night"}),
+    )
+    .unwrap();
+    assert_eq!(active["active"], true);
+    assert_eq!(active["consumers"], json!([pid.ulid()]));
+    document["themes"]["day"]["tokens"]["SandBackground"] = json!("#F0F0F0");
+    workspace(stage, document.clone());
+    let inactive =
+        token_read(stage.w(), &ws.ulid(), json!({"scope":"theme","name":"day"})).unwrap();
+    assert_eq!(inactive["active"], false);
+    assert_eq!(inactive["authored"], "#F0F0F0");
+    assert_eq!(inactive["consumer_count"], 0);
+    check(stage.w(), "#113344", "Workspace theme");
+    let global = desktop(
+        "appearance/profile-token",
+        json!({"token":"SandBackground","value":"#326632"}),
+    );
+    next(stage.w(), &global, "all", 1).unwrap();
+    check(stage.w(), "#326632", "All Sands");
+    let kind = desktop(
+        "appearance/profile-token",
+        json!({"token":"SandBackground","kind":"Square","value":"#323266"}),
+    );
+    next(stage.w(), &kind, "square", 1).unwrap();
+    check(stage.w(), "#323266", "Sand type");
+    document["tokens"] = json!({"SandBackground":"#336699"});
+    workspace(stage, document);
+    check(stage.w(), "#336699", "Workspace");
+    let local = token_read(stage.w(), &ws.ulid(), json!({"scope":"workspace"})).unwrap();
+    assert_eq!(local["reset"]["value"], "#323266");
+    let mut style = themes.item(1);
+    style.own.set(token, token.parse("#551122").unwrap());
+    themes.restore_item(stage.w(), 1, style);
+    check(stage.w(), "#551122", "This Sand");
+    let item = token_read(stage.w(), &pid.ulid(), json!({"scope":"placement"})).unwrap();
+    assert_eq!(item["reset"]["value"], "#336699");
+    let local = token_read(stage.w(), &ws.ulid(), json!({"scope":"workspace"})).unwrap();
+    assert_eq!(local["consumer_count"], 0);
+}

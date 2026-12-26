@@ -23,7 +23,10 @@ pub(super) fn validate(draft: &Draft, actor: Option<&str>) -> Result<(), String>
         let path = match name {
             "paint" => "/value",
             "profile" if draft.actions.len() == 1 => "/scheme",
-            "profile" => return Err("Use a separate binding to change the local profile.".into()),
+            "profile-token" if draft.actions.len() == 1 && action.slots.is_empty() => continue,
+            "profile" | "profile-token" => {
+                return Err("Use a separate fixed binding to change the local profile.".into());
+            }
             _ => return Err("Choose a supported appearance operation.".into()),
         };
         if action.slots.iter().any(|(key,slot)|key != path ||

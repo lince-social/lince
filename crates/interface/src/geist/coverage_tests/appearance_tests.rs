@@ -131,6 +131,14 @@ pub(super) fn exercise(cases: &mut Cases) {
         (TokenValue::Color([50, 128, 192, 255]), "Live binding")
     );
     assert_eq!(themes.authored(Some(1), token), fallback);
+    let mut visible = desktop("appearance", json!({"scope":"placement"}));
+    visible.subject = pid.ulid();
+    visible.part.push(token.identifier().into());
+    let inspected = handle(w, Intent::Read(visible), true).unwrap();
+    assert_eq!(inspected["source"], "Live binding");
+    assert!(inspected["effective"].is_null());
+    assert_eq!(inspected["fallback"], fallback.0.display());
+    assert!(!inspected.to_string().contains("#3280C0"));
     assert!(!themes.item(1).own.0.contains_key(&token));
     assert_eq!(themes.take_unsaved(), Unsaved::default());
     assert_eq!(
@@ -181,6 +189,7 @@ pub(super) fn exercise(cases: &mut Cases) {
     assert_eq!(themes.settings_now().scheme, ColorScheme::Moss);
     assert!(themes.take_unsaved().theme);
     assert!(handle(w, apply(&profile, check["guard"].clone()), true).is_err());
+    profile_tokens(w, cases, pid);
     cases.save(
         "appearance",
         "profile",
@@ -192,4 +201,62 @@ pub(super) fn exercise(cases: &mut Cases) {
 #[tokio::test]
 async fn paint_uses_only_approved_colors_and_falls_back_without_authoring_changes() {
     exercise(&mut Cases::default());
+}
+
+fn token_read(w: &mut World, subject: &str, args: Value) -> Result<Value, String> {
+    let mut call = desktop("appearance", args);
+    call.part.push("SandBackground".into());
+    call.subject = subject.to_owned();
+    handle(w, Intent::Read(call), true)
+}
+
+fn profile_tokens(w: &mut World, cases: &mut Cases, pid: Pid) {
+    let inspect = || json!({"scope":"profile","kind":"Square"});
+    let before = token_read(w, "", inspect()).unwrap();
+    assert!(token_read(w, &pid.ulid(), inspect()).is_err());
+    let set = desktop(
+        "appearance/profile-token",
+        json!({"kind":"Square","token":"SandBackground","value":"#2A6A82"}),
+    );
+    let offer = handle(w, Intent::Check(set.clone()), true).unwrap();
+    assert_eq!(offer["review"], true);
+    let mut different = set.clone();
+    different.args["kind"] = json!("Text");
+    assert!(handle(w, apply(&different, offer["guard"].clone()), true).is_err());
+    for args in [
+        json!({"token":"FontSize","value":"100000"}),
+        json!({"token":"CanvasBackground","kind":"Square","value":"#336699"}),
+        json!({"token":"SandBackground","value":"#33669900"}),
+    ] {
+        assert!(
+            handle(
+                w,
+                Intent::Check(desktop("appearance/profile-token", args)),
+                true
+            )
+            .is_err()
+        );
+    }
+    let applied = handle(w, apply(&set, offer["guard"].clone()), true).unwrap();
+    assert_eq!(applied["outcome"]["changed"], true);
+    assert!(handle(w, apply(&set, offer["guard"].clone()), true).is_err());
+    let read = token_read(w, "", inspect()).unwrap();
+    assert_eq!(read["authored"], "#2A6A82");
+    assert_eq!(read["effective"], "#2A6A82");
+    assert_eq!(read["source"], "Sand type");
+    assert_eq!(read["reset"]["value"], before["effective"]);
+    assert_eq!(read["consumers"], json!([pid.ulid()]));
+    let mut reset = set;
+    reset.args["value"] = Value::Null;
+    let cleared = next(w, &reset, "reset", 1).unwrap();
+    assert_eq!(cleared["outcome"]["reset"], true);
+    assert_eq!(token_read(w, "", inspect()).unwrap(), before);
+    cases.save(
+        "appearance",
+        "profile-token",
+        json!({"kind":"separately reviewed override and reset for one Sand type",
+        "refusal":"stale review, retarget, invalid alpha and out-of-range token denied"}),
+    );
+    cases.save("desktop-reads","appearance",json!({"kind":"authored and effective values, winning source, consumers and reset",
+        "refusal":"a profile reading rejects a placement address and live input colors stay private"}));
 }

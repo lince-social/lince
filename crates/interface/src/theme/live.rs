@@ -171,6 +171,11 @@ impl Live {
     }
 }
 
+pub(super) fn editable(w: &World, kept: &Kept, item: ItemId) -> Option<Pid> {
+    kept.live.borrow().sources.get(&item)?;
+    Some(mounted(w, kept, item)?.0)
+}
+
 fn mounted(w: &World, kept: &Kept, item: ItemId) -> Option<(Pid, u32)> {
     let row = w.items.get(&item)?;
     let workspace = kept.spaces.borrow().get(&item).copied()?;
@@ -260,6 +265,11 @@ enum Operation {
     Profile {
         scheme: String,
     },
+    ProfileToken {
+        kind: Option<String>,
+        token: String,
+        value: Value,
+    },
 }
 
 pub(crate) fn describe() -> Value {
@@ -267,6 +277,9 @@ pub(crate) fn describe() -> Value {
         "appearance":schemars::schema_for!(Operation),
         "appearance_address":"For paint, choose the placement UID from item, one token in part, and its fixed workspace and input from item.paint. Use a listed color or null to clear the output. Approval pins this behavior revision until release. Pause or unbind in Live paint to stop. Profile needs an independent local decision with empty subject and part.",
         "profile_schemes":theme::ColorScheme::ALL,
+        "profile_kinds":theme::SandStyleKind::ALL,
+        "appearance_read":schemars::schema_for!(super::inspect::Target),
+        "appearance_inspection":"Read appearance with one token in part and a scope in args. Use an empty subject for profile, the workspace UID for workspace or theme, or a Sand UID for placement. Profile-token writes require a separate local decision. Supply a string or null to reset.",
     })
 }
 
@@ -277,7 +290,10 @@ struct Delivery<'a> {
 }
 
 pub(crate) fn handles(member: &str) -> bool {
-    matches!(member, "appearance/profile" | "appearance/paint")
+    matches!(
+        member,
+        "appearance/profile" | "appearance/profile-token" | "appearance/paint"
+    )
 }
 
 pub(crate) fn check(w: &mut World, call: &Call) -> Result<Value, String> {
@@ -330,6 +346,14 @@ fn invoke(w: &mut World, call: &Call, delivery: Option<Delivery<'_>>) -> Result<
     let operation: Operation =
         serde_json::from_value(args).map_err(|_| "Invalid appearance fields.")?;
     match operation {
+        Operation::ProfileToken { kind, token, value } => super::inspect::edit_profile(
+            w,
+            call,
+            kind.as_deref(),
+            &token,
+            &value,
+            delivery.is_some(),
+        ),
         Operation::Profile { scheme } => {
             if !call.subject.is_empty() || !call.part.is_empty() || kept.adder.is_none() {
                 return Err("Profile changes require the local settings owner.".into());

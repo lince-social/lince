@@ -83,7 +83,7 @@ impl Catalogue {
         }
         let subject = if family == "topology" && member == "undo" {
             "global-scene-history"
-        } else if family == "appearance" && member == "profile" {
+        } else if family == "appearance" && matches!(member,"profile"|"profile-token") {
             ""
         } else {
             uid

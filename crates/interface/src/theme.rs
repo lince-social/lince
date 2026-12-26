@@ -1,4 +1,5 @@
 mod edits;
+pub(crate) mod inspect;
 pub(crate) mod live;
 
 use std::cell::RefCell;
@@ -39,6 +40,7 @@ pub struct Kept {
     pids: RefCell<BTreeMap<ItemId, Pid>>,
     spaces: RefCell<BTreeMap<ItemId, Pid>>,
     layers: RefCell<BTreeMap<Pid, Rc<theme::WorkspaceStyle>>>,
+    definitions: RefCell<BTreeMap<Pid, Style>>,
 }
 
 impl std::fmt::Debug for Kept {
@@ -94,10 +96,10 @@ pub fn layer(style: &Style) -> Result<theme::WorkspaceStyle, String> {
         let tokens = overrides(&preset.tokens)?;
         if style.theme.as_ref() == Some(name) {
             layer.scheme = Some(scheme);
-            layer.tokens = tokens;
+            layer.definition = tokens;
         }
     }
-    layer.tokens.0.extend(overrides(&style.tokens)?.0);
+    layer.tokens = overrides(&style.tokens)?;
     Ok(layer)
 }
 
@@ -135,6 +137,11 @@ pub fn workspace(scene: &Scene, pid: Pid) -> Result<Style, String> {
 fn restore_workspace(w: &mut World, kept: &Kept, pid: Pid, style: &Style) {
     let Ok(next) = layer(style) else { return };
     kept.edits.borrow_mut().restored(pid, &style.tokens);
+    if style == &Style::default() {
+        kept.definitions.borrow_mut().remove(&pid);
+    } else {
+        kept.definitions.borrow_mut().insert(pid, style.clone());
+    }
     let next = (next != theme::WorkspaceStyle::default()).then(|| Rc::new(next));
     {
         let mut layers = kept.layers.borrow_mut();
@@ -149,34 +156,10 @@ fn restore_workspace(w: &mut World, kept: &Kept, pid: Pid, style: &Style) {
     }
     let themes = theme::themes(w);
     if let Some(adder) = &kept.adder {
-        let mut canvas = crate::background::Canvas::default();
-        if let Some(style) = &next {
-            let settings = ThemeSettings {
-                scheme: style.scheme.unwrap_or_default(),
-                ..Default::default()
-            };
-            let get = |token| {
-                style.tokens.0.get(&token).copied().or_else(|| {
-                    style
-                        .scheme
-                        .map(|_| settings.resolve(token, None, &TokenOverrides::default()).0)
-                })
-            };
-            let color = |token| match get(token) {
-                Some(TokenValue::Color([r, g, b, _])) => Some([r, g, b]),
-                _ => None,
-            };
-            let number = |token| match get(token) {
-                Some(TokenValue::Number(n)) => Some(n),
-                _ => None,
-            };
-            canvas.background = color(Token::CanvasBackground);
-            canvas.grid = color(Token::CanvasGrid);
-            canvas.spacing = number(Token::GridSpacing);
-            canvas.thickness = number(Token::GridThickness);
-            canvas.pattern = number(Token::CanvasPattern);
-        }
-        adder.canvas(Some(pid), canvas);
+        adder.canvas(
+            Some(pid),
+            workspace_canvas(&themes.settings_now(), next.clone()),
+        );
     }
     for (&item, space) in kept.spaces.borrow().iter() {
         if *space == pid {
@@ -322,6 +305,7 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
         pids: RefCell::new(BTreeMap::new()),
         spaces: RefCell::default(),
         layers: RefCell::default(),
+        definitions: RefCell::default(),
     });
     w.set_ext(kept.clone());
     let themes = theme::themes(w);
@@ -356,7 +340,13 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
         if unsaved.theme {
             crate::background::set(w, None, theme_canvas(&themes));
             outline(k.adder.as_ref(), &themes);
-            if let Ok(json) = serde_json::to_string(&themes.settings_now()) {
+            let profile = themes.settings_now();
+            if let Some(adder) = &k.adder {
+                for (&pid, layer) in k.layers.borrow().iter() {
+                    adder.canvas(Some(pid), workspace_canvas(&profile, Some(layer.clone())));
+                }
+            }
+            if let Ok(json) = serde_json::to_string(&profile) {
                 ops.push(SceneOp::Setting {
                     pid: Pid::NIL,
                     key: Text::from(KEY),
@@ -456,12 +446,34 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     theme::themes(w).forget(items);
 }
 
+fn workspace_canvas(
+    profile: &ThemeSettings,
+    workspace: Option<Rc<theme::WorkspaceStyle>>,
+) -> crate::background::Canvas {
+    let style = ItemStyle {
+        workspace,
+        ..Default::default()
+    };
+    canvas_from(|token| {
+        let layer = style.workspace.as_ref()?;
+        if layer.scheme.is_some() || layer.tokens.0.contains_key(&token) {
+            Some(style.resolve(profile, token).0)
+        } else {
+            None
+        }
+    })
+}
+
 fn theme_canvas(themes: &theme::Themes) -> crate::background::Canvas {
-    let colour = |token: Token| match themes.resolve(None, token).0 {
+    canvas_from(|token| Some(themes.authored(None, token).0))
+}
+
+fn canvas_from(resolve: impl Fn(Token) -> Option<TokenValue>) -> crate::background::Canvas {
+    let colour = |token: Token| match resolve(token)? {
         TokenValue::Color([r, g, b, _]) => Some([r, g, b]),
         TokenValue::Number(_) => None,
     };
-    let number = |token: Token| match themes.resolve(None, token).0 {
+    let number = |token: Token| match resolve(token)? {
         TokenValue::Number(n) => Some(n),
         TokenValue::Color(_) => None,
     };

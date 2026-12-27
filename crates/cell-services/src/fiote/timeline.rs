@@ -556,7 +556,9 @@ impl Timeline<'_> {
             let retry = match (call.change.take(), detail.as_str()) {
                 (
                     save @ Some(Change::Save { .. }),
-                    workspace_tool::SAVE | engine::canvas::WorkspaceCall::CHANGED,
+                    workspace_tool::SAVE
+                    | engine::canvas::WorkspaceCall::CHANGED
+                    | engine::canvas::WorkspaceCall::INSPECT_AGAIN,
                 ) => save,
                 _ => value["retry_edit"]
                     .as_str()

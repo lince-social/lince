@@ -453,7 +453,7 @@ impl Desk {
         }
         let op = work.call.request["op"].as_str().unwrap_or("");
         if op != "inspect" && s.inspected_generation != Some(work.generation) {
-            return work.fail("Inspect the subject again in this turn before continuing.");
+            return work.fail(WorkspaceCall::INSPECT_AGAIN);
         }
         if op == "inspect" {
             s.inspection = match parts::Inspection::read(host, poster, &work) {

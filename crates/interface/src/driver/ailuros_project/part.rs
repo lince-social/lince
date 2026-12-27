@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use lince_ailuros_project::Error;
@@ -23,9 +23,9 @@ use lince_world::cad::edit::{
 use lince_world::cad::history::{self as cad, Built, FeatureId, FeatureKind, History, Parameter};
 use lince_world::cad::sketch;
 
-use super::{Castle, Shared, caption, group, object_row, value};
+use super::{Castle, Shared, group, object_row, value};
 
-mod exchange;
+pub(super) mod exchange;
 pub(crate) mod materials;
 mod solids;
 pub(crate) mod loads;
@@ -39,7 +39,9 @@ struct Editor {
     plane: Cell<Option<FeatureId>>,
     proposal: RefCell<Option<Proposal>>,
     tick: Signal<u64>,
+    solids: Rc<solids::Solids>,
     kernels: Signal<Arc<str>>,
+    comparison_inputs: RefCell<Option<(exchange::Snapshot, String)>>,
     comparing: RefCell<Option<Arc<Cancel>>>,
     rebuilds: RefCell<cad::Rebuilds>,
     reuse: Signal<Arc<str>>,
@@ -47,13 +49,74 @@ struct Editor {
 
 #[derive(Clone)]
 struct Proposal {
+    owner: Weak<Shared>,
     path: String,
     base: Vec<u8>,
     preview: Preview,
-    sources: Vec<(String, Vec<u8>)>,
+    import: Option<exchange::ImportSource>,
+}
+
+impl Proposal {
+    fn current(&self, shared: &Rc<Shared>) -> bool {
+        self.owner.ptr_eq(&Rc::downgrade(shared))
+            && shared.session.borrow().bytes_of(&self.path) == Some(self.base.as_slice())
+    }
+}
+
+#[derive(Default)]
+struct PartDraft {
+    part: Option<String>,
+    plane: Option<FeatureId>,
+    proposal: Option<Proposal>,
+    reuse: Option<Arc<str>>,
 }
 
 impl Editor {
+    fn follow_project(self: &Rc<Self>, w: &mut World, view: &Rc<Castle>) {
+        let (v, e) = (view.clone(), self.clone());
+        let mut active = Weak::<Shared>::new();
+        let mut drafts = Vec::<(Weak<Shared>, PartDraft)>::new();
+        w.effect(move |w| {
+            let shared = v.shared(w);
+            let next = shared.as_ref().map(Rc::downgrade).unwrap_or_default();
+            let switched = !active.ptr_eq(&next);
+            if switched {
+                drafts.retain(|(owner, _)| owner.strong_count() > 0);
+                let draft = drafts
+                    .iter()
+                    .position(|(owner, _)| owner.ptr_eq(&next))
+                    .map(|i| drafts.swap_remove(i).1)
+                    .unwrap_or_default();
+                let previous = PartDraft {
+                    part: e.part.replace(draft.part),
+                    plane: e.plane.replace(draft.plane),
+                    proposal: e.proposal.replace(draft.proposal),
+                    reuse: w.peek(e.reuse),
+                };
+                if active.strong_count() > 0 {
+                    drafts.push((active.clone(), previous));
+                }
+                active = next;
+                w.set(
+                    e.reuse,
+                    draft
+                        .reuse
+                        .unwrap_or_else(|| Arc::from("no preview evaluated yet")),
+                );
+            }
+            let stale = shared.is_some_and(|s| {
+                let _ = w.get(s.turn);
+                e.proposal.borrow().as_ref().is_some_and(|p| !p.current(&s))
+            });
+            if stale {
+                e.proposal.borrow_mut().take();
+            }
+            if switched || stale {
+                e.bump(w);
+            }
+        });
+    }
+
     fn bump(&self, w: &mut World) {
         let n = w.peek(self.tick).unwrap_or(0);
         w.set(self.tick, n.wrapping_add(1));
@@ -123,15 +186,17 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         plane: Cell::new(None),
         proposal: RefCell::default(),
         tick: w.signal(0u64),
+        solids: solids::Solids::new(w),
         kernels: w.signal(Arc::<str>::from("no comparison run")),
+        comparison_inputs: RefCell::default(),
         comparing: RefCell::default(),
         rebuilds: RefCell::new(cad::Rebuilds::new()),
         reuse: w.signal(Arc::<str>::from("no preview evaluated yet")),
     });
+    editor.follow_project(w, view);
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Part name");
-    let name_field = field(w, row, "Part name", "carrier", 150.);
+    let name_field = labeled_field(w, row, "Part name", "carrier", 150.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "New part", move |w| new_part(w, &v, &e, name_field));
@@ -168,15 +233,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Bracket IFC");
-    let ifc_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(220.)),
-        "Bracket IFC",
-        "",
-        1024,
-    );
+    let ifc_field = text_field(w, row, "Bracket IFC", 220., 1024);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Migrate bracket", move |w| {
@@ -184,40 +241,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    let picture = w.image_canvas(SECTION);
-    let image = w.image(
-        section,
-        LayoutStyle::default().fixed(SECTION[0] as f32, SECTION[1] as f32),
-        Visual::NONE,
-        picture,
-        ImageFit::Fill,
-    );
-    w.semantics(
-        image,
-        Semantics {
-            role: Role::Image,
-            name: Some("Part section".into()),
-            ..Default::default()
-        },
-    );
-    {
-        let (v, e) = (view.clone(), editor.clone());
-        w.effect(move |w| {
-            let _ = w.get(e.tick);
-            let shown = v.shared(w).and_then(|shared| {
-                let _ = w.get(shared.turn);
-                let previewed = e
-                    .proposal
-                    .borrow()
-                    .as_ref()
-                    .and_then(|p| p.preview.after.as_ref().ok().cloned());
-                previewed.or_else(|| {
-                    current(&shared, &e).and_then(|(_, history, _)| cad::evaluate(&history).ok())
-                })
-            });
-            w.set_image_pixels(picture, SECTION, section_pixels(shown.as_ref()));
-        });
-    }
     status(w, section, view, &editor, "Part", |_, editor, part| match part {
         None => "no part · type a name and press New part".to_owned(),
         Some((path, history, _)) => format!(
@@ -230,92 +253,32 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             }
         ),
     });
-    status(w, section, view, &editor, "Part features", |_, _, part| match part {
-        None => "no part".to_owned(),
-        Some((_, history, _)) => features_text(&history),
-    });
-    status(w, section, view, &editor, "Part planes", |_, editor, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        let built = cad::evaluate(&history).ok();
-        let planes: Vec<String> = history
-            .features
-            .iter()
-            .filter(|f| f.kind == FeatureKind::Plane && !f.suppressed)
-            .map(|f| {
-                let z = built
-                    .as_ref()
-                    .and_then(|b| b.anchor_mm(&cad::Reference::new(f.id, "plane", "base")))
-                    .map_or("unresolved".to_owned(), |p| format!("z = {} mm", number(p[2])));
-                let chosen = if editor.plane.get() == Some(f.id) {
-                    " (chosen)"
-                } else {
-                    ""
-                };
-                format!("plane {} at {z}{chosen}", f.id.0)
-            })
-            .collect();
-        if planes.is_empty() {
-            "no plane · press Add plane".to_owned()
-        } else {
-            planes.join(" · ")
-        }
-    });
-    value_line(w, section, view, &editor, "Solid properties", |_, _, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        match cad::evaluate(&history) {
-            Err(failures) => format!("the accepted part fails: {}", cad::describe(&failures)),
-            Ok(built) if !built.has_body() => {
-                "no body yet · constrain a sketch on a plane and extrude it".to_owned()
-            }
-            Ok(built) => solid_text(&built),
-        }
-    });
-    value_line(w, section, view, &editor, "Part volume", |_, _, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        match cad::evaluate(&history) {
-            Ok(built) if built.has_body() => {
-                format!("{} mm³ accepted", number(built.solid.volume_mm3))
-            }
-            Ok(_) => "no body yet".to_owned(),
-            Err(_) => "no solid: the accepted part fails".to_owned(),
-        }
-    });
-    value_line(w, section, view, &editor, "Bracket reference", |_, _, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        bracket_reference(&history)
-    });
-    status(w, section, view, &editor, "Part mounts", |_, _, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        match cad::evaluate(&history) {
-            Ok(built) => {
-                let mounts = part_edit::mounts(&history, &built);
-                if mounts.is_empty() {
-                    "no mounts · cut a hole or hold a face".to_owned()
-                } else {
-                    mounts
-                        .iter()
-                        .map(|m| m.to_string())
-                        .collect::<Vec<_>>()
-                        .join(" | ")
-                }
-            }
-            Err(_) => "no mounts: the accepted part fails".to_owned(),
-        }
-    });
+    let details = look::column(w, section, 0.);
+    let (v, e) = (view.clone(), editor.clone());
+    let (active, selected) = (view.clone(), editor.clone());
+    look::keyed(
+        w,
+        details,
+        move |w| {
+            let _ = w.get(selected.tick);
+            active
+                .shared(w)
+                .and_then(|shared| {
+                    let _ = w.get(shared.turn);
+                    current(&shared, &selected).map(|_| ())
+                })
+                .into_iter()
+                .collect()
+        },
+        move |w, host, _| {
+            let section = look::column(w, host, look::CASTLE_GAP);
+            part_details(w, section, &v, &e);
+            section
+        },
+    );
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Plane offset");
-    let offset_field = field(w, row, "Plane offset", "0 mm", 80.);
+    let offset_field = labeled_field(w, row, "Plane offset", "0 mm", 80.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Add plane", move |w| {
@@ -327,8 +290,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    caption(w, row, "Sketch plane");
-    let plane_field = field(w, row, "Sketch plane", "1", 50.);
+    let plane_field = labeled_field(w, row, "Sketch plane", "1", 50.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Choose plane", move |w| {
@@ -374,10 +336,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Sketch width");
-    let width_field = field(w, row, "Sketch width", "80 mm", 80.);
-    caption(w, row, "Sketch depth");
-    let depth_field = field(w, row, "Sketch depth", "40 mm", 80.);
+    let width_field = labeled_field(w, row, "Sketch width", "80 mm", 80.);
+    let depth_field = labeled_field(w, row, "Sketch depth", "40 mm", 80.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Constrain sketch", move |w| {
@@ -417,8 +377,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Extrusion height");
-    let height_field = field(w, row, "Extrusion height", "8 mm", 80.);
+    let height_field = labeled_field(w, row, "Extrusion height", "8 mm", 80.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Extrude", move |w| {
@@ -431,14 +390,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Hole face");
-    let face_field = field(w, row, "Hole face", "top", 60.);
-    caption(w, row, "Hole diameter");
-    let diameter_field = field(w, row, "Hole diameter", "10 mm", 70.);
-    caption(w, row, "Hole x");
-    let x_field = field(w, row, "Hole x", "0 mm", 60.);
-    caption(w, row, "Hole y");
-    let y_field = field(w, row, "Hole y", "0 mm", 60.);
+    let face_field = labeled_field(w, row, "Hole face", "top", 60.);
+    let diameter_field = labeled_field(w, row, "Hole diameter", "10 mm", 70.);
+    let x_field = labeled_field(w, row, "Hole x", "0 mm", 60.);
+    let y_field = labeled_field(w, row, "Hole y", "0 mm", 60.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Cut hole", move |w| {
@@ -459,10 +414,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Held face");
-    let held_field = field(w, row, "Held face", "left", 60.);
-    caption(w, row, "Held at");
-    let at_field = field(w, row, "Held at", "0, 0, 0 mm", 110.);
+    let held_field = labeled_field(w, row, "Held face", "left", 60.);
+    let at_field = labeled_field(w, row, "Held at", "0, 0, 0 mm", 110.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Hold face", move |w| {
@@ -477,12 +430,9 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Feature");
-    let feature_field = field(w, row, "Feature", "", 50.);
-    caption(w, row, "Dimension");
-    let dimension_field = field(w, row, "Dimension", "width_mm", 110.);
-    caption(w, row, "Dimension value");
-    let value_field = field(w, row, "Dimension value", "", 90.);
+    let feature_field = labeled_field(w, row, "Feature", "", 50.);
+    let dimension_field = labeled_field(w, row, "Dimension", "width_mm", 110.);
+    let value_field = labeled_field(w, row, "Dimension value", "", 90.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Edit dimension", move |w| {
@@ -525,10 +475,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Chamfer edge");
-    let chamfer_field = field(w, row, "Chamfer edge", "left-front", 90.);
-    caption(w, row, "Chamfer distance");
-    let distance_field = field(w, row, "Chamfer distance", "2 mm", 70.);
+    let chamfer_field = labeled_field(w, row, "Chamfer edge", "left-front", 90.);
+    let distance_field = labeled_field(w, row, "Chamfer distance", "2 mm", 70.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Add chamfer", move |w| {
@@ -545,8 +493,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Removed reference");
-    let removed_field = field(w, row, "Removed reference", "", 140.);
+    let removed_field = labeled_field(w, row, "Removed reference", "", 140.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Remove reference", move |w| {
@@ -559,8 +506,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    caption(w, row, "Repair choice");
-    let repair_field = field(w, row, "Repair choice", "", 220.);
+    let repair_field = labeled_field(w, row, "Repair choice", "", 220.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Choose repair", move |w| {
@@ -665,8 +611,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    caption(w, row, "Drawing command");
-    let command_field = field(w, row, "Drawing command", "", 240.);
+    let command_field = labeled_field(w, row, "Drawing command", "", 240.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Draw", move |w| {
@@ -682,37 +627,21 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    let drawing_picture = w.image_canvas(DRAWING);
-    let drawing_image = w.image(
-        section,
-        LayoutStyle::default().fixed(DRAWING[0] as f32, DRAWING[1] as f32),
-        Visual::NONE,
-        drawing_picture,
-        ImageFit::Fill,
-    );
-    w.semantics(
-        drawing_image,
-        Semantics {
-            role: Role::Image,
-            name: Some("Part drawing".into()),
-            ..Default::default()
-        },
-    );
     {
         let (v, e) = (view.clone(), editor.clone());
-        w.effect(move |w| {
+        preview_image(w, section, "Part drawing", DRAWING, move |w| {
             let _ = w.get(e.tick);
-            let shown = v.shared(w).and_then(|shared| {
-                let _ = w.get(shared.turn);
-                let (_, history, _) = current(&shared, &e)?;
-                let previewed = e.proposal.borrow().as_ref().map(|p| p.preview.candidate.clone());
-                shown_drawing(&history, previewed.as_ref())
-            });
-            let pixels = match &shown {
-                Some((d, Ok(a))) => drawing_pixels(Some((d, a))),
-                _ => drawing_pixels(None),
-            };
-            w.set_image_pixels(drawing_picture, DRAWING, pixels.into());
+            let shared = v.shared(w)?;
+            let _ = w.get(shared.turn);
+            let (_, history, _) = current(&shared, &e)?;
+            let proposal = e.proposal.borrow();
+            let previewed = proposal
+                .as_ref()
+                .filter(|p| p.owner.ptr_eq(&Rc::downgrade(&shared)))
+                .map(|p| &p.preview.candidate);
+            let (drawing, analysis) = shown_drawing(&history, previewed)?;
+            let analysis = analysis.ok()?;
+            (!drawing.curves.is_empty()).then(|| drawing_pixels(&drawing, &analysis).into())
         });
     }
     value_line(w, section, view, &editor, "Drawing freedoms", |_, editor, part| {
@@ -832,15 +761,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Part STEP");
-    let step_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(220.)),
-        "Part STEP",
-        "",
-        1024,
-    );
+    let step_field = text_field(w, row, "Part STEP", 220., 1024);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Compare kernels", move |w| {
@@ -850,6 +771,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let e = editor.clone();
         look::button(w, row, "Cancel kernel comparison", move |w| {
+            e.comparison_inputs.borrow_mut().take();
             let running = e.comparing.borrow().clone();
             match running {
                 Some(cancel) => {
@@ -861,8 +783,21 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        let e = editor.clone();
-        look::status(w, section, "Kernel comparison", move |w| w.get(e.kernels));
+        let (v, e) = (view.clone(), editor.clone());
+        look::status(w, section, "Kernel comparison", move |w| {
+            let text = w.get(e.kernels);
+            if let Some((snapshot, file)) = e.comparison_inputs.borrow().as_ref() {
+                if let Some(why) = snapshot.stale(w, &v, &e) {
+                    return Arc::from(format!("Historical · {why} · Compare kernels again."));
+                }
+                if w.field_value(step_field)
+                    .is_none_or(|(s, _)| s.trim() != file.trim())
+                {
+                    return Arc::from("Historical · Part STEP changed. Compare kernels again.");
+                }
+            }
+            text
+        });
     }
 
     solids::controls(w, section, view, &editor);
@@ -873,7 +808,198 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     loads::controls(w, body, view, &editor);
 }
 
+fn preview_image(
+    w: &mut World,
+    section: NodeIdx,
+    name: &'static str,
+    size: [u32; 2],
+    render: impl FnMut(&mut World) -> Option<Arc<[u8]>> + 'static,
+) {
+    let pixels = w.memo(render);
+    let host = look::column(w, section, 0.);
+    look::keyed(
+        w,
+        host,
+        move |w| w.read(pixels).map(|_| ()).into_iter().collect(),
+        move |w, parent, _| {
+            let picture = w.image_canvas(size);
+            let image = w.image(
+                parent,
+                LayoutStyle::default().fixed(size[0] as f32, size[1] as f32),
+                Visual::NONE,
+                picture,
+                ImageFit::Fill,
+            );
+            w.semantics(
+                image,
+                Semantics {
+                    role: Role::Image,
+                    name: Some(name.into()),
+                    ..Default::default()
+                },
+            );
+            w.effect(move |w| {
+                if let Some(data) = w.read(pixels) {
+                    w.set_image_pixels(picture, size, data);
+                }
+            });
+            image
+        },
+    );
+}
+
+fn part_details(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
+    let (v, e) = (view.clone(), editor.clone());
+    preview_image(w, section, "Part section", SECTION, move |w| {
+        let _ = w.get(e.tick);
+        let shared = v.shared(w)?;
+        let _ = w.get(shared.turn);
+        let render = |built: &Built| (built.solid.volume_mm3 > 0.).then(|| section_pixels(Some(built)));
+        if let Some(proposal) = e.proposal.borrow().as_ref()
+            && proposal.owner.ptr_eq(&Rc::downgrade(&shared))
+            && let Ok(preview) = &proposal.preview.after
+        {
+            return render(preview);
+        }
+        let (_, history, _) = current(&shared, &e)?;
+        render(&cad::evaluate(&history).ok()?)
+    });
+    status(
+        w,
+        section,
+        view,
+        editor,
+        "Part features",
+        |_, _, part| match part {
+            None => "no part".to_owned(),
+            Some((_, history, _)) => features_text(&history),
+        },
+    );
+    status(
+        w,
+        section,
+        view,
+        editor,
+        "Part planes",
+        |_, editor, part| {
+            let Some((_, history, _)) = part else {
+                return "no part".to_owned();
+            };
+            let built = cad::evaluate(&history).ok();
+            let planes: Vec<String> = history
+                .features
+                .iter()
+                .filter(|f| f.kind == FeatureKind::Plane && !f.suppressed)
+                .map(|f| {
+                    let z = built
+                        .as_ref()
+                        .and_then(|b| b.anchor_mm(&cad::Reference::new(f.id, "plane", "base")))
+                        .map_or("unresolved".to_owned(), |p| {
+                            format!("z = {} mm", number(p[2]))
+                        });
+                    let chosen = if editor.plane.get() == Some(f.id) {
+                        " (chosen)"
+                    } else {
+                        ""
+                    };
+                    format!("plane {} at {z}{chosen}", f.id.0)
+                })
+                .collect();
+            if planes.is_empty() {
+                "no plane · press Add plane".to_owned()
+            } else {
+                planes.join(" · ")
+            }
+        },
+    );
+    let (v, e) = (view.clone(), editor.clone());
+    let measures = w.memo(move |w| {
+        let _ = w.get(e.tick);
+        let Some(shared) = v.shared(w) else {
+            return None;
+        };
+        let _ = w.get(shared.turn);
+        let (path, history, _) = current(&shared, &e)?;
+        let result = match cad::evaluate(&history) {
+            Err(failures) => (
+                format!("The accepted part fails: {}", cad::describe(&failures)),
+                "Volume unavailable".to_owned(),
+            ),
+            Ok(built) if !built.has_body() => (
+                "Constrain a sketch on a plane and extrude it.".to_owned(),
+                "no body yet".to_owned(),
+            ),
+            Ok(built) if built.solid.volume_mm3 > 0. => (
+                solid_text(&built),
+                format!("{} mm³ accepted", number(built.solid.volume_mm3)),
+            ),
+            Ok(built) => {
+                let volume = e.solids.measured_volume(w, &v, &e).or_else(|| {
+                    exchange::checked_record(
+                        &shared.session.borrow(),
+                        lince_world::cad::exchange::part_of(&path)?,
+                        &history,
+                    )
+                    .ok()
+                    .map(|record| record.mass().0)
+                });
+                match volume {
+                    Some(volume) => (
+                        format!("Kernel measurement · {} body(ies)", built.bodies.len()),
+                        format!("{} mm³ measured", number(volume)),
+                    ),
+                    None => (
+                        "Choose Evaluate solids to measure this part.".to_owned(),
+                        "Volume pending".to_owned(),
+                    ),
+                }
+            }
+        };
+        Some(result)
+    });
+    value(w, section, "Solid properties", move |w| {
+        Arc::from(w.read(measures).map(|pair| pair.0).unwrap_or_default())
+    });
+    value(w, section, "Part volume", move |w| {
+        Arc::from(w.read(measures).map(|pair| pair.1).unwrap_or_default())
+    });
+    value_line(
+        w,
+        section,
+        view,
+        editor,
+        "Bracket reference",
+        |_, _, part| {
+            let Some((_, history, _)) = part else {
+                return "no part".to_owned();
+            };
+            bracket_reference(&history)
+        },
+    );
+    status(w, section, view, editor, "Part mounts", |_, _, part| {
+        let Some((_, history, _)) = part else {
+            return "no part".to_owned();
+        };
+        match cad::evaluate(&history) {
+            Ok(built) => {
+                let mounts = part_edit::mounts(&history, &built);
+                if mounts.is_empty() {
+                    "no mounts · cut a hole or hold a face".to_owned()
+                } else {
+                    mounts
+                        .iter()
+                        .map(|m| m.to_string())
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                }
+            }
+            Err(_) => "no mounts: the accepted part fails".to_owned(),
+        }
+    });
+}
+
 fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_field: NodeIdx) {
+    editor.comparison_inputs.borrow_mut().take();
     let refuse = |w: &mut World, why: String| w.set(editor.kernels, Arc::from(why));
     let Some(shared) = view.shared(w) else {
         return refuse(w, "Refused: open or start a project first.".into());
@@ -891,13 +1017,18 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
         Ok(found) => found,
         Err(why) => return refuse(w, format!("Refused for {path}: {why}.")),
     };
-    let step = match read_step(&look::field_text(w, step_field)) {
+    let file = look::field_text(w, step_field);
+    let step = match read_step(&file) {
         Ok(step) => step,
         Err(why) => return refuse(w, format!("Refused: {why}.")),
     };
     let cancel = match Cancel::new() {
         Ok(cancel) => Arc::new(cancel),
         Err(e) => return refuse(w, format!("Refused: no cancel handle ({e}).")),
+    };
+    let snapshot = match exchange::Snapshot::part(&shared, &path) {
+        Ok(snapshot) => snapshot,
+        Err(why) => return refuse(w, why),
     };
     *editor.comparing.borrow_mut() = Some(cancel.clone());
     w.set(
@@ -920,9 +1051,18 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
             kernels::compare_shapes(&[shape], &cancel).map(|c| summary(&c, &plate, &analytic))
         },
         move |w, outcome: Result<String, String>| {
-            e.comparing.borrow_mut().take();
+            if e.comparing
+                .borrow_mut()
+                .take()
+                .is_none_or(|cancel| cancel.is_cancelled())
+            {
+                return w.set(e.kernels, Arc::from("Comparison cancelled."));
+            }
             let text = match outcome {
-                Ok(text) => format!("{path} · {text}"),
+                Ok(text) => {
+                    *e.comparison_inputs.borrow_mut() = Some((snapshot, file));
+                    format!("{path} · {text}")
+                }
                 Err(why) => format!("{path} · no comparison: {why}"),
             };
             w.set(e.kernels, Arc::from(text));
@@ -1232,10 +1372,11 @@ fn propose(
             );
             let text = preview.to_string();
             *editor.proposal.borrow_mut() = Some(Proposal {
+                owner: Rc::downgrade(&shared),
                 path,
                 base,
                 preview,
-                sources: Vec::new(),
+                import: None,
             });
             editor.bump(w);
             view.say(w, format!("Previewed, not accepted: {text}"));
@@ -1262,12 +1403,7 @@ fn accept(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>) {
             ),
         );
     }
-    let now = shared
-        .session
-        .borrow()
-        .bytes_of(&proposal.path)
-        .map(<[u8]>::to_vec);
-    if now.as_deref() != Some(proposal.base.as_slice()) {
+    if !proposal.current(&shared) {
         editor.proposal.borrow_mut().take();
         editor.bump(w);
         return view.say(
@@ -1284,19 +1420,20 @@ fn accept(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>) {
         path: proposal.path.clone(),
         features: bytes.clone(),
     };
-    let edit = if proposal.sources.is_empty() {
-        part
+    let edit = if let Some(source) = &proposal.import {
+        let session = shared.session.borrow();
+        if let Err(why) = source.check(&session, &proposal.path) {
+            drop(session);
+            editor.proposal.borrow_mut().take();
+            editor.bump(w);
+            return view.say(w, format!("Not accepted: {why}"));
+        }
+        match source.edit(&session) {
+            Some(source) => Edit::Batch(vec![source, part]),
+            None => part,
+        }
     } else {
-        let mut edits: Vec<Edit> = proposal
-            .sources
-            .iter()
-            .map(|(path, bytes)| Edit::Source {
-                path: path.clone(),
-                bytes: bytes.clone(),
-            })
-            .collect();
-        edits.push(part);
-        Edit::Batch(edits)
+        part
     };
     super::apply_edit(
         w,
@@ -1464,6 +1601,16 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Edit
     );
 }
 
+fn text_field(w: &mut World, row: NodeIdx, name: &str, width: f32, limit: usize) -> NodeIdx {
+    let column = look::form_column(w, row, width.clamp(116., 260.));
+    look::field(w, column, name, "", limit)
+}
+
+fn labeled_field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
+    let column = look::form_column(w, row, width.max(116.));
+    look::field(w, column, name, initial, 64)
+}
+
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
     look::input(
         w,
@@ -1584,15 +1731,12 @@ fn shown_drawing(
     Some((d, analysis))
 }
 
-fn drawing_pixels(shown: Option<(&sketch::Drawing, &sketch::Analysis)>) -> Vec<u8> {
+fn drawing_pixels(d: &sketch::Drawing, a: &sketch::Analysis) -> Vec<u8> {
     let [wd, ht] = DRAWING;
     let mut px = vec![0u8; (wd * ht * 4) as usize];
     for pixel in px.chunks_mut(4) {
         pixel.copy_from_slice(&[32, 36, 40, 255]);
     }
-    let Some((d, a)) = shown else {
-        return px;
-    };
     const FREE: [u8; 4] = [240, 176, 64, 255];
     const FIXED: [u8; 4] = [90, 173, 189, 255];
     let curves: Vec<(Vec<[f64; 2]>, bool)> = (0..d.curves.len())
@@ -1762,38 +1906,85 @@ fn solid_text(built: &Built) -> String {
 }
 
 fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
-    let [width, height] = [SECTION[0] as usize, SECTION[1] as usize];
-    let mut pixels = vec![0u8; width * height * 4];
-    let body = built.filter(|b| b.has_body());
-    for y in 0..height {
-        for x in 0..width {
-            let mut colour = [32, 36, 40, 255];
-            if let Some(b) = body {
-                let [ex, ey, ez] = b.solid.extent_mm;
-                let (sx, sz) = (ex[1] - ex[0], ez[1] - ez[0]);
-                let scale = (232. / sx).min(82. / sz);
-                let cx = (ex[0] + ex[1]) / 2.;
-                let ys = b
-                    .solid
-                    .holes
-                    .first()
-                    .map_or((ey[0] + ey[1]) / 2., |h| h.centre_mm[1]);
-                let px = cx + (x as f64 - 127.5) / scale;
-                let pz = ez[0] + (89.5 - y as f64) / scale;
-                let inside = px >= ex[0] && px <= ex[1] && pz >= ez[0] && pz <= ez[1];
-                let drilled = b.solid.holes.iter().any(|h| {
-                    let r = h.diameter_mm / 2.;
-                    let dy = ys - h.centre_mm[1];
-                    dy.abs() < r
-                        && (px - h.centre_mm[0]).abs() < (r * r - dy * dy).sqrt()
-                        && pz >= ez[1] - h.depth_mm
-                });
-                if inside && !drilled {
-                    colour = [90, 173, 189, 255];
+    use lince_world::cad::solid::Step;
+
+    let [width, height] = SECTION.map(|v| v as usize);
+    let empty = [32u8, 36, 40, 255];
+    let mut pixels = empty.repeat(width * height);
+    let Some(b) = built.filter(|b| b.solid.volume_mm3 > 0.) else {
+        return pixels.into();
+    };
+    let [ex, ey, ez] = b.solid.extent_mm;
+    let scale = (232. / (ex[1] - ex[0])).min(82. / (ez[1] - ez[0]));
+    let cx = (ex[0] + ex[1]) / 2.;
+    let ys = b
+        .solid
+        .holes
+        .first()
+        .map_or((ey[0] + ey[1]) / 2., |h| h.centre_mm[1]);
+    let at = |x: f64| ((x - cx) * scale + 127.5).ceil().clamp(0., width as f64) as usize;
+    let z = |y: usize| ez[0] + (89.5 - y as f64) / scale;
+    let mut paint = |row: usize, lo: f64, hi: f64, material: bool| {
+        let range = (row * width + at(lo)) * 4..(row * width + at(hi)) * 4;
+        let colour = if material { [90, 173, 189, 255] } else { empty };
+        for pixel in pixels[range].chunks_exact_mut(4) {
+            pixel.copy_from_slice(&colour);
+        }
+    };
+    let plate = b.bodies.first().copied().map(cad::body_key);
+    for step in &b.program.steps {
+        match step {
+            Step::Extrude {
+                body,
+                frame,
+                region,
+                height_mm,
+                top_scale,
+            } => {
+                let material = plate.as_ref() == Some(body);
+                let outline = region.outer.polyline();
+                let mut crossings = Vec::new();
+                for row in 0..height {
+                    let t = (z(row) - frame.origin[2]) / height_mm;
+                    if !(0. ..=1.).contains(&t) {
+                        continue;
+                    }
+                    let factor = 1. + (top_scale - 1.) * t;
+                    let y = (ys - frame.origin[1]) / factor;
+                    crossings.clear();
+                    for pair in outline.windows(2) {
+                        let (a, b) = (pair[0], pair[1]);
+                        if (a[1] > y) != (b[1] > y) {
+                            let x = a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+                            crossings.push(frame.origin[0] + x * factor);
+                        }
+                    }
+                    crossings.sort_by(f64::total_cmp);
+                    for pair in crossings.chunks_exact(2) {
+                        paint(row, pair[0], pair[1], material);
+                    }
                 }
             }
-            let start = 4 * (width * y + x);
-            pixels[start..start + 4].copy_from_slice(&colour);
+            Step::Hole {
+                origin,
+                direction,
+                diameter_mm,
+                depth_mm,
+                ..
+            } => {
+                let half = (diameter_mm / 2.).powi(2) - (ys - origin[1]).powi(2);
+                if half <= 0. {
+                    continue;
+                }
+                let dx = half.sqrt();
+                for row in 0..height {
+                    let distance = (z(row) - origin[2]) * direction[2];
+                    if distance >= 0. && depth_mm.is_none_or(|depth| distance <= depth) {
+                        paint(row, origin[0] - dx, origin[0] + dx, false);
+                    }
+                }
+            }
+            _ => {}
         }
     }
     pixels.into()
@@ -1802,6 +1993,33 @@ fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_section_shows_blind_drill_direction_and_the_remaining_pocket_floor() {
+        let mm = |v| Parameter::of(v, "mm").unwrap();
+        let mut part = cad::plate(80., 40., 8., 4.).unwrap();
+        let bottom = cad::Reference::new(FeatureId(3), "face", "bottom");
+        part.features[3].inputs = vec![bottom];
+        part.features[3]
+            .parameters
+            .insert("depth_mm".into(), mm(2.));
+        let visible = |part: &History, x: usize, y: usize| {
+            let pixels = section_pixels(Some(&cad::rebuild(part).unwrap()));
+            pixels[4 * (y * SECTION[0] as usize + x)] == 90
+        };
+        assert!(!visible(&part, 127, 86));
+        assert!(visible(&part, 127, 78));
+        part.push(
+            FeatureKind::Shell,
+            vec![cad::Reference::new(FeatureId(3), "face", "top")],
+            BTreeMap::from([("thickness_mm".into(), mm(2.))]),
+        )
+        .unwrap();
+        assert!(!visible(&part, 127, 86));
+        assert!(visible(&part, 160, 86));
+        assert!(!visible(&part, 160, 78));
+        assert!(visible(&part, 241, 78));
+    }
 
     fn part_edit(path: &str, history: &History) -> Edit {
         Edit::Part {
@@ -1990,7 +2208,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(a.freedoms, 4);
-        let px = drawing_pixels(Some((&d, &a)));
+        let px = drawing_pixels(&d, &a);
         let colour = |x: usize, y: usize| {
             let at = 4 * (y * DRAWING[0] as usize + x);
             [px[at], px[at + 1], px[at + 2]]

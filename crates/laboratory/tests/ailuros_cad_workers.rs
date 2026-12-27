@@ -43,6 +43,11 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
                 step: STEP,
                 plate: wide,
             },
+            Shape {
+                name: "equal-volume",
+                step: STEP,
+                plate: Sketch { depth: 32., ..wide },
+            },
         ],
         &cancel,
     )
@@ -84,6 +89,12 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
     assert_eq!(brepkit.driver, "brepkit");
     let q = &comparison.qualifications["bracket/brepkit"];
     println!("brepkit qualification: {q:?}");
+    assert!(q.step_readback.passed(), "{q:?}");
+    let mismatch = &comparison.qualifications["equal-volume/brepkit"];
+    assert!(
+        matches!(&mismatch.step_readback, Verdict::Failed(why) if why.contains("dimensions")),
+        "{mismatch:?}"
+    );
     for (name, verdict) in [
         ("topology", &q.topology),
         ("precision", &q.precision),

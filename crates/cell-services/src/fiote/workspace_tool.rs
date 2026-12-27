@@ -94,6 +94,8 @@ pub(super) fn failure_preview(reason: &str) -> Option<&str> {
         )
     } else if reason == engine::canvas::WorkspaceCall::CHANGED {
         Some("The canvas changed. Fiote needs to check your edits again.")
+    } else if reason == engine::canvas::WorkspaceCall::INSPECT_AGAIN {
+        Some("Fiote needs to check your edits again in this turn.")
     } else if reason.ends_with(INSPECT) {
         Some("Fiote could not check the workspace. The request contained invalid fields.")
     } else if reason.ends_with(PLACE) {

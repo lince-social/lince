@@ -173,11 +173,9 @@ pub(super) fn controls(
         "Cut time s",
     ]
     .map(|label| {
-        let col = look::column(w, row, 2.);
-        caption(w, col, label);
         field(
             w,
-            col,
+            row,
             label,
             "",
             if label == "Cut grams" { 170. } else { 105. },

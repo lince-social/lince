@@ -6,6 +6,7 @@ mod vents;
 mod warm;
 use super::super::{
     assembly::model,
+    caption,
     studies::{Generated, Inputs, Pick},
 };
 use super::*;

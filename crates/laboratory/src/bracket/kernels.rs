@@ -478,6 +478,7 @@ impl Qualification {
 
 #[derive(Serialize)]
 pub struct Comparison {
+    pub shapes: Vec<String>,
     pub lines: Vec<String>,
     pub records: BTreeMap<String, Evidence>,
     pub qualifications: BTreeMap<String, Qualification>,
@@ -597,6 +598,15 @@ pub fn select(comparison: &Comparison) -> Selection {
     let mut rejected = BTreeMap::new();
     let mut eligible: Vec<(usize, usize, String)> = Vec::new();
     'drivers: for (driver, records) in &by_driver {
+        if comparison.shapes.len() > 1 {
+            for shape in &comparison.shapes {
+                let key = format!("{shape}/{driver}");
+                if !comparison.records.contains_key(&key) {
+                    rejected.insert(driver.clone(), format!("{key} returned no usable result"));
+                    continue 'drivers;
+                }
+            }
+        }
         for (key, record) in records {
             let Some(q) = comparison.qualifications.get(*key) else {
                 rejected.insert(driver.clone(), format!("{key} was not qualified"));
@@ -683,6 +693,57 @@ pub fn compare_shapes(shapes: &[Shape<'_>], cancel: &Cancel) -> Result<Compariso
     compare_shapes_in(root, shapes, cancel)
 }
 
+fn check_step_plate(
+    workers: &Path,
+    step: &[u8],
+    plate: Sketch,
+    cancel: &Cancel,
+) -> Result<(), String> {
+    let reader = worker_path(workers, RELEASED_DRIVER);
+    if !reader.is_file() {
+        return Err("STEP dimensions require the Brepkit adapter".into());
+    }
+    let report =
+        super::solids::import_with(&reader, "mechanical/imports/trial.step", step, cancel)?;
+    let Some(part) = &report.imported else {
+        return Err(report.summary());
+    };
+    let size = part.extent_mm.map(|[lo, hi]| hi - lo);
+    let expected = [plate.width, plate.depth, plate.height];
+    if size
+        .iter()
+        .zip(expected)
+        .any(|(a, b)| (a - b).abs() > ANALYTIC_LENGTH_MM)
+    {
+        return Err(format!(
+            "STEP dimensions {size:?} mm differ from {expected:?} mm"
+        ));
+    }
+    let center = part.extent_mm.map(|[lo, hi]| (lo + hi) / 2.);
+    if part.cylinders.is_empty() {
+        return Err("STEP has no cylindrical bore".into());
+    }
+    for face in &part.cylinders {
+        let [dx, dy, dz] = face.direction;
+        if (face.radius_mm * 2. - plate.bore).abs() > ANALYTIC_LENGTH_MM
+            || dz.abs() < 1. - ANALYTIC_LENGTH_MM
+        {
+            return Err(format!(
+                "STEP bore differs from the vertical Ø{} mm bore",
+                plate.bore
+            ));
+        }
+        let [x, y, z] = face.origin_mm;
+        for cap in part.extent_mm[2] {
+            let t = (cap - z) / dz;
+            if (x + t * dx - center[0]).hypot(y + t * dy - center[1]) > ANALYTIC_LENGTH_MM {
+                return Err("STEP bore misses the centre of a plate face".into());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn compare_shapes_in(
     workers: &Path,
     shapes: &[Shape<'_>],
@@ -729,6 +790,7 @@ pub fn compare_shapes_in(
                 blake3::hash(step).to_hex()
             )
         });
+        let geometry = check_step_plate(workers, step, plate, cancel);
         let mut reference = None;
         for (driver, slug) in DRIVERS {
             if cancel.is_cancelled() {
@@ -760,7 +822,12 @@ pub fn compare_shapes_in(
                     } else {
                         format!("{shape}/{slug}")
                     };
-                    let qualification = record.qualify(Some(&analytic), reference, None);
+                    let mut qualification = record.qualify(Some(&analytic), reference, None);
+                    if qualification.step_readback.passed()
+                        && let Err(reason) = &geometry
+                    {
+                        qualification.step_readback = Verdict::Failed(reason.clone());
+                    }
                     lines.push(format!("{driver} · {qualification:?}"));
                     qualifications.insert(key.clone(), qualification);
                     records.insert(key, record);
@@ -779,6 +846,7 @@ pub fn compare_shapes_in(
         return Err("Comparison cancelled".into());
     }
     Ok(Comparison {
+        shapes: shapes.iter().map(|shape| shape.name.to_owned()).collect(),
         lines,
         records,
         qualifications,
@@ -1264,6 +1332,7 @@ mod tests {
         qualifications.get_mut("wide/arris").unwrap().precision =
             Verdict::Failed("over the 0.01 mm³ limit".into());
         let comparison = Comparison {
+            shapes: vec!["plate".into(), "wide".into()],
             lines: Vec::new(),
             records,
             qualifications,
@@ -1285,6 +1354,14 @@ mod tests {
                 .contains(&"Loft refused · no loft".to_owned())
         );
         let mut none = comparison;
+        none.records.remove("wide/brepkit");
+        none.qualifications.remove("wide/brepkit");
+        let incomplete = select(&none);
+        assert_eq!(incomplete.selected.as_deref(), Some("monstertruck"));
+        assert!(incomplete.rejected["brepkit"].contains("wide/brepkit"));
+        none.shapes.push("missing".into());
+        assert_eq!(select(&none).selected, None);
+        none.shapes.pop();
         for q in none.qualifications.values_mut() {
             q.topology = Verdict::Untested;
         }
@@ -1305,6 +1382,7 @@ mod tests {
         records.insert("plate/occt".to_owned(), probe_evidence("OCCT"));
         records.insert("plate/brepkit".to_owned(), probe_evidence("brepkit"));
         let comparison = Comparison {
+            shapes: vec!["plate".into()],
             lines: Vec::new(),
             records,
             qualifications: BTreeMap::new(),

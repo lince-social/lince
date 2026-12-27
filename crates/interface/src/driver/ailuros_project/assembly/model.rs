@@ -171,14 +171,9 @@ pub(crate) fn design(
         return Err(what());
     }
     let bytes = session
-        .sources()
-        .get(key)
-        .map(|staged| staged.bytes.clone())
+        .bytes_of(key)
         .ok_or_else(|| format!("the project holds no {key}"))?;
-    let record = lince_world::cad::exchange::part_of(key)
-        .map(lince_world::cad::exchange::record_path)
-        .and_then(|path| session.sources().get(&path).map(|s| s.bytes.clone()));
-    let mut part = part_design_with(key, &bytes, record.as_deref())?;
+    let mut part = part_design_with(key, bytes, session)?;
     match super::super::part::materials::layups::active(session, key) {
         Ok(stacks) => for (scope, layers) in stacks {
             if let Some(last) = layers.last() {
@@ -280,25 +275,19 @@ fn bench_design(project: &str, turn: u64, session: &Session) -> Result<Design, S
 pub(crate) fn part_design_with(
     key: &str,
     bytes: &[u8],
-    record: Option<&[u8]>,
+    session: &Session,
 ) -> Result<Design, String> {
     let history =
         cad::from_json(bytes).map_err(|e| format!("{key} is not a part's feature history: {e}"))?;
     let built = cad::rebuild(&history)
         .map_err(|failures| format!("{key} does not rebuild: {}", cad::describe(&failures)))?;
-    let closed = !(built.solid.volume_mm3.is_nan() || built.solid.volume_mm3 <= 0.0);
-    let e = match (closed, record) {
-        (true, _) => built.solid.extent_mm,
-        (false, Some(record)) => {
-            let record = lince_world::cad::exchange::Record::from_json(record)?;
-            record.at(&history.revision())?.extent()
-        }
-        (false, None) => {
-            return Err(format!(
-                "{key} has no closed form here: only a plain plate is measured without the solid \
-                 kernel (04); export its STEP to record the kernel's measures"
-            ));
-        }
+    let closed = built.solid.volume_mm3 > 0.;
+    let e = if closed {
+        built.solid.extent_mm
+    } else {
+        let part = lince_world::cad::exchange::part_of(key)
+            .ok_or_else(|| format!("{key} is not a part"))?;
+        super::super::part::exchange::checked_record(session, part, &history)?.extent()
     };
     let centre = [0, 1, 2].map(|k| (e[k][0] + e[k][1]) / 2.0 + built.offset_mm[k]);
     let half = [0, 1, 2].map(|k| (e[k][1] - e[k][0]) / 2.0);

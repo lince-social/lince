@@ -111,6 +111,65 @@ fn overview_opens_only_the_requested_record_and_never_retargets_a_draft() {
 }
 
 #[test]
+fn address_drafts_follow_the_uid_and_reload_discards_only_the_selected_one() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "North");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    d.w().set_field_text(name, "First draft");
+    d.pump();
+    click(&mut d, "Organs");
+    snapshot(
+        &mut d,
+        &calls,
+        json!({"organs":[{"uid":"b","head":"South"},{"uid":"a","head":"Revised","body":"https://north.example"}]}),
+    );
+    click(&mut d, "South");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    assert_eq!(d.c.w.field_text(name), Some("South"));
+    d.w().set_field_text(name, "Second draft");
+    d.pump();
+    click(&mut d, "Organs");
+    click(&mut d, "Revised");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    assert_eq!(d.c.w.field_text(name), Some("First draft"));
+    click(&mut d, "Save Organ");
+    assert!(d.find(Role::Button, "Confirm").is_some());
+    click(&mut d, "Cancel");
+    click(&mut d, "Reload");
+    click(&mut d, "Reload saved settings");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    assert_eq!(d.c.w.field_text(name), Some("Revised"));
+    click(&mut d, "Organs");
+    click(&mut d, "South");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    assert_eq!(d.c.w.field_text(name), Some("Second draft"));
+    assert_eq!(calls.borrow().len(), 1);
+}
+
+#[test]
+fn a_save_completed_away_from_the_organ_becomes_the_next_edit_base() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "North");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    d.w().set_field_text(name, "Updated");
+    d.pump();
+    click(&mut d, "Save Organ");
+    click(&mut d, "Organs");
+    finish(&mut d, &calls, json!({}));
+    snapshot(
+        &mut d,
+        &calls,
+        json!({"organs":[{"uid":"a","head":"Updated","body":"https://north.example"}]}),
+    );
+    click(&mut d, "Updated");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    d.w().set_field_text(name, "Next");
+    click(&mut d, "Save Organ");
+    assert!(d.find(Role::Button, "Confirm").is_none());
+    assert_eq!(calls.borrow().len(), 3);
+}
+
+#[test]
 fn same_names_keep_their_uid_after_filtering_and_reordering() {
     let (mut d, calls) = loaded();
     let first = json!({"uid":"abc1","head":"Lúcia","body":"https://north.example"});

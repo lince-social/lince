@@ -29,14 +29,13 @@ impl Lens {
             "disc" => Ok(Self::Disc),
             "bar" => Ok(Self::Bar),
             _ => {
-                let part = exchange::part_of(path).ok_or(
+                exchange::part_of(path).ok_or(
                     "Choose dome, sphere, disc, bar or a project part such as mechanical/lens.json",
                 )?;
                 let bytes = s
                     .bytes_of(path)
                     .ok_or_else(|| format!("The project holds no {path}"))?;
-                let record = s.bytes_of(&exchange::record_path(part));
-                let shape = super::super::assembly::model::part_design_with(path, bytes, record)?;
+                let shape = super::super::assembly::model::part_design_with(path, bytes, s)?;
                 let block = shape
                     .blocks
                     .first()

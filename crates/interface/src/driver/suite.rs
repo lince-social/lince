@@ -795,6 +795,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-solid-exchange.case"),
     ),
     (
+        "ailuros-finished-plate.case",
+        include_str!("../../cases/ailuros-finished-plate.case"),
+    ),
+    (
         "ailuros-mount-study.case",
         include_str!("../../cases/ailuros-mount-study.case"),
     ),
@@ -2899,6 +2903,8 @@ mod tests {
         assert_eq!(
             &names[fast.len() + 1..],
             &[
+                "ailuros_solid_exchange",
+                "ailuros_finished_plate",
                 "ailuros_commodity",
                 "ailuros_commodity_reopen",
                 "ailuros_commodity_sheet",
@@ -2959,6 +2965,8 @@ mod tests {
             assert!(run.contains(&case), "{case} is in the fast interface run");
         }
         for apart in [
+            "ailuros_solid_exchange",
+            "ailuros_finished_plate",
             "ailuros_commodity",
             "ailuros_commodity_reopen",
             "ailuros_commodity_sheet",

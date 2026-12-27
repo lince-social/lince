@@ -1,12 +1,10 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_content::image::ImageFit;
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{NodeIdx, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
 use lince_laboratory::bracket::solids as evaluator;
@@ -16,11 +14,12 @@ use lince_world::cad::history::{self as cad, History, Reference, body_key};
 use lince_world::cad::solid::{Evaluation, FaceMatch};
 use lince_world::cad_history::Match;
 
-use super::super::{Castle, caption};
-use super::{DRAWING, Editor, current, propose, status, value_line};
+use super::super::Castle;
+use super::{DRAWING, Editor, current, propose, status, text_field, value_line};
 
-struct Solids {
+pub(super) struct Solids {
     result: Signal<Arc<str>>,
+    has_measurement: Cell<bool>,
     running: RefCell<Option<Arc<Cancel>>>,
     inputs: RefCell<Option<super::exchange::Snapshot>>,
     answer: RefCell<Option<(String, BTreeMap<String, String>, Evaluation)>>,
@@ -30,36 +29,43 @@ struct Solids {
 }
 
 impl Solids {
-    fn stale(&self, w:&mut World, view:&Rc<Castle>)->Option<String>{
-        let held=self.inputs.borrow();
-        let frozen=held.as_ref()?;
-        let Some(shared)=view.shared(w) else {return Some("Reopen the original project.".into())};
-        let _=w.get(shared.turn);
-        frozen.current(&shared).err()
+    fn stale(&self, w: &mut World, view: &Castle, editor: &Editor) -> Option<String> {
+        self.inputs.borrow().as_ref()?.stale(w, view, editor)
+    }
+
+    pub(super) fn measured_volume(
+        &self,
+        w: &mut World,
+        view: &Castle,
+        editor: &Editor,
+    ) -> Option<f64> {
+        let _ = w.get(self.result);
+        if self.stale(w, view, editor).is_some() {
+            return None;
+        }
+        let answer = self.answer.borrow();
+        let (_, _, evaluation) = answer.as_ref()?;
+        Some(evaluation.bodies.iter().map(|b| b.volume_mm3).sum())
+    }
+
+    pub(super) fn new(w: &mut World) -> Rc<Self> {
+        Rc::new(Self {
+            result: w.signal(Arc::<str>::from("no solid evaluation run")),
+            has_measurement: Cell::new(false),
+            running: RefCell::default(),
+            inputs: RefCell::default(),
+            answer: RefCell::default(),
+            body: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
+            section: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
+            shown_face: w.signal(Arc::<str>::from("")),
+        })
     }
 }
 
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
-    let solids = Rc::new(Solids {
-        result: w.signal(Arc::<str>::from("no solid evaluation run")),
-        running: RefCell::default(),
-        inputs: RefCell::default(),
-        answer: RefCell::default(),
-        body: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
-        section: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
-        shown_face: w.signal(Arc::<str>::from("")),
-    });
-
+    let solids = editor.solids.clone();
     let row = look::wrap_row(w, section);
-    caption(w, row, "Solid command");
-    let command = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(320.)),
-        "Solid command",
-        "",
-        256,
-    );
+    let command = text_field(w, row, "Solid command", 320., 256);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Add solid feature", move |w| {
@@ -89,6 +95,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     {
         let s = solids.clone();
         look::button(w, row, "Cancel solid evaluation", move |w| {
+            s.has_measurement.set(false);
             let running = s.running.borrow().clone();
             match running {
                 Some(cancel) => {
@@ -100,34 +107,26 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
     {
-        let s = solids.clone();
-        look::status(w, section, "Solid evaluation", move |w| w.get(s.result));
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
+        look::status(w, section, "Solid evaluation", move |w| {
+            let text = w.get(s.result);
+            if s.has_measurement.get()
+                && let Some(why) = s.stale(w, &v, &e)
+            {
+                return Arc::from(format!("Historical · {why} · Evaluate this part again."));
+            }
+            text
+        });
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Evaluated body");
-    let body_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(120.)),
-        "Evaluated body",
-        "",
-        64,
-    );
-    caption(w, row, "Evaluated section");
-    let section_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(120.)),
-        "Evaluated section",
-        "",
-        64,
-    );
+    let body_field = text_field(w, row, "Evaluated body", 120., 64);
+    let section_field = text_field(w, row, "Evaluated section", 120., 64);
     {
-        let (s,v) = (solids.clone(),view.clone());
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::button(w, row, "Show body", move |w| {
-            if let Some(why)=s.stale(w,&v) {
-                return v.say(w,format!("Historical geometry · {why}"));
+            if let Some(why) = s.stale(w, &v, &e) {
+                return v.say(w, format!("Historical geometry · {why}"));
             }
             let typed = [body_field, section_field].map(|f| look::field_text(w, f));
             let (body, cut) = match &*s.answer.borrow() {
@@ -142,30 +141,24 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
     {
-        let (s,v) = (solids.clone(),view.clone());
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Body volume", move |w| {
-            let text=w.get(s.body);
-            s.stale(w,&v).map_or(text, |why|Arc::from(format!("Historical · {why}")))
+            let text = w.get(s.body);
+            s.stale(w, &v, &e)
+                .map_or(text, |why| Arc::from(format!("Historical · {why}")))
         });
     }
     {
-        let (s,v) = (solids.clone(),view.clone());
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Section area", move |w| {
-            let text=w.get(s.section);
-            s.stale(w,&v).map_or(text, |why|Arc::from(format!("Historical · {why}")))
+            let text = w.get(s.section);
+            s.stale(w, &v, &e)
+                .map_or(text, |why| Arc::from(format!("Historical · {why}")))
         });
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Feature order");
-    let order = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(320.)),
-        "Feature order",
-        "",
-        256,
-    );
+    let order = text_field(w, row, "Feature order", 320., 256);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Change order", move |w| {
@@ -184,10 +177,12 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     {
-        let (s,v) = (solids.clone(),view.clone());
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Face matches", move |w| {
             let _ = w.get(s.result);
-            if let Some(why)=s.stale(w,&v) { return Arc::from(format!("Historical · {why}")); }
+            if let Some(why) = s.stale(w, &v, &e) {
+                return Arc::from(format!("Historical · {why}"));
+            }
             Arc::from(faces_text(&s.answer.borrow()))
         });
     }
@@ -196,24 +191,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         Some((_, history, _)) => choices_text(&history),
     });
     let row = look::wrap_row(w, section);
-    caption(w, row, "Split face");
-    let face_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(160.)),
-        "Split face",
-        "",
-        128,
-    );
-    caption(w, row, "Descendant");
-    let descendant_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(60.)),
-        "Descendant",
-        "",
-        8,
-    );
+    let face_field = text_field(w, row, "Split face", 160., 128);
+    let descendant_field = text_field(w, row, "Descendant", 60., 8);
     {
         let (v, e, s) = (view.clone(), editor.clone(), solids.clone());
         look::button(w, row, "Show descendants", move |w| {
@@ -238,8 +217,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                 return v.say(w, "Open or start a project first.");
             };
             let open = current(&shared, &e).map(|(path, _, _)| path);
-            if let Some(why)=s.stale(w,&v) {
-                return v.say(w,format!("Evaluate the current part first · {why}"));
+            if let Some(why) = s.stale(w, &v, &e) {
+                return v.say(w, format!("Evaluate the current part first · {why}"));
             }
             let answered = s.answer.borrow().clone();
             let faces = match (answered, open) {
@@ -276,43 +255,25 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             });
         });
     }
-    let picture = w.image_canvas(DRAWING);
-    let image = w.image(
-        section,
-        LayoutStyle::default().fixed(DRAWING[0] as f32, DRAWING[1] as f32),
-        Visual::NONE,
-        picture,
-        ImageFit::Fill,
-    );
-    w.semantics(
-        image,
-        Semantics {
-            role: Role::Image,
-            name: Some("Face descendants".into()),
-            ..Default::default()
-        },
-    );
-    {
-        let (s,v) = (solids.clone(),view.clone());
-        w.effect(move |w| {
-            let _ = w.get(s.result);
-            if s.stale(w,&v).is_some() {
-                w.set_image_pixels(picture,DRAWING,descendants_pixels(None,None).into());
-                return;
-            }
-            let shown = w.get(s.shown_face);
-            let pixels = {
-                let answer = s.answer.borrow();
-                let faces = answer.as_ref().map(|(_, _, e)| e.faces.as_slice()).unwrap_or(&[]);
-                let face = faces
-                    .iter()
-                    .find(|m| *m.reference == *shown)
-                    .or_else(|| faces.iter().find(|m| m.descendants.len() > 1));
-                descendants_pixels(face, face.and_then(|m| m.chosen))
-            };
-            w.set_image_pixels(picture, DRAWING, pixels.into());
-        });
-    }
+    let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
+    super::preview_image(w, section, "Face descendants", DRAWING, move |w| {
+        let _ = w.get(s.result);
+        if s.stale(w, &v, &e).is_some() {
+            return None;
+        }
+        let shown = w.get(s.shown_face);
+        let answer = s.answer.borrow();
+        let (_, _, evaluation) = answer.as_ref()?;
+        let faces = &evaluation.faces;
+        let face = faces
+            .iter()
+            .find(|m| *m.reference == *shown)
+            .or_else(|| faces.iter().find(|m| m.descendants.len() > 1))?;
+        face.descendants
+            .iter()
+            .any(|d| !d.outline.is_empty())
+            .then(|| descendants_pixels(face).into())
+    });
 }
 
 fn watched(history: &History, typed: &str) -> Result<Reference, String> {
@@ -422,15 +383,12 @@ fn choices_text(history: &History) -> String {
         .join(" | ")
 }
 
-fn descendants_pixels(face: Option<&FaceMatch>, chosen: Option<usize>) -> Vec<u8> {
+fn descendants_pixels(face: &FaceMatch) -> Vec<u8> {
     let [wd, ht] = DRAWING;
     let mut px = vec![0u8; (wd * ht * 4) as usize];
     for pixel in px.chunks_mut(4) {
         pixel.copy_from_slice(&[32, 36, 40, 255]);
     }
-    let Some(face) = face else {
-        return px;
-    };
     let all: Vec<[f64; 2]> = face.descendants.iter().flat_map(|d| d.outline.iter().copied()).collect();
     if all.is_empty() {
         return px;
@@ -449,7 +407,11 @@ fn descendants_pixels(face: Option<&FaceMatch>, chosen: Option<usize>) -> Vec<u8
     const OTHER: [u8; 4] = [240, 176, 64, 255];
     const CHOSEN: [u8; 4] = [90, 173, 189, 255];
     for (k, d) in face.descendants.iter().enumerate() {
-        let colour = if chosen == Some(k) { CHOSEN } else { OTHER };
+        let colour = if face.chosen == Some(k) {
+            CHOSEN
+        } else {
+            OTHER
+        };
         let n = d.outline.len();
         for i in 0..n {
             let (a, b) = (to(d.outline[i]), to(d.outline[(i + 1) % n]));
@@ -519,6 +481,7 @@ fn shown_body(
 }
 
 fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<Solids>) {
+    solids.has_measurement.set(false);
     let refuse = |w: &mut World, why: String| w.set(solids.result, Arc::from(why));
     let Some(shared) = view.shared(w) else {
         return refuse(w, "Refused: open or start a project first.".into());
@@ -584,6 +547,7 @@ fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<S
             }
             let text = match outcome {
                 Ok((text, labels, e)) => {
+                    s.has_measurement.set(true);
                     *s.inputs.borrow_mut() = Some(frozen);
                     *s.answer.borrow_mut() = Some((path.clone(), labels, e));
                     w.set(s.body,Arc::from("Choose Show body for this evaluation."));

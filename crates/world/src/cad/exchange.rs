@@ -297,7 +297,7 @@ impl Imported {
             self.kernel,
             self.version,
             short(self.volume_mm3),
-            short(self.volume_error_mm3),
+            uncertainty(self.volume_error_mm3),
             short(self.centroid_mm[0]),
             short(self.centroid_mm[1]),
             short(self.centroid_mm[2]),
@@ -1468,7 +1468,7 @@ impl Recheck {
             short(e[2][1] - e[2][0]),
             short(self.volume_mm3),
             short(self.expected_volume_mm3),
-            short(self.volume_bound_mm3),
+            uncertainty(self.volume_bound_mm3),
             self.layers
                 .iter()
                 .map(|l| format!(
@@ -1832,7 +1832,7 @@ impl Record {
             self.version,
             self.bodies.len(),
             short(v),
-            short(error),
+            uncertainty(error),
             short(c[0]),
             short(c[1]),
             short(c[2]),
@@ -1841,15 +1841,22 @@ impl Record {
             short(c[2] + self.offset_mm[2]),
             self.frames.len(),
             self.axes.len(),
-            short(self.model_precision_mm)
+            uncertainty(self.model_precision_mm)
         )
+    }
+}
+
+fn uncertainty(v: f64) -> String {
+    if v != 0. && v.abs() < 0.5e-6 {
+        format!("{v:e}")
+    } else {
+        short(v)
     }
 }
 
 pub fn short(v: f64) -> String {
     let r = (v * 1e6).round() / 1e6;
-    let r = if r == 0. { 0. } else { r };
-    format!("{r}")
+    if r == 0. { "0".into() } else { format!("{r}") }
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -1871,6 +1878,13 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tiny_precision_stays_visible_without_displaying_centroid_roundoff() {
+        assert_eq!(short(-5.96e-16), "0");
+        assert_eq!(uncertainty(1e-7), "1e-7");
+        assert_eq!(uncertainty(0.000841), "0.000841");
+    }
 
     const KERNEL_STEP: &str = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('brepkit STEP export', \
         'face bounds per ISO 10303-42', 'cone semi-angles per ISO 10303-42'), '2;1');\n\

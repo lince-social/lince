@@ -1453,7 +1453,9 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         (
             w.signal(kept.tab),
             w.signal(true),
-            w.signal(Arc::<str>::from(NO_PROJECT)),
+            w.signal(Arc::<str>::from(
+                "Start a project, open a file or explore an example.",
+            )),
             w.signal(0u64),
         )
     });
@@ -1592,11 +1594,6 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
         let v = view.clone();
         look::status(w, body, "Project revision", move |w| revision_text(w, &v));
     }
-    {
-        let v = view.clone();
-        look::status(w, body, "Unpublished changes", move |w| changes_text(w, &v));
-    }
-    status::controls(w, body, view);
     if w.is_inert(item) {
         look::paragraph(
             w,
@@ -1623,6 +1620,46 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
         let v = view.clone();
         look::status(w, body, "Ailuros Project notice", move |w| w.get(v.notice));
     }
+    lamps::display::controls(w, body, view);
+    offer(w, body, view);
+    toolbar(w, body, view);
+    when_open(w, body, view, project_status);
+    go_to(w, body, view);
+    mounted(w, item, body, view);
+    jobs::controls(w, body, view);
+    project::controls(w, body, view);
+    delivery::controls(w, body, view);
+    inspector::controls(w, body, view);
+    editors(w, body, view);
+    panels(w, body, view);
+}
+
+fn when_open(
+    w: &mut World,
+    body: NodeIdx,
+    view: &Rc<Castle>,
+    build: fn(&mut World, NodeIdx, &Rc<Castle>),
+) {
+    let host = look::column(w, body, 0.);
+    let (active, v) = (view.clone(), view.clone());
+    look::keyed(
+        w,
+        host,
+        move |w| active.shared(w).map(|_| ()).into_iter().collect(),
+        move |w, parent, _| {
+            let section = look::column(w, parent, look::CASTLE_GAP);
+            build(w, section, &v);
+            section
+        },
+    );
+}
+
+fn project_status(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
+    {
+        let v = view.clone();
+        look::status(w, body, "Unpublished changes", move |w| changes_text(w, &v));
+    }
+    status::controls(w, body, view);
     session_status(w, body, view);
     {
         let v = view.clone();
@@ -1644,17 +1681,6 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
             ))
         });
     }
-    lamps::display::controls(w, body, view);
-    offer(w, body, view);
-    toolbar(w, body, view);
-    go_to(w, body, view);
-    mounted(w, item, body, view);
-    jobs::controls(w, body, view);
-    project::controls(w, body, view);
-    delivery::controls(w, body, view);
-    inspector::controls(w, body, view);
-    editors(w, body, view);
-    panels(w, body, view);
 }
 
 fn session_status(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {

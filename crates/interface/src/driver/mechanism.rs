@@ -76,6 +76,7 @@ struct Editor {
     simulation: RefCell<Option<Instance>>,
     previous: RefCell<Option<Rc<Definition>>>,
     import: RefCell<Arc<str>>,
+    drafts: controls::Drafts,
 }
 
 fn declare(
@@ -117,6 +118,7 @@ fn declare(
             power: w.signal(true),
             side: w.signal(false),
             previous: RefCell::new(None),
+            drafts: controls::Drafts::default(),
             import: RefCell::new(if error.is_some() {
                 bytes.clone()
             } else {
@@ -184,6 +186,7 @@ impl Editor {
     fn install(&self, w: &mut World, model: Definition) -> Result<(), String> {
         let encoded = model.encode()?;
         let old = self.current(w);
+        self.drafts.reconcile(&old, &model);
         self.previous.replace(Some(old));
         self.reset(w);
         let selected = w.peek(self.selected).flatten();

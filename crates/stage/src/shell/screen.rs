@@ -633,8 +633,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn restack(&mut self, row: Row) {
-        let ws = self.shell.placements.workspace[row as usize] as usize;
-        let Some(w) = self.shell.workspaces.get(ws) else {
+        let ws = self.shell.placements.workspace[row as usize];
+        self.screen.order_layers(&mut self.shell, ws);
+        let Some(w) = self.shell.workspaces.get(ws as usize) else {
             return;
         };
         let layer = self.row_layer(row);

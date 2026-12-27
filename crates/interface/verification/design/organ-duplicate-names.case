@@ -1,0 +1,42 @@
+case organ-duplicate-names
+output 900x790
+timeout 45
+place "Organ Castle"
+wait for label "Organ overview"
+click button "Register Organ"
+click field "Name"
+type "Luna"
+click field "Address"
+type "https://north.example/"
+click button "Save Organ"
+wait for button "Open registered Organ"
+click button "Organs"
+wait for button "Luna"
+click button "Register Organ"
+wait for field "Name"
+click field "Name"
+type "Luna"
+click field "Address"
+type "https://south.example/"
+click button "Save Organ"
+wait for field "Name" value ""
+click button "Organs"
+settle 0.8
+tree
+snapshot "both"
+edit on
+wait for group "Edit panel"
+drag group "Organ Castle" from 517 6 to 360 6
+settle 0.4
+edit off
+wait gone group "Edit panel"
+camera -78 0
+settle 0.5
+tree
+snapshot "narrow"
+click field "Find by name, address or UID"
+type "SOUTH"
+settle 0.4
+tree
+expect label "Organ count" value "1 / 3 Organs"
+snapshot "search"

@@ -15,7 +15,7 @@ cases=(
 )
 if [[ ${FOCUSED:-false} != true ]]; then
   cases+=(
-    crates/interface/verification/design/{kanban-move,kanban-reopen,kanban-refused,sync-setup,sync-pt,organ-overview,organ-pages,organ-pt}.case
+    crates/interface/verification/design/{kanban-move,kanban-reopen,kanban-refused,sync-setup,sync-pt,organ-overview,organ-duplicate-names,organ-pages,organ-pt,ailuros-part-layout}.case
     crates/interface/verification/design/{26-limit-363,26-limit-364,26-width-big,25-contact-setting,25-record-direct,25-record-esc,26-queue-english,26-queue-pt}.case
     crates/interface/verification/design/{02-paintdark,02-paintlight,02-paintmoss,02-paintcomfypink}.case
     crates/interface/cases/{ailuros-component-behavior,ailuros-component-behavior-reopen,ailuros-commodity-sheet,ailuros-simulation-detail,ailuros-simulation-detail-reopen,protein-filter,protein-lifecycle,design-lamps,design-lamps-reopen}.case

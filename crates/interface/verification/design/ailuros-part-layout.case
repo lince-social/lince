@@ -1,0 +1,41 @@
+case ailuros-part-layout
+output 1400x930
+timeout 45
+place "Ailuros Project"
+wait for field "Project name"
+settle 0.6
+edit on
+wait for group "Edit panel"
+drag group "Ailuros Project" from 1117 6 to 373 6
+settle 0.5
+edit off
+wait gone group "Edit panel"
+camera -372 0
+settle 0.6
+tree
+expect label "Session views" absent
+snapshot "small"
+click field "Project name"
+type "Narrow"
+click button "New project"
+wait for group "Part"
+settle 0.6
+tree
+expect label "Part features" absent
+expect label "Part volume" absent
+expect label "Solid properties" absent
+snapshot "open"
+click button "New part"
+wait for label "Part volume" value "no body yet"
+expect image "Part section" absent
+expect image "Part drawing" absent
+expect image "Face descendants" absent
+click field "Hole x"
+settle 0.4
+snapshot "holes"
+click field "Property unit"
+settle 0.4
+snapshot "material"
+click field "Observation metadata"
+settle 0.4
+snapshot "metadata"

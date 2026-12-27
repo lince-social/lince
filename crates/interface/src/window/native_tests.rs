@@ -98,7 +98,9 @@ fn typing_coalesces_to_one_delta_and_lock_or_unmount_revokes_queued_work() {
     assert!(submit(1, 2));
     assert!(submit(2, 3));
     assert_eq!(queue.flow().edits.len(), 1);
+    assert!(!queue.layout_pending());
     queue.push(drag(Pid(2), Pid(1), 5., 1));
+    assert!(queue.layout_pending());
     let work = queue.take().unwrap().unwrap();
     let Edit::Settings(s) = &work.edit else {
         panic!()
@@ -116,7 +118,9 @@ fn typing_coalesces_to_one_delta_and_lock_or_unmount_revokes_queued_work() {
     lock.store(false, Ordering::Release);
     let queued = queue.take().unwrap().unwrap();
     assert!(!queued.valid(&queue));
+    assert!(queue.layout_pending());
     queue.done();
+    assert!(!queue.layout_pending());
     assert!(!queue.busy());
 }
 

@@ -7,10 +7,6 @@
 # the sliced dimensions. Editing the original bore must invalidate both exports."), through the
 # installed controls alone.
 #
-# Tagged `ailuros-installed` only: `.github/ailuros-installed.sh` runs it on the packaged archive
-# (`--suite ailuros-installed`). `crates/laboratory/tests/ailuros_cad_workers.rs` checks the same
-# exports in code against OCCT, an independent STEP reader, and against the 3MF's own bytes.
-#
 # The plate, 80 × 40 × 8 mm centred on its origin, a Ø10 bore through its middle. By hand:
 #   - volume (80 × 40 − π 5²) × 8 = 25,600 − 200π = 24,971.6815 mm³; centroid (0, 0, 4) mm.
 #   - with the bore at Ø12: 25,600 − 288π = 24,695.2213 mm³.
@@ -21,7 +17,7 @@
 # f4, the back f5; f6 the right side. A drill on a side face at (20, 10) would leave the 8 mm
 # face, so the drill below is refused unless f3 is the top or the bottom.
 case ailuros_solid_exchange
-tags ailuros-installed
+tags ailuros-journey ailuros-installed
 timeout 300
 
 place "Ailuros Project"
@@ -67,6 +63,9 @@ type "0 mm"
 click button "Cut hole" in "Ailuros Project"
 click button "Accept change" in "Ailuros Project"
 wait for label "Part volume" in "Ailuros Project" number 24971.6815 within 0.01
+
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "mechanical/plate.json · kernel brepkit *24971.6*"
 
 # Nothing exported yet: the record 05 and 07 read is refused by name.
 wait for label "Exchange" in "Ailuros Project" value "revision * · mechanical/plate.step: not exported · mechanical/plate.3mf: not exported"
@@ -114,6 +113,9 @@ wait for label "Part volume" in "Ailuros Project" number 24695.2213 within 0.01
 wait for label "Exchange" in "Ailuros Project" value "revision * · mechanical/plate.step: stale: made from revision *, the part is now * · mechanical/plate.3mf: stale: made from revision *, the part is now *"
 wait for label "Solid record" in "Ailuros Project" value "mechanical/plate.solid.json measures revision * but the part is now *: export it again"
 
+wait for label "Solid evaluation" in "Ailuros Project" value "Historical · *plate.json changed*"
+wait for label "Exchange result" in "Ailuros Project" value "Historical · *plate.json changed*"
+
 # A foreign solid: the Ø10 export, still in the project, imported into a new part.
 click field "Part name" in "Ailuros Project"
 key Ctrl+A
@@ -138,6 +140,10 @@ click button "Accept change" in "Ailuros Project"
 wait for label "Part preview" in "Ailuros Project" value "no change previewed"
 wait for label "Imported faces" in "Ailuros Project" value "foreign (2) · mechanical/imports/foreign.step (version *f3 normal (0, 0, *1) through (0, *7.956*"
 
+wait for label "Part volume" in "Ailuros Project" value "Volume pending"
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" value "24971.6815 mm³ measured"
+
 # A new operation on the imported base feature, evaluated by the released kernel.
 click field "Solid command" in "Ailuros Project"
 key Ctrl+A
@@ -153,3 +159,40 @@ wait for label "Solid evaluation" in "Ailuros Project" value "mechanical/adapter
 click button "Undo" in "Ailuros Project"
 click button "Undo" in "Ailuros Project"
 wait for label "Imported faces" in "Ailuros Project" value "the part imports no solid"
+
+click button "Redo" in "Ailuros Project"
+wait for label "Imported faces" in "Ailuros Project" value "foreign (2)*"
+click button "Redo" in "Ailuros Project"
+click button "Export STEP" in "Ailuros Project"
+wait for label "Exchange result" in "Ailuros Project" value "mechanical/adapter.json · mechanical/adapter.step kept*"
+wait for label "Part volume" in "Ailuros Project" value "24745.4* mm³ measured"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "second"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "second · mechanical/second.json*"
+wait for label "Exchange result" in "Ailuros Project" value "Historical · *adapter.json*"
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "Refused for mechanical/second.json*"
+click field "STEP file" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/adapter.step"
+click button "Import STEP" in "Ailuros Project"
+wait for label "STEP import" in "Ailuros Project" value "Refused: *foreign.step is used by mechanical/adapter.json*"
+expect label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Import name" in "Ailuros Project"
+key Ctrl+A
+type "drilled"
+click button "Import STEP" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" value "24745.4* mm³ measured"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "adapter"
+click button "Edit part" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "Historical · *second.json*"
+wait for label "Exchange" in "Ailuros Project" value "*adapter.step: current*"
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "mechanical/adapter.json · kernel brepkit *24745.4*"

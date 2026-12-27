@@ -488,7 +488,12 @@ fn project_card(body: &Value, copy: bool) -> Answer {
                     json!({"op":"save","name":"Project plan","group":"sketch","revision":"before-typing"}),
                 );
             }
-            Some("old_revision") if why == engine::canvas::WorkspaceCall::CHANGED => {
+            Some("old_revision")
+                if matches!(
+                    why,
+                    engine::canvas::WorkspaceCall::CHANGED | engine::canvas::WorkspaceCall::INSPECT_AGAIN
+                ) =>
+            {
                 return Answer::Workspace("inspect_card", json!({"op":"inspect"}));
             }
             _ => {}

@@ -19,6 +19,26 @@ impl Address {
     }
 }
 
+#[derive(Clone, Default)]
+pub(super) struct Drafts(Rc<RefCell<std::collections::HashMap<String, (Address, Address)>>>);
+
+impl Drafts {
+    pub(super) fn forget(&self, uid: &str) {
+        self.0.borrow_mut().remove(uid);
+    }
+
+    pub(super) fn retain_addresses(&self, data: &Value) {
+        self.0.borrow_mut().retain(|uid, (_, draft)| {
+            rows(data, "organs").iter().any(|r| {
+                r["uid"] == uid.as_str()
+                    && r["slug"] != "local-organ"
+                    && !r["contact"].is_object()
+                    && Address::from(r) != *draft
+            })
+        });
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Fields {
     pub name: Node,
@@ -72,10 +92,21 @@ struct Review {
     draft: Option<Address>,
 }
 
-pub(super) fn editor(p: &Rc<Panel>, w: &mut W, root: Node, row: &Value, snap: Signal<Value>) {
+pub(super) fn editor(
+    p: &Rc<Panel>,
+    w: &mut W,
+    root: Node,
+    row: &Value,
+    snap: Signal<Value>,
+    drafts: &Drafts,
+) {
     section(w, root, look::tr_text("Registered address"));
     let uid = string(row, "uid").to_owned();
-    let original = w.signal(Address::from(row));
+    let kept = drafts.0.borrow().get(&uid).cloned();
+    let original = w.signal(
+        kept.as_ref()
+            .map_or_else(|| Address::from(row), |(base, _)| base.clone()),
+    );
     let target = uid.clone();
     let latest = w.memo(move |w| {
         rows(&w.get(snap), "organs")
@@ -100,6 +131,30 @@ pub(super) fn editor(p: &Rc<Panel>, w: &mut W, root: Node, row: &Value, snap: Si
         }
     });
     let fields = Fields::new(w, root, Some(row));
+    if let Some((_, draft)) = kept {
+        w.set_field_text(fields.name, &draft.name);
+        w.set_field_text(fields.address, &draft.address);
+    }
+    let saved = drafts.clone();
+    let key = uid.clone();
+    w.effect(move |w| {
+        let base = w.get(original);
+        let Some((name, _)) = w.field_value(fields.name) else {
+            return;
+        };
+        let Some((address, _)) = w.field_value(fields.address) else {
+            return;
+        };
+        let draft = Address {
+            name: name.to_string(),
+            address: address.to_string(),
+        };
+        if draft == base {
+            saved.forget(&key);
+        } else {
+            saved.0.borrow_mut().insert(key.clone(), (base, draft));
+        }
+    });
     let status = p.feedback();
     let busy = p.busy;
     let review = w.signal(None::<Review>);

@@ -48,10 +48,18 @@ impl Work {
     }
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+enum Running {
+    #[default]
+    Idle,
+    Settings,
+    Layout,
+}
+
 #[derive(Debug, Default)]
 struct Flow {
     edits: VecDeque<Work>,
-    running: bool,
+    running: Running,
     draining: bool,
     overload: Restore,
     revoked: Arc<AtomicBool>,
@@ -162,7 +170,17 @@ impl Queue {
     }
 
     fn pending(flow: &Flow) -> bool {
-        flow.running || !flow.edits.is_empty() || !flow.overload.is_empty()
+        flow.running != Running::Idle || !flow.edits.is_empty() || !flow.overload.is_empty()
+    }
+
+    pub(crate) fn layout_pending(&self) -> bool {
+        let flow = self.flow();
+        flow.running == Running::Layout
+            || !flow.overload.is_empty()
+            || flow
+                .edits
+                .iter()
+                .any(|work| matches!(work.edit, Edit::Layout(_)))
     }
 
     pub(crate) fn busy(&self) -> bool {
@@ -208,7 +226,11 @@ impl Queue {
                 temporary: false,
             })
         });
-        flow.running = work.is_some();
+        flow.running = match work.as_ref().map(|work| &work.edit) {
+            None => Running::Idle,
+            Some(Edit::Settings(_)) => Running::Settings,
+            Some(_) => Running::Layout,
+        };
         Ok(work)
     }
 
@@ -227,7 +249,7 @@ impl Queue {
 
     fn done(&self) {
         let mut flow = self.flow();
-        flow.running = false;
+        flow.running = Running::Idle;
         if !Self::pending(&flow) {
             self.0.idle.notify_all();
         }
@@ -953,8 +975,10 @@ fn split_fields(
             return Err("The component changed elsewhere. The saved value was restored.".into());
         }
         if key.as_ref() == crate::sands::key::LOCAL_TARGET {
-            if kind != crate::sands::SQUARE || snapshot::protected(scene, p) {
-                return Err("Only an editable square can choose a local target.".into());
+            if !matches!(kind, crate::sands::SQUARE | crate::sands::TEXT | crate::sands::EDITABLE)
+                || snapshot::protected(scene, p)
+            {
+                return Err("Only an editable Sand can choose a local target.".into());
             }
             let id = match value {
                 Some(Value::Pid(target)) if !target.is_nil() => Some(placement_id(scene, *target)),

@@ -24,7 +24,7 @@ use lince_specimen::properties::{coupons, predict};
 use lince_world::cad::history as cad;
 
 use super::super::{Castle, Shared, caption};
-use super::{Editor, current, field, status};
+use super::{Editor, current, labeled_field as field, status, text_field};
 pub(crate) mod layups;
 mod elastic;
 mod paths;
@@ -456,44 +456,23 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     });
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Material id");
     let id_field = field(w, row, "Material id", "pa12", 110.);
-    caption(w, row, "Material revision");
     let revision_field = field(w, row, "Material revision", "1", 50.);
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Property name");
     let name_field = field(w, row, "Property name", "density", 130.);
-    caption(w, row, "Property value");
     let value_field = field(w, row, "Property value", "", 80.);
-    caption(w, row, "Property unit");
     let unit_field = field(w, row, "Property unit", "kg/m3", 70.);
-    caption(w, row, "Property uncertainty");
     let uncertainty_field = field(w, row, "Property uncertainty", "", 70.);
-    caption(w, row, "Valid from");
     let from_field = field(w, row, "Valid from", "273.15 K", 80.);
-    caption(w, row, "Valid to");
     let to_field = field(w, row, "Valid to", "353.15 K", 80.);
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Value source");
     let source_field = field(w, row, "Value source", "supplier", 80.);
-    caption(w, row, "Value evidence");
-    let evidence_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(220.)),
-        "Value evidence",
-        "",
-        512,
-    );
-    caption(w, row, "Value basis");
+    let evidence_field = text_field(w, row, "Value evidence", 220., 512);
     let basis_field = field(w, row, "Value basis", "", 80.);
-    caption(w, row, "Test conditions");
     let conditions_typed = wide(w, row, "Test conditions", 200.);
-    caption(w, row, "Property axis");
     let axis_field = field(w, row, "Property axis", "", 80.);
-    caption(w, row, "Property curve");
     let curve_field = wide(w, row, "Property curve", 220.);
     {
         let (v, m) = (view.clone(), m.clone());
@@ -601,11 +580,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     let crystal_row = look::wrap_row(w, section);
-    caption(w, crystal_row, "Crystal constants");
     let constants_field = field(w, crystal_row, "Crystal constants", "", 160.);
-    caption(w, crystal_row, "Grain size");
     let grain_field = field(w, crystal_row, "Grain size", "50 µm", 70.);
-    caption(w, crystal_row, "Specimen run");
     let run_field = wide(w, crystal_row, "Specimen run", 220.);
     elastic::controls(w, section, view, &m, [constants_field, grain_field, run_field]);
     {
@@ -735,27 +711,17 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Grade");
     let grade_field = field(w, row, "Grade", "", 110.);
-    caption(w, row, "Lot");
     let lot_field = field(w, row, "Lot", "", 90.);
-    caption(w, row, "Lot date");
     let date_field = field(w, row, "Lot date", "", 90.);
-    caption(w, row, "Supplier evidence");
     let supplier_field = wide(w, row, "Supplier evidence", 260.);
     let row = look::wrap_row(w, section);
-    caption(w, row, "Composition");
     let composition_field = wide(w, row, "Composition", 260.);
-    caption(w, row, "Stock process");
     let process_field = field(w, row, "Stock process", "", 120.);
-    caption(w, row, "Treatment");
     let treatment_field = field(w, row, "Treatment", "", 80.);
     let row = look::wrap_row(w, section);
-    caption(w, row, "Orientation");
     let orientation_field = field(w, row, "Orientation", "isotropic", 160.);
-    caption(w, row, "Environment");
     let environment_field = wide(w, row, "Environment", 160.);
-    caption(w, row, "Permitted uses");
     let uses_field = wide(w, row, "Permitted uses", 200.);
     {
         let (v, m) = (view.clone(), m.clone());
@@ -830,17 +796,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Evidence name");
     let evidence_name = field(w, row, "Evidence name", "coupon-c1", 110.);
-    caption(w, row, "Sample row");
-    let sample_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(220.)),
-        "Sample row",
-        "",
-        256,
-    );
+    let sample_field = text_field(w, row, "Sample row", 220., 256);
     {
         let (v, m) = (view.clone(), m.clone());
         look::button(w, row, "Add sample", move |w| {
@@ -869,15 +826,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Observations", move |w| w.get(m.samples_text));
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Observation metadata");
-    let metadata_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(420.)),
-        "Observation metadata",
-        "",
-        2048,
-    );
+    let metadata_field = text_field(w, row, "Observation metadata", 420., 2048);
     {
         let (v, m) = (view.clone(), m.clone());
         look::button(w, row, "Import observations", move |w| {
@@ -911,7 +860,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Held-out samples");
     let held_field = field(w, row, "Held-out samples", "", 120.);
     {
         let (v, m) = (view.clone(), m.clone());
@@ -989,16 +937,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Evidence file");
-    let file_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(260.)),
-        "Evidence file",
-        "",
-        1024,
-    );
-    caption(w, row, "Pack material");
+    let file_field = text_field(w, row, "Evidence file", 260., 1024);
     let pack_field = field(w, row, "Pack material", "", 130.);
     {
         let (v, m) = (view.clone(), m.clone());
@@ -1033,23 +972,15 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Material part");
     let part_field = field(w, row, "Material part", "", 110.);
     layups::controls(w, section, view, editor, part_field);
     stock::controls(w, section, view, editor, part_field);
-    caption(w, row, "Assigned scope");
     let scope_field = field(w, row, "Assigned scope", "", 140.);
     paths::controls(w, section, view, editor, &m, part_field, scope_field);
-    caption(w, row, "Queried property");
     let query_field = field(w, row, "Queried property", "density", 150.);
-    caption(w, row, "Query direction");
     let direction_field = field(w, row, "Query direction", "", 80.);
-    caption(w, row, "Operating pressure");
     let pressure_field = field(w, row, "Operating pressure", "101325 Pa", 90.);
-    let at_field = {
-        caption(w, row, "Operating temperature");
-        field(w, row, "Operating temperature", "293.15 K", 80.)
-    };
+    let at_field = field(w, row, "Operating temperature", "293.15 K", 80.);
     {
         let (v, e, m) = (view.clone(), editor.clone(), m.clone());
         look::button(w, row, "Query property", move |w| {
@@ -1085,18 +1016,12 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
 
     let friction_answer = w.signal(Arc::<str>::from("no friction asked"));
     let row = look::wrap_row(w, section);
-    caption(w, row, "Friction pair");
     let pair_field = field(w, row, "Friction pair", "pa12@1 + steel@1", 150.);
-    caption(w, row, "Static friction");
     let static_field = field(w, row, "Static friction", "", 60.);
-    caption(w, row, "Kinetic friction");
     let kinetic_field = field(w, row, "Kinetic friction", "", 60.);
-    caption(w, row, "Friction uncertainty");
     let mu_uncertainty_field = field(w, row, "Friction uncertainty", "", 60.);
     let row = look::wrap_row(w, section);
-    caption(w, row, "Friction conditions");
     let conditions_field = wide(w, row, "Friction conditions", 260.);
-    caption(w, row, "Friction evidence");
     let friction_evidence_field = wide(w, row, "Friction evidence", 220.);
     {
         let v = view.clone();
@@ -1159,15 +1084,10 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     look::status(w, section, "Friction answer", move |w| w.get(friction_answer));
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Select grade");
     let select_grade = field(w, row, "Select grade", "", 110.);
-    caption(w, row, "Select lot");
     let select_lot = field(w, row, "Select lot", "", 90.);
-    caption(w, row, "Select use");
     let select_use = field(w, row, "Select use", "", 110.);
-    caption(w, row, "Select property");
     let select_property = field(w, row, "Select property", "", 130.);
-    caption(w, row, "Weakest basis");
     let weakest_field = field(w, row, "Weakest basis", "assumed", 80.);
     {
         let (v, m) = (view.clone(), m.clone());
@@ -1201,7 +1121,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Assign material");
     let assign_field = field(w, row, "Assign material", "pa12@1", 110.);
     {
         let (v, e, m) = (view.clone(), editor.clone(), m.clone());
@@ -1332,7 +1251,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     });
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Density test band");
     let band_field = field(w, row, "Density test band", "2475–2525 kg/m3", 130.);
     {
         let (v, e, m) = (view.clone(), editor.clone(), m.clone());
@@ -1354,9 +1272,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Removed property");
     let removed_field = field(w, row, "Removed property", "thermal_conductivity", 150.);
-    caption(w, row, "New revision");
     let next_field = field(w, row, "New revision", "2", 50.);
     {
         let (v, e) = (view.clone(), editor.clone());
@@ -1404,14 +1320,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
 }
 
 fn wide(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
-    look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(width)),
-        name,
-        "",
-        512,
-    )
+    text_field(w, row, name, width, 512)
 }
 
 struct TypedGrade {

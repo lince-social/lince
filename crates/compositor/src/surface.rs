@@ -96,6 +96,34 @@ struct Raw {
     hints: (PresentationHint, ContentType),
 }
 
+fn cursor_hotspot(states: &SurfaceData, offset: [i32; 2]) -> Option<[i32; 2]> {
+    let data = states
+        .data_map
+        .get::<smithay::input::pointer::CursorImageSurfaceData>()?;
+    let mut cursor = lock(data);
+    cursor.hotspot.x = cursor.hotspot.x.saturating_sub(offset[0]);
+    cursor.hotspot.y = cursor.hotspot.y.saturating_sub(offset[1]);
+    Some([cursor.hotspot.x, cursor.hotspot.y])
+}
+
+impl SurfaceRec {
+    pub(crate) fn cursor_buffer_hotspot(&self) -> Option<[i32; 2]> {
+        let (_, buffer) = self.buffer?;
+        let (scale, transform, src, dst) = self.geometry_key;
+        let point = compositor::with_states(&self.wl, |states| cursor_hotspot(states, [0, 0]))?;
+        Some(
+            ContentGeometry {
+                buffer,
+                scale,
+                transform,
+                src,
+                dst,
+            }
+            .cursor_hotspot(point),
+        )
+    }
+}
+
 fn read_current(
     states: &SurfaceData,
     role: Option<Role>,
@@ -172,15 +200,7 @@ fn read_current(
                 .and_then(|d| lock(d).configure_serial)
                 .map(|s| ConfigureSerial(s.into()));
         }
-        Some(Role::Cursor) => {
-            hotspot = states
-                .data_map
-                .get::<smithay::input::pointer::CursorImageSurfaceData>()
-                .map(|d| {
-                    let h = lock(d).hotspot;
-                    [h.x, h.y]
-                });
-        }
+        Some(Role::Cursor) => hotspot = cursor_hotspot(states, delta),
         _ => {}
     }
     let (sync, release_unused) = match explicit_sync {

@@ -46,7 +46,7 @@ pub struct SurfaceCommit {
 }
 
 impl SurfaceCommit {
-    pub fn buffer_source(&self) -> Option<[f64; 4]> {
+    fn geometry(&self) -> crate::geom::ContentGeometry {
         crate::geom::ContentGeometry {
             buffer: self.buffer_size,
             scale: self.buffer_scale,
@@ -54,7 +54,15 @@ impl SurfaceCommit {
             src: self.viewport_src,
             dst: self.viewport_dst,
         }
-        .buffer_source()
+    }
+
+    pub fn buffer_source(&self) -> Option<[f64; 4]> {
+        self.geometry().buffer_source()
+    }
+
+    pub fn cursor_buffer_hotspot(&self) -> Option<[i32; 2]> {
+        self.cursor_hotspot
+            .map(|p| self.geometry().cursor_hotspot(p))
     }
 
     pub fn buffer_damage_rects(&self) -> Vec<[i32; 4]> {

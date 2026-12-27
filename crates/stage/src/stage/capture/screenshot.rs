@@ -6,16 +6,28 @@ use std::sync::{Arc, Weak, mpsc};
 
 const SCREENSHOT: u64 = 1 << 61;
 
+#[derive(Debug)]
 pub struct ScreenshotOutput {
     pub desc: OutputDesc,
     pub pointer: Option<([i32; 2], crate::host::CursorImage)>,
     pub bgra: mpsc::Receiver<Vec<u8>>,
 }
 
+type Start = dyn Fn(bool, Vec<ScreenshotOutput>, Arc<AtomicBool>) + Send;
+
 pub struct ScreenshotKeys {
     pub screen: Option<u32>,
     pub region: Option<u32>,
-    pub start: Box<dyn Fn(bool, Vec<ScreenshotOutput>, Arc<AtomicBool>) + Send>,
+    pub start: Box<Start>,
+}
+
+impl std::fmt::Debug for ScreenshotKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScreenshotKeys")
+            .field("screen", &self.screen)
+            .field("region", &self.region)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Default)]
@@ -158,7 +170,7 @@ impl<H: Host> Stage<H> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use crate::harness::{NullStageConfig, spawn_null};

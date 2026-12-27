@@ -184,6 +184,27 @@ fn cursor_shapes_and_cursor_surfaces_are_reported() {
     });
     assert_eq!(hotspot, Some([4, 5]));
     assert_eq!(h.comp.surface_role(cid), Some(Role::Cursor));
+    ptr.set_cursor(enter_serial, Some(&cursor), 11, 8);
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(h.comp.cursor_buffer_hotspot(cid), Some([11, 8]));
+    h.take();
+    cursor.set_buffer_scale(2);
+    cursor.offset(6, -1);
+    cursor.commit();
+    h.roundtrip(&mut [&mut c]);
+    let updated = h.take().iter().find_map(|event| match event {
+        Event::Commit(c) => c
+            .surfaces
+            .iter()
+            .find(|s| s.surface == cid)
+            .and_then(|s| s.cursor_buffer_hotspot()),
+        _ => None,
+    });
+    assert_eq!(updated, Some([10, 18]));
+    assert_eq!(h.comp.cursor_buffer_hotspot(cid), updated);
+    cursor.commit();
+    h.roundtrip(&mut [&mut c]);
+    assert_eq!(h.comp.cursor_buffer_hotspot(cid), updated);
 }
 
 #[test]

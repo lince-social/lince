@@ -694,6 +694,10 @@ impl Compositor {
         self.state.surfaces.get(&surface).and_then(|r| r.role)
     }
 
+    pub fn cursor_buffer_hotspot(&self, surface: SurfaceId) -> Option<[i32; 2]> {
+        self.state.surfaces.get(&surface)?.cursor_buffer_hotspot()
+    }
+
     pub fn surface_under(&self, root: SurfaceId, point: [f64; 2]) -> Option<(SurfaceId, [f64; 2])> {
         self.state.surface_under(root, point)
     }

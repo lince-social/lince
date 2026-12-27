@@ -1348,6 +1348,79 @@ fn present_cursor_is_a_cursor_only_commit_whose_flip_drives_the_clock() {
 }
 
 #[test]
+fn a_laptop_and_monitor_place_the_visible_hotspot_at_the_button_event() {
+    let mut r = rig();
+    assert_eq!(r.host.slots[0].picture(), (1366, 768));
+    assert_eq!(r.host.slots[1].picture(), (1920, 1080));
+    for (serial, o, dx, local_x) in [
+        (1, 0, 700.75, 700.75),
+        (2, 1, 800.0, 134.75),
+        (3, 0, -800.0, 700.75),
+    ] {
+        let delta = [dx, if serial == 1 { 50.25 } else { 0.0 }];
+        let pos = [local_x, 50.25];
+        r.input.borrow_mut().queue.extend([
+            RawInput::Motion {
+                delta,
+                unaccel: delta,
+                t: serial,
+            },
+            RawInput::Button {
+                button: 272,
+                pressed: true,
+                seat_count: 1,
+                t: serial,
+            },
+            RawInput::Button {
+                button: 272,
+                pressed: false,
+                seat_count: 0,
+                t: serial,
+            },
+        ]);
+        let events = r.poll(now_ns());
+        assert!(events.contains(&HostEvent::Pointer {
+            output: o,
+            pos,
+            kind: PointerCtl::Press { button: 272 },
+            t_dev: serial,
+        }));
+        let mut image = r.host.fallback_cursor(o).unwrap();
+        assert_eq!(image.hotspot, [0, 0]);
+        assert_ne!(image.argb[0], 0);
+        if serial == 1 {
+            image.hotspot = [11, 4];
+        }
+        let [hx, hy] = image.hotspot;
+        assert!(r.host.present_cursor(
+            o,
+            serial,
+            0,
+            CursorUpdate::Image {
+                width: image.width,
+                height: image.height,
+                hotspot: image.hotspot,
+                argb: image.argb,
+                x: pos[0] as f32,
+                y: pos[1] as f32,
+            }
+        ));
+        let (req, _) = r.dev.last_commit();
+        let cp = r.cursor_plane(o);
+        assert_eq!(
+            req.get(cp, P("CRTC_X")).unwrap() as i32 + hx,
+            pos[0].floor() as i32
+        );
+        assert_eq!(
+            req.get(cp, P("CRTC_Y")).unwrap() as i32 + hy,
+            pos[1].floor() as i32
+        );
+        r.dev.flip(r.crtc(o), now_ns());
+        r.poll(now_ns());
+    }
+}
+
+#[test]
 fn a_cursor_image_goes_into_the_idle_buffer_and_a_larger_one_gets_larger_buffers() {
     let mut r = rig();
     let cp = r.cursor_plane(0);

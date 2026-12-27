@@ -283,6 +283,10 @@ pub trait Host {
         false
     }
 
+    fn fallback_cursor(&self, _o: OutputId) -> Option<CursorImage> {
+        None
+    }
+
     fn scanout_tranche(&self, o: OutputId) -> Option<ScanoutTranche> {
         let _ = o;
         None

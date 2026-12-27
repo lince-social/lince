@@ -1074,9 +1074,7 @@ impl Programs {
                 comp::ContentType::Game => surfaces::ContentType::Game,
                 comp::ContentType::None => surfaces::ContentType::None,
             },
-            cursor_hotspot: sc
-                .cursor_hotspot
-                .map(|h| [h[0] * sc.buffer_scale, h[1] * sc.buffer_scale]),
+            cursor_hotspot: sc.cursor_buffer_hotspot(),
         };
         stage.commit_explicit(sc.surface.0, commit, sync, release_unused);
         if let Some(w) = self.windows.get_mut(&sc.surface) {
@@ -1720,7 +1718,12 @@ impl Programs {
                         comp::CursorImage::Named(name) => {
                             ProgramCursor::Shape(lince_wire::CursorShape::from_css_name(name))
                         }
-                        comp::CursorImage::Surface(s) => ProgramCursor::Surface(s.0),
+                        comp::CursorImage::Surface(s) => {
+                            if let Some(hotspot) = self.comp.cursor_buffer_hotspot(s) {
+                                stage.set_program_cursor_hotspot(s.0, hotspot);
+                            }
+                            ProgramCursor::Surface(s.0)
+                        }
                     };
                     stage.set_program_cursor(id, cursor);
                 }

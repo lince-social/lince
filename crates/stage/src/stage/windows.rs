@@ -2300,13 +2300,8 @@ impl<H: Host> Stage<H> {
                 _ => None,
             },
             Attach::Unchanged => {
-                self.surfaces
-                    .cursors
-                    .get(&surface)
-                    .map(|(_, i)| crate::host::CursorImage {
-                        hotspot,
-                        ..i.clone()
-                    })
+                self.set_program_cursor_hotspot(surface, hotspot);
+                return;
             }
             _ => None,
         };
@@ -2320,6 +2315,16 @@ impl<H: Host> Stage<H> {
             None => {
                 self.surfaces.cursors.remove(&surface);
             }
+        }
+    }
+
+    pub fn set_program_cursor_hotspot(&mut self, surface: u64, hotspot: [i32; 2]) {
+        if let Some((serial, image)) = self.surfaces.cursors.get_mut(&surface)
+            && image.hotspot != hotspot
+        {
+            self.surfaces.cursor_serial += 1;
+            *serial = self.surfaces.cursor_serial;
+            image.hotspot = hotspot;
         }
     }
 

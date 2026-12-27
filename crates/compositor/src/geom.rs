@@ -42,6 +42,18 @@ impl ContentGeometry {
         })
     }
 
+    pub(crate) fn cursor_hotspot(&self, point: [i32; 2]) -> [i32; 2] {
+        let [sw, sh] = self.surface_size();
+        let src = self.src_rect();
+        let scale = f64::from(self.scale.max(1));
+        let x = (src.x + f64::from(point[0]) * src.w / f64::from(sw.max(1))) * scale;
+        let y = (src.y + f64::from(point[1]) * src.h / f64::from(sh.max(1))) * scale;
+        let [w, h] = self.content_size();
+        let area = [f64::from(w) * scale, f64::from(h) * scale];
+        let [x, y, ..] = transform_rectf_in(self.transform, [x, y, 1.0, 1.0], area);
+        [x.round() as i32, y.round() as i32]
+    }
+
     pub fn buffer_to_surface(&self, r: Rect) -> Option<Rect> {
         let r = r.intersection(&Rect::new(0, 0, self.buffer[0], self.buffer[1]))?;
         let t = inverse(self.transform);

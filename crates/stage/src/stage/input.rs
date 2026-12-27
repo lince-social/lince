@@ -6200,13 +6200,15 @@ impl<H: Host> Stage<H> {
         match image {
             Some(i) => {
                 self.seat.cursor_images.insert(shape, i);
+                for sent in &mut self.seat.cursor_sent {
+                    if sent.shape == Some(shape) {
+                        sent.shape = None;
+                    }
+                }
             }
             None => {
                 self.seat.cursor_images.remove(&shape);
             }
-        }
-        if let Some(s) = self.seat.cursor_sent.get_mut(self.seat.output) {
-            s.shape = None;
         }
     }
 
@@ -6310,15 +6312,25 @@ impl<H: Host> Stage<H> {
         self.cursor_wanted(o) != self.seat.cursor_sent.get(o).copied().unwrap_or_default()
     }
 
+    fn cursor_image_for(&self, o: usize, want: CursorSent) -> Option<CursorImage> {
+        if let Some((surface, _)) = want.image {
+            return Some(self.surfaces.program_cursor_image(surface)?.1.clone());
+        }
+        want.shape
+            .and_then(|s| self.seat.cursor_images.get(&s).cloned())
+            .or_else(|| self.host.fallback_cursor(o))
+    }
+
     pub(crate) fn screenshot_pointer(&self, o: usize) -> Option<([i32; 2], CursorImage)> {
         let want = self.cursor_wanted(o);
         let [x, y] = want.pos?;
-        let image = match want.image {
-            Some((surface, _)) => self.surfaces.program_cursor_image(surface)?.1,
-            None => self.seat.cursor_images.get(&want.shape?)?,
-        };
+        let image = self.cursor_image_for(o, want)?;
         let [hx, hy] = image.hotspot;
-        Some(([x.round() as i32 - hx, y.round() as i32 - hy], image.clone()))
+        let origin = [
+            (x.floor() as i32).saturating_sub(hx),
+            (y.floor() as i32).saturating_sub(hy),
+        ];
+        Some((origin, image))
     }
 
     pub fn take_cursor_update(&mut self, o: usize) -> CursorUpdate {
@@ -6334,31 +6346,19 @@ impl<H: Host> Stage<H> {
         let Some([x, y]) = want.pos else {
             return CursorUpdate::Hide;
         };
-        if let Some((surface, _)) = want.image {
-            return match self.surfaces.program_cursor_image(surface) {
-                Some((_, i)) if want.image != sent.image || sent.pos.is_none() => {
-                    CursorUpdate::Image {
-                        width: i.width,
-                        height: i.height,
-                        hotspot: i.hotspot,
-                        argb: i.argb.clone(),
-                        x,
-                        y,
-                    }
-                }
-                _ => CursorUpdate::Move { x, y },
-            };
-        }
-        match want.shape.and_then(|s| self.seat.cursor_images.get(&s)) {
-            Some(i) if want.shape != sent.shape || sent.pos.is_none() => CursorUpdate::Image {
+        if (want.image != sent.image || want.shape != sent.shape || sent.pos.is_none())
+            && let Some(i) = self.cursor_image_for(o, want)
+        {
+            CursorUpdate::Image {
                 width: i.width,
                 height: i.height,
                 hotspot: i.hotspot,
-                argb: i.argb.clone(),
+                argb: i.argb,
                 x,
                 y,
-            },
-            _ => CursorUpdate::Move { x, y },
+            }
+        } else {
+            CursorUpdate::Move { x, y }
         }
     }
 }

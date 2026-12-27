@@ -1618,6 +1618,11 @@ impl Host for DrmHost {
         self.slots.get(o).is_some_and(|s| s.cursor.exists())
     }
 
+    fn fallback_cursor(&self, o: OutputId) -> Option<lince_stage::host::CursorImage> {
+        let cursor = &self.slots.get(o)?.cursor;
+        cursor.exists().then(|| cursor.fallback_image())
+    }
+
     fn plan_planes(
         &mut self,
         o: OutputId,

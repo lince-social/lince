@@ -194,10 +194,20 @@ impl Cursor {
     pub fn point_at(&mut self, pos: Option<[f64; 2]>) {
         self.want = pos.map(|p| {
             [
-                p[0].floor() as i32 - self.hotspot[0],
-                p[1].floor() as i32 - self.hotspot[1],
+                (p[0].floor() as i32).saturating_sub(self.hotspot[0]),
+                (p[1].floor() as i32).saturating_sub(self.hotspot[1]),
             ]
         });
+    }
+
+    pub fn fallback_image(&self) -> lince_stage::host::CursorImage {
+        let (width, height, argb) = arrow_image(self.arrow, self.size[0]);
+        lince_stage::host::CursorImage {
+            width,
+            height,
+            hotspot: [0, 0],
+            argb: argb.into(),
+        }
     }
 
     pub fn set_image(

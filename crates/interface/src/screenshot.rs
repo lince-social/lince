@@ -126,8 +126,8 @@ fn draw_cursor(image: &mut RgbaImage, [x, y]: [i32; 2], cursor: lince_stage::hos
         return;
     }
     for (i, p) in cursor.argb.iter().enumerate() {
-        let u = x + (i as u32 % cursor.width) as i32;
-        let v = y + (i as u32 / cursor.width) as i32;
+        let u = x.saturating_add((i as u32 % cursor.width) as i32);
+        let v = y.saturating_add((i as u32 / cursor.width) as i32);
         if let Some(dst) = image.get_pixel_mut_checked(u as u32, v as u32) {
             let [b, g, r, a] = p.to_le_bytes();
             for (channel, source) in dst.0.iter_mut().zip([b, g, r]) {

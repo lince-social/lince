@@ -78,6 +78,14 @@ impl Host for CursorHost {
     fn has_cursor_plane(&self, _o: OutputId) -> bool {
         self.plane
     }
+    fn fallback_cursor(&self, _o: OutputId) -> Option<CursorImage> {
+        self.plane.then(|| CursorImage {
+            width: 1,
+            height: 1,
+            hotspot: [0, 0],
+            argb: vec![0xff00_0000].into(),
+        })
+    }
     fn present_cursor(
         &mut self,
         o: OutputId,
@@ -448,6 +456,13 @@ fn a_program_cursor_surface_becomes_its_cursor_image() {
         .expect("still an image");
     assert!(s2 > s1, "a new serial");
     assert_eq!((img.hotspot, &img.argb[..]), ([0, 1], &px[..]));
+    stage.set_program_cursor_hotspot(9, [1, 1]);
+    let (s3, moved) = stage.program_cursor_image(9).unwrap();
+    assert!(s3 > s2);
+    assert_eq!(moved.hotspot, [1, 1]);
+    assert!(Arc::ptr_eq(&moved.argb, &img.argb));
+    stage.set_program_cursor_hotspot(9, [1, 1]);
+    assert_eq!(stage.program_cursor_image(9).unwrap().0, s3);
     stage.commit(
         9,
         Commit {
@@ -617,7 +632,7 @@ fn a_programs_own_cursor_image_goes_to_a_host_without_a_cursor_plane() {
 fn a_programs_own_cursor_image_goes_to_the_cursor_plane_once_per_image() {
     let (log, calls) = (Log::default(), Calls::default());
     let mut r = start_told(true, log.clone(), calls.clone());
-    program_with_its_cursor(&mut r);
+    let window = program_with_its_cursor(&mut r);
     let images = |log: &Log| -> Vec<(u32, [i32; 2], f32, f32)> {
         log.lock()
             .unwrap()
@@ -675,6 +690,16 @@ fn a_programs_own_cursor_image_goes_to_the_cursor_plane_once_per_image() {
         log.lock().unwrap()
     );
     assert_eq!(images(&log).len(), n + 1, "once");
+    r.ctl.send(StageCtl::ProgramCursor {
+        window,
+        cursor: lince_stage::stage::ProgramCursor::Shape(CursorShape::Default),
+    });
+    assert!(r.wait(PATIENCE, |_| images(&log).contains(&(
+        1,
+        [0, 0],
+        610.0,
+        400.0
+    ))));
     assert!(
         calls
             .lock()

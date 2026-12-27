@@ -769,7 +769,7 @@ fn part_details(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<
         let _ = w.get(e.tick);
         let shared = v.shared(w)?;
         let _ = w.get(shared.turn);
-        let render = |built: &Built| (built.solid.volume_mm3 > 0.).then(|| section_pixels(built));
+        let render = |built: &Built| (built.solid.volume_mm3 > 0.).then(|| section_pixels(Some(built)));
         if let Some(proposal) = e.proposal.borrow().as_ref()
             && proposal.owner.ptr_eq(&Rc::downgrade(&shared))
             && let Ok(preview) = &proposal.preview.after
@@ -1860,12 +1860,15 @@ fn solid_text(built: &Built) -> String {
     )
 }
 
-fn section_pixels(b: &Built) -> Arc<[u8]> {
+fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
     use lince_world::cad::solid::Step;
 
     let [width, height] = SECTION.map(|v| v as usize);
     let empty = [32u8, 36, 40, 255];
     let mut pixels = empty.repeat(width * height);
+    let Some(b) = built.filter(|b| b.solid.volume_mm3 > 0.) else {
+        return pixels.into();
+    };
     let [ex, ey, ez] = b.solid.extent_mm;
     let scale = (232. / (ex[1] - ex[0])).min(82. / (ez[1] - ez[0]));
     let cx = (ex[0] + ex[1]) / 2.;
@@ -1956,7 +1959,7 @@ mod tests {
             .parameters
             .insert("depth_mm".into(), mm(2.));
         let visible = |part: &History, x: usize, y: usize| {
-            let pixels = section_pixels(&cad::rebuild(part).unwrap());
+            let pixels = section_pixels(Some(&cad::rebuild(part).unwrap()));
             pixels[4 * (y * SECTION[0] as usize + x)] == 90
         };
         assert!(!visible(&part, 127, 86));

@@ -359,6 +359,54 @@ fn a_press_held_off_the_window_leaves_it_after_its_release() {
 }
 
 #[test]
+fn a_drag_to_a_scaled_monitor_keeps_the_source_windows_coordinates() {
+    let mut cfg = NullStageConfig::default();
+    let mut second = cfg.outputs[0].clone();
+    second.name = "HDMI".into();
+    second.scale = 1.25;
+    cfg.outputs.push(second);
+    let (ends, _content, _dynamics) = lince_wire::channels().expect("channels");
+    let (stage, _grants, ()) = spawn_null(cfg, ends, |s| {
+        canvas(s, 0);
+        let ws = s.add_workspace();
+        s.add_view(1, ws);
+    })
+    .expect("stage");
+    let (mut stage, window) = map_window(stage);
+    let button = lince_wire::button::LEFT;
+    pointer(&mut stage, [400.0, 240.0], PointerCtl::Press { button });
+    for kind in [PointerCtl::Motion, PointerCtl::Release { button }] {
+        stage.send(StageCtl::Pointer {
+            output: 1,
+            pos: [125.0, 300.0],
+            kind,
+        });
+    }
+    let got = take_events_when(&stage, window, |e| e.iter().any(is_leave));
+    let expected = (2_000.0 + 500.0 / ZOOM) as f32;
+    let points: Vec<_> = got
+        .iter()
+        .filter_map(|e| match e {
+            ProgramEv::Motion { local, .. }
+            | ProgramEv::Button {
+                pressed: false,
+                local,
+                ..
+            } => Some(*local),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(points.len(), 2, "{got:?}");
+    for [x, y] in points {
+        assert!(
+            (x - expected).abs() < 0.5 && (y - 1500.0).abs() < 0.5,
+            "{got:?}"
+        );
+    }
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn absolute_motion_obeys_the_lock_and_the_confinement_of_the_window_with_the_pointer() {
     let (mut stage, window) = start(0);
     pointer(&mut stage, [300.0, 240.0], PointerCtl::Motion);

@@ -42,18 +42,16 @@ fn side(dir: [i32; 2]) -> &'static str {
 }
 
 impl<H: Host> Stage<H> {
-    fn output_rects(&self) -> Vec<[f64; 4]> {
+    pub(crate) fn output_rects(&self) -> impl Iterator<Item = [f64; 4]> + '_ {
         let mut x = 0.0;
-        (0..self.outputs.len())
-            .map(|o| {
-                let d = &self.outputs[o].desc;
-                let s = f64::from(d.scale.max(1e-3));
-                let (w, h) = (f64::from(d.width) / s, f64::from(d.height) / s);
-                let origin = self.host.output_origin(o).unwrap_or([x, 0.0]);
-                x = x.max(origin[0] + w);
-                [origin[0], origin[1], w, h]
-            })
-            .collect()
+        self.outputs.iter().enumerate().map(move |(o, output)| {
+            let d = &output.desc;
+            let s = f64::from(d.scale.max(1e-3));
+            let (w, h) = (f64::from(d.width) / s, f64::from(d.height) / s);
+            let origin = self.host.output_origin(o).unwrap_or([x, 0.0]);
+            x = x.max(origin[0] + w);
+            [origin[0], origin[1], w, h]
+        })
     }
 
     pub(crate) fn monitor_command(&mut self, cmd: u32) -> bool {
@@ -62,7 +60,7 @@ impl<H: Host> Stage<H> {
         }
         let dir = direction(cmd);
         let from = self.seat.output;
-        let rects = self.output_rects();
+        let rects: Vec<_> = self.output_rects().collect();
         let shown: Vec<usize> = (0..rects.len())
             .filter(|&o| o == from || self.canvas_view(o).is_some())
             .collect();

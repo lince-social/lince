@@ -359,6 +359,7 @@ pub(crate) struct Seat {
     pub selection: crate::shell::select::Selection,
     pub bindings: crate::input::bindings::Bindings,
     pub press_at: [f64; 2],
+    press_output: usize,
     pub ptr_cache: Option<PointerCache>,
     pub motion_due: Option<(usize, [f64; 2], Ns)>,
     pub hover_tested: Option<(usize, u64)>,
@@ -534,6 +535,7 @@ impl Default for Seat {
             selection: Default::default(),
             bindings: Default::default(),
             press_at: [0.0, 0.0],
+            press_output: 0,
             ptr_cache: None,
             motion_due: None,
             hover_tested: None,
@@ -3088,6 +3090,7 @@ impl<H: Host> Stage<H> {
                 bind_gen,
                 ..
             } => {
+                let (o, pos) = self.grab_point(o, pos);
                 if let Some(local) = self.item_local_at(o, pos, item) {
                     self.input_seq += 1;
                     let seq = self.input_seq;
@@ -3106,6 +3109,7 @@ impl<H: Host> Stage<H> {
                 }
             }
             Grab::Program { window, .. } => {
+                let (o, pos) = self.grab_point(o, pos);
                 if let Some(local) = self.window_local_at(o, pos, window) {
                     self.seat.program.push(ProgramInput {
                         seq: self.input_seq,
@@ -3291,6 +3295,24 @@ impl<H: Host> Stage<H> {
         });
     }
 
+    fn grab_point(&self, o: usize, pos: [f64; 2]) -> (usize, [f64; 2]) {
+        let source = self.seat.press_output;
+        if o == source {
+            return (o, pos);
+        }
+        let (Some(current), Some(origin)) =
+            (self.output_rects().nth(o), self.output_rects().nth(source))
+        else {
+            return (o, pos);
+        };
+        let current_scale = f64::from(self.outputs[o].desc.scale);
+        let source_scale = f64::from(self.outputs[source].desc.scale);
+        let point = std::array::from_fn(|i| {
+            (current[i] - origin[i] + pos[i] / current_scale) * source_scale
+        });
+        (source, point)
+    }
+
     pub(crate) fn item_local_at(&self, o: usize, pos: [f64; 2], item: ItemId) -> Option<[f32; 2]> {
         let row = self.item_row(item)?;
         let world = self.view_point(self.view_of_row(o, row)?, pos);
@@ -3379,6 +3401,7 @@ impl<H: Host> Stage<H> {
         }
         self.tooltips_pressed();
         self.seat.press_at = pos;
+        self.seat.press_output = o;
         if menu {
             self.input_seq += 1;
             self.seat.grab = Grab::Context {
@@ -3639,6 +3662,7 @@ impl<H: Host> Stage<H> {
                 bind_gen,
                 button,
             } if button == btn => {
+                let (o, pos) = self.grab_point(o, pos);
                 let click = self.released_as_click(pos);
                 self.pick_released(item, node, click);
                 let local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
@@ -3661,7 +3685,10 @@ impl<H: Host> Stage<H> {
                 self.seat.deliveries = out;
             }
             Grab::Program { window, button } if button == btn => {
-                let local = self.window_local_at(o, pos, window).unwrap_or([0.0, 0.0]);
+                let (source, at) = self.grab_point(o, pos);
+                let local = self
+                    .window_local_at(source, at, window)
+                    .unwrap_or([0.0, 0.0]);
                 let ev = Ordered {
                     seq,
                     time: t_dev,

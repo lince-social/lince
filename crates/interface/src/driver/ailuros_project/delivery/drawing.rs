@@ -247,7 +247,7 @@ struct Context {
     level: BTreeMap<FeatureId, f64>,
     profiles: BTreeMap<FeatureId, (f64, f64, f64)>,
     body: Option<(f64, f64, f64, f64)>,
-    holes: BTreeMap<FeatureId, ([f64; 2], f64)>,
+    holes: BTreeMap<cad::Reference, ([f64; 2], f64)>,
     flanges: BTreeMap<FeatureId, f64>,
 }
 
@@ -326,7 +326,7 @@ fn place(
             None => ("section A-A".to_owned(), None, Kind::Linear),
         },
         (FeatureKind::Pattern, _) => {
-            let source = feature.inputs.first().and_then(|r| context.holes.get(&r.feature));
+            let source = feature.inputs.first().and_then(|r| context.holes.get(r));
             let count = p.get("count").unwrap_or(2.);
             let spacing = p.get("spacing_mm").unwrap_or(0.);
             let turn = p.get("direction_deg").unwrap_or(0.).to_radians();
@@ -496,6 +496,26 @@ fn sheet(
             id: feature.id,
         };
         let label = feature_label(&history, feature);
+        let intact = |bore: &cad::Reference, unresolved: &mut Vec<String>, process: &mut Vec<String>| {
+            if built.drilled.contains_key(bore) {
+                return true;
+            }
+            if built.references.contains(bore) {
+                unresolved.push(format!("{label} · {bore} is clipped. Review the opening before drilling."));
+            } else {
+                process.push(format!("{label} · {bore} removed by a later operation"));
+            }
+            false
+        };
+        if feature.kind == FeatureKind::Hole {
+            let bore = cad::Reference::new(feature.id, "face", "bore");
+            let centre = [p.get("x_mm").unwrap_or(0.), p.get("y_mm").unwrap_or(0.)];
+            let d = p.get("diameter_mm").unwrap_or(0.);
+            context.holes.insert(bore.clone(), (centre, d));
+            if !intact(&bore, &mut unresolved, &mut process) {
+                continue;
+            }
+        }
         for (name, value, unit) in p.all() {
             let bare = name
                 .strip_suffix("_mm")
@@ -577,7 +597,6 @@ fn sheet(
             FeatureKind::Hole => {
                 let (x0, y0) = (p.get("x_mm").unwrap_or(0.), p.get("y_mm").unwrap_or(0.));
                 let d = p.get("diameter_mm").unwrap_or(0.);
-                context.holes.insert(feature.id, ([x0, y0], d));
                 let face = feature
                     .inputs
                     .first()
@@ -598,21 +617,24 @@ fn sheet(
                 if let Some(([cx, cy], d)) = feature
                     .inputs
                     .first()
-                    .and_then(|r| context.holes.get(&r.feature))
+                    .and_then(|r| context.holes.get(r))
                     .copied()
                 {
                     let count = p.get("count").unwrap_or(1.).max(1.) as u32;
                     let s = p.get("spacing_mm").unwrap_or(0.);
                     let turn = p.get("direction_deg").unwrap_or(0.).to_radians();
                     for k in 1..count {
-                        let k = f64::from(k);
-                        drills.push(format!(
-                            "⌀{} at ({}, {}) ({label}, copy {})",
-                            round(d),
-                            round(cx + k * s * turn.cos()),
-                            round(cy + k * s * turn.sin()),
-                            k
-                        ));
+                        let bore = cad::Reference::new(feature.id, "face", &format!("bore-{k}"));
+                        let step = f64::from(k) * s;
+                        let x = cx + step * turn.cos();
+                        let y = cy + step * turn.sin();
+                        context.holes.insert(bore.clone(), ([x, y], d));
+                        if intact(&bore, &mut unresolved, &mut process) {
+                            drills.push(format!(
+                                "⌀{} at ({}, {}) ({label}, copy {k})",
+                                round(d), round(x), round(y)
+                            ));
+                        }
                     }
                 }
             }
@@ -620,16 +642,18 @@ fn sheet(
                 if let Some(([cx, cy], d)) = feature
                     .inputs
                     .first()
-                    .and_then(|r| context.holes.get(&r.feature))
+                    .and_then(|r| context.holes.get(r))
                     .copied()
                 {
                     let px = p.get("plane_x_mm").unwrap_or(0.);
-                    drills.push(format!(
-                        "⌀{} at ({}, {}) ({label})",
-                        round(d),
-                        round(2. * px - cx),
-                        round(cy)
-                    ));
+                    let x = 2. * px - cx;
+                    let bore = cad::Reference::new(feature.id, "face", "bore-mirror");
+                    context.holes.insert(bore.clone(), ([x, cy], d));
+                    if intact(&bore, &mut unresolved, &mut process) {
+                        drills.push(format!(
+                            "⌀{} at ({}, {}) ({label})", round(d), round(x), round(cy)
+                        ));
+                    }
                 }
             }
             FeatureKind::Shell => {

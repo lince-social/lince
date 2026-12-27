@@ -664,6 +664,41 @@ fn assign_steel(session: &mut Session, region: &str) {
 }
 
 #[test]
+fn a_drill_table_keeps_intact_copies_when_a_finish_crosses_the_original_bore() {
+    use lince_world::cad::history::{FeatureId, FeatureKind, Parameter, Reference, plate};
+    use std::collections::BTreeMap;
+
+    const CARRIER: &str = "mechanical/carrier.json";
+    let mm = |v| Parameter::of(v, "mm").unwrap();
+    for size in [8., 14.] {
+        let mut part = plate(80., 40., 8., 4.).unwrap();
+        let hole = &mut part.features[3].parameters;
+        hole.insert("x_mm".into(), mm(-36.));
+        hole.insert("y_mm".into(), mm(-16.));
+        part.push(
+            FeatureKind::Mirror,
+            vec![Reference::new(FeatureId(4), "face", "bore")],
+            BTreeMap::new(),
+        ).unwrap();
+        part.push(
+            FeatureKind::Chamfer,
+            vec![Reference::new(FeatureId(3), "edge", "left-front")],
+            BTreeMap::from([("distance_mm".into(), mm(size))]),
+        ).unwrap();
+        let mut session = example();
+        stage_part(&mut session, CARRIER, &part);
+        assign_steel(&mut session, CARRIER);
+        let mount = prepare(&session, "mount", None, "m").unwrap();
+        let sheet = mount.drawings.sheets.iter().find(|s| s.part == CARRIER).unwrap();
+        let table = sheet.drawing.notes.iter().find(|s| s.starts_with("drill table:")).unwrap();
+        assert!(table.contains("⌀4 at (36, -16)"), "{table}");
+        assert!(!table.contains("(-36, -16)"), "{table}");
+        assert!(!sheet.lengths.iter().any(|l| l.label.starts_with("feature 4 hole")));
+        assert_eq!(mount.drawings.unresolved.iter().any(|s| s.contains("is clipped")), size == 8.);
+    }
+}
+
+#[test]
 fn dimensioned_views_from_the_accepted_parts() {
     use lince_world::cad::edit::{self as part_edit, Change};
     use lince_world::cad::history::Parameter;

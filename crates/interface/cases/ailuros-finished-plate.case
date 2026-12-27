@@ -1,0 +1,129 @@
+case ailuros_finished_plate
+tags ailuros
+timeout 180
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Exchange"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Exchange · unsaved draft"
+wait for group "Part" in "Ailuros Project"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "plate · mechanical/plate.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "40 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 25600 within 0.01
+click field "Hole diameter" in "Ailuros Project"
+key Ctrl+A
+type "4 mm"
+click field "Hole x" in "Ailuros Project"
+key Ctrl+A
+type "-36 mm"
+click field "Hole y" in "Ailuros Project"
+key Ctrl+A
+type "-16 mm"
+click button "Cut hole" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Chamfer edge" in "Ailuros Project"
+key Ctrl+A
+type "left-front"
+click field "Chamfer distance" in "Ailuros Project"
+key Ctrl+A
+type "14 mm"
+click button "Add chamfer" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Part volume" in "Ailuros Project" value "24816 mm³ accepted"
+wait for label "Part mounts" in "Ailuros Project" value "no mounts*"
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "mechanical/plate.json · kernel brepkit *: 24816 mm³ ± *"
+click button "Export STEP" in "Ailuros Project"
+wait for label "Exchange result" in "Ailuros Project" value "*read back as 24816 mm³ *"
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "alloy"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "synthetic control"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "2500"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "kg/m3"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "youngs_modulus"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "GPa"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.5"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "thermal_conductivity"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "W/(m K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
+click button "Add property" in "Ailuros Project"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "specific_heat"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "10000"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "J/(kg K)"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "100"
+click button "Add property" in "Ailuros Project"
+click button "Start material" in "Ailuros Project"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "alloy@1"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · alloy@1 · 62.04* g at 293.15 K"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/plate.json"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Assembly materials" in "Ailuros Project" value "*subtotal 0.062040 *0 unresolved*1 × mechanical/plate.json*"

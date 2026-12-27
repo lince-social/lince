@@ -1836,7 +1836,8 @@ fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
                     let dy = ys - h.centre_mm[1];
                     dy.abs() < r
                         && (px - h.centre_mm[0]).abs() < (r * r - dy * dy).sqrt()
-                        && pz >= ez[1] - h.depth_mm
+                        && pz >= h.span_mm[0]
+                        && pz <= h.span_mm[1]
                 });
                 if inside && !drilled {
                     colour = [90, 173, 189, 255];

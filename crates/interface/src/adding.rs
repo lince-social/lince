@@ -2671,16 +2671,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn store_places_both_parts_of_fiote_in_the_initiating_views_work_area() {
+    fn store_places_square_text_and_both_parts_of_fiote_in_the_initiating_views_work_area() {
         use lince_stage::harness::{NullStageConfig, spawn_null};
+        use std::rc::Rc;
 
         let mut cfg = NullStageConfig::default();
         let mut other = cfg.outputs[0].clone();
         other.name = "Second".into();
         cfg.outputs.push(other);
         let fonts = lince_stage::text::font::ui_font_db().unwrap();
-        let (content, _block) = lince_content::harness::headless_content(fonts).unwrap();
-        let poster = content.w.poster();
         let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
         let (stage, _grants, ()) = spawn_null(cfg, ends, move |s| {
             let first = s.add_workspace();
@@ -2691,28 +2690,39 @@ mod tests {
             let camera = [2000.0, 1000.0];
             s.set_camera(view, camera, 1.0);
             s.set_edit_mode(true);
-            let (offset, _) = s.view_work_area(view, lince_workspace::edit::RESERVE).unwrap();
+            let (offset, _) = s
+                .view_work_area(view, lince_workspace::edit::RESERVE)
+                .unwrap();
             assert_ne!(offset, [0.0, 0.0]);
             assert_eq!(store_view(s, hidden), None);
-            let (mut ext, _adder) = Ext::new(None, first, Pid::generate(), None).unwrap();
-            ext.spaces_mut().placed(Pid::generate(), second, Default::default());
-            let (items, group) = crate::fiote::placed("Fiote", vec![]);
-            let request = Request {
-                items,
-                groups: vec![group],
-                world: World3d::default(),
+            let (mut ext, adder) = Ext::new(None, first, Pid::generate(), None).unwrap();
+            ext.spaces_mut()
+                .placed(Pid::generate(), second, Default::default());
+            let (mut content, _block) = lince_content::harness::headless_content(fonts).unwrap();
+            let w = &mut content.w;
+            let components = lince_components::Components::install(w);
+            let workspace = lince_workspace::Workspace::install(w, Default::default());
+            w.set_ext(Rc::new(crate::store::Placing {
+                components,
+                workspace,
+                canvas: std::cell::Cell::new(first),
+                adder: Some(adder),
                 view: primary,
-                poster,
-                done: Box::new(|_, _| {}),
-            };
-            let placed = ext.carry_out(s, request, None, Some(second));
-            assert_eq!(placed.len(), 2);
-            for item in placed {
-                let item = item.expect("both the area and the Castle are placed");
-                assert_eq!(s.item_workspace(item), Some(second));
-                let row = s.item_row(item).unwrap();
+                sands: Default::default(),
+            }));
+            for kind in [crate::sands::SQUARE, crate::sands::TEXT, crate::fiote::KIND] {
+                assert!(crate::store::add_item_in(w, kind, Some(second)));
+            }
+            assert!(crate::store::add_item_in(w, crate::sands::SQUARE, Some(hidden)));
+            ext.take_requests(s);
+            let shell = s.shell();
+            assert!(shell.workspaces[first as usize].z_list.is_empty());
+            assert!(shell.workspaces[hidden as usize].z_list.is_empty());
+            let rows = &shell.workspaces[second as usize].z_list;
+            assert_eq!(rows.len(), 4);
+            for &row in rows {
                 assert_eq!(
-                    s.shell().placements.resolved[row as usize].pos,
+                    shell.placements.resolved[row as usize].pos,
                     [camera[0] - offset[0], camera[1] - offset[1], 0.0]
                 );
             }

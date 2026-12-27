@@ -802,7 +802,8 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
         })
     });
     wait("the card brought", || {
-        item_box(&mut stage, card).0 == [1000.0, 1112.0]
+        let [x, y] = item_box(&mut stage, card).0;
+        x == 1000.0 && (y - 1000.0).abs() == 62.0
     });
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::Probe {
@@ -817,6 +818,51 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
     );
     let _ = window;
     stage.stop().expect("clean stop");
+}
+
+#[test]
+fn gathering_keeps_grouped_castles_together_on_the_selected_display() {
+    use lince_wire::screen::CameraOp;
+
+    let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+    let mut cfg = NullStageConfig::default();
+    let mut second = cfg.outputs[0].clone();
+    second.name = "Second".into();
+    cfg.outputs.push(second);
+    let (stage, _grants, ()) = spawn_null(cfg, ends, |s| {
+        let first = s.add_workspace();
+        let second = s.add_workspace();
+        s.add_view(0, first);
+        let view = s.add_view(1, second);
+        s.set_camera(view, [700.0, 900.0], 0.5);
+        let mut add = |ws, x| {
+            let item = s
+                .add_item(
+                    ws,
+                    Pose::flat(x, 100.0),
+                    [60.0, 40.0, 0.0],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap();
+            s.item_row(item).unwrap()
+        };
+        let untouched = add(first, 40.0);
+        let a = add(second, 30.0);
+        let b = add(second, 50.0);
+        let loose = add(second, 80.0);
+        s.group_rows(&[a, b], None);
+        s.camera_op(1, CameraOp::BringHere);
+        let pos = |r: u32| s.shell().placements.resolved[r as usize].pos;
+        assert_eq!(pos(untouched), [40.0, 100.0, 0.0]);
+        assert_eq!(pos(a)[0], 690.0);
+        assert_eq!(pos(b)[0], 710.0);
+        assert_eq!(pos(a)[1], pos(b)[1]);
+        assert_eq!((pos(a)[1] - pos(loose)[1]).abs(), 104.0);
+        assert_eq!((pos(a)[1] + pos(loose)[1]) * 0.5, 900.0);
+    })
+    .unwrap();
+    stage.stop().unwrap();
 }
 
 #[test]

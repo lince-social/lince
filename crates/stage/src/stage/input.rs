@@ -4248,7 +4248,9 @@ impl<H: Host> Stage<H> {
     fn bring_here(&mut self, view: u32) {
         let (ws, centre) = {
             let v = &self.shell.views[view as usize];
-            (v.workspace, v.camera.centre)
+            let [x, y] = v.camera.centre;
+            let off = self.follow_offset(view);
+            (v.workspace, [x - off[0], y - off[1]])
         };
         let Some(w) = self.shell.workspaces.get(ws as usize) else {
             return;
@@ -4273,21 +4275,35 @@ impl<H: Host> Stage<H> {
             })
             .collect();
         rows.sort_unstable();
-        let sizes: Vec<[f64; 2]> = rows
-            .iter()
-            .map(|&r| {
-                let (h, s) = (
-                    pl.half_ext[r as usize],
-                    f64::from(pl.resolved[r as usize].scale),
-                );
-                [2.0 * f64::from(h[0]) * s, 2.0 * f64::from(h[1]) * s]
-            })
-            .collect();
+        let mut groups = std::collections::HashMap::new();
+        let mut bounds = Vec::<crate::geom::DRect>::new();
+        let mut members = Vec::with_capacity(rows.len());
+        for row in rows {
+            let b = pl.bounds(row);
+            let k = self
+                .shell
+                .groups
+                .of(row)
+                .map_or(bounds.len(), |g| *groups.entry(g).or_insert(bounds.len()));
+            if let Some(r) = bounds.get_mut(k) {
+                r.x0 = r.x0.min(b.x0);
+                r.x1 = r.x1.max(b.x1);
+                r.y0 = r.y0.min(b.y0);
+                r.y1 = r.y1.max(b.y1);
+            } else {
+                bounds.push(b);
+            }
+            members.push((row, k, pl.resolved[row as usize].pos));
+        }
+        let sizes: Vec<_> = bounds.iter().map(|b| [b.x1 - b.x0, b.y1 - b.y0]).collect();
         let offsets = crate::shell::arrange::gather_offsets(&sizes);
-        let mut changed = Vec::with_capacity(rows.len());
-        for (&row, off) in rows.iter().zip(&offsets) {
-            let p = self.shell.placements.resolved[row as usize].pos;
-            let to = [centre[0] + off[0], centre[1] + off[1]];
+        let mut changed = Vec::with_capacity(members.len());
+        for (row, k, p) in members {
+            let b = bounds[k];
+            let to = [
+                centre[0] + offsets[k][0] + (p[0] - (b.x0 + b.x1) * 0.5),
+                centre[1] + offsets[k][1] + (p[1] - (b.y0 + b.y1) * 0.5),
+            ];
             if p[0] == to[0] && p[1] == to[1] {
                 continue;
             }

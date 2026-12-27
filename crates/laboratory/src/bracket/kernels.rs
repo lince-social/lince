@@ -683,6 +683,47 @@ pub fn compare_shapes(shapes: &[Shape<'_>], cancel: &Cancel) -> Result<Compariso
     compare_shapes_in(root, shapes, cancel)
 }
 
+fn check_step_plate(
+    workers: &Path,
+    step: &[u8],
+    plate: Sketch,
+    cancel: &Cancel,
+) -> Result<(), String> {
+    let reader = worker_path(workers, RELEASED_DRIVER);
+    if !reader.is_file() {
+        return Err("STEP dimensions require the Brepkit adapter".into());
+    }
+    let report = super::solids::import_with(&reader, "mechanical/imports/trial.step", step, cancel)?;
+    let Some(part) = &report.imported else {
+        return Err(report.summary());
+    };
+    let size = part.extent_mm.map(|[lo, hi]| hi - lo);
+    let expected = [plate.width, plate.depth, plate.height];
+    if size.iter().zip(expected).any(|(a, b)| (a - b).abs() > ANALYTIC_LENGTH_MM) {
+        return Err(format!("STEP dimensions {size:?} mm differ from {expected:?} mm"));
+    }
+    let center = part.extent_mm.map(|[lo, hi]| (lo + hi) / 2.);
+    if part.cylinders.is_empty() {
+        return Err("STEP has no cylindrical bore".into());
+    }
+    for face in &part.cylinders {
+        let [dx, dy, dz] = face.direction;
+        if (face.radius_mm * 2. - plate.bore).abs() > ANALYTIC_LENGTH_MM
+            || dz.abs() < 1. - ANALYTIC_LENGTH_MM
+        {
+            return Err(format!("STEP bore differs from the vertical Ø{} mm bore", plate.bore));
+        }
+        let [x, y, z] = face.origin_mm;
+        for cap in part.extent_mm[2] {
+            let t = (cap - z) / dz;
+            if (x + t * dx - center[0]).hypot(y + t * dy - center[1]) > ANALYTIC_LENGTH_MM {
+                return Err("STEP bore misses the centre of a plate face".into());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn compare_shapes_in(
     workers: &Path,
     shapes: &[Shape<'_>],
@@ -729,6 +770,7 @@ pub fn compare_shapes_in(
                 blake3::hash(step).to_hex()
             )
         });
+        let geometry = check_step_plate(workers, step, plate, cancel);
         let mut reference = None;
         for (driver, slug) in DRIVERS {
             if cancel.is_cancelled() {
@@ -760,7 +802,12 @@ pub fn compare_shapes_in(
                     } else {
                         format!("{shape}/{slug}")
                     };
-                    let qualification = record.qualify(Some(&analytic), reference, None);
+                    let mut qualification = record.qualify(Some(&analytic), reference, None);
+                    if qualification.step_readback.passed()
+                        && let Err(reason) = &geometry
+                    {
+                        qualification.step_readback = Verdict::Failed(reason.clone());
+                    }
                     lines.push(format!("{driver} · {qualification:?}"));
                     qualifications.insert(key.clone(), qualification);
                     records.insert(key, record);

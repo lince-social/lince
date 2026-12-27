@@ -1848,8 +1848,10 @@ impl Record {
 
 pub fn short(v: f64) -> String {
     let r = (v * 1e6).round() / 1e6;
-    let r = if r == 0. { 0. } else { r };
-    format!("{r}")
+    if r == 0. && v != 0. {
+        return format!("{v:e}");
+    }
+    if r == 0. { "0".into() } else { format!("{r}") }
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {

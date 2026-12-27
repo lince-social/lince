@@ -1231,14 +1231,40 @@ fn finished(
     match state.extent.filter(|_| plate_alone) {
         Some(extent) => {
             let grow = state.taper.max(1.);
+            let mut volume = state.volume;
+            let mut holes = Vec::new();
+            for (hole, span) in state.holes.iter().zip(&state.hole_spans) {
+                let lost = clipped_bore_area(&state, extent, hole, 0.);
+                if lost > 0. {
+                    volume += lost * sweep(&state, span[0], span[1]);
+                    built.drilled.remove(&hole.reference);
+                    if lost >= PI * (hole.diameter_mm / 2.).powi(2) {
+                        built.anchors.remove(&hole.reference);
+                        built.references.remove(&hole.reference);
+                        if hole.reference.tag == "bore" {
+                            let mouth = Reference::new(hole.reference.feature, "edge", "bore-mouth");
+                            built.anchors.remove(&mouth);
+                            built.references.remove(&mouth);
+                        }
+                    }
+                } else {
+                    holes.push(hole.clone());
+                }
+                if let Some(t) = state.shell
+                    && pocket_overlap(extent, t, hole.centre_mm, hole.diameter_mm / 2.) == Some(true)
+                {
+                    let missing = clipped_bore_area(&state, extent, hole, t);
+                    volume -= missing * sweep(&state, span[0].max(extent[2][0] + t), span[1]);
+                }
+            }
             built.solid = Solid {
                 extent_mm: [
                     [extent[0][0] * grow, extent[0][1] * grow],
                     [extent[1][0] * grow, extent[1][1] * grow],
                     extent[2],
                 ],
-                holes: state.holes,
-                volume_mm3: state.volume,
+                holes,
+                volume_mm3: volume,
                 taper: (state.taper != 1.).then_some(state.taper),
             };
         }
@@ -2804,6 +2830,43 @@ fn sweep(state: &Partial, a: f64, b: f64) -> f64 {
     (cube(b) - cube(a)) / (3. * q)
 }
 
+fn circular_segment(radius: f64, distance: f64) -> f64 {
+    let d = distance.clamp(-radius, radius);
+    radius * radius * (d / radius).acos() - d * (radius * radius - d * d).sqrt()
+}
+
+fn clipped_bore_area(state: &Partial, extent: [[f64; 2]; 3], hole: &Bore, inset: f64) -> f64 {
+    let [x, y] = hole.centre_mm;
+    let r = hole.diameter_mm / 2.;
+    let left = x - extent[0][0] - inset;
+    let right = extent[0][1] - x - inset;
+    let front = y - extent[1][0] - inset;
+    let back = extent[1][1] - y - inset;
+    let offsets = [(left, front), (right, front), (right, back), (left, back)];
+    let mut area = 0.;
+    for (corner, (u, v)) in state.corners.iter().zip(offsets) {
+        let Some((kind, size)) = *corner else { continue };
+        if kind == FeatureKind::Chamfer {
+            let leg = size - inset * (2. - std::f64::consts::SQRT_2);
+            area += circular_segment(r, (u + v - leg) / std::f64::consts::SQRT_2);
+        } else {
+            let s = size - inset;
+            if u >= s || v >= s {
+                continue;
+            }
+            let d = (s - u).hypot(s - v);
+            if d >= s + r {
+                return PI * r * r;
+            }
+            if d > s - r {
+                let a = (s * s - r * r - d * d) / (2. * d);
+                area += circular_segment(r, a) - circular_segment(s, a + d);
+            }
+        }
+    }
+    area.clamp(0., PI * r * r)
+}
+
 fn corner_area(kind: FeatureKind, size: f64, inset: f64) -> f64 {
     match kind {
         FeatureKind::Fillet => (1. - PI / 4.) * (size - inset).max(0.).powi(2),
@@ -3384,6 +3447,63 @@ mod tests {
             .parameters
             .insert("x_mm".into(), Parameter::of(5., "mm").unwrap());
         assert!(rebuild(&history).is_err());
+    }
+
+    #[test]
+    fn corner_finishes_count_the_remaining_bore_once_in_either_order() {
+        let mm = |v| Parameter::of(v, "mm").unwrap();
+        let mut base = plate(80., 40., 8., 4.).unwrap();
+        base.placement = None;
+        let hole = base.features.pop().unwrap();
+        for (edge, x, y) in [
+            ("left-front", -36., -16.),
+            ("right-front", 36., -16.),
+            ("left-back", -36., 16.),
+            ("right-back", 36., 16.),
+        ] {
+            for (size, fraction) in [(2., 1.), (8., 0.5), (14., 0.)] {
+                for first in [true, false] {
+                    let mut part = base.clone();
+                    let mut dimensions = hole.parameters.clone();
+                    dimensions.insert("x_mm".into(), mm(x));
+                    dimensions.insert("y_mm".into(), mm(y));
+                    for drill in [first, !first] {
+                        if drill {
+                            part.push(FeatureKind::Hole, hole.inputs.clone(), dimensions.clone()).unwrap();
+                        } else {
+                            part.push(
+                                FeatureKind::Chamfer,
+                                vec![Reference::new(FeatureId(3), "edge", edge)],
+                                BTreeMap::from([("distance_mm".into(), mm(size))]),
+                            ).unwrap();
+                        }
+                    }
+                    let b = rebuild(&part).unwrap();
+                    let expected = (3200. - size * size / 2. - fraction * 4. * PI) * 8.;
+                    assert!((b.solid.volume_mm3 - expected).abs() < 1e-8);
+                    assert_eq!(b.solid.holes.len(), usize::from(fraction == 1.));
+                    assert_eq!(super::super::edit::mounts(&part, &b).len(), b.solid.holes.len());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_blind_hole_removed_by_a_round_leaves_the_finished_volume_intact() {
+        let mm = |v| Parameter::of(v, "mm").unwrap();
+        let mut part = plate(80., 40., 8., 2.).unwrap();
+        let hole = &mut part.features[3].parameters;
+        hole.insert("x_mm".into(), mm(-38.));
+        hole.insert("y_mm".into(), mm(-18.));
+        hole.insert("depth_mm".into(), mm(3.));
+        part.push(
+            FeatureKind::Fillet,
+            vec![Reference::new(FeatureId(3), "edge", "left-front")],
+            BTreeMap::from([("radius_mm".into(), mm(12.))]),
+        ).unwrap();
+        let b = rebuild(&part).unwrap();
+        assert!((b.solid.volume_mm3 - (3200. - (1. - PI / 4.) * 144.) * 8.).abs() < 1e-8);
+        assert!(b.solid.holes.is_empty() && b.drilled.is_empty());
     }
 
     #[test]

@@ -1,41 +1,25 @@
 # Park
 
-**Start live tests only when the owner resumes from Park.** Work unattended while the owner sleeps. Finish as soon as the evidence is collected.
+## Already checked before login
 
-Keep the session accessible. Never lock, suspend, reboot, log out, replace the compositor or disable the last usable display. Use timeouts and a tested return path. Record blocked checks and continue independent work.
+[Linux `9455d40f3`](https://github.com/lince-social/lince/actions/runs/52121853946) passed 111 steps covering layout, typing, clicks, Geist replay, rule installation and undo. Two virtual displays and a moving Wayland client worked on Iris Xe. Repeat the [release check](../../packaging/linux/park.md#checks-and-current-limits) only for a new binary. Allow about 30 seconds.
 
-## Prepare Geist before Park
+## In Park · about 15 minutes unattended
 
-- [ ] Update the [display patch](../../../.github/park-fixtures/ws110/bridge.patch) to preserve the driver's new failure details. Review changed controls and types and update their [source audit](../../../.github/scripts/geist_inventory.py) records.
-- [ ] Run [Geist integration](../../../.github/workflows/geist.yml) with full acceptance and [Geist native display](../../../.github/workflows/geist-display.yml) in parallel. Pin both to one commit with the release’s product code. Verify the audit and [display bundle](../../../.github/park-fixtures/geist/README.md#prepare-the-artifact) against that commit.
-- [ ] Check the software rehearsals. Run the [64 headless Intel cases](../../../.github/park-fixtures/geist/README.md#check-the-iris-xe-while-remaining-in-niri) when the laptop is idle. Save the verified paths and run IDs for the live session.
+Start only when the owner resumes from Park. Use timeouts, a private workspace and scratch HOME and XDG directories for clients. Keep the internal screen usable. Never lock, suspend, switch VT, reboot, log out or replace the host.
 
-## 1. Verify the session and rollback
+| Budget | Check | Why |
+| --- | --- | --- |
+| 2 min | Use `lince --park-status` to verify the active, unlocked DRM host, revision and PID. Save display and GPU settings. Check **Identify** and recovery controls. | Confirm a safe way back and measure 30 seconds of idle wakeups. |
+| 4 min | Preview HDMI at 1280 × 720, 60 Hz if supported. Move and click. Verify rollback, then **Keep** and restore. | Check both the 15-second timeout and explicit confirmation against the visible picture and reported mode. |
+| 3 min | Change scale, magnify and rotate HDMI 90°. Drag across screens, focus and type. Simulate touch and pen where available. Restore. | One mixed layout tests coordinates, hit targets and focus together. |
+| 4 min | Play one generated 60 fps clip windowed, partly covered, fullscreen and windowed again. Check picture, input, presentations, releases, GPU time and errors. | Sample each state long enough to see stalls or changes in overlay and direct scan-out. |
+| 2 min | Close test clients. Restore and compare settings. Check responsiveness and pending trials. Save evidence under `target/`. | Verify recovery and group failures for one fix batch. |
 
-- [ ] Check the running compositor’s `--build-info` against the owner’s [Linux release](https://github.com/lince-social/lince/actions/runs/52117818256) (`7bb58197e`). Record host and client revisions separately. Save the display layout, modes, scale, rotation and GPU settings. Use a private workspace and scratch HOME and XDG directories.
-- [ ] Keep the internal screen active. Preview 1280 × 720 at 60 Hz on HDMI if supported. Verify rollback after 15 seconds. Repeat with **Keep**, then make HDMI the only 1920 × 1080 output, at 60 Hz and scale 1.
+Finish early when clear. Compare status before and after each change on the same host and output. Stop display changes if the revision differs or recovery is uncertain. Continue independent checks. Report failures and unmeasured paths separately, then **stop for review**.
 
-## 2. Measure Geist once
-
-- [ ] If the host, audit or bundle is unverified, skip timing and continue with independent desktop checks. Otherwise run the instrumented release as a nested client using the [timing and report commands](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Reserve 7–9 hours on the plugged-in, idle laptop. Avoid concurrent builds, downloads and tests.
-- [ ] Monitor the driver and progress log. After an interruption, confirm the driver stopped and the session is healthy. Resume at the first unfinished case with `--start-at NAME` in a fresh directory. Keep pairs together.
-- [ ] Check all 375 reference cases and 165 complete pairs against the [timing and resource limits](../../../.github/park-fixtures/geist/verify.py). Report the worst repetition per scale.
-- [ ] Check the single preview’s rule effect at frame 270 and the hidden preview’s audio and video continuity. Require five ordered effects per mode, no hidden picture uploads and at least 594 of 600 frames on time in each unstalled visible mode.
-
-## 3. Test the desktop independently
-
-Automate clicks, pointer movement, keyboard, touch and pen input. Verify each change and restore settings between experiments.
-
-- [ ] Verify **Identify** labels, mixed resolutions, refresh rates and scales, magnification, 90° and 180° rotation, and disabling and re-enabling the secondary display.
-- [ ] Check pointer, touch and pen alignment after each change and simulated reconnect. Switch virtual terminals only with a proven automatic return.
-- [ ] Compare composition, windowed overlay and full-screen direct scan-out with generated video and a Vulkan client. Record frame counts, GPU time and missed flips where observable. The standard host lacks `--park-trace`. Report missing counters separately. Test adaptive sync and tearing where supported.
-- [ ] Compare GPU priorities on the same workload and measure idle wakeups. Measure physical input-to-light latency separately if equipment is connected.
-
-## 4. Restore, report and stop
-
-- [ ] Restore and verify the original settings. Save traces under `target/`. Report revisions, evidence paths, failures, retries and unmeasured checks. Keep scripted input, Park presentation and physical measurements separate.
-- [ ] **Stop for review.** List any actions that still require the owner and explain why.
+Retest only affected steps. Investigate frame 270 and hidden playback gaps on media changes or failures. Reserve the [full Geist benchmark](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) and its audit for performance studies.
 
 ## Physical checks with the owner
 
-Wait for a separate request. Ask only for actions the agent cannot simulate or safely reverse, such as reconnecting hardware, positioning a sensor or logging back in after a host update. New clients can run in the current session. The agent handles all testing.
+Wait for a separate request. Ask only for physical actions such as reconnecting a cable, positioning a sensor or logging back in with a new host. The agent handles monitor changes, input and verification.

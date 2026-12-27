@@ -28,6 +28,12 @@ cargo xtask park nested --directory /path/to/separate-test-data --park-outputs 2
 
 Nested development does not open the real Cell. Use a separate directory for experiments. It leaves the parent desktop's clipboard environment in place. The parent compositor may capture Super shortcuts; use its shortcut-passthrough facility or rebind Park's controls for the test. Programs that reuse an existing process may open in the parent desktop; use their supported separate-instance/profile option when testing them.
 
+For a bounded rehearsal, add `--park-duration 10` before `--`. Only nested sessions accept a duration (positive whole seconds) or an output count (1–4). Omitting the duration keeps the nested desktop open.
+
+Run `lince --park-status` as the same user in the session environment. Include `--directory PATH` for a custom data directory. This queries the existing host's private socket without opening a Cell or focusing a window. Locked or inactive hosts return only identity and session state.
+
+Compare snapshots from the same revision and PID. Divide the change in `stage.gpu_total_ns` by the increase in `stage.gpu_samples` when samples are available. A query can wake the host, so keep queries outside measured intervals. Use `presentations` for host timings and report unknowns separately. Only clients requesting Wayland presentation feedback contribute to `clients.presented`. For X11 also check `clients.x_ready`, frame callbacks and buffer releases.
+
 ## Default controls
 
 `Mod` is Super (usually the Windows key) unless the shortcut editor sets it to Alt. Directional keys follow Vim: H left, J down, K up, L right. The table is the interface's command table (`crates/interface/src/commands.rs`); the keys marked Park run only in a Park session.
@@ -112,6 +118,16 @@ This adds the executable and a **Lince** Wayland session entry to an existing di
 The [personal integration reference](park-personal-rollout.md) records the module import and session-provider details. It is not a pending first-install task.
 
 ## Checks and current limits
+
+From the repository root, check a packaged Linux release with its full build commit and the usual graphics libraries available.
+
+```sh
+python3 crates/lince/tests/park.py /path/to/lince FULL_COMMIT --weston /path/to/weston
+```
+
+The check uses temporary user directories and saves the build identity, step results and logs under `target/park-check-*`. Omit `--weston` for just the startup checks and four headless interface cases. With Weston and its adjacent `weston-presentation-shm` client it also verifies two private virtual outputs, frame feedback, buffer release and session shutdown. Physical modesetting and scan-out require a real Park session.
+
+For development checks in the interface Nix shell, run
 
 ```sh
 cargo xtask park ci

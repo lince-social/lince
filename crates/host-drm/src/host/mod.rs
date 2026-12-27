@@ -1268,7 +1268,7 @@ impl DrmHost {
         self.worker.send(Job::Commit {
             id,
             req,
-            flags: CommitFlags::MODESET,
+            flags: CommitFlags::WORKER_MODESET,
         });
         self.rebuild_layout();
     }

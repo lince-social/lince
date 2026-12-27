@@ -456,7 +456,7 @@ fn a_virtual_terminal_switch_pauses_and_the_return_sets_modes_and_redraws_everyt
     );
     let (req, flags) = r.dev.last_commit();
     assert!(r.dev.commit_count() >= commits + 2, "a test and a mode set");
-    assert_eq!(flags, CommitFlags::MODESET);
+    assert_eq!(flags, CommitFlags::WORKER_MODESET);
     assert_eq!(
         (req.get(51, P("ACTIVE")), req.get(52, P("ACTIVE"))),
         (Some(1), Some(1)),
@@ -575,8 +575,10 @@ fn an_unplugged_output_goes_off_and_a_plugged_one_takes_its_slot() {
         (2560, 1440)
     );
     let (req, flags) = r.dev.last_commit();
-    assert_eq!(flags, CommitFlags::MODESET);
+    assert_eq!(flags, CommitFlags::WORKER_MODESET);
     assert_eq!(req.get(99, P("CRTC_ID")), Some(52));
+    r.poll(now_ns());
+    assert_eq!(r.host.slots[1].stats.stray_events, 0);
     assert!(r.host.acquire(1).is_some());
 }
 

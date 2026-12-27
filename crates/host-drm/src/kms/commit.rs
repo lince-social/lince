@@ -38,6 +38,10 @@ impl CommitFlags {
         test_only: false,
         async_flip: false,
     };
+    pub const WORKER_MODESET: CommitFlags = CommitFlags {
+        event: false,
+        ..Self::MODESET
+    };
     pub const TEST_MODESET: CommitFlags = CommitFlags {
         event: false,
         nonblock: false,
@@ -556,6 +560,7 @@ pub(crate) mod tests {
             CommitFlags::MODESET.bits(),
             FLAG_PAGE_FLIP_EVENT | FLAG_ALLOW_MODESET
         );
+        assert_eq!(CommitFlags::WORKER_MODESET.bits(), FLAG_ALLOW_MODESET);
         assert_eq!(
             CommitFlags {
                 event: true,

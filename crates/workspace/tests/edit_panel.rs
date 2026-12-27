@@ -252,7 +252,9 @@ fn selecting_the_default_controls_for_direct_edits_leaves_the_panel_clear() {
     }
     rig.select_with(&[], &[3]);
     let full = controls.bar.item.get().unwrap();
-    assert_eq!(rig.d.items[&full].size[0], bar::SIZE[0]);
+    assert_ne!(full, items.panel);
+    assert_ne!(full, items.toolbar);
+    assert_eq!(rig.d.items[&full].size, bar::SIZE);
     assert!(
         rig.window_pins
             .iter()

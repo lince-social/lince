@@ -75,6 +75,7 @@ pub struct Rig {
     pub gate: Option<Vec<(ItemId, Option<lince_wire::NodeRef>)>>,
     pub gates_sent: u32,
     pub declares: Vec<(ItemId, u8)>,
+    declared_sizes: std::collections::BTreeMap<ItemId, [f32; 2]>,
     pub pin_requests: Vec<(ItemId, Option<lince_content::vocab::ScreenPin>)>,
     pub previews: std::collections::BTreeMap<(ItemId, u32), Preview>,
     pub layers: Vec<(ItemId, u8)>,
@@ -121,6 +122,7 @@ impl Rig {
             gate: None,
             gates_sent: 0,
             declares: Vec::new(),
+            declared_sizes: Default::default(),
             pin_requests: Vec::new(),
             previews: Default::default(),
             layers: Vec::new(),
@@ -286,8 +288,14 @@ impl Rig {
             }
             ShellRequest::Camera { op, .. } => self.camera.push(op),
             ShellRequest::Declare {
-                item, workspace, ..
-            } => self.declares.push((item, workspace)),
+                item,
+                workspace,
+                size,
+                ..
+            } => {
+                self.declares.push((item, workspace));
+                self.declared_sizes.insert(item, size);
+            }
             ShellRequest::Fill {
                 item,
                 fill: Some(rect),
@@ -306,13 +314,7 @@ impl Rig {
                 offset,
             } => {
                 self.window_pins.push((item, window, anchor, offset));
-                let size = self.d.items.get(&item).map_or([420.0, 76.0], |i| {
-                    if i.size[0] > 0.0 {
-                        i.size
-                    } else {
-                        [420.0, 76.0]
-                    }
-                });
+                let size = self.declared_sizes[&item];
                 let top = [
                     440.0 * (window % 2) as f32 + 220.0,
                     120.0 + 100.0 * (window / 2) as f32,

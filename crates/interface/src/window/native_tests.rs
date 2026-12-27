@@ -40,6 +40,7 @@ fn setup(kind: &str) -> (Scene, View, Pid, Pid) {
     (
         scene,
         View {
+            output: 0,
             active: Some(ws),
             selected: Default::default(),
             locked: false,
@@ -588,6 +589,7 @@ fn native_fiote_removal_and_undo_keep_the_area_and_dashboard_together() {
     }
     let mut index = snapshot::Index::new(&scene).unwrap();
     let view = View {
+        output: 0,
         active: Some(ws),
         selected: ids.into_iter().collect(),
         locked: false,

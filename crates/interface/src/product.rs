@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use crate::backend::Backend;
 use crate::config::{Config, Host, Opens, WindowOptions};
+pub use lince_stage::stage::MAX_OUTPUTS;
 
 #[cfg(target_os = "linux")]
 pub fn start_of_process() {

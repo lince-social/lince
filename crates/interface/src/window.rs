@@ -1159,6 +1159,11 @@ fn run_window(
     #[cfg(unix)]
     if let Some(instance) = instance {
         crate::tray::attach(instance, started.adder.clone());
+        #[cfg(target_os = "linux")]
+        if opts.session {
+            let adder = started.adder.clone();
+            instance.on_park_status(move |reply| adder.park_status(on_displays, reply));
+        }
     }
     crate::desktop_settings::magnify_at_start(&started.adder, saved_magnifications);
     #[cfg(feature = "measure")]
@@ -1827,7 +1832,7 @@ fn run_window(
         eprintln!("lince-interface: no start snapshot: {e}");
     }
 
-    if opts.session
+    if on_displays && opts.session
         && let Some(socket) = &started.socket
         && let Some(uwsm) = crate::launch::uwsm()
     {

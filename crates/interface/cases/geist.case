@@ -1,6 +1,6 @@
 # A real bounded study in the drive case's private data directory. No provider.
 case geist_visit_replay_and_keep
-tags geist
+tags geist park
 output 1600x1000
 timeout 60
 

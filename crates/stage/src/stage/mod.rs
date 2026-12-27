@@ -511,6 +511,8 @@ pub struct StageCounters {
     pub poses_sampled: u64,
     pub settle_scans: u64,
     pub frames_skipped: u64,
+    pub gpu_samples: u64,
+    pub gpu_total_ns: u64,
     pub arena_bytes: u64,
     pub inputs_dropped: u64,
     pub gestures_ended: u64,
@@ -1951,6 +1953,10 @@ impl<H: Host> Stage<H> {
     ) {
         let now = now_ns();
         let times = self.gfx.complete(serial, slot);
+        if times.valid {
+            self.counters.gpu_samples += 1;
+            self.counters.gpu_total_ns += u64::from(times.total_ns);
+        }
         self.spatial
             .scale
             .completed(serial, times.valid.then_some(times.total_ns));

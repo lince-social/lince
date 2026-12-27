@@ -2763,6 +2763,16 @@ mod tests {
                     .any(|case| case.name == "transfer_search_survives_refresh")
             );
         }
+        let (park, _) = select(&all, "park").expect("park");
+        assert_eq!(
+            park.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            [
+                requirements::MANDATORY,
+                "edit_panel_usable_bounds_narrow",
+                "geist_visit_replay_and_keep",
+                "geist_scene_author_install_and_undo",
+            ]
+        );
         let (edit, _) = select(&all, "edit").expect("edit");
         assert!(edit.iter().any(|c| c.name == "edit_panel_usable_bounds"));
         assert!(select(&all, "nothing-tagged-so").is_err());

@@ -1,7 +1,7 @@
 # The owner's edit-panel case (05am §6), the narrow viewport: 360 × 640 at scale 1, the top 40 px
 # a bar's. Edit is entered by clicking its control, found by its name.
 case edit_panel_usable_bounds_narrow
-tags interface edit
+tags interface edit park
 output 360x640
 
 usable 0 40 360 600

@@ -112,6 +112,28 @@ fn main() -> Result<(), Error> {
     if has_arg(&args, "--build-info") {
         return build_info::print();
     }
+    if has_arg(&args, "--park-status") {
+        #[cfg(all(target_os = "linux", feature = "park"))]
+        {
+            let directory = match &args[1..] {
+                [_] => utils::config::lince_data_dir()
+                    .ok_or_else(|| Error::other("Cannot find the Lince data directory"))?,
+                [flag, option, path] | [option, path, flag]
+                    if flag == "--park-status" && option == "--directory" && !path.is_empty() =>
+                {
+                    PathBuf::from(path)
+                }
+                _ => return Err(Error::other("Use lince --park-status [--directory PATH]")),
+            };
+            let status = utils::instance::park_status(&directory)?;
+            println!("{status}");
+            return Ok(());
+        }
+        #[cfg(not(all(target_os = "linux", feature = "park")))]
+        return Err(Error::other(
+            "Park status requires Linux and the park feature",
+        ));
+    }
     if has_arg(&args, "--park-performance-check") {
         if args.len() != 2 {
             return Err(Error::other(
@@ -184,6 +206,11 @@ fn main() -> Result<(), Error> {
     if park_mode && has_arg(&args, "--server") {
         return Err(Error::other("Choose either --park or --server."));
     }
+    #[cfg(any(
+        all(target_os = "linux", any(feature = "ui", feature = "park")),
+        all(any(target_os = "windows", target_os = "macos"), feature = "ui")
+    ))]
+    let mode = interface_mode(&args)?;
     if has_arg(&args, "--park-trace") {
         if !park_mode || !cfg!(feature = "measure") {
             return Err(Error::other(
@@ -453,27 +480,9 @@ fn main() -> Result<(), Error> {
         all(any(target_os = "windows", target_os = "macos"), feature = "ui")
     ))]
     {
-        use lince_interface::product::{Interface, Mode};
+        use lince_interface::product::Interface;
         let data_dir = utils::config::lince_data_dir()
             .expect("the data directory was resolved before opening the Cell");
-        let number = |flag: &str| {
-            arg_value(&args, flag)
-                .map(|value| value.parse::<u64>())
-                .transpose()
-                .map_err(|error| Error::other(format!("{flag}: {error}")))
-        };
-        let mode = if has_arg(&args, "--park-nested") {
-            Mode::ParkNested {
-                outputs: number("--park-outputs")?.unwrap_or(1) as usize,
-                seconds: number("--park-duration")?,
-            }
-        } else if park_mode {
-            Mode::ParkSession
-        } else {
-            Mode::Window {
-                tray: cfg!(target_os = "linux") && !has_arg(&args, "--no-tray"),
-            }
-        };
         let interface = Interface {
             data_dir: data_dir.clone(),
             runtime: runtime.handle().clone(),
@@ -597,6 +606,9 @@ fn print_help() {
         );
         println!("      --park-duration N  Limit a nested session to N seconds");
         println!("      --park-outputs N   Simulate N outputs in a nested session");
+        println!(
+            "      --park-status      Print the running session's display and frame counters as JSON"
+        );
         #[cfg(feature = "measure")]
         println!("      --park-trace FILE  Save per-display timings to a new file when Park ends");
         println!("                       Pass -- PROGRAM ARGUMENTS to open an application in Park");
@@ -676,6 +688,58 @@ fn print_help() {
 
 fn has_arg(args: &[String], expected: &str) -> bool {
     args.iter().any(|arg| arg == expected)
+}
+
+#[cfg(any(
+    all(target_os = "linux", any(feature = "ui", feature = "park")),
+    all(any(target_os = "windows", target_os = "macos"), feature = "ui")
+))]
+fn interface_mode(args: &[String]) -> Result<lince_interface::product::Mode, Error> {
+    use lince_interface::product::{MAX_OUTPUTS, Mode};
+
+    let nested = has_arg(args, "--park-nested");
+    if !nested && (has_arg(args, "--park-outputs") || has_arg(args, "--park-duration")) {
+        return Err(Error::other(
+            "--park-outputs and --park-duration require --park-nested",
+        ));
+    }
+    if has_arg(args, "--park") {
+        if nested {
+            return Err(Error::other("Choose either --park or --park-nested"));
+        }
+        return Ok(Mode::ParkSession);
+    }
+    if !nested {
+        return Ok(Mode::Window {
+            tray: cfg!(target_os = "linux") && !has_arg(args, "--no-tray"),
+        });
+    }
+    let number = |flag: &str| -> Result<Option<u64>, Error> {
+        let mut values = args
+            .iter()
+            .enumerate()
+            .filter(|(_, arg)| arg.as_str() == flag);
+        let Some((i, _)) = values.next() else {
+            return Ok(None);
+        };
+        let value = args.get(i + 1).and_then(|v| v.parse::<u64>().ok());
+        if values.next().is_some() || value.is_none_or(|v| v == 0) {
+            return Err(Error::other(format!(
+                "Pass one positive integer after {flag}"
+            )));
+        }
+        Ok(value)
+    };
+    let outputs = number("--park-outputs")?.unwrap_or(1);
+    if outputs > MAX_OUTPUTS as u64 {
+        return Err(Error::other(format!(
+            "Park supports at most {MAX_OUTPUTS} outputs"
+        )));
+    }
+    Ok(Mode::ParkNested {
+        outputs: outputs as usize,
+        seconds: number("--park-duration")?,
+    })
 }
 
 fn startup_language(args: &[String]) -> Result<Option<String>, Error> {

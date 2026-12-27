@@ -295,7 +295,7 @@
                  Err(e) => json!({ "rest": false, "why": e }),
              },
          ))
-@@ -2512,8 +2519,12 @@
+@@ -2542,6 +2549,10 @@
          let frames = self.frames();
          self.awaited.clone_from(&line.text);
          self.case_deadline = deadline;
@@ -306,5 +306,3 @@
 +        record["t_start_ns"] = json!(ws110_start);
 +        record["t_end_ns"] = json!(ws110_end);
          record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
-         #[cfg(feature = "measure")]
-         {

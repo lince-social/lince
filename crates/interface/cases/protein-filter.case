@@ -2,7 +2,7 @@
 # Requirements protein-laboratory and protein-readable-text of Lince.lingua.
 case protein_area_filter_visible_and_selectable
 covers protein-laboratory protein-readable-text
-tags interface protein input
+tags interface protein input park
 output 1600x900
 record plain "Visible filter fixture"
 record rule "Unmatched filter fixture"

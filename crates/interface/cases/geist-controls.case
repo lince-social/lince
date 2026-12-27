@@ -1,7 +1,7 @@
 # Share one live document selection, author a model in Laboratory, then
 # validate it at the owner and keep it as one reversible design change.
 case geist_scene_author_install_and_undo
-tags geist
+tags geist park
 output 1920x1200
 timeout 60
 

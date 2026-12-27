@@ -207,6 +207,8 @@ enum Job {
         reply:Option<UndoReply>,
     },
     Desktop(crate::desktop_settings::StageJob),
+    #[cfg(target_os = "linux")]
+    ParkStatus(bool, mpsc::Sender<serde_json::Value>),
     Window(crate::tray::Message),
     Capture(crate::media::capture::Job),
     Hand(crate::media::hand::Job),
@@ -463,6 +465,11 @@ impl Adder {
 
     pub fn desktop(&self, job: crate::desktop_settings::StageJob) -> bool {
         self.job(Job::Desktop(job))
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn park_status(&self, on_displays: bool, reply: mpsc::Sender<serde_json::Value>) {
+        self.job(Job::ParkStatus(on_displays, reply));
     }
 
     pub fn window(&self, message: crate::tray::Message) -> bool {
@@ -1761,6 +1768,12 @@ impl Ext {
                     crate::media::capture::apply(stage, self.programs.as_mut(), job)
                 }
                 Job::Desktop(job) => job(stage),
+                #[cfg(target_os = "linux")]
+                Job::ParkStatus(on_displays, reply) => {
+                    if let Some(programs) = &self.programs {
+                        let _ = reply.send(programs.park_status(stage, on_displays));
+                    }
+                }
                 Job::Window(message) => self.window.take(stage, message, self.content.as_ref()),
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {

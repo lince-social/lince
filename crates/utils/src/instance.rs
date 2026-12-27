@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
-pub use listening::{Claim, Instance, claim, claim_session};
+pub use listening::{Claim, Instance, claim, claim_session, park_status};
 
 pub fn claim_headless(data_dir: &Path) -> io::Result<File> {
     let (file, _) = instance_lock(data_dir)?;
@@ -28,18 +28,8 @@ fn ownership_error(data_dir: &Path) -> io::Error {
 fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
     fs::create_dir_all(data_dir)
         .map_err(|e| path_error(e, "create the data directory", data_dir))?;
-    let canonical = data_dir
-        .canonicalize()
-        .map_err(|e| path_error(e, "resolve the data directory", data_dir))?;
-    let mut hash = DefaultHasher::new();
-    canonical.hash(&mut hash);
-    #[cfg(unix)]
-    let directory = control_directory()?;
-    #[cfg(not(unix))]
-    let directory = control_directory(&canonical)?;
-    let stem = format!("{:016x}", hash.finish());
-    let lock_path = directory.join(format!("{stem}.lock"));
-    let endpoint = directory.join(format!("{stem}.sock"));
+    let endpoint = instance_endpoint(data_dir)?;
+    let lock_path = endpoint.with_extension("lock");
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
@@ -53,6 +43,20 @@ fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
         .open(&lock_path)
         .map_err(|e| path_error(e, "open the instance lock", &lock_path))?;
     Ok((lock, endpoint))
+}
+
+fn instance_endpoint(data_dir: &Path) -> io::Result<PathBuf> {
+    let canonical = data_dir
+        .canonicalize()
+        .map_err(|e| path_error(e, "resolve the data directory", data_dir))?;
+    let mut hash = DefaultHasher::new();
+    canonical.hash(&mut hash);
+    #[cfg(unix)]
+    let directory = control_directory()?;
+    #[cfg(not(unix))]
+    let directory = control_directory(&canonical)?;
+    let stem = format!("{:016x}", hash.finish());
+    Ok(directory.join(format!("{stem}.sock")))
 }
 
 #[cfg(unix)]
@@ -98,12 +102,13 @@ mod listening {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex, PoisonError};
+    use std::sync::{Arc, Mutex, PoisonError, mpsc};
     use std::time::Duration;
 
     use super::{instance_lock, ownership_error, path_error};
 
     const SHOW: &[u8; 5] = b"show\n";
+    const STATUS: &[u8; 5] = b"stat\n";
     const SHOWN: &[u8; 2] = b"ok";
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
     const CLIENT_TIMEOUT: Duration = Duration::from_millis(500);
@@ -113,6 +118,7 @@ mod listening {
     #[derive(Default)]
     struct Link {
         show: Option<Box<dyn Fn() + Send>>,
+        status: Option<Box<dyn Fn(mpsc::Sender<serde_json::Value>) + Send>>,
         pending: bool,
     }
 
@@ -139,6 +145,16 @@ mod listening {
     }
 
     impl Instance {
+        pub fn on_park_status(
+            &self,
+            request: impl Fn(mpsc::Sender<serde_json::Value>) + Send + 'static,
+        ) {
+            self.link
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .status = Some(Box::new(request));
+        }
+
         pub fn on_show(&self, show: impl Fn() + Send + 'static) {
             let mut link = self.link.lock().unwrap_or_else(PoisonError::into_inner);
             if std::mem::take(&mut link.pending) {
@@ -208,7 +224,22 @@ mod listening {
             let _ = stream.set_read_timeout(Some(CLIENT_TIMEOUT));
             let _ = stream.set_write_timeout(Some(CLIENT_TIMEOUT));
             let mut request = [0u8; SHOW.len()];
-            if stream.read_exact(&mut request).is_err() || &request != SHOW {
+            if stream.read_exact(&mut request).is_err() {
+                continue;
+            }
+            if &request == STATUS {
+                let (reply, answer) = mpsc::channel();
+                {
+                    let link = link.lock().unwrap_or_else(PoisonError::into_inner);
+                    let Some(status) = &link.status else { continue };
+                    status(reply);
+                }
+                if let Ok(status) = answer.recv_timeout(CLIENT_TIMEOUT) {
+                    let _ = serde_json::to_writer(&mut stream, &status);
+                }
+                continue;
+            }
+            if &request != SHOW {
                 continue;
             }
             {
@@ -220,6 +251,22 @@ mod listening {
             }
             let _ = stream.write_all(SHOWN);
         }
+    }
+
+    pub fn park_status(data_dir: &Path) -> io::Result<serde_json::Value> {
+        let endpoint = super::instance_endpoint(data_dir)?;
+        let mut stream = UnixStream::connect(endpoint)?;
+        stream.set_read_timeout(Some(REQUEST_TIMEOUT))?;
+        stream.set_write_timeout(Some(REQUEST_TIMEOUT))?;
+        stream.write_all(STATUS)?;
+        let mut response = Vec::new();
+        stream.take(65537).read_to_end(&mut response)?;
+        if response.is_empty() || response.len() > 65536 {
+            return Err(io::Error::other(
+                "No valid status from a running Park session",
+            ));
+        }
+        serde_json::from_slice(&response).map_err(io::Error::other)
     }
 
     fn listen(path: &Path) -> io::Result<UnixListener> {
@@ -296,7 +343,24 @@ mod listening {
         }
 
         #[test]
-        fn a_request_that_is_not_show_is_not_answered() {
+        fn park_status_never_activates_or_claims_an_instance() {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("park");
+            assert!(park_status(&path).is_err());
+            assert!(!path.exists());
+            let session = claim_session(&path).unwrap();
+            assert!(park_status(&path).is_err());
+            session.on_park_status(|reply| {
+                reply.send(serde_json::json!({"frames": 42})).unwrap();
+            });
+            assert_eq!(park_status(&path).unwrap()["frames"], 42);
+            assert!(!session.link.lock().unwrap().pending);
+            drop(session);
+            assert!(park_status(&path).is_err());
+        }
+
+        #[test]
+        fn unknown_requests_are_not_answered() {
             let directory = tempfile::tempdir().expect("a directory");
             let Claim::Owned(first) = claim(directory.path()).expect("claimed") else {
                 panic!("a fresh directory has no owner")

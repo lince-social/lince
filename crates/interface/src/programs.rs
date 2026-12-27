@@ -849,6 +849,62 @@ impl Programs {
         self.comp.is_locked()
     }
 
+    pub fn park_status<H: Host>(&self, stage: &Stage<H>, on_displays: bool) -> serde_json::Value {
+        use lince_stage::stage::presentation_meter::Deadlines;
+        use serde_json::json;
+
+        let mut status = json!({
+            "revision": utils::build_info::revision(),
+            "pid": std::process::id(),
+            "time_ns": lince_wire::now_ns(),
+            "host": if on_displays { "drm" } else { "nested" },
+            "locked": self.locked(),
+            "active": stage.session_active(),
+        });
+        if self.locked() || !stage.session_active() {
+            return status;
+        }
+        let outputs: Vec<_> = stage
+            .output_descs()
+            .iter()
+            .enumerate()
+            .map(|(i, d)| {
+                let state = stage.output_state(i);
+                json!({
+                    "name": d.name, "width": d.width, "height": d.height, "period_ns": d.period_ns,
+                    "scale": d.scale, "magnification": stage.output_magnification(i),
+                    "position": stage.host().output_origin(i),
+                    "rotation": state.map(|s| format!("{:?}", s.rotation)),
+                    "adaptive_sync": state.map(|s| s.adaptive_sync),
+                    "adaptive_sync_capable": state.map(|s| s.adaptive_sync_capable),
+                    "enabled": state.map(|s| s.enabled), "presentable": stage.presentable(i),
+                    "presentation_feedback": d.reports_presentation,
+                    "composed": stage.frames_composed(i),
+                })
+            })
+            .collect();
+        let deadlines = Deadlines::now();
+        let p = &self.stats;
+        status["outputs"] = json!(outputs);
+        status["pointer_output"] = json!(stage.pointer_output());
+        status["mode_trial"] = json!(stage.output_mode_trial());
+        status["arrangement_trial"] = json!(stage.arrangement_trial());
+        status["gpu"] = json!(stage.gpu().map(|g| g.info()));
+        status["stage"] = json!(stage.counters());
+        status["display"] = stage.host().stats();
+        status["presentations"] = json!({
+            "on_time": deadlines.on_time, "late": deadlines.late, "unknown": deadlines.unknown,
+        });
+        status["clients"] = json!({
+            "mapped": p.mapped, "commits": p.commits, "frames_done": p.frames_done,
+            "presented": p.presented, "discarded": p.discarded, "input": p.input,
+            "imports_shm": p.imports_shm, "imports_dmabuf": p.imports_dmabuf,
+            "import_failures": p.import_failures, "dispatch_errors": p.dispatch_errors,
+            "releases": p.releases, "x_ready": p.x_ready, "x_exited": p.x_exited,
+        });
+        status
+    }
+
     fn import<H: Host>(&mut self, stage: &mut Stage<H>, b: &comp::Buffer) -> bool {
         let id = b.id.0;
         if !b.first {

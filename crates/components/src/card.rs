@@ -729,7 +729,13 @@ pub fn call_placeholder(w: &mut World, parent: NodeIdx, record: RecordId) {
     );
 }
 
-pub fn record_card_title(w: &mut World, root: NodeIdx, record: RecordId, area: ItemId) -> NodeIdx {
+pub fn record_card_title(
+    w: &mut World,
+    root: NodeIdx,
+    record: RecordId,
+    area: ItemId,
+    active: Signal<Option<RecordId>>,
+) -> NodeIdx {
     let frame = w.node(
         root,
         NodeKind::Box,
@@ -758,19 +764,24 @@ pub fn record_card_title(w: &mut World, root: NodeIdx, record: RecordId, area: I
     });
     w.rows.handlers.entry(frame).or_default().drag = true;
     let tints = lince_content::tint::Tints::of(w, area);
-    let mut shown = lince_content::template::InstanceTint::default();
+    let mut shown = (lince_content::template::InstanceTint::default(), false);
     w.effect(move |w| {
         let tint = w.get(tints).cards.get(&record).copied().unwrap_or_default();
-        if tint == shown {
+        let selected = w.get(active) == Some(record);
+        if (tint, selected) == shown {
             return;
         }
-        shown = tint;
+        shown = (tint, selected);
         w.untrack(|w| {
             let mut v = card_visual();
             v.fill = tint.background.unwrap_or(v.fill);
             if let Some(c) = tint.border {
                 v.border_colour = c;
                 v.border = v.border.max(1.0);
+            }
+            if selected {
+                v.border = 3.0;
+                v.border_colour = lince_controls::look::ACCENT;
             }
             w.set_visual(frame, v);
             let scope = w.styles.scope_of(w.rows.item[title as usize]);
@@ -788,6 +799,16 @@ pub fn record_card_body(
     root: NodeIdx,
     record: RecordId,
     views: &Rc<ViewStore>,
+) -> NodeIdx {
+    record_card_with_owner(w, root, record, views, None)
+}
+
+pub(crate) fn record_card_with_owner(
+    w: &mut World,
+    root: NodeIdx,
+    record: RecordId,
+    views: &Rc<ViewStore>,
+    owner: Option<ItemId>,
 ) -> NodeIdx {
     {
         let (open, show_filled) = views.of(w, record);
@@ -818,7 +839,24 @@ pub fn record_card_body(
         );
         let head = id(w, "head");
         if let Some(f) = head {
-            editor(w, title, "title", record, f, true);
+            if let Some(area) = owner {
+                w.bound_label(
+                    title,
+                    LayoutStyle::default()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fit)
+                        .clip(),
+                    text(18.0, INK),
+                    move |w| w.cell(record, f).display(),
+                );
+                let name = w.store.peek(record, f).display();
+                lince_controls::look::make_button(w, title, Some(name), move |w| {
+                    crate::protein::pick_record(w, area, record);
+                });
+                w.rows.handlers.entry(title).or_default().drag = true;
+            } else {
+                editor(w, title, "title", record, f, true);
+            }
         }
         let line = w.node(
             title,
@@ -843,15 +881,17 @@ pub fn record_card_body(
             });
         });
         let body = id(w, "body");
-        w.drag_out(
-            title,
-            Rc::new(move |w: &mut World, _| {
-                Some(lince_content::drag::DragOffer::text(&card_text(
-                    w, record, head, body,
-                )))
-            }),
-            None,
-        );
+        if owner.is_none() {
+            w.drag_out(
+                title,
+                Rc::new(move |w: &mut World, _| {
+                    Some(lince_content::drag::DragOffer::text(&card_text(
+                        w, record, head, body,
+                    )))
+                }),
+                None,
+            );
+        }
         let closed = section(w, LayoutStyle::column());
         let asserts = id(w, "assertions");
         let fields: Vec<(&'static str, FieldId)> = FILLED

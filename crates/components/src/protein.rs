@@ -764,11 +764,8 @@ pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
         let Some(record) = w.items.get(&item).and_then(|i| i.record) else {
             return;
         };
-        let frame = card::record_card_body(w, root, record, &views);
         let owner = w.items.get(&item).and_then(|it| it.owner).unwrap_or(item);
-        action_button(w, frame, "Open Record", move |w| {
-            pick_record(w, owner, record)
-        });
+        let frame = card::record_card_with_owner(w, root, record, &views, Some(owner));
         card_actions(w, frame, record, &actions);
     })
 }
@@ -973,6 +970,7 @@ fn run(
         dates: [edits("start_date"), edits("due_date")],
     };
     let card_views = views.clone();
+    let active = w.signal(None::<RecordId>);
     let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
         if fit_height {
             w.set_layout(
@@ -983,7 +981,7 @@ fn run(
         if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
             let (frame, inst) = match (&card_views, tpl) {
                 (Some(_), _) if title_only => {
-                    card::record_card_title(w, root, r, item);
+                    card::record_card_title(w, root, r, item, active);
                     return;
                 }
                 (Some(views), _) => (card::record_card_body(w, root, r, views), None),
@@ -1064,8 +1062,20 @@ fn run(
             .get(&sub)
             .map(|s| s.records.clone())
             .unwrap_or_default();
+        let rooted = title_only
+            && w.store.subs.get(&sub).is_some_and(|s| {
+                serde_json::from_str::<serde_json::Value>(&s.query)
+                    .is_ok_and(|q| q["include"]["trail_root"].is_string())
+            });
+        if title_only {
+            let root = keys
+                .first()
+                .filter(|_| rooted)
+                .map(|k| records.get(k).copied().unwrap_or(*k));
+            w.set(active, root);
+        }
         let keys = match due {
-            Some(f) if def2.view != View::MatchOnly => {
+            Some(f) if !rooted && def2.view != View::MatchOnly => {
                 let day = w.get(today);
                 let mut dated = Vec::with_capacity(keys.len());
                 for k in &keys {

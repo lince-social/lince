@@ -414,6 +414,14 @@ fn edit_query(w: &mut World, owner: ItemId) {
         .filter(|q| !q.trim().is_empty());
     if let Some(query) = viewed {
         settings.push((Text::from(PROTEIN_QUERY), Value::Text(Text::from(&*query))));
+    } else if let Some(def) = lince_components::protein::Areas::def(w, owner)
+        .and_then(|sig| w.peek(sig))
+        .filter(|def| def.view == lince_components::protein::View::Relation)
+    {
+        settings.push((
+            Text::from(PROTEIN_QUERY),
+            Value::Text(Text::from(&*def.query)),
+        ));
     } else if let Some((_, query, _)) = protein::owner_query(w, owner) {
         settings.push((
             Text::from(PROTEIN_QUERY),
@@ -777,6 +785,15 @@ fn follow_area(w: &mut World, item: ItemId, fresh: bool) {
         w.peek(def).map(|d| (d.query.clone(), area::to_json(&d)))
     };
     area::Areas::within(w, item, |w| {
+        let selected = w.rt.event_name(area::RECORD_SELECTED);
+        w.listen(selected, move |w, msg| {
+            if let Some(&record) = msg.payload.downcast_ref::<u64>()
+                && w.peek(def)
+                    .is_some_and(|d| d.view == area::View::Relation && d.listen_record_selection)
+            {
+                drawer::travel(w, item, record);
+            }
+        });
         w.effect(move |w| {
             let d = w.get(def);
             let now = (d.query.clone(), area::to_json(&d));

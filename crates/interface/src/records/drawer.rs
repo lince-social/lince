@@ -145,7 +145,11 @@ fn panel_builder(ws: u8, selected: Option<(ItemId, view::ViewDef)>) -> Builder {
             LayoutStyle::default().w(Sizing::Fill(1.0)),
             Visual::NONE,
         );
+        kit::named_button(w, bar, "×", "Hide selected Record", move |w| {
+            show(w, ws, false)
+        });
         if let Some((owner, def)) = &selected {
+            let bar = look::wrap_row(w, frame);
             let (area, record) = (*owner, def.record);
             if Areas::def(w, area)
                 .and_then(|s| w.peek(s))
@@ -161,9 +165,6 @@ fn panel_builder(ws: u8, selected: Option<(ItemId, view::ViewDef)>) -> Builder {
                 w.emit(scope, event, Rc::new(record));
             });
         }
-        kit::named_button(w, bar, "×", "Hide selected Record", move |w| {
-            show(w, ws, false)
-        });
         if let Some((_, def)) = &selected {
             let Some(i) = w.ext::<Installed>() else {
                 return;
@@ -190,7 +191,7 @@ fn panel_builder(ws: u8, selected: Option<(ItemId, view::ViewDef)>) -> Builder {
     })
 }
 
-fn travel(w: &mut World, area: ItemId, record: u64) {
+pub(super) fn travel(w: &mut World, area: ItemId, record: u64) {
     let Some(i) = w.ext::<Installed>() else {
         return;
     };
@@ -223,8 +224,12 @@ fn travel(w: &mut World, area: ItemId, record: u64) {
         return;
     };
     query["include"]["trail_root"] = serde_json::Value::String(uid.to_string());
+    let query = query.to_string();
+    if sub.query.as_ref() == query.as_str() {
+        return;
+    }
     w.keep_rows_on_reissue(def.sub);
-    w.hold_query(area, def.sub, query.to_string().into(), demand);
+    w.hold_query(area, def.sub, query.into(), demand);
     i.records.relations().refresh(w, area);
 }
 
@@ -335,6 +340,14 @@ mod tests {
             let saved = d.c.w.peek(Areas::def(&d.c.w, 1).unwrap()).unwrap();
             assert_eq!(&*saved.query, query.to_string());
         }
+        assert!(Areas::edit(d.w(), 1, |def| def.listen_record_selection = true));
+        d.pump();
+        let event = d.w().rt.event_name(RECORD_SELECTED);
+        let scope = d.w().kept_scope(3);
+        d.w().emit(scope, event, Rc::new(first));
+        d.pump();
+        let live: serde_json::Value = serde_json::from_str(&d.c.w.store.subs[&sub].query).unwrap();
+        assert_eq!(live["include"]["trail_root"], "r_first");
         show(d.w(), 0, false);
         d.pump();
         assert_eq!(i.records.views().def(3).unwrap().record, next);

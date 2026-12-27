@@ -265,7 +265,8 @@ fn a_relation_title_is_a_clipped_draggable_button_that_picks_its_record() {
         1,
         "Trail",
         Rc::new(|w, _, root| {
-            lince_components::card::record_card_title(w, root, 7, 3);
+            let active = w.signal(Some(7));
+            lince_components::card::record_card_title(w, root, 7, 3, active);
         }),
     );
     d.place(1, [0., 0.], [320., 64.], Lod::Live);

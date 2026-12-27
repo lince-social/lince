@@ -43,6 +43,9 @@ CASES = {
         overlap_constraints_resolve_names_before_checking_for_conflicts
         permissions_and_read_filters_are_checked_for_preview_and_apply
         stale_quantity_or_assertions_refuse_the_entire_change
+        a_held_review_is_inert_and_release_requires_the_same_live_change
+        held_review_detects_conflicting_rules_before_any_record_or_membership_change
+        superseding_or_removing_a_review_releases_the_original_marker_once
         an_unreviewed_card_or_area_cannot_cross_an_armed_boundary_even_in_a_batch
         held_record_release_requires_an_authorized_preview_and_a_matching_journal_receipt
         a_reviewed_drop_cannot_change_preview_or_survive_revocation_or_layout_undo

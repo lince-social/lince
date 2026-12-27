@@ -31,7 +31,7 @@ Retrieve fresh main and check out the tested revision. With GitHub CLI access to
 python3 -B .github/scripts/workspace-acceptance.py "$tests" "$paired" "$desktop"
 ```
 
-The [checker](.github/scripts/workspace-acceptance.py) requires successful runs from one commit, all six debug test jobs, 111 named regression tests, paired baseline data and measurements from each of the five routes before and after undo. A missing or skipped required test fails the check. Review remaining ignored targets and advisory Clippy separately.
+The [checker](.github/scripts/workspace-acceptance.py) requires successful runs from one commit, all six debug test jobs, 112 named regression tests, paired baseline data and measurements from each of the five routes before and after undo. A missing or skipped required test fails the check. Review remaining ignored targets and advisory Clippy separately.
 
 ## Measurements
 

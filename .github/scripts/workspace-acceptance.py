@@ -77,6 +77,7 @@ CASES = {
         replacement_links_never_select_an_external_workspace
         checkpoint_keeps_unrelated_handwritten_fields_after_restart
         updating_a_split_part_keeps_the_other_sources_and_handwritten_fields
+        rereading_a_split_project_checks_bytes_ownership_and_cross_part_references
         retained_fields_keep_spacing_order_escapes_and_list_item_identity
         recover_old_limits_once_and_refuse_invalid_limits
     """,
@@ -176,7 +177,9 @@ def check_optimized(paired, desktop, base):
             for percentile in (95, 99):
                 if f"| {metric} | {n} | p{percentile} |" not in paired:
                     raise SystemExit(f"Missing paired measurement {metric} {n} p{percentile}")
-        for expected in (f"NATIVE accepted {n} ", f"PROJECT {n} split=true ",
+        if not re.search(rf"PROJECT {n} split=true .* reread_median_us=[1-9][0-9]* ", desktop):
+            raise SystemExit(f"Missing split workspace reread measurement at {n}")
+        for expected in (f"NATIVE accepted {n} ",
                          *(f"STYLE {n} {key} " for key in ("theme", "token", "nested"))):
             if expected not in desktop:
                 raise SystemExit(f"Missing desktop measurement {expected}")

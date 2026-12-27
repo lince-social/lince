@@ -81,6 +81,55 @@ fn reuse_only_verified_generated_parts_and_still_validate_the_entire_project() {
 }
 
 #[test]
+fn rereading_a_split_project_checks_bytes_ownership_and_cross_part_references() {
+    let definition = fixture(12);
+    let mut cache = PartCache::default();
+    let original = cache.render(&definition, true).unwrap();
+    let mut reads = 0;
+    let (_, restored) = cache
+        .read(original.root.clone(), |name| {
+            reads += 1;
+            Ok(original.parts[name].clone())
+        })
+        .unwrap();
+    assert_eq!(reads, 2);
+    assert_eq!(cache.reused(), 2);
+    assert_eq!(restored, definition);
+    assert!(
+        cache
+            .read(original.root.clone(), |_| Err("Missing part".into()))
+            .is_err()
+    );
+    let name = original
+        .parts
+        .iter()
+        .find(|(_, text)| text.contains("note-0"))
+        .unwrap()
+        .0;
+    let previous = &original.parts[name];
+    let mut external = original.clone();
+    external
+        .parts
+        .insert(name.clone(), previous.replace("note-0", "manual-note"));
+    let mut expected = definition.clone();
+    expected.layout.items[0].id = "manual-note".into();
+    assert_eq!(cache.definition(&external).unwrap(), expected);
+    assert_eq!(cache.reused(), 1);
+    assert_eq!(cache.render(&definition, true).unwrap(), original);
+    assert_eq!(cache.reused(), 1);
+    for altered in [
+        previous.replace("note-0", "note-9"),
+        previous.replace(&definition.uid, &nucleus::new_uid("r")),
+        format!("{previous}\ninvalid"),
+    ] {
+        external.parts.insert(name.clone(), altered);
+        assert!(cache.definition(&external).is_err());
+    }
+    assert_eq!(cache.definition(&original).unwrap(), definition);
+    assert_eq!(cache.reused(), 2);
+}
+
+#[test]
 fn a_custom_filename_cannot_claim_reserved_paths_or_another_namespace() {
     for name in ["Desk 2.lingua", "São Paulo.lingua", "Research.v2.lingua"] {
         assert!(Project::renamed(name));
@@ -122,7 +171,10 @@ fn workspace_file_timings() {
             let start = Instant::now();
             assert_eq!(previous.definition().unwrap(), definition);
             let restore = start.elapsed().as_micros();
+            let mut reader = PartCache::default();
+            assert_eq!(reader.definition(&previous).unwrap(), definition);
             let mut timings = Vec::new();
+            let mut reread = Vec::new();
             let mut bytes = 0;
             for _ in 0..12 {
                 definition.layout.items[count / 2].center[0] += 1.;
@@ -135,16 +187,22 @@ fn workspace_file_timings() {
                         bytes += source.len();
                     }
                 }
+                let start = Instant::now();
+                let restored = reader.definition(&current).unwrap();
+                reread.push(start.elapsed().as_micros());
+                assert_eq!(restored, definition);
                 if split {
                     assert_eq!(cache.reused() + 1, current.parts.len());
+                    assert_eq!(reader.reused() + 1, current.parts.len());
                 }
                 previous = current;
             }
             assert_eq!(previous.definition().unwrap(), definition);
             timings.sort_unstable();
+            reread.sort_unstable();
             println!(
-                "PROJECT {count} split={split} cold_us={cold} restore_us={restore} warm_median_us={} changed_source_bytes={bytes}",
-                timings[6]
+                "PROJECT {count} split={split} cold_us={cold} restore_us={restore} warm_median_us={} reread_median_us={} changed_source_bytes={bytes}",
+                timings[6], reread[6]
             );
         }
     }

@@ -327,7 +327,7 @@ impl Files {
             authored = cached.authored;
             original = Some(cached.project.clone());
         } else if let Some(raw) = disk.as_ref() {
-            let (project, incoming) = Project::read(raw.clone(), |path| {
+            let (project, incoming) = self.parts.read(raw.clone(), |path| {
                 if !path.starts_with(&format!("Part-{}-", pid.ulid())) {
                     return Err("This part belongs to a different workspace.".into());
                 }
@@ -355,7 +355,13 @@ impl Files {
                             "The file moved and changed. Restore the accepted file before renaming it.",
                         ));
                     }
-                    let old = previous.definition().map_err(io::Error::other)?;
+                    let old = if let Some(cached) = self.cache.get(&pid)
+                        && cached.project == previous
+                    {
+                        cached.definition.clone()
+                    } else {
+                        self.parts.definition(&previous).map_err(io::Error::other)?
+                    };
                     if old.uid != live.uid {
                         return Err(io::Error::other("Workspace baseline identity changed."));
                     }

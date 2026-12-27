@@ -371,11 +371,12 @@ pub fn declare(
         title,
         i.insight.builder(Kind::Source(source_def(settings))),
     );
-    crate::saving::watch(
+    crate::saving::watch_with_initial(
         w,
         item,
         pid,
         settings,
+        &[OPEN],
         Rc::new(move |w: &mut World, item| {
             insight
                 .source_settings(w, item)

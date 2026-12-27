@@ -113,7 +113,7 @@ fn declare(
     );
     match text("fiote.open") {
         "account" => panel.open_account(w),
-        "new" => panel.open_new(w),
+        "new" if text("fiote.thread").is_empty() => panel.open_new(w),
         "focus" => panel.focus_composer(),
         _ => (),
     }
@@ -123,11 +123,12 @@ fn declare(
         open.insert(item, Rc::downgrade(&panel));
     }
     w.add_item(item, title, panel.builder());
-    crate::saving::watch(
+    crate::saving::watch_with_initial(
         w,
         item,
         pid,
         saved,
+        &["fiote.open", "fiote.view"],
         Rc::new(move |w, _| {
             let (r, t) = panel.target();
             let (origin, source, compact, defaults) = panel.kept(w);

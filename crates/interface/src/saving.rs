@@ -193,7 +193,39 @@ pub fn install(w: &mut World, adder: Option<Adder>) {
     }));
 }
 
+fn initial_settings(
+    mut now: Settings,
+    raw: &BTreeMap<Text, Value>,
+    native: bool,
+    initial: &[&str],
+) -> Settings {
+    if !native || !initial.is_empty() {
+        now.retain_mut(|(key, value)| {
+            if native && !initial.contains(&key.as_ref()) {
+                return true;
+            }
+            let Some(original) = raw.get(key) else {
+                return false;
+            };
+            *value = original.clone();
+            true
+        });
+    }
+    now
+}
+
 pub fn watch(w: &mut World, item: ItemId, pid: Pid, saved: &[(Text, Value)], read: Reader) {
+    watch_with_initial(w, item, pid, saved, &[], read);
+}
+
+pub(crate) fn watch_with_initial(
+    w: &mut World,
+    item: ItemId,
+    pid: Pid,
+    saved: &[(Text, Value)],
+    initial: &[&str],
+    read: Reader,
+) {
     let Some(saver) = w.ext::<Saver>() else {
         return;
     };
@@ -202,13 +234,8 @@ pub fn watch(w: &mut World, item: ItemId, pid: Pid, saved: &[(Text, Value)], rea
     }
     let now = read(w, item);
     let raw: BTreeMap<_, _> = saved.iter().cloned().collect();
-    let saved: Settings = if saver.adder.as_ref().is_some_and(|a| a.native.enabled()) {
-        now
-    } else {
-        now.iter()
-            .filter_map(|(k, _)| saved.iter().find(|(s, _)| s == k).cloned())
-            .collect()
-    };
+    let native = saver.adder.as_ref().is_some_and(|a| a.native.enabled());
+    let saved = initial_settings(now, &raw, native, initial);
     let mut watched = saver.watched.borrow_mut();
     watched.retain(|x| x.item != item);
     watched.push(Watched {
@@ -234,6 +261,33 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_mount_consumes_the_open_request_without_writing_unrelated_defaults() {
+        let raw = BTreeMap::from([(Text::from("fiote.open"), Value::Text("new".into()))]);
+        let now = vec![
+            (Text::from("fiote.open"), Value::Text("".into())),
+            (Text::from("fiote.view"), Value::Text("view".into())),
+            (Text::from("fiote.compact"), Value::Bool(false)),
+        ];
+        let first = initial_settings(now.clone(), &raw, true, &["fiote.open", "fiote.view"]);
+        assert_eq!(
+            diff(Pid(9), &first, &now),
+            [
+                SceneOp::Setting {
+                    pid: Pid(9),
+                    key: "fiote.open".into(),
+                    value: Some(Value::Text("".into()))
+                },
+                SceneOp::Setting {
+                    pid: Pid(9),
+                    key: "fiote.view".into(),
+                    value: Some(Value::Text("view".into()))
+                },
+            ]
+        );
+        assert_eq!(initial_settings(now.clone(), &raw, true, &[]), now);
+    }
 
     #[test]
     fn a_diff_sets_what_changed_and_clears_what_went() {

@@ -96,7 +96,12 @@ fn the_picker_shows_the_fields_month_and_a_day_click_writes_the_field_at_once() 
         Some("End: 2026-10-23")
     );
     d.click(Role::Button, "Select 2026-10-25").unwrap();
-    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Mutate { record: RECORD, value: Value::Date(x), .. } if *x == days_from_civil(2026, 10, 25))));
+    let mutation = d.c.w.store.out.iter().find_map(|r| match r {
+        Request::Mutate { id, record: RECORD, value: Value::Date(x), .. }
+            if *x == days_from_civil(2026, 10, 25) => Some(*id),
+        _ => None,
+    });
+    let mutation = mutation.expect("the selected end date was sent");
     d.wait(Wait::Visible(Role::Button, "Choose End date".into()), 3)
         .unwrap();
     assert_eq!(
@@ -105,6 +110,8 @@ fn the_picker_shows_the_fields_month_and_a_day_click_writes_the_field_at_once() 
             .as_deref(),
         Some("End: 2026-10-25")
     );
+    common::receipt(&mut d, 2, mutation, None);
+    d.pump();
     d.click(Role::Button, "Choose Start date").unwrap();
     d.click(Role::Button, "Next month").unwrap();
     d.click(Role::Button, "Select 2026-11-02").unwrap();

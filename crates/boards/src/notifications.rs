@@ -329,9 +329,8 @@ fn seen_slot(
 
 fn open_information(w: &mut World, parent: NodeIdx, log: &Rc<Log>) {
     let l = log.clone();
-    let from = w.current_scope();
     information_button(w, parent, kit::tr(kit::Tr::OpenInformation), move |w| {
-        w.emit(from, l.open_information, Rc::new(()));
+        w.emit(l.scope, l.open_information, Rc::new(()));
         l.close(w, false);
     });
 }

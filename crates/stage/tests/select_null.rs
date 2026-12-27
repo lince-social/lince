@@ -268,8 +268,8 @@ fn shown(stage: &mut StageHandle) -> Vec<u32> {
 }
 
 #[test]
-fn toolbar_width_steps_resize_the_selected_card_and_refuse_the_toolbar_alone() {
-    let (mut stage, mut content, [a, _, toolbar], batches) = start();
+fn toolbar_width_steps_resize_the_selected_card_and_silently_ignore_the_toolbar_alone() {
+    let (mut stage, mut content, [a, b, toolbar], batches) = start();
     stage.send(StageCtl::EditMode { on: true });
     click(&mut stage, button::LEFT, [250.0, 240.0]);
     assert_eq!(selection(&mut content), vec![a]);
@@ -303,6 +303,18 @@ fn toolbar_width_steps_resize_the_selected_card_and_refuse_the_toolbar_alone() {
     click(&mut stage, button::LEFT, [400.0, 400.0]);
     assert!(selection(&mut content).is_empty());
     click(&mut stage, button::LEFT, [60.0, 25.0]);
+    let pressed = barrier(&mut stage, &mut content);
+    assert!(pressed.iter().any(|e| matches!(e, UiEvent::Pointer {
+        item, kind: PointerKind::Press { .. }, ..
+    } if *item == toolbar)));
+    let boxes = |stage: &mut StageHandle| {
+        [a, b, toolbar].map(|item| {
+            let (tx, rx) = mpsc::channel();
+            stage.send(StageCtl::ItemBox { item, reply: tx });
+            rx.recv_timeout(PATIENCE).expect("box").expect("placed")
+        })
+    };
+    let original = boxes(&mut stage);
     let before = txns(&stage);
     send(&mut content, 4, |t| {
         t.shell.push(ShellRequest::Command {
@@ -310,11 +322,18 @@ fn toolbar_width_steps_resize_the_selected_card_and_refuse_the_toolbar_alone() {
         })
     });
     let events = applied(&mut stage, &mut content, before);
-    let pinned = events.iter().any(|e| match e {
-        UiEvent::CommandRefused { reason, .. } => reason.contains("pinned"),
-        _ => false,
-    });
-    assert!(pinned, "{events:?}");
+    assert!(
+        !events.iter().any(|e| matches!(
+            e,
+            UiEvent::CommandRefused { .. }
+                | UiEvent::Command { .. }
+                | UiEvent::Configure { .. }
+                | UiEvent::Selection { .. }
+        )),
+        "{events:?}"
+    );
+    assert_eq!(boxes(&mut stage), original);
+    assert!(matches!(batches.try_recv(), Err(mpsc::TryRecvError::Empty)));
     stage.stop().expect("clean stop");
 }
 

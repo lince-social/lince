@@ -3,10 +3,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_content::image::ImageFit;
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{NodeIdx, Role, Semantics};
-use lince_content::style::{LayoutStyle, Visual};
+use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
 use lince_laboratory::bracket::solids as evaluator;
@@ -257,43 +255,25 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             });
         });
     }
-    let picture = w.image_canvas(DRAWING);
-    let image = w.image(
-        section,
-        LayoutStyle::default().fixed(DRAWING[0] as f32, DRAWING[1] as f32),
-        Visual::NONE,
-        picture,
-        ImageFit::Fill,
-    );
-    w.semantics(
-        image,
-        Semantics {
-            role: Role::Image,
-            name: Some("Face descendants".into()),
-            ..Default::default()
-        },
-    );
-    {
-        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
-        w.effect(move |w| {
-            let _ = w.get(s.result);
-            if s.stale(w, &v, &e).is_some() {
-                w.set_image_pixels(picture,DRAWING,descendants_pixels(None,None).into());
-                return;
-            }
-            let shown = w.get(s.shown_face);
-            let pixels = {
-                let answer = s.answer.borrow();
-                let faces = answer.as_ref().map(|(_, _, e)| e.faces.as_slice()).unwrap_or(&[]);
-                let face = faces
-                    .iter()
-                    .find(|m| *m.reference == *shown)
-                    .or_else(|| faces.iter().find(|m| m.descendants.len() > 1));
-                descendants_pixels(face, face.and_then(|m| m.chosen))
-            };
-            w.set_image_pixels(picture, DRAWING, pixels.into());
-        });
-    }
+    let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
+    super::preview_image(w, section, "Face descendants", DRAWING, move |w| {
+        let _ = w.get(s.result);
+        if s.stale(w, &v, &e).is_some() {
+            return None;
+        }
+        let shown = w.get(s.shown_face);
+        let answer = s.answer.borrow();
+        let (_, _, evaluation) = answer.as_ref()?;
+        let faces = &evaluation.faces;
+        let face = faces
+            .iter()
+            .find(|m| *m.reference == *shown)
+            .or_else(|| faces.iter().find(|m| m.descendants.len() > 1))?;
+        face.descendants
+            .iter()
+            .any(|d| !d.outline.is_empty())
+            .then(|| descendants_pixels(face).into())
+    });
 }
 
 fn watched(history: &History, typed: &str) -> Result<Reference, String> {
@@ -403,15 +383,12 @@ fn choices_text(history: &History) -> String {
         .join(" | ")
 }
 
-fn descendants_pixels(face: Option<&FaceMatch>, chosen: Option<usize>) -> Vec<u8> {
+fn descendants_pixels(face: &FaceMatch) -> Vec<u8> {
     let [wd, ht] = DRAWING;
     let mut px = vec![0u8; (wd * ht * 4) as usize];
     for pixel in px.chunks_mut(4) {
         pixel.copy_from_slice(&[32, 36, 40, 255]);
     }
-    let Some(face) = face else {
-        return px;
-    };
     let all: Vec<[f64; 2]> = face.descendants.iter().flat_map(|d| d.outline.iter().copied()).collect();
     if all.is_empty() {
         return px;
@@ -430,7 +407,11 @@ fn descendants_pixels(face: Option<&FaceMatch>, chosen: Option<usize>) -> Vec<u8
     const OTHER: [u8; 4] = [240, 176, 64, 255];
     const CHOSEN: [u8; 4] = [90, 173, 189, 255];
     for (k, d) in face.descendants.iter().enumerate() {
-        let colour = if chosen == Some(k) { CHOSEN } else { OTHER };
+        let colour = if face.chosen == Some(k) {
+            CHOSEN
+        } else {
+            OTHER
+        };
         let n = d.outline.len();
         for i in 0..n {
             let (a, b) = (to(d.outline[i]), to(d.outline[(i + 1) % n]));

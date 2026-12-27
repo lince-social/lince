@@ -45,6 +45,7 @@ click button "Start drawing" in "Ailuros Project"
 wait for label "Part preview" in "Ailuros Project" value "Acceptable · start a drawing on plane 1*"
 click button "Accept change" in "Ailuros Project"
 wait for label "Drawing geometry" in "Ailuros Project" value "nothing drawn yet"
+expect image "Part drawing" in "Ailuros Project" absent
 
 # A rough rectangle, drawn end to end: every point free.
 click field "Drawing command" in "Ailuros Project"
@@ -52,6 +53,7 @@ key Ctrl+A
 type "line 0,0 75,2"
 click button "Draw" in "Ailuros Project"
 wait for label "Part preview" in "Ailuros Project" value "Acceptable · line 0,0 75,2 in drawing 2*"
+wait for image "Part drawing" in "Ailuros Project"
 click button "Accept change" in "Ailuros Project"
 wait for label "Part preview" in "Ailuros Project" value "no change previewed"
 click field "Drawing command" in "Ailuros Project"

@@ -566,37 +566,21 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    let drawing_picture = w.image_canvas(DRAWING);
-    let drawing_image = w.image(
-        section,
-        LayoutStyle::default().fixed(DRAWING[0] as f32, DRAWING[1] as f32),
-        Visual::NONE,
-        drawing_picture,
-        ImageFit::Fill,
-    );
-    w.semantics(
-        drawing_image,
-        Semantics {
-            role: Role::Image,
-            name: Some("Part drawing".into()),
-            ..Default::default()
-        },
-    );
     {
         let (v, e) = (view.clone(), editor.clone());
-        w.effect(move |w| {
+        preview_image(w, section, "Part drawing", DRAWING, move |w| {
             let _ = w.get(e.tick);
-            let shown = v.shared(w).and_then(|shared| {
-                let _ = w.get(shared.turn);
-                let (_, history, _) = current(&shared, &e)?;
-                let previewed = e.proposal.borrow().as_ref().map(|p| p.preview.candidate.clone());
-                shown_drawing(&history, previewed.as_ref())
-            });
-            let pixels = match &shown {
-                Some((d, Ok(a))) => drawing_pixels(Some((d, a))),
-                _ => drawing_pixels(None),
-            };
-            w.set_image_pixels(drawing_picture, DRAWING, pixels.into());
+            let shared = v.shared(w)?;
+            let _ = w.get(shared.turn);
+            let (_, history, _) = current(&shared, &e)?;
+            let proposal = e.proposal.borrow();
+            let previewed = proposal
+                .as_ref()
+                .filter(|p| p.owner.ptr_eq(&Rc::downgrade(&shared)))
+                .map(|p| &p.preview.candidate);
+            let (drawing, analysis) = shown_drawing(&history, previewed)?;
+            let analysis = analysis.ok()?;
+            (!drawing.curves.is_empty()).then(|| drawing_pixels(&drawing, &analysis).into())
         });
     }
     value_line(w, section, view, &editor, "Drawing freedoms", |_, editor, part| {
@@ -763,9 +747,49 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     loads::controls(w, body, view, &editor);
 }
 
+fn preview_image(
+    w: &mut World,
+    section: NodeIdx,
+    name: &'static str,
+    size: [u32; 2],
+    render: impl FnMut(&mut World) -> Option<Arc<[u8]>> + 'static,
+) {
+    let pixels = w.memo(render);
+    let host = look::column(w, section, 0.);
+    look::keyed(
+        w,
+        host,
+        move |w| w.read(pixels).map(|_| ()).into_iter().collect(),
+        move |w, parent, _| {
+            let picture = w.image_canvas(size);
+            let image = w.image(
+                parent,
+                LayoutStyle::default().fixed(size[0] as f32, size[1] as f32),
+                Visual::NONE,
+                picture,
+                ImageFit::Fill,
+            );
+            w.semantics(
+                image,
+                Semantics {
+                    role: Role::Image,
+                    name: Some(name.into()),
+                    ..Default::default()
+                },
+            );
+            w.effect(move |w| {
+                if let Some(data) = w.read(pixels) {
+                    w.set_image_pixels(picture, size, data);
+                }
+            });
+            image
+        },
+    );
+}
+
 fn part_details(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
     let (v, e) = (view.clone(), editor.clone());
-    let pixels = w.memo(move |w| {
+    preview_image(w, section, "Part section", SECTION, move |w| {
         let _ = w.get(e.tick);
         let shared = v.shared(w)?;
         let _ = w.get(shared.turn);
@@ -779,36 +803,6 @@ fn part_details(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<
         let (_, history, _) = current(&shared, &e)?;
         render(&cad::evaluate(&history).ok()?)
     });
-    let host = look::column(w, section, 0.);
-    look::keyed(
-        w,
-        host,
-        move |w| w.read(pixels).map(|_| ()).into_iter().collect(),
-        move |w, parent, _| {
-            let picture = w.image_canvas(SECTION);
-            let image = w.image(
-                parent,
-                LayoutStyle::default().fixed(SECTION[0] as f32, SECTION[1] as f32),
-                Visual::NONE,
-                picture,
-                ImageFit::Fill,
-            );
-            w.semantics(
-                image,
-                Semantics {
-                    role: Role::Image,
-                    name: Some("Part section".into()),
-                    ..Default::default()
-                },
-            );
-            w.effect(move |w| {
-                if let Some(data) = w.read(pixels) {
-                    w.set_image_pixels(picture, SECTION, data);
-                }
-            });
-            image
-        },
-    );
     status(
         w,
         section,
@@ -1683,15 +1677,12 @@ fn shown_drawing(
     Some((d, analysis))
 }
 
-fn drawing_pixels(shown: Option<(&sketch::Drawing, &sketch::Analysis)>) -> Vec<u8> {
+fn drawing_pixels(d: &sketch::Drawing, a: &sketch::Analysis) -> Vec<u8> {
     let [wd, ht] = DRAWING;
     let mut px = vec![0u8; (wd * ht * 4) as usize];
     for pixel in px.chunks_mut(4) {
         pixel.copy_from_slice(&[32, 36, 40, 255]);
     }
-    let Some((d, a)) = shown else {
-        return px;
-    };
     const FREE: [u8; 4] = [240, 176, 64, 255];
     const FIXED: [u8; 4] = [90, 173, 189, 255];
     let curves: Vec<(Vec<[f64; 2]>, bool)> = (0..d.curves.len())
@@ -2163,7 +2154,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(a.freedoms, 4);
-        let px = drawing_pixels(Some((&d, &a)));
+        let px = drawing_pixels(&d, &a);
         let colour = |x: usize, y: usize| {
             let at = 4 * (y * DRAWING[0] as usize + x);
             [px[at], px[at + 1], px[at + 2]]

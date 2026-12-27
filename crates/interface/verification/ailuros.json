@@ -2658,7 +2658,7 @@
      "expected": "The editor, evaluator and STEP readback report 24816 mm³ with no mount. One occurrence weighs 0.062040 kg",
      "independent": "Multiply the remaining area of 80 × 40 − 14²/2 mm² by 8 mm and convert to mass at 2500 kg/m³",
      "units": "mm³ and kg",
-     "tolerance": "Displayed volume and mass to six decimal places in kg",
+     "tolerance": "Exact displayed volume in mm³ and assembly mass rounded to six decimal places in kg",
      "evidence": "Accepted volume, mount list, evaluation, STEP receipt, part mass and assembly subtotal",
      "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
     },

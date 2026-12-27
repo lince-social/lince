@@ -28,6 +28,8 @@ snapshot "open"
 click button "New part"
 wait for label "Part volume" value "no body yet"
 expect image "Part section" absent
+expect image "Part drawing" absent
+expect image "Face descendants" absent
 click field "Hole x"
 settle 0.4
 snapshot "holes"

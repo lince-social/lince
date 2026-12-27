@@ -6730,7 +6730,6 @@ mod tests {
 
     #[test]
     fn going_inactive_cancels_a_hand_drag_back_to_its_start() {
-        use super::HandMotion::*;
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::shell::placements::{Authority, Pose};
 
@@ -6774,6 +6773,7 @@ mod tests {
 
     #[test]
     fn keyboard_focus_loss_rejects_a_projected_release_and_clears_the_hand_cursor() {
+        use super::HandMotion::*;
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::shell::placements::{Authority, Pose};
         let (ends, _content, _dynamics) = lince_wire::channels().unwrap();

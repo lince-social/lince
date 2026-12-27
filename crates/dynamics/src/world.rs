@@ -333,7 +333,7 @@ struct Held {
     prev_tick: u64,
     pickup: Pose,
     pickup_inside: Vec<AreaId>,
-    review: Option<(CrossingReview, Option<lince_wire::Change>)>,
+    review: Option<review::HeldReview>,
 }
 
 #[derive(Clone, Debug)]
@@ -1076,12 +1076,12 @@ impl World {
             WorldCmd::PlanarDrop(drop) => self.planar_drop(*drop, out),
             WorldCmd::AddBody { row, spec } => self.add_body(row, spec, 0, out),
             WorldCmd::RemoveBody { row } => {
-                if !self.batch_command(row, None) {
-                    self.remove_body(row);
+                if !self.batch_command(row, None, out) {
+                    self.remove_body(row, out);
                 }
             }
             WorldCmd::Resize { row, size } => {
-                if !self.batch_command(row, Some(size)) {
+                if !self.batch_command(row, Some(size), out) {
                     self.resize(row, size);
                 }
             }
@@ -1098,7 +1098,7 @@ impl World {
                 row,
                 record,
                 review,
-            } => self.review(row, record, review),
+            } => self.review(row, record, review, out),
             WorldCmd::Release { row, vel, cancel } => self.release(row, vel, cancel, out),
             WorldCmd::SetCardPlane { area, frame, spec } => {
                 self.card_planes
@@ -1429,7 +1429,7 @@ impl World {
 
     fn add_body(&mut self, row: Row, spec: BodySpec, internal_flags: u32, out: &mut Outbox) {
         if self.rows.contains_key(&row) {
-            self.remove_body(row);
+            self.remove_body(row, out);
         }
         let mut spec = spec;
         spec.pose = self.sanitize_pose(spec.pose);
@@ -1485,13 +1485,13 @@ impl World {
         self.mark_changed(row);
     }
 
-    fn remove_body(&mut self, row: Row) {
+    fn remove_body(&mut self, row: Row, out: &mut Outbox) {
         let Some(slot) = self.rows.remove(&row) else {
             return;
         };
-        let b = self.slots[slot as usize].take().expect("row map");
-        if let Some((check, _)) = b.held.as_ref().and_then(|h| h.review.as_ref()) {
-            check.revoke();
+        let mut b = self.slots[slot as usize].take().expect("row map");
+        if let Some(review) = b.held.as_mut().and_then(|h| h.review.take()) {
+            review.finish(row, false, out);
         }
         self.free.push(slot);
         if let Some(rec) = b.record {
@@ -1545,8 +1545,8 @@ impl World {
         if b.record == record {
             return;
         }
-        if let Some((check, _)) = b.held.as_ref().and_then(|h| h.review.as_ref()) {
-            check.revoke();
+        if let Some(check) = b.held.as_ref().and_then(|h| h.review.as_ref()) {
+            check.token.revoke();
         }
         let old = std::mem::replace(&mut b.record, record);
         let eff: Vec<AreaId> = b
@@ -1635,8 +1635,8 @@ impl World {
         match &mut b.held {
             Some(held) => {
                 if held.target != t {
-                    if let Some((check, _)) = &held.review {
-                        check.revoke();
+                    if let Some(check) = &held.review {
+                        check.token.revoke();
                     }
                     held.prev_target = held.target;
                     held.prev_tick = held.target_tick;
@@ -1724,37 +1724,34 @@ impl World {
                 held: false,
             }));
         }
-        if let Some(rec) = record {
-            let (rec_left, rec_entered) = self.apply_record_diff(rec, &held.pickup_inside, &inside);
-            if let Some((review, expected)) = held.review {
-                let emitted = !cancel
-                    && self.reviewed_release(
-                        RecordMove {
-                            tick: self.tick,
-                            record: rec,
-                            row,
-                            left: rec_left,
-                            entered: rec_entered,
-                            inside: self.record_inside(rec),
-                            released: true,
-                        },
-                        &review,
-                        expected,
-                        out,
-                    );
-                out.content.push(DynContentEvent::ReviewedRelease {
-                    row,
-                    record: rec,
-                    review,
-                    emitted,
-                });
-            } else if !cancel {
-                if !rec_left.is_empty() || !rec_entered.is_empty() {
-                    self.record_moved(rec, row, rec_left, rec_entered, true, out);
-                }
-                out.content
-                    .push(DynContentEvent::Released { row, record: rec });
+        let (rec_left, rec_entered) = record
+            .map(|rec| self.apply_record_diff(rec, &held.pickup_inside, &inside))
+            .unwrap_or_default();
+        if let Some(review) = held.review {
+            let emitted = !cancel
+                && record == Some(review.record)
+                && self.reviewed_release(
+                    RecordMove {
+                        tick: self.tick,
+                        record: review.record,
+                        row,
+                        left: rec_left,
+                        entered: rec_entered,
+                        inside: self.record_inside(review.record),
+                        released: true,
+                    },
+                    &review,
+                    out,
+                );
+            review.finish(row, emitted, out);
+        } else if let Some(rec) = record
+            && !cancel
+        {
+            if !rec_left.is_empty() || !rec_entered.is_empty() {
+                self.record_moved(rec, row, rec_left, rec_entered, true, out);
             }
+            out.content
+                .push(DynContentEvent::Released { row, record: rec });
         }
         self.mark_changed(row);
         self.restart_graphs_of(row, Restart::Released);
@@ -1949,7 +1946,7 @@ impl World {
             .position(|b| b.specs.iter().any(|(r, _)| *r == row))
     }
 
-    fn batch_command(&mut self, row: Row, size: Option<[f64; 2]>) -> bool {
+    fn batch_command(&mut self, row: Row, size: Option<[f64; 2]>, out: &mut Outbox) -> bool {
         let Some(i) = self.batch_of(row) else {
             return false;
         };
@@ -1968,7 +1965,7 @@ impl World {
             None => {
                 b.world.drop_prelayout();
                 b.specs.retain(|(r, _)| *r != row);
-                b.world.remove_body(row);
+                b.world.remove_body(row, out);
             }
         }
         true

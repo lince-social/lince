@@ -1,5 +1,26 @@
 use super::*;
 
+#[derive(Clone, Debug)]
+pub(super) struct HeldReview {
+    pub(super) record: RecordKey,
+    pub(super) token: CrossingReview,
+    expected: Option<lince_wire::Change>,
+}
+
+impl HeldReview {
+    pub(super) fn finish(self, row: Row, emitted: bool, out: &mut Outbox) {
+        if !emitted {
+            self.token.revoke();
+        }
+        out.content.push(DynContentEvent::ReviewedRelease {
+            row,
+            record: self.record,
+            review: self.token,
+            emitted,
+        });
+    }
+}
+
 impl World {
     pub(super) fn decision(&self, mv: &RecordMove) -> Decision {
         decide(
@@ -55,7 +76,13 @@ impl World {
         })
     }
 
-    pub(super) fn review(&mut self, row: Row, record: RecordKey, review: CrossingReview) {
+    pub(super) fn review(
+        &mut self,
+        row: Row,
+        record: RecordKey,
+        review: CrossingReview,
+        out: &mut Outbox,
+    ) {
         let Some(mv) = self.proposed_release(row, record) else {
             review.answer(Err("The held Record has changed."));
             return;
@@ -66,8 +93,8 @@ impl World {
             .as_mut()
             .and_then(|body| body.held.as_mut())
             .expect("reviewed hold");
-        if let Some((old, _)) = held.review.take() {
-            old.revoke();
+        if let Some(old) = held.review.take() {
+            old.finish(row, false, out);
         }
         let outcome = match decision {
             Decision::Nothing => Ok(None),
@@ -76,18 +103,22 @@ impl World {
             Decision::Pause { .. } => Err("Review the repeated Area crossing before moving again."),
             Decision::Defer => Err("Wait for the previous Area change before moving again."),
         };
-        held.review = Some((review.clone(), outcome.clone().ok().flatten()));
+        held.review = Some(HeldReview {
+            record,
+            token: review.clone(),
+            expected: outcome.clone().ok().flatten(),
+        });
         review.answer(outcome.map(|change| (self.id, change)));
     }
 
     pub(super) fn invalidate_reviews(&self) {
         for &row in &self.held {
-            if let Some((check, _)) = self
+            if let Some(check) = self
                 .body(row)
                 .and_then(|b| b.held.as_ref())
                 .and_then(|h| h.review.as_ref())
             {
-                check.revoke();
+                check.token.revoke();
             }
         }
     }
@@ -95,8 +126,7 @@ impl World {
     pub(super) fn reviewed_release(
         &mut self,
         mv: RecordMove,
-        review: &CrossingReview,
-        expected: Option<lince_wire::Change>,
+        review: &HeldReview,
         out: &mut Outbox,
     ) -> bool {
         let decision = self.decision(&mv);
@@ -107,7 +137,10 @@ impl World {
         let Decision::Write(change) = &decision else {
             return false;
         };
-        if !review.valid() || review.digest().is_none() || Some(change) != expected.as_ref() {
+        if !review.token.valid()
+            || review.token.digest().is_none()
+            || Some(change) != review.expected.as_ref()
+        {
             return false;
         }
         self.trig.commit(&mv, &decision, &self.trigger_settings());
@@ -115,7 +148,7 @@ impl World {
             world: self.id,
             row: mv.row,
             change: change.clone(),
-            review: review.clone(),
+            review: review.token.clone(),
         });
         true
     }

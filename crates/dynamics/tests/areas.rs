@@ -851,3 +851,70 @@ fn held_review_detects_conflicting_rules_before_any_record_or_membership_change(
     assert!(writes(&out).is_empty());
     assert_eq!(w.record_inside(7), vec![1]);
 }
+
+#[test]
+fn superseding_or_removing_a_review_releases_the_original_marker_once() {
+    use lince_wire::dynamics::{BodyChange, CrossingReview};
+
+    for mode in ["supersede", "remove", "reassign", "detach"] {
+        let mut w = world();
+        kanban(&mut w);
+        record_card(&mut w, 10, 0., 0., 7);
+        drag(&mut w, 10, [0., 0.], [800., 0.], 40);
+        let check = |w: &mut lince_dynamics::World, id: &str| {
+            let (review, answer) = CrossingReview::open(id.into());
+            let out = apply(
+                w,
+                WorldCmd::Review {
+                    row: 10,
+                    record: 7,
+                    review: review.clone(),
+                },
+            );
+            assert!(answer.try_recv().unwrap().unwrap().1.is_some());
+            assert!(review.approve(format!("digest-{id}")));
+            (review, out)
+        };
+        let (first, pending) = check(&mut w, "first");
+        assert!(pending.content.is_empty());
+        let release = WorldCmd::Release {
+            row: 10,
+            vel: Some([0.; 3]),
+            cancel: false,
+        };
+        let out = match mode {
+            "supersede" => {
+                let (second, replaced) = check(&mut w, "second");
+                let out = apply(&mut w, release.clone());
+                assert!(matches!(&out.content[..], [
+                    DynContentEvent::ReviewedWrite { review, .. },
+                    DynContentEvent::ReviewedRelease { review: r, emitted: true, .. }
+                ] if review == &second && r == &second));
+                replaced
+            }
+            "remove" => apply(&mut w, WorldCmd::RemoveBody { row: 10 }),
+            _ => {
+                let changed = apply(
+                    &mut w,
+                    WorldCmd::SetBody {
+                        row: 10,
+                        change: BodyChange::Record((mode == "reassign").then_some(8)),
+                    },
+                );
+                assert!(changed.content.is_empty());
+                apply(&mut w, release.clone())
+            }
+        };
+        assert!(!first.valid(), "{mode}");
+        assert!(
+            matches!(&out.content[..], [
+            DynContentEvent::ReviewedRelease {
+                review, row: 10, record: 7, emitted: false,
+            }
+        ] if review == &first),
+            "{mode}: {:?}",
+            out.content
+        );
+        assert!(apply(&mut w, release).content.is_empty());
+    }
+}

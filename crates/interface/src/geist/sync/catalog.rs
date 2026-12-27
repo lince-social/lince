@@ -1,4 +1,5 @@
 use super::*;
+use ui::workspace::Expectation;
 use ui::{access,blobs,directory,location,offers,organ,plugins,transfer,workspace};
 
 #[derive(Clone, Copy)]
@@ -146,8 +147,8 @@ declarations! {
         units [];
         tuples [];
         named [
-            Capture{selected_only:bool,host:String,colours:bool,expected:Option<workspace::Expectation>},
-            CompareSelection{baseline:Value,host:String,colours:bool,expected:Option<workspace::Expectation>},
+            Capture{selected_only:bool,host:String,colours:bool,expected:Option<Expectation>},
+            CompareSelection{baseline:Value,host:String,colours:bool,expected:Option<Expectation>},
             BoardFeed{host:String,query:Value},
             EditBoardField{host:String,lease:String,uid:String,field:String,baseline:Value,value:String},
             FollowProtein{host:String,query:Value},

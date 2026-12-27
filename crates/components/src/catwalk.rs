@@ -78,7 +78,7 @@ impl Board {
         }
         w.set(self.cursor, Some(i));
         if self.held.get() && w.focus.is_some_and(|(_, n)| n == self.node) {
-            self.game.borrow_mut().flag(i);
+            self.game.borrow_mut().space(i);
             w.notify(self.changed.id);
         }
     }

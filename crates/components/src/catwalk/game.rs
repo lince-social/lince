@@ -165,7 +165,7 @@ impl Game {
         }
     }
 
-    pub fn flag(&mut self, i: usize) {
+    fn flag(&mut self, i: usize) {
         if self.phase.finished() || self.tiles[i].open {
             return;
         }
@@ -263,7 +263,7 @@ mod tests {
     }
 
     #[test]
-    fn a_number_requires_the_exact_flag_count_and_an_explicit_press() {
+    fn a_number_clears_neighbours_only_with_the_exact_flag_count() {
         let mut game = corner();
         game.space(0);
         assert_eq!(game.opened, 1);
@@ -272,7 +272,6 @@ mod tests {
         game.space(0);
         assert_eq!(game.opened, 1);
         game.space(3);
-        game.flag(0);
         assert_eq!(game.opened, 1);
         game.space(0);
         assert_eq!(game.face(1), Face::Flag);

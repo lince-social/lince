@@ -91,6 +91,30 @@ fn holding_space_toggles_once_per_visit_and_stops_on_release_or_blur() {
 }
 
 #[test]
+fn holding_space_clears_a_number_on_entry_once_its_flags_match() {
+    let mut d = setup();
+    d.resize(1, [106., 144.]);
+    d.pump();
+    let centre = tile(&d, 2, 2);
+    let top = tile(&d, 1, 2);
+    let right = tile(&d, 2, 3);
+    let corner = tile(&d, 1, 1);
+    fastrand::seed(2);
+    assert!(d.click_at(point(&d, centre)));
+    assert_eq!(face(&d, centre), "2");
+
+    d.hover(Some(point(&d, top)));
+    space(&mut d, true, false);
+    d.hover(Some(point(&d, centre)));
+    assert_eq!(face(&d, corner), "Covered");
+    d.hover(Some(point(&d, right)));
+    assert_eq!(face(&d, corner), "Covered");
+    d.hover(Some(point(&d, centre)));
+    assert_eq!(face(&d, corner), "1");
+    assert!(d.find(Role::Label, "Won").is_some());
+}
+
+#[test]
 fn toolbar_keeps_stats_and_actions_separate_above_the_board() {
     let mut d = setup();
     for width in [556., 384., 342., 256., 196., 556.] {

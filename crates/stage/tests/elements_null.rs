@@ -336,7 +336,28 @@ fn a_revealed_toolbar_shows_on_its_trigger_stays_a_moment_and_stays_in_edit_mode
         pos: [11.0, 469.0],
         kind: PointerCtl::Motion,
     });
-    wait("revealed", || has_toolbar(&mut stage));
+    assert!(!has_toolbar(&mut stage), "no flash on entry");
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 100.0],
+        kind: PointerCtl::Motion,
+    });
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(!has_toolbar(&mut stage), "passing over cancels the reveal");
+    use std::sync::atomic::Ordering::Relaxed;
+    let hidden = stage.status.demanded.load(Relaxed);
+    let entered = Instant::now();
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [11.0, 469.0],
+        kind: PointerCtl::Motion,
+    });
+    assert!(
+        stage.wait_until(PATIENCE, |s| s.demanded.load(Relaxed) > hidden),
+        "a stationary pointer reveals the controls without another event"
+    );
+    assert!(has_toolbar(&mut stage));
+    assert!(entered.elapsed() >= Duration::from_millis(80));
     stage.send(StageCtl::Pointer {
         output: 0,
         pos: [180.0, 456.0],
@@ -350,7 +371,11 @@ fn a_revealed_toolbar_shows_on_its_trigger_stays_a_moment_and_stays_in_edit_mode
         pos: [600.0, 100.0],
         kind: PointerCtl::Motion,
     });
-    wait("hidden after the delay", || !has_toolbar(&mut stage));
+    assert!(
+        stage.wait_until(PATIENCE, |s| s.demanded.load(Relaxed) == hidden),
+        "the controls disappear without another event"
+    );
+    assert!(!has_toolbar(&mut stage));
     assert!(
         left.elapsed() >= Duration::from_millis(80),
         "not before its 80 ms"

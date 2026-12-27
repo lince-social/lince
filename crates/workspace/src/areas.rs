@@ -673,7 +673,9 @@ impl Areas {
                         w.set(heard.targeting, None);
                     }
                 }
-                ShellEvent::CanvasZoom { workspace, zoom } => {
+                ShellEvent::CanvasView {
+                    workspace, zoom, ..
+                } => {
                     let mut z = heard.zooms.borrow_mut();
                     match z.iter_mut().find(|(ws, _)| ws == workspace) {
                         Some(e) => e.1 = *zoom,

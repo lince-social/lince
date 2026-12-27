@@ -409,8 +409,25 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
             ..Default::default()
         },
     );
+    bell_at(w, root, log, BELL_BUTTON_TOP);
+}
+
+pub fn toolbar_bell(w: &mut World, parent: NodeIdx, log: &Rc<Log>) -> NodeIdx {
+    let slot = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: Dir::Free,
+            ..LayoutStyle::default().fixed(40.0, 40.0)
+        },
+        Visual::NONE,
+    );
+    bell_at(w, slot, log, 0.0)
+}
+
+fn bell_at(w: &mut World, root: NodeIdx, log: &Rc<Log>, top: f32) -> NodeIdx {
     let mut hl = LayoutStyle::row();
-    hl.free_pos = [0.0, BELL_BUTTON_TOP];
+    hl.free_pos = [0.0, top];
     let holder = w.node(root, NodeKind::Box, hl, Visual::NONE);
     let l = log.clone();
     let item = Some(w.rows.item[root as usize]);
@@ -449,7 +466,7 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
     let mut gl = LayoutStyle::column()
         .fixed(20.0, 20.0)
         .align(Align::Centre, Align::Centre);
-    gl.free_pos = [20.0, 8.0];
+    gl.free_pos = [20.0, top];
     let badge = w.node(root, NodeKind::Box, gl, Visual::NONE);
     let l = log.clone();
     w.bound_label(
@@ -481,6 +498,7 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
             },
         );
     });
+    b
 }
 
 pub(crate) fn panel(

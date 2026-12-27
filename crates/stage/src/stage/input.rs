@@ -350,7 +350,7 @@ pub(crate) struct Seat {
     pub held: Vec<HeldBack>,
     #[cfg(feature = "measure")]
     pub traces: std::collections::VecDeque<InputTrace>,
-    pub zoom_reported: Vec<(u8, f64)>,
+    pub view_reported: Vec<(u8, f64, bool)>,
     pub value_move: Option<(ItemId, NodeRef, u32, [f32; 2])>,
     pub clips: std::collections::HashMap<u32, (u32, [f32; 4], [f32; 4])>,
     #[cfg(feature = "measure")]
@@ -525,7 +525,7 @@ impl Default for Seat {
             held: Vec::new(),
             #[cfg(feature = "measure")]
             traces: std::collections::VecDeque::new(),
-            zoom_reported: Vec::new(),
+            view_reported: Vec::new(),
             value_move: None,
             clips: std::collections::HashMap::new(),
             #[cfg(feature = "measure")]
@@ -645,7 +645,7 @@ impl<H: Host> Stage<H> {
         view_point_with(view, &view.camera, pos)
     }
 
-    pub(super) fn view_of_row(&self, o: usize, row: Row) -> Option<u32> {
+    pub(crate) fn view_of_row(&self, o: usize, row: Row) -> Option<u32> {
         let ws = *self.shell.placements.workspace.get(row as usize)?;
         self.outputs.get(o)?.views.iter().rev().copied().find(|&v| {
             self.shell.views[v as usize].workspace == ws
@@ -2089,7 +2089,7 @@ impl<H: Host> Stage<H> {
         if let Some((item, node)) = self.seat.hover.take() {
             self.send_pointer(item, node, 0, PointerKind::Leave, [0.0, 0.0], t_dev);
         }
-        self.reveal_hover(None, now_ns());
+        self.reveal_hover(None, None, now_ns());
         self.tooltip_hover(None);
         self.hover_region(None);
         if self.seat.pointer_focus.is_some_and(|w| self.holds_lock(w)) {
@@ -3041,6 +3041,7 @@ impl<H: Host> Stage<H> {
                 if self.move_kanban_plane(row, view, o, pos) {
                     return;
                 }
+                self.stop_drag_follow(view, row);
                 let world = self.view_point(view, pos);
                 self.move_row(row, world[0] - offset[0], world[1] - offset[1]);
                 self.hold_moved(row);
@@ -3184,7 +3185,7 @@ impl<H: Host> Stage<H> {
                     Some(Hit::Item { item, .. }) => Some(item),
                     _ => None,
                 };
-                self.reveal_hover(hit_item, now_ns());
+                self.reveal_hover(hit_item, Some((o, pos)), now_ns());
                 let tip = match hit {
                     Some(Hit::Item {
                         item,
@@ -3583,6 +3584,17 @@ impl<H: Host> Stage<H> {
                 };
             }
             _ => {}
+        }
+    }
+
+    fn stop_drag_follow(&mut self, view: u32, row: Row) {
+        if !self.tiled_member(row)
+            && let Some(slide) = self.seat.slides.get_mut(view as usize)
+            && slide.is_some_and(|(_, target)| {
+                target == row || self.seat.moving.iter().any(|m| m.0 == target)
+            })
+        {
+            *slide = None;
         }
     }
 
@@ -4165,9 +4177,19 @@ impl<H: Host> Stage<H> {
         };
         match op {
             CameraOp::Recenter => self.user_camera(view, [0.0, 0.0], cam.zoom),
-            CameraOp::Zoom(f) => self.user_camera(view, cam.centre, zoom(cam.zoom * f)),
-            CameraOp::ZoomTo(z) => self.user_camera(view, cam.centre, zoom(z)),
-            CameraOp::ResetZoom => self.user_camera(view, cam.centre, 1.0),
+            CameraOp::Zoom(_) | CameraOp::ZoomTo(_) | CameraOp::ResetZoom => {
+                let z = match op {
+                    CameraOp::Zoom(f) => zoom(cam.zoom * f),
+                    CameraOp::ZoomTo(z) => zoom(z),
+                    _ => 1.0,
+                };
+                let ws = self.shell.views[view as usize].workspace;
+                if self.workspace_tiled(ws) {
+                    self.set_tiled_zoom(ws, z as f32);
+                } else {
+                    self.user_camera(view, cam.centre, z);
+                }
+            }
             CameraOp::BringHere => self.bring_here(view),
             CameraOp::Frame {
                 rect,
@@ -4261,7 +4283,7 @@ impl<H: Host> Stage<H> {
         self.placements_changed_by_user(&changed);
     }
 
-    pub(crate) fn report_zoom(&mut self) {
+    pub(crate) fn report_canvas_view(&mut self) {
         for o in 0..self.outputs.len() {
             let Some(view) = self.outputs[o]
                 .views
@@ -4276,15 +4298,19 @@ impl<H: Host> Stage<H> {
                 self.shell.views[view as usize].workspace,
                 self.shell.views[view as usize].camera.zoom,
             );
-            if self.seat.zoom_reported.len() <= o {
-                self.seat.zoom_reported.resize(o + 1, (u8::MAX, f64::NAN));
+            let tiled = self.workspace_tiled(workspace);
+            if self.seat.view_reported.len() <= o {
+                self.seat
+                    .view_reported
+                    .resize(o + 1, (u8::MAX, f64::NAN, false));
             }
-            if self.seat.zoom_reported[o] != (workspace, zoom) {
-                self.seat.zoom_reported[o] = (workspace, zoom);
-                self.links.ui_tx.send(UiEvent::CanvasZoom {
+            if self.seat.view_reported[o] != (workspace, zoom, tiled) {
+                self.seat.view_reported[o] = (workspace, zoom, tiled);
+                self.links.ui_tx.send(UiEvent::CanvasView {
                     workspace,
                     output: o as u8,
                     zoom,
+                    tiled,
                 });
             }
         }
@@ -4959,7 +4985,7 @@ impl<H: Host> Stage<H> {
         self.mode_trial_tick(now_ns());
         self.arrangement_trial_tick(now_ns());
         self.switcher_tick();
-        self.report_zoom();
+        self.report_canvas_view();
         self.report_shown();
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {
             let mut out = std::mem::take(&mut self.seat.deliveries);
@@ -5726,7 +5752,7 @@ impl<H: Host> Stage<H> {
         if let Some((item, node)) = self.seat.hover.take() {
             self.send_pointer(item, node, 0, PointerKind::Leave, [0.0, 0.0], now);
         }
-        self.reveal_hover(None, now);
+        self.reveal_hover(None, None, now);
         self.seat.keyboard.cancel_repeat();
         self.flush_deliveries();
     }

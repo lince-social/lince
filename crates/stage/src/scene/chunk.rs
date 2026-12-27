@@ -35,6 +35,7 @@ pub struct ItemContent {
     pub row: Row,
     pub chunks: Vec<Chunk>,
     pub summary_chunk: Option<Chunk>,
+    pub hide_placeholder: bool,
     pub opaque: Option<Rect>,
     pub serial: u64,
     pub spans: Vec<Span>,
@@ -64,6 +65,7 @@ impl ItemContent {
     pub fn drawn_level(&self, lod: Lod) -> Lod {
         match lod {
             Lod::Live if !self.chunks.is_empty() => Lod::Live,
+            Lod::Live if self.hide_placeholder => Lod::Hidden,
             Lod::Live | Lod::Summary if self.summary_chunk.is_some() => Lod::Summary,
             Lod::Hidden => Lod::Hidden,
             _ => Lod::Proxy,
@@ -91,6 +93,19 @@ mod tests {
         assert_eq!(item.drawn_level(Lod::Live), Lod::Live);
         assert_eq!(item.drawn_level(Lod::Proxy), Lod::Proxy);
         assert_eq!(item.drawn_level(Lod::Hidden), Lod::Hidden);
+    }
+
+    #[test]
+    fn a_revealed_control_waits_for_its_buttons_without_flashing_a_title() {
+        let mut item = ItemContent {
+            hide_placeholder: true,
+            ..Default::default()
+        };
+        assert_eq!(item.drawn_level(Lod::Live), Lod::Hidden);
+        item.summary_chunk = Some(Chunk::default());
+        assert_eq!(item.drawn_level(Lod::Live), Lod::Hidden);
+        item.chunks.push(Chunk::default());
+        assert_eq!(item.drawn_level(Lod::Live), Lod::Live);
     }
 
     #[test]

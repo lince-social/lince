@@ -256,10 +256,11 @@ pub enum UiEvent {
         phase: ValuePhase,
     },
     ItemBlock { first: ItemId, count: u32 },
-    CanvasZoom {
+    CanvasView {
         workspace: u8,
         output: u8,
         zoom: f64,
+        tiled: bool,
     },
     WorkspaceShown { output: u8, workspace: u8 },
     Frame {

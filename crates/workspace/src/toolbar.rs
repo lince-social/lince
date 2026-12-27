@@ -14,7 +14,9 @@ pub const CONTROL_H: f32 = 40.0;
 pub const EDIT_W: f32 = 40.0;
 pub const ROW_H: f32 = CONTROL_H + 2.0 * PAD;
 pub const CORNER: f32 = look::MIN_TARGET;
-pub const SIZE: [f32; 2] = [553.0, ROW_H];
+pub const REVEAL_MS: u32 = 200;
+pub const SIZE: [f32; 2] = [strip_width(), ROW_H];
+pub type Bell = Rc<dyn Fn(&mut World, NodeIdx) -> NodeIdx>;
 pub const ZOOM_STEP: f64 = 1.2;
 
 pub const EDIT_OFF: &str = "Edit mode";
@@ -45,14 +47,14 @@ pub enum Control {
 }
 
 pub const CONTROLS: [(Control, f32); 9] = [
-    (Control::Focus, 58.0),
-    (Control::Tiling, 76.0),
-    (Control::View, 59.0),
+    (Control::Focus, 80.0),
+    (Control::Tiling, 112.0),
+    (Control::View, 60.0),
     (Control::Floor, 40.0),
     (Control::Recenter, 40.0),
     (Control::BringHere, 40.0),
     (Control::ZoomOut, 40.0),
-    (Control::Percent, 58.0),
+    (Control::Percent, 64.0),
     (Control::ZoomIn, 40.0),
 ];
 pub const GAP: f32 = 6.0;
@@ -62,15 +64,25 @@ pub const WHEEL_STEP: f32 = 24.0;
 
 pub use look::control_visual;
 
-fn control(w: &mut World, parent: NodeIdx, min: f32, pad: f32) -> NodeIdx {
-    let l = LayoutStyle {
-        padding: [pad, 0.0, pad, 0.0],
-        min: [min, 0.0],
-        ..LayoutStyle::row()
-            .h(Sizing::Fixed(CONTROL_H))
-            .align(Align::Centre, Align::Centre)
-    };
-    w.node(parent, NodeKind::Box, l, control_visual())
+const fn strip_width() -> f32 {
+    let mut width = PAD * 2.0 + EDIT_W + GAP + CONTROL_H;
+    let mut i = 0;
+    while i < CONTROLS.len() {
+        width += GAP + CONTROLS[i].1;
+        i += 1;
+    }
+    width
+}
+
+fn control(w: &mut World, parent: NodeIdx, width: f32) -> NodeIdx {
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(width, CONTROL_H)
+            .align(Align::Centre, Align::Centre),
+        control_visual(),
+    )
 }
 
 fn rename(w: &mut World, n: NodeIdx, name: Arc<str>) {
@@ -87,7 +99,7 @@ fn strip_group(item: ItemId) -> u64 {
     0x5442_0000_0000_0000 | u64::from(item)
 }
 
-pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
+pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8, bell: Option<Bell>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
@@ -169,9 +181,13 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
                 let x = w.scroll_group_offset(group).map_or(0.0, |o| o[0]);
                 w.scroll_group_to(group, [x + (steps[0] + steps[1]) * WHEEL_STEP, 0.0]);
             });
-        for &(c, min) in &CONTROLS {
-            let n = make_control(w, strip, c, min, &model, item, workspace);
+        for &(c, width) in &CONTROLS {
+            let n = make_control(w, strip, c, width, &model, item, workspace);
             w.rows.handlers.entry(n).or_default().wheel = Some(wheel.clone());
+        }
+        if let Some(bell) = &bell {
+            let button = bell(w, strip);
+            w.rows.handlers.entry(button).or_default().wheel = Some(wheel);
         }
     })
 }
@@ -180,14 +196,14 @@ fn make_control(
     w: &mut World,
     parent: NodeIdx,
     c: Control,
-    min: f32,
+    width: f32,
     m: &Rc<Model>,
     item: ItemId,
     workspace: u8,
 ) -> NodeIdx {
     match c {
         Control::Tiling => {
-            let tiling = control(w, parent, min, 10.0);
+            let tiling = control(w, parent, width);
             let m1 = m.clone();
             look::tip_label(
                 w,
@@ -211,7 +227,7 @@ fn make_control(
             tiling
         }
         Control::View => {
-            let view = control(w, parent, min, 6.0);
+            let view = control(w, parent, width);
             let m1 = m.clone();
             look::make_button(w, view, Some(VIEW.into()), move |w| {
                 let spatial = w.untrack(|w| m1.is_spatial(w, workspace));
@@ -232,7 +248,7 @@ fn make_control(
         }
         Control::Percent => {
             let m1 = m.clone();
-            let pct = control(w, parent, min, 10.0);
+            let pct = control(w, parent, width);
             w.bound_label(
                 pct,
                 LayoutStyle::default(),
@@ -253,7 +269,7 @@ fn make_control(
             pct
         }
         Control::Focus => {
-            let b = control(w, parent, min, 10.0);
+            let b = control(w, parent, width);
             w.bound_label(b, LayoutStyle::default(), look::text(CAPTION, INK), |w| {
                 Arc::from(look::tr(if w.keyboard_held() {
                     look::Tr::UnfocusTarget
@@ -303,7 +319,6 @@ fn make_control(
                     CameraOp::Zoom(ZOOM_STEP),
                 ),
             };
-            let _ = min;
             let b = icon::icon_button(w, parent, glyph, name, move |w| {
                 w.camera(item, op);
                 match c {
@@ -393,7 +408,7 @@ mod tests {
     #[test]
     fn the_default_box_holds_the_edit_toggle_and_every_control() {
         let row: f32 = CONTROLS.iter().map(|(_, w)| GAP + w).sum();
-        assert_eq!(SIZE[0], 2.0 * PAD + EDIT_W + row);
+        assert_eq!(SIZE[0], 2.0 * PAD + EDIT_W + row + GAP + CONTROL_H);
     }
 
     #[test]

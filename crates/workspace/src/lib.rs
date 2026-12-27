@@ -311,7 +311,26 @@ impl Workspace {
     }
 
     pub fn declare(&self, w: &mut World, item: ItemId, kind: Kind, title: &str, workspace: u8) {
-        w.add_item(item, title, self.builder_in(kind, workspace));
+        self.declare_with(w, item, kind, title, workspace, None);
+    }
+
+    pub fn declare_with(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        kind: Kind,
+        title: &str,
+        workspace: u8,
+        bell: Option<toolbar::Bell>,
+    ) {
+        let builder = match (kind, bell) {
+            (Kind::Toolbar, Some(bell)) => {
+                let m = self.model();
+                toolbar::toolbar(m.clone(), m.edit, workspace, Some(bell))
+            }
+            _ => self.builder_in(kind, workspace),
+        };
+        w.add_item(item, title, builder);
         w.set_immediate(item, true);
         let mut d = self.shared.declared.borrow_mut();
         d.retain(|(_, i, _)| *i != item);
@@ -331,7 +350,9 @@ impl Workspace {
         let ws = self.clone();
         w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
             ShellEvent::Mode { edit } => ws.set_edit_mode(w, *edit),
-            ShellEvent::CanvasZoom { workspace, zoom } => {
+            ShellEvent::CanvasView {
+                workspace, zoom, ..
+            } => {
                 let m = &ws.shared.model;
                 if w.with(m.zooms, |z| z.get(workspace) != Some(zoom)) {
                     let mut z = w.peek(m.zooms).unwrap_or_default();
@@ -515,7 +536,7 @@ impl Workspace {
                     size: toolbar::SIZE,
                 },
                 layer: layer::CORNER,
-                show: Show::RevealedBy(Kind::CornerMark, 1000),
+                show: Show::RevealedBy(Kind::CornerMark, toolbar::REVEAL_MS),
             },
             DefaultElement {
                 kind: Kind::EditPanel,
@@ -588,7 +609,7 @@ impl Workspace {
         let s = self.shared.clone();
         let m = s.model.clone();
         match kind {
-            Kind::Toolbar => toolbar::toolbar(m.clone(), m.edit, workspace),
+            Kind::Toolbar => toolbar::toolbar(m.clone(), m.edit, workspace, None),
             Kind::CornerMark => toolbar::corner(toolbar::CORNER_COLOUR),
             Kind::EditPanel => edit::panel(m.clone(), m.edit, s.panel.clone(), workspace),
             Kind::Palette => Rc::new(move |w: &mut World, item, root| {
@@ -819,7 +840,10 @@ mod tests {
         let d = Workspace::defaults();
         assert_eq!(d.len(), 8);
         let toolbar = d.iter().find(|e| e.kind == Kind::Toolbar).unwrap();
-        assert_eq!(toolbar.show, Show::RevealedBy(Kind::CornerMark, 1000));
+        assert_eq!(
+            toolbar.show,
+            Show::RevealedBy(Kind::CornerMark, toolbar::REVEAL_MS)
+        );
         let panel = d.iter().find(|e| e.kind == Kind::EditPanel).unwrap();
         assert_eq!(
             (panel.placement, panel.show),

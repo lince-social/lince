@@ -442,6 +442,71 @@ fn members_follow_the_workspace_and_gestures_reorder_and_size_columns() {
 }
 
 #[test]
+fn dragging_a_followed_item_twice_keeps_the_free_camera_still() {
+    let mut r = start();
+    let item = r.items[0];
+    r.stage.send(StageCtl::FocusFollow { item });
+    r.wait_camera("centred", |c, _| c == [-250.0, -100.0]);
+    assert!(r.stage.settle(Duration::from_millis(60), PATIENCE));
+    r.stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::SUPER),
+    });
+    for (from, to) in [(400.0, 520.0), (520.0, 430.0)] {
+        for (x, kind) in [
+            (from, PointerCtl::Motion),
+            (
+                from,
+                PointerCtl::Press {
+                    button: button::LEFT,
+                },
+            ),
+            (to, PointerCtl::Motion),
+            (
+                to,
+                PointerCtl::Release {
+                    button: button::LEFT,
+                },
+            ),
+        ] {
+            r.stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [x, 240.0],
+                kind,
+            });
+        }
+        r.wait_box(item, "dragged", ([to - 650.0, -100.0], [200.0, 100.0]));
+        assert!(r.stage.settle(Duration::from_millis(60), PATIENCE));
+        assert_eq!(r.stage.probe(0).unwrap().centre, [-250.0, -100.0]);
+    }
+    r.stage.stop().expect("clean stop");
+}
+
+#[test]
+fn explicit_zoom_changes_the_focused_strip_and_free_keeps_its_own_camera() {
+    use lince_wire::screen::CameraOp;
+    let mut r = start();
+    let [a, b, _] = r.items;
+    r.focus(a);
+    r.command(command::TOGGLE_TILING);
+    r.wait_box(a, "first tile", ([-200.0, 0.0], [400.0, 480.0]));
+    r.call(|s| s.camera_op(0, CameraOp::Zoom(1.0 / 1.2)));
+    r.wait_camera("zoom out", |_, z| (z - 1.0 / 1.2).abs() < 1e-6);
+    r.focus(b);
+    r.call(|s| s.camera_op(0, CameraOp::Zoom(1.2)));
+    r.wait_camera("zoom back in", |_, z| (z - 1.0).abs() < 1e-6);
+    r.call(|s| s.camera_op(0, CameraOp::Zoom(1.2)));
+    r.wait_camera("zoom past 100%", |_, z| (z - 1.2).abs() < 1e-6);
+    assert_eq!(r.arrangements().last().unwrap().zoom, 1.2);
+    r.command(command::TOGGLE_TILING);
+    r.wait_camera("free camera", |_, z| z == 1.0);
+    r.command(command::TOGGLE_TILING);
+    r.wait_camera("tiled zoom retained", |_, z| (z - 1.2).abs() < 1e-6);
+    r.call(|s| s.camera_op(0, CameraOp::ResetZoom));
+    r.wait_camera("reset zoom", |_, z| z == 1.0);
+    r.stage.stop().expect("clean stop");
+}
+
+#[test]
 fn a_row_a_column_a_grid_and_the_tiled_view() {
     let mut r = start();
     let [a, b, c] = r.items;

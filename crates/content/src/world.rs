@@ -393,7 +393,7 @@ pub enum ShellEvent {
         items: Vec<ItemId>,
         windows: Vec<lince_wire::WindowId>,
     },
-    CanvasZoom { workspace: u8, zoom: f64 },
+    CanvasView { workspace: u8, zoom: f64, tiled: bool },
     WorkspaceShown { output: u8, workspace: u8 },
     Frame { item: ItemId, time: u64, interval: u64 },
     Presented { item: ItemId, stamp: u64, time: u64 },

@@ -53,7 +53,8 @@ New windows take keyboard focus by default. To turn this off, open **Customizati
 | Mod + Backspace | Focus or unfocus |
 | Mod + Space | Tiled view |
 | Mod + Shift + Space | Overview |
-| Mod + Minus, Mod + Shift + Equal | Zoom out, zoom in |
+| Mod + Minus | Zoom out in free or tiled layout |
+| Mod + Equal or Mod + Shift + Equal (+) | Zoom in on the canvas |
 | Alt + Tab, Alt + Shift + Tab | The next and previous recent window |
 | Mod + 1–9 | Select a workspace |
 | Mod + Shift + 1–9 | Move the selection, or the focused item, to a workspace |
@@ -74,6 +75,8 @@ New windows take keyboard focus by default. To turn this off, open **Customizati
 | Ctrl + Alt + Backspace | End the physical session |
 
 Change a chord in the edit panel's **Shortcuts** page (Alt + E opens edit mode). The bindings are saved in `interface.lingua` in Lince's data directory, and Park keeps them while a program has the keyboard. Commands without a default chord (the layouts, compact groups, scratch items, magnification and more) are in the same list and in Operation, where `/session/logout` logs out.
+
+In **Shortcuts**, change **Zoom in** or **Zoom out** to rebind canvas zoom. The extra Mod + Equal shortcut applies only with the default **Zoom in** binding. Free and tiled layouts keep separate zoom levels. Click the percentage in the bottom-left controls to reset the current layout to 100%.
 
 ## Choose external programs
 

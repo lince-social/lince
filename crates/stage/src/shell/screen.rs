@@ -56,8 +56,8 @@ struct HighlightRec {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct RevealRec {
     trigger: ItemId,
-    hide_ms: u32,
-    over: bool,
+    delay_ms: u32,
+    hovered: bool,
     until: Option<Ns>,
 }
 
@@ -747,7 +747,11 @@ impl<H: Host> Stage<H> {
         {
             return;
         }
-        self.screen.reveals.remove(&row);
+        if self.screen.reveals.remove(&row).is_some()
+            && let ContentRef::Native(item) = self.shell.placements.content[row as usize]
+        {
+            self.items[item as usize].hide_placeholder = false;
+        }
         self.screen.visible.insert(row, visible);
         self.apply_visible(row);
     }
@@ -786,12 +790,13 @@ impl<H: Host> Stage<H> {
             return;
         };
         self.screen.visible.remove(&row);
+        self.items[item as usize].hide_placeholder = true;
         self.screen.reveals.insert(
             row,
             RevealRec {
                 trigger,
-                hide_ms,
-                over: false,
+                delay_ms: hide_ms,
+                hovered: false,
                 until: None,
             },
         );
@@ -803,7 +808,12 @@ impl<H: Host> Stage<H> {
         self.screen.reveals.get(&row).map(|r| r.trigger)
     }
 
-    pub(crate) fn reveal_hover(&mut self, hit: Option<ItemId>, now: Ns) {
+    pub(crate) fn reveal_hover(
+        &mut self,
+        hit: Option<ItemId>,
+        pointer: Option<(usize, [f64; 2])>,
+        now: Ns,
+    ) {
         if self.screen.reveals.is_empty() {
             return;
         }
@@ -814,18 +824,27 @@ impl<H: Host> Stage<H> {
                 Some(ContentRef::Native(i)) => Some(*i),
                 _ => None,
             };
+            let inside = !self.shell.placements.hidden(row)
+                && pointer.is_some_and(|(output, pos)| {
+                    let Some(view) = self.view_of_row(output, row) else {
+                        return false;
+                    };
+                    let [x, y] = self.view_point(view, pos);
+                    let b = self.shell.placements.bounds(row);
+                    x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1
+                });
             let Some(r) = self.screen.reveals.get_mut(&row) else {
                 continue;
             };
-            let over = hit.is_some()
-                && (hit == item || hit == Some(r.trigger) || sibling == Some(r.trigger));
-            if r.over && !over {
-                r.until = Some(now + Ns::from(r.hide_ms) * 1_000_000);
-            }
-            if over {
+            let over = inside
+                || hit.is_some()
+                    && (hit == item || hit == Some(r.trigger) || sibling == Some(r.trigger));
+            if over == r.hovered {
                 r.until = None;
+            } else {
+                r.until
+                    .get_or_insert(now + Ns::from(r.delay_ms) * 1_000_000);
             }
-            r.over = over;
         }
         self.update_reveals(now);
     }
@@ -839,6 +858,7 @@ impl<H: Host> Stage<H> {
             _ => None,
         };
         let sibling = self.reveal_trigger_of(focus);
+        let mut changed = false;
         let recs: Vec<(Row, RevealRec)> =
             self.screen.reveals.iter().map(|(r, v)| (*r, *v)).collect();
         for (row, mut r) in recs {
@@ -847,19 +867,24 @@ impl<H: Host> Stage<H> {
                 _ => None,
             };
             if r.until.is_some_and(|u| now >= u) {
+                r.hovered = !r.hovered;
                 r.until = None;
                 self.screen.reveals.insert(row, r);
             }
             let keyboard = focus.is_some()
                 && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger));
-            let shown = (self.screen.edit || keyboard || r.over || r.until.is_some())
+            let shown = (self.screen.edit || keyboard || r.hovered)
                 && !self.hidden_with_window(row)
                 && !self.held_hidden(row);
             if (row as usize) < self.shell.placements.flags.len()
                 && self.shell.placements.hidden(row) == shown
             {
                 self.set_hidden(row, !shown);
+                changed = true;
             }
+        }
+        if changed {
+            self.arm_dirty(now);
         }
     }
 

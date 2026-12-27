@@ -562,11 +562,16 @@ impl Content {
                     })
             }
             UiEvent::ItemBlock { first, count } => self.w.grant_items(first, count),
-            UiEvent::CanvasZoom {
-                workspace, zoom, ..
-            } => self
-                .w
-                .shell_event(&crate::world::ShellEvent::CanvasZoom { workspace, zoom }),
+            UiEvent::CanvasView {
+                workspace,
+                zoom,
+                tiled,
+                ..
+            } => self.w.shell_event(&crate::world::ShellEvent::CanvasView {
+                workspace,
+                zoom,
+                tiled,
+            }),
             UiEvent::WorkspaceShown { output, workspace } => self
                 .w
                 .shell_event(&crate::world::ShellEvent::WorkspaceShown { output, workspace }),

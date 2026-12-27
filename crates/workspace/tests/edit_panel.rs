@@ -598,15 +598,17 @@ fn cc_the_toolbar_asks_the_stage_for_its_camera_actions() {
             CameraOp::ResetZoom
         ]
     );
-    rig.d.send(lince_wire::UiEvent::CanvasZoom {
+    rig.d.send(lince_wire::UiEvent::CanvasView {
         workspace: 3,
         output: 0,
         zoom: 2.0,
+        tiled: false,
     });
-    rig.d.send(lince_wire::UiEvent::CanvasZoom {
+    rig.d.send(lince_wire::UiEvent::CanvasView {
         workspace: 0,
         output: 0,
         zoom: 0.05,
+        tiled: false,
     });
     rig.pump();
     assert_eq!(
@@ -1102,10 +1104,14 @@ fn wrapped_tabs_stay_visible_and_stationary() {
 fn cc_the_focus_control_says_unfocus_while_the_keyboard_is_held() {
     let (mut rig, _ws, _) = start([1280.0, 800.0], 1.0);
     let focus = rig.find(Role::Button, toolbar::FOCUS);
+    let bounds = rect(&rig, Role::Button, toolbar::FOCUS);
+    let plus = rect(&rig, Role::Button, "Zoom in");
     assert_eq!(rig.text_of(focus), "Focus");
     rig.d.send(lince_wire::UiEvent::KeyboardHeld { on: true });
     rig.pump();
     assert_eq!(rig.text_of(focus), "Unfocus");
+    assert_eq!(rect(&rig, Role::Button, toolbar::FOCUS), bounds);
+    assert_eq!(rect(&rig, Role::Button, "Zoom in"), plus);
     rig.d.send(lince_wire::UiEvent::KeyboardHeld { on: false });
     rig.pump();
     assert_eq!(rig.text_of(focus), "Focus");

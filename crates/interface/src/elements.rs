@@ -60,67 +60,65 @@ fn screen_pin(p: Pin) -> ScreenPin {
 }
 
 pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
-    use lince_workspace::toolbar::{CONTROL_H, GAP, PAD, SIZE};
+    use lince_workspace::toolbar::{PAD, REVEAL_MS, SIZE};
 
-    const OLD_DEFAULTS: [(f32, f32); 3] = [(760.0, 746.0), (505.0, 507.0), (551.0, 553.0)];
-    let toolbar_kind = kind_name(Kind::Toolbar);
-    let bell_pin = crate::boards::bell_pin();
     let mut ops = Vec::new();
     for workspace in scene.workspaces_in_order() {
+        let Some(bar) = workspace
+            .z_order
+            .iter()
+            .filter_map(|pid| scene.placements.get(pid))
+            .find(|p| matches!(&p.content, Content::Native { kind } if &**kind == kind_name(Kind::Toolbar)))
+        else {
+            continue;
+        };
+        if let Visibility::Reveal {
+            trigger,
+            hide_ms: 1000,
+        } = bar.visibility
+        {
+            ops.push(SceneOp::SetPlacement {
+                pid: bar.pid,
+                value: PlacementValue::Visibility(Visibility::Reveal {
+                    trigger,
+                    hide_ms: REVEAL_MS,
+                }),
+            });
+        }
+        if bar.flags != PlacementFlags::default()
+            || bar.natural[1] != SIZE[1]
+            || ![760.0, 505.0, 551.0, 553.0, SIZE[0]].contains(&bar.natural[0])
+        {
+            continue;
+        }
         let Some(bell) = crate::boards::bell_pid(scene, workspace.pid)
             .and_then(|pid| scene.placements.get(&pid))
         else {
             continue;
         };
-        let Some(toolbar) = workspace
-            .z_order
-            .iter()
-            .filter_map(|pid| scene.placements.get(pid))
-            .find(|p| matches!(&p.content, Content::Native { kind } if &**kind == toolbar_kind))
-        else {
-            continue;
-        };
-        let Some(pin) = toolbar.pin else { continue };
-        if toolbar.flags != PlacementFlags::default()
-            || bell.natural != crate::boards::BELL_SIZE
+        let Some(pin) = bell.pin else { continue };
+        if bell.natural != crate::boards::BELL_SIZE
             || bell.flags != PlacementFlags::default()
+            || pin.anchor != [0.0, 1.0]
+            || pin.scale != 1.0
+            || pin.offset[1] != -PAD
+            || ![746.0, 507.0, 553.0, 555.0].contains(&pin.offset[0])
+            || bell.visibility != bar.visibility
+            || bell.layer != lince_wire::screen::layer::CORNER
+            || scene.revealed_by(bell.pid).next().is_some()
         {
             continue;
         }
-        let default_width = toolbar.natural == SIZE
-            || OLD_DEFAULTS
-                .iter()
-                .any(|&(width, _)| toolbar.natural == [width, SIZE[1]]);
-        let default_bell = bell.pin == Some(bell_pin)
-            || OLD_DEFAULTS.iter().any(|&(_, x)| {
-                bell.pin
-                    == Some(Pin {
-                        offset: [x, bell_pin.offset[1]],
-                        ..bell_pin
-                    })
-            });
-        if !default_width || !default_bell {
-            continue;
-        }
-        if toolbar.natural != SIZE {
+        ops.push(SceneOp::RemovePlacement(bell.pid));
+        ops.push(SceneOp::Setting {
+            pid: workspace.pid,
+            key: Text::from(crate::boards::TOOLBAR_BELL),
+            value: Some(Value::Bool(true)),
+        });
+        if bar.natural != SIZE {
             ops.push(SceneOp::SetPlacement {
-                pid: toolbar.pid,
+                pid: bar.pid,
                 value: PlacementValue::Natural(SIZE),
-            });
-        }
-        let before = pin.anchor[0] > 0.5 || pin.offset[0] >= (CONTROL_H + GAP) * pin.scale;
-        let x = if before {
-            PAD - GAP - CONTROL_H
-        } else {
-            SIZE[0] - PAD + GAP
-        };
-        let mut adjacent = pin;
-        adjacent.offset[0] += (x - pin.anchor[0] * (SIZE[0] - bell.natural[0])) * pin.scale;
-        adjacent.offset[1] -= PAD * pin.scale;
-        if bell.pin != Some(adjacent) {
-            ops.push(SceneOp::SetPlacement {
-                pid: bell.pid,
-                value: PlacementValue::Pin(Some(adjacent)),
             });
         }
     }
@@ -230,6 +228,7 @@ pub struct Saved {
     pub flags: PlacementFlags,
     pub layer: u8,
     pub visibility: Visibility,
+    pub toolbar_bell: bool,
 }
 
 pub fn saved(scene: &Scene, workspace: Pid) -> Vec<Saved> {
@@ -253,6 +252,13 @@ pub fn saved(scene: &Scene, workspace: Pid) -> Vec<Saved> {
                 flags: p.flags,
                 layer: p.layer,
                 visibility: p.visibility,
+                toolbar_bell: kind == Kind::Toolbar
+                    && matches!(
+                        scene
+                            .settings
+                            .get(&(workspace, Text::from(crate::boards::TOOLBAR_BELL))),
+                        Some(Value::Bool(true))
+                    ),
             })
         })
         .collect()
@@ -264,6 +270,17 @@ pub struct Placed {
     pub pid: Pid,
     pub kind: Kind,
     pub title: String,
+    toolbar_bell: bool,
+}
+
+impl Placed {
+    pub fn declare(&self, w: &mut World, components: &Workspace, workspace: u8) {
+        let bell = self
+            .toolbar_bell
+            .then(|| crate::boards::toolbar_bell(w))
+            .flatten();
+        components.declare_with(w, self.item, self.kind, &self.title, workspace, bell);
+    }
 }
 
 pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> Vec<Placed> {
@@ -306,6 +323,7 @@ pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> V
             pid: s.pid,
             kind: s.kind,
             title: s.title.clone(),
+            toolbar_bell: s.toolbar_bell,
         })
         .collect()
 }
@@ -317,7 +335,7 @@ pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
     };
     let components = Workspace::install(w, env);
     for p in placed {
-        components.declare(w, p.item, p.kind, &p.title, workspace);
+        p.declare(w, &components, workspace);
     }
     components
 }
@@ -354,6 +372,26 @@ pub fn carry_out(
             crate::store::forget(w, &items);
         }
     }));
+}
+
+#[cfg(test)]
+pub(crate) fn wait_for_toolbar(stage: &mut lince_stage::harness::StageHandle, item: ItemId) {
+    use lince_stage::stage::proto::StageCtl;
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.send(StageCtl::HitProbe { item, reply: tx });
+        let probe = rx.recv_timeout(Duration::from_secs(2)).expect("hit map");
+        if let Some((turn, _)) = probe.maps.first()
+            && probe.flipped_turn.first().is_some_and(|f| f >= turn)
+        {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the toolbar became clickable");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[cfg(test)]
@@ -423,7 +461,7 @@ mod tests {
             bar.visibility,
             Visibility::Reveal {
                 trigger: corner.pid,
-                hide_ms: 1000
+                hide_ms: 200
             }
         );
         assert_eq!(bar.natural, lince_workspace::toolbar::SIZE);
@@ -452,6 +490,10 @@ mod tests {
             .expect("the tooltip");
         assert_eq!((tip.pin, tip.flags), (None, PlacementFlags::default()));
         assert_eq!(seed(&s, ws), None);
+        assert_eq!(
+            s.revealed_by(corner.pid).map(|p| p.pid).collect::<Vec<_>>(),
+            [bar.pid]
+        );
         apply(&mut s, &[SceneOp::RemovePlacement(bar.pid)]);
         assert_eq!(seed(&s, ws), None);
         assert_eq!(
@@ -461,14 +503,7 @@ mod tests {
                 .count(),
             0
         );
-        assert!(
-            s.apply(&SceneOp::RemovePlacement(corner.pid)).is_err(),
-            "a trigger in use stays"
-        );
-        let revealed: Vec<Pid> = s.revealed_by(corner.pid).map(|p| p.pid).collect();
-        for pid in revealed {
-            apply(&mut s, &[SceneOp::RemovePlacement(pid)]);
-        }
+        assert!(s.revealed_by(corner.pid).next().is_none());
         apply(&mut s, &[SceneOp::RemovePlacement(corner.pid)]);
         s.check().expect("consistent");
         assert_eq!(seed(&s, Pid::generate()), None, "no workspace, no seed");
@@ -520,82 +555,79 @@ mod tests {
     }
 
     #[test]
-    fn old_corner_controls_upgrade_without_moving_customized_placements() {
-        use lince_workspace::toolbar::SIZE;
+    fn the_default_bell_joins_the_strip_and_a_custom_pin_is_preserved() {
+        use lince_workspace::toolbar::{REVEAL_MS, SIZE};
 
-        let (mut scene, ws) = scene_with_workspace();
-        apply(&mut scene, &seed_ops(ws));
-        let toolbar = saved(&scene, ws)
-            .into_iter()
-            .find(|e| e.kind == Kind::Toolbar)
-            .unwrap()
-            .pid;
-        let bell = crate::boards::bell_pid(&scene, ws).unwrap();
-        let pin = crate::boards::bell_pin();
-
-        for (width, x, upgrades) in [
-            (760.0, 746.0, true),
-            (505.0, 746.0, true),
-            (505.0, 507.0, true),
-            (551.0, 553.0, true),
-            (SIZE[0], 746.0, true),
-            (760.0, 720.0, false),
-            (700.0, 746.0, false),
-        ] {
-            let mut saved = scene.clone();
-            let old_size = [width, SIZE[1]];
-            let old_pin = Pin {
-                offset: [x, pin.offset[1]],
-                ..pin
+        for (x, merge) in [(555.0, true), (720.0, false)] {
+            let (mut scene, ws) = scene_with_workspace();
+            let ops = seed_ops_with(ws, |_| false);
+            apply(&mut scene, &ops);
+            apply(&mut scene, &crate::boards::seed_ops(ws, None));
+            let elements = saved(&scene, ws);
+            let toolbar = elements
+                .iter()
+                .find(|e| e.kind == Kind::Toolbar)
+                .unwrap()
+                .pid;
+            let trigger = elements
+                .iter()
+                .find(|e| e.kind == Kind::CornerMark)
+                .unwrap()
+                .pid;
+            let bell = crate::boards::bell_pid(&scene, ws).unwrap();
+            let pin = Pin {
+                anchor: [0.0, 1.0],
+                offset: [x, -4.0],
+                scale: 1.0,
             };
+            let visibility = PlacementValue::Visibility(Visibility::Reveal {
+                trigger,
+                hide_ms: 1000,
+            });
             apply(
-                &mut saved,
+                &mut scene,
                 &[
                     SceneOp::SetPlacement {
                         pid: toolbar,
-                        value: PlacementValue::Natural(old_size),
+                        value: PlacementValue::Natural([553.0, 48.0]),
+                    },
+                    SceneOp::SetPlacement {
+                        pid: toolbar,
+                        value: visibility.clone(),
                     },
                     SceneOp::SetPlacement {
                         pid: bell,
-                        value: PlacementValue::Pin(Some(old_pin)),
+                        value: visibility,
+                    },
+                    SceneOp::SetPlacement {
+                        pid: bell,
+                        value: PlacementValue::Pin(Some(pin)),
                     },
                 ],
             );
-            let ops = upgrade_corner_controls(&saved);
-            apply(&mut saved, &ops);
+            let ops = upgrade_corner_controls(&scene);
+            apply(&mut scene, &ops);
+            let bar = saved(&scene, ws)
+                .into_iter()
+                .find(|e| e.kind == Kind::Toolbar)
+                .unwrap();
+            assert_eq!(bar.toolbar_bell, merge);
             assert_eq!(
-                saved.placements[&toolbar].natural,
-                if upgrades { SIZE } else { old_size }
+                bar.visibility,
+                Visibility::Reveal {
+                    trigger,
+                    hide_ms: REVEAL_MS
+                }
             );
-            assert_eq!(
-                saved.placements[&bell].pin,
-                Some(if upgrades { pin } else { old_pin })
-            );
-            assert!(upgrade_corner_controls(&saved).is_empty());
+            if merge {
+                assert_eq!(bar.natural, SIZE);
+                assert!(!scene.placements.contains_key(&bell));
+            } else {
+                assert_eq!(scene.placements[&bell].pin, Some(pin));
+            }
+            assert!(upgrade_corner_controls(&scene).is_empty());
+            scene.check().expect("consistent");
         }
-        let right = Pin {
-            anchor: [1.0, 1.0],
-            offset: [-12.0, -8.0],
-            scale: 1.0,
-        };
-        apply(
-            &mut scene,
-            &[SceneOp::SetPlacement {
-                pid: toolbar,
-                value: PlacementValue::Pin(Some(right)),
-            }],
-        );
-        let ops = upgrade_corner_controls(&scene);
-        apply(&mut scene, &ops);
-        let area = [0.0, 0.0, 1280.0, 800.0];
-        let row = screen_pin(right).place(SIZE, area);
-        let button =
-            screen_pin(scene.placements[&bell].pin.unwrap()).place(crate::boards::BELL_SIZE, area);
-        assert_eq!(button[0] + 40.0 + 6.0, row[0] + 4.0);
-        assert_eq!(button[1] + 8.0, row[1] + 4.0);
-        assert!(upgrade_corner_controls(&scene).is_empty());
-        apply(&mut scene, &[SceneOp::RemovePlacement(bell)]);
-        assert!(upgrade_corner_controls(&scene).is_empty());
     }
 
     #[test]
@@ -778,6 +810,7 @@ mod tests {
         );
         let corner_at = [f64::from(c) / 2.0, 480.0 - f64::from(c) / 2.0];
         pointer(&mut r.stage, corner_at, PointerCtl::Motion);
+        wait_for_toolbar(&mut r.stage, bar.item);
         settle(&r.stage, "revealed");
         use lince_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
         let from = [

@@ -402,6 +402,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    pub(crate) fn workspace_tiled(&self, ws: u8) -> bool {
+        self.shell.tiling.strips.get(&ws).is_some_and(Strip::tiled)
+    }
+
     pub(crate) fn tiled_member(&self, row: Row) -> bool {
         let Some(&ws) = self.shell.placements.workspace.get(row as usize) else {
             return false;
@@ -796,7 +800,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn tiling_look(&mut self, ws: u8) {
-        if !self.shell.tiling.strips.get(&ws).is_some_and(|s| s.tiled()) {
+        if !self.workspace_tiled(ws) {
             return;
         }
         let dirty = self.shell.tiling.strips.get(&ws).is_some_and(|s| s.dirty);
@@ -1163,10 +1167,6 @@ impl<H: Host> Stage<H> {
             .get(&ws)
             .and_then(|s| s.focus)
             .filter(|&r| self.tiled_member(r));
-        if let Some(row) = focus {
-            self.follow_row(row);
-            return;
-        }
         let zoom = self
             .shell
             .tiling
@@ -1175,12 +1175,21 @@ impl<H: Host> Stage<H> {
             .map_or(1.0, |s| f64::from(s.zoom));
         for v in self.canvases_of(ws) {
             if let Some(c) = self.strip_centre(ws, v) {
-                if let Some(s) = self.seat.slides.get_mut(v as usize) {
-                    *s = None;
-                }
-                self.shell.views[v as usize].camera.rot = 0.0;
-                self.set_camera(v, c, zoom);
+                let view = &mut self.shell.views[v as usize];
+                view.camera.rot = 0.0;
+                let centre = if focus.is_some() {
+                    view.camera.centre
+                } else {
+                    if let Some(s) = self.seat.slides.get_mut(v as usize) {
+                        *s = None;
+                    }
+                    c
+                };
+                self.set_camera(v, centre, zoom);
             }
+        }
+        if let Some(row) = focus {
+            self.follow_row(row);
         }
     }
 
@@ -1290,7 +1299,18 @@ impl<H: Host> Stage<H> {
         let Some(s) = self.shell.tiling.strips.get_mut(&ws).filter(|s| s.tiled()) else {
             return;
         };
-        s.zoom = if s.zoom < 0.75 { 1.0 } else { 0.5 };
+        let zoom = if s.zoom < 0.75 { 1.0 } else { 0.5 };
+        self.set_tiled_zoom(ws, zoom);
+    }
+
+    pub(crate) fn set_tiled_zoom(&mut self, ws: u8, zoom: f32) {
+        let Some(s) = self.shell.tiling.strips.get_mut(&ws).filter(|s| s.tiled()) else {
+            return;
+        };
+        if s.zoom == zoom {
+            return;
+        }
+        s.zoom = zoom;
         self.arrange_ws(ws);
         let focus = self.shell.tiling.strips.get(&ws).and_then(|s| s.focus);
         if let Some(f) = focus {

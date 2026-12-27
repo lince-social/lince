@@ -36,15 +36,14 @@ pub const PANEL_LAYER: u8 = lince_wire::screen::layer::MENU;
 pub const TOASTS_LAYER: u8 = lince_wire::screen::layer::CORNER + 1;
 pub const CALL_SIZE: [f32; 2] = [500.0, 640.0];
 pub const CALL_LAYER: u8 = lince_wire::screen::layer::PANEL;
-const HIDE_MS: u32 = 1_000;
+pub const TOOLBAR_BELL: &str = "notifications.in-toolbar";
 
-pub fn bell_pin() -> Pin {
-    use lince_workspace::toolbar::{GAP, PAD, SIZE};
-    Pin {
-        anchor: [0.0, 1.0],
-        offset: [SIZE[0] - PAD + GAP, -PAD],
-        scale: 1.0,
-    }
+pub fn toolbar_bell(w: &World) -> Option<lince_workspace::toolbar::Bell> {
+    let b = w.ext::<Installed>()?;
+    Some(Rc::new(move |w, parent| {
+        let log = b.boards.notices(w, b.notices);
+        notifications::toolbar_bell(w, parent, &log)
+    }))
 }
 
 pub fn panel_pin() -> Pin {
@@ -111,20 +110,29 @@ fn element(
 }
 
 pub fn seed_ops(workspace: Pid, corner: Option<Pid>) -> Vec<SceneOp> {
-    let bell = corner.map_or(Visibility::Always, |trigger| Visibility::Reveal {
-        trigger,
-        hide_ms: HIDE_MS,
-    });
-    vec![
+    let bell = if corner.is_some() {
+        SceneOp::Setting {
+            pid: workspace,
+            key: Text::from(TOOLBAR_BELL),
+            value: Some(Value::Bool(true)),
+        }
+    } else {
         element(
             workspace,
             BELL,
             "Notifications",
-            bell_pin(),
+            Pin {
+                anchor: [0.0, 1.0],
+                offset: [4.0, -4.0],
+                scale: 1.0,
+            },
             BELL_SIZE,
             lince_wire::screen::layer::CORNER,
-            bell,
-        ),
+            Visibility::Always,
+        )
+    };
+    vec![
+        bell,
         element(
             workspace,
             PANEL,
@@ -729,29 +737,12 @@ mod tests {
         let (mut s, ws) = scene_with_workspace();
         apply(&mut s, &crate::elements::seed_ops(ws));
         s.check().expect("consistent");
-        let corner = crate::elements::saved(&s, ws)
-            .into_iter()
-            .find(|e| e.kind == lince_workspace::Kind::CornerMark)
-            .expect("the corner mark")
-            .pid;
-        let bell = native(&s, ws, BELL);
-        assert_eq!(bell.pin, Some(bell_pin()));
-        assert_eq!(bell.natural, BELL_SIZE);
-        assert_eq!(bell.layer, lince_wire::screen::layer::CORNER);
-        assert_eq!(
-            bell.visibility,
-            Visibility::Reveal {
-                trigger: corner,
-                hide_ms: 1_000
-            }
+        assert!(
+            crate::elements::saved(&s, ws)
+                .iter()
+                .any(|e| e.toolbar_bell)
         );
-        assert_eq!(bell_pid(&s, ws), Some(bell.pid));
-        use lince_workspace::toolbar::{GAP, PAD, SIZE};
-        assert_eq!(bell_pin().offset, [SIZE[0] - PAD + GAP, -PAD]);
-        assert_eq!(
-            (notifications::BELL_BOTTOM, BELL_SIZE[1]),
-            (-bell_pin().offset[1], 48.0)
-        );
+        assert_eq!(bell_pid(&s, ws), None);
         let panel = native(&s, ws, PANEL);
         assert_eq!(
             (panel.pin, panel.natural, panel.layer, panel.visibility),
@@ -795,29 +786,20 @@ mod tests {
     }
 
     #[test]
-    fn an_earlier_workspace_is_seeded_once_and_a_removed_bell_stays_removed() {
+    fn an_earlier_workspace_is_seeded_once_and_a_workspace_without_controls_has_a_bell() {
         let (mut s, ws) = scene_with_workspace();
         let mut ops = crate::elements::seed_ops(ws);
-        ops.retain(|op| !matches!(op, SceneOp::AddPlacement(np) if matches!(&np.placement.content, Content::Native { kind } if is_default(kind) || is_call(kind))) && !matches!(op, SceneOp::Setting { key, .. } if &**key == SEEDED || &**key == CALL_SEEDED));
+        ops.retain(|op| !matches!(op, SceneOp::AddPlacement(np) if matches!(&np.placement.content, Content::Native { kind } if is_default(kind) || is_call(kind))) && !matches!(op, SceneOp::Setting { key, .. } if &**key == SEEDED || &**key == CALL_SEEDED || &**key == TOOLBAR_BELL));
         apply(&mut s, &ops);
-        let corner = crate::elements::saved(&s, ws)[0].pid;
         let seeded = crate::store::seed_components(&s, ws);
         assert!(!seeded.is_empty(), "not seeded yet");
         apply(&mut s, &seeded);
-        assert_eq!(
-            native(&s, ws, BELL).visibility,
-            Visibility::Reveal {
-                trigger: corner,
-                hide_ms: 1_000
-            }
+        assert!(
+            crate::elements::saved(&s, ws)
+                .iter()
+                .any(|e| e.toolbar_bell)
         );
         assert!(crate::store::seed_components(&s, ws).is_empty());
-        let bell = native(&s, ws, BELL).pid;
-        apply(&mut s, &[SceneOp::RemovePlacement(bell)]);
-        assert!(
-            crate::store::seed_components(&s, ws).is_empty(),
-            "a removed bell stays removed"
-        );
         let call = native(&s, ws, CALL).pid;
         apply(
             &mut s,
@@ -1004,6 +986,13 @@ mod tests {
                         *id,
                     )
                 })
+                .chain(elements.iter().map(|e| {
+                    (
+                        e.pid,
+                        crate::elements::kind_name(e.kind).to_owned(),
+                        Some(e.item),
+                    )
+                }))
                 .collect();
             let (bus, bus_rx) = lince_content::bus::bus_ring(&content_ends.wake, 64);
             let requests: SArc<Mutex<Vec<Request>>> = SArc::default();
@@ -1188,14 +1177,9 @@ mod tests {
             let mut r = start(&s, ws);
             r.settle("at start");
             let (w, h) = (f64::from(OUT[0]), f64::from(OUT[1]));
-            let (bell, panel, toasts) = (r.item(BELL), r.item(PANEL), r.item(TOASTS));
-            let x = f64::from(bell_pin().offset[0]);
-            let bell_at = [x + 24.0, h - 4.0 - 24.0];
-            assert_eq!(
-                r.item_box(bell),
-                Some((bell_at, BELL_SIZE)),
-                "the bell after the toolbar's controls"
-            );
+            let (panel, toasts) = (r.item(PANEL), r.item(TOASTS));
+            use lince_workspace::toolbar::{CONTROL_H, PAD, SIZE};
+            let x = f64::from(SIZE[0] - PAD - CONTROL_H * 0.5);
             assert_eq!(
                 r.item_box(panel),
                 Some(([w / 2.0, h / 2.0], [OUT[0] as f32, OUT[1] as f32])),
@@ -1206,11 +1190,13 @@ mod tests {
                 Some(([16.0 + 188.0, h - 64.0 - 240.0], TOASTS_SIZE)),
                 "the toasts at the bottom left"
             );
-            let button = [x + 20.0, h - 4.0 - 48.0 + 8.0 + 20.0];
+            let button = [x, h - f64::from(PAD + CONTROL_H * 0.5)];
             r.click(button);
             r.settle("a click where the hidden bell is");
             let c = f64::from(lince_workspace::toolbar::CORNER) / 2.0;
             r.pointer([c, h - c], PointerCtl::Motion);
+            let toolbar = r.item(crate::elements::kind_name(lince_workspace::Kind::Toolbar));
+            crate::elements::wait_for_toolbar(&mut r.stage, toolbar);
             r.settle("the corner mark pointed at");
             r.click(button);
             r.settle("the bell clicked");

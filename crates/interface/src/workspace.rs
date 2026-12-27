@@ -20,12 +20,12 @@ use lince_wire::ItemId;
 use lince_workspace::Workspace;
 use lince_workspace::keys::{Bindings, CommandDef};
 use lince_workspace::model::{Inspect, Op, Setting, Settings, TrashRow, WorkspaceRow};
+use lince_workspace::toolbar::REVEAL_MS;
 
 use crate::adding::Adder;
 
 pub const TRASHED: &str = "workspace.trashed";
 pub const DISCARDED: i64 = 0;
-const REVEAL_MS: u32 = 1000;
 pub const DAY_MS: i64 = 86_400_000;
 
 mod key {
@@ -38,7 +38,6 @@ mod key {
     pub const CONFIRM_RECORDS: &str = "deletion.confirm-records";
     pub const RETENTION_DAYS: &str = "trash.retention-days";
     pub const INSPECT: &str = "inspect.";
-    pub const TILING: &str = "workspace.tiling";
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,10 +87,7 @@ impl Saved {
             config_error: None,
             file_status: Arc::from("Checking workspace file…"),
             config_requested: false,
-            tiling: matches!(
-                scene.settings.get(&(ws.pid, Text::from(key::TILING))),
-                Some(Value::Bool(true))
-            ),
+            tiling: ws.arrangement.mode != lince_scene::TileMode::Off,
             corner: pid_of(lince_workspace::Kind::CornerMark).map(|(p, _)| p),
             toolbar: toolbar.map(|(p, _)| p),
             always: toolbar.is_some_and(|(_, v)| v == Visibility::Always),
@@ -562,17 +558,7 @@ impl Feed {
                     value: WorkspaceValue::Physics(b),
                 }]
             }
-            Setting::Tiling(b) => {
-                if let Some(w) = self.shown_mut() {
-                    w.tiling = b;
-                }
-                self.settings.tiling = b;
-                vec![SceneOp::Setting {
-                    pid: self.active,
-                    key: Text::from(key::TILING),
-                    value: Some(Value::Bool(b)),
-                }]
-            }
+            Setting::Tiling(_) => return None,
             Setting::Inspect(kind, b) => {
                 let i = Inspect::ALL.iter().position(|k| *k == kind)?;
                 st.inspect[i] = b;
@@ -1062,11 +1048,29 @@ pub fn install(
         w.on_turn_end(Rc::new(move |w: &mut World| follow_undo_names(w, &names)));
     }
     let (sh, a) = (shared.clone(), adder.clone());
-    w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
-        if let ShellEvent::WorkspaceShown { output, workspace } = *ev {
+    w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match *ev {
+        ShellEvent::WorkspaceShown { output, workspace } => {
             w.invalidate_crossings();
             shown(w, &sh, usize::from(output), workspace, &a);
         }
+        ShellEvent::CanvasView {
+            workspace, tiled, ..
+        } => {
+            let mut feed = sh.feed.borrow_mut();
+            let active = feed.active;
+            if let Some(space) = feed
+                .workspaces
+                .iter_mut()
+                .find(|s| s.stage == Some(workspace))
+            {
+                space.tiling = tiled;
+                if space.pid == active && feed.settings.tiling != tiled {
+                    feed.settings.tiling = tiled;
+                    w.set(sh.components.model().settings, feed.settings.clone());
+                }
+            }
+        }
+        _ => {}
     }));
     let a = adder.clone();
     w.on_command(
@@ -1119,6 +1123,11 @@ pub fn install(
             }
             let items = shared.feed.borrow().items();
             run_command(w, &shared.components, items, &path);
+        }
+        Op::Set(Setting::Tiling(on)) => {
+            if shared.feed.borrow().settings.tiling != on {
+                w.stage_command(lince_wire::screen::command::TOGGLE_TILING);
+            }
         }
         Op::SurfaceEffect(item) => crate::spaces::components::surface::open(w, item),
         Op::EditComponent(item) => lince_workspace::component::open(w, item),
@@ -1624,7 +1633,6 @@ mod tests {
         };
         set(&mut f, &mut s, Setting::AlwaysControls(true));
         set(&mut f, &mut s, Setting::Physics(true));
-        set(&mut f, &mut s, Setting::Tiling(true));
         set(&mut f, &mut s, Setting::Inspect(Inspect::Hover, true));
         set(&mut f, &mut s, Setting::ShadowRadius(4.0));
         set(&mut f, &mut s, Setting::FadeMs(120));
@@ -1640,13 +1648,7 @@ mod tests {
         );
         let back = feed(&s, a).settings;
         assert_eq!(back, f.settings);
-        assert!(
-            back.always_controls
-                && back.physics
-                && back.tiling
-                && back.inspect[1]
-                && !back.confirm_items
-        );
+        assert!(back.always_controls && back.physics && back.inspect[1] && !back.confirm_items);
         assert_eq!(
             (back.shadow_radius, back.fade_ms, back.retention_days),
             (4.0, 120, 30)
@@ -1670,10 +1672,12 @@ mod tests {
             value: WorkspaceValue::Physics(true),
         })
         .expect("physics");
-        s.apply(&SceneOp::Setting {
+        s.apply(&SceneOp::SetWorkspace {
             pid: b,
-            key: Text::from(key::TILING),
-            value: Some(Value::Bool(true)),
+            value: WorkspaceValue::Arrangement(Box::new(lince_scene::Arrangement {
+                mode: lince_scene::TileMode::Columns,
+                ..Default::default()
+            })),
         })
         .expect("tiling");
         let mut f = feed(&s, a);

@@ -1899,6 +1899,35 @@ mod tests {
     }
 
     #[test]
+    fn park_zoom_is_global_and_remapping_replaces_the_extra_equals_binding() {
+        let t = table();
+        let zoom = |id: &str| {
+            let i = t.iter().position(|c| &*c.id == id).unwrap();
+            program_command(i, id, t[i].scope, true).unwrap()
+        };
+        let (plus, minus) = (zoom("view.zoom-in"), zoom("view.zoom-out"));
+        let commands = global(&t, true);
+        assert!(commands.contains(&plus) && commands.contains(&minus));
+        let mut bindings = Bindings::default();
+        let keys = stage_bindings(&t, &bindings, true);
+        assert!(keys.contains(&(8, 0x2d, minus)));
+        assert!(keys.contains(&(8, 0x3d, plus)));
+        assert!(keys.contains(&(9, 0x2b, plus)));
+        bindings.set.insert(
+            Arc::from("view.zoom-in"),
+            Some(Chord::new(keys::m::MOD, "F9")),
+        );
+        bindings.set.insert(Arc::from("view.zoom-out"), None);
+        let keys = stage_bindings(&t, &bindings, true);
+        assert!(keys.contains(&(8, 0xffc6, plus)));
+        assert!(
+            !keys
+                .iter()
+                .any(|&(_, key, id)| id == minus || (id == plus && matches!(key, 0x3d | 0x2b)))
+        );
+    }
+
+    #[test]
     fn the_stage_binds_the_chords_of_its_commands() {
         let t = table();
         let d = stage_bindings(&t, &Bindings::default(), false);

@@ -713,7 +713,7 @@ fn the_corner_controls_camera_actions_set_the_camera_at_once_and_gather_the_canv
             while let Some(e) = content.ui_rx.recv() {
                 seen.push(e);
             }
-            if seen.iter().any(|e| matches!(e, UiEvent::CanvasZoom { workspace: 0, output: 0, zoom } if (*zoom - z).abs() < 1e-9)) {
+            if seen.iter().any(|e| matches!(e, UiEvent::CanvasView { workspace: 0, output: 0, zoom, tiled: false } if (*zoom - z).abs() < 1e-9)) {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(2));

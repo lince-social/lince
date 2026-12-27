@@ -562,7 +562,7 @@ pub fn declare_pending(w: &mut World, ws: u8) {
             .map(|p| p.workspace.clone())
     {
         for e in &placed.elements {
-            components.declare(w, e.item, e.kind, &e.title, placed.stage);
+            e.declare(w, &components, placed.stage);
         }
         for (n, id) in &placed.restored {
             if let Some(item) = *id {

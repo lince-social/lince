@@ -564,6 +564,7 @@ pub struct WorkspaceCall {
 impl WorkspaceCall {
     pub const DECLINED: &str = "The operator declined workspace access";
     pub const STOPPED: &str = "The operator stopped this turn";
+    pub const INSPECT_AGAIN: &str = "Inspect the subject again in this turn before continuing.";
     pub const CHANGED: &str =
         "The workspace changed. Inspect again and keep the person's corrections.";
     pub const TIMEOUT: Duration = Duration::from_secs(120);

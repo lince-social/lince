@@ -290,6 +290,9 @@ pub fn geometry_hash(built: &Built) -> String {
         h.update(&hole.centre_mm[1].to_le_bytes());
         h.update(&hole.diameter_mm.to_le_bytes());
         h.update(&hole.depth_mm.to_le_bytes());
+        for z in hole.span_mm {
+            h.update(&z.to_le_bytes());
+        }
     }
     for reference in &built.references {
         h.update(reference.to_string().as_bytes());
@@ -405,6 +408,11 @@ pub fn mesh(built: &Built, settings: &StudySettings) -> Result<Mesh, Error> {
                     }
                 }
                 for hole in &built.solid.holes {
+                    if centre[2] + step[2] / 2. <= hole.span_mm[0]
+                        || centre[2] - step[2] / 2. >= hole.span_mm[1]
+                    {
+                        continue;
+                    }
                     let radial = (centre[0] - hole.centre_mm[0]).hypot(centre[1] - hole.centre_mm[1]);
                     let ring = step[0].hypot(step[1]);
                     if radial <= hole.diameter_mm / 2. + ring {

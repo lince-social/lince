@@ -2882,7 +2882,6 @@ fn finish_bore(
     }
     let mut bore = hole.clone();
     bore.span_mm = [start, cap];
-    bore.depth_mm = cap - start;
     (removed, Some(bore))
 }
 
@@ -3754,6 +3753,25 @@ mod tests {
     }
 
     #[test]
+    fn changing_the_drill_side_rebinds_the_study_to_the_correct_cells() {
+        use crate::study::{StudySettings, geometry_hash, mesh};
+
+        let mut part = plate(80., 40., 8., 4.).unwrap();
+        part.features[3].parameters.insert("depth_mm".into(), Parameter::of(2., "mm").unwrap());
+        let top = rebuild(&part).unwrap();
+        part.features[3].inputs = vec![Reference::new(FeatureId(3), "face", "bottom")];
+        let bottom = rebuild(&part).unwrap();
+        assert_ne!(geometry_hash(&top), geometry_hash(&bottom));
+        let settings = StudySettings { refinement: 2, ..StudySettings::default() };
+        for (b, z) in [(&top, 7.), (&bottom, 1.)] {
+            let mesh = mesh(b, &settings).unwrap();
+            let cells = &mesh.faces[&b.solid.holes[0].reference];
+            assert!(!cells.is_empty());
+            assert!(cells.iter().all(|id| mesh.entities[id.0 as usize].centre_mm[2] == z));
+        }
+    }
+
+    #[test]
     fn shelling_a_plate_keeps_only_bores_that_reach_the_floor() {
         let mm = |v| Parameter::of(v, "mm").unwrap();
         for (depth, remaining) in [(3., 0.), (7., 1.), (8., 2.)] {
@@ -3773,6 +3791,7 @@ mod tests {
             assert_eq!(built.solid.holes.len(), usize::from(remaining > 0.));
             assert_eq!(built.drilled.len(), built.solid.holes.len());
             if let Some(h) = built.solid.holes.first() {
+                assert_eq!(h.depth_mm, depth);
                 assert_eq!(h.span_mm, [2. - remaining, 2.]);
             }
         }

@@ -148,6 +148,10 @@ impl Rig {
 }
 
 fn start() -> (Rig, [ItemId; 3], [u8; 3], [Pid; 3]) {
+    start_with(NullStageConfig::default())
+}
+
+fn start_with(config: NullStageConfig) -> (Rig, [ItemId; 3], [u8; 3], [Pid; 3]) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
     let fd = rustix::event::eventfd(
@@ -164,7 +168,7 @@ fn start() -> (Rig, [ItemId; 3], [u8; 3], [Pid; 3]) {
     let pids = [Pid::generate(), Pid::generate(), Pid::generate()];
     let ws_pids = [Pid::generate(), Pid::generate(), Pid::generate()];
     let (stage, _grants, (items, spaces)) =
-        spawn_null_with(NullStageConfig::default(), ends, move |s| {
+        spawn_null_with(config, ends, move |s| {
             let spaces = [s.add_workspace(), s.add_workspace(), s.add_workspace()];
             let v = s.add_view(0, spaces[0]);
             s.set_camera(v, [0.0, 0.0], 1.0);
@@ -200,6 +204,41 @@ fn start() -> (Rig, [ItemId; 3], [u8; 3], [Pid; 3]) {
         spaces,
         [ws_pids[1], pids[0], pids[2]],
     )
+}
+
+#[test]
+fn selection_follows_a_sand_between_visible_workspaces_and_clears_when_hidden() {
+    let mut config = NullStageConfig::default();
+    let mut second = config.outputs[0].clone();
+    second.name = "External".into();
+    config.outputs.push(second);
+    let (mut r, [item, _, _], [a, b, _], _) = start_with(config);
+    r.call(move |s| s.add_view(1, b));
+    r.send(ShellRequest::Select { items: vec![item] });
+    for destination in [1, 2] {
+        r.command(command::move_to_workspace(destination));
+        let movement = r.take_move();
+        r.call(move |s| s.carry_out_workspace_move(&movement));
+    }
+    let deadline = Instant::now() + PATIENCE;
+    let mut seen = Vec::new();
+    while seen.len() < 3 {
+        while let Some(event) = r.content.ui_rx.recv() {
+            if let UiEvent::Selection {
+                items, workspace, ..
+            } = event
+            {
+                seen.push((items, workspace));
+            }
+        }
+        assert!(Instant::now() < deadline, "selection receipts {seen:?}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(
+        seen,
+        [(vec![item], Some(a)), (vec![item], Some(b)), (vec![], None)]
+    );
+    r.stage.stop().expect("clean stop");
 }
 
 #[test]

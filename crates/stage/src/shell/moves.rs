@@ -152,6 +152,7 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return;
         }
+        let mut selection_moved = false;
         for p in &m.placements {
             let row = match p.what {
                 Moved::Item(i) => self.item_row(i),
@@ -175,6 +176,7 @@ impl<H: Host> Stage<H> {
             if self.shell.placements.workspace[row as usize] == dest {
                 continue;
             }
+            selection_moved |= self.seat.selection.contains(row);
             self.move_row_to_workspace(row, dest);
             if pinned {
                 self.place_pinned(row);
@@ -184,7 +186,7 @@ impl<H: Host> Stage<H> {
             }
             self.restack(row);
         }
-        self.unshown_focus_and_selection();
+        self.unshown_focus_and_selection(selection_moved);
         self.screen_unshown();
     }
 }

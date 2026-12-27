@@ -546,7 +546,7 @@ impl<H: Host> Stage<H> {
             );
         }
         self.release_switched(view);
-        self.unshown_focus_and_selection();
+        self.unshown_focus_and_selection(false);
         self.screen_unshown();
         self.tooltips_pressed();
         self.seat.ptr_cache = None;
@@ -559,7 +559,7 @@ impl<H: Host> Stage<H> {
         self.report_shown();
     }
 
-    pub(crate) fn unshown_focus_and_selection(&mut self) {
+    pub(crate) fn unshown_focus_and_selection(&mut self, selection_moved: bool) {
         let lost = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item).is_some_and(|r| !self.row_shown(r)),
             Target::Program(w) => self.window_row(w).is_some_and(|r| !self.row_shown(r)),
@@ -576,7 +576,8 @@ impl<H: Host> Stage<H> {
             .copied()
             .filter(|&r| self.row_shown(r))
             .collect();
-        if keep.len() != self.seat.selection.rows().len() && self.set_selected(&keep) {
+        let trimmed = keep.len() != self.seat.selection.rows().len() && self.set_selected(&keep);
+        if trimmed || selection_moved {
             self.selection_changed();
         }
     }

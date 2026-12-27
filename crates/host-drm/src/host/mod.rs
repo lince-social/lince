@@ -1737,10 +1737,6 @@ impl Host for DrmHost {
         Some(self.seat.absolute_devices())
     }
 
-    fn set_magnification(&mut self, o: OutputId, factor: f32) -> Result<(), String> {
-        self.magnify_output(o, factor)
-    }
-
     fn output_modes(&self, o: OutputId) -> Vec<lince_stage::host::OutputMode> {
         self.offered_modes(o)
     }

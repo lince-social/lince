@@ -188,6 +188,7 @@ impl DrmHost {
         Some(OutputState {
             enabled: slot.state != SlotState::Off,
             scale: slot.scale,
+            magnification: slot.magnify.map_or(1.0, |m| m.factor),
             position: slot.position,
             adaptive_sync: slot.vrr,
             adaptive_sync_capable: capable,
@@ -225,6 +226,7 @@ impl DrmHost {
                 Ok(())
             }
             OutputChange::AdaptiveSync(on) => self.change_sync(o, &name, on),
+            OutputChange::Magnification(factor) => self.magnify_output(o, factor),
             OutputChange::Rotation(turn) => self.change_turn(o, &name, turn),
             OutputChange::Enabled(on) => self.change_enabled(o, &name, on),
         }

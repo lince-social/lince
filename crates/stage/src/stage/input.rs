@@ -341,7 +341,6 @@ pub(crate) struct Seat {
     pub samples: Vec<(ItemId, NodeRef, Vec<PenSample>)>,
     pub leds: [bool; 3],
     pub unpresentable: Vec<bool>,
-    pub magnification: Vec<f32>,
     pub mode_trial: Option<ModeTrial>,
     pub arrangement_trial: Option<crate::stage::displays::ArrangementTrial>,
     pub session_inactive: bool,
@@ -517,7 +516,6 @@ impl Default for Seat {
             samples: Vec::new(),
             leds: [false; 3],
             unpresentable: Vec::new(),
-            magnification: Vec::new(),
             mode_trial: None,
             arrangement_trial: None,
             session_inactive: false,
@@ -5405,24 +5403,12 @@ impl<H: Host> Stage<H> {
                 lince_wire::magnify::MAXIMUM
             ));
         }
-        self.host.set_magnification(o, factor)?;
-        if self.seat.magnification.len() <= o {
-            self.seat
-                .magnification
-                .resize(o + 1, lince_wire::magnify::MINIMUM);
-        }
-        self.seat.magnification[o] = factor;
-        self.outputs[o].damage.add_full();
-        self.outputs[o].dirty = true;
-        Ok(())
+        self.set_output_saved(o, crate::host::OutputChange::Magnification(factor))
     }
 
     pub fn output_magnification(&self, o: usize) -> f32 {
-        self.seat
-            .magnification
-            .get(o)
-            .copied()
-            .unwrap_or(lince_wire::magnify::MINIMUM)
+        self.output_state(o)
+            .map_or(lince_wire::magnify::MINIMUM, |state| state.magnification)
     }
 
     pub fn pointer_output(&self) -> usize {

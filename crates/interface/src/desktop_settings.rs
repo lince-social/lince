@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use lince_content::reactive::RtExt;
 use lince_content::world::World;
 use lince_desktop_settings::Desktop as Component;
 use lince_desktop_settings::model::{self, Change, Section};
@@ -33,6 +34,30 @@ pub struct Output {
     pub height: u32,
     pub refresh_mhz: u32,
     pub scale: f32,
+}
+
+fn refresh_mhz(period_ns: u64) -> u32 {
+    (1_000_000_000_000 + period_ns / 2)
+        .checked_div(period_ns)
+        .and_then(|mhz| u32::try_from(mhz).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn outputs_changed(w: &mut World, outputs: &[Output]) {
+    let Some(me) = w.ext::<Installed>() else {
+        return;
+    };
+    let signal = me.component.shared().display_rows;
+    let Some(mut rows) = w.peek(signal) else {
+        return;
+    };
+    for row in &mut rows {
+        row.live = outputs
+            .iter()
+            .find(|o| o.name == *row.name)
+            .map(|o| (o.width, o.height, o.refresh_mhz, o.scale));
+    }
+    w.set(signal, rows);
 }
 
 pub trait StageSide {
@@ -152,10 +177,7 @@ impl<H: Host> StageSide for Stage<H> {
         self.output_descs()
             .into_iter()
             .map(|d| Output {
-                refresh_mhz: 1_000_000_000_000u64
-                    .checked_div(d.period_ns)
-                    .and_then(|mhz| u32::try_from(mhz).ok())
-                    .unwrap_or(0),
+                refresh_mhz: refresh_mhz(d.period_ns),
                 name: d.name,
                 width: d.width,
                 height: d.height,
@@ -228,10 +250,7 @@ impl<H: Host> StageSide for Stage<H> {
             .enumerate()
             .filter(|(o, _)| self.output_state(*o).is_none_or(|state| state.enabled))
             .filter_map(|(o, d)| {
-                let refresh_mhz = 1_000_000_000_000u64
-                    .checked_div(d.period_ns)
-                    .and_then(|mhz| u32::try_from(mhz).ok())
-                    .unwrap_or(0);
+                let refresh_mhz = refresh_mhz(d.period_ns);
                 Some(lince_desktop_settings::identify::Identified {
                     number: o + 1,
                     name: Arc::from(d.name.as_str()),
@@ -289,6 +308,10 @@ impl<H: Host> StageSide for Stage<H> {
                 enabled: !head.trial.off,
                 mode,
                 scale: head.choice.scale.unwrap_or(OWN_SCALE),
+                magnification: head
+                    .choice
+                    .magnification
+                    .unwrap_or(lince_wire::magnify::MINIMUM),
                 position: head.choice.position,
                 adaptive_sync: head.choice.adaptive_sync,
                 rotation: match head.trial.turn {
@@ -366,7 +389,7 @@ enum Write {
     Nothing,
     Interface(Edit),
     Park(Edit),
-    Display(Edit, String, model::DisplayChoice),
+    Display(String, model::DisplayChoice),
 }
 
 #[derive(Clone, Copy)]
@@ -420,14 +443,6 @@ fn park(edit: impl FnOnce(&mut Doc) + Send + 'static) -> Write {
 
 const NEXT_START: &str = "Saved. Applies at the next start of the desktop session.";
 const DISPLAY_SAID: &str = "Saved. Applies now on the displays themselves; in a window, from the next start of the desktop session.";
-
-fn display(
-    name: String,
-    choice: model::DisplayChoice,
-    edit: impl FnOnce(&mut Doc) + Send + 'static,
-) -> Write {
-    Write::Display(Box::new(edit), name, choice)
-}
 
 fn carry_out(w: &mut World, change: Change) {
     let Some(me) = w.ext::<Installed>() else {
@@ -623,49 +638,7 @@ fn carry_out(w: &mut World, change: Change) {
                     "This display has no name to save a choice under.",
                 );
             }
-            let name = name.to_string();
-            let (shown, taken) = (name.clone(), choice.clone());
-            (
-                display(shown, taken, move |doc: &mut Doc| {
-                    let mut outputs = doc
-                        .get("outputs")
-                        .and_then(Value::as_object)
-                        .cloned()
-                        .unwrap_or_default();
-                    let mut output = outputs
-                        .get(&name)
-                        .and_then(Value::as_object)
-                        .cloned()
-                        .unwrap_or_default();
-                    set(
-                        &mut output,
-                        "scale",
-                        choice.scale.map(|s| json!(f64::from(s))),
-                    );
-                    set(
-                        &mut output,
-                        "position",
-                        choice.position.map(|[x, y]| json!([x, y])),
-                    );
-                    set(
-                        &mut output,
-                        "adaptive_sync",
-                        choice.adaptive_sync.map(Value::Bool),
-                    );
-                    set(
-                        &mut output,
-                        "magnification",
-                        choice.magnification.map(|m| json!(f64::from(m))),
-                    );
-                    if output.is_empty() {
-                        outputs.remove(&name);
-                    } else {
-                        outputs.insert(name, Value::Object(output));
-                    }
-                    put(doc, "outputs", outputs);
-                }),
-                DISPLAY_SAID,
-            )
+            (Write::Display(name.to_string(), choice), DISPLAY_SAID)
         }
     };
     let answer = section.map_or(Answer::Reloaded, |section| Answer::Saved(section, said));
@@ -955,6 +928,50 @@ pub fn is_magnification(id: &str) -> bool {
     magnification_step(id).is_some()
 }
 
+fn put_displays<'a>(
+    doc: &mut Doc,
+    choices: impl IntoIterator<Item = (&'a str, &'a model::DisplayChoice)>,
+) {
+    let mut outputs = doc
+        .get("outputs")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    for (name, choice) in choices {
+        let mut output = outputs
+            .get(name)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        set(
+            &mut output,
+            "scale",
+            choice.scale.map(|s| json!(f64::from(s))),
+        );
+        set(
+            &mut output,
+            "position",
+            choice.position.map(|[x, y]| json!([x, y])),
+        );
+        set(
+            &mut output,
+            "adaptive_sync",
+            choice.adaptive_sync.map(Value::Bool),
+        );
+        set(
+            &mut output,
+            "magnification",
+            choice.magnification.map(|m| json!(f64::from(m))),
+        );
+        if output.is_empty() {
+            outputs.remove(name);
+        } else {
+            outputs.insert(name.to_string(), Value::Object(output));
+        }
+    }
+    put(doc, "outputs", outputs);
+}
+
 fn put_magnification(doc: &mut Doc, name: &str, factor: f32) {
     let mut outputs = doc
         .get("outputs")
@@ -1126,7 +1143,9 @@ fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
                     Ok(settings) => (Ok(()), Some(settings), false),
                     Err(why) => (Err(why), None, false),
                 },
-                Write::Display(edit, name, choice) => match crate::desktop::update(&data, edit) {
+                Write::Display(name, choice) => match crate::desktop::update(&data, |doc| {
+                    put_displays(doc, [(name.as_str(), &choice)])
+                }) {
                     Ok(settings) => {
                         placed = Some((name, choice));
                         (Ok(()), Some(settings), false)
@@ -1352,6 +1371,46 @@ impl Installed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_live_mode_change_updates_the_heading_and_preserves_the_draft() {
+        use lince_content::harness::{StageDouble, headless_content};
+
+        let dir = tempfile::tempdir().unwrap();
+        let fonts = lince_stage::text::font::ui_font_db().unwrap();
+        let (content, block) = headless_content(fonts).unwrap();
+        let mut scene = StageDouble::new(content, block, [800.0, 480.0]);
+        let w = scene.w();
+        install(w, None, dir.path(), true);
+        let me = w.ext::<Installed>().unwrap();
+        let name = "HDMI-A-1";
+        me.component.set_displays(
+            w,
+            vec![model::DisplayRow {
+                name: name.into(),
+                live: Some((1920, 1080, 60_000, 1.0)),
+                choice: model::DisplayChoice::default(),
+            }],
+        );
+        let shared = me.component.shared();
+        let draft = shared.trials.get(name).unwrap().form.texts[0];
+        w.set(draft, "1280x720@60".into());
+        outputs_changed(
+            w,
+            &[Output {
+                name: name.into(),
+                width: 1280,
+                height: 720,
+                refresh_mhz: refresh_mhz(16_666_667),
+                scale: 1.25,
+            }],
+        );
+        assert_eq!(
+            w.get(shared.display_rows)[0].live,
+            Some((1280, 720, 60_000, 1.25))
+        );
+        assert_eq!(w.get(draft), "1280x720@60");
+    }
 
     #[test]
     fn every_action_and_program_has_its_key_in_the_file() {

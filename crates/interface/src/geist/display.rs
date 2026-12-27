@@ -10,6 +10,7 @@ pub(super) struct Change {
     enabled: Option<bool>,
     mode: Option<String>,
     scale: Option<f32>,
+    magnification: Option<f32>,
     position: Option<[i32;2]>,
     #[serde(default)]
     automatic_position: bool,
@@ -54,6 +55,7 @@ pub(super) fn snapshot(stage:&dyn StageSide) -> Result<Value,String> {
         let state = stage.display_state(i);
         json!({"name":output.name,"width":output.width,"height":output.height,
             "refresh_mhz":output.refresh_mhz,"scale":state.map_or(output.scale,|s|s.scale),
+            "magnification":state.map(|s|s.magnification),
             "enabled":state.map(|s|s.enabled),"position":state.and_then(|s|s.position),
             "adaptive_sync":state.map(|s|s.adaptive_sync),
             "adaptive_sync_capable":state.map(|s|s.adaptive_sync_capable),
@@ -94,7 +96,7 @@ fn heads(stage:&dyn StageSide, changes:Vec<Change>) -> Result<Vec<Head>,String> 
                 scale:Some(change.scale.unwrap_or(state.scale)),
                 position:if change.automatic_position {None} else {change.position.or(state.position)},
                 adaptive_sync:Some(change.adaptive_sync.unwrap_or(state.adaptive_sync)),
-                magnification:None,
+                magnification:Some(change.magnification.unwrap_or(state.magnification)),
             },
             trial:Trial { mode, off:!change.enabled.unwrap_or(state.enabled),
                 turn:Turn::at(change.quarter_turns.unwrap_or_else(||turns(state.rotation))) },

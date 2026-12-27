@@ -278,6 +278,29 @@ fn a_frame_is_one_nonblocking_commit_with_its_fence_damage_and_the_moved_cursor(
 }
 
 #[test]
+fn magnification_tracks_the_accepted_crop_and_restores_the_whole_display() {
+    use lince_stage::host::OutputChange::Magnification;
+
+    let mut r = rig();
+    let before = r.host.output_state(1).unwrap();
+    r.dev.fail_next(22);
+    assert!(r.host.change_output(1, Magnification(1.25)).is_err());
+    assert_eq!(r.host.output_state(1), Some(before));
+    for (serial, factor, width, height) in [(1, 1.25, 1536, 864), (2, 1.0, 1920, 1080)] {
+        r.host.change_output(1, Magnification(factor)).unwrap();
+        assert_eq!(r.host.output_state(1).unwrap().magnification, factor);
+        r.frame(1, serial, true, &full(), CursorUpdate::Unchanged);
+        let (req, flags) = r.dev.last_commit();
+        assert!(!flags.test_only);
+        assert_eq!(req.get(r.primary(1), P("SRC_W")), Some(width << 16));
+        assert_eq!(req.get(r.primary(1), P("SRC_H")), Some(height << 16));
+        r.dev.flip(r.crtc(1), now_ns());
+        r.poll(now_ns());
+    }
+    assert_eq!(r.host.output_state(1), Some(before));
+}
+
+#[test]
 fn the_page_flip_is_the_outputs_clock_and_buffers_age_by_frames() {
     let mut r = rig();
     r.frame(0, 1, true, &full(), CursorUpdate::Unchanged);

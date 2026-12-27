@@ -2506,6 +2506,14 @@ impl<H: Host> StageExtension<H> for Ext {
     }
 
     fn surface_events(&mut self, stage: &mut Stage<H>, events: &[SurfaceEvent]) {
+        if let Some(poster) = &self.content
+            && events
+                .iter()
+                .any(|e| matches!(e, SurfaceEvent::OutputChanged { .. }))
+        {
+            let outputs = crate::desktop_settings::StageSide::outputs(stage);
+            poster.post(move |w| crate::desktop_settings::outputs_changed(w, &outputs));
+        }
         match self.programs.as_mut() {
             #[cfg(not(target_os = "linux"))]
             Some(p) => match *p {},

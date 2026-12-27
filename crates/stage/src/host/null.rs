@@ -109,7 +109,7 @@ impl NullHost {
 
     pub fn simulate_display_controls(&mut self) {
         self.simulated = Some(self.descs.iter().map(|output| super::OutputState {
-            enabled:true, scale:output.scale, position:None, adaptive_sync:false,
+            enabled:true, scale:output.scale, magnification:1.0, position:None, adaptive_sync:false,
             adaptive_sync_capable:true, rotation:super::magnify::QuarterTurn::Normal,
         }).collect());
         self.modes = self.descs.iter().map(|d| {
@@ -185,6 +185,7 @@ impl Host for NullHost {
                 self.descs[o].scale = scale;
             }
             OutputChange::Position(position) => state.position = position,
+            OutputChange::Magnification(factor) => state.magnification = factor,
             OutputChange::AdaptiveSync(on) => state.adaptive_sync = on,
             OutputChange::Rotation(turn) => state.rotation = turn,
         }

@@ -236,7 +236,7 @@ pub fn displays(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
         ui::note(
             w,
             body,
-            "A mode, a display turned off and a turned picture (90° or 270° clockwise, or upside down) are only tried: they show for 15 seconds and everything goes back by itself unless you choose Keep; kept, they last until the session ends and are never saved. \"Preview arrangement\" tries every display's draft at once; \"Keep arrangement\" also saves each display's scale, position and adaptive sync. The last display that is on cannot be turned off. A quarter turn and a half turn are each tried from an upright picture: keep it upright first to go from one to the other. A display whose hardware cannot turn its picture says so, and nothing changes.",
+            "Try previews one mode. Preview arrangement tries all display drafts together. Both revert after 15 seconds unless you confirm. Keep arrangement saves scale, position, adaptive sync and magnification. Mode, rotation and which displays are on last until logout. At least one display stays on. Return to upright before switching between a quarter turn and a half turn.",
         );
         together(w, body, &s);
         let list = look::column(w, body, 8.0);

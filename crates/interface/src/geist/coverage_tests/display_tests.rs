@@ -168,3 +168,27 @@ pub(super) fn exercise(_w:&mut World, cases:&mut Cases) {
     stage.stop().unwrap();
     for ((family,member),receipt) in receipts { cases.save(&family,&member,receipt); }
 }
+
+#[test]
+fn geist_previews_magnification_and_preserves_it_when_only_scale_changes() {
+    let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+    let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |stage| {
+        stage.host_mut().simulate_display_controls();
+        let mut cases = Cases::default();
+        let magnify = json!({"heads":[{"name":"N","magnification":1.25}]});
+        let trial = run(stage, "preview", magnify, &mut cases);
+        assert_eq!(read(stage)["heads"][0]["magnification"], 1.25);
+        let key = json!({"preview":trial["preview"]});
+        run(stage, "keep", key, &mut cases);
+        let kept = read(stage);
+        let scale = json!({"heads":[{"name":"N","scale":1.5}]});
+        let trial = run(stage, "preview", scale, &mut cases);
+        assert_eq!(trial["changes"], 1);
+        assert_eq!(read(stage)["heads"][0]["magnification"], 1.25);
+        let key = json!({"preview":trial["preview"]});
+        run(stage, "revert", key, &mut cases);
+        assert_eq!(read(stage), kept);
+    })
+    .unwrap();
+    stage.stop().unwrap();
+}

@@ -88,6 +88,7 @@ pub struct OutputMode {
 pub struct OutputState {
     pub enabled: bool,
     pub scale: f32,
+    pub magnification: f32,
     pub position: Option<[i32; 2]>,
     pub adaptive_sync: bool,
     pub adaptive_sync_capable: bool,
@@ -100,6 +101,7 @@ pub enum OutputChange {
     Rotation(magnify::QuarterTurn),
     AdaptiveSync(bool),
     Scale(f32),
+    Magnification(f32),
     Position(Option<[i32; 2]>),
 }
 
@@ -363,11 +365,6 @@ pub trait Host {
     fn set_shown(&mut self, shown: bool, token: Option<&str>) -> Shown {
         let _ = (shown, token);
         Shown::Unsupported
-    }
-
-    fn set_magnification(&mut self, o: OutputId, factor: f32) -> Result<(), String> {
-        let _ = (o, factor);
-        Err("This display host cannot magnify a display.".into())
     }
 
     fn output_modes(&self, o: OutputId) -> Vec<OutputMode> {

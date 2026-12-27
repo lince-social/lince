@@ -15,6 +15,7 @@ pub struct OutputAsk {
     pub enabled: bool,
     pub mode: Option<(u32, u32, Option<u32>)>,
     pub scale: f32,
+    pub magnification: f32,
     pub position: Option<[i32; 2]>,
     pub adaptive_sync: Option<bool>,
     pub rotation: QuarterTurn,
@@ -84,6 +85,11 @@ pub(crate) fn plan(
         if !(ask.scale.is_finite() && (0.5..=4.0).contains(&ask.scale)) {
             return Err("A display's scale is a number from 0.5 to 4.".into());
         }
+        if !lince_wire::magnify::valid(ask.magnification)
+            || (ask.magnification * 4.0).fract() != 0.0
+        {
+            return Err("Choose magnification from 1 to 4 in steps of 0.25.".into());
+        }
         if ask
             .position
             .is_some_and(|p| p.iter().any(|v| !(-16_384..=16_384).contains(v)))
@@ -131,6 +137,13 @@ pub(crate) fn plan(
                 o,
                 OutputChange::Scale(ask.scale),
                 OutputChange::Scale(state.scale),
+            ));
+        }
+        if ask.magnification != state.magnification {
+            rest.push(change(
+                o,
+                OutputChange::Magnification(ask.magnification),
+                OutputChange::Magnification(state.magnification),
             ));
         }
         if ask.position != state.position {
@@ -194,7 +207,14 @@ impl<H: Host> Stage<H> {
             } => self
                 .host
                 .set_output_mode(output, width, height, refresh_mhz),
-            Step::Change { output, change } => self.host.change_output(output, change),
+            Step::Change { output, change } => {
+                self.host.change_output(output, change)?;
+                if matches!(change, OutputChange::Magnification(_)) {
+                    self.outputs[output].damage.add_full();
+                    self.outputs[output].dirty = true;
+                }
+                Ok(())
+            }
         }
     }
 
@@ -300,7 +320,7 @@ impl<H: Host> Stage<H> {
         if self.host.output_state(o).is_none() {
             return Err(NO_HOST.into());
         }
-        self.host.change_output(o, change)
+        self.display_step(Step::Change { output: o, change })
     }
 }
 
@@ -312,6 +332,7 @@ mod tests {
         Some(OutputState {
             enabled,
             scale: 1.0,
+            magnification: 1.0,
             position: None,
             adaptive_sync: false,
             adaptive_sync_capable: false,
@@ -325,6 +346,7 @@ mod tests {
             enabled,
             mode: None,
             scale: 1.0,
+            magnification: 1.0,
             position: None,
             adaptive_sync: None,
             rotation: QuarterTurn::Normal,
@@ -355,6 +377,33 @@ mod tests {
                 current: false,
             },
         ]
+    }
+
+    #[test]
+    fn a_mixed_preview_restores_the_previous_magnification_at_its_deadline() {
+        use crate::harness::{NullStageConfig, spawn_null};
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            s.host_mut().simulate_display_controls();
+            s.set_output_magnification(0, 1.5).unwrap();
+            let before = s.output_state(0).unwrap();
+            let mut draft = ask(0, true);
+            draft.adaptive_sync = Some(false);
+            draft.scale = 1.25;
+            draft.rotation = QuarterTurn::Clockwise90;
+            draft.magnification = 1.1;
+            assert!(s.try_arrangement(&[draft]).is_err());
+            assert_eq!(s.output_state(0), Some(before));
+            draft.magnification = 1.25;
+            assert_eq!(s.try_arrangement(&[draft]), Ok(3));
+            assert_eq!(s.output_magnification(0), 1.25);
+            s.arrangement_trial_tick(s.arrangement_trial().unwrap());
+            assert_eq!(s.output_state(0), Some(before));
+            assert_eq!(s.arrangement_trial(), None);
+        })
+        .unwrap();
+        stage.stop().unwrap();
     }
 
     #[test]
@@ -468,6 +517,7 @@ mod tests {
         let capable = Some(OutputState {
             enabled: true,
             scale: 1.0,
+            magnification: 1.0,
             position: None,
             adaptive_sync: false,
             adaptive_sync_capable: true,

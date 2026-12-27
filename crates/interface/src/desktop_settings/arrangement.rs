@@ -3,53 +3,23 @@ use std::rc::Rc;
 use lince_content::world::World;
 use lince_desktop_settings::identify::SHOW_NS;
 use lince_desktop_settings::model::{self, DisplayAction, Section};
-use serde_json::{Value, json};
 
-use super::{Answer, Doc, Installed, StageJob, StageSide, park, put, set, work};
+use super::{Answer, Doc, Installed, StageJob, StageSide, park, put_displays, work};
 
 const NO_HOST: &str = "The displays need a running display host.";
-const KEPT: &str = "Kept. Each display's scale, position and adaptive sync are saved; a mode, a display turned off and a turned picture last until the session ends.";
+const KEPT: &str = "Saved scale, position, adaptive sync and magnification. Mode, rotation and displays turned off last until the session ends.";
 
 fn put_choices(doc: &mut Doc, heads: &[model::Head]) {
-    let mut outputs = doc
-        .get("outputs")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    for head in heads.iter().filter(|head| {
-        !head.trial.off
-            && !head.name.is_empty()
-            && head.name.len() <= 256
-            && !head.name.chars().any(char::is_control)
-    }) {
-        let name = head.name.to_string();
-        let mut output = outputs
-            .get(&name)
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        set(
-            &mut output,
-            "scale",
-            head.choice.scale.map(|s| json!(f64::from(s))),
-        );
-        set(
-            &mut output,
-            "position",
-            head.choice.position.map(|[x, y]| json!([x, y])),
-        );
-        set(
-            &mut output,
-            "adaptive_sync",
-            head.choice.adaptive_sync.map(Value::Bool),
-        );
-        if output.is_empty() {
-            outputs.remove(&name);
-        } else {
-            outputs.insert(name, Value::Object(output));
-        }
-    }
-    put(doc, "outputs", outputs);
+    let choices = heads
+        .iter()
+        .filter(|head| {
+            !head.trial.off
+                && !head.name.is_empty()
+                && head.name.len() <= 256
+                && !head.name.chars().any(char::is_control)
+        })
+        .map(|head| (head.name.as_ref(), &head.choice));
+    put_displays(doc, choices);
 }
 
 fn trial_seconds() -> u64 {
@@ -140,6 +110,7 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, action: DisplayAction
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{Value, json};
     use std::sync::Arc;
 
     fn head(name: &str, scale: Option<f32>, off: bool) -> model::Head {
@@ -180,7 +151,7 @@ mod tests {
         );
         assert_eq!(
             (saved["magnification"].as_f64(), saved["mode"].clone()),
-            (Some(2.0), json!([1366, 768]))
+            (Some(3.0), json!([1366, 768]))
         );
         assert_eq!(doc["outputs"]["DP-9"]["scale"].as_f64(), Some(1.25));
         assert_eq!(doc["lock"]["program"], "swaylock");

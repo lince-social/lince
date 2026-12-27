@@ -89,10 +89,17 @@ pub enum Program {
     Launcher,
     Lock,
     Startup,
+    StopStartup,
 }
 
 impl Program {
-    pub const ALL: [Self; 4] = [Self::Terminal, Self::Launcher, Self::Lock, Self::Startup];
+    pub const ALL: [Self; 5] = [
+        Self::Terminal,
+        Self::Launcher,
+        Self::Lock,
+        Self::Startup,
+        Self::StopStartup,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -100,6 +107,7 @@ impl Program {
             Self::Launcher => "Application launcher",
             Self::Lock => "Screen locker",
             Self::Startup => "Session startup",
+            Self::StopStartup => "Stop the startup program",
         }
     }
 
@@ -108,6 +116,8 @@ impl Program {
             "launch.terminal" => Some(Self::Terminal),
             "launch.launcher" => Some(Self::Launcher),
             "session.lock" => Some(Self::Lock),
+            "launch.startup" => Some(Self::Startup),
+            "launch.stop-startup" => Some(Self::StopStartup),
             _ => None,
         }
     }
@@ -391,6 +401,7 @@ pub struct Settings {
     pub launcher: Option<Description>,
     pub lock: Option<Description>,
     pub ready: Option<Description>,
+    pub stop_startup: Option<Description>,
 }
 
 impl Settings {
@@ -400,6 +411,7 @@ impl Settings {
             Program::Launcher => &self.launcher,
             Program::Lock => &self.lock,
             Program::Startup => &self.ready,
+            Program::StopStartup => &self.stop_startup,
         }
         .as_ref()
     }
@@ -789,10 +801,35 @@ mod tests {
             );
             assert_eq!(Action::of_command(action.id()), Some(action));
         }
-        for id in ["launch.terminal", "launch.launcher", "session.lock"] {
+        for id in [
+            "launch.terminal",
+            "launch.launcher",
+            "session.lock",
+            "launch.startup",
+            "launch.stop-startup",
+        ] {
             assert!(table.iter().any(|c| &*c.id == id) && starts_program(id));
         }
         assert!(!starts_program("session.logout") && !starts_program("view.overview"));
+    }
+
+    #[test]
+    fn session_program_controls_use_the_chosen_commands_only_while_unlocked() {
+        let s = Settings::parse(
+            br#"{"ready":{"program":"my-bar"},"stop_startup":{"program":"stop-my-bar"}}"#,
+        )
+        .unwrap();
+        for (id, program) in [
+            ("launch.startup", "my-bar"),
+            ("launch.stop-startup", "stop-my-bar"),
+        ] {
+            assert_eq!(s.command(id, false).unwrap().unwrap().program, program);
+            assert_eq!(s.command(id, true), Some(Err(WHILE_LOCKED.into())));
+            assert_eq!(
+                Settings::default().command(id, false),
+                Some(Err(NOT_CHOSEN.into()))
+            );
+        }
     }
 
     #[test]

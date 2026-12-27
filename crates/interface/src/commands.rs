@@ -6,7 +6,7 @@ use std::sync::Arc;
 use lince_workspace::keys::{self, Bindings, Chord, CommandDef, ModKey, Scope};
 use lince_workspace::palette::CommandRow;
 
-const TABLE: [(&str, &str, Scope, &str, bool); 158] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 160] = [
     (
         "view.overview",
         "Overview",
@@ -934,6 +934,20 @@ const TABLE: [(&str, &str, Scope, &str, bool); 158] = [
         false,
     ),
     (
+        "launch.startup",
+        "Run the session startup program",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "launch.stop-startup",
+        "Stop the session startup program",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
         "session.lock",
         "Request the chosen screen locker",
         Scope::Park,
@@ -1590,9 +1604,9 @@ mod tests {
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 158);
+        assert_eq!(t.len(), 160);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 158, "unique ids");
+        assert_eq!(ids.len(), 160, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
         assert_eq!(
             [
@@ -1601,7 +1615,7 @@ mod tests {
                 count(Scope::Desktop),
                 count(Scope::Park)
             ],
-            [11, 12, 96, 39]
+            [11, 12, 96, 41]
         );
         assert!(
             unavailable("effect.edit", Scope::Interface, false).is_none(),

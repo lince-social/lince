@@ -97,6 +97,7 @@ pub(crate) struct LayerRec {
     pub kind: Layer,
     pub order: u64,
     pub placed: Option<Rect>,
+    pub keyboard: KeyboardInteractivity,
     pub configured_size: Option<[i32; 2]>,
 }
 

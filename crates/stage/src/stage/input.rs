@@ -4656,6 +4656,11 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn set_focus(&mut self, to: Target, follow: bool) {
+        if let Target::Program(id) = to
+            && !self.panel_accepts_focus(id)
+        {
+            return;
+        }
         if self.session_locked
             && to != Target::None
             && !self

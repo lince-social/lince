@@ -20,6 +20,7 @@ use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurf
 mod automation;
 mod guests;
 mod lock;
+mod panels;
 mod opening;
 pub mod profile;
 pub use automation::{AutomationLink, park_page, parse_grants, spawn_helper};
@@ -301,6 +302,7 @@ pub struct Programs {
     automation: automation::AutomationState,
     opening: opening::Opening,
     lock: lock::Lock,
+    panels: panels::Panels,
     profile: profile::Homes,
     pub stats: ProgramStats,
 }
@@ -705,6 +707,7 @@ impl Programs {
             automation,
             opening: opening::Opening::default(),
             lock: lock::Lock::default(),
+            panels: panels::Panels::default(),
             profile: profile::Homes::default(),
             stats,
         })
@@ -1463,7 +1466,7 @@ impl Programs {
                 }
             }
             Event::WindowTreeChanged { root, entries } => {
-                if self.lock_tree(stage, root, &entries) {
+                if self.panel_tree(stage, root, &entries) || self.lock_tree(stage, root, &entries) {
                     return;
                 }
                 if let Some(w) = self.windows.get_mut(&root) {
@@ -1778,6 +1781,33 @@ impl Programs {
                     stage.program_minimise(id);
                 }
             }
+            Event::LayerPlaced {
+                surface,
+                output,
+                layer,
+                rect,
+                keyboard,
+                ..
+            } => {
+                self.panel_placed(stage, surface, output, layer, rect, keyboard);
+            }
+            Event::Mapped {
+                surface,
+                role: comp::Role::Layer,
+            } => self.panel_map(stage, surface),
+            Event::Unmapped {
+                surface,
+                role: comp::Role::Layer,
+            } => self.panel_unmap(stage, surface),
+            Event::LayerDestroyed { surface } => self.panel_destroy(stage, surface),
+            Event::UsableAreaChanged { output, area } => {
+                if let Some(index) = self.outputs.iter().position(|o| *o == output) {
+                    stage.set_usable(
+                        index,
+                        Some([area.x as f32, area.y as f32, area.w as f32, area.h as f32]),
+                    );
+                }
+            }
             Event::LockRequested => self.lock_requested(stage),
             Event::LockSurfaceCreated { surface, output } => self.lock_surface(surface, output),
             Event::Mapped {
@@ -1790,6 +1820,7 @@ impl Programs {
             } => self.lock_unmapped(stage, surface),
             Event::Unlocked => self.lock_ended(stage),
             Event::SurfaceDestroyed { surface } => {
+                self.panel_destroy(stage, surface);
                 self.lock_unmapped(stage, surface);
                 self.lock.remove(surface);
                 stage.destroy_surface(surface.0);
@@ -1927,6 +1958,7 @@ impl<H: Host> StageExtension<H> for Programs {
         while matches!(self.wake.0.read(&mut buf), Ok(n) if n > 0) {}
         self.automation_owner();
         self.lock_follow(stage);
+        self.panels_follow(stage);
         while let Ok((ticket, data)) = self.pastes.1.try_recv() {
             stage.selection_read(ticket, data);
         }
@@ -2077,6 +2109,7 @@ impl<H: Host> StageExtension<H> for Programs {
                     .get(r)
                     .map(|w| (*r, w.geometry))
                     .or_else(|| self.lock_window(*r))
+                    .or_else(|| self.panels.contains_key(r).then_some((*r, None)))
             }) else {
                 continue;
             };

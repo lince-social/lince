@@ -77,6 +77,13 @@ fn a_bar_reserves_its_exclusive_zone() {
         Some(Rect::new(0, 32, 1920, 1048))
     );
 
+    ls.set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive);
+    s.commit();
+    h.roundtrip(&mut [&mut c]);
+    assert!(h.take().iter().any(|e| matches!(e,
+        Event::LayerPlaced { surface, keyboard: KeyboardInteractivity::Exclusive, rect, .. }
+        if *surface == id && *rect == Rect::new(0, 0, 1920, 32))));
+
     let mut desc = output_desc();
     desc.mode = [1280, 720];
     h.comp.update_output(h.output, desc);

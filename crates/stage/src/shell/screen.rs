@@ -70,6 +70,7 @@ pub(crate) struct Screen {
     trial_huds: HashMap<ItemId, (ItemId, Row, ScreenPin)>,
     fills: HashMap<Row, (CoverRect, Option<usize>)>,
     layers: HashMap<Row, u8>,
+    panels: HashMap<WindowId, bool>,
     visible: HashMap<Row, Visible>,
     reveals: HashMap<Row, RevealRec>,
     popups: Vec<PopupRec>,
@@ -620,6 +621,55 @@ impl<H: Host> Stage<H> {
         if let Some(row) = self.item_row(item) {
             self.set_row_layer(row, layer);
         }
+    }
+
+    pub fn panel_workspace(&mut self, output: usize) -> Option<u8> {
+        let canvas = self.shown_workspace(output)?;
+        Some(self.ensure_companion(canvas))
+    }
+
+    pub fn place_panel(
+        &mut self,
+        window: WindowId,
+        workspace: u8,
+        centre: [f64; 2],
+        layer: u8,
+        keyboard: bool,
+    ) {
+        let Some(row) = self.window_row(window) else {
+            return;
+        };
+        self.screen.panels.insert(window, keyboard);
+        if self.shell.placements.workspace[row as usize] != workspace {
+            self.move_row_to_workspace(row, workspace);
+        }
+        self.move_row(row, centre[0], centre[1]);
+        self.set_row_layer(row, layer);
+    }
+
+    pub fn keyboard_target(&self) -> Target {
+        self.seat.router.focus()
+    }
+
+    pub fn remove_panel(&mut self, window: WindowId, restore: Target) {
+        self.screen.panels.remove(&window);
+        if self.keyboard_target() == Target::Program(window) {
+            let row = match restore {
+                Target::Native(item) => self.item_row(item),
+                Target::Program(id) => self.window_row(id),
+                Target::None => None,
+            };
+            let visible = row.is_some_and(|r| self.row_shown(r) && !self.shell.placements.hidden(r));
+            self.set_focus(if visible { restore } else { Target::None }, false);
+        }
+        if let Some(row) = self.window_row(window) {
+            self.screen.layers.remove(&row);
+        }
+        self.unmap_window(window);
+    }
+
+    pub(crate) fn panel_accepts_focus(&self, window: WindowId) -> bool {
+        self.screen.panels.get(&window).copied().unwrap_or(true)
     }
 
     pub fn set_window_layer(&mut self, window: lince_wire::WindowId, layer: u8) {
@@ -1837,6 +1887,48 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn panels_use_output_coordinates_and_return_focus_to_the_program() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            let program = s
+                .map_window(ws, Pose::flat(0., 0.), [200., 100.], &[])
+                .unwrap();
+            let target = Target::Program(program);
+            s.set_focus(target, false);
+            let overlay = s.panel_workspace(0).unwrap();
+            assert_ne!(overlay, ws);
+            let bar = s
+                .map_window(overlay, Pose::flat(0., 0.), [300., 28.], &[])
+                .unwrap();
+            s.place_panel(bar, overlay, [150., 210.], layer::PANEL, false);
+            s.set_usable(0, Some([0., 0., 300., 196.]));
+            let row = s.window_row(bar).unwrap();
+            assert_eq!(
+                s.shell.placements.resolved[row as usize].pos[..2],
+                [150., 210.]
+            );
+            s.set_focus(Target::Program(bar), false);
+            assert_eq!(s.keyboard_target(), target);
+            let panel = s
+                .map_window(overlay, Pose::flat(0., 0.), [80., 80.], &[])
+                .unwrap();
+            s.place_panel(panel, overlay, [150., 120.], layer::MENU, true);
+            s.set_focus(Target::Program(panel), false);
+            assert_eq!(s.keyboard_target(), Target::Program(panel));
+            s.remove_panel(panel, target);
+            assert_eq!(s.keyboard_target(), target);
+            s.remove_panel(bar, Target::None);
+            assert_eq!(s.keyboard_target(), target);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[test]
     fn the_dim_lies_around_its_cut_out_and_nowhere_else() {

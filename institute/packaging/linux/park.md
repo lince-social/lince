@@ -88,6 +88,10 @@ The session's own programs and commands are local settings, separate from synchr
 
 Each program is an executable with optional `arguments` (up to 64 literal strings) and `directory` (an absolute working directory). No shell parses these values. `ready` is the session's start-up program: it starts once the session runs. With no terminal chosen, Park uses `TERM` when it names an executable file or a program on `PATH`, otherwise `ghostty` through `PATH`. The launcher and the locker need a choice; a command without one says so. Park starts no bar, launcher, notification service, portal, input method or clipboard manager by itself.
 
+To run the startup program again, bind **Run the session startup program** (`launch.startup`) in **Shortcuts**. To stop it, configure `stop_startup` in `park.json` with the command that stops your program and bind **Stop the session startup program** (`launch.stop-startup`). Both shortcuts start unbound. Park only runs the stop command when requested. Choose a startup command that handles repeated requests.
+
+For Noctalia 5.8, set `launcher` to `{ "program": "noctalia", "arguments": ["msg", "panel-toggle", "launcher"] }`. Park shows top and overlay layer-shell surfaces such as the bar and picker. The canvas keeps its own background.
+
 The external commands (brightness, volume, microphone, media, screenshots, the chosen editor) are chosen under `external`, each a program as above plus `allow_when_locked`. Only hardware and media controls may be allowed while the session is locked. Brightness and volume repeat while their key is held. Programs Park starts get its Wayland socket, its Xwayland display and Wayland toolkit settings, at the process's base priority and without the capability the session may hold for its own GPU priority.
 
 ## Capabilities

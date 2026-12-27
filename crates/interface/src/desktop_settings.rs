@@ -746,6 +746,7 @@ fn program_key(program: Program) -> &'static str {
         Program::Launcher => "launcher",
         Program::Lock => "lock",
         Program::Startup => "ready",
+        Program::StopStartup => "stop_startup",
     }
 }
 
@@ -1422,7 +1423,7 @@ mod tests {
         assert!(!keys.contains(""));
         assert_eq!(
             Program::ALL.map(program_key),
-            ["terminal", "launcher", "lock", "ready"]
+            ["terminal", "launcher", "lock", "ready", "stop_startup"]
         );
     }
 

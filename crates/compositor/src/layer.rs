@@ -177,7 +177,9 @@ impl State {
             let Some(l) = self.layers.get_mut(id) else {
                 continue;
             };
+            let changed = l.kind != kind || l.keyboard != keyboard;
             l.kind = kind;
+            l.keyboard = keyboard;
             let size = [rect.w, rect.h];
             let initial_sent = compositor::with_states(l.layer.wl_surface(), |s| {
                 s.data_map
@@ -191,7 +193,7 @@ impl State {
                     .with_pending_state(|s| s.size = Some((size[0], size[1]).into()));
                 l.layer.send_pending_configure();
             }
-            if l.placed != Some(rect) {
+            if changed || l.placed != Some(rect) {
                 l.placed = Some(rect);
                 self.emit(Event::LayerPlaced {
                     surface: *id,
@@ -313,6 +315,7 @@ impl WlrLayerShellHandler for State {
                 kind,
                 order,
                 placed: None,
+                keyboard: KeyboardInteractivity::None,
                 configured_size: None,
             },
         );

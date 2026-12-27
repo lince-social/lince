@@ -177,7 +177,6 @@ impl CommandHost {
                 offset,
             } => {
                 let path = journal::path(&self.0.root, &command, &run)?;
-                let (events, next_offset) = journal::read(&path, offset)?;
                 let active = self
                     .0
                     .runs
@@ -185,12 +184,7 @@ impl CommandHost {
                     .map_err(|error| error.to_string())?
                     .get(&run)
                     .is_some_and(|active| active.command == command);
-                let complete = !active
-                    && (events.is_empty()
-                        || next_offset
-                            == std::fs::metadata(path)
-                                .map_err(|error| error.to_string())?
-                                .len());
+                let (events, next_offset, complete) = journal::read(&path, offset, active)?;
                 Ok(Response::Output {
                     events,
                     next_offset,

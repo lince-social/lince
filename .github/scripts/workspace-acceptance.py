@@ -13,6 +13,7 @@ CASES = {
         only_the_live_local_editor_can_apply_its_proposal_once_without_queue_reentry
         source_inventory_is_stable_when_a_client_is_missing
         drives_independent_native_contracts_and_records_exact_owner_receipts
+        a_command_finishing_after_an_empty_read_delivers_its_final_event
         attached_desktop_reports_only_observed_native_receipts
     """,
     "B Authority": """

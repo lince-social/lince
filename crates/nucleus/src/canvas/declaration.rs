@@ -557,5 +557,6 @@ fn parse_document(
         return Err("Invalid workspace header or Extension target.".into());
     }
     map_keys(&mut extension.fields, false)?;
+    project::item_metadata(&mut extension.fields, false)?;
     Ok((record, extension.fields))
 }

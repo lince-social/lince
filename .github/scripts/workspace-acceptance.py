@@ -134,6 +134,7 @@ CASES = {
         ten_fiote_canvas_edits_add_under_ten_kib_to_the_journal
         unchanged_workspaces_skip_component_projection
         reuse_only_verified_generated_parts_and_still_validate_the_entire_project
+        native_stacking_and_appearance_survive_automatic_checkpoint_splitting
         capacity_rejects_unaccepted_gestures_and_keeps_settings_dirty
     """,
 }

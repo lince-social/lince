@@ -61,11 +61,37 @@ fn part_name(owner: &str, id: &str) -> Result<String, String> {
     Ok(format!("Part-{}-{}.lingua", &owner[2..], &id[2..]))
 }
 
+pub(super) fn item_metadata(fields: &mut Value, encode: bool) -> Result<(), String> {
+    let Some(items) = fields.get_mut("items").and_then(Value::as_array_mut) else {
+        return Ok(());
+    };
+    let defaults = serde_json::to_value(Metadata::default()).map_err(error)?;
+    let defaults = defaults
+        .as_object()
+        .ok_or("Missing workspace metadata schema.")?;
+    for item in items {
+        let Some(metadata) = item.get_mut("metadata").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        if encode {
+            metadata.retain(|key, value| defaults.get(key) != Some(value));
+        } else {
+            for (key, value) in defaults {
+                if !metadata.contains_key(key) {
+                    metadata.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn render(header: ProjectedRecord, namespace: &str, mut fields: Value) -> Result<String, String> {
     let slug = header
         .slug
         .as_ref()
         .ok_or("A workspace header needs a slug.")?;
+    item_metadata(&mut fields, true)?;
     map_keys(&mut fields, true)?;
     let mut source = lingua::render_record(&header).map_err(error)?;
     source.push('\n');
@@ -78,6 +104,7 @@ fn render(header: ProjectedRecord, namespace: &str, mut fields: Value) -> Result
 
 impl Project {
     const MAX_PARTS: usize = 128;
+    const SPLIT_BYTES: usize = 192 * 1024;
     pub const MAX_BYTES: usize = 32 << 20;
 
     pub fn renamed(name: &str) -> bool {
@@ -295,8 +322,8 @@ impl Project {
     }
 
     pub fn requires_split(definition: &Definition) -> Result<bool, String> {
-        Ok(definition.layout.items.len() > 4096
-            || crate::json::encoded_len(&definition.layout).map_err(error)? > 768 * 1024)
+        Ok(definition.layout.items.len() > 1024
+            || crate::json::encoded_len(&definition.layout).map_err(error)? > Self::SPLIT_BYTES)
     }
 
     fn encode(
@@ -351,7 +378,7 @@ impl Project {
             while !remaining.is_empty() {
                 let mut n = count.min(remaining.len());
                 while n > 1
-                    && crate::json::encoded_len(&remaining[..n]).map_err(error)? > 768 * 1024
+                    && crate::json::encoded_len(&remaining[..n]).map_err(error)? > Self::SPLIT_BYTES
                 {
                     n = n.div_ceil(2);
                 }

@@ -17,6 +17,36 @@ fn fixture(n: usize) -> Definition {
 }
 
 #[test]
+fn native_stacking_and_appearance_survive_automatic_checkpoint_splitting() {
+    let mut definition = fixture(1000);
+    for item in &mut definition.layout.items {
+        item.id = nucleus::new_uid("placement");
+        item.kind = "square".into();
+        item.state.clear();
+        item.metadata.order = 1;
+        item.metadata
+            .layout_flags
+            .insert(nucleus::canvas::LayoutFlag::Floating);
+    }
+    let mut cache = PartCache::default();
+    let first = cache.render(&definition, false).unwrap();
+    assert_eq!(first.definition().unwrap(), definition);
+    assert!(!first.parts.is_empty());
+    assert!(
+        first
+            .parts
+            .values()
+            .all(|part| part.contains("order 1") && !part.contains("attachment null"))
+    );
+    definition.layout.items[0]
+        .tokens
+        .insert("SandBackground".into(), "#132C41".into());
+    let last = cache.render(&definition, false).unwrap();
+    assert_eq!(cache.reused() + 1, last.parts.len());
+    assert_eq!(last.definition().unwrap(), definition);
+}
+
+#[test]
 fn reuse_only_verified_generated_parts_and_still_validate_the_entire_project() {
     let mut definition = fixture(300);
     let mut cache = PartCache::default();

@@ -433,9 +433,9 @@ fn appearance(
 }
 
 fn sands(w: &mut World, m: &Rc<Model>) -> Vec<(ItemId, Arc<str>)> {
-    let mut out: Vec<(ItemId, Arc<str>)> = w.with(m.placed, |p| {
-        p.iter().map(|p| (p.item, p.name.clone())).collect()
-    });
+    w.with(m.workspaces, |_| ());
+    let workspace = w.active_workspace;
+    let mut out: Vec<_> = m.placed_in(w, workspace).into_iter().map(|p| (p.item, p.name)).collect();
     let selection = w.get(m.selection);
     for item in selection {
         if out.iter().all(|(i, _)| *i != item)

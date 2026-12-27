@@ -277,7 +277,7 @@ fn make_control(
                 look::text(CAPTION, INK),
                 true,
                 move |w| {
-                    Arc::from(if w.with(m1.settings, |s| s.tiling) {
+                    Arc::from(if m1.is_tiled(w, workspace) {
                         look::tr(look::Tr::TilingOn)
                     } else {
                         look::tr(look::Tr::TilingOff)
@@ -286,7 +286,7 @@ fn make_control(
             );
             let m2 = m.clone();
             look::make_button(w, tiling, None, move |w| {
-                let on = m2.settings_now(w).tiling;
+                let on = m2.is_tiled(w, workspace);
                 m2.push(Op::Set(Setting::Tiling(!on)));
             });
             tiling
@@ -319,7 +319,7 @@ fn make_control(
                 LayoutStyle::default(),
                 look::text(CAPTION, INK),
                 move |w| {
-                    zoom_text(w.with(m1.zooms, |z| z.get(&workspace).copied().unwrap_or(1.0)))
+                    zoom_text(w.with(m1.views, |v| v.get(&workspace).map_or(1.0, |v| v.0)))
                         .into()
                 },
             );

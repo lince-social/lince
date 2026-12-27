@@ -140,7 +140,7 @@ fn capture(cases:&mut Cases) {
     let placing = w.ext::<Placing>().unwrap();
     w.set_ext(Rc::new(Placing {
         workspace:placing.workspace.clone(), components:placing.components.clone(),
-        adder:Some(adder),canvas:Default::default(),view:0,sands:Default::default(),
+        adder:Some(adder),sands:Default::default(),
     }));
     crate::media::hand::declare(w,ITEM,"Hand camera");
     mount(&mut d);

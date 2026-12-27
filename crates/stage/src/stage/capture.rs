@@ -832,7 +832,8 @@ impl<H: Host> Stage<H> {
         items: std::collections::BTreeSet<u32>,
         write: ShmWrite,
     ) -> bool {
-        let Some(out) = self.outputs.first() else {
+        let output = self.active_output();
+        let Some(out) = self.outputs.get(output) else {
             return false;
         };
         let (width, height) = (out.desc.width, out.desc.height);
@@ -843,7 +844,7 @@ impl<H: Host> Stage<H> {
             frame,
             frame,
             CaptureTarget::Output {
-                output: 0,
+                output,
                 region: None,
             },
             CaptureDst::Shm {

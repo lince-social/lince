@@ -203,9 +203,9 @@ impl<H: Host> StageSide for Stage<H> {
         &mut self,
         adjustment: lince_wire::magnify::Adjustment,
     ) -> Result<(String, f32), String> {
-        let o = self.pointer_output();
+        let o = self.active_output();
         let Some(name) = self.output_descs().get(o).map(|d| d.name.clone()) else {
-            return Err("No display has the pointer.".into());
+            return Err("No display is active.".into());
         };
         let factor = adjustment.factor(self.output_magnification(o));
         self.set_output_magnification(o, factor)?;

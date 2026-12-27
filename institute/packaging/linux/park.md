@@ -36,6 +36,8 @@ Compare snapshots from the same revision and PID. Divide the change in `stage.gp
 
 ## Default controls
 
+In Park, click, drag or type on a display or use **Mod + Y/U/I/O** to make it active. Zoom, tiling and new items follow the active workspace. You can hover or scroll on another display without switching workspaces.
+
 New windows take keyboard focus by default. To turn this off, open **Customization → Park desktop → Focus and application opening → Window focus**, switch **Focus new windows** off and save. An application opening rule can override this with **Initial focus**. Choose **Inherit** to use the global setting. A window on a hidden workspace does not take focus.
 
 A focused window receives right clicks, including on its title bar. To move a floating window, unfocus it with Mod + Backspace or the **Unfocus** button and drag it with the right mouse button. Entering edit mode releases focus automatically. Use **Focus** to return the keyboard to the selected or most recently focused window or component.
@@ -84,7 +86,7 @@ In **Shortcuts**, change **Zoom in** or **Zoom out** to rebind canvas zoom. The 
 
 ## Take a screenshot
 
-Press **Print** to capture the display with keyboard focus, or the pointer’s display when nothing has focus. Press **Ctrl + Print** and drag across the frozen image to capture only that rectangle. **Esc** cancels the selection.
+Press **Print** to capture the active display. Press **Ctrl + Print** and drag across the frozen image to capture only that rectangle. **Esc** cancels the selection.
 
 Park copies the PNG to the clipboard and saves it in Pictures by default. Paste into an application that accepts images. Park sends a standard desktop notification that a service such as Noctalia can display. Custom screenshot commands under **Park desktop → External programs** replace these defaults.
 

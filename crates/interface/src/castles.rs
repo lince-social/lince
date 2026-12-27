@@ -873,7 +873,7 @@ pub enum Job {
 
 pub type ReadScene = Box<dyn FnMut() -> Option<Scene> + Send>;
 
-pub type Declare = Arc<dyn Fn(&mut World, ItemId, &NewItem) + Send + Sync>;
+pub type Declare = Arc<dyn Fn(&mut World, ItemId, &NewItem, Option<u8>) + Send + Sync>;
 
 #[derive(Clone, Debug)]
 pub struct Worker {
@@ -886,7 +886,6 @@ impl Worker {
         mut read: ReadScene,
         adder: Adder,
         poster: Poster,
-        view: u32,
         declare: Declare,
         start: Box<dyn FnOnce() + Send>,
     ) -> io::Result<Worker> {
@@ -1005,13 +1004,12 @@ impl Worker {
                                         items,
                                         groups,
                                         world,
-                                        view,
                                         poster: poster.clone(),
                                         done: Box::new(
-                                            move |w: &mut World, ids: &[Option<ItemId>]| {
+                                            move |w: &mut World, workspace, ids: &[Option<ItemId>]| {
                                                 for (n, id) in kept.iter().zip(ids) {
                                                     if let Some(item) = *id {
-                                                        declare(w, item, n);
+                                                        declare(w, item, n, workspace);
                                                     }
                                                 }
                                                 let placed =

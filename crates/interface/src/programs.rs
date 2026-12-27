@@ -665,8 +665,8 @@ impl Programs {
             Compositor::new(config).map_err(|e| format!("the compositor did not start: {e:?}"))?;
         let told = output_descs(&stage.output_descs());
         let outputs: Vec<OutputId> = told.iter().map(|d| c.add_output(d.clone())).collect();
-        if let Some(first) = outputs.first() {
-            c.set_active_output(*first);
+        if let Some(&output) = outputs.get(stage.active_output()) {
+            c.set_active_output(output);
         }
         let mut stats = ProgramStats::default();
         if xwayland {
@@ -1374,7 +1374,7 @@ impl Programs {
     ) {
         let preferred = requested
             .and_then(|id| self.outputs.iter().position(|&o| o == id))
-            .unwrap_or_else(|| stage.pointer_output());
+            .unwrap_or_else(|| stage.active_output());
         let Some(w) = self.windows.get_mut(&surface) else {
             if on {
                 self.fullscreen_first.insert(surface, preferred);
@@ -1499,7 +1499,9 @@ impl Programs {
                 ..
             } => {
                 let first = self.fullscreen_first.remove(&surface);
-                let output = first.unwrap_or_else(|| stage.pointer_output());
+                let output = first
+                    .or_else(|| parent.and_then(|p| self.windows.get_mut(&p)).map(|w| w.current_output(stage)))
+                    .unwrap_or_else(|| stage.active_output());
                 if !self.windows.contains_key(&surface) {
                     self.stats.toplevels += 1;
                     let ws = stage.shown_workspace(output).unwrap_or(self.workspace);
@@ -1514,7 +1516,7 @@ impl Programs {
                     let size = if parent.is_some() {
                         size
                     } else {
-                        self.opening_decide(surface, app_id.as_deref(), title.as_deref(), size)
+                        self.opening_decide(surface, app_id.as_deref(), title.as_deref(), size, output)
                     };
                     self.windows.insert(
                         surface,
@@ -1571,8 +1573,9 @@ impl Programs {
                 let output = self
                     .windows
                     .get(&surface)
-                    .and_then(|w| w.fullscreen)
-                    .map_or_else(|| stage.pointer_output(), |f| f.output);
+                    .map(|w| w.fullscreen.map_or(w.output, |f| f.output))
+                    .filter(|&o| o < self.outputs.len())
+                    .unwrap_or_else(|| stage.active_output());
                 let ws = stage.shown_workspace(output).unwrap_or(self.workspace);
                 let view_centre = stage
                     .canvas_view(output)
@@ -2048,6 +2051,9 @@ impl<H: Host> StageExtension<H> for Programs {
             );
         }
         self.popup_areas(stage);
+        if let Some(&output) = self.outputs.get(stage.active_output()) {
+            self.comp.set_active_output(output);
+        }
         if self.comp.dispatch().is_err() {
             self.stats.dispatch_errors += 1;
         }
@@ -3839,7 +3845,7 @@ mod tests {
         }
 
         #[test]
-        fn a_new_window_opens_at_the_shown_view_or_its_saved_place() {
+        fn a_new_window_opens_on_the_active_display_or_at_its_saved_place() {
             use lince_stage::shell::workspaces::WorkspacesCtl;
             let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
                 eprintln!("no XDG_RUNTIME_DIR: the Compositor has nowhere to listen; skipped");
@@ -3870,7 +3876,8 @@ mod tests {
                     });
                     let external = stage.add_workspace();
                     stage.set_workspace_camera(external, [-2_000.0, 500.0], 1.0);
-                    assert!(stage.set_view_workspace(stage.canvas_view(1).unwrap(), external));
+                    assert!(stage.restore_view_workspace(stage.canvas_view(1).unwrap(), external));
+                    assert_eq!(stage.active_workspace(), Some(graph));
                     let notes = stage.add_workspace();
                     stage.set_workspace_camera(notes, [0.0, 0.0], 1.0);
                     let mut places = Places::new([900.0, 600.0]);
@@ -4047,6 +4054,11 @@ mod tests {
             );
             assert_eq!(p.sizes.last(), Some(&(900, 600)), "with the size it has");
             let sizes = p.sizes.len();
+            stage.send(StageCtl::Pointer {
+                output: 1,
+                pos: [960.0, 540.0],
+                kind: PointerCtl::Motion,
+            });
             let _second = open(&mut queue, &mut p, &mut stage, Some("lince.places"), 0);
             assert_eq!(
                 p.sizes.get(sizes),
@@ -4058,9 +4070,17 @@ mod tests {
                 (lince_wire::button::LEFT, (126.0, 73.0)),
                 "at its saved placement"
             );
+            let button = lince_wire::button::LEFT;
+            for kind in [PointerCtl::Press { button }, PointerCtl::Release { button }] {
+                stage.send(StageCtl::Pointer {
+                    output: 1,
+                    pos: [960.0, 540.0],
+                    kind,
+                });
+            }
             stage.send(StageCtl::Pointer {
-                output: 1,
-                pos: [960.0, 540.0],
+                output: 0,
+                pos: [590.0, 210.0],
                 kind: PointerCtl::Motion,
             });
             assert_eq!(stage.probe(1).map(|v| v.centre), Some([-2_000.0, 500.0]));

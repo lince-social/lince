@@ -911,13 +911,12 @@ fn present_protein(w: &mut World, p: &protein::Present) {
         items: vec![item],
         groups: Vec::new(),
         world: Default::default(),
-        view: placing.view,
         poster: w.poster(),
-        done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
+        done: Box::new(move |w: &mut World, actual, ids: &[Option<ItemId>]| {
             let Some(Some(area)) = ids.first() else {
                 return;
             };
-            crate::store::declare(w, *area, &kept);
+            crate::store::declare_in(w, *area, &kept, actual);
             if let Some(i) = w.ext::<Installed>() {
                 i.records.proteins().presented(w, castle, *area);
                 i.editing.borrow_mut().insert(castle, *area);
@@ -1262,10 +1261,10 @@ pub fn declare(
 }
 
 pub fn placed_records(w: &mut World) -> Vec<String> {
-    let (Some(placing), Some(i)) = (w.ext::<crate::store::Placing>(), w.ext::<Installed>()) else {
+    let Some(i) = w.ext::<Installed>() else {
         return Vec::new();
     };
-    let ws = placing.canvas.get();
+    let ws = w.active_workspace;
     let items: Vec<ItemId> = i
         .placed
         .borrow()

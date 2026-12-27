@@ -68,7 +68,7 @@ impl<H: Host> Stage<H> {
         if self.session_locked || !self.session_active() || self.cancel_screenshot() {
             return true;
         }
-        let active = self.keyboard_output();
+        let active = self.active_output();
         let cancelled = Arc::new(AtomicBool::new(false));
         self.captures().screenshots.cancel = Arc::downgrade(&cancelled);
         let mut sources = Vec::new();
@@ -172,7 +172,7 @@ mod tests {
     use lince_wire::Mods;
 
     #[test]
-    fn screenshot_keys_target_focus_freeze_before_selection_and_respect_cancellation() {
+    fn screenshot_keys_target_the_active_output_freeze_before_selection_and_respect_cancellation() {
         let mut cfg = NullStageConfig::default();
         let mut other = cfg.outputs[0].clone();
         other.name = "Second".into();
@@ -193,6 +193,8 @@ mod tests {
                 )
                 .unwrap();
             s.set_focus(Target::Native(item), false);
+            s.set_focus(Target::None, false);
+            assert_eq!(s.pointer_output(), 0);
             let (send, recv) = mpsc::channel();
             s.set_screenshot_keys(ScreenshotKeys {
                 screen: Some(1901),

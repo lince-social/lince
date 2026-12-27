@@ -65,9 +65,9 @@ impl Programs {
             .collect()
     }
 
-    fn opening_bounds(&self) -> Option<[i32; 2]> {
+    fn opening_bounds(&self, output: usize) -> Option<[i32; 2]> {
         self.outputs
-            .first()
+            .get(output)
             .and_then(|o| self.comp.usable_area(*o))
             .map(|r| [r.w, r.h])
     }
@@ -78,6 +78,7 @@ impl Programs {
         app_id: Option<&str>,
         title: Option<&str>,
         size: [f32; 2],
+        output: usize,
     ) -> [f32; 2] {
         if self.opening.catalog.rules.is_empty() {
             return size;
@@ -89,7 +90,7 @@ impl Programs {
         if decision.matched.is_none() {
             return size;
         }
-        let size = sized(&decision.properties, size, self.opening_bounds());
+        let size = sized(&decision.properties, size, self.opening_bounds(output));
         self.opening.pending.insert(surface, decision);
         size
     }
@@ -151,7 +152,7 @@ impl Programs {
                 "Select a program window first: its opening rule is applied again.".into(),
             ];
         }
-        let bounds = self.opening_bounds();
+        let bounds = self.opening_bounds(stage.active_output());
         let mut lines = Vec::new();
         for id in selected {
             let Some(&surface) = self.by_stage.get(&id) else {

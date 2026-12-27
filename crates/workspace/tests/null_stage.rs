@@ -504,8 +504,8 @@ fn on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
         let m = ws.model();
         c.w.on_turn_end(Rc::new(move |w: &mut World| {
             let zoom = w
-                .peek(m.zooms)
-                .and_then(|z| z.get(&0).copied())
+                .peek(m.views)
+                .and_then(|v| v.get(&0).map(|v| v.0))
                 .unwrap_or(1.0);
             *s1.lock().unwrap() = (lince_controls::popup::open_popups().len(), zoom);
         }));

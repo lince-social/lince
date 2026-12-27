@@ -859,15 +859,7 @@ fn set_workspaces(w: &mut World, sh: &Shared) {
     w.set(m.settings, f.settings.clone());
 }
 
-fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
-    crate::spaces::declare_pending(w, ws);
-    let record = sh.feed.borrow_mut().output_shown(output, ws);
-    if let Some(op) = record {
-        adder.record(vec![op]);
-    }
-    if output != 0 {
-        return;
-    }
+fn activate(w: &mut World, sh: &Shared, ws: u8, adder: &Adder) {
     crate::boards::shown(w, ws);
     let left = sh.feed.borrow_mut().show(ws);
     if let Some(left) = left {
@@ -875,9 +867,6 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
         adder.save_camera(left);
         if let Some(files) = &sh.feed.borrow().config_files {
             files.switched();
-        }
-        if let Some(p) = w.ext::<crate::store::Placing>() {
-            p.canvas.set(ws);
         }
         let load = sh
             .feed
@@ -890,7 +879,6 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
         {
             config::request(w, sh, pid, config::Change::Reload);
         }
-        crate::store::set_placed(w);
         set_workspaces(w, sh);
     }
 }
@@ -1014,6 +1002,9 @@ pub fn install(
     adder: Adder,
 ) -> Rc<dyn Fn(&mut World, Op)> {
     let m = components.model();
+    if let Some(ws) = feed.shown().and_then(|s| s.stage) {
+        w.active_workspace = ws;
+    }
     w.set(m.workspaces, feed.rows());
     w.set(m.workspace_names, feed.names());
     w.set(m.trash, feed.trash(now_ms()));
@@ -1058,8 +1049,14 @@ pub fn install(
     let (sh, a) = (shared.clone(), adder.clone());
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match *ev {
         ShellEvent::WorkspaceShown { output, workspace } => {
+            crate::spaces::declare_pending(w, workspace);
+            if let Some(op) = sh.feed.borrow_mut().output_shown(usize::from(output), workspace) {
+                a.record(vec![op]);
+            }
+        }
+        ShellEvent::WorkspaceActive { workspace } => {
             w.invalidate_crossings();
-            shown(w, &sh, usize::from(output), workspace, &a);
+            activate(w, &sh, workspace, &a);
         }
         ShellEvent::CanvasView {
             workspace, tiled, ..
@@ -1805,9 +1802,7 @@ mod tests {
             c.w.set_ext(Rc::new(crate::store::Placing {
                 components,
                 workspace: ws_elements.clone(),
-                canvas: std::cell::Cell::new(canvas),
                 adder: Some(content_adder.clone()),
-                view: 0,
                 sands: Default::default(),
             }));
             let mut f = Feed::from_scene(
@@ -2089,9 +2084,7 @@ mod tests {
             c.w.set_ext(Rc::new(crate::store::Placing {
                 components,
                 workspace: ws_elements.clone(),
-                canvas: std::cell::Cell::new(canvas),
                 adder: Some(adder.clone()),
-                view: 0,
                 sands: Default::default(),
             }));
             let mut f = Feed::from_scene(
@@ -2340,9 +2333,7 @@ mod tests {
             c.w.set_ext(Rc::new(crate::store::Placing {
                 components,
                 workspace: ws_elements.clone(),
-                canvas: std::cell::Cell::new(daily_ws),
                 adder: Some(content_adder.clone()),
-                view: 0,
                 sands: Default::default(),
             }));
             let mut f = Feed::from_scene(

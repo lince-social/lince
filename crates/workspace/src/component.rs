@@ -1,4 +1,3 @@
-use crate::item::ItemControls;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing};
@@ -218,9 +217,7 @@ pub fn open(w: &mut World, target: ItemId) {
         w.notices.push(Arc::from(GONE));
         return;
     }
-    let workspace = w
-        .ext::<ItemControls>()
-        .map_or(0, |t| t.model.notice_workspace(w));
+    let workspace = w.active_workspace;
     if let Some(item) = st.item.get()
         && st.workspace.get() != workspace
     {

@@ -257,8 +257,10 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    pub(crate) fn output_of_workspace(&self, workspace: u8) -> Option<usize> {
-        (0..self.outputs.len()).find(|&o| self.output_shows_workspace(o, workspace))
+    pub fn output_of_workspace(&self, workspace: u8) -> Option<usize> {
+        std::iter::once(self.active_output())
+            .chain(0..self.outputs.len())
+            .find(|&o| self.output_shows_workspace(o, workspace))
     }
 
     pub fn output_for_row(&self, row: Row, preferred: Option<usize>) -> Option<usize> {
@@ -281,14 +283,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn note_screen_workspace(&mut self, output: usize, screen: u8) {
-        let canvas = self.outputs.get(output).and_then(|out| {
-            out.views
-                .iter()
-                .rev()
-                .map(|&v| &self.shell.views[v as usize])
-                .find(|v| !v.is_overlay())
-                .map(|v| v.workspace)
-        });
+        let canvas = self.shown_workspace(output);
         match canvas {
             Some(canvas) if canvas != screen && !self.screen.companion.contains_key(&canvas) => {
                 self.screen.companion.insert(canvas, screen);
@@ -703,14 +698,10 @@ impl<H: Host> Stage<H> {
     pub fn remove_panel(&mut self, window: WindowId, restore: Target) {
         self.screen.panels.remove(&window);
         if self.keyboard_target() == Target::Program(window) {
-            let row = match restore {
-                Target::Native(item) => self.item_row(item),
-                Target::Program(id) => self.window_row(id),
-                Target::None => None,
-            };
+            let row = self.target_row(restore);
             let visible =
                 row.is_some_and(|r| self.row_shown(r) && !self.shell.placements.hidden(r));
-            self.set_focus(if visible { restore } else { Target::None }, false);
+            self.route_focus(if visible { restore } else { Target::None }, false);
         }
         if let Some(row) = self.window_row(window) {
             self.screen.layers.remove(&row);
@@ -718,8 +709,8 @@ impl<H: Host> Stage<H> {
         self.unmap_window(window);
     }
 
-    pub(crate) fn panel_accepts_focus(&self, window: WindowId) -> bool {
-        self.screen.panels.get(&window).copied().unwrap_or(true)
+    pub(crate) fn panel_focus(&self, window: WindowId) -> Option<bool> {
+        self.screen.panels.get(&window).copied()
     }
 
     pub(crate) fn window_focused_or_panel(&self, window: WindowId) -> bool {
@@ -1177,7 +1168,7 @@ impl<H: Host> Stage<H> {
             if back == Target::Native(item) {
                 back = Target::None;
             }
-            self.set_focus(back, false);
+            self.route_focus(back, false);
         }
     }
 
@@ -2356,22 +2347,28 @@ mod tests {
     #[test]
     fn panels_use_output_coordinates_and_return_focus_to_the_program() {
         use crate::harness::{NullStageConfig, spawn_null};
+        let mut cfg = NullStageConfig::default();
+        let mut other = cfg.outputs[0].clone();
+        other.name = "Second".into();
+        cfg.outputs.push(other);
         let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
-        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let (stage, _grants, ()) = spawn_null(cfg, ends, |s| {
             let ws = s.add_workspace();
             s.add_view(0, ws);
+            let other = s.add_workspace();
+            s.add_view(1, other);
             let program = s
                 .map_window(ws, Pose::flat(0., 0.), [200., 100.], &[])
                 .unwrap();
             let target = Target::Program(program);
             s.set_focus(target, false);
-            let overlay = s.panel_workspace(0).unwrap();
-            assert_ne!(overlay, ws);
+            let overlay = s.panel_workspace(1).unwrap();
+            assert_ne!(overlay, other);
             let bar = s
                 .map_window(overlay, Pose::flat(0., 0.), [300., 28.], &[])
                 .unwrap();
             s.place_panel(bar, overlay, [150., 210.], layer::PANEL, false);
-            s.set_usable(0, Some([0., 0., 300., 196.]));
+            s.set_usable(1, Some([0., 0., 300., 196.]));
             let row = s.window_row(bar).unwrap();
             assert_eq!(
                 s.shell.placements.resolved[row as usize].pos[..2],
@@ -2385,8 +2382,11 @@ mod tests {
             s.place_panel(panel, overlay, [150., 120.], layer::MENU, true);
             s.set_focus(Target::Program(panel), false);
             assert_eq!(s.keyboard_target(), Target::Program(panel));
+            assert_eq!(s.active_workspace(), Some(ws));
+            s.activate_output(1);
             s.remove_panel(panel, target);
             assert_eq!(s.keyboard_target(), target);
+            assert_eq!(s.active_workspace(), Some(other));
             s.remove_panel(bar, Target::None);
             assert_eq!(s.keyboard_target(), target);
         })

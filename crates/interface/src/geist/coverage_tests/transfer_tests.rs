@@ -55,7 +55,7 @@ pub(super) fn exercise(cases: &mut Cases) {
     let _operations = crate::workspace::install(w, &placing.workspace, feed, adder.clone());
     w.set_ext(Rc::new(Placing {
         workspace:placing.workspace.clone(), components:placing.components.clone(),
-        adder:Some(adder), canvas:Default::default(), view:0, sands:Default::default(),
+        adder:Some(adder), sands:Default::default(),
     }));
 
     let promise = json!({"transfer":{"uid":"sale","revision":7,

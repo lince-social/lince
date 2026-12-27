@@ -184,9 +184,7 @@ fn dropped(w: &mut World, what: Dropped, at: Option<[f64; 2]>) {
     let Some(i) = w.ext::<Installed>() else {
         return;
     };
-    let workspace = w
-        .ext::<crate::store::Placing>()
-        .map_or(0, |p| p.canvas.get());
+    let workspace = w.active_workspace;
     if let Err(why) = i.files.dropped(w, workspace, what, at) {
         w.notices.push(Arc::from(why));
     }
@@ -197,9 +195,7 @@ pub fn drag_over(w: &mut World, on: bool) {
     let Some(i) = w.ext::<Installed>() else {
         return;
     };
-    let workspace = w
-        .ext::<crate::store::Placing>()
-        .map_or(0, |p| p.canvas.get());
+    let workspace = w.active_workspace;
     i.files.drag_over(w, workspace, on);
 }
 

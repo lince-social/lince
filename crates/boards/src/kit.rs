@@ -195,27 +195,6 @@ pub fn input(w: &mut World, parent: NodeIdx, name: &str, max_chars: usize) -> No
     )
 }
 
-thread_local! {
-    static SHOWN: std::cell::RefCell<Vec<(u8, u8)>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-pub fn follow_shown(w: &mut World) {
-    let root = w.rt.root();
-    w.within(root, |w| {
-        w.on_shell(Rc::new(
-            |_w: &mut World, ev: &lince_content::world::ShellEvent| {
-                if let lince_content::world::ShellEvent::WorkspaceShown { output, workspace } = ev {
-                    SHOWN.with(|s| {
-                        let mut s = s.borrow_mut();
-                        s.retain(|(o, _)| o != output);
-                        s.push((*output, *workspace));
-                    });
-                }
-            },
-        ));
-    });
-}
-
 pub const DIALOG_WIDTH: f32 = 400.0;
 
 pub fn dialog(
@@ -228,12 +207,6 @@ pub fn dialog(
     let item = w
         .alloc_item()
         .unwrap_or_else(lince_controls::screen::next_item);
-    let workspace = SHOWN.with(|s| {
-        s.borrow()
-            .iter()
-            .min_by_key(|(o, _)| *o)
-            .map_or(0, |(_, ws)| *ws)
-    });
     let name: Arc<str> = Arc::from(title);
     let builder: lince_content::world::Builder =
         Rc::new(move |w: &mut World, _item, root: NodeIdx| {
@@ -284,7 +257,7 @@ pub fn dialog(
         builder,
         about,
         lince_content::world::DeclareAt {
-            workspace,
+            workspace: w.active_workspace,
             pose: Pose::flat(0.0, 0.0),
             size: [DIALOG_WIDTH, 240.0],
             layer: layer::TUTORIAL,

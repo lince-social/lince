@@ -379,9 +379,8 @@ fn focus_domains(w: &mut World, workspace: Pid) {
             items: vec![new],
             groups: Vec::new(),
             world: Default::default(),
-            view: placing.view,
             poster: w.poster(),
-            done: Box::new(move |w, ids| {
+            done: Box::new(move |w, _, ids| {
                 if let Some(pending) = w.ext::<AddingDomains>() {
                     pending.0.set(false);
                 }
@@ -481,25 +480,24 @@ fn placed(w: &mut World, stage: Option<u8>, domains: bool) {
     let frame = bounds(&items);
     let Some(adder) = w
         .ext::<crate::store::Placing>()
-        .and_then(|p| p.adder.clone().map(|a| (a, p.view)))
+        .and_then(|p| p.adder.clone())
     else {
         return;
     };
     let kept = items.clone();
     let room = workbench_room(pid, &items);
-    let saver = adder.0.clone();
-    let sent = adder.0.send_at(
+    let saver = adder.clone();
+    let sent = adder.send_at(
         Some([0.0, 0.0]),
         Request {
             items,
             groups: Vec::new(),
             world: Default::default(),
-            view: adder.1,
             poster: w.poster(),
-            done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
+            done: Box::new(move |w: &mut World, actual, ids: &[Option<ItemId>]| {
                 for (n, id) in kept.iter().zip(ids) {
                     if let Some(item) = *id {
-                        crate::store::declare_in(w, item, n, stage);
+                        crate::store::declare_in(w, item, n, actual);
                     }
                 }
                 if ids.iter().all(Option::is_some) {

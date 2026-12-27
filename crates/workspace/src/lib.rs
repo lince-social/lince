@@ -286,7 +286,7 @@ impl Workspace {
     }
 
     pub fn ask_quit(&self, w: &mut World, answer: Rc<dyn Fn(&mut World, bool)>) {
-        if let Some(d) = self.confirm_item(w, self.shared.model.notice_workspace(w)) {
+        if let Some(d) = self.confirm_item(w, w.active_workspace) {
             let st = self.shared.dialog(w, d);
             confirm::quit(w, &st, answer);
         } else {
@@ -368,14 +368,13 @@ impl Workspace {
         let ws = self.clone();
         w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
             ShellEvent::Mode { edit } => ws.set_edit_mode(w, *edit),
-            ShellEvent::CanvasView {
-                workspace, zoom, ..
-            } => {
+            ShellEvent::CanvasView { workspace, zoom, tiled, .. } => {
                 let m = &ws.shared.model;
-                if w.with(m.zooms, |z| z.get(workspace) != Some(zoom)) {
-                    let mut z = w.peek(m.zooms).unwrap_or_default();
-                    z.insert(*workspace, *zoom);
-                    w.set(m.zooms, z);
+                let view = (*zoom, *tiled);
+                if w.with(m.views, |v| v.get(workspace) != Some(&view)) {
+                    let mut views = w.peek(m.views).unwrap_or_default();
+                    views.insert(*workspace, view);
+                    w.set(m.views, views);
                 }
             }
             ShellEvent::DeleteRequest { items, windows } => {
@@ -737,11 +736,7 @@ impl Workspace {
             .iter()
             .find(|(_, i, _)| *i == ask.requester)
             .map(|&(_, _, ws)| ws)
-            .or_else(|| {
-                w.peek(self.shared.model.shown)
-                    .and_then(|shown| shown.get(&0).copied())
-            })
-            .unwrap_or(0);
+            .unwrap_or(w.active_workspace);
         w.declare(
             item,
             picker::TITLE,

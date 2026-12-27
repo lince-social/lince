@@ -1,5 +1,4 @@
 use crate::host::Host;
-use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row, pl_flags};
 use crate::stage::Stage;
 use crate::stage::input::Grab;
@@ -26,11 +25,7 @@ impl<H: Host> Stage<H> {
             .rows()
             .first()
             .copied()
-            .or_else(|| match self.seat.router.focus() {
-                Target::Native(item) => self.item_row(item),
-                Target::Program(window) => self.window_row(window),
-                Target::None => None,
-            })
+            .or_else(|| self.acted_row())
     }
 
     pub(crate) fn placing_command(&mut self, cmd: u32) -> bool {

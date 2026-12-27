@@ -203,8 +203,8 @@ fn install_store(w:&mut World,dir:&std::path::Path) {
     let components = lince_components::Components::install(w);
     let workspace = Workspace::install(w,lince_workspace::Env::default());
     crate::effect_editor::install(w,components.docs.clone(),ids);
-    w.set_ext(Rc::new(Placing {components,workspace,canvas:Default::default(),
-        adder:None,view:0,sands:Default::default()}));
+    w.set_ext(Rc::new(Placing {components,workspace,
+        adder:None,sands:Default::default()}));
     install(w);
 }
 

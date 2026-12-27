@@ -217,7 +217,7 @@ pub(super) fn drawings(out:&mut Cases) {
     let _ops=crate::workspace::install(w,&placing.workspace,feed,adder.clone());
     w.set_ext(Rc::new(Placing{
         workspace:placing.workspace.clone(),components:placing.components.clone(),
-        adder:Some(adder),canvas:Default::default(),view:0,sands:Default::default(),
+        adder:Some(adder),sands:Default::default(),
     }));
     let drag=json!({"start":[10,20],"end":[110,120]});
     let tiny=json!({"start":[10,20],"end":[11,21]});

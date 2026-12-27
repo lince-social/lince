@@ -40,7 +40,11 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn focus_row(&self) -> Option<Row> {
-        match self.seat.router.focus() {
+        self.target_row(self.seat.router.focus())
+    }
+
+    pub(crate) fn target_row(&self, target: Target) -> Option<Row> {
+        match target {
             Target::Native(item) => self.item_row(item),
             Target::Program(window) => self.window_row(window),
             Target::None => None,
@@ -90,7 +94,7 @@ impl<H: Host> Stage<H> {
             if focus == Some(m)
                 && let Some(to) = self.target_of(shown)
             {
-                self.set_focus(to, false);
+                self.route_focus(to, false);
             }
         }
         let told: Vec<u32> = self
@@ -273,10 +277,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn tab_command(&mut self, cmd: u32) {
-        let Some(view) = self.canvas_view(self.seat.output) else {
+        let Some(ws) = self.active_workspace() else {
             return;
         };
-        let ws = self.shell.views[view as usize].workspace;
         let Some(s) = self
             .shell
             .tiling
@@ -413,8 +416,7 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let strip = self
-            .canvas_view(self.seat.output)
-            .map(|v| self.shell.views[v as usize].workspace)
+            .active_workspace()
             .and_then(|ws| self.shell.tiling.strips.get(&ws))
             .filter(|s| s.mode != TileMode::Off);
         let Some(s) = strip else {

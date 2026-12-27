@@ -108,7 +108,6 @@ impl Boards {
         });
         let drafts = Rc::new(threads::drafts::Drafts::new(w, scope));
         let calls = Rc::new(communication::CallState::new(w, scope));
-        kit::follow_shown(w);
         Boards {
             shared: Rc::new(Shared {
                 scope,

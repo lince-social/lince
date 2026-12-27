@@ -779,19 +779,19 @@ fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     );
 }
 
-fn tiling(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
-    setting_toggle(
+fn tiling(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
+    let (label, action) = (m.clone(), m.clone());
+    look::toggle(
         w,
         page,
-        m,
-        |s| {
-            if s.tiling {
+        move |w| {
+            if label.is_tiled(w, workspace) {
                 look::tr(look::Tr::TilingOn).into()
             } else {
                 look::tr(look::Tr::TilingOff).into()
             }
         },
-        |s| Setting::Tiling(!s.tiling),
+        move |w| action.push(Op::Set(Setting::Tiling(!action.is_tiled(w, workspace)))),
     );
 }
 
@@ -918,7 +918,7 @@ pub fn interface_sections(
     let m1 = m.clone();
     crate::accordion::accordion(w, body, "workspace", "Workspace behavior", move |w, b| {
         workspace_settings(w, b, &m1);
-        tiling(w, b, &m1);
+        tiling(w, b, &m1, workspace);
     });
     let m1 = m.clone();
     crate::accordion::accordion(
@@ -1129,7 +1129,7 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
     look::section_heading(w, page, look::tr(look::Tr::Workspace));
     always_controls(w, page, m);
     workspace_settings(w, page, m);
-    tiling(w, page, m);
+    tiling(w, page, m, workspace);
     let (m1, m2) = (m.clone(), m.clone());
     let view = look::toggle(
         w,

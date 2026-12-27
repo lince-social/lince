@@ -61,24 +61,23 @@ impl RefusedState {
     }
 }
 
-pub fn show(w: &mut World, st: &Rc<RefusedState>, m: &Model, reason: Arc<str>) {
-    tell(w, st, m, reason, None, false);
+pub fn show(w: &mut World, st: &Rc<RefusedState>, _m: &Model, reason: Arc<str>) {
+    tell(w, st, reason, None, false);
 }
 
 pub fn say(
     w: &mut World,
     st: &Rc<RefusedState>,
-    m: &Model,
+    _m: &Model,
     text: Arc<str>,
     action: Option<NoticeAction>,
 ) {
-    tell(w, st, m, text, action, true);
+    tell(w, st, text, action, true);
 }
 
 fn tell(
     w: &mut World,
     st: &Rc<RefusedState>,
-    m: &Model,
     reason: Arc<str>,
     action: Option<NoticeAction>,
     polite: bool,
@@ -92,7 +91,7 @@ fn tell(
     }
     arm(w, st);
     if st.item.get().is_none() {
-        open(w, st, m);
+        open(w, st);
     }
 }
 
@@ -113,8 +112,8 @@ fn arm(w: &mut World, st: &Rc<RefusedState>) {
     st.timer.set(Some(id));
 }
 
-fn open(w: &mut World, st: &Rc<RefusedState>, m: &Model) {
-    let (now, workspace) = (w.now_ns, m.notice_workspace(w));
+fn open(w: &mut World, st: &Rc<RefusedState>) {
+    let (now, workspace) = (w.now_ns, w.active_workspace);
     let item = match st.free.get() {
         Some((id, at, ws)) if at != now && ws == workspace => {
             st.free.set(None);

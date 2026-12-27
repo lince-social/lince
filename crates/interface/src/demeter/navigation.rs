@@ -15,7 +15,7 @@ fn place(w: &mut World, owner: ItemId, mut entry: NewItem, action: Open) {
         return;
     };
     let Some(adder) = &store.adder else { return };
-    let ws = store.canvas.get();
+    let ws = w.active_workspace;
     let Some(workspace) = crate::workspace::pid_of_stage(w, ws) else {
         return;
     };
@@ -32,9 +32,8 @@ fn place(w: &mut World, owner: ItemId, mut entry: NewItem, action: Open) {
         items: vec![entry.clone()],
         groups: Vec::new(),
         world: Default::default(),
-        view: store.view,
         poster: w.poster(),
-        done: Box::new(move |w, placed| {
+        done: Box::new(move |w, _, placed| {
             let Some(&Some(item)) = placed.first() else {
                 w.notices
                     .push("The originating workspace is no longer available.".into());

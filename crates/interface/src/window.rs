@@ -1486,12 +1486,11 @@ fn run_window(
                         };
                         let _ = crate::adapter::terminal::start(io, program);
                     }));
+                c.w.active_workspace = first_shown;
                 c.w.set_ext(std::rc::Rc::new(crate::store::Placing {
                     components: components.clone(),
                     workspace: workspace_elements.clone(),
-                    canvas: std::cell::Cell::new(first_shown),
                     adder: Some(adder.clone()),
-                    view: 0,
                     sands: Default::default(),
                 }));
                 c.w.set(model.store, crate::store::catalogue());
@@ -1532,7 +1531,7 @@ fn run_window(
                 if start_visible {
                     for (n, id) in restored_items.iter().zip(&restored_ids) {
                         if let Some(item) = *id {
-                            crate::store::declare(&mut c.w, item, n);
+                            crate::store::declare_in(&mut c.w, item, n, Some(canvas));
                         }
                     }
                 } else {
@@ -1570,8 +1569,7 @@ fn run_window(
                         crate::castles::journal_reader(reader),
                         adder.clone(),
                         c.w.poster(),
-                        0,
-                        Arc::new(crate::store::declare),
+                        Arc::new(crate::store::declare_in),
                         lower,
                     )
                     .map_err(|e| e.to_string())?;

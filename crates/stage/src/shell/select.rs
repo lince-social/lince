@@ -375,9 +375,9 @@ impl<H: Host> Stage<H> {
             command::REDO => self.ask_undo(true),
             command::POINTER_MOVE | command::POINTER_RESIZE => {}
             command::FOCUS_TOGGLE => self.focus_toggle(),
-            command::ZOOM_IN => self.camera_op(self.keyboard_output(), CameraOp::Zoom(ZOOM_STEP)),
+            command::ZOOM_IN => self.camera_op(self.active_output(), CameraOp::Zoom(ZOOM_STEP)),
             command::ZOOM_OUT => {
-                self.camera_op(self.keyboard_output(), CameraOp::Zoom(1.0 / ZOOM_STEP))
+                self.camera_op(self.active_output(), CameraOp::Zoom(1.0 / ZOOM_STEP))
             }
             _ => {
                 return self.move_command(cmd)
@@ -712,23 +712,37 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn zoom_keys_follow_keyboard_focus_then_the_pointer_while_toolbar_zoom_stays_local() {
+    fn zoom_and_tiling_follow_the_active_canvas_while_toolbar_zoom_stays_local() {
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::shell::placements::{Authority, Pose};
+        use crate::shell::view::{Lod, VisRow};
         use crate::stage::input::PointerCtl;
+        use lince_wire::input::FocusPolicy;
         use lince_wire::screen::{ScreenPin, WorkspaceControl};
 
         let mut cfg = NullStageConfig::default();
         let mut other = cfg.outputs[0].clone();
         other.name = "External".into();
         cfg.outputs.push(other);
-        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
-        let (stage, _grants, ()) = spawn_null(cfg, ends, |s| {
+        let (ends, mut content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, (a, b)) = spawn_null(cfg, ends, |s| {
             let (a, b) = (s.add_workspace(), s.add_workspace());
             let (left, right) = (s.add_view(0, a), s.add_view(1, b));
+            s.report_shown();
+            s.set_focus_policy(FocusPolicy {
+                pointer_follow: true,
+                ..Default::default()
+            });
             let pose = Pose::flat(0.0, 0.0);
             let one = s.map_window(a, pose, [100.0; 2], &[]).unwrap();
             let two = s.map_window(b, pose, [100.0; 2], &[]).unwrap();
+            for (view, window) in [(left, one), (right, two)] {
+                s.shell.views[view as usize].visible = vec![VisRow {
+                    row: s.window_row(window).unwrap(),
+                    lod: Lod::Live,
+                    occluded: false,
+                }];
+            }
             let native = s
                 .add_item(b, pose, [50.0, 50.0, 0.0], 0, Authority::Authored)
                 .unwrap();
@@ -745,9 +759,12 @@ mod tests {
             s.set_binding(mods, 0x3d, Some(command::ZOOM_IN));
             s.set_binding(shift, 0x2b, Some(command::ZOOM_IN));
             s.set_binding(mods, 0x2d, Some(command::ZOOM_OUT));
+            s.set_binding(mods, 0x74, Some(command::TOGGLE_TILING));
 
+            assert_eq!(s.active_output(), 0);
             s.pointer(0, [100.0, 100.0], PointerCtl::Motion, 1);
             s.set_focus(Target::Program(two), false);
+            assert_eq!(s.active_output(), 1);
             assert!(s.bound_key(0x3d, true, mods));
             assert_eq!(s.view_camera(left).unwrap().1, 1.0);
             assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP);
@@ -755,25 +772,49 @@ mod tests {
             assert_eq!(s.view_camera(left).unwrap().1, 1.5);
             assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP);
 
-            s.pointer(1, [100.0, 100.0], PointerCtl::Motion, 2);
-            s.set_focus(Target::Program(one), false);
+            let button = button::LEFT;
+            let start = s.view_camera(left).unwrap().0;
+            s.pointer(0, [700., 400.], PointerCtl::Press { button }, 2);
+            assert_eq!(s.active_output(), 0);
+            s.pointer(0, [680., 390.], PointerCtl::Motion, 3);
+            s.pointer(0, [680., 390.], PointerCtl::Release { button }, 4);
+            assert_ne!(s.view_camera(left).unwrap().0, start);
+            s.pointer(1, [400., 240.], PointerCtl::Motion, 5);
+            s.flush_motion();
+            s.pointer(1, [400., 240.], PointerCtl::Wheel { steps: [0., 1.] }, 6);
+            assert_eq!(s.pointer_output(), 1);
+            assert_eq!(s.keyboard_target(), Target::Program(two));
+            assert_eq!(s.active_workspace(), Some(a));
             assert!(s.bound_key(0x2d, true, mods));
             assert_eq!(s.view_camera(left).unwrap().1, 1.5 * (1.0 / ZOOM_STEP));
             assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP);
             s.set_focus(Target::None, false);
             assert!(s.bound_key(0x2b, true, shift));
-            assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP * ZOOM_STEP);
-
-            s.pointer(0, [100.0, 100.0], PointerCtl::Motion, 3);
-            s.set_focus(Target::Native(native), false);
-            assert!(s.bound_key(0x2d, true, mods));
-            assert!((s.view_camera(right).unwrap().1 - ZOOM_STEP).abs() < 1e-9);
-            s.set_focus(Target::None, false);
-            assert!(s.bound_key(0x3d, true, mods));
             assert!((s.view_camera(left).unwrap().1 - 1.5).abs() < 1e-9);
+            assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP);
+            assert!(s.bound_key(0x74, true, mods));
+            assert!(s.workspace_tiled(a));
+            assert!(!s.workspace_tiled(b));
+
+            s.pointer(0, [100.0, 100.0], PointerCtl::Motion, 7);
+            s.set_focus(Target::Native(native), false);
+            s.set_focus(Target::None, false);
+            assert_eq!(s.active_workspace(), Some(b));
+            let left_zoom = s.view_camera(left).unwrap().1;
+            assert!(s.bound_key(0x3d, true, mods));
+            assert_eq!(s.view_camera(left).unwrap().1, left_zoom);
+            assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP * ZOOM_STEP);
+            (a, b)
         })
         .unwrap();
         stage.stop().unwrap();
+        let mut active = Vec::new();
+        while let Some(event) = content.ui_rx.recv() {
+            if let UiEvent::WorkspaceActive { workspace } = event {
+                active.push(workspace);
+            }
+        }
+        assert_eq!(active, [a, b, a, b]);
     }
 
     #[test]

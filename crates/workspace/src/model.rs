@@ -285,10 +285,9 @@ pub struct Model {
     pub store: Signal<Vec<StoreKind>>,
     pub gallery: Signal<Option<Gallery>>,
     gallery_asked: std::cell::Cell<bool>,
-    pub placed: Signal<Vec<PlacedItem>>,
-    pub placed_elsewhere: Signal<std::collections::BTreeMap<u8, Vec<PlacedItem>>>,
+    pub placed: Signal<std::collections::BTreeMap<u8, Vec<PlacedItem>>>,
     pub licences: Signal<Vec<Licence>>,
-    pub zooms: Signal<rustc_hash::FxHashMap<u8, f64>>,
+    pub views: Signal<rustc_hash::FxHashMap<u8, (f64, bool)>>,
     pub spatial: Signal<rustc_hash::FxHashMap<u8, bool>>,
     pub last_folders: Signal<rustc_hash::FxHashMap<Arc<str>, PathBuf>>,
     pub shown: Signal<rustc_hash::FxHashMap<u8, u8>>,
@@ -331,10 +330,9 @@ impl Model {
             store: w.signal(Vec::new()),
             gallery: w.signal(None),
             gallery_asked: std::cell::Cell::new(false),
-            placed: w.signal(Vec::new()),
-            placed_elsewhere: w.signal(std::collections::BTreeMap::default()),
+            placed: w.signal(std::collections::BTreeMap::default()),
             licences: w.signal(Vec::new()),
-            zooms: w.signal(rustc_hash::FxHashMap::default()),
+            views: w.signal(rustc_hash::FxHashMap::default()),
             spatial: w.signal(rustc_hash::FxHashMap::default()),
             last_folders: w.signal(rustc_hash::FxHashMap::default()),
             shown: w.signal(rustc_hash::FxHashMap::default()),
@@ -389,26 +387,17 @@ impl Model {
         w.peek(self.settings).unwrap_or_default()
     }
 
-    pub fn notice_workspace(&self, w: &World) -> u8 {
-        w.peek(self.shown)
-            .and_then(|s| s.iter().min_by_key(|(o, _)| **o).map(|(_, ws)| *ws))
-            .unwrap_or(0)
-    }
-
     pub fn selected_workspace(&self, w: &World) -> u8 {
         w.peek(self.selection_workspace)
             .flatten()
-            .unwrap_or_else(|| self.notice_workspace(w))
+            .unwrap_or(w.active_workspace)
     }
 
     pub(crate) fn store_selection(&self, w: &mut World, items: &[ItemId]) -> bool {
         let mut sand = false;
         let areas = w.ext::<crate::areas::Areas>();
         for &item in items {
-            let matches = |p: &PlacedItem| p.item == item;
-            if w.with(self.placed, |placed| placed.iter().any(matches))
-                || w.with(self.placed_elsewhere, |others| others.values().flatten().any(matches))
-            {
+            if w.with(self.placed, |p| p.values().flatten().any(|p| p.item == item)) {
                 sand = true;
             } else if !areas.as_ref().is_some_and(|a| a.entry(item).is_some()) {
                 return false;
@@ -421,6 +410,11 @@ impl Model {
         w.with(self.spatial, |s| {
             s.get(&workspace).copied().unwrap_or(false)
         })
+    }
+
+    pub fn is_tiled(&self, w: &mut World, workspace: u8) -> bool {
+        w.with(self.views, |v| v.get(&workspace).map(|&(_, tiled)| tiled))
+            .unwrap_or_else(|| w.with(self.settings, |s| s.tiling))
     }
 
     pub fn is_not_responding(&self, w: &mut World, window: WindowId) -> bool {
@@ -464,12 +458,7 @@ impl Model {
         match target {
             Placed::Item(item) => w
                 .with(self.placed, |p| {
-                    p.iter().find(|p| p.item == item).map(|p| p.name.clone())
-                })
-                .or_else(|| {
-                    w.with(self.placed_elsewhere, |others| {
-                        others.values().flatten().find(|p| p.item == item).map(|p| p.name.clone())
-                    })
+                    p.values().flatten().find(|p| p.item == item).map(|p| p.name.clone())
                 })
                 .or_else(|| w.items.get(&item).map(|i| i.title.clone()))
                 .unwrap_or_else(|| format!("Item {item}").into()),
@@ -478,14 +467,7 @@ impl Model {
     }
 
     pub fn placed_in(&self, w: &mut World, workspace: u8) -> Vec<PlacedItem> {
-        let primary = w.with(self.shown, |shown| shown.get(&0).copied());
-        if primary.is_none_or(|ws| ws == workspace) {
-            w.get(self.placed)
-        } else {
-            w.with(self.placed_elsewhere, |by_workspace| {
-                by_workspace.get(&workspace).cloned().unwrap_or_default()
-            })
-        }
+        w.with(self.placed, |by_workspace| by_workspace.get(&workspace).cloned().unwrap_or_default())
     }
 
     pub fn place_text(&self, w: &World, workspace: u8) -> String {

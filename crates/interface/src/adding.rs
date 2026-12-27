@@ -31,7 +31,7 @@ pub struct NewItem {
     pub settings: Vec<(Text, Value)>,
 }
 
-pub type Done = Box<dyn FnOnce(&mut World, &[Option<ItemId>]) + Send>;
+pub type Done = Box<dyn FnOnce(&mut World, Option<u8>, &[Option<ItemId>]) + Send>;
 
 #[derive(Clone, Debug, Default)]
 pub struct World3d {
@@ -43,7 +43,6 @@ pub struct Request {
     pub items: Vec<NewItem>,
     pub groups: Vec<Group>,
     pub world: World3d,
-    pub view: u32,
     pub poster: Poster,
     pub done: Done,
 }
@@ -53,7 +52,6 @@ impl std::fmt::Debug for Request {
         f.debug_struct("Request")
             .field("items", &self.items.len())
             .field("groups", &self.groups.len())
-            .field("view", &self.view)
             .finish_non_exhaustive()
     }
 }
@@ -756,7 +754,7 @@ pub struct Ext {
     content: Option<Poster>,
     moves_checking: usize,
     undos_held: Vec<bool>,
-    additions_held: VecDeque<(Option<Pid>, Job)>,
+    additions_held: VecDeque<Job>,
     undos_in_flight: usize,
     held_views: Vec<mpsc::Sender<crate::canvas_host::View>>,
     after_undos: Vec<mpsc::Sender<()>>,
@@ -856,10 +854,7 @@ impl Ext {
     }
 
     fn canvas_view_now<H: Host>(&self, stage: &mut Stage<H>) -> crate::canvas_host::View {
-        let active = stage.canvas_view(0).and_then(|v| {
-            self.spaces
-                .pid_of(stage.shell().views[v as usize].workspace)
-        });
+        let active = stage.active_workspace().and_then(|ws| self.spaces.pid_of(ws));
         let selected = stage
             .selection()
             .into_iter()
@@ -1082,7 +1077,7 @@ impl Ext {
                         .chain(rec.history.iter().copied())
                         .find_map(|p| self.spaces.stage_of(p));
                     if let Some(ws) = want {
-                        stage.set_view_workspace(view, ws);
+                        stage.restore_view_workspace(view, ws);
                     }
                 }
                 let shown = stage.shown_workspace(o);
@@ -1111,27 +1106,28 @@ impl Ext {
     fn next_request<H: Host>(&mut self, stage: &mut Stage<H>) -> Option<Job> {
         loop {
             if !self.additions_held.is_empty() && !self.me.native.layout_pending() {
-                let (workspace, job) = self.additions_held.pop_front()?;
-                let current = self.canvas_view_now(stage);
-                if !current.locked
-                    && (current.active == workspace || matches!(job, Job::Add(_, _, Some(_))))
-                {
+                let job = self.additions_held.pop_front()?;
+                if !self.canvas_view_now(stage).locked {
                     return Some(job);
                 }
                 if let Job::Add(request, ..)
                 | Job::AddNear(request, ..)
                 | Job::AddFrom { request, .. } = job
                 {
-                    request.poster.post(move |w| (request.done)(w, &[]));
+                    request.poster.post(move |w| (request.done)(w, None, &[]));
                 }
                 continue;
             }
-            let job = self.rx.try_recv().ok()?;
+            let mut job = self.rx.try_recv().ok()?;
             if matches!(job, Job::Add(..) | Job::AddNear(..) | Job::AddFrom { .. })
                 && (!self.additions_held.is_empty() || self.me.native.layout_pending())
             {
-                let workspace = self.canvas_view_now(stage).active;
-                self.additions_held.push_back((workspace, job));
+                if let Job::Add(_, _, workspace) = &mut job
+                    && workspace.is_none()
+                {
+                    *workspace = stage.active_workspace();
+                }
+                self.additions_held.push_back(job);
                 continue;
             }
             return Some(job);
@@ -1190,16 +1186,13 @@ impl Ext {
                     );
                 }
                 Job::Add(request, at, workspace) => {
-                    self.carry_out(stage, request, at, workspace);
+                    self.carry_out(stage, request, at, workspace, None);
                 }
                 Job::AddNear(request, near, neighbours) => {
-                    if neighbours.is_some()
-                        && (stage.item_workspace(near).is_none()
-                            || stage.item_workspace(near) != stage.shown_workspace(0))
-                    {
-                        request.poster.post(move |w| (request.done)(w, &[]));
+                    let Some(workspace) = stage.item_workspace(near) else {
+                        request.poster.post(move |w| (request.done)(w, None, &[]));
                         continue;
-                    }
+                    };
                     let at = stage.item_row(near).map(|row| {
                         let pl = &stage.shell().placements;
                         let pose = pl.resolved[row as usize];
@@ -1223,9 +1216,7 @@ impl Ext {
                         });
                         crate::canvas_host::desk::free_beside(centre, half, size, occupied)
                     });
-                    let view = request.view;
-                    let placed = self.carry_out(stage, request, at, None);
-                    bring_into_view(stage, view, near, &placed, Reveal::Placement);
+                    self.carry_out(stage, request, at, Some(workspace), Some(near));
                 }
                 Job::Gallery {
                     items,
@@ -1241,11 +1232,9 @@ impl Ext {
                     workspace,
                     beside,
                 } => {
-                    let shown = stage.shown_workspace(0);
+                    let shown = stage.item_workspace(owner);
                     let row = stage.item_row(owner).filter(|&row| {
                         !stage.shell().placements.hidden(row)
-                            && shown.is_some()
-                            && shown == stage.item_workspace(owner)
                             && shown.and_then(|ws| self.spaces.pid_of(ws)) == Some(workspace)
                     });
                     if let Some(row) = row {
@@ -1260,9 +1249,9 @@ impl Ext {
                                 .map_or(0., |n| f64::from(n.placement.natural[0]) * 0.5);
                             [pose.pos[0] + owner_half + 24. + child_half, pose.pos[1]]
                         });
-                        self.carry_out(stage, request, at, None);
+                        self.carry_out(stage, request, at, shown, None);
                     } else {
-                        request.poster.post(move |w| (request.done)(w, &[]));
+                        request.poster.post(move |w| (request.done)(w, None, &[]));
                     }
                 }
                 Job::Pids { items, then } => {
@@ -1340,16 +1329,8 @@ impl Ext {
                     }
                 }
                 Job::CanvasDocument(task) => {
-                    let active = stage.canvas_view(0).and_then(|v| {
-                        self.spaces
-                            .pid_of(stage.shell().views[v as usize].workspace)
-                    });
-                    if active != Some(task.workspace)
-                        || self
-                            .locked
-                            .as_ref()
-                            .is_some_and(|l| l.load(std::sync::atomic::Ordering::Acquire))
-                    {
+                    let view = self.canvas_view_now(stage);
+                    if view.active != Some(task.workspace) || view.locked {
                         let _ = task.reply.send(Err(
                             "Scene request is outside the active local workspace.".into(),
                         ));
@@ -1358,15 +1339,8 @@ impl Ext {
                     }
                 }
                 Job::PhysicalBoards(read) => {
-                    let active = stage.canvas_view(0).and_then(|v| {
-                        self.spaces
-                            .pid_of(stage.shell().views[v as usize].workspace)
-                    });
-                    let locked = self
-                        .locked
-                        .as_ref()
-                        .is_some_and(|l| l.load(std::sync::atomic::Ordering::Acquire));
-                    if active != Some(read.workspace) || locked {
+                    let view = self.canvas_view_now(stage);
+                    if view.active != Some(read.workspace) || view.locked {
                         continue;
                     }
                     let Some(poster) = &self.content else {
@@ -1461,10 +1435,10 @@ impl Ext {
                 }
                 Job::ShowSketch(workspace, near, ids) => {
                     let current = self.canvas_view_now(stage);
-                    let Some(view) = stage.canvas_view(0) else {
+                    let Some(view) = stage.canvas_view(stage.active_output()) else {
                         continue;
                     };
-                    let shown = stage.shown_workspace(0);
+                    let shown = stage.active_workspace();
                     if current.locked
                         || current.active != Some(workspace)
                         || shown.is_none()
@@ -1487,7 +1461,7 @@ impl Ext {
                     if view.locked {
                         continue;
                     }
-                    let Some(desc) = stage.output_descs().first().cloned() else {
+                    let Some(desc) = stage.output_descs().get(stage.active_output()).cloned() else {
                         continue;
                     };
                     let items = sketch_items(stage, &ids).collect();
@@ -2085,34 +2059,28 @@ impl Ext {
         stage: &mut Stage<H>,
         request: Request,
         at: Option<[f64; 2]>,
-        store_workspace: Option<u8>,
-    ) -> Vec<Option<ItemId>> {
+        target: Option<u8>,
+        near: Option<ItemId>,
+    ) {
         let Request {
             mut items,
             groups,
-            view,
             poster,
             done,
             world,
         } = request;
-        let canvas = store_workspace
-            .or_else(|| stage.shown_workspace(0))
-            .or_else(|| self.spaces.first())
-            .unwrap_or(0);
-        let view = if let Some(ws) = store_workspace {
-            let Some(view) = store_view(stage, ws) else {
-                poster.post(move |w| done(w, &[]));
-                return Vec::new();
-            };
-            view
-        } else {
-            view
+        let Some(view) = target.or_else(|| stage.active_workspace())
+            .and_then(|ws| store_view(stage, ws))
+        else {
+            poster.post(move |w| done(w, None, &[]));
+            return;
         };
+        let canvas = stage.shell().views[view as usize].workspace;
         let mut centre = at
             .filter(|p| p.iter().all(|v| v.is_finite()))
             .unwrap_or_else(|| stage.view_camera(view).map_or([0.0, 0.0], |(c, _)| c));
         if let Some((offset, size)) = stage.view_work_area(view, lince_workspace::edit::RESERVE) {
-            let mut use_room = store_workspace.is_some();
+            let mut use_room = target.is_some();
             if let [item] = items.as_mut_slice()
                 && let Content::Native { kind } = &item.placement.content
                 && kind.as_ref() == crate::driver::ailuros_project::ENTRY.kind
@@ -2145,8 +2113,8 @@ impl Ext {
             let available = (lince_stage::shell::placements::ROW_CAPACITY - placements.len()) as usize
                 + placements.free_rows();
             if stage.shell().workspaces.get(canvas as usize).is_none() || items.len() > available {
-                poster.post(move |w| done(w, &[]));
-                return Vec::new();
+                poster.post(move |w| done(w, None, &[]));
+                return;
             }
         }
         let placed = place_in(stage, canvas, centre, &items, self.spaces.has_world(canvas));
@@ -2207,16 +2175,15 @@ impl Ext {
                 sink.push(Batch { group, ops });
             }
         }
-        let out = placed.clone();
-        poster.post(move |w: &mut World| done(w, &placed));
-        out
+        if let Some(near) = near {
+            bring_into_view(stage, view, near, &placed, Reveal::Placement);
+        }
+        poster.post(move |w: &mut World| done(w, Some(canvas), &placed));
     }
 }
 
 fn store_view<H: Host>(stage: &Stage<H>, workspace: u8) -> Option<u32> {
-    std::iter::once(stage.pointer_output())
-        .chain(0..stage.output_count())
-        .find(|&o| stage.shown_workspace(o) == Some(workspace))
+    stage.output_of_workspace(workspace)
         .and_then(|o| stage.canvas_view(o))
 }
 
@@ -2666,6 +2633,7 @@ mod tests {
     #[test]
     fn store_places_square_text_and_both_parts_of_fiote_in_the_initiating_views_work_area() {
         use lince_stage::harness::{NullStageConfig, spawn_null};
+        use lince_stage::stage::PointerCtl;
         use std::rc::Rc;
 
         let mut cfg = NullStageConfig::default();
@@ -2678,11 +2646,17 @@ mod tests {
             let first = s.add_workspace();
             let second = s.add_workspace();
             let hidden = s.add_workspace();
-            let primary = s.add_view(0, first);
+            s.add_view(0, first);
             let view = s.add_view(1, second);
             let camera = [2000.0, 1000.0];
             s.set_camera(view, camera, 1.0);
+            let button = lince_wire::button::LEFT;
+            s.pointer(1, [600., 300.], PointerCtl::Press { button }, 1);
+            s.pointer(1, [600., 300.], PointerCtl::Release { button }, 2);
+            s.pointer(0, [100., 100.], PointerCtl::Motion, 3);
             s.set_edit_mode(true);
+            assert_eq!(s.pointer_output(), 0);
+            assert_eq!(s.active_workspace(), Some(second));
             let (offset, _) = s
                 .view_work_area(view, lince_workspace::edit::RESERVE)
                 .unwrap();
@@ -2698,15 +2672,17 @@ mod tests {
             w.set_ext(Rc::new(crate::store::Placing {
                 components,
                 workspace,
-                canvas: std::cell::Cell::new(first),
                 adder: Some(adder),
-                view: primary,
                 sands: Default::default(),
             }));
             for kind in [crate::sands::SQUARE, crate::sands::TEXT, crate::fiote::KIND] {
                 assert!(crate::store::add_item_in(w, kind, Some(second)));
             }
-            assert!(crate::store::add_item_in(w, crate::sands::SQUARE, Some(hidden)));
+            assert!(crate::store::add_item_in(
+                w,
+                crate::sands::SQUARE,
+                Some(hidden)
+            ));
             ext.take_requests(s);
             let shell = s.shell();
             assert!(shell.workspaces[first as usize].z_list.is_empty());
@@ -2719,6 +2695,16 @@ mod tests {
                     [camera[0] - offset[0], camera[1] - offset[1], 0.0]
                 );
             }
+            assert!(crate::store::add_item_in(w, crate::sands::SQUARE, None));
+            assert!(crate::store::add_item_in(
+                w,
+                crate::sands::TEXT,
+                Some(first)
+            ));
+            ext.take_requests(s);
+            assert_eq!(s.shell().workspaces[first as usize].z_list.len(), 1);
+            assert_eq!(s.shell().workspaces[second as usize].z_list.len(), 5);
+            assert_eq!(s.active_workspace(), Some(second));
         })
         .expect("stage");
         stage.stop().expect("stage stops");

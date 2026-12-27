@@ -50,10 +50,10 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let dir = direction(cmd);
-        let from = self.seat.output;
+        let from = self.active_output();
         let rects: Vec<_> = self.output_rects().collect();
         let shown: Vec<usize> = (0..rects.len())
-            .filter(|&o| o == from || self.canvas_view(o).is_some())
+            .filter(|&o| self.available_canvas(o))
             .collect();
         let picked: Vec<[f64; 4]> = shown.iter().map(|&o| rects[o]).collect();
         let to = shown
@@ -116,8 +116,8 @@ impl<H: Host> Stage<H> {
             }
             _ => {
                 if ws_here != ws_there {
-                    self.set_view_workspace(there, ws_here);
-                    self.set_view_workspace(here, ws_there);
+                    self.restore_view_workspace(there, ws_here);
+                    self.restore_view_workspace(here, ws_there);
                     self.pointer_to_output(to);
                 }
             }
@@ -126,6 +126,7 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_to_output(&mut self, o: usize) {
+        self.activate_output(o);
         let d = &self.outputs[o].desc;
         let mid = [f64::from(d.width) * 0.5, f64::from(d.height) * 0.5];
         self.shell.focus.warp = None;
@@ -155,6 +156,8 @@ mod tests {
         use crate::input::route::Target;
         use crate::shell::placements::{Authority, Pose};
         use crate::shell::view::{Lod, VisRow};
+        use crate::stage::PointerCtl;
+        use lince_wire::{Mods, button};
 
         let mut cfg = NullStageConfig::default();
         let mut other = cfg.outputs[0].clone();
@@ -184,22 +187,59 @@ mod tests {
                 live(s.window_row(app).unwrap()),
                 live(s.window_row(side).unwrap()),
             ];
+            let mods = Mods(Mods::SUPER);
+            s.set_binding(mods, 0x6f, Some(command::FOCUS_MONITOR_RIGHT));
+            s.set_binding(mods, 0x79, Some(command::FOCUS_MONITOR_LEFT));
             s.set_focus(Target::Program(side), false);
+            assert_eq!(s.active_output(), 1);
+            let button = button::LEFT;
+            s.pointer(0, [60., 70.], PointerCtl::Press { button }, 1);
+            s.pointer(0, [60., 70.], PointerCtl::Release { button }, 2);
+            s.focus_opened_window(side, Some(true));
+            assert_eq!(s.keyboard_target(), Target::Program(side));
+            s.key_event(0xffeb, 125, true, false, mods, None, 3);
+            s.key_event(0xffeb, 125, false, false, Mods(0), None, 4);
+            assert_eq!(s.active_output(), 0);
+            s.key_event(0x61, 30, true, false, Mods(0), Some("a".into()), 5);
+            s.key_event(0x61, 30, false, false, Mods(0), None, 6);
+            assert_eq!(s.active_output(), 1);
+            s.pointer(0, [60., 70.], PointerCtl::Press { button }, 7);
+            s.pointer(0, [60., 70.], PointerCtl::Release { button }, 8);
             s.set_focus(Target::None, false);
-            assert!(s.monitor_command(command::FOCUS_MONITOR_RIGHT));
+            s.pointer(1, [60., 70.], PointerCtl::Motion, 9);
+            s.flush_motion();
+            assert_eq!(s.pointer_output(), 1);
+            assert!(s.bound_key(0x6f, true, mods));
+            assert_eq!(s.active_workspace(), Some(b));
             assert_eq!(s.seat.pos, [960., 540.]);
             assert_eq!(s.keyboard_target(), Target::Program(app));
-            assert!(s.monitor_command(command::FOCUS_MONITOR_LEFT));
+            s.pointer(0, [400., 240.], PointerCtl::Motion, 10);
+            s.flush_motion();
+            s.pointer(0, [400., 240.], PointerCtl::Wheel { steps: [0., 1.] }, 11);
+            assert_eq!(s.pointer_output(), 0);
+            assert_eq!(s.active_output(), 1);
+            assert!(s.bound_key(0x79, true, mods));
+            assert_eq!(s.active_workspace(), Some(a));
             assert_eq!(s.keyboard_target(), Target::Native(native));
             s.set_edit_mode(true);
             assert!(s.monitor_command(command::FOCUS_MONITOR_RIGHT));
+            assert_eq!(s.active_workspace(), Some(b));
             assert_eq!(s.keyboard_target(), Target::None);
             assert!(s.monitor_command(command::FOCUS_MONITOR_LEFT));
+            assert_eq!(s.active_workspace(), Some(a));
             assert_eq!(s.keyboard_target(), Target::None);
             s.set_edit_mode(false);
             s.shell.views[right as usize].visible.clear();
             assert!(s.monitor_command(command::FOCUS_MONITOR_RIGHT));
             assert_eq!(s.keyboard_target(), Target::Program(app));
+            assert_eq!(s.active_output(), 1);
+            s.host_mut().simulate_display_controls();
+            s.host_mut()
+                .change_output(1, crate::host::OutputChange::Enabled(false))
+                .unwrap();
+            s.host_output_changed(1);
+            assert_eq!(s.active_output(), 0);
+            assert_eq!(s.active_workspace(), Some(a));
         })
         .unwrap();
         stage.stop().unwrap();

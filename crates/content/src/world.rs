@@ -235,6 +235,7 @@ impl Timer {
 }
 
 pub struct World {
+    pub active_workspace: u8,
     pub mounted_windows: FxHashMap<lince_wire::WindowId, u8>,
     pub rt: Rt<World>,
     pub rows: Rows,
@@ -395,6 +396,7 @@ pub enum ShellEvent {
     },
     CanvasView { workspace: u8, zoom: f64, tiled: bool },
     WorkspaceShown { output: u8, workspace: u8 },
+    WorkspaceActive { workspace: u8 },
     Frame { item: ItemId, time: u64, interval: u64 },
     Presented { item: ItemId, stamp: u64, time: u64 },
     Selection {
@@ -581,6 +583,7 @@ impl World {
     pub fn new(text: TextSys, styles: Styles, enc: Encoder) -> Self {
         World {
             rt: Rt::new(),
+            active_workspace: 0,
             mounted_windows: FxHashMap::default(),
             rows: Rows::new(),
             styles,
@@ -1933,6 +1936,9 @@ impl World {
     }
 
     pub fn shell_event(&mut self, ev: &ShellEvent) {
+        if let ShellEvent::WorkspaceActive { workspace } = ev {
+            self.active_workspace = *workspace;
+        }
         let ls: Vec<ShellFn> = self
             .shell_listeners
             .iter()

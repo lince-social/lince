@@ -227,7 +227,7 @@ fn flat(w: &mut World) -> bool {
     let Some(p) = w.ext::<crate::store::Placing>() else {
         return true;
     };
-    let canvas = p.canvas.get();
+    let canvas = w.active_workspace;
     !w.get(p.workspace.model().spatial)
         .get(&canvas)
         .copied()

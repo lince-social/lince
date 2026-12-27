@@ -156,7 +156,7 @@ pub(crate) fn install(w: &mut World, host: &Rc<Host>, model: &Rc<Model>) {
         w.effect(move |w| {
             w.with(model.workspaces, |_| ());
             w.with(model.shown, |_| ());
-            let ws = model.notice_workspace(w);
+            let ws = w.active_workspace;
             let view = (host.view)(w);
             let v = &view.presentations;
             w.untrack(|w| {

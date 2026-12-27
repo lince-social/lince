@@ -181,7 +181,7 @@ impl<H: Host> Stage<H> {
         self.send_ui(UiEvent::Switcher(SwitcherEvent::Opened {
             entries,
             selected,
-            output: self.seat.output as u8,
+            output: self.active_output() as u8,
         }));
     }
 
@@ -315,7 +315,7 @@ impl<H: Host> Stage<H> {
         let ws = self.shell.placements.workspace[row as usize];
         let canvas = self.screen_canvas(ws).unwrap_or(ws);
         if self.output_of_workspace(canvas).is_none()
-            && let Some(view) = self.canvas_view(self.seat.output)
+            && let Some(view) = self.canvas_view(self.active_output())
         {
             self.set_view_workspace(view, canvas);
         }

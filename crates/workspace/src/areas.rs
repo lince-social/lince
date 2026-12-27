@@ -682,10 +682,7 @@ impl Areas {
                         None => z.push((*workspace, *zoom)),
                     }
                 }
-                ShellEvent::WorkspaceShown {
-                    output: 0,
-                    workspace,
-                } => {
+                ShellEvent::WorkspaceActive { workspace } => {
                     heard.shown.set(*workspace);
                     w.set(heard.tool, None);
                     w.set(heard.targeting, None);

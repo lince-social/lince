@@ -182,7 +182,7 @@
       ]
     },
     {
-      "source": "d8d213b0e953c30fae7a815565b3620c03850defd5fcce4944835527afdf10bc",
+      "source": "7209c09ada1bd064b145a1efc69b9c780e874dd42807da01f383595962fa5e29",
       "at": "wire/src/event.rs::AccessAction",
       "role": "device input",
       "members": [
@@ -200,7 +200,7 @@
       "parents": []
     },
     {
-      "source": "1e6e4e6b76abc0adc995d9a9f4937b0047d6057dee7e6cb7155561164d6d5b01",
+      "source": "3715420ff79000151da7617288c077d3331552445deeb0bab534ff9aeaafc512",
       "at": "wire/src/event.rs::ImeEvent",
       "role": "device input",
       "members": [
@@ -216,7 +216,7 @@
       "parents": []
     },
     {
-      "source": "02920cb8c796eef9810c8cce96092f3d3196eb77087b6399d5b105917fad8619",
+      "source": "1e77aff8eac36106297f1b6e33a36da6438b54e881e016682a5cbc02c33e401a",
       "at": "wire/src/event.rs::SwitcherEvent",
       "role": "outcome",
       "members": [
@@ -233,7 +233,7 @@
       "parents": []
     },
     {
-      "source": "d38aee5bd4de1317d961206a71540bbf73b7ebf41b6421f10d71697a4d7d7cb3",
+      "source": "bf30a23b951b253c7688db8a4f564d11ba280532519b55a752405f7a888534da",
       "at": "wire/src/event.rs::UiEvent",
       "role": "internal protocol",
       "members": [
@@ -271,6 +271,7 @@
         "ItemBlock",
         "CanvasView",
         "WorkspaceShown",
+        "WorkspaceActive",
         "Frame",
         "Presented",
         "Stop",
@@ -287,9 +288,10 @@
         "Subject"
       ],
       "via": [
+        "stage/src/shell/focus.rs::activate_output",
         "content/src/content.rs::handle_event"
       ],
-      "reason": "Stage reports delivery, native input, focus and owner operation results to a mounted client. The client resolves the actual control, subject, current mode and permissions.",
+      "reason": "Stage reports delivery, native input, focus, active workspace and owner operation results to a mounted client. The client resolves the actual control, subject, current mode and permissions.",
       "parents": []
     },
     {

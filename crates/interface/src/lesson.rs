@@ -620,10 +620,7 @@ pub fn install(
         }
     }));
     w.on_shell(Rc::new(|w: &mut World, ev: &ShellEvent| {
-        if let ShellEvent::WorkspaceShown {
-            output: 0,
-            workspace,
-        } = *ev
+        if let ShellEvent::WorkspaceActive { workspace } = *ev
             && let Some(ls) = w.ext::<Lessons>()
         {
             ls.canvas.set(Some(workspace));
@@ -1747,9 +1744,7 @@ mod null_stage {
             c.w.set_ext(Rc::new(crate::store::Placing {
                 components,
                 workspace: ws_elements.clone(),
-                canvas: Cell::new(canvas),
                 adder: Some(content_adder.clone()),
-                view: 0,
                 sands: Default::default(),
             }));
             let mut f = Feed::from_scene(

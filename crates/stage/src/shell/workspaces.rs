@@ -313,6 +313,14 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn set_view_workspace(&mut self, view: u32, ws: u8) -> bool {
+        if !self.restore_view_workspace(view, ws) {
+            return false;
+        }
+        self.activate_output(self.shell.views[view as usize].output as usize);
+        true
+    }
+
+    pub fn restore_view_workspace(&mut self, view: u32, ws: u8) -> bool {
         let Some(v) = self.shell.views.get(view as usize) else {
             self.counters.requests_ignored += 1;
             return false;
@@ -583,6 +591,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn report_shown(&mut self) {
+        let mut changed = false;
         for o in 0..self.outputs.len() {
             let Some(ws) = self.shown_workspace(o) else {
                 continue;
@@ -592,12 +601,16 @@ impl<H: Host> Stage<H> {
                 reported.resize(o + 1, None);
             }
             if reported[o] != Some(ws) {
+                changed = true;
                 reported[o] = Some(ws);
                 self.send_ui(UiEvent::WorkspaceShown {
                     output: o as u8,
                     workspace: ws,
                 });
             }
+        }
+        if changed {
+            self.activate_output(self.active_output());
         }
     }
 
@@ -616,7 +629,8 @@ impl<H: Host> Stage<H> {
         {
             return false;
         }
-        let Some(view) = self.canvas_view(self.seat.output) else {
+        let o = self.active_output();
+        let Some(view) = self.canvas_view(o) else {
             return true;
         };
         let ws = self.shell.views[view as usize].workspace;
@@ -624,7 +638,6 @@ impl<H: Host> Stage<H> {
             command::WORKSPACE_NEXT => self.neighbour(ws, 1),
             command::WORKSPACE_PREVIOUS => self.neighbour(ws, -1),
             command::WORKSPACE_BACK => {
-                let o = self.seat.output;
                 let n = self.shell.workspaces.len();
                 self.shell.switching.history.get(o).and_then(|h| {
                     h.iter()
@@ -753,6 +766,9 @@ impl<H: Host> Stage<H> {
             && s.offset != 0.0
             && (s.offset.abs() >= self.shell.switching.gestures.commit_travel(h, scale) || fast);
         let end = if commit { h * s.offset.signum() } else { 0.0 };
+        if commit {
+            self.activate_output(s.output);
+        }
         s.release = Some((
             Spring {
                 x0: s.offset,

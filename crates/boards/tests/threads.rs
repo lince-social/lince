@@ -238,10 +238,20 @@ fn question(d: &mut StageDouble) {
 fn deleting_a_thread_or_a_message_is_shown_at_once() {
     let (mut d, b) = common::setup();
     place(&mut d, &b);
+    d.send(lince_wire::UiEvent::WorkspaceActive { workspace: 7 });
+    d.pump();
     d.click(Role::Button, "Delete Planning").unwrap();
     question(&mut d);
     let q = d.c.w.rows.item[d.find(Role::Dialog, "Delete this thread?").unwrap() as usize];
-    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::DeclareBeside { item, beside: 1, .. } if *item == q)), "declared beside the threads' element");
+    assert!(d.shell.iter().any(|r| matches!(
+        r,
+        lince_wire::ShellRequest::DeclareBeside {
+            item,
+            beside: 1,
+            workspace: 7,
+            ..
+        } if *item == q
+    )));
     d.wait(Wait::Focused(Role::Button, "Cancel".into()), 3)
         .unwrap();
     d.click(Role::Button, "Delete thread").unwrap();

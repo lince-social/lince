@@ -61,11 +61,9 @@ impl<H: Host> Stage<H> {
     }
 
     fn command_target(&self, edit_size: bool) -> Option<Row> {
-        let focus = match self.seat.router.focus() {
-            Target::Native(item) => self.item_row(item),
-            Target::Program(window) => self.window_row(window),
-            Target::None => None,
-        };
+        let focus = self
+            .focus_row()
+            .filter(|&r| self.output_for_row(r, None) == Some(self.active_output()));
         command_row(focus, self.seat.selection.rows(), edit_size).filter(|&r| {
             !self.workspace_control_locked(r)
                 && self

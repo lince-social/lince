@@ -272,10 +272,6 @@ impl Spaces {
             .filter(|p| !p.is_nil())
     }
 
-    pub fn first(&self) -> Option<u8> {
-        self.spaces.iter().find_map(|s| s.stage)
-    }
-
     pub fn count(&self) -> usize {
         self.spaces.iter().filter(|s| s.stage.is_some()).count()
     }
@@ -290,7 +286,7 @@ impl Spaces {
     }
 
     pub fn show<H: Host>(&mut self, stage: &mut Stage<H>, pid: Pid, item: Option<ItemId>) -> bool {
-        let (Some(ws), Some(view)) = (self.stage_of(pid), stage.canvas_view(0)) else {
+        let (Some(ws), Some(view)) = (self.stage_of(pid), stage.canvas_view(stage.active_output())) else {
             return false;
         };
         if !stage.set_view_workspace(view, ws) {

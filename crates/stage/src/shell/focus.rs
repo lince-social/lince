@@ -13,6 +13,8 @@ pub(crate) struct FocusRules {
     pub policy: FocusPolicy,
     pub over: Option<Row>,
     pub warp: Option<Row>,
+    output: usize,
+    reported: Option<u8>,
 }
 
 pub(crate) fn warp_point(pointer: [f64; 2], rect: [f64; 4]) -> Option<[f64; 2]> {
@@ -25,10 +27,44 @@ pub(crate) fn warp_point(pointer: [f64; 2], rect: [f64; 4]) -> Option<[f64; 2]> 
 }
 
 impl<H: Host> Stage<H> {
-    pub(crate) fn keyboard_output(&self) -> usize {
-        self.focus_row()
-            .and_then(|r| self.output_for_row(r, Some(self.seat.output)))
-            .unwrap_or(self.seat.output)
+    pub fn active_output(&self) -> usize {
+        self.shell.focus.output
+    }
+
+    pub fn active_workspace(&self) -> Option<u8> {
+        self.shown_workspace(self.active_output())
+    }
+
+    pub(crate) fn available_canvas(&self, o: usize) -> bool {
+        self.presentable(o)
+            && self.canvas_view(o).is_some()
+            && self.output_state(o).is_none_or(|s| s.enabled)
+    }
+
+    pub(crate) fn activate_output(&mut self, o: usize) {
+        let Some(o) = [o, self.active_output()]
+            .into_iter()
+            .chain(0..self.outputs.len())
+            .find(|&o| self.available_canvas(o))
+        else {
+            return;
+        };
+        self.shell.focus.output = o;
+        if let Some(workspace) = self.active_workspace()
+            && self.shell.focus.reported.replace(workspace) != Some(workspace)
+        {
+            self.send_ui(UiEvent::WorkspaceActive { workspace });
+        }
+    }
+
+    pub(crate) fn activate_target(&mut self, target: Target) {
+        if let Some(o) = self
+            .target_row(target)
+            .and_then(|r| self.output_for_row(r, None))
+            && (o != self.active_output() || self.shell.focus.reported.is_none())
+        {
+            self.activate_output(o);
+        }
     }
 
     pub fn set_focus_policy(&mut self, policy: FocusPolicy) {
@@ -57,7 +93,7 @@ impl<H: Host> Stage<H> {
         }
         self.tiling_look(self.shell.placements.workspace[row as usize]);
         self.shell.focus.warp = None;
-        self.set_focus(Target::Program(window), false);
+        self.route_focus(Target::Program(window), false);
     }
 
     pub(crate) fn holds_workspace_focus(&self, target: Target) -> bool {
@@ -73,7 +109,7 @@ impl<H: Host> Stage<H> {
     pub(crate) fn release_workspace_focus(&mut self) {
         self.shell.focus.warp = None;
         self.set_focus(Target::None, false);
-        if let Some(view) = self.canvas_view(self.seat.output)
+        if let Some(view) = self.canvas_view(self.active_output())
             && let Some(slide) = self.seat.slides.get_mut(view as usize)
         {
             *slide = None;
@@ -85,7 +121,7 @@ impl<H: Host> Stage<H> {
             self.release_workspace_focus();
             return;
         }
-        let Some(view) = self.canvas_view(self.seat.output) else {
+        let Some(view) = self.canvas_view(self.active_output()) else {
             return;
         };
         let ws = self.shell.views[view as usize].workspace;
@@ -136,7 +172,7 @@ impl<H: Host> Stage<H> {
     pub(crate) fn focus_remembered(&mut self) {
         self.shell.focus.warp = None;
         let pl = &self.shell.placements;
-        let last = match self.shown_workspace(self.seat.output) {
+        let last = match self.active_workspace() {
             Some(ws) if self.key_owner().is_none() => {
                 self.shell.recent.order.iter().copied().find(|&r| {
                     pl.workspace.get(r as usize) == Some(&ws)
@@ -148,7 +184,7 @@ impl<H: Host> Stage<H> {
             _ => None,
         };
         let to = last.and_then(|r| self.target_of(r)).unwrap_or(Target::None);
-        self.set_focus(to, false);
+        self.route_focus(to, false);
     }
 
     pub(crate) fn pointer_over(&mut self, row: Option<Row>) {
@@ -175,7 +211,7 @@ impl<H: Host> Stage<H> {
         };
         if self.seat.router.focus() != to {
             self.shell.focus.warp = None;
-            self.set_focus(to, false);
+            self.route_focus(to, false);
         }
     }
 

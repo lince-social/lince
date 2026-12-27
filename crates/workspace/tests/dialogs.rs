@@ -129,10 +129,12 @@ fn rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself() {
         });
         rig.pump();
     };
-    rig.d.send(lince_wire::UiEvent::WorkspaceShown {
-        output: 0,
-        workspace: 2,
-    });
+    for (output, workspace) in [(0, 0), (1, 2)] {
+        rig.d
+            .send(lince_wire::UiEvent::WorkspaceShown { output, workspace });
+    }
+    rig.d
+        .send(lince_wire::UiEvent::WorkspaceActive { workspace: 2 });
     rig.pump();
     refuse(
         &mut rig,
@@ -145,7 +147,7 @@ fn rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself() {
     assert_eq!(
         rig.declares.last(),
         Some(&(item, 2)),
-        "on the workspace the first output shows"
+        "on the active workspace"
     );
     assert_eq!(
         rig.pin_requests.last(),
@@ -243,7 +245,7 @@ fn rn_a_message_of_the_programs_offers_its_action_and_is_named_a_notice() {
 }
 
 #[test]
-fn delete_uses_the_dialog_on_the_shown_workspace() {
+fn delete_uses_the_dialog_on_the_active_workspace() {
     let (mut rig, ws, _) = start();
     let second = lince_controls::screen::next_item();
     ws.declare(
@@ -253,10 +255,12 @@ fn delete_uses_the_dialog_on_the_shown_workspace() {
         "Delete",
         2,
     );
-    rig.d.send(lince_wire::UiEvent::WorkspaceShown {
-        output: 0,
-        workspace: 2,
-    });
+    for (output, workspace) in [(0, 0), (1, 2)] {
+        rig.d
+            .send(lince_wire::UiEvent::WorkspaceShown { output, workspace });
+    }
+    rig.d
+        .send(lince_wire::UiEvent::WorkspaceActive { workspace: 2 });
     rig.d.send(lince_wire::UiEvent::DeleteRequest {
         items: vec![41],
         windows: vec![],

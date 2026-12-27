@@ -137,9 +137,8 @@ pub(super) fn place(
         items,
         groups: Vec::new(),
         world: Default::default(),
-        view: placing.view,
         poster: w.poster(),
-        done: Box::new(move |w, ids| {
+        done: Box::new(move |w, _, ids| {
             for (&id, n) in ids.iter().zip(&added) {
                 if let Some(id) = id {
                     crate::store::declare_in(w, id, n, Some(ws));

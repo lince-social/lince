@@ -430,10 +430,7 @@ fn em_castle_controls_and_delete_follow_the_selected_workspace() {
         has_text: false,
     };
     rig.w().set(m.shown, [(0, 0), (1, 7)].into_iter().collect());
-    rig.w().set(
-        m.placed_elsewhere,
-        [(7, vec![castle])].into_iter().collect(),
-    );
+    rig.w().set(m.placed, [(7, vec![castle])].into());
     rig.click(Role::Button, toolbar::EDIT_OFF);
     let selection = vec![103, 102];
     rig.d.send(UiEvent::Selection {
@@ -475,7 +472,7 @@ fn em_the_panel_lists_the_selection_and_deletes_it_through_the_stage() {
             has_text: false,
         })
         .collect();
-    rig.w().set(m.placed, placed);
+    rig.w().set(m.placed, [(0, placed)].into());
     rig.click(Role::Button, toolbar::EDIT_OFF);
     assert!(
         !rig.has(Role::Button, edit::DELETE_SELECTION),
@@ -516,6 +513,7 @@ fn em_the_panel_lists_the_selection_and_deletes_it_through_the_stage() {
 #[test]
 fn em_show_in_the_store_targets_the_sand_on_the_panels_workspace() {
     use lince_content::vocab::{Placed, command};
+    use lince_wire::UiEvent;
 
     let (mut rig, ws, _) = start([1280.0, 900.0], 1.0);
     let m = ws.model();
@@ -525,14 +523,32 @@ fn em_show_in_the_store_targets_the_sand_on_the_panels_workspace() {
         size: [320.0, 240.0],
         has_text: false,
     };
-    rig.w().set(m.shown, [(0, 1), (1, 0)].into_iter().collect());
-    rig.w().set(m.placed, vec![sand(101, "Primary")]);
+    for (output, workspace) in [(0, 1), (1, 0)] {
+        rig.d.send(UiEvent::WorkspaceShown { output, workspace });
+    }
+    rig.d.send(UiEvent::WorkspaceActive { workspace: 1 });
+    rig.pump();
+    assert_eq!(rig.w().active_workspace, 1);
     rig.w().set(
-        m.placed_elsewhere,
-        [(0, vec![sand(103, "Fiote")])].into_iter().collect(),
+        m.placed,
+        [
+            (1, vec![sand(101, "Primary")]),
+            (0, vec![sand(103, "Fiote")]),
+        ]
+        .into(),
     );
     rig.click(Role::Button, toolbar::EDIT_OFF);
     rig.click(Role::Button, "Sand store");
+    assert!(!rig.has(Role::Button, "Show Primary"));
+    assert!(rig.has(Role::Button, "Show Fiote"));
+    rig.d.send(UiEvent::WorkspaceActive { workspace: 0 });
+    rig.pump();
+    assert_eq!(rig.w().active_workspace, 0);
+    assert_eq!(
+        rig.w().with(m.shown, |shown| shown.get(&0).copied()),
+        Some(1)
+    );
+    assert_eq!(m.placed_in(rig.w(), 1)[0].item, 101);
     assert!(!rig.has(Role::Button, "Show Primary"));
     rig.click(Role::Button, "Show Fiote");
     assert_eq!(rig.commands, [command::BRING_TO_FRONT]);
@@ -792,18 +808,20 @@ fn cc_the_toolbar_asks_the_stage_for_its_camera_actions() {
         ]
     );
     rig.d.send(lince_wire::UiEvent::CanvasView {
-        workspace: 3,
-        output: 0,
-        zoom: 2.0,
-        tiled: false,
-    });
-    rig.d.send(lince_wire::UiEvent::CanvasView {
         workspace: 0,
         output: 0,
         zoom: 0.05,
         tiled: false,
     });
+    rig.d.send(lince_wire::UiEvent::CanvasView {
+        workspace: 3,
+        output: 1,
+        zoom: 2.0,
+        tiled: true,
+    });
     rig.pump();
+    assert!(ws.model().is_tiled(rig.w(), 3));
+    assert!(!ws.model().is_tiled(rig.w(), 0));
     assert_eq!(
         rig.text_of(rig.find(Role::Button, "Reset zoom to 100%")),
         "5.0%"
@@ -811,6 +829,13 @@ fn cc_the_toolbar_asks_the_stage_for_its_camera_actions() {
     assert!(rect(&rig, Role::Button, "Tiling off")[2] < 100.0);
     rig.click(Role::Button, "Tiling off");
     assert_eq!(program(&mut rig, &ws), [Op::Set(Setting::Tiling(true))]);
+    rig.d.send(lince_wire::UiEvent::CanvasView {
+        workspace: 0,
+        output: 0,
+        zoom: 0.05,
+        tiled: true,
+    });
+    rig.pump();
     assert!(rig.has(Role::Button, "Tiling on"));
     let _ = Arc::<str>::from("");
 }
@@ -1010,15 +1035,13 @@ fn cc_on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
 fn em_the_panel_lists_selected_windows_and_the_dialog_closes_them() {
     let (mut rig, ws, items) = start([1280.0, 1600.0], 1.0);
     let m = ws.model();
-    rig.w().set(
-        m.placed,
-        vec![PlacedItem {
-            item: 103,
-            name: "Todo 3".into(),
-            size: [320.0, 240.0],
-            has_text: false,
-        }],
-    );
+    let item = PlacedItem {
+        item: 103,
+        name: "Todo 3".into(),
+        size: [320.0, 240.0],
+        has_text: false,
+    };
+    rig.w().set(m.placed, [(0, vec![item])].into());
     rig.w().set(
         m.windows,
         vec![(11, "Firefox".into()), (12, "Terminal".into())],

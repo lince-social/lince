@@ -1,5 +1,4 @@
 use crate::host::Host;
-use crate::input::route::Target;
 use crate::shell::placements::{Authority, ContentRef, Row, pl_flags};
 use crate::shell::tabs::TabStripRec;
 use crate::stage::Stage;
@@ -574,10 +573,9 @@ impl<H: Host> Stage<H> {
             }
             _ => {}
         }
-        let Some(view) = self.canvas_view(self.seat.output) else {
+        let Some(ws) = self.active_workspace() else {
             return true;
         };
-        let ws = self.shell.views[view as usize].workspace;
         let mode = self
             .shell
             .tiling
@@ -661,11 +659,9 @@ impl<H: Host> Stage<H> {
                     .get(ws as usize)
                     .and_then(|w| w.camera)
             });
-        let focus = match self.seat.router.focus() {
-            Target::Native(item) => self.item_row(item),
-            Target::Program(window) => self.window_row(window),
-            Target::None => None,
-        };
+        let focus = self
+            .focus_row()
+            .filter(|&r| self.shell.placements.workspace[r as usize] == ws);
         let gap = self.shell.tiling.gap;
         let s = self.shell.tiling.strips.entry(ws).or_default();
         s.mode = mode;
@@ -1410,13 +1406,10 @@ impl<H: Host> Stage<H> {
     }
 
     fn focus_direction(&mut self, ws: u8, dir: [i32; 2]) {
-        let from = match self.seat.router.focus() {
-            Target::Native(item) => self.item_row(item),
-            Target::Program(window) => self.window_row(window),
-            Target::None => None,
-        }
-        .filter(|&r| self.shell.placements.workspace.get(r as usize) == Some(&ws))
-        .or_else(|| self.shell.tiling.strips.get(&ws).and_then(|s| s.focus));
+        let from = self
+            .focus_row()
+            .filter(|&r| self.shell.placements.workspace.get(r as usize) == Some(&ws))
+            .or_else(|| self.shell.tiling.strips.get(&ws).and_then(|s| s.focus));
         let target = match self
             .shell
             .tiling
@@ -1454,13 +1447,10 @@ impl<H: Host> Stage<H> {
         let Some(row) = target else {
             return;
         };
-        let to = match self.shell.placements.content[row as usize] {
-            ContentRef::Native(item) => Target::Native(item),
-            ContentRef::Window(window) => Target::Program(window),
-            ContentRef::None => return,
-        };
-        self.set_focus(to, true);
-        self.focus_warp_to(row);
+        if let Some(to) = self.target_of(row) {
+            self.set_focus(to, true);
+            self.focus_warp_to(row);
+        }
     }
 
     fn nearest_in_direction(&self, ws: u8, from: Option<Row>, dir: [i32; 2]) -> Option<Row> {
@@ -1493,12 +1483,8 @@ impl<H: Host> Stage<H> {
     }
 
     fn move_direction(&mut self, ws: u8, dir: [i32; 2]) {
-        let from = match self.seat.router.focus() {
-            Target::Native(item) => self.item_row(item),
-            Target::Program(window) => self.window_row(window),
-            Target::None => None,
-        };
-        let Some(row) = from
+        let Some(row) = self
+            .focus_row()
             .filter(|&r| self.tiled_member(r) && self.shell.placements.workspace[r as usize] == ws)
         else {
             return;
@@ -1731,22 +1717,7 @@ impl<H: Host> Stage<H> {
     }
 
     fn item_state_command(&mut self, cmd: u32) {
-        let row = match self.seat.router.focus() {
-            Target::Native(item) => self.item_row(item),
-            Target::Program(window) => self.window_row(window),
-            Target::None => None,
-        }
-        .or_else(|| match self.seat.selection.rows() {
-            [one] => Some(*one),
-            _ => None,
-        });
-        let Some(row) = row.filter(|&r| {
-            self.shell
-                .placements
-                .flags
-                .get(r as usize)
-                .is_some_and(|f| f & pl_flags::REMOVED == 0)
-        }) else {
+        let Some(row) = self.acted_row() else {
             return;
         };
         let old = self.shell.tiling.bits(row);

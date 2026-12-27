@@ -96,7 +96,7 @@ fn opened(
     let workspace = w
         .peek(m.shown)
         .and_then(|s| s.get(&output).copied())
-        .unwrap_or_else(|| m.notice_workspace(w));
+        .unwrap_or(w.active_workspace);
     let made = st.item.get();
     let item = made.unwrap_or_else(|| {
         w.alloc_item()

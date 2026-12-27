@@ -627,12 +627,12 @@ impl Programs {
     }
 
     fn automation_context<H: Host>(&self, stage: &Stage<H>) -> Option<Context> {
-        let ws = stage.shown_workspace(0)?;
+        let ws = stage.active_workspace()?;
         Some(Context {
             owner: 1,
             canvas: "canvas".into(),
             workspace: u64::from(ws) + 1,
-            output: Some(1),
+            output: Some(stage.active_output() as u64 + 1),
             item: self.automation_item(),
         })
     }
@@ -674,7 +674,7 @@ impl Programs {
                     }
                 }),
         );
-        let shown = stage.shown_workspace(0);
+        let shown = stage.active_workspace();
         entries.extend(
             stage
                 .canvas_workspaces()
@@ -683,7 +683,7 @@ impl Programs {
                     id: u64::from(ws) + 1,
                     name: String::new(),
                     active: shown == Some(ws),
-                    output: (shown == Some(ws)).then_some(1),
+                    output: stage.output_of_workspace(ws).map(|o| o as u64 + 1),
                 }),
         );
         entries.extend(stage.output_descs().iter().enumerate().map(|(k, o)| {

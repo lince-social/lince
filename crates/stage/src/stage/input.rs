@@ -2505,6 +2505,7 @@ impl<H: Host> Stage<H> {
         }
         let ev = match release {
             Some(button) => {
+                self.activate_output(o);
                 self.seat.program_drag = false;
                 self.seat.grab = Grab::None;
                 ProgramEv::DragRelease {
@@ -2717,6 +2718,7 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         let at = match phase {
             TouchPhase::Down => {
+                self.activate_output(o);
                 let at = match self.hit_displayed(o, pos) {
                     Some(Hit::Window { window, .. }) => TouchAt::Window(window),
                     Some(
@@ -3333,6 +3335,7 @@ impl<H: Host> Stage<H> {
         if matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
             return;
         }
+        self.activate_output(o);
         self.cancel_kanban_drag();
         self.seat.drag_button = 0;
         let Some(hit) = self.press_hit(o, pos) else {
@@ -4174,13 +4177,7 @@ impl<H: Host> Stage<H> {
 
     pub fn camera_op(&mut self, o: usize, op: lince_wire::screen::CameraOp) {
         use lince_wire::screen::CameraOp;
-        let Some(view) = self.outputs.get(o).and_then(|out| {
-            out.views
-                .iter()
-                .rev()
-                .copied()
-                .find(|&v| !self.shell.views[v as usize].is_overlay())
-        }) else {
+        let Some(view) = self.canvas_view(o) else {
             self.counters.requests_ignored += 1;
             return;
         };
@@ -4321,13 +4318,7 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn report_canvas_view(&mut self) {
         for o in 0..self.outputs.len() {
-            let Some(view) = self.outputs[o]
-                .views
-                .iter()
-                .rev()
-                .copied()
-                .find(|&v| !self.shell.views[v as usize].is_overlay())
-            else {
+            let Some(view) = self.canvas_view(o) else {
                 continue;
             };
             let (workspace, zoom) = (
@@ -4515,7 +4506,11 @@ impl<H: Host> Stage<H> {
         let at = self.key_owner().map(Target::Native);
         #[cfg(feature = "measure")]
         let native = at.is_some() || self.seat.router.focus().is_native();
-        let to = match at.unwrap_or(self.seat.router.focus()) {
+        let target = at.unwrap_or(self.seat.router.focus());
+        if pressed && !repeat && !matches!(keysym, 0xffe1..=0xffee | 0xfe03 | 0xff7e | 0xff7f) {
+            self.activate_target(target);
+        }
+        let to = match target {
             Target::Native(item) => Some(item),
             _ => None,
         };
@@ -4718,8 +4713,17 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn set_focus(&mut self, to: Target, follow: bool) {
+        if !self.session_locked
+            && !matches!(to, Target::Program(id) if self.panel_focus(id).is_some())
+        {
+            self.activate_target(to);
+        }
+        self.route_focus(to, follow);
+    }
+
+    pub(crate) fn route_focus(&mut self, to: Target, follow: bool) {
         if let Target::Program(id) = to
-            && !self.panel_accepts_focus(id)
+            && self.panel_focus(id) == Some(false)
         {
             return;
         }
@@ -4764,11 +4768,7 @@ impl<H: Host> Stage<H> {
             Target::Native(item) => Some(item),
             _ => None,
         };
-        let row = match to {
-            Target::Native(item) => self.item_row(item),
-            Target::Program(w) => self.window_row(w),
-            Target::None => None,
-        };
+        let row = self.target_row(to);
         let tiled = row.is_some_and(|r| self.tile_focus(r));
         if (follow || tiled)
             && let Some(row) = row
@@ -5555,6 +5555,9 @@ impl<H: Host> Stage<H> {
         }
         let could = !self.seat.unpresentable[o];
         self.seat.unpresentable[o] = !presentable;
+        if could != presentable {
+            self.activate_output(self.active_output());
+        }
         if !presentable {
             self.cancel_screenshot();
             if matches!(
@@ -5618,6 +5621,7 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn host_output_changed(&mut self, o: usize) {
         self.cancel_screenshot();
+        self.activate_output(self.active_output());
         let Some(desc) = self.host.outputs().get(o).cloned() else {
             return;
         };
@@ -6105,6 +6109,9 @@ impl<H: Host> Stage<H> {
         down: bool,
         pen: PenSample,
     ) {
+        if down {
+            self.activate_output(o);
+        }
         let (target, node, bind_gen, local, window_local, sample) = match at {
             TouchAt::Window(window) => {
                 let local = self.window_local_at(o, pos, window).unwrap_or([0.0, 0.0]);

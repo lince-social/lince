@@ -600,9 +600,7 @@ pub struct Sand {
 pub struct Placing {
     pub components: Components,
     pub workspace: Workspace,
-    pub canvas: std::cell::Cell<u8>,
     pub adder: Option<Adder>,
-    pub view: u32,
     pub sands: std::cell::RefCell<Vec<Sand>>,
 }
 
@@ -624,11 +622,7 @@ fn placed_by_workspace(sands: &[Sand]) -> BTreeMap<u8, Vec<PlacedItem>> {
 
 pub fn set_placed(w: &mut World) {
     let Some(p) = w.ext::<Placing>() else { return };
-    let mut elsewhere = placed_by_workspace(&p.sands.borrow());
-    let placed = elsewhere.remove(&p.canvas.get()).unwrap_or_default();
-    let m = p.workspace.model();
-    w.set(m.placed, placed);
-    w.set(m.placed_elsewhere, elsewhere);
+    w.set(p.workspace.model().placed, placed_by_workspace(&p.sands.borrow()));
 }
 
 pub fn forget(w: &mut World, items: &[ItemId]) {
@@ -651,10 +645,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
 
 impl std::fmt::Debug for Placing {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Placing")
-            .field("canvas", &self.canvas)
-            .field("view", &self.view)
-            .finish_non_exhaustive()
+        f.debug_struct("Placing").finish_non_exhaustive()
     }
 }
 
@@ -703,6 +694,7 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     crate::canvas_host::native_parts::decorate(w, item, n);
 }
 fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
+    let at = ws.unwrap_or(w.active_workspace);
     if crate::canvas_host::physical::declare(w, item, n)
         || crate::canvas_host::kanban::declare(w, item, n)
         || crate::canvas_host::balloon::declare(w, item, n)
@@ -755,7 +747,6 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             }
         }
         Content::Native { kind } => {
-            let at = ws.unwrap_or(p.canvas.get());
             let declared = if let Some(k) = crate::elements::kind_of(kind) {
                 let bell = crate::boards::toolbar_bell(w);
                 p.workspace.declare_with(w, item, k, &title, at, bell);
@@ -804,12 +795,12 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             }
         }
         Content::Area => {
-            if crate::canvas_host::kanban::declare_region(w, item, n, ws.unwrap_or(p.canvas.get()))
+            if crate::canvas_host::kanban::declare_region(w, item, n, at)
             {
                 return;
             }
             let sub = w.own_sub();
-            if crate::records::declare_drawn_protein(w, item, n, ws.unwrap_or(p.canvas.get()), sub)
+            if crate::records::declare_drawn_protein(w, item, n, at, sub)
             {
                 return;
             }
@@ -821,7 +812,7 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             ) {
                 crate::boards::note_area(
                     w,
-                    ws.unwrap_or(p.canvas.get()),
+                    at,
                     item,
                     n.placement.pid,
                     &title,
@@ -831,7 +822,7 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                     .declare(w, item, &title, Kind::ProteinArea(def));
                 crate::records::area_declared(w, item, &n.settings);
             } else if crate::areas::is_drawn(&n.settings) {
-                crate::areas::declare(w, item, n, ws.unwrap_or(p.canvas.get()));
+                crate::areas::declare(w, item, n, at);
             }
         }
         Content::Model { source } => {
@@ -927,7 +918,6 @@ pub fn add_near(w: &mut World, items: Vec<NewItem>, near: ItemId) -> bool {
 pub(crate) fn add_beside(w: &mut World, item: NewItem, near: ItemId) -> bool {
     let Some(placing) = w.ext::<Placing>() else { return false };
     let neighbours = placing.sands.borrow().iter()
-        .filter(|sand| sand.ws == placing.canvas.get())
         .map(|sand| sand.item)
         .collect();
     hand_over(w, vec![item], Vec::new(), None, move |adder, request| {
@@ -998,13 +988,12 @@ fn hand_over(
             items,
             groups,
             world: Default::default(),
-            view: p.view,
             poster: w.poster(),
-            done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
+            done: Box::new(move |w: &mut World, actual, ids: &[Option<ItemId>]| {
                 let mut show = None;
                 for (n, id) in kept.iter().zip(ids) {
                     if let Some(item) = *id {
-                        declare_in(w, item, n, workspace);
+                        declare_in(w, item, n, actual);
                         match &n.placement.content {
                             Content::Area => w.report_operation(item, "place an Area"),
                             Content::Native { kind } if KINDS.iter().any(|e| e.kind == &**kind) => {
@@ -1449,9 +1438,7 @@ mod tests {
             c.w.set_ext(Rc::new(Placing {
                 components,
                 workspace,
-                canvas: std::cell::Cell::new(0),
                 adder: Some(adder),
-                view: 0,
                 sands: Default::default(),
             }));
             let worker = crate::castles::Worker::spawn(
@@ -1459,9 +1446,8 @@ mod tests {
                 Box::new(move || read_from.lock().ok().map(|s| s.clone())),
                 worker_adder,
                 c.w.poster(),
-                0,
-                std::sync::Arc::new(move |w: &mut World, item: ItemId, n: &NewItem| {
-                    declare(w, item, n);
+                std::sync::Arc::new(move |w: &mut World, item: ItemId, n: &NewItem, workspace| {
+                    declare_in(w, item, n, workspace);
                     let _ = declared_tx.send(w.items.len());
                 }),
                 Box::new(|| {}),
@@ -1639,9 +1625,7 @@ mod tests {
             c.w.set_ext(Rc::new(Placing {
                 components,
                 workspace,
-                canvas: std::cell::Cell::new(0),
                 adder: Some(adder),
-                view: 0,
                 sands: Default::default(),
             }));
             crate::records::install(
@@ -1731,9 +1715,7 @@ mod tests {
         d.w().set_ext(Rc::new(Placing {
             components,
             workspace,
-            canvas: std::cell::Cell::new(0),
             adder: None,
-            view: 0,
             sands: Default::default(),
         }));
         crate::records::install(

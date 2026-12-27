@@ -2105,6 +2105,9 @@ impl<H: Host> Stage<H> {
             self.counters.inputs_dropped += 1;
             return;
         };
+        if matches!(ev, lince_wire::ImeEvent::Commit { .. }) {
+            self.activate_target(input::Target::Native(item));
+        }
         self.links.ui_tx.send(UiEvent::Ime {
             seq,
             item,

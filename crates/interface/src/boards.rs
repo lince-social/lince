@@ -1012,9 +1012,7 @@ mod tests {
                 c.w.set_ext(Rc::new(crate::store::Placing {
                     components,
                     workspace,
-                    canvas: Cell::new(0),
                     adder: Some(adder),
-                    view: 0,
                     sands: Default::default(),
                 }));
                 for (n, id) in restored.iter().zip(&ids) {

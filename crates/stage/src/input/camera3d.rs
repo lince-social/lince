@@ -42,11 +42,6 @@ fn fold(keysym: Keysym) -> Keysym {
 }
 
 impl<H: Host> Stage<H> {
-    pub(crate) fn pointer_canvas_3d(&self) -> Option<u32> {
-        let v = self.canvas_view(self.seat.output)?;
-        self.is_spatial(v).then_some(v)
-    }
-
     fn camera_input_for(&mut self, view: u32) -> &mut Camera3dInput {
         let c = &mut self.seat.camera3d;
         if c.view != Some(view) {
@@ -85,7 +80,10 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn camera_key_pressed(&mut self, keysym: Keysym, bit: u16) -> bool {
-        let Some(view) = self.pointer_canvas_3d() else {
+        let Some(view) = self
+            .canvas_view(self.active_output())
+            .filter(|&v| self.is_spatial(v))
+        else {
             return false;
         };
         let k = fold(keysym);

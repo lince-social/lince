@@ -1,5 +1,4 @@
 use crate::host::Host;
-use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row, pl_flags};
 use crate::stage::Stage;
 use lince_scene::{Pid, WorldPos};
@@ -44,11 +43,7 @@ impl<H: Host> Stage<H> {
         };
         let mut rows: Vec<Row> = self.seat.selection.rows().to_vec();
         if rows.is_empty() {
-            match self.seat.router.focus() {
-                Target::Native(item) => rows.extend(self.item_row(item)),
-                Target::Program(window) => rows.extend(self.window_row(window)),
-                Target::None => {}
-            }
+            rows.extend(self.acted_row());
         }
         self.ask_workspace_move(cmd, to, rows);
         true

@@ -101,7 +101,7 @@ impl<H: Host> Stage<H> {
                 .window_row(window)
                 .is_some_and(|r| r != row && !self.shell.placements.hidden(r)),
         };
-        self.set_focus(if alive { to } else { Target::None }, false);
+        self.route_focus(if alive { to } else { Target::None }, false);
     }
 
     pub(crate) fn scratch_park(&mut self, row: Row) {
@@ -125,7 +125,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn scratch_show(&mut self, row: Row) {
-        let (Some(to), Some(view)) = (self.target_of(row), self.canvas_view(self.seat.output))
+        let (Some(to), Some(view)) = (self.target_of(row), self.canvas_view(self.active_output()))
         else {
             return;
         };
@@ -168,10 +168,9 @@ impl<H: Host> Stage<H> {
             self.scratch_park(row);
             return;
         }
-        let Some(view) = self.canvas_view(self.seat.output) else {
+        let Some(ws) = self.active_workspace() else {
             return;
         };
-        let ws = self.shell.views[view as usize].workspace;
         let here = |w: u8| w == ws || self.screen_canvas(w) == Some(ws);
         let pl = &self.shell.placements;
         let shown = self.shell.scratch.order.iter().copied().find(|r| {

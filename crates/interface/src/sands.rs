@@ -499,11 +499,10 @@ fn add_model(
                 materials: Vec::new(),
                 records: vec![record],
             },
-            view: p.view,
             poster: w.poster(),
-            done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
+            done: Box::new(move |w: &mut World, actual, ids: &[Option<ItemId>]| {
                 if let Some(item) = ids.first().copied().flatten() {
-                    crate::store::declare(w, item, &kept);
+                    crate::store::declare_in(w, item, &kept, actual);
                 } else {
                     refused(w);
                 }
@@ -512,7 +511,7 @@ fn add_model(
     );
     let spatial = w
         .peek(p.workspace.model().spatial)
-        .is_some_and(|shown| shown.get(&p.canvas.get()).copied().unwrap_or(false));
+        .is_some_and(|shown| shown.get(&w.active_workspace).copied().unwrap_or(false));
     if !sent {
         return refuse(w);
     }

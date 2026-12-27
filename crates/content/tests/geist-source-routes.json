@@ -171,7 +171,7 @@
       ]
     },
     {
-      "source": "d0f6e35ade620dea0496b6d23912bf60ff83eec81bdf093472038fcf7f2b80ae",
+      "source": "03b91dda9a04573a264213dce749a9719dd57e362394f64150cfb2e62e7e9dfe",
       "at": "content/src/world.rs::ShellEvent",
       "role": "internal protocol",
       "members": [
@@ -184,6 +184,7 @@
         "DeleteRequest",
         "CanvasView",
         "WorkspaceShown",
+        "WorkspaceActive",
         "Frame",
         "Presented",
         "Selection",
@@ -200,9 +201,12 @@
       ],
       "via": [
         "content/src/content.rs::handle_event",
+        "content/src/world.rs::shell_event",
+        "workspace/src/lib.rs::listen",
+        "interface/src/workspace.rs::activate",
         "interface/src/files.rs::install"
       ],
-      "reason": "Content translates shell feedback for existing handlers, including dismissal and picker results. A packet cannot manufacture a grant.",
+      "reason": "Content translates shell feedback for existing handlers, including active workspace changes, dismissal and picker results. A packet cannot manufacture a grant.",
       "parents": []
     }
   ]

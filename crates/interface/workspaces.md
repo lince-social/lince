@@ -24,6 +24,12 @@ Open the same template from a workspace created with setup and choose **Preview 
 
 **New temporary workspace** keeps its layout, undo history and receipts in memory. Closing or discarding it drops those edits. **Keep workspace** first commits a durable copy. Other applications, explicit file edits and explicit Record actions still have their normal persistence. **Allow one Record change** enables one crossing for up to 30 seconds. Switching workspaces or locking cancels that approval.
 
+## Record changes on a move
+
+An Area can have a rule that changes a Record when a card enters or leaves. Drag the card directly to trigger a reviewed crossing. Lince checks the held card, active rules, overlapping Areas, permissions and current Record before accepting the move. If an automated move would cause a crossing without this review, Lince refuses it. A layout grant alone cannot edit a Record.
+
+A local move saves its layout before submitting the corresponding Record change. If the Record changes in the meantime, the layout may be saved with the effect unresolved. On restart Lince checks the receipt and reports unresolved changes. Restoring or undoing a layout never repeats or reverses a Record edit. Review the Record separately. A shared workspace uses the host transaction for both the layout and its effects.
+
 ## Components and appearance
 
 A definition contains a zero-quantity Lingua Record and one versioned `lince.workspace` Extension. Each item declares an ID, kind, schema, center and natural size in workspace units. Owners declare restorable fields and export rules. Commands, private drafts, authorizations, installed behavior revisions, cached query results and external asset bytes stay with their owners. A placement marked `requires_owner true` has omitted or unavailable state. The workspace file alone cannot restore those resources.

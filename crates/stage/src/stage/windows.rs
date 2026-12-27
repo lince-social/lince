@@ -746,18 +746,27 @@ fn clip_rects(rects: &[[i32; 4]], size: [u32; 2]) -> Vec<[i32; 4]> {
 }
 
 fn merge_rects(into: &mut Vec<[i32; 4]>, more: &[[i32; 4]]) {
-    into.extend_from_slice(more);
-    if into.len() > 8 {
-        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
-        for r in into.iter() {
-            x0 = x0.min(r[0]);
-            y0 = y0.min(r[1]);
-            x1 = x1.max(r[0] + r[2]);
-            y1 = y1.max(r[1] + r[3]);
+    if into.len() + more.len() <= 8 {
+        let covers = |a: &[i32; 4], b: &[i32; 4]| {
+            a[0] <= b[0] && a[1] <= b[1] && a[0] + a[2] >= b[0] + b[2] && a[1] + a[3] >= b[1] + b[3]
+        };
+        for r in more {
+            if !into.iter().any(|old| covers(old, r)) {
+                into.retain(|old| !covers(r, old));
+                into.push(*r);
+            }
         }
-        into.clear();
-        into.push([x0, y0, x1 - x0, y1 - y0]);
+        return;
     }
+    let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+    for r in into.iter().chain(more) {
+        x0 = x0.min(r[0]);
+        y0 = y0.min(r[1]);
+        x1 = x1.max(r[0] + r[2]);
+        y1 = y1.max(r[1] + r[3]);
+    }
+    into.clear();
+    into.push([x0, y0, x1 - x0, y1 - y0]);
 }
 
 impl<H: Host> Stage<H> {
@@ -2905,6 +2914,16 @@ fn room_density(camera: &lince_world::camera::Camera, height: f32, pose: &Pose) 
 mod tests {
     use super::*;
     use crate::harness::{NullStageConfig, spawn_null};
+
+    #[test]
+    fn an_unsubmitted_full_copy_covers_later_partial_damage_once() {
+        let whole = [0, 0, 200, 100];
+        let mut damage = vec![[190, 90, 10, 10]];
+        merge_rects(&mut damage, &[whole]);
+        assert_eq!(damage, [whole]);
+        merge_rects(&mut damage, &[[5, 8, 10, 10], whole]);
+        assert_eq!(damage, [whole]);
+    }
 
     #[test]
     fn previews_and_transient_view_rebuilds_do_not_change_client_density() {

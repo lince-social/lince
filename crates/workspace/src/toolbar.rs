@@ -2,11 +2,11 @@ use crate::model::{Model, Op, Setting};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Overflow, Sizing, Visual};
+pub use lince_content::vocab::ZOOM_STEP;
 use lince_content::vocab::{CameraOp, ItemId};
 use lince_content::world::{BodyHit, Builder, Stroke, World};
 use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, INK};
-pub use lince_wire::screen::ZOOM_STEP;
 use std::rc::Rc;
 use std::sync::Arc;
 

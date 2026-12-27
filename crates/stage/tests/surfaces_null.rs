@@ -601,6 +601,7 @@ fn shared_memory_rows_are_copied_by_a_worker_damaged_rows_only_and_the_buffer_re
             serial: 1,
             attach: Attach::Buffer(5),
             damage: vec![[10, 10, 5, 5]],
+            wants_feedback: true,
             ..Default::default()
         },
     );
@@ -608,10 +609,16 @@ fn shared_memory_rows_are_copied_by_a_worker_damaged_rows_only_and_the_buffer_re
         matches!(e, SurfaceEvent::Release { buffer: 5 })
     });
     assert_eq!(calls.lock().expect("calls").as_slice(), &[[0, 0, 200, 100]]);
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while probe(&mut stage, WIN).is_none_or(|p| p.tex == 0) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    wait_event(&stage, "first shared memory frame", |e| {
+        matches!(
+            e,
+            SurfaceEvent::Presented {
+                surface: WIN,
+                through: 1,
+                ..
+            }
+        )
+    });
     assert_ne!(
         probe(&mut stage, WIN).expect("surface").tex,
         0,
@@ -633,8 +640,8 @@ fn shared_memory_rows_are_copied_by_a_worker_damaged_rows_only_and_the_buffer_re
         matches!(e, SurfaceEvent::Release { buffer: 5 })
     });
     assert_eq!(
-        calls.lock().expect("calls").last(),
-        Some(&[190, 90, 10, 10])
+        calls.lock().expect("calls").as_slice(),
+        &[[0, 0, 200, 100], [190, 90, 10, 10]]
     );
     stage.stop().expect("clean stop");
 }

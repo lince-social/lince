@@ -1336,6 +1336,78 @@ mod tests {
     }
 
     #[test]
+    fn text_sands_reopen_with_their_names_and_only_control_their_own_copy() {
+        use crate::sands::{EDITABLE, TEXT, key};
+        for (controller, target) in [(TEXT, EDITABLE), (EDITABLE, TEXT)] {
+            let (mut s, ws, _) = scene();
+            let button = native(ws, controller, [80., 40.], [120., 42.]);
+            let detail = native(ws, target, [80., 90.], [120., 42.]);
+            add(
+                &mut s,
+                &detail,
+                None,
+                vec![(key::NAME.into(), Value::Text("Detail".into()))],
+            );
+            add(
+                &mut s,
+                &button,
+                None,
+                vec![
+                    (key::NAME.into(), Value::Text("Show detail".into())),
+                    (key::HOVER.into(), Value::Bool(true)),
+                    (key::LOCAL_TARGET.into(), Value::Pid(detail.pid)),
+                ],
+            );
+            let selected = [button.pid, detail.pid];
+            let original = capture(&s, &selected, "Disclosure").unwrap();
+            let data = fragment::encode(&original.scene).unwrap();
+            let restored = fragment::decode(&data).unwrap();
+            let copy = || {
+                let (items, _, _) = instantiate(&restored.scene);
+                let named = |name: &str| {
+                    items
+                        .iter()
+                        .find(|item| {
+                            item.settings.iter().any(|(k, v)| {
+                                k.as_ref() == key::NAME
+                                    && matches!(v, Value::Text(text) if text.as_ref() == name)
+                            })
+                        })
+                        .unwrap()
+                };
+                let to = named("Detail").placement.pid;
+                let trigger = named("Show detail");
+                assert_ne!(to, detail.pid);
+                assert!(
+                    trigger
+                        .settings
+                        .contains(&(key::LOCAL_TARGET.into(), Value::Pid(to)))
+                );
+                assert!(
+                    trigger
+                        .settings
+                        .contains(&(key::HOVER.into(), Value::Bool(true)))
+                );
+                to
+            };
+            assert_ne!(copy(), copy());
+            s.settings.remove(&(button.pid, key::LOCAL_TARGET.into()));
+            s.settings.insert(
+                (button.pid, key::TOGGLES.into()),
+                Value::Text("Detail".into()),
+            );
+            let broadcast = capture(&s, &selected, "Broadcast").unwrap();
+            assert!(fragment::encode(&broadcast.scene).is_none());
+            let saved = library_data(&broadcast.scene);
+            let loaded = decode(&saved.bytes).unwrap();
+            assert_eq!(
+                loaded.scene.settings[&(button.pid, key::TOGGLES.into())],
+                Value::Text("Detail".into())
+            );
+        }
+    }
+
+    #[test]
     fn a_nested_copy_gets_new_identities_and_preview_tracks_the_whole_family() {
         let (mut scene, ws, [_, _, _, _, group, first, second, _, _]) = scene();
         let nested = Pid::generate();

@@ -4,90 +4,19 @@ use nucleus::component::{self, ComponentState};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
-fn slug(kind: &str) -> String {
-    match kind {
-        "files.document" => "document",
-        "files.explorer" => "explorer",
-        "ide.castle" => "ide",
-        "boards.assertions" => "assertion",
-        "media.recorder" => "recorder",
-        "spaces.drawing" => "drawing",
-        "instinct.reader" => "instinct",
-        "records.protein-castle" => "protein",
-        "sands.link" => "media",
-        "sands.square" => "square",
-        "sands.text" => "text-sand",
-        "sands.editable" => "editable-sand",
-        "spaces.simulation" => "simulation",
-        "spaces.shader" => "shader",
-        "spaces.map" => "map",
-        _ => return kind.replace('.', "--"),
-    }
-    .into()
-}
+use api::declaration::fields::{self, keys, schema, slug};
 
-fn keys(kind: &str) -> &'static [&'static str] {
-    match kind {
-        "boards.calendar" => &["calendar.year", "calendar.month", "calendar.zone"],
-        "todo" => &["todo.protein", "todo.show-ids"],
-        "kanban" => &["kanban.query", "state"],
-        "sands.square" => &["sand.name", "sand.event", "sand.toggles", "sand.hover"],
-        "sands.text" | "sands.editable" => &["sand.areas"],
-        "spaces.drawing" => &["state"],
-        "spaces.shader" => &["slug"],
-        "files.document" => &["document.zoom"],
-        "boards.assertions" => &["assertions.query"],
-        "files.explorer" => &["explorer.grid", "explorer.ignored"],
-        "ide.castle" => &["ide.autosave", "ide.ignored"],
-        "instinct.reader" => &["page"],
-        "records.protein-castle" => &["name", "slug", "query"],
-        "sands.link" => &["link.url"],
-        "media.recorder" | "spaces.simulation" => &["state"],
-        _ => &[],
-    }
-}
-
-fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
-    keys(kind)
-        .iter()
-        .map(|key| {
-            (
-                (*key).into(),
-                match *key {
-                    "calendar.year" => api::Setting::Integer {
-                        default: 2000,
-                        min: 1,
-                        max: 9999,
-                    },
-                    "calendar.month" => api::Setting::Integer {
-                        default: 1,
-                        min: 1,
-                        max: 12,
-                    },
-                    "document.zoom" => api::Setting::Number {
-                        default: 1.,
-                        min: 0.25,
-                        max: 4.,
-                    },
-                    "state" => api::Setting::Text {
-                        default: "{}".into(),
-                        max_bytes: 65536,
-                    },
-                    "ide.autosave" => api::Setting::Integer {
-                        default: 0,
-                        min: 0,
-                        max: 5,
-                    },
-                    "todo.show-ids" | "sand.hover" | "ide.ignored" | "explorer.grid"
-                    | "explorer.ignored" => api::Setting::Boolean { default: false },
-                    _ => api::Setting::Text {
-                        default: String::new(),
-                        max_bytes: 65536,
-                    },
-                },
-            )
+fn registered(kind: &str) -> Option<&'static BTreeMap<String, api::Setting>> {
+    static SCHEMAS: std::sync::OnceLock<BTreeMap<&'static str, BTreeMap<String, api::Setting>>> =
+        std::sync::OnceLock::new();
+    SCHEMAS
+        .get_or_init(|| {
+            crate::store::KINDS
+                .iter()
+                .map(|e| (e.kind, schema(e.kind)))
+                .collect()
         })
-        .collect()
+        .get(kind)
 }
 
 pub(super) fn registry() -> Vec<api::Descriptor> {
@@ -98,7 +27,7 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
             kind: slug(e.kind),
             name: e.name.into(),
             description: e.description.into(),
-            settings: schema(e.kind),
+            settings: registered(e.kind).cloned().unwrap_or_default(),
             max_bindings: if e.kind == crate::records::CASTLE {
                 1
             } else {
@@ -114,10 +43,36 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
         ("area", "Area"),
         ("import", "Imported resource"),
         ("surface", "Canvas placement"),
+        ("unavailable", "Unavailable component"),
+        ("program", "External application slot"),
         ("room", "Room"),
         ("light", "Light"),
     ] {
         let settings = match kind {
+            "unavailable" => BTreeMap::from([
+                (
+                    "owner".into(),
+                    api::Setting::Text {
+                        default: "missing".into(),
+                        max_bytes: 128,
+                    },
+                ),
+                (
+                    "version".into(),
+                    api::Setting::Integer {
+                        default: 1,
+                        min: 1,
+                        max: u32::MAX.into(),
+                    },
+                ),
+            ]),
+            "program" => BTreeMap::from([(
+                "app_id".into(),
+                api::Setting::Text {
+                    default: String::new(),
+                    max_bytes: 255,
+                },
+            )]),
             "area" => BTreeMap::from([
                 (
                     "configuration".into(),
@@ -147,7 +102,7 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
             settings,
             max_bindings: 0,
             placeable: kind != "surface",
-            configurable: kind != "surface",
+            configurable: !matches!(kind, "surface" | "program" | "unavailable"),
             composable: false,
             unavailable_reason: (kind == "surface")
                 .then(|| "This placement is managed by its owner.".into()),
@@ -158,7 +113,7 @@ pub(super) fn registry() -> Vec<api::Descriptor> {
     out
 }
 
-fn saved_key<'a>(kind: &str, key: &'a str) -> &'a str {
+pub(super) fn saved_key<'a>(kind: &str, key: &'a str) -> &'a str {
     match (kind, key) {
         ("spaces.drawing", "state") => "drawing.strokes",
         ("spaces.shader", "slug") => "shader.castle",
@@ -190,24 +145,54 @@ pub(super) fn references(v: &Json, ids: &mut BTreeSet<String>) {
         _ => (),
     }
 }
-fn public_text(kind: &str, key: &str, raw: &str) -> Option<String> {
+pub(super) fn public_text(kind: &str, key: &str, raw: &str) -> Option<String> {
     match (kind, key) {
         ("spaces.shader", "slug") => serde_json::from_str::<Json>(raw)
             .ok()?
             .get("slug")?
             .as_str()
             .map(str::to_owned),
-        ("spaces.simulation", "state") => {
-            let mut state: Json = serde_json::from_str(raw).ok()?;
-            for key in ["source", "output"] {
-                state[key] = json!("Private");
-            }
-            state["run"] = Json::Null;
-            Some(state.to_string())
+        ("spaces.drawing", "state") => {
+            let drawing: nucleus::drawing::Drawing = serde_json::from_str(raw).ok()?;
+            drawing.validate().ok()?;
+            Some(raw.to_owned())
         }
+        ("spaces.simulation", "state") => {
+            use lince_spaces::simulation::Draft;
+            let state: Draft = serde_json::from_str(raw).ok()?;
+            let projected = json!(Draft {
+                scenario: state.scenario,
+                count: state.count,
+                through: state.through,
+                set_name: state.set_name,
+                ..Default::default()
+            });
+            fields::simulation(&projected).then(|| projected.to_string())
+        }
+        ("media.recorder", "state") => {
+            let settings = recorder(raw).ok()?;
+            serde_json::to_string(&settings).ok()
+        }
+        ("sands.link", "link.url") => fields::safe_link(raw).then(|| raw.to_owned()),
         _ => Some(raw.to_owned()),
     }
 }
+fn recorder(raw: &str) -> Result<lince_media_components::recorder::Settings, String> {
+    let data: lince_media_components::recorder::Settings =
+        serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    let path = crate::adapter::media::valid_path;
+    if data.name.chars().count() > 180
+        || !data.selected.is_empty() && !path(&data.selected)
+        || data
+            .effects
+            .iter()
+            .any(|(name, fx)| !path(name) || !fx.valid())
+    {
+        return Err("Invalid Recorder settings.".into());
+    }
+    Ok(data)
+}
+
 fn native(kind: &str, settings: BTreeMap<String, Json>, bindings: Vec<String>) -> api::Component {
     api::Component::Native {
         kind: kind.into(),
@@ -217,33 +202,34 @@ fn native(kind: &str, settings: BTreeMap<String, Json>, bindings: Vec<String>) -
 }
 
 pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String> {
+    if let Content::Native { kind } = &p.content
+        && &**kind != balloon::KIND
+        && registered(kind).is_none()
+    {
+        return Ok(native("surface", Default::default(), vec![]));
+    }
     if let Some(encoded) = setting(s, p.pid, COMPONENT) {
         let mut component: api::Component =
             serde_json::from_str(encoded).map_err(|e| e.to_string())?;
-        if !matches!(component, api::Component::Native { .. }) {
-            let mut base = &mut component;
-            while let api::Component::Authored { base: inner, .. } = base {
-                base = inner.as_mut();
-            }
-            if let api::Component::Native {
-                kind,
-                settings,
-                bindings,
-            } = base
-                && kind == "kanban"
-                && let Some((state, refs)) = kanban::capture(s, p)?
+        match &mut component {
+            api::Component::Native { kind, .. } if kind == "unavailable" => return Ok(component),
+            api::Component::Native { .. } => (),
+            api::Component::Authored { base, .. }
+                if matches!(base.as_ref(), api::Component::Native { .. }) =>
             {
-                settings.insert("state".into(), json!(state));
-                if let Some(query) = setting(s, p.pid, "kanban.query") {
-                    settings.insert("kanban.query".into(), json!(query));
+                let live = capture_base(s, p)?;
+                if matches!(&live,api::Component::Native{kind,..} if kind != "surface") {
+                    **base = live;
                 }
-                bindings.extend(refs);
-                bindings.sort();
-                bindings.dedup();
+                return Ok(component);
             }
-            return Ok(component);
+            _ => return Ok(component),
         }
     }
+    capture_base(s, p)
+}
+
+fn capture_base(s: &Scene, p: &Placement) -> Result<api::Component, String> {
     let value = match &p.content {
         Content::Record { record, .. } | Content::Member { record, .. }
             if nucleus::valid_uid(record, "r") =>
@@ -256,7 +242,7 @@ pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String
                 },
             }
         }
-        Content::Native { kind } if crate::store::KINDS.iter().any(|e| e.kind == &**kind) => {
+        Content::Native { kind } if registered(kind).is_some() => {
             if &**kind == "composition"
                 && let Some(body) = setting(s, p.pid, crate::store::COMPOSITION_BODY)
                 && let Ok(doc) = component::Document::decode(body)
@@ -267,20 +253,43 @@ pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String
                     },
                 });
             }
+            let schema = registered(kind).ok_or("Missing component settings.")?;
             let mut settings: BTreeMap<String, Json> = keys(kind)
                 .iter()
                 .filter_map(|&key| {
                     let saved_key = saved_key(kind, key);
                     let val = match s.settings.get(&(p.pid, saved_key.into()))? {
                         Value::Text(t) if t.len() <= 65536 => json!(public_text(kind, key, t)?),
+                        Value::List(pair) if key == "calendar.area" => {
+                            let [Value::Text(name), Value::Text(query)] = pair.as_ref() else {
+                                return None;
+                            };
+                            let query: Json = serde_json::from_str(query).ok()?;
+                            json!(json!({"name":name.as_ref(),"query":query}).to_string())
+                        }
                         Value::Float(f) => json!(f),
                         Value::Bool(b) => json!(b),
                         Value::Int(n) => json!(n),
                         _ => return None,
                     };
-                    Some((key.to_owned(), val))
+                    fields::accepts(key, schema.get(key)?, &val).then(|| (key.to_owned(), val))
                 })
                 .collect();
+            if &**kind == "boards.calendar" {
+                if settings.contains_key("calendar.year") != settings.contains_key("calendar.month")
+                {
+                    settings.remove("calendar.year");
+                    settings.remove("calendar.month");
+                }
+                if let (Some(start), Some(end)) = (
+                    settings.get("calendar.start").and_then(Json::as_i64),
+                    settings.get("calendar.end").and_then(Json::as_i64),
+                ) && start > end
+                {
+                    settings.remove("calendar.start");
+                    settings.remove("calendar.end");
+                }
+            }
             let mut region_bindings = Vec::new();
             if &**kind == "kanban"
                 && let Some((state, bindings)) = kanban::capture(s, p)?
@@ -302,6 +311,12 @@ pub(super) fn capture(s: &Scene, p: &Placement) -> Result<api::Component, String
                             || (key == "kanban.query" && kanban::remote_query(&settings)))
                     {
                         continue;
+                    }
+                    if let Some(s) = value.as_str()
+                        && matches!(key.as_str(), "todo.protein" | "kanban.query")
+                        && nucleus::valid_uid(s, "r")
+                    {
+                        ids.insert(s.to_owned());
                     }
                     if let Some(s) = value.as_str()
                         && let Ok(v) = serde_json::from_str::<Json>(s)
@@ -370,6 +385,56 @@ pub(super) fn build(
             settings = item.settings;
             area = item.area;
         }
+        api::Component::Native {
+            kind,
+            settings: fields,
+            bindings,
+        } if kind == "unavailable" => {
+            let owner = fields
+                .get("owner")
+                .and_then(Json::as_str)
+                .filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 128
+                        && s.bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+                })
+                .ok_or("Missing component identity.")?;
+            let version = fields
+                .get("version")
+                .and_then(Json::as_u64)
+                .filter(|v| (1..=u64::from(u32::MAX)).contains(v))
+                .ok_or("Missing component version.")?;
+            if !bindings.is_empty() || fields.len() != 2 {
+                return Err("An inactive slot has no settings or bindings.".into());
+            }
+            let fallback = api::Component::Builtin {
+                state: ComponentState::Text {
+                    text: format!("Unavailable component · {owner} v{version}"),
+                },
+            };
+            let mut item = build(&fallback, pid, ws, g)?;
+            item.settings.retain(|(k, _)| k.as_ref() != COMPONENT);
+            p = item.placement;
+            p.summary.title = "Unavailable component".into();
+            settings = item.settings;
+        }
+        api::Component::Native {
+            kind,
+            settings: fields,
+            ..
+        } if kind == "program" => {
+            let app_id = fields
+                .get("app_id")
+                .and_then(Json::as_str)
+                .filter(|app| api::declaration::application_id(app))
+                .ok_or("Choose an application id.")?;
+            p.content = Content::Program {
+                app_id: app_id.into(),
+                command: None,
+            };
+            p.summary.title = app_id.into();
+        }
         api::Component::Native { kind, .. } if kind == "room" || kind == "light" => {
             if kind == "light" {
                 p.content = Content::Light;
@@ -423,21 +488,62 @@ pub(super) fn build(
             if e.kind == "kanban" {
                 settings.push(("kanban.authored".into(), Value::Bool(true)));
             }
+            let schema = registered(e.kind).ok_or("Missing component settings.")?;
             for (key, val) in fields {
-                if !keys(e.kind).contains(&key.as_str()) {
-                    return Err("Unknown native component setting.".into());
-                }
-                if key == "ide.autosave" && !matches!(val.as_i64(), Some(0 | 2 | 5)) {
-                    return Err("IDE autosave uses 0, 2 or 5 seconds.".into());
+                if !schema
+                    .get(key)
+                    .is_some_and(|setting| fields::accepts(key, setting, val))
+                {
+                    return Err(format!("Invalid {} field {}.", kind, fields::field(key)));
                 }
                 let saved_key = saved_key(e.kind, key);
                 let value = match val {
+                    Json::String(raw) if key == "calendar.area" => {
+                        let area: Json = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+                        let mut ids = BTreeSet::new();
+                        references(&area, &mut ids);
+                        if ids.iter().any(|id| !bindings.contains(id)) {
+                            return Err(
+                                "Include the Calendar Area's Record UIDs in bindings.".into()
+                            );
+                        }
+                        let name = area["name"]
+                            .as_str()
+                            .ok_or("Expected a Calendar Area name.")?;
+                        let query: protein::Protein = serde_json::from_value(area["query"].clone())
+                            .map_err(|_| "Invalid Calendar Area query.")?;
+                        if query.source != protein::Source::Record || query.aggregate.is_some() {
+                            return Err("Use a local Record query for the Calendar Area.".into());
+                        }
+                        protein::validate(&query).map_err(|e| e.to_string())?;
+                        Value::List(Arc::from([
+                            Value::Text(name.into()),
+                            Value::Text(area["query"].to_string().into()),
+                        ]))
+                    }
                     Json::String(raw) => {
                         let mut text = raw.clone();
                         if key == "state" && raw == "{}" {
                             continue;
                         }
                         match (e.kind, key.as_str()) {
+                            ("sands.square" | "sands.text" | "sands.editable", "sand.areas") => {
+                                let areas: Vec<Json> =
+                                    serde_json::from_str(raw).map_err(|e| e.to_string())?;
+                                if areas.len() != lince_sands::sand::areas_from_json(raw).len()
+                                    || areas.iter().any(|a| {
+                                        !a.is_object()
+                                            || a.get("text").is_none_or(|v| !v.is_string())
+                                    })
+                                {
+                                    return Err("Invalid Sand text or text area.".into());
+                                }
+                            }
+                            ("kanban", "kanban.query") | ("todo", "todo.protein")
+                                if nucleus::valid_uid(raw, "r") && !bindings.contains(raw) =>
+                            {
+                                return Err("Include the saved Protein UID in bindings.".into());
+                            }
                             ("kanban", "state") => {
                                 kanban::validate(raw, bindings)?;
                             }
@@ -447,24 +553,14 @@ pub(super) fn build(
                                 d.validate()?;
                             }
                             ("media.recorder", "state") => {
-                                let d: lince_media_components::recorder::Settings =
-                                    serde_json::from_str(raw).map_err(|e| e.to_string())?;
-                                if d.name.len() > 180 || d.effects.values().any(|e| !e.valid()) {
-                                    return Err("Invalid Recorder settings.".into());
-                                }
+                                recorder(raw)?;
                             }
                             ("spaces.simulation", "state") => {
-                                let d: lince_spaces::simulation::Draft =
+                                let data: Json =
                                     serde_json::from_str(raw).map_err(|e| e.to_string())?;
-                                if !matches!(d.source, lince_spaces::simulation::Folder::Private)
-                                    || !matches!(
-                                        d.output,
-                                        lince_spaces::simulation::Folder::Private
-                                    )
-                                    || d.run.is_some()
-                                {
+                                if !fields::simulation(&data) {
                                     return Err(
-                                        "The Simulation Castle must choose its own folders.".into(),
+                                        "Review private Simulation inputs with their owner.".into(),
                                     );
                                 }
                             }
@@ -541,6 +637,8 @@ pub(super) fn build(
         settings,
     })
 }
+
+pub(super) mod area_effects;
 
 pub(super) mod area {
     use super::*;
@@ -662,6 +760,17 @@ pub(super) mod area {
                 "right_edge_outside" => {
                     a.right_edge_outside = v.as_bool().ok_or("Expected edge exclusion flag.")?
                 }
+                ENTER | LEAVE => {
+                    if a.enabled {
+                        return Err("Review and enable Record changes with the Area owner.".into());
+                    }
+                    options.push((k.as_str().into(), area_effects::decode(v)?));
+                }
+                CHANGES_OFF => {
+                    if v != true {
+                        return Err("Review and enable Record changes with the Area owner.".into());
+                    }
+                }
                 NAME | FORCE | SORT | IMMUNITY | FILTER => options.push((
                     k.as_str().into(),
                     Value::Text(v.as_str().ok_or("Expected Area text.")?.into()),
@@ -678,7 +787,16 @@ pub(super) mod area {
                 _ => return Err(format!("Unknown or owned Area field {k}.")),
             }
         }
+        if [ENTER, LEAVE, CHANGES_OFF]
+            .iter()
+            .any(|key| cfg.get(*key).is_some())
+        {
+            options.push((CHANGES_OFF.into(), Value::Bool(true)));
+        }
         let spec = from_saved("Area", size, Some(&a), &options);
         Ok((a, options, spec.name.to_string()))
     }
 }
+
+#[cfg(test)]
+mod tests;

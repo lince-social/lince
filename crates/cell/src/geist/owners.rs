@@ -177,7 +177,36 @@ fn action(call: &Call) -> Result<Action, String> {
 }
 
 fn observation(a: &Action) -> bool {
-    a.observes_state() || matches!(a,Action::Canvas{request,..} if !request.is_mutation())
+    a.observes_state()
+}
+
+pub(super) async fn bind_canvas_occurrence(
+    engine: &Engine,
+    actor: Option<&str>,
+    call: &mut Call,
+    occurrence: (&Revision, u64, &str, usize),
+) -> Result<(), String> {
+    use nucleus::canvas::Request;
+    if call.owner != "engine" || call.member != "canvas" {
+        return Ok(());
+    }
+    let Action::Canvas { canvas, request: Request::Mutate { .. } } = action(call)? else {
+        return Ok(());
+    };
+    let canvas = canvas.ok_or("Choose a fixed Canvas UID for a saved mutation")?;
+    let key = nucleus::json::sha256(&("geist.canvas.v1", actor, &canvas, occurrence)).map_err(error)?;
+    let id = u128::from_be_bytes(key[..16].try_into().map_err(error)?);
+    let request = Request::Inspect {
+        workspace: None,
+        selected_only: false,
+        offset: 0,
+        limit: 1,
+    };
+    let result = act(engine, actor, Action::Canvas { canvas: Some(canvas), request }).await?;
+    let revision = result["data"]["snapshot"]["revision"].as_u64().ok_or("Missing canvas revision")?;
+    call.args["request"]["expected_revision"] = json!(revision);
+    call.args["request"]["request_id"] = json!(format!("request_{}", nucleus::ulid_from((id >> 80) as u64, id)));
+    Ok(())
 }
 
 async fn act(engine: &Engine, actor: Option<&str>, action: Action) -> Result<Value, String> {
@@ -195,6 +224,7 @@ pub(super) async fn read(
     actor: Option<&str>,
     call: &Call,
 ) -> Result<Value, String> {
+    workspace_consent(call)?;
     let result = read_owner(engine, actor, call).await;
     #[cfg(all(geist_owner_audit, debug_assertions))]
     coverage::evidence::observe(actor, "read", call, result.is_ok());
@@ -324,6 +354,9 @@ pub(super) async fn check_action(
     engine:&Engine, actor:Option<&str>, call:&Call, action:&nucleus::geist::Action,
 )->Result<(Prepared,bool),String> {
     let checked=check(engine,actor,call).await?;
+    if action.call.owner == "desktop" && action.call.member.starts_with("appearance/") {
+        super::appearance::choices(action, &checked.0.guard())?;
+    }
     if !action.slots.is_empty() && action.call.owner=="desktop" && action.call.member.starts_with("bench/") {
         let Prepared::Client(_,_,guard)=&checked.0 else {return Err("Choose the current physical owner".into());};
         nucleus::geist::mechanics::validate(action,Some(guard))?;
@@ -331,11 +364,35 @@ pub(super) async fn check_action(
     Ok(checked)
 }
 
+pub(super) fn workspace_sharing(call: &Call) -> bool {
+    call.owner == "engine" && call.member == "workspace"
+        || call.owner == "desktop"
+            && (call.member.starts_with("sync-workspace/") || call.member == "sync-request/Workspace")
+}
+
+pub(super) fn shares_workspace(draft: &Draft) -> bool {
+    draft.reads.values().chain(draft.actions.iter().map(|a| &a.call)).any(workspace_sharing)
+}
+
+pub(super) fn workspace_consent(call: &Call) -> Result<(), String> {
+    if engine::operation_origin::is_delegated() && workspace_sharing(call) {
+        return Err("Workspace sharing requires a verified participant on this host.".into());
+    }
+    if engine::operation_origin::is_fiote()
+        && (matches!(call.owner.as_str(), "desktop" | "design")
+            || call.owner == "engine" && matches!(call.member.as_str(), "canvas" | "inspect-canvases"))
+    {
+        return Err("Request the operator's workspace permission through lince_workspace.".into());
+    }
+    Ok(())
+}
+
 pub(super) async fn check(
     engine: &Engine,
     actor: Option<&str>,
     call: &Call,
 ) -> Result<(Prepared, bool), String> {
+    workspace_consent(call)?;
     let result = check_owner(engine, actor, call).await;
     #[cfg(all(geist_owner_audit, debug_assertions))]
     coverage::evidence::observe(actor, "check", call, result.is_ok());
@@ -352,7 +409,7 @@ async fn check_owner(
         "engine" => {
             let a = action(call)?;
             engine.authorize_action(&a, actor).await.map_err(error)?;
-            let review = a.requires_behavior_review();
+            let review = a.requires_behavior_review() || workspace_sharing(call);
             Ok((Prepared::Native(Box::new(a)), review))
         }
         "protein" => {
@@ -383,6 +440,7 @@ pub(super) async fn apply(
     t: &Trace,
     index: usize,
 ) -> Result<Value, String> {
+    workspace_consent(call)?;
     let result = apply_owner(engine, actor, prepared, call, t, index).await;
     #[cfg(all(geist_owner_audit, debug_assertions))]
     coverage::evidence::observe(actor, "apply", call, result.is_ok());

@@ -48,11 +48,12 @@ pub(super) fn pages()->Vec<(Page,Vec<Native>)> {
             Offer(O::Transfer{id:"move".into(),transfer:"transfer".into(),person:"recipient".into(),revision:4,accept:true}),
             Plugin(P::Install(hidden())),
             Plugin(P::Operation(json!({"operation":"inspect"}))),
-            Workspace(W::Capture),
+            Workspace(W::Capture{selected_only:true,host:"host".into(),colours:true,expected:None}),
+            Workspace(W::CompareSelection{baseline:data(),host:"host".into(),colours:false,expected:None}),
             Workspace(W::Connect{host:"host".into(),catalogue:true}),
             Workspace(W::Login{host:"host".into(),username:"test".into(),password:hidden(),catalogue:false}),
             Workspace(W::Logout{host:"host".into()}),
-            Workspace(W::Operation{host:"host".into(),op:data()}),
+            Workspace(W::Operation{host:"host".into(),op:json!({"operation":"capabilities"})}),
             Workspace(W::Protein{host:"host".into(),query:query()}),
             Workspace(W::FollowProtein{host:"host".into(),query:query()}),
             Workspace(W::BoardFeed{host:"host".into(),query:query()}),
@@ -178,7 +179,11 @@ pub(super) fn unpack(request:Native)->Trial {
             G::Nearby{..}=>("Nearby",Value::Null),
         }),
         Workspace(cmd)=>("Workspace","sync-workspace",match cmd {
-            W::Capture=>("Capture",json!({})),
+            W::Capture{selected_only,host,colours,..}=>named!(Capture{selected_only,host,colours}),
+            W::CompareSelection{baseline,..}=>{
+                assert_eq!(baseline["action"],"private-fixture");
+                ("CompareSelection",Value::Null)
+            }
             W::Connect{host,catalogue}=>named!(Connect{host,catalogue}),
             W::Logout{host}=>named!(Logout{host}),
             W::BoardFeed{host,query}=>named!(BoardFeed{host,query}),

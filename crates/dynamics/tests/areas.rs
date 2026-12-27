@@ -121,6 +121,27 @@ fn appearing_inside_or_drawing_an_area_over_cards_is_not_a_crossing() {
 }
 
 #[test]
+fn restoring_a_layout_updates_membership_without_a_crossing_or_record_write() {
+    let mut w = world();
+    kanban(&mut w);
+    record_card(&mut w, 10, 0.0, 0.0, 7);
+    let out = apply(
+        &mut w,
+        WorldCmd::Restore {
+            row: 10,
+            pose: Pose::flat(800.0, 0.0),
+        },
+    );
+    assert_eq!(w.inside(10), Some(&[2u32][..]));
+    assert_eq!(w.record_inside(7), vec![2]);
+    assert!(writes(&out).is_empty() && area_changes(&out).is_empty());
+    assert!(out.stage.iter().any(|e| matches!(
+        e,
+        DynEvent::Membership(c) if c.row == 10 && *c.left == [1] && *c.entered == [2]
+    )));
+}
+
+#[test]
 fn a_kanban_move_by_drag_is_one_change_written_once_on_release() {
     let mut w = world();
     kanban(&mut w);
@@ -148,6 +169,10 @@ fn a_kanban_move_by_drag_is_one_change_written_once_on_release() {
     assert!(!settled[0].held && *settled[0].left == [1] && *settled[0].entered == [2]);
     let ws = writes(&out);
     assert_eq!(ws.len(), 1, "one change for the move");
+    assert!(matches!(
+        out.content.last(),
+        Some(DynContentEvent::Released { row: 10, record: 7 })
+    ));
     let c: &Change = ws[0];
     assert_eq!(c.record, 7);
     assert_eq!(
@@ -726,4 +751,170 @@ fn membership_without_a_crossing_is_reported_once_and_never_as_a_crossing() {
     settle(&mut w, 400, &mut out);
     assert!(quiet(&out).is_empty());
     assert_eq!(crossings(&out), 0);
+}
+
+#[test]
+fn a_held_review_is_inert_and_release_requires_the_same_live_change() {
+    use lince_wire::dynamics::CrossingReview;
+    for mode in ["accepted", "revoked", "rule changed", "cancelled"] {
+        let mut w = world();
+        kanban(&mut w);
+        record_card(&mut w, 10, 0., 0., 7);
+        drag(&mut w, 10, [0., 0.], [800., 0.], 40);
+        let (review, answer) = CrossingReview::open(mode.to_string());
+        let pending = apply(
+            &mut w,
+            WorldCmd::Review {
+                row: 10,
+                record: 7,
+                review: review.clone(),
+            },
+        );
+        assert!(pending.content.is_empty());
+        assert_eq!(w.record_inside(7), vec![1]);
+        let (_, Some(expected)) = answer.try_recv().unwrap().unwrap() else {
+            panic!()
+        };
+        assert_eq!(expected.quantity, Some(QuantityOp::Set(Decimal::int(-4))));
+        assert!(review.approve("digest".into()));
+        assert!(!review.approve("replaced".into()));
+        if mode == "revoked" {
+            review.revoke();
+        }
+        if mode == "rule changed" {
+            apply(
+                &mut w,
+                WorldCmd::SetRules {
+                    area: 2,
+                    rules: rules(Some(rule(Some(42), &[], &[])), None),
+                },
+            );
+            assert!(!review.valid());
+        }
+        let release = WorldCmd::Release {
+            row: 10,
+            vel: Some([0.; 3]),
+            cancel: mode == "cancelled",
+        };
+        let out = apply(&mut w, release.clone());
+        assert!(writes(&out).is_empty());
+        if mode == "accepted" {
+            assert!(matches!(&out.content[..], [
+                DynContentEvent::ReviewedWrite { change, review: r, .. },
+                DynContentEvent::ReviewedRelease { emitted: true, .. }
+            ] if change == &expected && r == &review));
+        } else {
+            assert!(matches!(
+                &out.content[..],
+                [DynContentEvent::ReviewedRelease { emitted: false, .. }]
+            ));
+        }
+        assert!(apply(&mut w, release).content.is_empty());
+    }
+}
+
+#[test]
+fn held_review_detects_conflicting_rules_before_any_record_or_membership_change() {
+    use lince_wire::dynamics::CrossingReview;
+    let mut w = world();
+    kanban(&mut w);
+    area(&mut w, 3, AreaSpec::rect([800., 0.], [400., 300.]));
+    apply(
+        &mut w,
+        WorldCmd::SetRules {
+            area: 3,
+            rules: rules(Some(rule(Some(42), &[], &[])), None),
+        },
+    );
+    record_card(&mut w, 10, 0., 0., 7);
+    drag(&mut w, 10, [0., 0.], [800., 0.], 40);
+    let (review, answer) = CrossingReview::open("conflict".into());
+    let pending = apply(
+        &mut w,
+        WorldCmd::Review {
+            row: 10,
+            record: 7,
+            review,
+        },
+    );
+    assert!(answer.try_recv().unwrap().is_err());
+    assert!(pending.content.is_empty());
+    assert_eq!(w.record_inside(7), vec![1]);
+    let out = apply(
+        &mut w,
+        WorldCmd::Release {
+            row: 10,
+            vel: None,
+            cancel: true,
+        },
+    );
+    assert!(writes(&out).is_empty());
+    assert_eq!(w.record_inside(7), vec![1]);
+}
+
+#[test]
+fn superseding_or_removing_a_review_releases_the_original_marker_once() {
+    use lince_wire::dynamics::{BodyChange, CrossingReview};
+
+    for mode in ["supersede", "remove", "reassign", "detach"] {
+        let mut w = world();
+        kanban(&mut w);
+        record_card(&mut w, 10, 0., 0., 7);
+        drag(&mut w, 10, [0., 0.], [800., 0.], 40);
+        let check = |w: &mut lince_dynamics::World, id: &str| {
+            let (review, answer) = CrossingReview::open(id.into());
+            let out = apply(
+                w,
+                WorldCmd::Review {
+                    row: 10,
+                    record: 7,
+                    review: review.clone(),
+                },
+            );
+            assert!(answer.try_recv().unwrap().unwrap().1.is_some());
+            assert!(review.approve(format!("digest-{id}")));
+            (review, out)
+        };
+        let (first, pending) = check(&mut w, "first");
+        assert!(pending.content.is_empty());
+        let release = WorldCmd::Release {
+            row: 10,
+            vel: Some([0.; 3]),
+            cancel: false,
+        };
+        let out = match mode {
+            "supersede" => {
+                let (second, replaced) = check(&mut w, "second");
+                let out = apply(&mut w, release.clone());
+                assert!(matches!(&out.content[..], [
+                    DynContentEvent::ReviewedWrite { review, .. },
+                    DynContentEvent::ReviewedRelease { review: r, emitted: true, .. }
+                ] if review == &second && r == &second));
+                replaced
+            }
+            "remove" => apply(&mut w, WorldCmd::RemoveBody { row: 10 }),
+            _ => {
+                let changed = apply(
+                    &mut w,
+                    WorldCmd::SetBody {
+                        row: 10,
+                        change: BodyChange::Record((mode == "reassign").then_some(8)),
+                    },
+                );
+                assert!(changed.content.is_empty());
+                apply(&mut w, release.clone())
+            }
+        };
+        assert!(!first.valid(), "{mode}");
+        assert!(
+            matches!(&out.content[..], [
+            DynContentEvent::ReviewedRelease {
+                review, row: 10, record: 7, emitted: false,
+            }
+        ] if review == &first),
+            "{mode}: {:?}",
+            out.content
+        );
+        assert!(apply(&mut w, release).content.is_empty());
+    }
 }

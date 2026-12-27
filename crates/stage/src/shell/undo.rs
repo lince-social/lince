@@ -97,6 +97,16 @@ impl<H: Host> Stage<H> {
                     .saved
                     .row_of(*pid)
                     .ok_or(ReplaySkip::UnknownPid(*pid))?;
+                if self.awaits_layout(row)
+                    && matches!(
+                        value,
+                        PlacementValue::Natural(_)
+                            | PlacementValue::Pos(_)
+                            | PlacementValue::Pin(_)
+                    )
+                {
+                    return Ok(());
+                }
                 let before = self.seen(row);
                 self.replay_value(row, value)?;
                 out.touched(before);
@@ -223,15 +233,9 @@ impl<H: Host> Stage<H> {
     }
 
     fn replay_body(&mut self, row: Row, change: impl FnOnce(&mut Self)) {
-        let body = self.is_graph_body(row);
-        if body {
-            self.hold_body(row);
-        }
         change(self);
-        if body {
-            self.hold_moved(row);
-            self.hold_resized(row);
-            self.release_body(row);
+        if self.is_graph_body(row) {
+            self.restore_body(row);
         }
     }
 

@@ -33,7 +33,7 @@ fn operations() -> &'static Keys {
             "presentation","document","component","controls","bench","media",
             "shortcuts","services","design","laboratory-members","organ","castle",
             "placement","mesh","transfer-simulation","imported","desk","files","display",
-            "desktop-preferences","desktop-opening","desktop-mode","desktop-session",
+            "desktop-preferences","desktop-opening","desktop-mode","desktop-session","appearance",
             "board-arrangement","topology","area-drawing",
             "insight","insight-control","insight-panel","insight-update","fiote-voice",
             "space-configuration","space-map","space-navigation","space-view",

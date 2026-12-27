@@ -13,6 +13,21 @@ fn mounted(page:Page,dir:&std::path::Path)->(StageDouble,Rc<ui::Panel>) {
     let (content,block)=headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
     let mut d=StageDouble::new(content,block,[1200.,1400.]);
     install_store(d.w(),dir);
+    if page==Page::Directory {
+        let ws=Pid::generate();
+        let mut scene=lince_scene::Scene::new();
+        scene.apply(&lince_scene::SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace{
+            workspace:lince_scene::Workspace::new(ws,"Local",0),settings:vec![],
+        }))).unwrap();
+        let mut feed=crate::workspace::Feed::from_scene(
+            &scene,ws,crate::commands::table(),dir.join("interface.lingua"),
+        );
+        feed.placed(ws,0,Default::default());
+        let (_inbox,adder)=crate::adding::Ext::new(None,0,ws,None).unwrap();
+        let placing=d.w().ext::<Placing>().unwrap();
+        let _run=crate::workspace::install(d.w(),&placing.workspace,feed,adder);
+        crate::sync::pin_canvas(d.w(),ws);
+    }
     let scope=d.w().kept_scope(ITEM);
     let panel=d.w().within(scope,|w|ui::Panel::new(w,ITEM,page));
     d.w().add_item(ITEM,"Sharing",panel.builder(page==Page::Directory));
@@ -85,6 +100,29 @@ fn finish_stream(w:&mut World,id:u64) {
 
 async fn submit(engine:&Arc<engine::Engine>,cases:&mut Cases,d:&mut StageDouble,panel:&Rc<ui::Panel>,mut trial:Trial) {
     let call=operation(d.w(),&trial);
+    if trial.family=="sync-workspace" && matches!(trial.member,"Component"|"EditBoardField"|"Operation") {
+        let denied=if trial.member=="Operation" {
+            Native::Workspace(ui::workspace::Command::Operation{host:"host".into(),
+                op:json!({"operation":"delete","workspace":nucleus::new_uid("workspace"),"expected_revision":1})})
+        } else {
+            trial.private.take().unwrap()
+        };
+        d.click(Role::Button,"Prepare next action").unwrap();
+        let w=d.w();
+        let scope=w.items[&ITEM].scope.unwrap();
+        w.within(scope,|w|panel.call(w,denied,|_,_|panic!("Unverified hosted edit was delivered")));
+        assert!(w.peek(panel.status).unwrap().starts_with("Submit shared workspace changes"));
+        assert!(handle(w,Intent::Check(call.clone()),true).is_err());
+        assert!(panel.pending.get().is_none());
+        assert!(!w.store.out.iter().any(|row|matches!(row,Bus::Run{..})));
+        if trial.member!="Operation" {
+            cases.save(trial.family,trial.member,json!({
+                "kind":"mounted Sync panel","queued":false,
+                "refusal":"The destination host cannot verify the initiating binding."
+            }));
+            return;
+        }
+    }
     let receipt=trial.private.take().map(|request| {
         assert!(handle(d.w(),Intent::Check(call.clone()),true).is_err());
         let flag=prepare(d,panel,request,trial.stream);
@@ -112,6 +150,18 @@ async fn submit(engine:&Arc<engine::Engine>,cases:&mut Cases,d:&mut StageDouble,
     assert_eq!(checked["review"],true);
     let guard=checked["guard"].clone();
     assert!(guard.is_string());
+    if call.member=="sync-workspace/Capture" || call.member=="sync-workspace/CompareSelection"
+        || call.member=="sync-request/Workspace" && call.args["command"]=="Capture" {
+        let mut changed=call.clone();
+        let args=if trial.family=="sync-request" {&mut changed.args["args"]} else {&mut changed.args};
+        args["expected"]=json!(12345);
+        assert!(handle(w,Intent::Check(changed),true).is_err());
+        let selection=workspace::model(w).unwrap().selection;
+        let original=w.peek(selection).unwrap_or_default();
+        w.set(selection,vec![ITEM+1]);
+        assert!(handle(w,apply(&call,guard.clone()),true).is_err());
+        w.set(selection,original);
+    }
     let mut changed=call.clone();
     changed.args["unexpected"]=json!(1);
     assert!(handle(w,apply(&changed,guard.clone()),true).is_err());
@@ -128,6 +178,10 @@ async fn submit(engine:&Arc<engine::Engine>,cases:&mut Cases,d:&mut StageDouble,
     assert_eq!(outcome["member"],call.member);
     assert!(!serde_json::to_string(&(&call,&checked,&reply)).unwrap().contains("private-fixture"));
     let (id,native)=take(w);
+    if let Native::Workspace(ui::workspace::Command::Capture{expected,..}
+        |ui::workspace::Command::CompareSelection{expected,..})=&native {
+        assert_eq!(expected.as_ref(),Some(&crate::sync::expected(w,true).unwrap()));
+    }
     let mut actual_reply=None;
     if matches!(&native,Native::Transfer(ui::transfer::Command::Compose{..})) {
         let runtime=cell::CellRuntime{engine:engine.clone(),store:engine.store.clone(),speech:None,
@@ -192,5 +246,5 @@ pub(super) async fn exercise(engine:&Arc<engine::Engine>,cases:&mut Cases) {
             count+=1;
         }
     }
-    assert_eq!(count,67);
+    assert_eq!(count,68);
 }

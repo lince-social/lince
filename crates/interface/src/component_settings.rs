@@ -7,6 +7,10 @@ use lince_content::bus::SubId;
 use lince_scene::{Text, Value};
 
 use crate::saving::Settings;
+use nucleus::canvas::declaration::fields::TASK_QUERY_BYTES;
+
+const _: () = assert!(TASK_QUERY_BYTES == lince_components::todo::MAX_PROTEIN_BYTES);
+const _: () = assert!(TASK_QUERY_BYTES == lince_components::kanban::MAX_QUERY_BYTES);
 
 pub mod key {
     pub const TODO_PROTEIN: &str = "todo.protein";
@@ -52,10 +56,10 @@ pub fn todo_def(settings: &[(Text, Value)], sub: SubId) -> TodoDef {
     };
     TodoDef {
         sub,
-        protein: bounded(
-            text(settings, key::TODO_PROTEIN).unwrap_or(""),
-            lince_components::todo::MAX_PROTEIN_BYTES,
-        ),
+        protein: text(settings, key::TODO_PROTEIN)
+            .filter(|s| s.len() <= TASK_QUERY_BYTES)
+            .map(Arc::from)
+            .unwrap_or_else(|| Arc::from("")),
         show_ids: settings
             .iter()
             .any(|(k, v)| &**k == key::TODO_SHOW_IDS && *v == Value::Bool(true)),
@@ -65,7 +69,7 @@ pub fn todo_def(settings: &[(Text, Value)], sub: SubId) -> TodoDef {
 
 pub fn kanban_def(settings: &[(Text, Value)], sub: SubId) -> KanbanDef {
     let query = text(settings, key::KANBAN_QUERY)
-        .filter(|q| !q.is_empty() && q.len() <= lince_components::kanban::MAX_QUERY_BYTES)
+        .filter(|q| !q.is_empty() && q.len() <= TASK_QUERY_BYTES)
         .map_or_else(kanban_query, Arc::from);
     KanbanDef { sub, query }
 }

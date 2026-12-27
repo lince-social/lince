@@ -1,0 +1,41 @@
+Reading desk (@reading-desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+Use the square to show or hide the note. The program slot waits for Firefox.
+} r_8C7KHNCDGDCPJB0B0M9WXCX1RM
+
+Extension @reading-desk "lince.workspace" {
+    version 1
+    physics false
+    rules { paused true }
+    themes {
+        day { scheme "Light" }
+        night { scheme "Moss" tokens { Accent "#83C9B7" } }
+    }
+    theme "night"
+    items [
+        {
+            id "toggle"
+            kind "square"
+            group "reading"
+            center [-220 -120]
+            size [160 56]
+            state { text "Notes" }
+            tokens { SandBackground "#25508C" SandInk "#FFFFFF" Padding "8" }
+            target "notes"
+        }
+        {
+            id "notes"
+            kind "editable-sand"
+            group "reading"
+            center [-220 40]
+            size [320 220]
+            state { text "What should I read next?" }
+        }
+        {
+            id "browser"
+            kind "program"
+            center [340 0]
+            size [720 540]
+            config { app_id "firefox" restore "match" }
+        }
+    ]
+}

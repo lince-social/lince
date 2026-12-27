@@ -36,11 +36,24 @@ impl Engine {
 
     pub(crate) async fn create_record_draft_kind(
         &self,
+        draft: Draft,
+        kind: RecordKind,
+        language: Option<crate::commands::Language>,
+        actor: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<ActionOutcome, EngineError> {
+        self.create_record_draft_checked(draft, kind, language, actor, now, None)
+            .await
+    }
+
+    pub(crate) async fn create_record_draft_checked(
+        &self,
         mut draft: Draft,
         kind: RecordKind,
         language: Option<crate::commands::Language>,
         actor: Option<String>,
         now: DateTime<Utc>,
+        listing: Option<&crate::workspace_sync::ListingProof>,
     ) -> Result<ActionOutcome, EngineError> {
         let actor_uid = actor.as_deref();
         self.require_permission(actor_uid, "record:create").await?;
@@ -61,6 +74,15 @@ impl Engine {
             .ok_or_else(|| invalid("The local Organ is unavailable"))?;
         let signer = self.signer.lock().await.clone();
         let mut tx = write_tx(&self.store.pool).await?;
+        if let Some(listing) = listing {
+            let checked = self.check_listing_on(&mut tx, actor_uid, listing).await?;
+            if kind != RecordKind::Plain
+                || language.is_some()
+                || payload != to_string(&(kind, &checked))?
+            {
+                return Err(invalid("Review the changed listing before publishing."));
+            }
+        }
         let checkpoint = self
             .record_checkpoint_on(
                 &mut tx,

@@ -45,12 +45,19 @@ enum Msg {
         candidates: BTreeSet<Text>,
         retire: Box<dyn FnOnce(Option<BTreeSet<Text>>) + Send>,
     },
-    Version(mpsc::Sender<(u64, Scene)>),
+    Version {
+        persistent: bool,
+        reply: mpsc::Sender<(u64, Scene)>,
+    },
+    Keep {
+        workspace: lince_scene::Pid,
+        reply: mpsc::Sender<Result<(), String>>,
+    },
     Commit {
         version: u64,
         live: Box<dyn FnOnce() -> bool + Send>,
         batch: Batch,
-        reply: mpsc::Sender<Result<(), String>>,
+        reply: Box<dyn FnOnce(Result<bool, String>) + Send>,
     },
     Undo {
         redo: bool,
@@ -62,7 +69,10 @@ enum Msg {
 #[derive(Debug)]
 pub enum Event {
     SaveFailed(String),
-    Rejected { group: UndoGroup, error: ApplyError },
+    Rejected {
+        group: UndoGroup,
+        error: ApplyError,
+    },
     Snapshot {
         seq: u64,
         bytes: u64,
@@ -89,12 +99,65 @@ pub enum FlushError {
 
 #[derive(Default)]
 struct Shared {
+    sequence: AtomicU64,
+    workspace_sequence: AtomicU64,
+    workspace_created: AtomicU64,
+    placement_settled: AtomicU64,
+    any_workspace: AtomicU64,
+    workspace_changes: [AtomicU64; 32],
     stop: AtomicBool,
     failed: AtomicBool,
     labels: std::sync::Mutex<(Option<Text>, Option<Text>)>,
 }
 
 impl Shared {
+    fn workspace_stamp(&self, pid: lince_scene::Pid) -> &AtomicU64 {
+        &self.workspace_changes[pid.0 as usize % self.workspace_changes.len()]
+    }
+
+    fn changed(&self, sequence: u64, scene: &Scene, ops: &[lince_scene::SceneOp]) {
+        use lince_scene::{Pid, SceneOp, WorkspaceValue};
+        let mut changed = false;
+        for op in ops {
+            match op {
+                SceneOp::AddWorkspace(_) => {
+                    self.workspace_created.store(sequence, Ordering::Release)
+                }
+                SceneOp::SetPlacement {
+                    value:
+                        lince_scene::PlacementValue::Pos(_)
+                        | lince_scene::PlacementValue::Natural(_)
+                        | lince_scene::PlacementValue::Pin(_),
+                    ..
+                } => self.placement_settled.store(sequence, Ordering::Release),
+                _ => (),
+            }
+            let workspace = match op {
+                SceneOp::SetOutput { .. }
+                | SceneOp::SetWorkspace {
+                    value: WorkspaceValue::Cameras(_),
+                    ..
+                }
+                | SceneOp::Setting { pid: Pid::NIL, .. } => continue,
+                SceneOp::SetWorkspace { pid, .. } => Some(*pid),
+                SceneOp::Setting { pid, .. } if scene.workspaces.contains_key(pid) => Some(*pid),
+                SceneOp::Setting { pid, .. }
+                | SceneOp::SetPlacement { pid, .. }
+                | SceneOp::SetSpatial { pid, .. } => scene.placements.get(pid).map(|p| p.workspace),
+                _ => None,
+            };
+            changed = true;
+            let Some(pid) = workspace else {
+                self.any_workspace.store(sequence, Ordering::Release);
+                continue;
+            };
+            self.workspace_stamp(pid).store(sequence, Ordering::Release);
+        }
+        if changed {
+            self.workspace_sequence.store(sequence, Ordering::Release);
+        }
+    }
+
     fn fail(&self, events: &mut rtrb::Producer<Event>, e: &io::Error) {
         self.failed.store(true, Ordering::Release);
         let _ = events.push(Event::SaveFailed(e.to_string()));
@@ -136,6 +199,24 @@ impl std::fmt::Debug for Sender {
 }
 
 impl Sender {
+    pub fn workspace_sequence(&self) -> u64 {
+        self.shared.workspace_sequence.load(Ordering::Acquire)
+    }
+
+    pub fn checkpoint_due(&self, last: u64, on_move: bool) -> bool {
+        self.shared.workspace_created.load(Ordering::Acquire) > last
+            || on_move && self.shared.placement_settled.load(Ordering::Acquire) > last
+    }
+
+    pub fn workspace_changed_since(&self, pid: lince_scene::Pid, sequence: u64) -> bool {
+        self.shared.any_workspace.load(Ordering::Acquire) > sequence
+            || self.shared.workspace_stamp(pid).load(Ordering::Acquire) > sequence
+    }
+
+    pub fn sequence(&self) -> u64 {
+        self.shared.sequence.load(Ordering::Acquire)
+    }
+
     pub fn push(&mut self, batch: Batch) {
         if !batch.ops.is_empty() {
             self.send(Msg::Batch(batch));
@@ -250,7 +331,28 @@ impl Sender {
 
     pub fn read_version(&mut self) -> mpsc::Receiver<(u64, Scene)> {
         let (reply, answer) = mpsc::channel();
-        self.send(Msg::Version(reply));
+        self.send(Msg::Version {
+            persistent: false,
+            reply,
+        });
+        answer
+    }
+
+    pub fn read_persistent_version(&mut self) -> mpsc::Receiver<(u64, Scene)> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Msg::Version {
+            persistent: true,
+            reply,
+        });
+        answer
+    }
+
+    pub fn keep_temporary(
+        &mut self,
+        workspace: lince_scene::Pid,
+    ) -> mpsc::Receiver<Result<(), String>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Msg::Keep { workspace, reply });
         answer
     }
 
@@ -265,22 +367,53 @@ impl Sender {
             version,
             live,
             batch,
-            reply,
+            reply: Box::new(move |result| {
+                let _ = reply.send(result.map(|_| ()));
+            }),
+        });
+        answer
+    }
+
+    pub fn commit_status(
+        &mut self,
+        version: u64,
+        live: Box<dyn FnOnce() -> bool + Send>,
+        batch: Batch,
+    ) -> mpsc::Receiver<Result<bool, String>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Msg::Commit {
+            version,
+            live,
+            batch,
+            reply: Box::new(move |result| {
+                let _ = reply.send(result);
+            }),
         });
         answer
     }
 
     pub fn undo(&mut self, redo: bool) -> mpsc::Receiver<Option<Undone>> {
         let (tx, rx) = mpsc::channel();
-        self.send(Msg::Undo { redo, review: None, reply: tx });
+        self.send(Msg::Undo {
+            redo,
+            review: None,
+            reply: tx,
+        });
         rx
     }
 
     pub fn undo_at(
-        &mut self, redo: bool, version: u64, live: Box<dyn FnOnce() -> bool + Send>,
+        &mut self,
+        redo: bool,
+        version: u64,
+        live: Box<dyn FnOnce() -> bool + Send>,
     ) -> mpsc::Receiver<Option<Undone>> {
         let (tx, rx) = mpsc::channel();
-        self.send(Msg::Undo { redo, review: Some((version,live)), reply: tx });
+        self.send(Msg::Undo {
+            redo,
+            review: Some((version, live)),
+            reply: tx,
+        });
         rx
     }
 }
@@ -305,9 +438,13 @@ impl lince_scene::BatchSink for Sender {
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<Undone>>> {
         Some(Sender::undo(self, redo))
     }
-    fn undo_at(&mut self,redo:bool,version:u64,live:Box<dyn FnOnce()->bool+Send>)
-        ->Option<mpsc::Receiver<Option<Undone>>> {
-        Some(Sender::undo_at(self,redo,version,live))
+    fn undo_at(
+        &mut self,
+        redo: bool,
+        version: u64,
+        live: Box<dyn FnOnce() -> bool + Send>,
+    ) -> Option<mpsc::Receiver<Option<Undone>>> {
+        Some(Sender::undo_at(self, redo, version, live))
     }
 }
 
@@ -348,6 +485,7 @@ impl Journal {
         let epoch = Instant::now();
         let (core, recovered) = JournalCore::open(storage, options.config.clone(), 0)?;
         let shared = Arc::new(Shared::default());
+        shared.sequence.store(core.version(), Ordering::Release);
         let (event_tx, events) = rtrb::RingBuffer::new(1_024);
         let mut lanes = Vec::new();
         let mut halves = Vec::new();
@@ -410,10 +548,15 @@ impl Journal {
     pub fn close_for_exchange(mut self) -> std::io::Result<()> {
         self.shared.stop.store(true, Ordering::Release);
         self.journal.unpark();
-        let stats = self.thread.take().and_then(|h|h.join().ok())
-            .ok_or_else(||std::io::Error::other("Scene journal stopped unexpectedly"))?;
+        let stats = self
+            .thread
+            .take()
+            .and_then(|h| h.join().ok())
+            .ok_or_else(|| std::io::Error::other("Scene journal stopped unexpectedly"))?;
         if self.has_failed() || stats.rejected != 0 {
-            return Err(std::io::Error::other("Scene writes failed. Keep the original Cell and recover the scene before exchange."));
+            return Err(std::io::Error::other(
+                "Scene writes failed. Keep the original Cell and recover the scene before exchange.",
+            ));
         }
         Ok(())
     }
@@ -681,6 +824,9 @@ fn run<S: Storage>(
             match msg {
                 Msg::Batch(batch) => {
                     let (pushed, result) = core.push(t, wall, &batch);
+                    if pushed.persisted > 0 {
+                        shared.changed(core.version(), core.scene(), &batch.ops);
+                    }
                     if batch.group != 0 && pushed.written > 0 {
                         relabel(&mut core, &mut events, &mut waiting);
                     }
@@ -721,7 +867,28 @@ fn run<S: Storage>(
                 Msg::RetireModels { candidates, retire } => {
                     retirements.push((candidates, retire));
                 }
-                Msg::Version(reply) => versions.push((lane, reply)),
+                Msg::Version { persistent, reply } => versions.push((lane, persistent, reply)),
+                Msg::Keep { workspace, reply } => {
+                    let result = core
+                        .keep_temporary(workspace, t, wall)
+                        .map(|cleanup| {
+                            if !cleanup.is_empty() {
+                                let _ = snap_tx.send(WriterJob::Remove(cleanup));
+                            }
+                            shared
+                                .workspace_created
+                                .store(core.version(), Ordering::Release);
+                            shared
+                                .workspace_stamp(workspace)
+                                .store(core.version(), Ordering::Release);
+                            shared
+                                .workspace_sequence
+                                .store(core.version(), Ordering::Release);
+                        })
+                        .map_err(|error| error.to_string());
+                    relabel(&mut core, &mut events, &mut waiting);
+                    let _ = reply.send(result);
+                }
                 Msg::Commit {
                     version,
                     live,
@@ -729,7 +896,7 @@ fn run<S: Storage>(
                     reply,
                 } => {
                     let result = (|| {
-                        if core.next_seq() != version {
+                        if core.version() != version {
                             return Err(
                                 "The scene changed. Inspect it before editing again.".into()
                             );
@@ -744,21 +911,37 @@ fn run<S: Storage>(
                         if !live() {
                             return Err("The scene request was cancelled.".into());
                         }
-                        let (_, disk) = core.push(t, wall, &batch);
+                        let (pushed, disk) = core.push(t, wall, &batch);
+                        if let Some((_, error)) = pushed.rejected.first() {
+                            return Err(error.to_string());
+                        }
+                        if pushed.persisted > 0 {
+                            shared.changed(core.version(), core.scene(), &batch.ops);
+                        }
                         if let Err(e) = disk {
                             shared.fail(&mut events, &e);
                         }
                         relabel(&mut core, &mut events, &mut waiting);
-                        Ok(())
+                        Ok(pushed.persisted > 0)
                     })();
-                    let _ = reply.send(result);
+                    reply(result);
                 }
-                Msg::Undo { redo, review, reply } => {
-                    if review.is_some_and(|(version,live)| core.next_seq()!=version || !live()) {
+                Msg::Undo {
+                    redo,
+                    review,
+                    reply,
+                } => {
+                    if review.is_some_and(|(version, live)| core.version() != version || !live()) {
                         let _ = reply.send(None);
                         continue;
                     }
+                    let durable_before = core.next_seq();
                     let (undone, result) = core.undo(t, wall, redo);
+                    if let Some(group) = &undone
+                        && core.next_seq() != durable_before
+                    {
+                        shared.changed(core.version(), core.scene(), &group.applied);
+                    }
                     relabel(&mut core, &mut events, &mut waiting);
                     let _ = reply.send(undone);
                     if let Err(e) = result {
@@ -781,11 +964,17 @@ fn run<S: Storage>(
             });
             retire(Some(candidates));
         }
+        shared.sequence.store(core.version(), Ordering::Release);
         SCENE_COPIES.fetch_add((versions.len() + reads.len()) as u64, Ordering::Relaxed);
-        for (lane, reply) in versions {
+        for (lane, persistent, reply) in versions {
             before_work(&mut core, &mut events, &mut waiting);
             lanes[lane].copies.fetch_add(1, Ordering::Relaxed);
-            let _ = reply.send((core.next_seq(), core.scene().clone()));
+            let scene = if persistent {
+                core.persistent_scene()
+            } else {
+                core.scene().clone()
+            };
+            let _ = reply.send((core.version(), scene));
         }
         for (lane, tx) in reads {
             before_work(&mut core, &mut events, &mut waiting);

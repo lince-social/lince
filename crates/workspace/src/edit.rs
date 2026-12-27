@@ -679,16 +679,17 @@ fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
         |s| format!("Physics: {}", on_off(s.physics)),
         |s| Setting::Physics(!s.physics),
     );
-    let reload = look::button(w, row, "Reload workspace settings", {
+    let reload = look::button(w, row, "Save workspace now", {
         let m = m.clone();
-        move |_w| m.push(Op::ReloadWorkspaceSettings)
+        move |_w| m.push(Op::SaveWorkspaceNow)
     });
     let settings = m.settings;
+    look::status(w,page,"Workspace file",move |w| w.with(settings, |s| s.workspace_sync.clone()));
     w.effect(move |w| {
         let path = w.with(settings, |s| s.settings_path.clone());
         let mut semantics = w.rows.semantics[&reload].clone();
         if semantics.value.as_ref() != Some(&path) {
-            look::tip(w, reload, &format!("Reload workspace settings from {path}"), false);
+            look::tip(w, reload, &format!("Synchronize workspace changes with {path}"), false);
             semantics.value = Some(path);
             w.semantics(reload, semantics);
         }

@@ -11,7 +11,7 @@ pub fn overview(w: &mut W, root: Node) {
     });
     w.effect(move|w|if w.get(open){
         title(w,root,"Owner backup contents");
-        note(w,root,"The encrypted archive captures the stopped Cell database and owner keys. Keep the archive and its passphrase for recovery. External attachments, interface layouts and live messaging sessions are excluded.");
+        note(w,root,"The encrypted archive contains the stopped Cell database, owner keys and saved Lingua workspaces. Workspace files may include personal notes. Keep the archive and its passphrase for recovery. External attachments, the desktop journal and live messaging sessions are excluded.");
     });
 }
 
@@ -25,7 +25,7 @@ pub fn mount(
     note(
         w,
         root,
-        "Choose a new file outside the data folder. Lince closes the Cell, captures its database (up to 1 GiB) and owner keys, then reopens. The archive excludes external attachments, interface layouts and live messaging sessions.",
+        "Choose a new file outside the data folder. Lince closes the Cell, saves its database (up to 1 GiB), owner keys and Lingua workspaces (up to 128 MiB), then reopens. Notes and Record references can be personal. Restore workspaces as private copies in Sync Castle. The archive excludes external attachments, the desktop journal and live messaging sessions.",
     );
     let dest = w.signal(String::new());
     let name = w.signal(Arc::<str>::from(""));

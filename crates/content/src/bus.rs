@@ -262,7 +262,7 @@ pub struct SubDemand {
 pub struct PlanarTransition {
     pub quantity: Value,
     pub operation: Option<lince_wire::QuantityOp>,
-    pub permit: crate::place::PlanarPermit,
+    pub permit: Arc<crate::place::PlanarPermit>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -290,6 +290,7 @@ pub enum Request {
         value: Value,
         base_rev: u64,
     },
+    Released { row: u32, record: RecordId, request: String },
     Change {
         id: MutationId,
         record: RecordId,

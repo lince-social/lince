@@ -10,6 +10,9 @@ pub use utils::owner_backup::{BackupRequest, Passphrase};
 use utils::owner_backup::{Entry, FileKind, Manifest};
 use zeroize::Zeroizing;
 
+pub(crate) mod projects;
+pub use projects::open_workspaces;
+
 #[cfg(test)]
 mod tests;
 
@@ -133,6 +136,7 @@ fn filename(kind: FileKind) -> &'static str {
         FileKind::OwnerRoot => "root-ed25519-v1.key",
         FileKind::AuthorityWallet => "social-authority-wallet-v1.key",
         FileKind::RecordKeyring => "cell-x25519-keyring-v1.json",
+        FileKind::WorkspaceProjects => "workspaces.json",
     }
 }
 
@@ -141,6 +145,7 @@ fn limit(kind: FileKind) -> u64 {
         FileKind::Database => utils::owner_backup::MAX_DATABASE_BYTES,
         FileKind::OwnerRoot | FileKind::AuthorityWallet => 32,
         FileKind::RecordKeyring => utils::owner_backup::MAX_KEYRING_BYTES,
+        FileKind::WorkspaceProjects => utils::owner_backup::MAX_WORKSPACE_BYTES,
     }
 }
 
@@ -278,6 +283,7 @@ pub fn capture_stopped(data_directory: &Path, request: BackupRequest) -> io::Res
         .build()?;
     let (organ, cell) = runtime.block_on(prepare_snapshot(&database, stage.path(), &keys))?;
     drop(runtime);
+    let projects = projects::capture(&directory)?;
     let mut files = Vec::new();
     for kind in [
         FileKind::Database,
@@ -288,6 +294,14 @@ pub fn capture_stopped(data_directory: &Path, request: BackupRequest) -> io::Res
         if stage.path().join(filename(kind)).try_exists()? {
             files.push(entry(stage.path(), kind)?);
         }
+    }
+    let mut workspace_bytes = projects.as_ref().map(|source| source.as_slice());
+    if let Some(bytes) = workspace_bytes {
+        files.push(Entry {
+            kind: FileKind::WorkspaceProjects,
+            bytes: bytes.len() as u64,
+            sha256: Sha256::digest(bytes).into(),
+        });
     }
     let manifest = Manifest {
         organ,
@@ -303,7 +317,19 @@ pub fn capture_stopped(data_directory: &Path, request: BackupRequest) -> io::Res
         target.as_file_mut(),
         request.passphrase.expose(),
         &manifest,
-        |entry| regular_file(&stage.path().join(filename(entry.kind)), entry.bytes),
+        |entry| -> io::Result<Box<dyn Read + '_>> {
+            if entry.kind == FileKind::WorkspaceProjects {
+                let source = workspace_bytes
+                    .take()
+                    .ok_or_else(|| invalid("Missing saved workspaces"))?;
+                Ok(Box::new(source))
+            } else {
+                Ok(Box::new(regular_file(
+                    &stage.path().join(filename(entry.kind)),
+                    entry.bytes,
+                )?))
+            }
+        },
     )?;
     target.as_file().sync_all()?;
     target

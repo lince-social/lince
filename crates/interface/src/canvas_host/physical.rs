@@ -416,7 +416,7 @@ fn command(
             })
             .map_err(|e| e.to_string())?;
             let value: Text = value.into();
-            host.commit(
+            host.commit_editor((nucleus::canvas::Editor::Physical, s.workspace),
                 version,
                 vec![SceneOp::Setting {
                     pid: s.workspace,
@@ -497,7 +497,7 @@ fn command(
                 return Err("Select one to sixteen local Sands. Protected controls stay private.".into());
             }
             s.restrict(&allowed);
-            host.commit(version, ops, vec![], scene, Box::new(|| true))?;
+            host.commit_editor((nucleus::canvas::Editor::Physical, s.workspace), version, ops, vec![], scene, Box::new(|| true))?;
         }
         Op::Bind(surface) => {
             s.model.surface(&surface, s.ws)?;
@@ -539,7 +539,7 @@ fn command(
             }
             let mut old = std::mem::replace(&mut s.bindings, bindings);
             let result = s.saved().and_then(|source| {
-                host.commit(
+                host.commit_editor((nucleus::canvas::Editor::Physical, s.workspace),
                     version,
                     vec![SceneOp::Setting {
                         pid: s.workspace,

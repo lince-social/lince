@@ -997,6 +997,13 @@ impl<H: Host> Stage<H> {
         });
     }
 
+    pub(crate) fn restore_body(&mut self, row: Row) {
+        self.links.dyn_cmd.send(DynCmd::Restore {
+            row,
+            pose: self.shell.placements.resolved[row as usize],
+        });
+    }
+
     pub(crate) fn body_record(&mut self, row: Row, record: Option<u64>) {
         self.links.dyn_cmd.send(DynCmd::SetBody {
             row,
@@ -1054,11 +1061,49 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    pub(crate) fn held_record(&self, row: Row) -> Option<u64> {
+        self.cards.held.get(&row)?;
+        let ContentRef::Native(item) = self.shell.placements.content[row as usize] else {
+            return None;
+        };
+        self.shell.area_bodies.record(item).or_else(|| {
+            let owner = self.cards.owner_of.get(&item)?;
+            self.cards
+                .owners
+                .get(owner)?
+                .cards
+                .iter()
+                .find(|c| c.item == item && c.record != 0)
+                .map(|c| c.record)
+        })
+    }
+
+    pub(crate) fn review_held(
+        &mut self,
+        row: Row,
+        record: u64,
+        review: lince_wire::dynamics::CrossingReview,
+    ) {
+        self.hold_moved(row);
+        self.flush_hold();
+        self.links.dyn_cmd.send(DynCmd::Review { row, record, review });
+    }
+
     pub(crate) fn release_body(&mut self, row: Row) {
+        if !self.awaits_layout(row) {
+            self.finish_body(row, true);
+        }
+    }
+
+    pub(crate) fn finish_body(&mut self, row: Row, accepted: bool) {
         self.flush_hold();
         if let Some(was) = self.cards.held.remove(&row) {
             self.shell.placements.authority[row as usize] = was;
-            self.links.dyn_cmd.send(DynCmd::Release { row });
+            self.links.dyn_cmd.send(if accepted {
+                DynCmd::Release { row }
+            } else {
+                DynCmd::Cancel { row }
+            });
         }
     }
 

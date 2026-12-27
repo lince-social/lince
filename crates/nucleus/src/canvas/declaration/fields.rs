@@ -1,0 +1,234 @@
+mod area;
+mod contract;
+mod projection;
+pub use area::{area_fields, board_fields};
+pub use contract::{
+    Adapter, Contract, Effect, Export, Field, Projection, Reset, Section, Write, projection,
+    reviewed_copy, section,
+};
+pub use projection::{accepts, for_canvas, for_file, safe_link, simulation, validate_item};
+
+pub const TASK_QUERY_BYTES: usize = 1024;
+
+pub const fn version() -> u32 {
+    1
+}
+
+use crate::canvas as api;
+use std::collections::BTreeMap;
+
+pub fn slug(kind: &str) -> String {
+    match kind {
+        "files.document" => "document",
+        "files.explorer" => "explorer",
+        "ide.castle" => "ide",
+        "boards.assertions" => "assertion",
+        "media.recorder" => "recorder",
+        "spaces.drawing" => "drawing",
+        "instinct.reader" => "instinct",
+        "records.protein-castle" => "protein",
+        "sands.link" => "media",
+        "sands.square" => "square",
+        "sands.text" => "text-sand",
+        "sands.editable" => "editable-sand",
+        "spaces.simulation" => "simulation",
+        "spaces.shader" => "shader",
+        "spaces.map" => "map",
+        _ => return kind.replace('.', "--"),
+    }
+    .into()
+}
+
+pub fn keys(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "boards.calendar" => &[
+            "calendar.year",
+            "calendar.month",
+            "calendar.zone",
+            "calendar.start",
+            "calendar.end",
+            "calendar.setting-end",
+            "calendar.area",
+        ],
+        "life.time-castle" => &[
+            "castle.mode",
+            "castle.aperture-ms",
+            "castle.zone",
+            "castle.cards",
+            "castle.physics",
+            "castle.past-tasks",
+        ],
+        "todo" => &["todo.protein", "todo.show-ids"],
+        "kanban" => &["kanban.query", "state"],
+        "sands.square" => &[
+            "sand.name",
+            "sand.event",
+            "sand.toggles",
+            "sand.hover",
+            "sand.areas",
+        ],
+        "sands.text" | "sands.editable" => &["sand.areas"],
+        "spaces.drawing" => &["state"],
+        "spaces.shader" => &["slug"],
+        "files.document" => &["document.zoom"],
+        "boards.assertions" => &["assertions.query"],
+        "files.explorer" => &["explorer.grid", "explorer.ignored"],
+        "ide.castle" => &["ide.autosave", "ide.ignored", "ide.sidebar"],
+        "instinct.reader" => &["page"],
+        "records.protein-castle" => &["name", "slug", "query"],
+        "sands.link" => &["link.url"],
+        "media.recorder" | "spaces.simulation" => &["state"],
+        _ => &[],
+    }
+}
+
+pub fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
+    keys(kind)
+        .iter()
+        .map(|key| {
+            (
+                (*key).into(),
+                match *key {
+                    "calendar.year" => api::Setting::Integer {
+                        default: 2000,
+                        min: 1,
+                        max: 9999,
+                    },
+                    "calendar.month" => api::Setting::Integer {
+                        default: 1,
+                        min: 1,
+                        max: 12,
+                    },
+                    "calendar.start" | "calendar.end" => api::Setting::Integer {
+                        default: 0,
+                        min: -719_162,
+                        max: 2_932_896,
+                    },
+                    "calendar.setting-end" => api::Setting::Boolean { default: false },
+                    "calendar.area" => api::Setting::Text {
+                        default: "{}".into(),
+                        max_bytes: 1024,
+                    },
+                    "todo.protein" | "kanban.query" => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: TASK_QUERY_BYTES,
+                    },
+                    "page" => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: 256,
+                    },
+                    "calendar.zone" | "castle.zone" => api::Setting::Text {
+                        default: "UTC".into(),
+                        max_bytes: 64,
+                    },
+                    "castle.mode" => api::Setting::Choice {
+                        default: "coiled".into(),
+                        values: vec!["coiled".into(), "straight".into()],
+                    },
+                    "castle.cards" => api::Setting::Choice {
+                        default: "floating".into(),
+                        values: vec!["floating".into(), "hover".into()],
+                    },
+                    "castle.aperture-ms" => api::Setting::Integer {
+                        default: 3_600_000,
+                        min: 1_000,
+                        max: 366 * 86_400_000 - 600_000,
+                    },
+                    "castle.physics" | "castle.past-tasks" => {
+                        api::Setting::Boolean { default: true }
+                    }
+                    "sand.name" | "sand.toggles" | "sand.event" => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: 128,
+                    },
+                    "sand.areas" => api::Setting::Text {
+                        default: "[]".into(),
+                        max_bytes: 65536,
+                    },
+                    "link.url" => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: 2048,
+                    },
+                    "ide.sidebar" => api::Setting::Integer {
+                        default: 240,
+                        min: 180,
+                        max: 600,
+                    },
+                    "document.zoom" => api::Setting::Number {
+                        default: 1.,
+                        min: 0.5,
+                        max: 2.,
+                    },
+                    "state" => api::Setting::Text {
+                        default: "{}".into(),
+                        max_bytes: 65536,
+                    },
+                    "ide.autosave" => api::Setting::Integer {
+                        default: 0,
+                        min: 0,
+                        max: 5,
+                    },
+                    "todo.show-ids" | "sand.hover" | "ide.ignored" | "explorer.grid"
+                    | "explorer.ignored" => api::Setting::Boolean { default: false },
+                    _ => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: 65536,
+                    },
+                },
+            )
+        })
+        .collect()
+}
+
+pub fn field(key: &str) -> &str {
+    if key == "state" {
+        return "data";
+    }
+    key.split_once('.').map_or(key, |(_, name)| name)
+}
+
+pub fn owner(kind: &str) -> Option<&'static str> {
+    match kind {
+        "square" => Some("sands.square"),
+        "text-sand" => Some("sands.text"),
+        "note" | "editable-sand" => Some("sands.editable"),
+        "todo" => Some("todo"),
+        "document" => Some("files.document"),
+        "explorer" => Some("files.explorer"),
+        "boards--calendar" | "calendar" => Some("boards.calendar"),
+        "recorder" => Some("media.recorder"),
+        "drawing" => Some("spaces.drawing"),
+        "simulation" => Some("spaces.simulation"),
+        "kanban" => Some("kanban"),
+        "instinct" => Some("instinct.reader"),
+        "ide" => Some("ide.castle"),
+        "life--time-castle" => Some("life.time-castle"),
+        "assertion" => Some("boards.assertions"),
+        "protein" => Some("records.protein-castle"),
+        "shader" => Some("spaces.shader"),
+        "media" => Some("sands.link"),
+        _ => None,
+    }
+}
+
+pub fn key(kind: &str, name: &str) -> Option<&'static str> {
+    keys(owner(kind)?)
+        .iter()
+        .copied()
+        .find(|&key| field(key) == name)
+}
+
+pub fn automatic(kind: &str, name: &str) -> Option<&'static str> {
+    let key = key(kind, name)?;
+    matches!(
+        key,
+        "todo.show-ids"
+            | "calendar.year"
+            | "calendar.month"
+            | "document.zoom"
+            | "explorer.grid"
+            | "explorer.ignored"
+            | "sand.hover"
+    )
+    .then_some(key)
+}

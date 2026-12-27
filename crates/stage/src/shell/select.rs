@@ -407,11 +407,21 @@ impl<H: Host> Stage<H> {
             .iter()
             .any(|&r| self.saved.pid(r).is_some())
             .then(Pid::generate);
+        let members: Vec<_> = rows
+            .iter()
+            .map(|&r| {
+                let prior = self
+                    .shell
+                    .groups
+                    .of(r)
+                    .and_then(|g| self.shell.groups.pid(g));
+                (r, prior)
+            })
+            .collect();
         let g = self.shell.groups.make(&rows, pid);
         for &r in &rows {
             self.set_body_group(r, Some(g));
         }
-        let members: Vec<(Row, Option<Pid>)> = rows.iter().map(|&r| (r, pid)).collect();
         self.save_groups(pid, &members, &ended);
         self.select_rows(&rows);
     }
@@ -427,11 +437,12 @@ impl<H: Host> Stage<H> {
         }
         let (mut members, mut ended) = (Vec::new(), Vec::new());
         for g in groups {
-            ended.extend(self.shell.groups.pid(g));
+            let prior = self.shell.groups.pid(g);
+            ended.extend(prior);
             for r in self.shell.groups.members(g).to_vec() {
                 self.shell.groups.leave(r);
                 self.set_body_group(r, None);
-                members.push((r, None));
+                members.push((r, prior));
             }
         }
         self.save_groups(None, &members, &ended);
@@ -452,14 +463,14 @@ impl<H: Host> Stage<H> {
             return;
         };
         let pid = self.shell.groups.pid(g);
-        let mut members = vec![(row, None)];
+        let mut members = vec![(row, pid)];
         self.shell.groups.leave(row);
         self.set_body_group(row, None);
         let mut ended = Vec::new();
         if let [last] = *self.shell.groups.members(g) {
             self.shell.groups.leave(last);
             self.set_body_group(last, None);
-            members.push((last, None));
+            members.push((last, pid));
             ended.extend(pid);
         }
         self.save_groups(None, &members, &ended);

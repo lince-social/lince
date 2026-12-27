@@ -1740,6 +1740,58 @@ fn own_area(w: &mut World, [item, ..]: [u32; 4]) {
     }
 }
 
+pub fn part_path(parent: &str, id: &str) -> String {
+    let key = id.replace('~', "~0").replace('/', "~1");
+    if parent == "root" {
+        match id {
+            "root" => "~2".into(),
+            "user" => "~3".into(),
+            value if value.starts_with("user/") => value.into(),
+            _ => key,
+        }
+    } else {
+        format!("{parent}/{key}")
+    }
+}
+
+pub struct OnMount(pub fn(&mut World, ItemId, BTreeMap<String, NodeIdx>));
+
+fn mount(w: &mut World, root: NodeIdx, item: ItemId, template: u32, compiled: &Compiled) {
+    let inst = w.instantiate(template, root, 0);
+    let Some(on_mount) = w.ext::<OnMount>() else {
+        return;
+    };
+    let Some(instance) = w.instance(inst) else {
+        return;
+    };
+    fn collect_rows(
+        rows: &mut impl Iterator<Item = NodeIdx>,
+        parts: &[CPart],
+        parent: &str,
+        out: &mut BTreeMap<String, NodeIdx>,
+    ) -> Option<()> {
+        for part in parts {
+            let path = part_path(parent, &part.id);
+            out.insert(path.clone(), rows.next()?);
+            match &part.kind {
+                CKind::Nested(child) => collect_rows(rows, &child.parts, &path, out)?,
+                CKind::Button { .. } => {
+                    rows.next()?;
+                }
+                _ => (),
+            }
+        }
+        Some(())
+    }
+    let mut rows = instance.nodes.iter().skip(1).copied();
+    let mut parts = BTreeMap::new();
+    if collect_rows(&mut rows, &compiled.parts, "root", &mut parts).is_some()
+        && rows.next().is_none()
+    {
+        (on_mount.0)(w, item, parts);
+    }
+}
+
 pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let st = store.kept.get_or_make(w, item, |w| {
@@ -1758,7 +1810,7 @@ pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Build
         match w.peek(doc.checked).flatten() {
             Some(Ok(c)) => {
                 let t = store.template(w, &doc, &c);
-                w.instantiate(t, root, 0);
+                mount(w, root, item, t, &c);
             }
             _ => {
                 let store = store.clone();
@@ -1781,7 +1833,7 @@ pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Build
                     }
                     Some(Ok(c)) => {
                         let t = store.template(w, &doc, &c);
-                        w.instantiate(t, root, 0);
+                        mount(w, root, item, t, &c);
                     }
                 });
             }

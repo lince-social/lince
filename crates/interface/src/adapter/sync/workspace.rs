@@ -247,7 +247,25 @@ pub(super) async fn execute(
 ) -> Answer {
     use ui::workspace::Command::*;
     match cmd {
-        Capture => capture(cell).await,
+        Capture {
+            selected_only,
+            expected,
+            host,
+            colours,
+        } => serde_json::to_value(capture(cell, expected, host, selected_only, colours).await?)
+            .map_err(strerr),
+        CompareSelection {
+            baseline,
+            expected,
+            host,
+            colours,
+        } => {
+            if !host.is_empty() && baseline["host"].as_str() != Some(&host) {
+                return Err("Use the same host for capture and comparison.".into());
+            }
+            let selected = capture(cell, expected, host, true, colours).await?;
+            publication::compare(baseline, selected, colours)
+        }
         Connect { host, .. } if host.is_empty() => list(cell).await,
         Connect { host, catalogue } => {
             let c = connect(cell, &host).await?;
@@ -295,6 +313,20 @@ pub(super) async fn execute(
         }
         Operation { host, op } => {
             let cmd = parse(op)?;
+            if let ws::Command::Publish { layout, policy, .. }
+            | ws::Command::ValidateImport { layout, policy, .. } = &cmd
+            {
+                let checked: ws::Layout = serde_json::from_value(layout.clone()).map_err(strerr)?;
+                let _: ws::Policy = serde_json::from_value(policy.clone()).map_err(strerr)?;
+                checked.validate().map_err(strerr)?;
+                if checked
+                    .elements
+                    .iter()
+                    .any(|e| e.component.origin().is_some())
+                {
+                    return Err("Exclude managed components from publication.".into());
+                }
+            }
             if host.is_empty() {
                 act(cell, action(cmd)).await
             } else {
@@ -369,27 +401,49 @@ pub(super) async fn follow(
     };
     if host.is_empty() || permitted {
         let mut previous = None;
+        let connection = if host.is_empty() {
+            None
+        } else {
+            Some(get(sessions, &host).await?)
+        };
+        let mut session = connection.as_ref().map(|c| c.login.clone());
+        if let Some(login) = &mut session {
+            login.borrow_and_update();
+        }
         loop {
             let changed = ctx.changed();
-            let v = if host.is_empty() {
+            let v = if let Some(c) = &connection {
+                c.action(ws::Command::Inspect {
+                    workspace: workspace.clone(),
+                    permitted_view: true,
+                })
+                .await?
+            } else {
                 cell.engine
                     .workspace_view(None, &workspace, &Client::default(), permitted)
                     .await
                     .map_err(strerr)?
-            } else {
-                get(sessions, &host)
-                    .await?
-                    .action(ws::Command::Inspect {
-                        workspace: workspace.clone(),
-                        permitted_view: true,
-                    })
-                    .await?
             };
+            if session
+                .as_ref()
+                .is_some_and(|s| s.has_changed().unwrap_or(true))
+            {
+                return Err("Reconnect to this Organ.".into());
+            }
             if previous.as_ref() != Some(&v) {
                 previous = Some(v.clone());
                 emit(v);
             }
-            tokio::select! {_=changed=>(),_=tokio::time::sleep(Duration::from_secs(5))=>()}
+            tokio::select! {
+                _ = changed => (),
+                _ = tokio::time::sleep(Duration::from_secs(5)) => (),
+                _ = async {
+                    match &mut session {
+                        Some(login) => { let _ = login.changed().await; },
+                        None => std::future::pending().await,
+                    }
+                } => return Err("Reconnect to this Organ.".into()),
+            }
         }
     }
     let connection = get(sessions, &host).await?;
@@ -414,7 +468,9 @@ pub(super) async fn follow(
 }
 fn parse(mut v: Value) -> Result<ws::Command, String> {
     match v["operation"].as_str() {
-        Some("propose" | "review") => v["request_id"] = json!(nucleus::new_uid("request")),
+        Some("propose" | "review") if v["request_id"].is_null() => {
+            v["request_id"] = json!(nucleus::new_uid("request"))
+        }
         Some("save_draft") => v["uid"] = json!(nucleus::new_uid("draft")),
         _ => {}
     }
@@ -519,19 +575,39 @@ pub(super) async fn protein_feed(
     }
 }
 
-async fn capture(cell: &CellRuntime) -> Answer {
-    use nucleus::canvas::{self, Component};
-    let mut workspace = None;
+mod publication;
+
+async fn capture(
+    cell: &CellRuntime,
+    expected: Option<ui::workspace::Expectation>,
+    host: String,
+    selected_only: bool,
+    colours: bool,
+) -> Result<ws::Layout, String> {
+    use nucleus::canvas;
+    let ui::workspace::Expectation {
+        workspace,
+        canvas,
+        mut selected,
+    } = expected.ok_or("Choose a saved workspace first.")?;
+    if selected_only && selected.is_empty() {
+        return Err("Select saved items before sharing.".into());
+    }
     let mut revision = None;
     let mut offset = 0;
-    let mut layout = ws::Layout::default();
+    let mut projection = publication::Projection {
+        host,
+        selected: selected_only,
+        colours,
+        ..Default::default()
+    };
     loop {
         let reply = act(
             cell,
             Action::Canvas {
-                canvas: None,
+                canvas: Some(canvas.clone()),
                 request: canvas::Request::Inspect {
-                    workspace,
+                    workspace: Some(workspace),
                     selected_only: false,
                     offset,
                     limit: canvas::MAX_PLACEMENTS,
@@ -544,51 +620,22 @@ async fn capture(cell: &CellRuntime) -> Answer {
         if revision.is_some_and(|r| r != snap.revision) {
             return Err("Local workspace changed during capture. Capture it again.".into());
         }
-        if workspace.is_none() {
-            workspace = Some(snap.active_workspace);
-            revision = Some(snap.revision);
-            if snap.next_offset.is_some() {
-                continue;
-            }
+        revision = Some(snap.revision);
+        if workspace != snap.active_workspace {
+            return Err("Open the original workspace and capture again.".into());
         }
-        for p in snap
-            .placements
-            .into_iter()
-            .filter(|p| Some(p.workspace) == workspace)
-        {
-            if matches!(&p.component,Component::Native{kind,..}if kind=="sync.castle") {
-                continue;
-            }
-            if p.group.is_some()
-                || p.metadata.material.is_some()
-                || p.metadata.light.is_some()
-                || p.metadata.pinned.is_some()
-                || p.metadata.attachment.is_some()
-                || p.metadata.group_pose.is_some()
-                || !p.metadata.event_boundary.is_empty()
-                || p.metadata.spatial != canvas::Spatial::default()
-            {
-                return Err(format!(
-                    "Placement {} contains spatial or grouping data that cannot be published",
-                    p.id
-                ));
-            }
-            if layout.elements.len() >= 256 {
-                return Err("Hosted workspace element limit exceeded".into());
-            }
-            layout.elements.push(ws::Element {
-                id: p.id,
-                component: p.component,
-                geometry: p.geometry,
-            });
+        if selected_only {
+            publication::check_selected(&snap, &mut selected)?;
         }
-        match snap.next_offset {
+        let next_offset = snap.next_offset;
+        projection.append(snap)?;
+        match next_offset {
             Some(next) if next > offset => offset = next,
             None => break,
             _ => return Err("Invalid workspace page".into()),
         }
     }
-    serde_json::to_value(layout).map_err(strerr)
+    projection.finish()
 }
 
 pub(super) async fn board_feed(

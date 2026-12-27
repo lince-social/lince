@@ -1,12 +1,28 @@
 # Workspaces in Lingua
 
-Design proposal · Reviewed against `5ca1c7c21`
+Implementation guide and design record · Original review against `5ca1c7c21`
 
 **Use the same Protein Actions for the UI, Fiote and authorized behaviors.** Lingua describes what to restore. [Protein](institute/trails/Lince.lingua#L644) supplies authorized data. Geist discovers operations and binds their inputs. Karma decides when a Rule fires. The [engine Actions](crates/engine/src/actions.rs#L2137) change the workspace first, then apply authorized Record effects. The collaboration host owns shared revisions.
 
 A useful test is a custom Castle containing an editable note and a button that hides it. Let Fiote move the button, let Karma change its color and let a person correct the note. Reopen from Lingua. The button must still control the same note, the correction must survive and the color must have an inspectable source. Sharing this Castle must never confer the author's local powers.
 
-## What already works
+## Implementation status
+
+The [local file guide](crates/interface/workspaces.md) describes the workflow. The [acceptance checklist](workspace-acceptance.md) records evidence, merge gates and known limits. The inventory below documents the starting point. Use the [reading desk](crates/nucleus/examples/Workspace.lingua) for a runnable example of the implemented syntax.
+
+| Area | Implementation | Boundary |
+|---|---|---|
+| Actions | [Stage gestures and settings](crates/interface/src/window/native.rs), [specialized editors](crates/interface/src/canvas_host/editor.rs), [workspace lifecycle](crates/interface/src/workspace/lifecycle.rs) and [Fiote](crates/interface/src/canvas_host/desk/actions.rs) use typed Canvas Actions. Nested parts retain their state owner and handlers. | Exact owner, caller and revision checks apply at commit. Global history, application commands, hosted documents, data Actions and workspace persistence preferences retain their own authority. |
+| Appearance | [Themes](crates/interface/src/theme.rs), [live paint](crates/interface/src/theme/live.rs) and [Geist operations](crates/cell/src/geist/appearance.rs) support scoped choices, inspection, override, pause, expiry and release. | The workspace can declare a relationship. The installation and grant remain private. Profile changes require a separate operator decision. |
+| Files | [Checkpointing](crates/interface/src/canvas_host/checkpoint.rs) compares the scene, accepted baseline and current project. A [field contract](crates/nucleus/src/canvas/declaration/fields/contract.rs) controls capture and transfer. [Temporary scenes](crates/journal/src/temporary.rs) stay out of the durable journal. | Reversible changes to supported fields may apply automatically. Sensitive or conflicting changes require review. Owner-only state, private drafts and launch commands stay local. |
+| Portability | [Sync Castle](crates/interface/src/workspace/config/import.rs) reviews copies, template inputs, bounded setup expressions and backup restores. Eligible [Castles](crates/interface/src/canvas_host/checkpoint/fragment.rs) share the schema. | Automatic splitting supports large local projects. Reject copies exceeding the existing atomic activation bounds. Retain native Castles where the portable schema would omit behavior. |
+| Record effects | [Local Area recovery](crates/interface/src/adapter/areas/pending.rs) links a held layout to a Record receipt. [The host](crates/engine/src/workspace_sync/approval.rs) binds reviewed effects to the author and dependencies. | Local recovery never replays an unconfirmed Record effect. Shared changes use the host transaction. |
+| Collaboration | [Publication](crates/interface/src/adapter/sync/workspace/publication.rs) includes compatible selections, note colors, pins and groups. History and catalog access use current authorization. | Local files and live values remain private. A listing grants no access. Delegated hosted changes require verifiable authority. |
+| Performance | The common handler measures changed placements, reuses exact projections and coalesces input. File work runs on the checkpoint worker. | See the [measurement record](workspace-acceptance.md) for headless, native, journal and file timing boundaries. |
+
+## Original inventory
+
+The following sections preserve the design decisions and acceptance targets. Use the [implementation guide](crates/interface/workspaces.md) and the [tested declaration](crates/nucleus/examples/Workspace.lingua) for file syntax, controls and supported operations. The older references to direct writers, declaration sketches and limitations below describe the starting point.
 
 | Entry point | Reuse | Gap to close |
 |---|---|---|
@@ -89,9 +105,9 @@ Use the [Lingua parser](crates/lingua/src/lib.rs) and [Extension projection](cra
 
 A local file can contain personal content, including the actual text of a standalone note. Show that explicitly when copying or exporting. **Export template** produces a reviewed copy with local bindings replaced by inputs. **Publish** creates a hosted layout under its own policy. Neither occurs during autosave.
 
-## An editable definition
+## Original declaration sketch
 
-This example uses existing Lingua syntax and a proposed workspace schema. It declares a day and night theme, a Castle with two native Sands and a bounded input for a local Geist binding. The example assumes the square's adapter exposes a stable `face` part. Opening the file grants no access and starts no automation.
+For working syntax see the [reading desk](crates/nucleus/examples/Workspace.lingua) and [named input templates](crates/nucleus/tests/workspace_templates.rs). The original design sketch below uses a proposed workspace schema and cannot be imported as written. It declares a day and night theme, a Castle with two native Sands and a bounded input for a local Geist binding. The example assumes the square's adapter exposes a stable `face` part. Opening the file grants no access and starts no automation.
 
 ```lingua
 Project desk (@project-desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM
@@ -347,7 +363,7 @@ The shared Action path adds dispatch and validation to some UI edits. The greate
 - Prepare bindings on install. Deliver only subscribed events through [bounded queues](crates/interface/src/geist/events.rs), with reserved capacity for cancellation and release. Keep model evaluation, file parsing, review and history serialization off the frame path. Never wait for a callback from a queue currently handling its own request.
 - The [empty-facts fallback](crates/engine/src/actions.rs#L2370) can trigger broad query refreshes. Classify [canvas reads](crates/nucleus/src/canvas/validation/requests.rs#L11) correctly. A pure layout mutation still requires write permission. Notify canvas observers without refreshing unrelated Protein queries. Preserve [Fact invalidation](crates/protein/src/invalidation.rs) and access-change notifications for real data and policy changes.
 
-**Proposed targets, still unmeasured.** Compare repeated release runs on identical hardware at 10, 100, 1,000 and 10,000 local placements. Exercise UI, Fiote, Geist, Karma and file edits with subscriptions active. Reuse [canvas timings](crates/host/src/performance/stages.rs#L540) and [invalidation counters](crates/host/src/performance/counters.rs#L4). Separate discovery and consent time, queue delay, visible feedback, Action receipt, journal acknowledgement and file lag. Measure theme switches, repeated single-token edits, nested rearrangement, cold import, warm restore, single versus split files, peak memory and bytes written.
+**Measurement plan.** The [acceptance checklist](workspace-acceptance.md) records the measured scope and the limits of a headless run. Compare repeated release runs on identical hardware at 10, 100, 1,000 and 10,000 local placements. Exercise UI, Fiote, Geist, Karma and file edits with subscriptions active. Reuse [canvas timings](crates/host/src/performance/stages.rs#L540) and [invalidation counters](crates/host/src/performance/counters.rs#L4). Separate discovery and consent time, queue delay, visible feedback, Action receipt, journal acknowledgement and file lag. Measure theme switches, repeated single-token edits, nested rearrangement, cold import, warm restore, single versus split files, peak memory and bytes written.
 
 Require next-frame gesture feedback at p95. Allow at most 5% regression in p95 and p99 frame times versus today's UI and p95 dispatch-to-receipt latency versus today's equivalent canvas Action. Keep the [ten moves under 10 KiB journal test](crates/interface/src/canvas_host/history.rs#L212). Require zero idle file writes, frame-path parses, unrelated Record refreshes for layout edits and lost acknowledged edits. Fix regressions in the common handler before rollout.
 

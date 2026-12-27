@@ -1,8 +1,12 @@
-use crate::{Predicate, ProteinError, role_authority::policy_for};
+use crate::{Predicate, ProteinError, role_authority::policy_for_on};
 use nucleus::valid_uid;
 use serde::{Deserialize, Serialize};
 use serde_json::from_str;
-use store::{Store, auth::person_access, sqlx::Error::Protocol};
+use store::{
+    Store,
+    auth::person_access_on,
+    sqlx::{Error::Protocol, SqliteConnection},
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[schemars(description = "Concept conditions that admit or exclude Records.")]
@@ -92,11 +96,18 @@ pub async fn effective_predicate(
     store: &Store,
     person: &str,
 ) -> Result<Option<Predicate>, ProteinError> {
-    let Some(access) = person_access(&store.pool, person).await? else {
+    effective_predicate_on(&mut *store.pool.acquire().await?, person).await
+}
+
+pub async fn effective_predicate_on(
+    connection: &mut SqliteConnection,
+    person: &str,
+) -> Result<Option<Predicate>, ProteinError> {
+    let Some(access) = person_access_on(connection, person).await? else {
         return Ok(None);
     };
     let mut filters = Vec::new();
-    if let Some(policy) = policy_for(store, person, None).await? {
+    if let Some(policy) = policy_for_on(connection, person, None).await? {
         filters.push(policy.read);
     }
     if let Some(raw) = access.read_filter {

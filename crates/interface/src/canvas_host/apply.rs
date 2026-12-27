@@ -1,6 +1,6 @@
 use super::*;
 use lince_scene::{
-    Content, Group, NewPlacement, NewWorkspace, Pin, PlacementFlags as Flags, PlacementValue as P,
+    Content, Group, NewPlacement, NewWorkspace, Pin, PlacementValue as P,
     Room, RoomMember, RoomRole, Workspace, WorkspaceValue as W, WorldPos, ZAt,
 };
 use std::collections::BTreeMap;
@@ -57,6 +57,7 @@ pub(super) fn plan(
 ) -> Result<Changes, String> {
     let mut ops = Vec::new();
     let mut refresh_ids = Vec::new();
+    let mut visibility = Vec::new();
     let old: BTreeMap<_, _> = before
         .placements
         .iter()
@@ -98,6 +99,9 @@ pub(super) fn plan(
                 }
             }
         } else {
+            if s.workspaces.len() >= crate::spaces::MAX_PLACED {
+                return Err(format!("At most {} workspaces can be kept.", crate::spaces::MAX_PLACED));
+            }
             let pid = Pid::generate();
             i.spaces.insert(ws.id, pid);
             ops.push(SceneOp::AddWorkspace(Box::new(NewWorkspace {
@@ -111,9 +115,50 @@ pub(super) fn plan(
             })));
             ops.extend(crate::elements::seed_ops(pid));
         }
+        let old = before.workspaces.iter().find(|old| old.id == ws.id);
+        if old.is_some_and(|old| old.environment != ws.environment)
+            || old.is_none() && !ws.environment.is_empty()
+        {
+            super::environment::operations(
+                i.spaces[&ws.id],
+                old.map(|w| &w.environment).unwrap_or(&Default::default()),
+                &ws.environment,
+                &mut ops,
+            )?;
+        }
+        let previous = old.map(|old| old.dynamics).unwrap_or_default();
+        if previous != ws.dynamics {
+            ops.extend(crate::workspace::config::operations(
+                i.spaces[&ws.id],
+                previous,
+                ws.dynamics,
+            )?);
+        }
+        if old.map_or_else(
+            || ws.style != api::style::Style::default(),
+            |old| old.style != ws.style,
+        ) {
+            crate::theme::layer(&ws.style)?;
+            let json = serde_json::to_string(&ws.style).map_err(|e| e.to_string())?;
+            ops.push(SceneOp::Setting {
+                pid: i.spaces[&ws.id],
+                key: crate::theme::WORKSPACE_KEY.into(),
+                value: Some(Value::Text(json.into())),
+            });
+        }
     }
     for a in &after.placements {
         i.items.entry(a.id.clone()).or_insert_with(Pid::generate);
+    }
+    for a in &after.placements {
+        if let Some(target) = &a.metadata.target
+            && !after
+                .placements
+                .iter()
+                .any(|p| &p.id == target && p.workspace == a.workspace && p.id != a.id)
+        {
+            return Err("A local control must stay with its target.".into());
+        }
     }
     let mut room_removals = Vec::new();
     for b in &before.placements {
@@ -199,6 +244,18 @@ pub(super) fn plan(
             saved(s, pid).ok_or("Placement disappeared.")?
         };
         if rebuild
+            && let (Some(old), Some(original)) = (b, previous)
+            && matches!(&original.content, Content::Native {kind} if matches!(kind.as_ref(), "composition" | balloon::KIND))
+            && matches!(&item.placement.content, Content::Native {kind} if kind.as_ref() == balloon::KIND)
+            && api::authoring::base(&old.component) == api::authoring::base(&a.component)
+        {
+            let mut retained = saved(s, pid).ok_or("Composition owner is unavailable.")?;
+            for (key, value) in item.settings {
+                put(&mut retained.settings, &key, value);
+            }
+            item = retained;
+        }
+        if rebuild
             && previous.is_some_and(|p| p.content == item.placement.content)
             && matches!(&item.placement.content,Content::Native{kind} if matches!(&**kind,crate::sands::SQUARE|crate::sands::EDITABLE|crate::sands::TEXT))
         {
@@ -210,7 +267,108 @@ pub(super) fn plan(
                 }
             }
         }
+        if rebuild
+            && previous.is_some_and(|p| p.content == item.placement.content)
+            && let Some(old) = b
+            && let Content::Native { kind } = &item.placement.content
+            && let (
+                api::Component::Native {
+                    settings: before,
+                    bindings: left,
+                    ..
+                },
+                api::Component::Native {
+                    settings: after,
+                    bindings: right,
+                    ..
+                },
+            ) = (
+                api::authoring::base(&old.component),
+                api::authoring::base(&a.component),
+            )
+            && left == right
+            && before.keys().all(|key| after.contains_key(key))
+        {
+            let mut merged: Vec<_> = s
+                .settings_of(pid)
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            let changed = after
+                .iter()
+                .filter(|(key, value)| before.get(*key) != Some(*value))
+                .map(|(key, _)| factories::saved_key(kind, key))
+                .collect::<BTreeSet<_>>();
+            if changed
+                .iter()
+                .all(|key| item.settings.iter().any(|(k, _)| k.as_ref() == *key))
+            {
+                for (key, value) in &item.settings {
+                    if key.as_ref() == COMPONENT || changed.contains(key.as_ref()) {
+                        put(&mut merged, key, value.clone());
+                    }
+                }
+                item.settings = merged;
+            }
+        }
         let m = &a.metadata;
+        if !m.paint.is_empty()
+            && (!matches!(&item.placement.content, Content::Native {kind}
+                if crate::theme::live::supported(kind))
+                || previous.is_some_and(|p| snapshot::protected(s, p)))
+        {
+            return Err("Bind paint only on a locally editable Sand.".into());
+        }
+        if b.and_then(|old| old.metadata.target.as_ref()) != m.target.as_ref() {
+            if !matches!(&item.placement.content, Content::Native {kind} if kind.as_ref()==crate::sands::SQUARE)
+                || previous.is_some_and(|p| snapshot::protected(s, p))
+            {
+                return Err("Only an editable square can control another Sand.".into());
+            }
+            let target = if let Some(name) = &m.target {
+                let target = after
+                    .placements
+                    .iter()
+                    .find(|other| &other.id == name)
+                    .ok_or("The target Sand is missing.")?;
+                if target.id == a.id
+                    || target.workspace != a.workspace
+                    || !matches!(api::authoring::base(&target.component),api::Component::Native {kind,..}
+                        if matches!(kind.as_str(),"square"|"text-sand"|"editable-sand"))
+                    || s.placements
+                        .get(&i.items[name])
+                        .is_some_and(|p| snapshot::protected(s, p))
+                {
+                    return Err("Choose another editable Sand in this workspace.".into());
+                }
+                i.items[name]
+            } else {
+                Pid::NIL
+            };
+            put(
+                &mut item.settings,
+                crate::sands::key::LOCAL_TARGET,
+                Value::Pid(target),
+            );
+            if !rebuild {
+                refresh_ids.push(pid);
+            }
+        }
+        if b.is_none_or(|prev| prev.metadata.tokens != m.tokens) && !m.tokens.is_empty()
+            || b.is_some_and(|prev| {
+                !prev.metadata.tokens.is_empty() && (rebuild || m.tokens.is_empty())
+            })
+        {
+            if previous.is_some_and(|p| snapshot::protected(s, p)) {
+                return Err("This managed placement cannot be restyled.".into());
+            }
+            let tokens = crate::theme::overrides(&m.tokens)?;
+            let json = serde_json::to_string(&tokens).map_err(|e| e.to_string())?;
+            put(
+                &mut item.settings,
+                crate::theme::ITEM_KEY,
+                Value::Text(json.into()),
+            );
+        }
         if matches!(&item.placement.content, Content::Empty)
             && m.room.is_none()
             && matches!(api::authoring::base(&a.component),api::Component::Native{kind,..} if kind=="room")
@@ -239,6 +397,37 @@ pub(super) fn plan(
         };
         let p = &mut item.placement;
         p.workspace = ws;
+        if b.and_then(|old| old.metadata.visibility.as_ref()) != m.visibility.as_ref() {
+            use api::declaration::Visibility as Rule;
+            use lince_scene::Visibility;
+            if previous.is_some_and(|p| snapshot::protected(s, p))
+                || !matches!(&p.content,Content::Native{kind} if matches!(kind.as_ref(),crate::sands::TEXT|crate::sands::EDITABLE|crate::sands::SQUARE))
+            {
+                return Err("Only exposed Sands allow changes to visibility.".into());
+            }
+            let rule = match &m.visibility {
+                None => Visibility::Always,
+                Some(Rule::EditMode) => Visibility::EditMode,
+                Some(Rule::OnDemand) => Visibility::OnDemand,
+                Some(Rule::Reveal { trigger, hide_ms }) => {
+                    let trigger = *i.items.get(trigger).ok_or("Missing reveal trigger.")?;
+                    if s.placements
+                        .get(&trigger)
+                        .is_some_and(|p| snapshot::protected(s, p))
+                    {
+                        return Err("Choose an exposed reveal trigger.".into());
+                    }
+                    Visibility::Reveal {
+                        trigger,
+                        hide_ms: *hide_ms,
+                    }
+                }
+            };
+            visibility.push(SceneOp::SetPlacement {
+                pid,
+                value: P::Visibility(rule),
+            });
+        }
         p.pos = WorldPos::from_units([
             a.geometry.position[0],
             a.geometry.position[1],
@@ -257,17 +446,23 @@ pub(super) fn plan(
         p.natural = a.geometry.size.map(|v| v as f32);
         p.depth = m.spatial.depth.unwrap_or(item::DEFAULT_DEPTH) as f32;
         p.layer = u8::try_from(m.order).map_err(|_| "Use a layer from 0 to 255.")?;
-        p.orientation = Some(snapshot::rotation(m.spatial.rotation).map(|x| x as f32));
+        p.orientation = match (previous, b) {
+            (Some(original), Some(old)) if old.metadata.spatial.rotation == m.spatial.rotation => {
+                original.orientation
+            }
+            _ => Some(snapshot::rotation(m.spatial.rotation).map(|x| x as f32)),
+        };
         p.pin = m.pinned.as_ref().map(|pin| Pin {
             anchor: pin.anchor.map(|n| n as f32),
-            offset: previous.and_then(|p| p.pin).map_or([0.; 2], |p| p.offset),
+            offset: pin.offset.map(|n| n as f32),
             scale: pin.scale as f32,
         });
-        p.flags = previous
-            .map_or_else(Flags::default, |p| p.flags)
-            .with(Flags::WORLD_PINNED, m.spatial.world_pinned)
-            .with(Flags::FOLLOW_SLOPE, m.follow_slope)
-            .with(Flags::EVENT_BOUNDARY, !m.event_boundary.is_empty());
+        if m.layout_flags.contains(&api::LayoutFlag::CameraBound)
+            && !matches!(p.content, Content::Area)
+        {
+            return Err("Only a drawn Area can follow the camera.".into());
+        }
+        p.flags = layout::flags(previous.map_or(p.flags, |p| p.flags), m);
         p.group = group;
         p.room = m
             .room_member
@@ -291,6 +486,12 @@ pub(super) fn plan(
         );
         if let Some(prev) = previous {
             if prev.workspace != ws {
+                if lince_journal::temporary::is(s, ws)
+                    || lince_journal::temporary::is(s, prev.workspace)
+                {
+                    return Err("Keep temporary workspaces before moving their contents.".into());
+                }
+                s.can_move(pid, ws).map_err(|e| e.to_string())?;
                 ops.push(SceneOp::Stack {
                     pid,
                     workspace: ws,
@@ -409,7 +610,25 @@ pub(super) fn plan(
         }
     }
     kanban::expand(s, i, before, after, &mut ops, &mut refresh_ids)?;
+    ops.extend(visibility);
     ops.extend(room_removals);
+    for ws in &after.workspaces {
+        let old = before
+            .workspaces
+            .iter()
+            .find(|w| w.id == ws.id)
+            .and_then(|w| w.tiling.as_ref());
+        if old == ws.tiling.as_ref() {
+            continue;
+        }
+        let pid = i.spaces[&ws.id];
+        let current = s.workspaces.get(&pid).map(|w| &w.arrangement);
+        let layout = tiling::restore(current, ws.tiling.as_ref(), &i.items)?;
+        ops.push(SceneOp::SetWorkspace {
+            pid,
+            value: W::Arrangement(Box::new(layout)),
+        });
+    }
     let mut trial = s.clone();
     for op in &ops {
         trial.apply(op).map_err(|e| e.to_string())?;

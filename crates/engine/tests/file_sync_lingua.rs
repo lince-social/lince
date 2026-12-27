@@ -1888,3 +1888,50 @@ async fn uri_assertion_targets_round_trip_relative_to_the_declaring_file() {
     let text = std::fs::read_to_string(path).unwrap();
     assert!(text.contains("./Child.lingua#") || text.contains("\"Child.lingua#"));
 }
+
+#[tokio::test]
+async fn workspace_files_are_not_record_imports_and_the_desktop_has_one_writer() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path().join("workspaces");
+    let child = root.join("nested");
+    std::fs::create_dir_all(&child).unwrap();
+    let external = scratch.path().join("library");
+    std::fs::create_dir(&external).unwrap();
+    let engine = Engine::open_memory().await.unwrap();
+    engine.reserve_workspace_root(&root).unwrap();
+    for target in [&root, &child, &scratch.path().to_path_buf()] {
+        let action = Action::ConfigureFileSync {
+            interval_secs: None,
+            protein: String::new(),
+            path: target.to_string_lossy().into(),
+            format: FileFormat::Lingua,
+            enabled: true,
+        };
+        let error = engine.act(action, None).await.unwrap_err();
+        assert!(error.to_string().contains("workspace directory"), "{error}");
+    }
+    let organ = configure(&engine, &external).await;
+    for (name, namespace) in [
+        ("desk", "lince.workspace"),
+        ("tools", "lince.workspace.part"),
+    ] {
+        let file = external.join(format!("{name}.lingua"));
+        let uid = nucleus::new_uid("r");
+        let text = format!(
+            "Private (@{name}: 0) {{ {uid}\n}} {uid}\n\nExtension @{name} \"{namespace}\" {{ version 1 items [] }}\n"
+        );
+        std::fs::write(&file, &text).unwrap();
+        let mut state = FileSyncState::new();
+        if let Ok(report) = engine.file_sync_tick(&external, &organ, &mut state).await {
+            assert!(report.created.is_empty());
+        }
+        assert!(
+            store::records::get(&engine.store.pool, &uid)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+        std::fs::remove_file(file).unwrap();
+    }
+}

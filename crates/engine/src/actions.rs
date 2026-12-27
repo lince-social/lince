@@ -1454,6 +1454,7 @@ impl Action {
                 | crate::workspace_sync::Command::ValidateImport { .. } | crate::workspace_sync::Command::Inspect { .. }
                 | crate::workspace_sync::Command::History { .. } | crate::workspace_sync::Command::Drafts
                 | crate::workspace_sync::Command::Preview { .. } | crate::workspace_sync::Command::PreviewProposal { .. }
+                | crate::workspace_sync::Command::OpenListing { .. } | crate::workspace_sync::Command::PreviewListing { .. }
                 | crate::workspace_sync::Command::PreviewPolicy { .. }))
             || matches!(
                 self,
@@ -1485,7 +1486,7 @@ impl Action {
                 | Self::InspectKarmaRuleHistory { .. }
                 | Self::InspectKarmaCommands
                 | Self::InspectRecordAuthority { .. }
-        )
+        ) || matches!(self, Self::Canvas { request, .. } if !request.is_mutation())
     }
 }
 
@@ -2323,6 +2324,7 @@ impl Engine {
                 | Action::ImportKarmaHabit { .. }
         );
         let reading = action.observes_state();
+        let local_layout = matches!(&action, Action::Canvas { request: nucleus::canvas::Request::Mutate { .. }, .. });
         let _rule_guard = if matches!(
             &action,
             Action::SaveKarmaRule { .. }
@@ -2367,7 +2369,7 @@ impl Engine {
         if changes_rules {
             self.notify_karma_deadline_change();
         }
-        if outcome.facts.is_empty() && !reading {
+        if outcome.facts.is_empty() && !reading && !local_layout {
             crate::performance::add("action-query-invalidations", 1);
             self.notify_query_changed();
         }

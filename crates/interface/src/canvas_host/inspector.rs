@@ -25,6 +25,10 @@ pub(crate) fn install(w: &mut World, backend: crate::scene_doc::network::Backend
     );
 }
 
+pub(crate) fn backend(w: &World) -> Option<(Handle, Arc<engine::Engine>)> {
+    (w.ext::<Inspector>()?.backend)()
+}
+
 pub(crate) fn connect(w: &mut World, backend: Rc<Backend>) {
     w.set_ext(Rc::new(Inspector {
         backend,
@@ -32,12 +36,36 @@ pub(crate) fn connect(w: &mut World, backend: Rc<Backend>) {
         history: Default::default(),
         applying: Default::default(),
     }));
+    w.set_ext(Rc::new(component::PaintInfo(|w, item, node| {
+        if !matches!(
+            native_parts::part_id(w, item, node)?.as_str(),
+            "root" | "root/0" | "face"
+        ) {
+            return None;
+        }
+        crate::theme::live::panel(w, item)
+    })));
     w.set_ext(Rc::new(component::Host {
         run: Rc::new(|w, id, command| {
             submit(w, id, command, Request::Manual, None).map_err(Arc::<str>::from)?;
             Ok("Waiting for the canvas receipt…".into())
         }),
     }));
+}
+
+impl Inspector {
+    fn placement(&self, item: ItemId, pid: Pid) -> String {
+        self.aliases
+            .borrow()
+            .get(&item)
+            .filter(|(p, _)| *p == pid)
+            .map(|(_, s)| s.clone())
+            .unwrap_or_else(|| uid("placement", pid))
+    }
+}
+
+pub(crate) fn placement(w: &World, item: ItemId, pid: Pid) -> Option<String> {
+    Some(w.ext::<Inspector>()?.placement(item, pid))
 }
 
 pub(crate) fn remember(w: &World, id: ItemId, new: &super::NewItem) {
@@ -81,7 +109,7 @@ struct Work {
     engine: Arc<engine::Engine>,
     pid: Pid,
     placement: String,
-    part: Option<(String, u32)>,
+    part: Option<(String, lince_content::rows::NodeIdx, u32)>,
     undo: Option<String>,
     command: Command,
     request: Request,
@@ -93,7 +121,11 @@ struct Done {
     status: &'static str,
 }
 
-fn target(w: &World, item: ItemId, command: &Command) -> Result<Option<(String, u32)>, String> {
+fn target(
+    w: &World,
+    item: ItemId,
+    command: &Command,
+) -> Result<Option<(String, lince_content::rows::NodeIdx, u32)>, String> {
     let name = match command {
         Command::Apply { part, .. }
         | Command::Reset { part }
@@ -116,7 +148,7 @@ fn target(w: &World, item: ItemId, command: &Command) -> Result<Option<(String, 
         return Err("Choose a static text part".into());
     }
     let part = native_parts::part_id(w, item, row.node).ok_or("Choose an exposed native part")?;
-    Ok(Some((part, w.rows.ver[row.node as usize])))
+    Ok(Some((part, row.node, w.rows.ver[row.node as usize])))
 }
 
 pub(crate) fn submit(
@@ -141,13 +173,7 @@ pub(crate) fn submit(
         if registry.item_of(pid) != Some(item) {
             return Err("The selected component changed".into());
         }
-        let placement = host
-            .aliases
-            .borrow()
-            .get(&item)
-            .filter(|(p, _)| *p == pid)
-            .map(|(_, s)| s.clone())
-            .unwrap_or_else(|| uid("placement", pid));
+        let placement = host.placement(item, pid);
         let part = target(w, item, &command)?;
         let undo = host.history.borrow().get(&pid).cloned();
         if matches!(command, Command::Undo) && undo.is_none() {
@@ -299,14 +325,10 @@ fn property(edit: &mut PartEdit, property: &Property) -> Result<(), String> {
                 .dimensions
                 .insert("height".into(), pixels(height)?);
         }
-        Property::Token { token: key, value } => {
-            let key = native_parts::token_usage(key.trim());
-            if let Some(raw) = value {
-                edit.tokens.insert(key.into(), token(key, raw)?);
-            } else if edit.tokens.remove(key).is_none() {
-                return Err("No local token value to inherit".into());
-            }
-        }
+        Property::BindPaint { .. }
+        | Property::PausePaint { .. }
+        | Property::UnbindPaint { .. }
+        | Property::Token { .. } => return Err("Set a token with its own patch".into()),
         Property::AddFlowGroup => return Err("Insert the group as its own part".into()),
     }
     Ok(())
@@ -391,6 +413,127 @@ impl Work {
                     size: [160., 48.],
                 },
             },
+            Command::Set {
+                property:
+                    property @ (Property::BindPaint { token, .. }
+                    | Property::PausePaint { token, .. }
+                    | Property::UnbindPaint { token }),
+                ..
+            } => {
+                if !matches!(part.as_str(), "root" | "root/0" | "face")
+                    || !matches!(api::authoring::base(&current.component),
+                    api::Component::Native { kind, .. } if matches!(kind.as_str(), "square" | "text-sand" | "editable-sand"))
+                {
+                    return Err("Select the root of an editable Sand.".into());
+                }
+                let binding = match property {
+                    Property::BindPaint {
+                        input,
+                        choices,
+                        ttl_ms,
+                        ..
+                    } => Some(api::style::Paint {
+                        input: input.clone(),
+                        choices: choices.clone(),
+                        ttl_ms: *ttl_ms,
+                        paused: false,
+                    }),
+                    Property::PausePaint { paused, .. } => {
+                        let mut binding = current
+                            .metadata
+                            .paint
+                            .get(token)
+                            .cloned()
+                            .ok_or("Choose a bound paint property.")?;
+                        binding.paused = *paused;
+                        Some(binding)
+                    }
+                    _ => None,
+                };
+                if binding.as_ref().is_some_and(|paint| !paint.valid(token)) {
+                    return Err(
+                        "Choose a named input, 1 to 16 opaque #RRGGBB colors and 100 to 300000 ms."
+                            .into(),
+                    );
+                }
+                return Ok(Some(api::Mutation::SetPaint {
+                    workspace: current.workspace,
+                    placement,
+                    token: token.clone(),
+                    binding,
+                }));
+            }
+            Command::Set {
+                property: Property::Token { token: key, value },
+                ..
+            } => {
+                let key = native_parts::token_usage(key.trim());
+                let part = if part == "root"
+                    && matches!(key, "background" | "border")
+                    && element.parts.iter().any(|p| p.id == "face")
+                {
+                    edit = edits.parts.get("face").cloned().unwrap_or_default();
+                    "face".to_owned()
+                } else {
+                    part
+                };
+                if let Some(reference) = value
+                    .as_deref()
+                    .map(str::trim)
+                    .and_then(lince_controls::theme::Token::from_identifier)
+                {
+                    native_parts::reference(key, reference)?;
+                    if edit.tokens.contains_key(reference.identifier()) {
+                        return Err("This name already belongs to a local token.".into());
+                    }
+                    edit.tokens.remove(key);
+                    edit.token_uses
+                        .insert(key.to_owned(), reference.identifier().to_owned());
+                    Change::SetPart { part, edit }
+                } else {
+                    if !edit.token_uses.contains_key(key)
+                        && !edit.tokens.contains_key(key)
+                        && (matches!(part.as_str(), "root" | "face")
+                            || (part == "root/0"
+                                && (matches!(key, "SandBackground" | "SandBorder")
+                                    || key == "background"
+                                        && current.metadata.paint.contains_key("SandBackground")
+                                    || key == "border"
+                                        && current.metadata.paint.contains_key("SandBorder"))))
+                        && matches!(api::authoring::base(&current.component), api::Component::Native {kind,..} if matches!(kind.as_str(), "square" | "text-sand" | "editable-sand"))
+                        && let Some(key) = (match key {
+                            "background" | "SandBackground" => Some("SandBackground"),
+                            "border" | "SandBorder" => Some("SandBorder"),
+                            "text" => Some("SandInk"),
+                            _ => None,
+                        })
+                    {
+                        let token = lince_controls::theme::Token::from_identifier(key)
+                            .ok_or("Unknown Sand color.")?;
+                        let value = value
+                            .as_ref()
+                            .map(|raw| {
+                                token
+                                    .parse(raw.trim())
+                                    .map(|v| v.display())
+                                    .ok_or("Invalid Sand color.")
+                            })
+                            .transpose()?;
+                        return Ok(Some(api::Mutation::SetToken {
+                            workspace: current.workspace,
+                            placement: Some(placement),
+                            theme: None,
+                            token: key.into(),
+                            value,
+                        }));
+                    }
+                    Change::SetToken {
+                        part,
+                        token: key.into(),
+                        value: value.as_ref().map(|raw| token(key, raw)).transpose()?,
+                    }
+                }
+            }
             Command::Set { property: p, .. } => {
                 property(&mut edit, p)?;
                 Change::SetPart { part, edit }

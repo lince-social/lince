@@ -1,7 +1,11 @@
 pub mod adapters;
+mod approval;
+mod catalog;
 mod document;
 mod edit;
 mod effects;
+mod history;
+mod presentation;
 mod records;
 
 use crate::{Engine, EngineError, actions::ActionOutcome};
@@ -12,9 +16,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
-use store::sqlx::{Sqlite, Transaction};
+use store::sqlx::{Acquire, Sqlite, Transaction};
 
+pub(crate) use catalog::ListingProof;
+pub use catalog::{Listing, ListingTarget};
 pub use document::{DocumentAccess, DocumentPrincipal, DocumentRole};
+pub use presentation::{Presentation, PresentationEdit};
 
 pub const PROTOCOL: u32 = 2;
 pub const SCHEMA: u32 = 2;
@@ -22,9 +29,12 @@ pub const FEATURES: &[&str] = &[
     "role-union",
     "workspace-ceiling",
     "host-effects",
+    "effect-review-v1",
     "change-review",
     "transactional-controls",
     "record-editing",
+    "presentation-v1",
+    "catalog-listing-v1",
 ];
 
 #[derive(Default)]
@@ -135,6 +145,16 @@ pub struct Request {
 pub enum Command {
     List,
     Capabilities,
+    PreviewListing {
+        listing: Listing,
+    },
+    PublishListing {
+        listing: Listing,
+        proof: String,
+    },
+    OpenListing {
+        record: String,
+    },
     ValidateImport {
         name: String,
         policy: Value,
@@ -204,6 +224,9 @@ pub enum Command {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
+    Presentation {
+        edits: Vec<PresentationEdit>,
+    },
     Invoke {
         element: String,
         path: Vec<String>,
@@ -322,6 +345,8 @@ pub struct Element {
 #[serde(deny_unknown_fields)]
 pub struct Layout {
     pub elements: Vec<Element>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub presentation: BTreeMap<String, Presentation>,
     pub areas: BTreeMap<String, crate::area_transition::RecordChanges>,
     #[serde(default)]
     pub disabled_areas: BTreeSet<String>,
@@ -452,7 +477,7 @@ impl Policy {
 }
 
 impl Layout {
-    fn validate(&self) -> Result<(), EngineError> {
+    pub fn validate(&self) -> Result<(), EngineError> {
         let _validation = crate::performance::Span::new("workspace-layout-validation");
         if !document::reference_valid(self.document.as_deref()) {
             return Err(invalid(
@@ -485,6 +510,7 @@ impl Layout {
             }
             element.geometry.validate().map_err(invalid)?;
         }
+        self.validate_presentation(&elements)?;
         for (id, changes) in &self.areas {
             if !changes.validate()
                 || !elements.get(id.as_str()).is_some_and(|element| {
@@ -592,6 +618,16 @@ fn sensitive(hosted: &Hosted, change: &Change) -> bool {
         | Change::DeleteRecord { .. }
         | Change::EditRecord { .. }
         | Change::RestoreRecord { .. } => true,
+        Change::Presentation { edits } => edits.iter().any(|e| {
+            e.presentation
+                .as_ref()
+                .is_some_and(|p| !p.tokens.is_empty())
+                || hosted
+                    .layout
+                    .presentation
+                    .get(&e.element)
+                    .is_some_and(|p| !p.tokens.is_empty())
+        }),
         Change::Add { element } => adapters::has_controls(&element.component),
         Change::Configure { element, component } => {
             hosted.layout.areas.contains_key(element)
@@ -617,7 +653,14 @@ fn sensitive(hosted: &Hosted, change: &Change) -> bool {
         }
         Change::Move { element, .. }
         | Change::Resize { element, .. }
-        | Change::Remove { element } => hosted.layout.areas.contains_key(element),
+        | Change::Remove { element } => {
+            hosted.layout.areas.contains_key(element)
+                || hosted
+                    .layout
+                    .elements
+                    .iter()
+                    .any(|e| e.id == *element && adapters::has_controls(&e.component))
+        }
         _ => false,
     }
 }
@@ -625,6 +668,7 @@ fn sensitive(hosted: &Hosted, change: &Change) -> bool {
 fn change_valid(change: &Change) -> Result<(), EngineError> {
     let valid_element = |id: &str| nucleus::valid_uid(id, "placement");
     match change {
+        Change::Presentation { edits } => presentation::validate(edits)?,
         Change::Invoke {
             element,
             path,
@@ -772,7 +816,16 @@ fn presentation_conflicts(a: &Change, b: &Change) -> bool {
     if matches!((a, b), (Change::Rename { .. }, Change::Rename { .. })) {
         return true;
     }
-    element(a).is_some_and(|id| element(b) == Some(id))
+    let touches = |change: &Change, id: &str| {
+        element(change) == Some(id)
+            || matches!(change, Change::Presentation { edits } if edits.iter().any(|e| e.element == id))
+    };
+    match (a, b) {
+        (Change::Presentation { edits }, other) | (other, Change::Presentation { edits }) => {
+            edits.iter().any(|edit| touches(other, &edit.element))
+        }
+        _ => element(a).is_some_and(|id| element(b) == Some(id)),
+    }
 }
 
 fn policy_records(policy: &Policy) -> BTreeSet<String> {
@@ -866,6 +919,11 @@ fn visit_change_records<B>(
             }
         }
         Change::RestoreRecord { record, .. } | Change::DeleteRecord { record } => visit(record)?,
+        Change::Presentation { edits } => {
+            for record in edits.iter().filter_map(|e| e.record.as_deref()) {
+                visit(record)?;
+            }
+        }
         Change::Add { element } => adapters::visit_component_records(&element.component, visit)?,
         Change::Configure { component, .. } => adapters::visit_component_records(component, visit)?,
         Change::Area { changes, .. } => {
@@ -893,26 +951,52 @@ fn visit_change_records<B>(
     ControlFlow::Continue(())
 }
 
+enum Rebase {
+    Conflict,
+    Layout,
+    SeparateCards,
+}
+
+fn moved_card<'a>(layout: &'a Layout, change: &Change) -> Option<&'a str> {
+    let (Change::Move { element, .. } | Change::Resize { element, .. }) = change else {
+        return None;
+    };
+    let card = layout.elements.iter().find(|card| card.id == *element)?;
+    match &card.component {
+        Component::Builtin {
+            state: ComponentState::Record { record, .. },
+        } => Some(record),
+        _ => None,
+    }
+}
+
 async fn independent_since(
     tx: &mut Transaction<'_, Sqlite>,
     hosted: &Hosted,
     base: i64,
     change: &Change,
-) -> Result<bool, EngineError> {
+) -> Result<Rebase, EngineError> {
     if base < 1 || base >= hosted.revision || hosted.revision - base > 256 {
-        return Ok(false);
+        return Ok(Rebase::Conflict);
     }
     let changes: Vec<String> = store::sqlx::query_scalar("SELECT change FROM workspace_change WHERE workspace_uid=? AND status='applied' AND applied_revision>? ORDER BY applied_revision LIMIT 257").bind(&hosted.uid).bind(base).fetch_all(&mut **tx).await?;
     if changes.len() as i64 != hosted.revision - base {
-        return Ok(false);
+        return Ok(Rebase::Conflict);
     }
+    let mut target = moved_card(&hosted.layout, change);
     for other in changes {
         let other: Change = serde_json::from_str(&other)?;
         if presentation_conflicts(change, &other) {
-            return Ok(false);
+            return Ok(Rebase::Conflict);
         }
+        target = target
+            .filter(|id| moved_card(&hosted.layout, &other).is_some_and(|other| *id != other));
     }
-    Ok(true)
+    Ok(if target.is_some() {
+        Rebase::SeparateCards
+    } else {
+        Rebase::Layout
+    })
 }
 
 fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
@@ -949,6 +1033,7 @@ fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
                 },
             },
         }),
+        Change::Presentation { edits } => hosted.layout.present(edits)?,
         Change::Add { element } => hosted.layout.elements.push(element.clone()),
         Change::Configure { element, component } => {
             let index = find(&mut hosted.layout, element)?;
@@ -958,6 +1043,11 @@ fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
             hosted.layout.disabled_controls.remove(element);
         }
         Change::Move { element, position } => {
+            if hosted.layout.grouped(element) {
+                return Err(invalid(
+                    "Move every group member with a presentation proposal.",
+                ));
+            }
             let index = find(&mut hosted.layout, element)?;
             hosted.layout.elements[index].geometry.position = *position;
         }
@@ -966,6 +1056,10 @@ fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
             hosted.layout.elements[index].geometry.size = *size;
         }
         Change::Remove { element } => {
+            if hosted.layout.grouped(element) {
+                return Err(invalid("Ungroup this element before removing it."));
+            }
+            hosted.layout.presentation.remove(element);
             let index = find(&mut hosted.layout, element)?;
             hosted.layout.elements.remove(index);
             hosted.layout.areas.remove(element);
@@ -1035,18 +1129,7 @@ fn apply(hosted: &mut Hosted, change: &Change) -> Result<(), EngineError> {
                 .layout
                 .elements
                 .retain(|element| !adapters::component_contains(&element.component, record));
-            if !hosted.layout.disabled_controls.is_empty() {
-                let surviving: BTreeSet<_> = hosted
-                    .layout
-                    .elements
-                    .iter()
-                    .map(|element| element.id.as_str())
-                    .collect();
-                hosted
-                    .layout
-                    .disabled_controls
-                    .retain(|id| surviving.contains(id.as_str()));
-            }
+            hosted.layout.retain_visible_presentation();
             if hosted.layout.contains_record(record) {
                 return Err(invalid(
                     "Remove Area references before deleting this Record",
@@ -1202,6 +1285,12 @@ impl Engine {
         permitted_view: bool,
     ) -> Result<Value, EngineError> {
         client.validate()?;
+        let _ = crate::login::capture_workspace_origin(actor)?;
+        if crate::operation_origin::is_delegated() {
+            return Err(EngineError::Forbidden(
+                "Workspace sharing requires a verified participant on this host.".into(),
+            ));
+        }
         let mut tx = self.store.pool.begin().await?;
         self.require_login_on(&mut tx).await?;
         let hosted = load(&mut tx, workspace).await?;
@@ -1223,7 +1312,8 @@ impl Engine {
             });
             layout.areas.clear();
             layout.disabled_areas.clear();
-            layout.disabled_controls.clear();
+            layout.retain_visible_presentation();
+            layout.document = None;
         }
         let can_review = !permitted_view
             && self
@@ -1247,9 +1337,10 @@ impl Engine {
             false
         };
         let host: String = store::sqlx::query_scalar("SELECT uid FROM record WHERE slug='local-organ' AND kind='organ' AND deleted_at IS NULL").fetch_one(&mut *tx).await?;
+        let access = approval::audience(&mut tx, actor, &hosted.uid).await?;
         tx.commit().await?;
         Ok(
-            json!({ "uid": if permitted_view { format!("permitted:{}", hosted.uid) } else { hosted.uid.clone() }, "host":host, "participants":if permitted_view { vec![] } else { self.workspace_presence.participants(&hosted.uid) }, "hosted_workspace":hosted.uid, "name":hosted.name, "revision":hosted.revision, "layout":layout, "separate_view":permitted_view, "can_edit":can_edit, "can_review":can_review, "policy_unavailable":can_review && !may_read_policy, "policy":if may_read_policy { serde_json::to_value(hosted.policy)? } else { Value::Null }, "client":Client::default() }),
+            json!({ "uid": if permitted_view { format!("permitted:{}", hosted.uid) } else { hosted.uid.clone() }, "host":host, "access":access, "participants":if permitted_view { vec![] } else { self.workspace_presence.participants(&hosted.uid) }, "hosted_workspace":hosted.uid, "name":hosted.name, "revision":hosted.revision, "layout":layout, "separate_view":permitted_view, "can_edit":can_edit, "can_review":can_review, "policy_unavailable":can_review && !may_read_policy, "policy":if may_read_policy { serde_json::to_value(hosted.policy)? } else { Value::Null }, "client":Client::default() }),
         )
     }
 
@@ -1259,6 +1350,14 @@ impl Engine {
         actor: Option<&str>,
     ) -> Result<ActionOutcome, EngineError> {
         request.client.validate()?;
+        let _ = crate::login::capture_workspace_origin(actor)?;
+        if crate::operation_origin::is_delegated()
+            && !matches!(request.command, Command::Capabilities)
+        {
+            return Err(EngineError::Forbidden(
+                "Workspace sharing requires a verified participant on this host.".into(),
+            ));
+        }
         if let Command::Propose {
             change: Change::Area { changes, .. } | Change::ChangeRecord { changes, .. },
             ..
@@ -1279,6 +1378,8 @@ impl Engine {
             request.command,
             Command::List
                 | Command::Capabilities
+                | Command::PreviewListing { .. }
+                | Command::OpenListing { .. }
                 | Command::ValidateImport { .. }
                 | Command::Inspect { .. }
                 | Command::History { .. }
@@ -1290,17 +1391,35 @@ impl Engine {
                 | Command::PreviewProposal { .. }
         );
         match request.command {
+            Command::PreviewListing { listing } => {
+                outcome.data = Some(self.preview_listing(actor, &listing).await?);
+            }
+            Command::PublishListing { listing, proof } => {
+                outcome = self.publish_listing(actor, listing, proof).await?;
+            }
+            Command::OpenListing { record } => {
+                outcome.data = Some(self.open_listing(actor, &record).await?);
+            }
             Command::Preview { workspace, change } => {
                 let mut tx = store::write_tx(&self.store.pool).await?;
                 let hosted = load(&mut tx, &workspace).await?;
                 self.workspace_admission_on(&mut tx, actor, &hosted).await?;
                 self.workspace_permission_on(&mut tx, actor, &hosted, change_permission(&change))
                     .await?;
-                outcome.data = Some(
-                    self.workspace_preview_on(&mut tx, &hosted, &change, actor)
-                        .await?,
-                );
-                tx.rollback().await?;
+                let mut simulation = tx.begin().await?;
+                let mut preview = self
+                    .workspace_preview_on(&mut simulation, &hosted, &change, actor)
+                    .await?;
+                simulation.rollback().await?;
+                if let Some(id) =
+                    approval::issue(&mut tx, &hosted, &change, actor, actor, None).await?
+                {
+                    preview["request_id"] = json!(id);
+                    tx.commit().await?;
+                } else {
+                    tx.rollback().await?;
+                }
+                outcome.data = Some(preview);
             }
             Command::PreviewProposal {
                 workspace,
@@ -1311,9 +1430,11 @@ impl Engine {
                 self.workspace_admission_on(&mut tx, actor, &hosted).await?;
                 self.workspace_permission_on(&mut tx, actor, &hosted, "workspace:access_control")
                     .await?;
-                let row:Option<(String,String,Option<String>)> = store::sqlx::query_as("SELECT actor_uid,change,author_admission FROM workspace_change WHERE workspace_uid=? AND uid=? AND status='pending'").bind(&workspace).bind(&proposal).fetch_optional(&mut *tx).await?;
-                let (author, raw, admission) =
+                let row:Option<(String,String,Option<String>,Option<String>)> = store::sqlx::query_as("SELECT actor_uid,change,author_admission,effect_condition FROM workspace_change WHERE workspace_uid=? AND uid=? AND status='pending'").bind(&workspace).bind(&proposal).fetch_optional(&mut *tx).await?;
+                let (author, raw, admission, condition) =
                     row.ok_or_else(|| invalid("Pending proposal unavailable"))?;
+                self.require_change_access_on(&mut tx, actor, &workspace, &proposal)
+                    .await?;
                 crate::login::require_workspace_origin_on(&mut tx, &author, admission.as_deref())
                     .await?;
                 let change: Change = serde_json::from_str(&raw)?;
@@ -1331,13 +1452,15 @@ impl Engine {
                     .await?;
                 self.workspace_permission_on(&mut tx, author, &hosted, change_permission(&change))
                     .await?;
+                let mut simulation = tx.begin().await?;
                 let mut preview = self
-                    .workspace_preview_on(&mut tx, &hosted, &change, author)
+                    .workspace_preview_on(&mut simulation, &hosted, &change, author)
                     .await?;
-                let after = crate::access::policy_graph_on(&mut tx, &[])
+                let after = crate::access::policy_graph_on(&mut simulation, &[])
                     .await
                     .map_err(crate::record_policy::denied)?;
-                let readable_after = self.readable_on(&mut tx, actor, &after).await?;
+                let readable_after = self.readable_on(&mut simulation, actor, &after).await?;
+                simulation.rollback().await?;
                 if preview["consequences"]
                     .as_array()
                     .into_iter()
@@ -1360,8 +1483,23 @@ impl Engine {
                     }
                 }
                 preview["proposal"] = json!(proposal);
-                preview["original_actor"] = json!(author);
-                tx.rollback().await?;
+                preview["original_actor"] =
+                    json!(author.and_then(|uid| history::identity(uid, actor, &readable_before)));
+                if let Some(id) = approval::issue(
+                    &mut tx,
+                    &hosted,
+                    &change,
+                    actor,
+                    author,
+                    Some((&proposal, condition.as_deref())),
+                )
+                .await?
+                {
+                    preview["request_id"] = json!(id);
+                    tx.commit().await?;
+                } else {
+                    tx.rollback().await?;
+                }
                 outcome.data = Some(preview);
             }
             Command::PreviewPolicy { workspace, policy } => {
@@ -1496,7 +1634,10 @@ impl Engine {
                 outcome.data = Some(json!({"state":"draft_discarded"}));
             }
             Command::Drafts => {
-                let rows: Vec<(String,Option<String>,String,i64,String)> = store::sqlx::query_as("SELECT uid,host_uid,workspace_uid,base_revision,change FROM workspace_draft WHERE actor_uid=? ORDER BY saved_at DESC,uid DESC LIMIT 128").bind(actor.unwrap_or("")).fetch_all(&self.store.pool).await?;
+                let mut tx = self.store.pool.begin().await?;
+                self.require_login_on(&mut tx).await?;
+                let rows: Vec<(String,Option<String>,String,i64,String)> = store::sqlx::query_as("SELECT uid,host_uid,workspace_uid,base_revision,change FROM workspace_draft WHERE actor_uid=? ORDER BY saved_at DESC,uid DESC LIMIT 128").bind(actor.unwrap_or("")).fetch_all(&mut *tx).await?;
+                tx.commit().await?;
                 let mut drafts = Vec::new();
                 for (uid, host, workspace, base_revision, change) in rows {
                     drafts.push(json!({"uid":uid,"host":host,"workspace":workspace,"base_revision":base_revision,"change":serde_json::from_str::<Value>(&change)?}));
@@ -1504,35 +1645,27 @@ impl Engine {
                 outcome.data = Some(json!({"drafts":drafts}));
             }
             Command::List => {
-                self.require_permission(actor, "workspace:read").await?;
-                let rows: Vec<(String, String, i64)> = store::sqlx::query_as(
-                    "SELECT uid, name, revision FROM shared_workspace ORDER BY name, uid LIMIT 257",
+                let mut tx = self.store.pool.begin().await?;
+                self.require_permission_on(&mut tx, actor, "workspace:read")
+                    .await?;
+                let rows: Vec<String> = store::sqlx::query_scalar(
+                    "SELECT uid FROM shared_workspace ORDER BY name, uid LIMIT 257",
                 )
-                .fetch_all(&self.store.pool)
+                .fetch_all(&mut *tx)
                 .await?;
                 if rows.len() > 256 {
                     return Err(invalid("Workspace catalogue exceeds 256 entries"));
                 }
-                let mut tx = self.store.pool.begin().await?;
                 let mut available = Vec::new();
-                for (uid, name, revision) in rows {
+                for uid in rows {
                     let hosted = load(&mut tx, &uid).await?;
                     if self
-                        .workspace_permission_on(&mut tx, actor, &hosted, "workspace:read")
+                        .workspace_required_on(&mut tx, actor, &hosted)
                         .await
-                        .is_err()
+                        .is_ok()
                     {
-                        continue;
-                    }
-                    let mut required = true;
-                    for capability in &hosted.policy.required_capabilities {
-                        required &= self
-                            .require_permission_on(&mut tx, actor, capability)
-                            .await
-                            .is_ok();
-                    }
-                    if required {
-                        available.push(json!({"uid":uid,"name":name,"revision":revision}));
+                        available
+                            .push(json!({"uid":uid,"name":hosted.name,"revision":hosted.revision}));
                     }
                 }
                 tx.commit().await?;
@@ -1541,7 +1674,7 @@ impl Engine {
             Command::Capabilities => {
                 self.require_permission(actor, "workspace:read").await?;
                 outcome.data = Some(
-                    json!({"components":["text","record","area","button","composition"],"actions":["workspace-record","edit-record-text","set-slug","set-unit","set-extension","assert-record","refine-assertion","set-identity"],"limitations":["Native domain Sands, calls, background automation and external effects use their dedicated controls.","Nested Areas need a top-level placement and an explicitly reviewed recipe.","Reserved extensions and managed Record kinds use their domain workflows."],"client":Client::default()}),
+                    json!({"presentation":["groups","note-pins","note-static-colours"],"components":["text","record","area","button","composition"],"actions":["workspace-record","edit-record-text","set-slug","set-unit","set-extension","assert-record","refine-assertion","set-identity"],"limitations":["Native domain Sands, calls, background automation and external effects use their dedicated controls.","Nested Areas need a top-level placement and an explicitly reviewed recipe.","Reserved extensions and managed Record kinds use their domain workflows."],"client":Client::default()}),
                 );
             }
             Command::ValidateImport {
@@ -1638,60 +1771,10 @@ impl Engine {
                 )
             }
             Command::History { workspace, before } => {
-                self.workspace_view(actor, &workspace, &request.client, false)
-                    .await?;
-                self.require_permission(actor, "workspace:access_control")
-                    .await?;
-                let mut tx = self.store.pool.begin().await?;
-                let hosted = load(&mut tx, &workspace).await?;
-                self.workspace_permission_on(&mut tx, actor, &hosted, "workspace:access_control")
-                    .await?;
-                let graph = crate::access::policy_graph_on(&mut tx, &[])
-                    .await
-                    .map_err(crate::record_policy::denied)?;
-                let readable = self.readable_on(&mut tx, actor, &graph).await?;
-                tx.commit().await?;
-                let rows: Vec<(String,String,i64,Option<i64>,String,String,Option<String>,String)> = store::sqlx::query_as("SELECT uid,actor_uid,base_revision,applied_revision,change,status,reviewed_by,created_at FROM workspace_change WHERE workspace_uid = ? AND (? IS NULL OR uid < ?) ORDER BY uid DESC LIMIT 64").bind(workspace).bind(&before).bind(&before).fetch_all(&self.store.pool).await?;
-                let mut next_cursor = rows.get(63).map(|row| row.0.clone());
-                let mut last_scanned = None;
-                let mut bytes = 0;
-                let mut changes = Vec::new();
-                for (uid, author, base, revision, change, state, reviewer, at) in rows {
-                    if !changes.is_empty() && bytes + change.len() + 1024 > 1048576 {
-                        next_cursor = last_scanned;
-                        break;
-                    }
-                    last_scanned = Some(uid.clone());
-                    let size = change.len() + 1024;
-                    let parsed: Change = serde_json::from_str(&change)?;
-                    if actor.is_some() && !change_records(&parsed).is_subset(&readable) {
-                        continue;
-                    }
-                    if let Change::CreateRecord { draft, .. } = &parsed
-                        && let Some(actor) = actor
-                    {
-                        if let Some(selector) =
-                            protein::read_rules::effective_predicate(&self.store, actor).await?
-                        {
-                            let mut family = std::collections::HashSet::new();
-                            for assertion in &draft.assertions {
-                                family.extend(
-                                    store::concepts::ancestors_including(
-                                        &self.store.pool,
-                                        &assertion.predicate,
-                                    )
-                                    .await?,
-                                );
-                            }
-                            if draft.matches(&selector, &family, draft.validate()?) != Some(true) {
-                                continue;
-                            }
-                        }
-                    }
-                    bytes += size;
-                    changes.push(json!({"uid":uid,"actor":author,"base_revision":base,"revision":revision,"change":parsed,"status":state,"reviewed_by":reviewer,"created_at":at}));
-                }
-                outcome.data = Some(json!({"changes":changes,"next_cursor":next_cursor}));
+                outcome.data = Some(
+                    self.workspace_history(actor, &workspace, before.as_deref())
+                        .await?,
+                );
             }
             Command::Delete {
                 workspace,
@@ -1740,6 +1823,7 @@ impl Engine {
             .await
             .map_err(crate::record_policy::denied)?;
         let mut proposed = hosted.clone();
+        change_valid(change)?;
         apply(&mut proposed, change)?;
         if matches!(change, Change::Policy { .. })
             && !policy_records(&proposed.policy).is_empty()
@@ -1839,19 +1923,23 @@ impl Engine {
         let _import = self.import_lock.lock().await;
         let mut tx = store::write_tx(&self.store.pool).await?;
         self.require_login_on(&mut tx).await?;
-        if let Some((original, result)) = store::sqlx::query_as::<_, (String, String)>("SELECT payload,result FROM workspace_receipt WHERE workspace_uid=? AND actor_uid=? AND request_id=?").bind(workspace).bind(owner).bind(request_id).fetch_optional(&mut *tx).await? {
-            if original != payload { return Err(invalid("Workspace request identity was reused for different content")); }
-            return Ok(ActionOutcome { data: Some(serde_json::from_str(&result)?), ..Default::default() });
-        }
         let hosted = load(&mut tx, workspace).await?;
-        if hosted.revision != current.revision {
-            return Err(stale());
-        }
         self.workspace_admission_on(&mut tx, actor, &hosted).await?;
         self.workspace_permission_on(&mut tx, actor, &hosted, permission)
             .await?;
+        if let Some((original, result, authority)) = store::sqlx::query_as::<_, (String, String, Option<String>)>("SELECT payload,result,effect_authority FROM workspace_receipt WHERE workspace_uid=? AND actor_uid=? AND request_id=?").bind(workspace).bind(owner).bind(request_id).fetch_optional(&mut *tx).await? {
+            if original != payload { return Err(invalid("Workspace request identity was reused for different content")); }
+            let data: Value = serde_json::from_str(&result)?;
+            let proposal = data["proposal"].as_str().ok_or_else(|| invalid("Proposal unavailable"))?;
+            self.require_change_access_on(&mut tx, actor, workspace, proposal).await?;
+            if let Some(approval) = authority {
+                approval::replay(self, &mut tx, &hosted, actor, &data, &approval).await?;
+            }
+            return Ok(ActionOutcome { data: Some(data), ..Default::default() });
+        }
         let now = nucleus::execution::now();
         let mut proposed = hosted.clone();
+        let mut effect_authority = None;
         let (change, author, proposal, approved, apply_now) = match &command {
             Command::Propose {
                 change,
@@ -1862,11 +1950,18 @@ impl Engine {
                     return Err(invalid("Choose an existing workspace base revision"));
                 }
                 change_valid(change)?;
-                let pending = sensitive(&hosted, change)
-                    || (*base_revision != hosted.revision
-                        && !independent_since(&mut tx, &hosted, *base_revision, change).await?);
+                let sensitive = sensitive(&hosted, change);
+                let rebase = if *base_revision != hosted.revision && !sensitive {
+                    Some(independent_since(&mut tx, &hosted, *base_revision, change).await?)
+                } else {
+                    None
+                };
+                let pending = sensitive || matches!(rebase, Some(Rebase::Conflict));
                 if let Err(error) = apply(&mut proposed, change) {
-                    if !pending || *base_revision == hosted.revision {
+                    if !pending
+                        || *base_revision == hosted.revision
+                        || matches!(change, Change::Presentation { .. })
+                    {
                         return Err(error);
                     }
                     proposed = hosted.clone();
@@ -1877,7 +1972,28 @@ impl Engine {
                     return Err(invalid("Review the pending changes before submitting more"));
                 }
                 let admission = crate::login::capture_workspace_origin(actor)?;
-                store::sqlx::query("INSERT INTO workspace_change(uid,workspace_uid,actor_uid,base_revision,change,status,created_at,author_admission) VALUES(?,?,?,?,?,?,?,?)").bind(&uid).bind(workspace).bind(owner).bind(base_revision).bind(serde_json::to_string(change)?).bind(if pending { "pending" } else { "applied" }).bind(now.to_rfc3339()).bind(admission).execute(&mut *tx).await?;
+                let approval::Review {
+                    condition,
+                    record_scope,
+                } = approval::condition(&mut tx, &hosted, *base_revision, &proposed, change, actor)
+                    .await?;
+                if condition.is_some()
+                    && *base_revision != hosted.revision
+                    && !matches!(rebase, Some(Rebase::SeparateCards))
+                {
+                    return Err(stale());
+                }
+                effect_authority = approval::confirm(
+                    &mut tx,
+                    &hosted,
+                    actor,
+                    actor,
+                    request_id,
+                    None,
+                    condition.as_deref(),
+                )
+                .await?;
+                store::sqlx::query("INSERT INTO workspace_change(uid,workspace_uid,actor_uid,base_revision,change,status,created_at,author_admission,effect_condition,record_scope) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(&uid).bind(workspace).bind(owner).bind(base_revision).bind(serde_json::to_string(change)?).bind(if pending { "pending" } else { "applied" }).bind(now.to_rfc3339()).bind(admission).bind(condition).bind(record_scope).execute(&mut *tx).await?;
                 (change.clone(), owner.to_owned(), uid, false, !pending)
             }
             Command::Review {
@@ -1889,12 +2005,22 @@ impl Engine {
                 if *expected_revision != hosted.revision {
                     return Err(stale());
                 }
-                let row: Option<(String,String,String,Option<String>)> = store::sqlx::query_as("SELECT actor_uid,change,status,author_admission FROM workspace_change WHERE uid=? AND workspace_uid=?").bind(proposal).bind(workspace).fetch_optional(&mut *tx).await?;
-                let (author, raw, state, admission) =
+                type ProposalRow = (String, String, String, Option<String>, Option<String>);
+                let row: Option<ProposalRow> = store::sqlx::query_as(
+                    "SELECT actor_uid,change,status,author_admission,effect_condition
+                     FROM workspace_change WHERE uid=? AND workspace_uid=?",
+                )
+                .bind(proposal)
+                .bind(workspace)
+                .fetch_optional(&mut *tx)
+                .await?;
+                let (author, raw, state, admission, original) =
                     row.ok_or_else(|| invalid("Proposal unavailable"))?;
                 if state != "pending" {
                     return Err(invalid("This proposal has already been reviewed"));
                 }
+                self.require_change_access_on(&mut tx, actor, workspace, proposal)
+                    .await?;
                 let change: Change = serde_json::from_str(&raw)?;
                 if *approve {
                     crate::login::require_workspace_origin_on(
@@ -1904,6 +2030,30 @@ impl Engine {
                     )
                     .await?;
                     apply(&mut proposed, &change)?;
+                    let author = (!author.is_empty()).then_some(author.as_str());
+                    let condition = approval::condition(
+                        &mut tx,
+                        &hosted,
+                        hosted.revision,
+                        &proposed,
+                        &change,
+                        author,
+                    )
+                    .await?
+                    .condition;
+                    effect_authority = approval::confirm(
+                        &mut tx,
+                        &hosted,
+                        actor,
+                        author,
+                        request_id,
+                        Some((proposal, original.as_deref())),
+                        condition.as_deref(),
+                    )
+                    .await?;
+                } else {
+                    approval::confirm(&mut tx, &hosted, actor, actor, request_id, None, None)
+                        .await?;
                 }
                 (change, author, proposal.clone(), true, *approve)
             }
@@ -1959,7 +2109,10 @@ impl Engine {
                     now,
                 )
                 .await?;
-            if matches!(change, Change::Add { .. } | Change::Configure { .. }) {
+            if matches!(
+                change,
+                Change::Add { .. } | Change::Configure { .. } | Change::Presentation { .. }
+            ) {
                 self.workspace_controls_ceiling_on(&mut tx, &proposed)
                     .await?;
             }
@@ -2005,7 +2158,7 @@ impl Engine {
             .await?;
         }
         let data = json!({"proposal":proposal,"state":if apply_now { "applied" } else if approved { "rejected" } else { "pending" }, "revision":hosted.revision + i64::from(apply_now)});
-        store::sqlx::query("INSERT INTO workspace_receipt(workspace_uid,actor_uid,request_id,payload,result) VALUES(?,?,?,?,?)").bind(workspace).bind(owner).bind(request_id).bind(payload).bind(serde_json::to_string(&data)?).execute(&mut *tx).await?;
+        store::sqlx::query("INSERT INTO workspace_receipt(workspace_uid,actor_uid,request_id,payload,result,effect_authority) VALUES(?,?,?,?,?,?)").bind(workspace).bind(owner).bind(request_id).bind(payload).bind(serde_json::to_string(&data)?).bind(effect_authority).execute(&mut *tx).await?;
         tx.commit().await?;
         let mut outcome = ActionOutcome {
             data: Some(data),

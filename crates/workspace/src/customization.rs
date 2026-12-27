@@ -356,6 +356,7 @@ fn appearance(
                 i,
                 ItemStyle {
                     kind: style.kind,
+                    workspace: style.workspace,
                     own: TokenOverrides::default(),
                 },
             );

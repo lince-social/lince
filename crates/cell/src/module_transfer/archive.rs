@@ -1,4 +1,5 @@
 use super::*;
+use crate::owner_backup::projects::transfer_files;
 use engine::edit_journal;
 use lince_journal::{DirStorage, model::ModelStore};
 use std::{
@@ -100,7 +101,9 @@ fn checked(root: &Path, name: &str) -> io::Result<PathBuf> {
         || path
             .components()
             .any(|c| !matches!(c, Component::Normal(_)))
-        || (name != DATABASE && !TREES.iter().any(|folder| path.starts_with(folder)))
+        || (name != DATABASE
+            && !TREES.iter().any(|folder| path.starts_with(folder))
+            && !(path.parent() == Some(Path::new("workspaces")) && name.ends_with(".lingua")))
     {
         return Err(invalid("Unexpected recovery path"));
     }
@@ -116,7 +119,14 @@ pub(super) fn copy_file(from: &Path, to: Option<&Path>) -> io::Result<Entry> {
     let mut out = if let Some(to) = to {
         let parent = to.parent().ok_or_else(|| invalid("Missing destination"))?;
         fs::create_dir_all(parent)?;
-        Some(File::create_new(to)?)
+        let mut options = File::options();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        Some(options.open(to)?)
     } else {
         None
     };
@@ -228,12 +238,14 @@ fn collect(root: &Path, rel: &Path, names: &mut BTreeSet<String>) -> io::Result<
     }
     Ok(())
 }
-fn data_files(root: &Path) -> io::Result<BTreeSet<String>> {
+fn data_files(root: &Path) -> io::Result<BTreeMap<String, String>> {
+    let mut paths = transfer_files(root)?;
     let mut names = BTreeSet::new();
     for tree in TREES {
         collect(root, Path::new(tree), &mut names)?;
     }
-    Ok(names)
+    paths.extend(names.into_iter().map(|name| (name.clone(), name)));
+    Ok(paths)
 }
 fn sync_directories(root: &Path, files: &BTreeMap<String, Entry>) -> io::Result<()> {
     let mut dirs = BTreeSet::new();
@@ -258,6 +270,13 @@ async fn rehearse(
     files: &BTreeMap<String, Entry>,
     before: &Cut,
 ) -> io::Result<Recovery> {
+    let projects = transfer_files(dir)?;
+    if !projects
+        .keys()
+        .eq(files.keys().filter(|name| name.starts_with("workspaces/")))
+    {
+        return Err(invalid("Incomplete workspace project inventory"));
+    }
     let mut journals = BTreeMap::new();
     let scene = dir.join("scene");
     if scene.is_dir() {
@@ -411,8 +430,8 @@ pub(super) async fn capture(pair: &Exchange, proposal: Proposal) -> io::Result<V
     let db = dir.join(DATABASE);
     let before_replay = database::capture(pair, &db).await.map_err(invalid)?;
     files.insert(DATABASE.into(), copy_file(&db, None)?);
-    for name in &names {
-        let path = checked(source, name)?;
+    for (name, origin) in &names {
+        let path = checked(source, origin)?;
         let entry = copy_file(&path, Some(&dir.join(name)))?;
         files.insert(name.clone(), entry);
     }
@@ -422,8 +441,8 @@ pub(super) async fn capture(pair: &Exchange, proposal: Proposal) -> io::Result<V
     if names != data_files(source)? {
         return Err(invalid("The asset list changed while the Cell was stopped"));
     }
-    for name in names {
-        if files[&name] != copy_file(&checked(source, &name)?, None)? {
+    for (name, origin) in names {
+        if files[&name] != copy_file(&checked(source, &origin)?, None)? {
             return Err(invalid(format!("Changed source {name}")));
         }
     }

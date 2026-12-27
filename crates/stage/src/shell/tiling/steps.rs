@@ -184,7 +184,7 @@ impl<H: Host> Stage<H> {
         {
             self.owner_moved(item);
         }
-        self.placements_changed_by_user(&[(row, true)]);
+        self.placements_changed_by_user(&[(row, centre, Some(size))]);
     }
 }
 

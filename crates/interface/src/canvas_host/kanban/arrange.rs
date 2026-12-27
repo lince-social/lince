@@ -45,7 +45,7 @@ pub(in crate::canvas_host) fn handle(host: &mut Host, req: Request) {
         if ops.is_empty() {
             return Ok(());
         }
-        host.commit(version, ops, refresh, &scene, Box::new(|| true))?;
+        host.commit_editor((nucleus::canvas::Editor::Kanban, scene.placements[&req.board].workspace), version, ops, refresh, &scene, Box::new(|| true))?;
         Ok(())
     })();
     if let (Err(e), Some(status)) = (result, req.status) {

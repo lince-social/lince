@@ -96,14 +96,10 @@ impl<H: Host> Stage<H> {
             })
             .collect();
         if rows.is_empty() {
-            self.send_ui(UiEvent::CommandRefused {
-                command: cmd,
-                reason: "Select an item first.".into(),
-            });
             return true;
         }
         match cmd {
-            command::PIN_TOGGLE => self.toggle_pins(cmd, &rows),
+            command::PIN_TOGGLE => self.toggle_pins(&rows),
             command::BRING_TO_FRONT => self.restack_rows(&rows, true, true),
             command::BRING_FORWARD => self.restack_rows(&rows, true, false),
             command::SEND_BACKWARD => self.restack_rows(&rows, false, false),
@@ -112,23 +108,14 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    fn pin_refusal(&self, row: Row) -> Option<&'static str> {
-        if self.is_graph_card(row) || self.is_anchored_card(row) {
-            return Some(
-                "A card of a graph stays with its owner: it cannot be pinned to the screen.",
-            );
-        }
-        if self.screen.fills.contains_key(&row)
+    fn pin_blocked(&self, row: Row) -> bool {
+        self.is_graph_card(row)
+            || self.is_anchored_card(row)
+            || self.screen.fills.contains_key(&row)
             || self.shell.tiling.bits(row)
                 & (lince_scene::PlacementFlags::FULLSCREEN | lince_scene::PlacementFlags::MAXIMISED)
                 != 0
-        {
-            return Some("Leave fullscreen or maximised before pinning to the screen.");
-        }
-        if self.shell.placements.flags[row as usize] & pl_flags::ANCHORED != 0 {
-            return Some("An element that follows a window keeps its place beside it.");
-        }
-        None
+            || self.shell.placements.flags[row as usize] & pl_flags::ANCHORED != 0
     }
 
     fn shown_box(&self, row: Row) -> Option<([f32; 2], [f32; 2], f32)> {
@@ -156,7 +143,7 @@ impl<H: Host> Stage<H> {
         Some((top_left, size, k as f32))
     }
 
-    fn toggle_pins(&mut self, cmd: u32, rows: &[Row]) {
+    fn toggle_pins(&mut self, rows: &[Row]) {
         let pinned =
             |s: &Self, r: Row| s.is_screen_workspace(s.shell.placements.workspace[r as usize]);
         let mut ops = Vec::new();
@@ -187,15 +174,10 @@ impl<H: Host> Stage<H> {
             self.save_action(ops);
             return;
         }
-        if let Some(reason) = rows
+        if rows
             .iter()
-            .filter(|&&r| !pinned(self, r))
-            .find_map(|&r| self.pin_refusal(r))
+            .any(|&r| !pinned(self, r) && self.pin_blocked(r))
         {
-            self.send_ui(UiEvent::CommandRefused {
-                command: cmd,
-                reason: reason.into(),
-            });
             return;
         }
         for &row in rows {

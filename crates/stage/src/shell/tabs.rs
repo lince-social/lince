@@ -412,22 +412,12 @@ impl<H: Host> Stage<H> {
         if !matches!(cmd, command::TAB_GROUP | command::TAB_ADD) {
             return false;
         }
-        let refuse = |s: &mut Self, reason: &str| {
-            s.send_ui(lince_wire::UiEvent::CommandRefused {
-                command: cmd,
-                reason: reason.into(),
-            })
-        };
         let strip = self
             .canvas_view(self.seat.output)
             .map(|v| self.shell.views[v as usize].workspace)
             .and_then(|ws| self.shell.tiling.strips.get(&ws))
             .filter(|s| s.mode != TileMode::Off);
         let Some(s) = strip else {
-            refuse(
-                self,
-                "Compact presentation is available while the workspace is tiled.",
-            );
             return true;
         };
         let chosen: Vec<Row> = self
@@ -443,22 +433,10 @@ impl<H: Host> Stage<H> {
             .filter(|&r| s.find(r).is_some())
             .or_else(|| chosen.first().copied());
         let Some((target, (c, t))) = target.and_then(|r| s.find(r).map(|at| (r, at))) else {
-            refuse(
-                self,
-                "Choose an eligible non-floating item outside a compact group.",
-            );
             return true;
         };
         let grouped = s.columns[c].tiles[t].members.len() > 1;
-        if cmd == command::TAB_GROUP && grouped {
-            refuse(
-                self,
-                "Choose an eligible non-floating item outside a compact group.",
-            );
-            return true;
-        }
-        if cmd == command::TAB_ADD && !grouped {
-            refuse(self, "The original item is no longer in a compact group.");
+        if (cmd == command::TAB_ADD) != grouped {
             return true;
         }
         let members: Vec<Placed> = chosen
@@ -467,10 +445,6 @@ impl<H: Host> Stage<H> {
             .filter_map(|r| self.placed(r))
             .collect();
         let (Some(into), false) = (self.placed(target), members.is_empty()) else {
-            refuse(
-                self,
-                "Select the other tiled items of this workspace to put in the group.",
-            );
             return true;
         };
         self.join_tile(&members, into);

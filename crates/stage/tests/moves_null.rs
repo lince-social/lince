@@ -113,9 +113,8 @@ impl Rig {
         let deadline = Instant::now() + PATIENCE;
         loop {
             while let Some(e) = self.content.ui_rx.recv() {
-                if let UiEvent::CommandRefused { command, reason } = e
-                    && command == cmd
-                {
+                if let UiEvent::CommandRefused { command, reason } = e {
+                    assert_eq!(command, cmd, "unexpected notice: {reason}");
                     return reason.to_string();
                 }
             }
@@ -251,21 +250,29 @@ fn moving_a_mounted_window_updates_its_room_before_the_next_key() {
 }
 
 #[test]
-fn the_selection_moves_to_workspace_n_once_the_program_saved_it_or_hears_why_not() {
+fn blocked_commands_are_silent_but_a_failed_move_reports_why() {
     let (mut r, [e1, e2, e3], [a, b, c], [b_pid, e1_pid, e3_pid]) = start();
     let to_b = command::move_to_workspace(1);
-    r.command(to_b);
-    assert_eq!(
-        r.refused(to_b),
-        "Select an item to move it to another workspace."
-    );
+    r.call(move |s| {
+        for cmd in [
+            to_b,
+            command::FOCUS_MONITOR_UP,
+            command::ITEM_WIDTH_GROW,
+            command::TAB_GROUP,
+            command::PIN_TOGGLE,
+            command::BRING_TO_FRONT,
+        ] {
+            assert_eq!(s.asked_command(cmd), Some(true));
+        }
+        assert!(s.take_workspace_moves().is_empty());
+    });
     r.focus(e1);
-    let past = command::move_to_workspace(5);
-    r.command(past);
-    assert_eq!(r.refused(past), "There is no workspace 6 to move to.");
-    let to_a = command::move_to_workspace(0);
-    r.command(to_a);
-    assert_eq!(r.refused(to_a), "Already in workspace 1.");
+    r.call(|s| {
+        for cmd in [command::move_to_workspace(5), command::move_to_workspace(0)] {
+            assert_eq!(s.asked_command(cmd), Some(true));
+        }
+        assert!(s.take_workspace_moves().is_empty());
+    });
     r.command(to_b);
     let m = r.take_move();
     assert_eq!(

@@ -1,5 +1,4 @@
 use super::*;
-use lince_wire::UiEvent;
 
 const RESIZE_STEP: f32 = 64.0;
 const MIN_BOX: [f32; 2] = [48.0, 24.0];
@@ -79,30 +78,18 @@ impl<H: Host> Stage<H> {
     }
 
     pub(super) fn step_command(&mut self, cmd: u32) {
-        let refuse = |s: &mut Self, reason: &str| {
-            s.send_ui(UiEvent::CommandRefused {
-                command: cmd,
-                reason: reason.into(),
-            })
-        };
         let edit_size = self.screen.edit && cmd != command::ROW_HEIGHT_NEXT;
         let Some(row) = self.command_target(edit_size) else {
-            return refuse(self, "Focus an item before changing its size.");
+            return;
         };
         if self.shell.tiling.bits(row) & (PlacementFlags::FULLSCREEN | PlacementFlags::MAXIMISED)
             != 0
         {
-            return refuse(
-                self,
-                "Leave fullscreen or maximised before changing the size.",
-            );
+            return;
         }
         let ws = self.shell.placements.workspace[row as usize];
         if self.is_screen_workspace(ws) && !self.workspace_control(row) {
-            return refuse(
-                self,
-                "An element pinned to the screen keeps the size its pin gives it.",
-            );
+            return;
         }
         let cycle = cmd == command::ROW_HEIGHT_NEXT;
         let axis = usize::from(matches!(
@@ -120,7 +107,7 @@ impl<H: Host> Stage<H> {
         let step = self.shell.tiling.resize_step.unwrap_or(RESIZE_STEP);
         if !self.tiled_member(row) {
             if cycle {
-                return refuse(self, "Row-height presets require a tiled row.");
+                return;
             }
             return self.step_own_size(row, axis, sign * step);
         }
@@ -128,10 +115,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         if s.mode != TileMode::Columns {
-            return refuse(
-                self,
-                "This layout gives every item an equal slot: use scrolling columns to size one.",
-            );
+            return;
         }
         let (Some((_, rect)), Some((c, t))) = (s.arranged_for, s.find(row)) else {
             return;
@@ -142,10 +126,7 @@ impl<H: Host> Stage<H> {
             s.columns[c].width = WidthSpec::Px((now + sign * step).clamp(MIN_BOX[0], SLOT_LIMIT));
         } else {
             if s.columns[c].tiles.len() < 2 {
-                return refuse(
-                    self,
-                    "A tile alone in its column fills its height: put another in the column first.",
-                );
+                return;
             }
             let specs: Vec<HeightSpec> = s.columns[c].tiles.iter().map(|t| t.height).collect();
             let now = tile_heights(&specs, rect[3], g)[t];

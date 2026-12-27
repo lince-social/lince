@@ -339,17 +339,24 @@ impl Feed {
         &mut self,
         earlier: bool,
         save: impl FnOnce(Vec<SceneOp>) -> bool,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         let mut rows = self.ordered();
-        let at = rows.iter().position(|(_, w)| w.pid == self.active && w.trashed.is_none())
-            .ok_or("Choose a live workspace first.")?;
+        let Some(at) = rows
+            .iter()
+            .position(|(_, w)| w.pid == self.active && w.trashed.is_none())
+        else {
+            return Ok(false);
+        };
         let next = if earlier {
             (0..at).rev().find(|&i| rows[i].1.trashed.is_none())
         } else {
             (at + 1..rows.len()).find(|&i| rows[i].1.trashed.is_none())
-        }.ok_or("There is no workspace in that direction.")?;
+        };
+        let Some(next) = next else {
+            return Ok(false);
+        };
         if rows[at].1.temporary || rows[next].1.temporary {
-            return Err("Keep the temporary workspace before changing its order.");
+            return Ok(false);
         }
         rows.swap(at, next);
         let changes: Vec<_> = rows.into_iter().enumerate()
@@ -369,7 +376,7 @@ impl Feed {
         for (slot, _, order) in changes {
             self.workspaces[slot].order = order;
         }
-        Ok(())
+        Ok(true)
     }
 
     pub fn load_of(ops: &[SceneOp]) -> Option<crate::spaces::Load> {
@@ -1352,12 +1359,14 @@ fn run_command(w: &mut World, components: &Workspace, path: &str) {
             let result = sh.feed.borrow_mut().move_active(
                 id == "workspace.move-earlier", |ops| sh.adder.save(ops),
             );
-            if let Err(why) = result {
-                w.notices.push(Arc::from(why));
-                return;
+            match result {
+                Ok(true) => {
+                    sh.adder.order(sh.feed.borrow().order());
+                    set_workspaces(w, &sh);
+                }
+                Ok(false) => {}
+                Err(why) => w.notices.push(Arc::from(why)),
             }
-            sh.adder.order(sh.feed.borrow().order());
-            set_workspaces(w, &sh);
         }
         "edit.toggle" | "edit.toggle-native" => {
             let on = components.edit_mode(w);
@@ -1486,6 +1495,27 @@ mod tests {
             crate::commands::table(),
             PathBuf::from("/nonexistent/interface.lingua"),
         )
+    }
+
+    #[test]
+    fn workspace_order_skips_blocked_moves_and_reports_failed_saves() {
+        let (s, a, b) = scene();
+        let mut f = feed(&s, a);
+        let no_save = |_| panic!("blocked move attempted a save");
+        assert_eq!(f.move_active(true, no_save), Ok(false));
+        f.workspaces[1].temporary = true;
+        assert_eq!(f.move_active(false, no_save), Ok(false));
+        f.workspaces[1].temporary = false;
+        f.active = Pid::NIL;
+        assert_eq!(f.move_active(false, no_save), Ok(false));
+        f.active = a;
+        assert_eq!(
+            f.move_active(false, |_| false),
+            Err("The new workspace order could not be saved.")
+        );
+        assert_eq!(f.order(), [a, b]);
+        assert_eq!(f.move_active(false, |_| true), Ok(true));
+        assert_eq!(f.order(), [b, a]);
     }
 
     #[test]

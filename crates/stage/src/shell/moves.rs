@@ -39,17 +39,7 @@ impl<H: Host> Stage<H> {
         if k >= 256 {
             return false;
         }
-        let refuse = |s: &mut Self, reason: &str| {
-            s.send_ui(UiEvent::CommandRefused {
-                command: cmd,
-                reason: reason.into(),
-            })
-        };
         let Some(to) = self.shell.switching.order.get(k as usize).copied() else {
-            refuse(
-                self,
-                &format!("There is no workspace {} to move to.", k + 1),
-            );
             return true;
         };
         let mut rows: Vec<Row> = self.seat.selection.rows().to_vec();
@@ -60,7 +50,7 @@ impl<H: Host> Stage<H> {
                 Target::None => {}
             }
         }
-        self.ask_workspace_move(cmd, to, rows, &format!("Already in workspace {}.", k + 1));
+        self.ask_workspace_move(cmd, to, rows);
         true
     }
 
@@ -70,22 +60,10 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let rows: Vec<Row> = self.window_row(window).into_iter().collect();
-        self.ask_workspace_move(cmd, to, rows, "The window is in that workspace already.")
+        self.ask_workspace_move(cmd, to, rows)
     }
 
-    pub(crate) fn ask_workspace_move(
-        &mut self,
-        cmd: u32,
-        to: u8,
-        mut rows: Vec<Row>,
-        there: &str,
-    ) -> bool {
-        let refuse = |s: &mut Self, reason: &str| {
-            s.send_ui(UiEvent::CommandRefused {
-                command: cmd,
-                reason: reason.into(),
-            })
-        };
+    pub(crate) fn ask_workspace_move(&mut self, cmd: u32, to: u8, mut rows: Vec<Row>) -> bool {
         let pl = &self.shell.placements;
         rows.retain(|&r| {
             !self.workspace_control(r)
@@ -94,12 +72,7 @@ impl<H: Host> Stage<H> {
                     .get(r as usize)
                     .is_some_and(|f| f & pl_flags::REMOVED == 0)
         });
-        if rows.is_empty() {
-            refuse(self, "Select an item to move it to another workspace.");
-            return false;
-        }
         if rows.iter().any(|&r| self.is_graph_card(r)) {
-            refuse(self, "A card of a graph stays with its owner.");
             return false;
         }
         let canvas_of = |s: &Self, r: Row| {
@@ -108,7 +81,6 @@ impl<H: Host> Stage<H> {
         };
         rows.retain(|&r| canvas_of(self, r) != to);
         if rows.is_empty() {
-            refuse(self, there);
             return false;
         }
         let pl = &self.shell.placements;
@@ -140,7 +112,7 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn ask_portal_move(&mut self, row: Row, to: u8, position: WorldPos) {
         let from = self.shell.placements.workspace[row as usize];
-        if self.ask_workspace_move(0, to, vec![row], "Already in that workspace.")
+        if self.ask_workspace_move(0, to, vec![row])
             && let Some(workspace_move) = self.shell.moves.last_mut()
         {
             workspace_move.landing = Some(PortalLanding { from, position });

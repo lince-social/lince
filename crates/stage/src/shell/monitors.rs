@@ -2,7 +2,6 @@ use crate::host::Host;
 use crate::shell::placements::Row;
 use crate::stage::Stage;
 use lince_scene::TileMode;
-use lince_wire::UiEvent;
 use lince_wire::screen::command;
 
 pub(crate) fn towards(rects: &[[f64; 4]], from: usize, dir: [i32; 2]) -> Option<usize> {
@@ -29,15 +28,6 @@ fn direction(cmd: u32) -> [i32; 2] {
         1 => [1, 0],
         2 => [0, -1],
         _ => [0, 1],
-    }
-}
-
-fn side(dir: [i32; 2]) -> &'static str {
-    match dir {
-        [-1, 0] => "on the left",
-        [1, 0] => "on the right",
-        [0, -1] => "above",
-        _ => "below",
     }
 }
 
@@ -71,10 +61,6 @@ impl<H: Host> Stage<H> {
             .and_then(|k| towards(&picked, k, dir))
             .map(|k| shown[k]);
         let (Some(to), Some(here)) = (to, self.canvas_view(from)) else {
-            self.send_ui(UiEvent::CommandRefused {
-                command: cmd,
-                reason: format!("There is no monitor {}.", side(dir)).into(),
-            });
             return true;
         };
         let Some(there) = self.canvas_view(to) else {
@@ -110,7 +96,7 @@ impl<H: Host> Stage<H> {
                         .flat_map(|t| t.members.iter().copied())
                         .collect();
                 }
-                if self.ask_workspace_move(cmd, ws_there, rows, "Already on that monitor.") {
+                if self.ask_workspace_move(cmd, ws_there, rows) {
                     self.pointer_to_output(to);
                 }
             }

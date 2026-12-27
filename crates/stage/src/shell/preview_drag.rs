@@ -282,10 +282,6 @@ impl<H: Host> Stage<H> {
             return false;
         }
         if self.is_graph_card(row) {
-            self.send_ui(UiEvent::CommandRefused {
-                command: command::PREVIEW_MOVE,
-                reason: "A card of a graph stays with its owner.".into(),
-            });
             return false;
         }
         let placements = vec![MovedPlacement {

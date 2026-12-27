@@ -141,6 +141,8 @@ enum PendState {
     Copied,
 }
 
+type OpaqueRegion = Arc<[[i32; 4]]>;
+
 #[derive(Debug)]
 struct Pending {
     serial: u64,
@@ -152,6 +154,7 @@ struct Pending {
     wants_feedback: bool,
     release: Option<SyncPoint>,
     view: SurfaceView,
+    opaque: Option<OpaqueRegion>,
     fifo_barrier: bool,
 }
 
@@ -165,6 +168,7 @@ struct Queued {
     wants_feedback: bool,
     release: Option<SyncPoint>,
     view: SurfaceView,
+    opaque: Option<OpaqueRegion>,
     fifo_barrier: bool,
     fifo_wait: bool,
     target_time: Option<Ns>,
@@ -190,6 +194,7 @@ pub(crate) struct SurfaceEntry {
     window: Option<u32>,
     current_release: Option<SyncPoint>,
     view: SurfaceView,
+    opaque: Option<OpaqueRegion>,
     input: Option<Box<[InputRect]>>,
     y_inverted: bool,
     queue: std::collections::VecDeque<Queued>,
@@ -267,8 +272,7 @@ pub(crate) struct Surfaces {
     release_points: VecDeque<(u64, SyncPoint)>,
     pub(crate) sync_errors: u64,
     pub(crate) planes: Planes,
-    opaque: HashMap<u64, Vec<[i32; 4]>>,
-    opaque_pending: HashMap<u64, Vec<[i32; 4]>>,
+    client_opaque: HashMap<u64, OpaqueRegion>,
     queued: Vec<u64>,
     barriers: Vec<u64>,
     msc: Vec<(Ns, u64)>,
@@ -435,14 +439,17 @@ impl Surfaces {
     }
 
     fn region_covers(&self, surface: u64, size: [f32; 2]) -> bool {
-        self.opaque.get(&surface).is_some_and(|rects| {
-            rects.iter().any(|r| {
-                r[0] <= 0
-                    && r[1] <= 0
-                    && (r[0] + r[2]) as f32 >= size[0]
-                    && (r[1] + r[3]) as f32 >= size[1]
+        self.surfaces
+            .get(&surface)
+            .and_then(|s| s.opaque.as_ref())
+            .is_some_and(|rects| {
+                rects.iter().any(|r| {
+                    r[0] <= 0
+                        && r[1] <= 0
+                        && (r[0] + r[2]) as f32 >= size[0]
+                        && (r[1] + r[3]) as f32 >= size[1]
+                })
             })
-        })
     }
 
     pub(crate) fn program_cursor_image(
@@ -862,21 +869,28 @@ impl<H: Host> Stage<H> {
 
     pub fn destroy_buffer(&mut self, buffer: u64) {
         self.forget_capture_buffer(buffer);
-        let held = self.surfaces.surfaces.values().any(|s| {
-            s.current == Some(buffer)
-                || s.pending.as_ref().is_some_and(|p| p.buffer == buffer)
-                || s.queue.iter().any(|q| q.buffer == buffer)
-        });
-        if held {
-            if let Some(b) = self.surfaces.buffers.get_mut(&buffer) {
-                b.destroyed = true;
-            }
-        } else {
-            self.forget_buffer(buffer);
+        if let Some(b) = self.surfaces.buffers.get_mut(&buffer) {
+            b.destroyed = true;
+            self.forget_destroyed_buffer(buffer);
         }
     }
 
-    fn forget_buffer(&mut self, buffer: u64) {
+    fn forget_destroyed_buffer(&mut self, buffer: u64) {
+        if !self
+            .surfaces
+            .buffers
+            .get(&buffer)
+            .is_some_and(|b| b.destroyed)
+        {
+            return;
+        }
+        if self.surfaces.surfaces.values().any(|s| {
+            s.current == Some(buffer)
+                || s.pending.as_ref().is_some_and(|p| p.buffer == buffer)
+                || s.queue.iter().any(|q| q.buffer == buffer)
+        }) {
+            return;
+        }
         if let Some(b) = self.surfaces.buffers.remove(&buffer)
             && let BufKind::Dmabuf { tex, .. } = b.kind
         {
@@ -893,14 +907,7 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.surfaces.events.push(SurfaceEvent::Release { buffer });
-        if self
-            .surfaces
-            .buffers
-            .get(&buffer)
-            .is_some_and(|b| b.destroyed)
-        {
-            self.forget_buffer(buffer);
-        }
+        self.forget_destroyed_buffer(buffer);
     }
 
     pub(crate) fn plane_holds(&mut self, o: usize, buffer: u64) {
@@ -951,16 +958,12 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn set_opaque_region(&mut self, surface: u64, rects: &[[i32; 4]]) {
-        self.surfaces.opaque_pending.insert(surface, rects.to_vec());
-    }
-
-    fn apply_opaque_region(&mut self, surface: u64) {
-        if let Some(rects) = self.surfaces.opaque_pending.remove(&surface) {
-            if rects.is_empty() {
-                self.surfaces.opaque.remove(&surface);
-            } else {
-                self.surfaces.opaque.insert(surface, rects);
-            }
+        if rects.is_empty() {
+            self.surfaces.client_opaque.remove(&surface);
+        } else {
+            self.surfaces
+                .client_opaque
+                .insert(surface, Arc::from(rects));
         }
     }
 
@@ -1154,6 +1157,7 @@ impl<H: Host> Stage<H> {
                 window: None,
                 current_release: None,
                 view: SurfaceView::default(),
+                opaque: None,
                 input: None,
                 y_inverted: false,
                 queue: std::collections::VecDeque::new(),
@@ -1168,6 +1172,7 @@ impl<H: Host> Stage<H> {
             self.surfaces.surfaces.insert(surface, entry);
         }
         let view = commit_view(&commit);
+        let opaque = self.surfaces.client_opaque.get(&surface).cloned();
         if let Some(hotspot) = commit.cursor_hotspot {
             self.cursor_committed(surface, commit.attach, hotspot);
         }
@@ -1204,6 +1209,7 @@ impl<H: Host> Stage<H> {
                     wants_feedback,
                     release,
                     view,
+                    opaque,
                     fifo_barrier,
                     fifo_wait,
                     target_time,
@@ -1240,23 +1246,31 @@ impl<H: Host> Stage<H> {
                     self.surfaces.owing.push(surface);
                 }
                 let size = s.size;
-                if s.view != view {
-                    s.view = view;
-                    if s.tex != 0 {
-                        let rec = Surfaces::record(s.tex, size, s.y_inverted, &view, s.flags);
-                        let slot = s.slot;
-                        self.tables.surfaces.write(slot, rec);
-                        self.damage_surface_whole(surface);
+                if let Some(q) = s.queue.back_mut() {
+                    q.view = view;
+                    q.opaque = opaque;
+                } else if let Some(p) = s.pending.as_mut() {
+                    p.view = view;
+                    p.opaque = opaque;
+                } else {
+                    s.opaque = opaque;
+                    if s.view != view {
+                        s.view = view;
+                        if s.tex != 0 {
+                            let rec = Surfaces::record(s.tex, size, s.y_inverted, &view, s.flags);
+                            self.tables.surfaces.write(s.slot, rec);
+                            self.damage_surface_whole(surface);
+                        }
                     }
-                } else if !damage.is_empty() {
+                    self.refresh_surface_flags(surface);
+                    if let Some(w) = self.surfaces.window_of(surface) {
+                        self.refresh_occluder(w);
+                    }
+                }
+                if !damage.is_empty() {
                     self.damage_surface(surface, &clip_rects(&damage, size));
                 } else if wants_frame {
                     self.dirty_surface_outputs(surface);
-                }
-                self.apply_opaque_region(surface);
-                self.refresh_surface_flags(surface);
-                if let Some(w) = self.surfaces.window_of(surface) {
-                    self.refresh_occluder(w);
                 }
             }
             Attach::Detach => {
@@ -1271,6 +1285,7 @@ impl<H: Host> Stage<H> {
                 let old_release = s.current_release.take();
                 let old = s.current.take();
                 s.tex = 0;
+                s.opaque = opaque;
                 let slot = s.slot;
                 if wants_frame {
                     s.frame_requested = true;
@@ -1286,7 +1301,6 @@ impl<H: Host> Stage<H> {
                 }
                 self.surfaces.foreign_update(old_foreign, None);
                 self.damage_surface_whole(surface);
-                self.apply_opaque_region(surface);
                 if let Some(w) = self.surfaces.window_of(surface) {
                     self.refresh_occluder(w);
                 }
@@ -1305,6 +1319,7 @@ impl<H: Host> Stage<H> {
             wants_feedback,
             release,
             view,
+            opaque,
             fifo_barrier,
             ..
         } = q;
@@ -1391,6 +1406,7 @@ impl<H: Host> Stage<H> {
             wants_feedback,
             release,
             view,
+            opaque,
             fifo_barrier,
         });
         match state {
@@ -1508,14 +1524,7 @@ impl<H: Host> Stage<H> {
                 self.surfaces
                     .events
                     .push(SurfaceEvent::Release { buffer: q.buffer });
-                if self
-                    .surfaces
-                    .buffers
-                    .get(&q.buffer)
-                    .is_some_and(|b| b.destroyed)
-                {
-                    self.forget_buffer(q.buffer);
-                }
+                self.forget_destroyed_buffer(q.buffer);
             }
             if let Some(r) = q.release {
                 self.signal_release(&r);
@@ -1527,8 +1536,7 @@ impl<H: Host> Stage<H> {
     pub fn destroy_surface(&mut self, surface: u64) {
         self.capture_window_gone(surface);
         self.surfaces.cursors.remove(&surface);
-        self.surfaces.opaque.remove(&surface);
-        self.surfaces.opaque_pending.remove(&surface);
+        self.surfaces.client_opaque.remove(&surface);
         self.drain_queue(surface);
         self.supersede_pending(surface, None);
         let last = self.gfx.last_submitted();
@@ -2038,14 +2046,8 @@ impl<H: Host> Stage<H> {
                 .events
                 .push(SurfaceEvent::Release { buffer: p.buffer });
         }
-        if Some(p.buffer) != next
-            && self
-                .surfaces
-                .buffers
-                .get(&p.buffer)
-                .is_some_and(|b| b.destroyed)
-        {
-            self.destroy_buffer(p.buffer);
+        if Some(p.buffer) != next {
+            self.forget_destroyed_buffer(p.buffer);
         }
         if let Some(r) = p.release {
             self.signal_release(&r);
@@ -2278,6 +2280,7 @@ impl<H: Host> Stage<H> {
             s.tex = tex;
             s.size = size;
             s.view = p.view;
+            s.opaque = p.opaque;
             s.y_inverted = y_inverted;
             let old_release = std::mem::replace(&mut s.current_release, p.release.clone());
             if p.wants_frame {
@@ -2320,10 +2323,9 @@ impl<H: Host> Stage<H> {
             }
             self.surfaces.foreign_update(old_foreign, foreign);
             if destroyed_shm {
-                self.destroy_buffer(p.buffer);
+                self.forget_destroyed_buffer(p.buffer);
             }
             self.damage_surface(surface, &damage);
-            self.apply_opaque_region(surface);
             self.refresh_surface_flags(surface);
             if let Some(w) = self.surfaces.window_of(surface) {
                 self.refresh_occluder(w);
@@ -2955,6 +2957,124 @@ fn room_density(camera: &lince_world::camera::Camera, height: f32, pose: &Pose) 
 mod tests {
     use super::*;
     use crate::harness::{NullStageConfig, spawn_null};
+
+    fn buffer() -> DmabufDesc {
+        DmabufDesc {
+            fourcc: drm_format::ARGB8888,
+            width: 200,
+            height: 100,
+            modifier: drm_format::MOD_LINEAR,
+            y_inverted: false,
+            planes: vec![crate::surfaces::DmabufPlane {
+                fd: rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC).unwrap(),
+                offset: 0,
+                stride: 800,
+            }],
+        }
+    }
+
+    #[test]
+    fn a_destroyed_buffer_stays_imported_through_the_last_surface_using_it() {
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            s.import_dmabuf(1, &buffer()).unwrap();
+            for surface in [10, 20] {
+                s.commit(
+                    surface,
+                    Commit {
+                        attach: Attach::Buffer(1),
+                        ..Default::default()
+                    },
+                );
+            }
+            let tex = s.surface_probe(20).unwrap().tex;
+            assert_ne!(tex, 0);
+            s.destroy_buffer(1);
+            s.destroy_surface(10);
+            assert!(s.surfaces.buffers.contains_key(&1));
+            assert_eq!(s.surfaces.foreign, [tex]);
+            assert_eq!(s.surface_probe(20).unwrap().current, Some(1));
+            s.destroy_surface(20);
+            assert!(!s.surfaces.buffers.contains_key(&1));
+            assert!(s.surfaces.foreign.is_empty());
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[test]
+    fn viewport_and_opacity_latch_with_their_fenced_or_timed_buffers() {
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            for b in 1..=3 {
+                s.import_dmabuf(b, &buffer()).unwrap();
+            }
+            s.commit(
+                10,
+                Commit {
+                    attach: Attach::Buffer(1),
+                    ..Default::default()
+                },
+            );
+            let size = [200., 100.];
+            let tree = [TreeSurface {
+                surface: 10,
+                offset: [0.; 2],
+                size,
+            }];
+            let window = s.map_window(ws, Pose::flat(0., 0.), size, &tree).unwrap();
+            s.surfaces.windows[window as usize].views = 1 << view;
+            let gate = rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC).unwrap();
+            s.commit(
+                10,
+                Commit {
+                    attach: Attach::Buffer(2),
+                    ready: Some(gate.try_clone().unwrap()),
+                    ..Default::default()
+                },
+            );
+            let crop = Some([10., 0., 100., 80.]);
+            s.set_opaque_region(10, &[[0, 0, 200, 100]]);
+            s.commit(
+                10,
+                Commit {
+                    source: crop,
+                    ..Default::default()
+                },
+            );
+            let old = &s.surfaces.surfaces[&10];
+            assert_eq!(old.current, Some(1));
+            assert_eq!(old.view.source, None);
+            assert_eq!(old.flags, 0);
+            let later = now_ns() + 10_000_000_000;
+            s.commit(
+                10,
+                Commit {
+                    attach: Attach::Buffer(3),
+                    target_time: Some(later),
+                    source: crop,
+                    ..Default::default()
+                },
+            );
+            s.set_opaque_region(10, &[]);
+            s.commit(10, Commit::default());
+            rustix::io::write(&gate, &1u64.to_ne_bytes()).unwrap();
+            s.latch_surfaces(now_ns());
+            let second = &s.surfaces.surfaces[&10];
+            assert_eq!(second.current, Some(2));
+            assert_eq!(second.view.source, crop);
+            assert_eq!(second.flags, surface_flags::OPAQUE);
+            s.latch_surfaces(later);
+            let third = &s.surfaces.surfaces[&10];
+            assert_eq!(third.current, Some(3));
+            assert_eq!(third.view.source, None);
+            assert_eq!(third.flags, 0);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[test]
     fn a_panel_shield_leaves_the_bar_clickable_and_an_empty_overlay_allows_external_panning() {

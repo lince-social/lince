@@ -175,7 +175,11 @@ pub(crate) fn solid_record(session: &Session, part_path: &str) -> Result<Record,
     checked_record(session, part, &history)
 }
 
-pub(crate) fn checked_record(session: &Session, part: &str, history: &History) -> Result<Record, String> {
+pub(crate) fn checked_record(
+    session: &Session,
+    part: &str,
+    history: &History,
+) -> Result<Record, String> {
     let path = x::record_path(part);
     let bytes = session
         .bytes_of(&path)
@@ -183,7 +187,9 @@ pub(crate) fn checked_record(session: &Session, part: &str, history: &History) -
     let record = Record::from_json(bytes)?;
     record.at(&history.revision())?;
     if record.part != part {
-        return Err(format!("{path} measures a different part. Export it again."));
+        return Err(format!(
+            "{path} measures a different part. Export it again."
+        ));
     }
     check_imports(session, history)?;
     session.require_current(&path)?;
@@ -195,7 +201,10 @@ fn check_imports(session: &Session, history: &History) -> Result<(), String> {
         if history.feature(*id).is_some_and(|f| !f.suppressed)
             && session.sources().get(&imported.file).map(|s| &s.digest) != Some(&imported.sha256)
         {
-            return Err(format!("{} changed or is missing. Reimport it before using this part.", imported.file));
+            return Err(format!(
+                "{} changed or is missing. Reimport it before using this part.",
+                imported.file
+            ));
         }
     }
     Ok(())
@@ -239,7 +248,11 @@ pub(super) struct ImportSource {
 impl ImportSource {
     fn new(session: &Session, path: String, bytes: Vec<u8>) -> Self {
         let previous = session.sources().get(&path).map(|s| s.digest.clone());
-        Self { path, previous, bytes }
+        Self {
+            path,
+            previous,
+            bytes,
+        }
     }
 
     pub(super) fn check(&self, session: &Session, part: &str) -> Result<(), String> {
@@ -248,7 +261,10 @@ impl ImportSource {
             return Ok(());
         }
         if held.map(|s| &s.digest) != self.previous.as_ref() {
-            return Err(format!("{} changed during import. Preview the file again.", self.path));
+            return Err(format!(
+                "{} changed during import. Preview the file again.",
+                self.path
+            ));
         }
         for (path, source) in session.sources() {
             if path == part || x::part_of(path).is_none() {
@@ -339,10 +355,17 @@ fn import(
         w,
         move || evaluator::import(&file, &sent, &cancel),
         move |w, outcome: Result<ImportReport, String>| {
-            if x2.running.borrow_mut().take().is_none_or(|c| c.is_cancelled()) {
+            if x2
+                .running
+                .borrow_mut()
+                .take()
+                .is_none_or(|c| c.is_cancelled())
+            {
                 return w.set(x2.report, Arc::from("Import cancelled."));
             }
-            if v.shared(w).is_none_or(|s| !owner.ptr_eq(&Rc::downgrade(&s.session))) {
+            if v.shared(w)
+                .is_none_or(|s| !owner.ptr_eq(&Rc::downgrade(&s.session)))
+            {
                 return w.set(x2.report, Arc::from("Project changed during import."));
             }
             let report = match outcome {
@@ -428,7 +451,10 @@ fn preview_import(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, read: R
     }
     let existing = history.features.iter().find(|f| {
         f.kind == FeatureKind::Import
-            && history.imports.get(&f.id).is_some_and(|i| i.file == *target)
+            && history
+                .imports
+                .get(&f.id)
+                .is_some_and(|i| i.file == *target)
     });
     let change = match existing {
         Some(f) => Change::Reimport {
@@ -474,10 +500,18 @@ impl Snapshot {
     pub(super) fn part(shared: &super::Shared, path: &str) -> Result<Self, String> {
         let mut read = super::super::studies::Inputs::default();
         read.add(&shared.session.borrow(), path)?;
-        Ok(Self { path: path.to_owned(), owner: Rc::downgrade(&shared.session), read })
+        Ok(Self {
+            path: path.to_owned(),
+            owner: Rc::downgrade(&shared.session),
+            read,
+        })
     }
 
-    pub(super) fn freeze(shared: &super::Shared, path: &str, program: &Program) -> Result<Self, String> {
+    pub(super) fn freeze(
+        shared: &super::Shared,
+        path: &str,
+        program: &Program,
+    ) -> Result<Self, String> {
         let mut snapshot = Self::part(shared, path)?;
         for imported in imported_files(program) {
             snapshot.read.add(&shared.session.borrow(), &imported)?;
@@ -741,8 +775,15 @@ mod tests {
         let file = "mechanical/imports/foreign.step";
         let bytes = b"ISO-10303-21; original";
         let previous = ImportSource::new(&session, file.into(), b"replacement".to_vec());
-        session.stage_source(file, bytes.to_vec(), Role::Source).unwrap();
-        assert!(previous.check(&session, path).unwrap_err().contains("changed during import"));
+        session
+            .stage_source(file, bytes.to_vec(), Role::Source)
+            .unwrap();
+        assert!(
+            previous
+                .check(&session, path)
+                .unwrap_err()
+                .contains("changed during import")
+        );
         let body = BodyMeasure {
             body: "2".into(),
             volume_mm3: 24.,
@@ -767,10 +808,16 @@ mod tests {
         };
         let part = part_edit::propose(
             &part_edit::new_part("adapter").unwrap(),
-            &Change::Import { name: "foreign".into(), imported },
-        ).unwrap();
+            &Change::Import {
+                name: "foreign".into(),
+                imported,
+            },
+        )
+        .unwrap();
         let history = part.to_json();
-        session.stage_source(path, history.clone(), Role::Source).unwrap();
+        session
+            .stage_source(path, history.clone(), Role::Source)
+            .unwrap();
         let record = Record {
             schema: RECORD_SCHEMA.into(),
             part: "adapter".into(),
@@ -785,18 +832,22 @@ mod tests {
             step: None,
             build: None,
         };
-        session.stage_derived(
-            &x::record_path("adapter"),
-            record.to_json(),
-            vec![path.into(), file.into()],
-            PRODUCER.into(),
-        ).unwrap();
+        session
+            .stage_derived(
+                &x::record_path("adapter"),
+                record.to_json(),
+                vec![path.into(), file.into()],
+                PRODUCER.into(),
+            )
+            .unwrap();
         assert_eq!(solid_record(&session, path).unwrap().mass().0, 24.);
         model::part_design_with(path, &history, &session).unwrap();
         let identical = ImportSource::new(&session, file.into(), bytes.to_vec());
         identical.check(&session, "mechanical/second.json").unwrap();
         assert!(identical.edit(&session).is_none());
-        session.stage_source(file, b"ISO-10303-21; changed".to_vec(), Role::Source).unwrap();
+        session
+            .stage_source(file, b"ISO-10303-21; changed".to_vec(), Role::Source)
+            .unwrap();
         assert!(solid_record(&session, path).unwrap_err().contains(file));
         assert!(freshness_text(&session, path, &part).starts_with("Stale result"));
         assert!(model::part_design_with(path, &history, &session).is_err());

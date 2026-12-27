@@ -1453,7 +1453,9 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         (
             w.signal(kept.tab),
             w.signal(true),
-            w.signal(Arc::<str>::from("Start a project, open a file or explore an example.")),
+            w.signal(Arc::<str>::from(
+                "Start a project, open a file or explore an example.",
+            )),
             w.signal(0u64),
         )
     });

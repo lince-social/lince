@@ -35,7 +35,12 @@ impl Solids {
         self.inputs.borrow().as_ref()?.stale(w, view, editor)
     }
 
-    pub(super) fn measured_volume(&self, w: &mut World, view: &Castle, editor: &Editor) -> Option<f64> {
+    pub(super) fn measured_volume(
+        &self,
+        w: &mut World,
+        view: &Castle,
+        editor: &Editor,
+    ) -> Option<f64> {
         let _ = w.get(self.result);
         if self.stale(w, view, editor).is_some() {
             return None;
@@ -107,7 +112,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Solid evaluation", move |w| {
             let text = w.get(s.result);
-            if s.has_measurement.get() && let Some(why) = s.stale(w, &v, &e) {
+            if s.has_measurement.get()
+                && let Some(why) = s.stale(w, &v, &e)
+            {
                 return Arc::from(format!("Historical · {why} · Evaluate this part again."));
             }
             text
@@ -120,8 +127,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     {
         let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::button(w, row, "Show body", move |w| {
-            if let Some(why)=s.stale(w, &v, &e) {
-                return v.say(w,format!("Historical geometry · {why}"));
+            if let Some(why) = s.stale(w, &v, &e) {
+                return v.say(w, format!("Historical geometry · {why}"));
             }
             let typed = [body_field, section_field].map(|f| look::field_text(w, f));
             let (body, cut) = match &*s.answer.borrow() {
@@ -138,15 +145,17 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     {
         let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Body volume", move |w| {
-            let text=w.get(s.body);
-            s.stale(w, &v, &e).map_or(text, |why|Arc::from(format!("Historical · {why}")))
+            let text = w.get(s.body);
+            s.stale(w, &v, &e)
+                .map_or(text, |why| Arc::from(format!("Historical · {why}")))
         });
     }
     {
         let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Section area", move |w| {
-            let text=w.get(s.section);
-            s.stale(w, &v, &e).map_or(text, |why|Arc::from(format!("Historical · {why}")))
+            let text = w.get(s.section);
+            s.stale(w, &v, &e)
+                .map_or(text, |why| Arc::from(format!("Historical · {why}")))
         });
     }
 
@@ -173,7 +182,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Face matches", move |w| {
             let _ = w.get(s.result);
-            if let Some(why)=s.stale(w, &v, &e) { return Arc::from(format!("Historical · {why}")); }
+            if let Some(why) = s.stale(w, &v, &e) {
+                return Arc::from(format!("Historical · {why}"));
+            }
             Arc::from(faces_text(&s.answer.borrow()))
         });
     }
@@ -208,8 +219,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                 return v.say(w, "Open or start a project first.");
             };
             let open = current(&shared, &e).map(|(path, _, _)| path);
-            if let Some(why)=s.stale(w, &v, &e) {
-                return v.say(w,format!("Evaluate the current part first · {why}"));
+            if let Some(why) = s.stale(w, &v, &e) {
+                return v.say(w, format!("Evaluate the current part first · {why}"));
             }
             let answered = s.answer.borrow().clone();
             let faces = match (answered, open) {

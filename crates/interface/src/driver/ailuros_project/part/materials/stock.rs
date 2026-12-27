@@ -173,7 +173,13 @@ pub(super) fn controls(
         "Cut time s",
     ]
     .map(|label| {
-        field(w, row, label, "", if label == "Cut grams" { 170. } else { 105. })
+        field(
+            w,
+            row,
+            label,
+            "",
+            if label == "Cut grams" { 170. } else { 105. },
+        )
     });
     let (v, ed) = (view.clone(), editor.clone());
     let held = Rc::new(RefCell::new(None::<Assignment>));

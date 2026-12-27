@@ -170,7 +170,9 @@ pub(crate) fn design(
     if !part {
         return Err(what());
     }
-    let bytes = session.bytes_of(key).ok_or_else(|| format!("the project holds no {key}"))?;
+    let bytes = session
+        .bytes_of(key)
+        .ok_or_else(|| format!("the project holds no {key}"))?;
     let mut part = part_design_with(key, bytes, session)?;
     match super::super::part::materials::layups::active(session, key) {
         Ok(stacks) => for (scope, layers) in stacks {

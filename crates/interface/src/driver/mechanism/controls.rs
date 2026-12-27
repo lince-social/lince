@@ -41,14 +41,23 @@ impl Drafts {
 
     pub(super) fn reconcile(&self, old: &Definition, next: &Definition) {
         self.0.borrow_mut().retain(|form, draft| match *form {
-            Form::Body(id) => old.bodies.iter().find(|b| b.id == id)
+            Form::Body(id) => old
+                .bodies
+                .iter()
+                .find(|b| b.id == id)
                 .is_some_and(|b| next.bodies.contains(b)),
             Form::Joint(id) => {
-                let unchanged = id == 0 || old.joints.iter().find(|j| j.id == id)
-                    .is_some_and(|j| next.joints.contains(j));
-                unchanged && draft.ends.get().is_none_or(|ends| {
-                    ends.iter().all(|id| next.bodies.iter().any(|b| b.id == *id))
-                })
+                let unchanged = id == 0
+                    || old
+                        .joints
+                        .iter()
+                        .find(|j| j.id == id)
+                        .is_some_and(|j| next.joints.contains(j));
+                unchanged
+                    && draft.ends.get().is_none_or(|ends| {
+                        ends.iter()
+                            .all(|id| next.bodies.iter().any(|b| b.id == *id))
+                    })
             }
             Form::Gravity => old.gravity_m_s2 == next.gravity_m_s2,
             Form::Model => old.name == next.name,
@@ -65,7 +74,13 @@ struct Draft {
 }
 
 impl Draft {
-    fn field(self: &Rc<Self>, w: &mut World, parent: NodeIdx, name: &'static str, text: &str) -> NodeIdx {
+    fn field(
+        self: &Rc<Self>,
+        w: &mut World,
+        parent: NodeIdx,
+        name: &'static str,
+        text: &str,
+    ) -> NodeIdx {
         let initial = self.text.borrow().get(name).cloned();
         let field = look::field(w, parent, name, initial.as_deref().unwrap_or(text), 128);
         let draft = self.clone();
@@ -190,7 +205,12 @@ impl Editor {
             let page = self.page;
             look::button(w, row, "Edit body", move |w| w.set(page, Page::Bodies));
             choose(w, root, "Active body", names(m), self.selected);
-            let impulse = self.drafts.form(Form::Body(selected.unwrap_or(0))).field(w, root, "Push in X, Y, Z (N·s)", "0.03, 0, 0");
+            let impulse = self.drafts.form(Form::Body(selected.unwrap_or(0))).field(
+                w,
+                root,
+                "Push in X, Y, Z (N·s)",
+                "0.03, 0, 0",
+            );
             self.button(w, root, "Apply push", move |e, w| {
                 let id = selected.ok_or("Choose a body.")?;
                 let p = numbers(w, impulse, "push")?;
@@ -448,7 +468,11 @@ impl Editor {
             .find(|j| Some(j.id) == selected)
             .unwrap_or(&new);
         let draft = self.drafts.form(Form::Joint(j.id));
-        let [a, b] = draft.ends.get().unwrap_or(j.bodies).map(|id| w.signal(Some(id)));
+        let [a, b] = draft
+            .ends
+            .get()
+            .unwrap_or(j.bodies)
+            .map(|id| w.signal(Some(id)));
         let pair = look::wrap_row(w, root);
         for (label, sig) in [("First body", a), ("Second body", b)] {
             let column = look::form_column(w, pair, 160.);
@@ -461,7 +485,9 @@ impl Editor {
         let options = draft.clone();
         w.effect(move |w| {
             options.kind.set(Some(w.get(kind)));
-            options.ends.set(Some([a, b].map(|id| w.get(id).unwrap_or(0))));
+            options
+                .ends
+                .set(Some([a, b].map(|id| w.get(id).unwrap_or(0))));
         });
         look::label(w, root, look::SMALL, look::MUTED, "Joint type");
         dropdown::dropdown(
@@ -593,7 +619,10 @@ impl Editor {
 
     pub(super) fn portable(self: &Rc<Self>, w: &mut World, root: NodeIdx, m: &Definition) {
         look::section_heading(w, root, "Definition");
-        let name = self.drafts.form(Form::Model).field(w, root, "Model name", &m.name);
+        let name = self
+            .drafts
+            .form(Form::Model)
+            .field(w, root, "Model name", &m.name);
         self.button(w, root, "Rename model", move |e, w| {
             let name = look::field_text(w, name);
             e.edit(w, |m| {

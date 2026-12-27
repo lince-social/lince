@@ -703,14 +703,21 @@ fn check_step_plate(
     if !reader.is_file() {
         return Err("STEP dimensions require the Brepkit adapter".into());
     }
-    let report = super::solids::import_with(&reader, "mechanical/imports/trial.step", step, cancel)?;
+    let report =
+        super::solids::import_with(&reader, "mechanical/imports/trial.step", step, cancel)?;
     let Some(part) = &report.imported else {
         return Err(report.summary());
     };
     let size = part.extent_mm.map(|[lo, hi]| hi - lo);
     let expected = [plate.width, plate.depth, plate.height];
-    if size.iter().zip(expected).any(|(a, b)| (a - b).abs() > ANALYTIC_LENGTH_MM) {
-        return Err(format!("STEP dimensions {size:?} mm differ from {expected:?} mm"));
+    if size
+        .iter()
+        .zip(expected)
+        .any(|(a, b)| (a - b).abs() > ANALYTIC_LENGTH_MM)
+    {
+        return Err(format!(
+            "STEP dimensions {size:?} mm differ from {expected:?} mm"
+        ));
     }
     let center = part.extent_mm.map(|[lo, hi]| (lo + hi) / 2.);
     if part.cylinders.is_empty() {
@@ -721,7 +728,10 @@ fn check_step_plate(
         if (face.radius_mm * 2. - plate.bore).abs() > ANALYTIC_LENGTH_MM
             || dz.abs() < 1. - ANALYTIC_LENGTH_MM
         {
-            return Err(format!("STEP bore differs from the vertical Ø{} mm bore", plate.bore));
+            return Err(format!(
+                "STEP bore differs from the vertical Ø{} mm bore",
+                plate.bore
+            ));
         }
         let [x, y, z] = face.origin_mm;
         for cap in part.extent_mm[2] {

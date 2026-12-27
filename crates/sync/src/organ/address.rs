@@ -100,7 +100,10 @@ pub(super) fn editor(
     section(w, root, look::tr_text("Registered address"));
     let uid = string(row, "uid").to_owned();
     let kept = drafts.0.borrow().get(&uid).cloned();
-    let original = w.signal(kept.as_ref().map_or_else(|| Address::from(row), |(base, _)| base.clone()));
+    let original = w.signal(
+        kept.as_ref()
+            .map_or_else(|| Address::from(row), |(base, _)| base.clone()),
+    );
     let target = uid.clone();
     let latest = w.memo(move |w| {
         rows(&w.get(snap), "organs")
@@ -133,9 +136,16 @@ pub(super) fn editor(
     let key = uid.clone();
     w.effect(move |w| {
         let base = w.get(original);
-        let Some((name, _)) = w.field_value(fields.name) else { return };
-        let Some((address, _)) = w.field_value(fields.address) else { return };
-        let draft = Address { name: name.to_string(), address: address.to_string() };
+        let Some((name, _)) = w.field_value(fields.name) else {
+            return;
+        };
+        let Some((address, _)) = w.field_value(fields.address) else {
+            return;
+        };
+        let draft = Address {
+            name: name.to_string(),
+            address: address.to_string(),
+        };
         if draft == base {
             saved.forget(&key);
         } else {

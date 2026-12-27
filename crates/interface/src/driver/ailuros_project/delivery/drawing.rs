@@ -496,17 +496,20 @@ fn sheet(
             id: feature.id,
         };
         let label = feature_label(&history, feature);
-        let intact = |bore: &cad::Reference, unresolved: &mut Vec<String>, process: &mut Vec<String>| {
-            if built.drilled.contains_key(bore) {
-                return true;
-            }
-            if built.references.contains(bore) {
-                unresolved.push(format!("{label} · {bore} is clipped. Review the opening before drilling."));
-            } else {
-                process.push(format!("{label} · {bore} removed by a later operation"));
-            }
-            false
-        };
+        let intact =
+            |bore: &cad::Reference, unresolved: &mut Vec<String>, process: &mut Vec<String>| {
+                if built.drilled.contains_key(bore) {
+                    return true;
+                }
+                if built.references.contains(bore) {
+                    unresolved.push(format!(
+                        "{label} · {bore} is clipped. Review the opening before drilling."
+                    ));
+                } else {
+                    process.push(format!("{label} · {bore} removed by a later operation"));
+                }
+                false
+            };
         if feature.kind == FeatureKind::Hole {
             let bore = cad::Reference::new(feature.id, "face", "bore");
             let centre = [p.get("x_mm").unwrap_or(0.), p.get("y_mm").unwrap_or(0.)];
@@ -632,7 +635,9 @@ fn sheet(
                         if intact(&bore, &mut unresolved, &mut process) {
                             drills.push(format!(
                                 "⌀{} at ({}, {}) ({label}, copy {k})",
-                                round(d), round(x), round(y)
+                                round(d),
+                                round(x),
+                                round(y)
                             ));
                         }
                     }
@@ -651,7 +656,10 @@ fn sheet(
                     context.holes.insert(bore.clone(), ([x, cy], d));
                     if intact(&bore, &mut unresolved, &mut process) {
                         drills.push(format!(
-                            "⌀{} at ({}, {}) ({label})", round(d), round(x), round(cy)
+                            "⌀{} at ({}, {}) ({label})",
+                            round(d),
+                            round(x),
+                            round(cy)
                         ));
                     }
                 }
@@ -851,7 +859,8 @@ fn sheet(
         && let Some(name) = x::part_of(part)
     {
         let path = x::record_path(name);
-        match super::super::part::exchange::checked_record(session, name, &history).map(|r| r.extent())
+        match super::super::part::exchange::checked_record(session, name, &history)
+            .map(|r| r.extent())
         {
             Ok(e) => stock = Some((extent(e), format!("the kernel's extent in {path}"))),
             Err(why) => unresolved.push(format!("no stock size: {why}")),

@@ -91,7 +91,10 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
     println!("brepkit qualification: {q:?}");
     assert!(q.step_readback.passed(), "{q:?}");
     let mismatch = &comparison.qualifications["equal-volume/brepkit"];
-    assert!(matches!(&mismatch.step_readback, Verdict::Failed(why) if why.contains("dimensions")), "{mismatch:?}");
+    assert!(
+        matches!(&mismatch.step_readback, Verdict::Failed(why) if why.contains("dimensions")),
+        "{mismatch:?}"
+    );
     for (name, verdict) in [
         ("topology", &q.topology),
         ("precision", &q.precision),

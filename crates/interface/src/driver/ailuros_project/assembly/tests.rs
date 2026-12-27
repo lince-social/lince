@@ -129,8 +129,10 @@ fn a_part_is_boxed_by_its_extent_and_refined_at_its_bore() {
     let (session, _) = lince_ailuros_project::session::Session::new_project(
         "Plate",
         lince_ailuros_project::session::Seed::Sheet,
-    ).unwrap();
-    let design = model::part_design_with("mechanical/plate.json", &bytes, &session).expect("a design");
+    )
+    .unwrap();
+    let design =
+        model::part_design_with("mechanical/plate.json", &bytes, &session).expect("a design");
     let [one] = design.blocks.as_slice() else {
         panic!("one block: {:?}", design.blocks);
     };

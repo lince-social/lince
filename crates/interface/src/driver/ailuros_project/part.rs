@@ -200,10 +200,14 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         details,
         move |w| {
             let _ = w.get(selected.tick);
-            active.shared(w).and_then(|shared| {
-                let _ = w.get(shared.turn);
-                current(&shared, &selected).map(|_| ())
-            }).into_iter().collect()
+            active
+                .shared(w)
+                .and_then(|shared| {
+                    let _ = w.get(shared.turn);
+                    current(&shared, &selected).map(|_| ())
+                })
+                .into_iter()
+                .collect()
         },
         move |w, host, _| {
             let section = look::column(w, host, look::CASTLE_GAP);
@@ -741,7 +745,9 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 if let Some(why) = snapshot.stale(w, &v, &e) {
                     return Arc::from(format!("Historical · {why} · Compare kernels again."));
                 }
-                if w.field_value(step_field).is_none_or(|(s, _)| s.trim() != file.trim()) {
+                if w.field_value(step_field)
+                    .is_none_or(|(s, _)| s.trim() != file.trim())
+                {
                     return Arc::from("Historical · Part STEP changed. Compare kernels again.");
                 }
             }
@@ -792,42 +798,60 @@ fn part_details(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<
             w.set_image_pixels(picture, SECTION, section_pixels(shown.as_ref()));
         });
     }
-    status(w, section, view, editor, "Part features", |_, _, part| match part {
-        None => "no part".to_owned(),
-        Some((_, history, _)) => features_text(&history),
-    });
-    status(w, section, view, editor, "Part planes", |_, editor, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        let built = cad::evaluate(&history).ok();
-        let planes: Vec<String> = history
-            .features
-            .iter()
-            .filter(|f| f.kind == FeatureKind::Plane && !f.suppressed)
-            .map(|f| {
-                let z = built
-                    .as_ref()
-                    .and_then(|b| b.anchor_mm(&cad::Reference::new(f.id, "plane", "base")))
-                    .map_or("unresolved".to_owned(), |p| format!("z = {} mm", number(p[2])));
-                let chosen = if editor.plane.get() == Some(f.id) {
-                    " (chosen)"
-                } else {
-                    ""
-                };
-                format!("plane {} at {z}{chosen}", f.id.0)
-            })
-            .collect();
-        if planes.is_empty() {
-            "no plane · press Add plane".to_owned()
-        } else {
-            planes.join(" · ")
-        }
-    });
+    status(
+        w,
+        section,
+        view,
+        editor,
+        "Part features",
+        |_, _, part| match part {
+            None => "no part".to_owned(),
+            Some((_, history, _)) => features_text(&history),
+        },
+    );
+    status(
+        w,
+        section,
+        view,
+        editor,
+        "Part planes",
+        |_, editor, part| {
+            let Some((_, history, _)) = part else {
+                return "no part".to_owned();
+            };
+            let built = cad::evaluate(&history).ok();
+            let planes: Vec<String> = history
+                .features
+                .iter()
+                .filter(|f| f.kind == FeatureKind::Plane && !f.suppressed)
+                .map(|f| {
+                    let z = built
+                        .as_ref()
+                        .and_then(|b| b.anchor_mm(&cad::Reference::new(f.id, "plane", "base")))
+                        .map_or("unresolved".to_owned(), |p| {
+                            format!("z = {} mm", number(p[2]))
+                        });
+                    let chosen = if editor.plane.get() == Some(f.id) {
+                        " (chosen)"
+                    } else {
+                        ""
+                    };
+                    format!("plane {} at {z}{chosen}", f.id.0)
+                })
+                .collect();
+            if planes.is_empty() {
+                "no plane · press Add plane".to_owned()
+            } else {
+                planes.join(" · ")
+            }
+        },
+    );
     let (v, e) = (view.clone(), editor.clone());
     let measures = w.memo(move |w| {
         let _ = w.get(e.tick);
-        let Some(shared) = v.shared(w) else { return None };
+        let Some(shared) = v.shared(w) else {
+            return None;
+        };
         let _ = w.get(shared.turn);
         let (path, history, _) = current(&shared, &e)?;
         let result = match cad::evaluate(&history) {
@@ -845,8 +869,13 @@ fn part_details(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<
             ),
             Ok(built) => {
                 let volume = e.solids.measured_volume(w, &v, &e).or_else(|| {
-                    exchange::checked_record(&shared.session.borrow(), lince_world::cad::exchange::part_of(&path)?, &history)
-                        .ok().map(|record| record.mass().0)
+                    exchange::checked_record(
+                        &shared.session.borrow(),
+                        lince_world::cad::exchange::part_of(&path)?,
+                        &history,
+                    )
+                    .ok()
+                    .map(|record| record.mass().0)
                 });
                 match volume {
                     Some(volume) => (
@@ -868,12 +897,19 @@ fn part_details(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<
     value(w, section, "Part volume", move |w| {
         Arc::from(w.read(measures).map(|pair| pair.1).unwrap_or_default())
     });
-    value_line(w, section, view, editor, "Bracket reference", |_, _, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        bracket_reference(&history)
-    });
+    value_line(
+        w,
+        section,
+        view,
+        editor,
+        "Bracket reference",
+        |_, _, part| {
+            let Some((_, history, _)) = part else {
+                return "no part".to_owned();
+            };
+            bracket_reference(&history)
+        },
+    );
     status(w, section, view, editor, "Part mounts", |_, _, part| {
         let Some((_, history, _)) = part else {
             return "no part".to_owned();
@@ -949,7 +985,11 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
             kernels::compare_shapes(&[shape], &cancel).map(|c| summary(&c, &plate, &analytic))
         },
         move |w, outcome: Result<String, String>| {
-            if e.comparing.borrow_mut().take().is_none_or(|cancel| cancel.is_cancelled()) {
+            if e.comparing
+                .borrow_mut()
+                .take()
+                .is_none_or(|cancel| cancel.is_cancelled())
+            {
                 return w.set(e.kernels, Arc::from("Comparison cancelled."));
             }
             let text = match outcome {

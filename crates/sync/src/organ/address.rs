@@ -28,9 +28,12 @@ impl Drafts {
     }
 
     pub(super) fn retain_addresses(&self, data: &Value) {
-        self.0.borrow_mut().retain(|uid, _| {
+        self.0.borrow_mut().retain(|uid, (_, draft)| {
             rows(data, "organs").iter().any(|r| {
-                r["uid"] == uid.as_str() && r["slug"] != "local-organ" && !r["contact"].is_object()
+                r["uid"] == uid.as_str()
+                    && r["slug"] != "local-organ"
+                    && !r["contact"].is_object()
+                    && Address::from(r) != *draft
             })
         });
     }

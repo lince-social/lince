@@ -147,6 +147,29 @@ fn address_drafts_follow_the_uid_and_reload_discards_only_the_selected_one() {
 }
 
 #[test]
+fn a_save_completed_away_from_the_organ_becomes_the_next_edit_base() {
+    let (mut d, calls) = loaded();
+    click(&mut d, "North");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    d.w().set_field_text(name, "Updated");
+    d.pump();
+    click(&mut d, "Save Organ");
+    click(&mut d, "Organs");
+    finish(&mut d, &calls, json!({}));
+    snapshot(
+        &mut d,
+        &calls,
+        json!({"organs":[{"uid":"a","head":"Updated","body":"https://north.example"}]}),
+    );
+    click(&mut d, "Updated");
+    let name = d.find(Role::TextInput, "Name").unwrap();
+    d.w().set_field_text(name, "Next");
+    click(&mut d, "Save Organ");
+    assert!(d.find(Role::Button, "Confirm").is_none());
+    assert_eq!(calls.borrow().len(), 3);
+}
+
+#[test]
 fn same_names_keep_their_uid_after_filtering_and_reordering() {
     let (mut d, calls) = loaded();
     let first = json!({"uid":"abc1","head":"Lúcia","body":"https://north.example"});

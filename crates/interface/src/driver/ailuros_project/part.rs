@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use lince_ailuros_project::Error;
@@ -49,14 +49,74 @@ struct Editor {
 
 #[derive(Clone)]
 struct Proposal {
-    owner: std::rc::Weak<Shared>,
+    owner: Weak<Shared>,
     path: String,
     base: Vec<u8>,
     preview: Preview,
     import: Option<exchange::ImportSource>,
 }
 
+impl Proposal {
+    fn current(&self, shared: &Rc<Shared>) -> bool {
+        self.owner.ptr_eq(&Rc::downgrade(shared))
+            && shared.session.borrow().bytes_of(&self.path) == Some(self.base.as_slice())
+    }
+}
+
+#[derive(Default)]
+struct PartDraft {
+    part: Option<String>,
+    plane: Option<FeatureId>,
+    proposal: Option<Proposal>,
+    reuse: Option<Arc<str>>,
+}
+
 impl Editor {
+    fn follow_project(self: &Rc<Self>, w: &mut World, view: &Rc<Castle>) {
+        let (v, e) = (view.clone(), self.clone());
+        let mut active = Weak::<Shared>::new();
+        let mut drafts = Vec::<(Weak<Shared>, PartDraft)>::new();
+        w.effect(move |w| {
+            let shared = v.shared(w);
+            let next = shared.as_ref().map(Rc::downgrade).unwrap_or_default();
+            let switched = !active.ptr_eq(&next);
+            if switched {
+                drafts.retain(|(owner, _)| owner.strong_count() > 0);
+                let draft = drafts
+                    .iter()
+                    .position(|(owner, _)| owner.ptr_eq(&next))
+                    .map(|i| drafts.swap_remove(i).1)
+                    .unwrap_or_default();
+                let previous = PartDraft {
+                    part: e.part.replace(draft.part),
+                    plane: e.plane.replace(draft.plane),
+                    proposal: e.proposal.replace(draft.proposal),
+                    reuse: w.peek(e.reuse),
+                };
+                if active.strong_count() > 0 {
+                    drafts.push((active.clone(), previous));
+                }
+                active = next;
+                w.set(
+                    e.reuse,
+                    draft
+                        .reuse
+                        .unwrap_or_else(|| Arc::from("no preview evaluated yet")),
+                );
+            }
+            let stale = shared.is_some_and(|s| {
+                let _ = w.get(s.turn);
+                e.proposal.borrow().as_ref().is_some_and(|p| !p.current(&s))
+            });
+            if stale {
+                e.proposal.borrow_mut().take();
+            }
+            if switched || stale {
+                e.bump(w);
+            }
+        });
+    }
+
     fn bump(&self, w: &mut World) {
         let n = w.peek(self.tick).unwrap_or(0);
         w.set(self.tick, n.wrapping_add(1));
@@ -133,6 +193,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         rebuilds: RefCell::new(cad::Rebuilds::new()),
         reuse: w.signal(Arc::<str>::from("no preview evaluated yet")),
     });
+    editor.follow_project(w, view);
 
     let row = look::wrap_row(w, section);
     let name_field = labeled_field(w, row, "Part name", "carrier", 150.);
@@ -1342,14 +1403,7 @@ fn accept(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>) {
             ),
         );
     }
-    let now = shared
-        .session
-        .borrow()
-        .bytes_of(&proposal.path)
-        .map(<[u8]>::to_vec);
-    if !proposal.owner.ptr_eq(&Rc::downgrade(&shared))
-        || now.as_deref() != Some(proposal.base.as_slice())
-    {
+    if !proposal.current(&shared) {
         editor.proposal.borrow_mut().take();
         editor.bump(w);
         return view.say(

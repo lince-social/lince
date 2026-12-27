@@ -128,6 +128,7 @@ impl Access {
                 self.item_subtree(w, i, &mut nodes);
             }
         } else {
+            let mut added = FxHashSet::default();
             if self.items_gen != w.items_gen {
                 self.items_gen = w.items_gen;
                 let old = std::mem::take(&mut self.tree_items);
@@ -137,6 +138,7 @@ impl Access {
                 nodes.push((ROOT, root));
                 for i in items {
                     if !old.contains(&i) {
+                        added.insert(i);
                         self.item_subtree(w, i, &mut nodes);
                     }
                 }
@@ -146,6 +148,7 @@ impl Access {
             let mut detached = FxHashSet::default();
             for n in dirty {
                 if !w.rows.is_live(n)
+                    || added.contains(&w.rows.item[n as usize])
                     || w.items
                         .get(&w.rows.item[n as usize])
                         .is_some_and(|i| i.presentational)

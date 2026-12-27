@@ -182,6 +182,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_running_reader_receives_each_display_label_once() {
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::text::{FontDb, face_from_bytes};
+        use std::collections::HashSet;
+
+        let mut fonts = FontDb::default();
+        let bytes = include_bytes!("../../../institute/assets/fonts/Lato/Lato-Regular.ttf");
+        fonts.push(face_from_bytes(Arc::new(bytes.to_vec()), 0).unwrap());
+        let (content, block) = headless_content(Arc::new(fonts)).unwrap();
+        let mut stage = StageDouble::new(content, block, [1280.0, 720.0]);
+        stage.attach_reader();
+        assert!(
+            stage
+                .c
+                .take_access_updates()
+                .iter()
+                .any(|u| u.tree.is_some())
+        );
+        let displays = [(1, "eDP-1"), (2, "HDMI-A-1")].map(|(number, name)| Identified {
+            number,
+            name: name.into(),
+            width: 1280,
+            height: 720,
+            refresh_mhz: 60_000,
+            scale: 1.0,
+            workspace: 0,
+        });
+        let state = Rc::new(State::default());
+        show(stage.w(), &state, &displays);
+        stage.pump();
+        let mut labels = HashSet::new();
+        for update in stage.c.take_access_updates() {
+            let mut children = HashSet::new();
+            let mut nodes = HashSet::new();
+            for (id, node) in update.nodes {
+                for &child in node.children() {
+                    assert!(children.insert(child), "duplicate child {child:?}");
+                }
+                assert!(nodes.insert(id), "duplicate node {id:?}");
+                if let Some(label) = node.label() {
+                    labels.insert(label.to_owned());
+                }
+            }
+        }
+        assert!(displays.iter().all(|d| labels.contains(&d.heading())));
+    }
+
+    #[test]
     fn a_label_says_the_number_the_name_the_mode_and_the_scale() {
         let d = Identified {
             number: 2,

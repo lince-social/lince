@@ -3,7 +3,7 @@ use super::{Board, art};
 use lince_content::effect_preview::Preview;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
 use lince_controls::look::{self, DANGER, INK, SURFACE, faded, mixed, token};
 use lince_controls::theme::Token;
@@ -104,8 +104,43 @@ pub(super) struct Tile {
     last: Option<(Metrics, Face, bool)>,
 }
 
+pub(super) fn tiles(w: &mut World, node: NodeIdx, grid: Grid, side: Signal<f32>) -> Vec<Tile> {
+    let mut tiles = Vec::with_capacity(grid.len());
+    let mut rows = Vec::with_capacity(grid.rows);
+    let layer = LayoutStyle {
+        dir: Dir::Free,
+        ..LayoutStyle::default()
+    };
+    for row in 0..grid.rows {
+        let owner = w.owner_node(node, NodeKind::Box, layer, Visual::NONE);
+        let line = w.node(owner, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+        rows.push(line);
+        for col in 0..grid.cols {
+            let i = row * grid.cols + col;
+            tiles.push(Tile::new(w, line, grid, i));
+        }
+    }
+    w.effect(move |w| {
+        let side = w.get(side);
+        w.set_layout(
+            node,
+            layer.fixed(side * grid.cols as f32, side * grid.rows as f32),
+        );
+        for (row, &line) in rows.iter().enumerate() {
+            w.set_layout(
+                line,
+                LayoutStyle {
+                    free_pos: [0., row as f32 * side],
+                    ..LayoutStyle::row()
+                },
+            );
+        }
+    });
+    tiles
+}
+
 impl Tile {
-    pub fn new(w: &mut World, board: NodeIdx, grid: Grid, i: usize) -> Self {
+    fn new(w: &mut World, board: NodeIdx, grid: Grid, i: usize) -> Self {
         let node = w.node(board, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
         let label = w.label(
             node,
@@ -142,21 +177,24 @@ impl Tile {
         if last.is_some_and(|(m, f, _)| m == metrics && f == face) {
             return;
         }
-        w.set_layout(
-            self.node,
-            LayoutStyle::column()
-                .fixed(side, side)
-                .align(Align::Centre, Align::Centre),
-        );
-        if matches!(face, Face::Covered | Face::Open(_)) {
-            if w.strokes.contains_key(&self.label) {
-                w.set_strokes(self.label, Rc::from([]));
-                w.set_layout(self.label, LayoutStyle::default());
-            }
+        if last.is_none_or(|(m, _, _)| m.side != side) {
+            w.set_layout(
+                self.node,
+                LayoutStyle::column()
+                    .fixed(side, side)
+                    .align(Align::Centre, Align::Centre),
+            );
+        }
+        let size = side * 0.76;
+        if matches!(face, Face::Open(1..)) {
+            w.set_layout(self.label, LayoutStyle::default());
         } else {
-            let size = side * 0.76;
             w.set_layout(self.label, LayoutStyle::default().fixed(size, size));
+        }
+        if !matches!(face, Face::Covered | Face::Open(_)) {
             w.set_strokes(self.label, art::tile(face, size, cell.fill));
+        } else if w.strokes.contains_key(&self.label) {
+            w.set_strokes(self.label, Rc::from([]));
         }
         let text = if let Face::Open(n @ 1..) = face {
             style(w, self.label, side * 0.58, number(n));
@@ -164,7 +202,9 @@ impl Tile {
         } else {
             String::new()
         };
-        w.set_text(self.label, text.as_str().into());
+        if !text.is_empty() || last.is_some_and(|(_, f, _)| matches!(f, Face::Open(1..))) {
+            w.set_text(self.label, text.as_str().into());
+        }
         let value = match face {
             Face::Covered => "Covered",
             Face::Flag => "Flagged",
@@ -266,7 +306,7 @@ pub(super) fn toolbar(
     size: Signal<Bar>,
     reset: Signal<()>,
 ) {
-    let stats = w.node(bar, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let stats = w.owner_node(bar, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
     let mine = w.node(stats, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
     let counter = board.clone();
     let count = look::value_label(
@@ -359,7 +399,7 @@ pub(super) fn toolbar(
     button(w, actions, size, Tool::Reset, move |w| {
         let grid = board.game.borrow().grid;
         *board.game.borrow_mut() = Game::new(grid);
-        board.held.set(false);
+        board.release();
         w.set(board.cursor, None);
         w.set_focus(Some(board.node));
         w.notify(reset.id);

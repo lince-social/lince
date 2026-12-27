@@ -67,6 +67,7 @@ impl Grid {
 pub(super) struct Game {
     pub grid: Grid,
     pub phase: Phase,
+    pub changed_tiles: Vec<usize>,
     tiles: Vec<Tile>,
     mines: usize,
     flags: usize,
@@ -78,6 +79,7 @@ impl Game {
         Self {
             grid,
             phase: Phase::Ready,
+            changed_tiles: Vec::new(),
             tiles: vec![Tile::default(); grid.len()],
             mines: (grid.len() + 3) / 6,
             flags: 0,
@@ -132,6 +134,15 @@ impl Game {
         }
     }
 
+    fn open_safe(&mut self, i: usize) {
+        let tile = &mut self.tiles[i];
+        if !tile.open && !tile.flagged {
+            tile.open = true;
+            self.opened += 1;
+            self.changed_tiles.push(i);
+        }
+    }
+
     pub fn reveal(&mut self, i: usize) {
         if self.phase.finished() || self.face(i) != Face::Covered {
             return;
@@ -140,20 +151,18 @@ impl Game {
         if self.opened == 0 {
             self.plant(i);
         }
-        let mut pending = vec![i];
-        while let Some(j) = pending.pop() {
-            let tile = &mut self.tiles[j];
-            if tile.open || tile.flagged {
-                continue;
-            }
-            if tile.mine {
-                self.phase = Phase::Lost(self.phase.elapsed(), j);
-                return;
-            }
-            tile.open = true;
-            self.opened += 1;
-            if tile.nearby == 0 {
-                pending.extend(self.grid.neighbours(j));
+        if self.tiles[i].mine {
+            self.phase = Phase::Lost(self.phase.elapsed(), i);
+            return;
+        }
+        let mut next = self.changed_tiles.len();
+        self.open_safe(i);
+        while let Some(&j) = self.changed_tiles.get(next) {
+            next += 1;
+            if self.tiles[j].nearby == 0 {
+                for neighbour in self.grid.neighbours(j) {
+                    self.open_safe(neighbour);
+                }
             }
         }
         if self.opened + self.mines == self.grid.len() {
@@ -172,6 +181,7 @@ impl Game {
         self.start();
         let tile = &mut self.tiles[i];
         tile.flagged = !tile.flagged;
+        self.changed_tiles.push(i);
         if tile.flagged {
             self.flags += 1;
         } else {

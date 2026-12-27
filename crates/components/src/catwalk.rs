@@ -2,15 +2,16 @@ mod art;
 mod game;
 mod paint;
 
-use game::{Game, Grid, Phase};
+use game::{Face, Game, Grid, Phase};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Semantics};
-use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use lince_controls::look;
+use smallvec::SmallVec;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -69,21 +70,47 @@ struct Board {
     cursor: Signal<Option<usize>>,
     changed: Signal<()>,
     held: Cell<bool>,
+    pending_flags: RefCell<SmallVec<[usize; 4]>>,
 }
 
 impl Board {
+    fn release(&self) {
+        self.held.set(false);
+        self.pending_flags.borrow_mut().clear();
+    }
+
+    fn apply_space(&self, w: &mut World, current: Option<usize>) {
+        let mut flags = self.pending_flags.borrow_mut();
+        if flags.is_empty() && current.is_none() {
+            return;
+        }
+        let mut game = self.game.borrow_mut();
+        let phase = game.phase;
+        for i in flags.drain(..).chain(current) {
+            game.space(i);
+        }
+        if !game.changed_tiles.is_empty() || game.phase != phase {
+            w.notify(self.changed.id);
+        }
+    }
+
     fn enter(&self, w: &mut World, i: usize) {
         if w.get(self.cursor) == Some(i) {
             return;
         }
         w.set(self.cursor, Some(i));
         if self.held.get() && w.focus.is_some_and(|(_, n)| n == self.node) {
-            self.game.borrow_mut().space(i);
-            w.notify(self.changed.id);
+            let face = self.game.borrow().face(i);
+            match face {
+                Face::Covered | Face::Flag => self.pending_flags.borrow_mut().push(i),
+                Face::Open(1..) => self.apply_space(w, Some(i)),
+                _ => {}
+            }
         }
     }
 
     fn reveal(&self, w: &mut World, i: usize) {
+        self.apply_space(w, None);
         w.set_focus(Some(self.node));
         w.set(self.cursor, Some(i));
         self.game.borrow_mut().reveal(i);
@@ -97,8 +124,7 @@ impl Board {
         match key {
             keysym::SPACE => {
                 if !repeat && !self.held.replace(true) && current.is_some() {
-                    self.game.borrow_mut().space(i);
-                    w.notify(self.changed.id);
+                    self.apply_space(w, Some(i));
                 }
             }
             keysym::RETURN => {
@@ -138,23 +164,27 @@ impl Board {
         w.rows.handlers.entry(self.node).or_default().key_release =
             Some(Rc::new(move |_, _, key| {
                 if key == keysym::SPACE {
-                    board.held.set(false);
+                    board.release();
                 }
             }));
         let board = self.clone();
         w.effect(move |w| {
             if w.focus_tracked() != Some(board.node) {
-                board.held.set(false);
+                board.release();
             } else if w.focus_by_keyboard && w.peek(board.cursor) == Some(None) {
                 w.set(board.cursor, Some(board.game.borrow().grid.centre()));
             }
         });
+        let board = self.clone();
+        w.effect(move |w| {
+            w.get(board.cursor);
+            board.apply_space(w, None);
+        });
     }
 
     fn tiles(self: &Rc<Self>, w: &mut World, grid: Grid, side: Signal<f32>) {
-        let mut tiles = Vec::with_capacity(grid.len());
-        for i in 0..grid.len() {
-            let tile = paint::Tile::new(w, self.node, grid, i);
+        let mut tiles = paint::tiles(w, self.node, grid, side);
+        for (i, tile) in tiles.iter().enumerate() {
             let board = self.clone();
             w.on_click(
                 tile.node,
@@ -168,36 +198,33 @@ impl Board {
                     w.set(board.cursor, None);
                 }
             });
-            tiles.push(tile);
         }
         let board = self.clone();
+        let mut previous = None;
+        let mut hot = None;
         w.effect(move |w| {
             let side = w.get(side);
-            w.set_layout(
-                board.node,
-                LayoutStyle {
-                    dir: Dir::Grid {
-                        cols: grid.cols as u16,
-                    },
-                    ..LayoutStyle::default().fixed(side * grid.cols as f32, side * grid.rows as f32)
-                },
-            );
             let cursor = w.get(board.cursor);
             w.get(board.changed);
             w.track_theme();
-            let game = board.game.borrow();
+            let mut game = board.game.borrow_mut();
             if game.grid != grid {
                 return;
             }
             let metrics = paint::Metrics::new(w, board.node, side);
-            for (i, tile) in tiles.iter_mut().enumerate() {
-                tile.draw(
-                    w,
-                    metrics,
-                    game.face(i),
-                    cursor == Some(i) && !game.phase.finished(),
-                );
+            let next = cursor.filter(|_| !game.phase.finished());
+            let state = (metrics, game.phase);
+            if previous.replace(state) != Some(state) {
+                for (i, tile) in tiles.iter_mut().enumerate() {
+                    tile.draw(w, metrics, game.face(i), next == Some(i));
+                }
+            } else {
+                for i in game.changed_tiles.iter().copied().chain(hot).chain(next) {
+                    tiles[i].draw(w, metrics, game.face(i), next == Some(i));
+                }
             }
+            game.changed_tiles.clear();
+            hot = next;
         });
     }
 }
@@ -243,6 +270,7 @@ pub fn castle() -> Builder {
             cursor: w.signal(None),
             changed: w.signal(()),
             held: Cell::new(false),
+            pending_flags: RefCell::default(),
         });
         board.bind(w, root);
         let resize = board.clone();

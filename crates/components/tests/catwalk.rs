@@ -36,7 +36,7 @@ fn remaining(d: &StageDouble) -> i32 {
     d.c.w.text_of(count).unwrap().parse().unwrap()
 }
 
-fn space(d: &mut StageDouble, pressed: bool, repeat: bool) {
+fn queue_space(d: &mut StageDouble, pressed: bool, repeat: bool) {
     d.send(UiEvent::Key {
         item: 1,
         keysym: keysym::SPACE,
@@ -48,7 +48,31 @@ fn space(d: &mut StageDouble, pressed: bool, repeat: bool) {
         text: None,
         time: 0,
     });
+}
+
+fn space(d: &mut StageDouble, pressed: bool, repeat: bool) {
+    queue_space(d, pressed, repeat);
     d.pump();
+}
+
+fn queue_hover(d: &mut StageDouble, tile: NodeIdx) {
+    if let Some((item, node, bind_gen)) = d.hovered {
+        d.send(UiEvent::Hover {
+            item,
+            node,
+            bind_gen,
+            on: false,
+        });
+    }
+    let (item, node, bind_gen, ..) = d.hit(point(d, tile)).unwrap();
+    assert_eq!(node.0, tile);
+    d.send(UiEvent::Hover {
+        item,
+        node,
+        bind_gen,
+        on: true,
+    });
+    d.hovered = Some((item, node, bind_gen));
 }
 
 #[test]
@@ -76,6 +100,7 @@ fn holding_space_toggles_once_per_visit_and_stops_on_release_or_blur() {
     assert_eq!(face(&d, b), "Flagged");
     space(&mut d, true, false);
     assert_eq!(face(&d, b), "Covered");
+    queue_hover(&mut d, a);
     d.send(UiEvent::Focus {
         item: 1,
         gained: false,
@@ -91,14 +116,72 @@ fn holding_space_toggles_once_per_visit_and_stops_on_release_or_blur() {
 }
 
 #[test]
-fn holding_space_clears_a_number_on_entry_once_its_flags_match() {
+fn release_cancels_unpainted_flags_in_a_burst_of_mouse_moves() {
+    let mut d = setup();
+    let [start, second, third, fourth, fifth, end] = [1, 2, 3, 4, 5, 6].map(|col| tile(&d, 1, col));
+    d.hover(Some(point(&d, start)));
+    space(&mut d, true, false);
+    queue_hover(&mut d, second);
+    queue_hover(&mut d, third);
+    d.pump();
+    for n in [start, second, third] {
+        assert_eq!(face(&d, n), "Flagged");
+    }
+    queue_hover(&mut d, fourth);
+    queue_hover(&mut d, fifth);
+    queue_space(&mut d, false, false);
+    queue_space(&mut d, true, true);
+    queue_hover(&mut d, end);
+    d.pump();
+    for n in [fourth, fifth, end] {
+        assert_eq!(face(&d, n), "Covered");
+    }
+    assert_eq!(remaining(&d), 39);
+    space(&mut d, true, false);
+    assert_eq!(face(&d, end), "Flagged");
+}
+
+#[test]
+fn sweeping_a_row_keeps_the_rest_of_the_board_out_of_the_paint_update() {
+    let mut d = setup();
+    let a = tile(&d, 1, 1);
+    let b = tile(&d, 1, 2);
+    d.hover(Some(point(&d, a)));
+    space(&mut d, true, false);
+    let before = d.c.w.stats;
+    d.hover(Some(point(&d, b)));
+    let after = d.c.w.stats;
+    assert_eq!(face(&d, b), "Flagged");
+    assert_eq!(after.hit_maps, before.hit_maps);
+    let prims = after.prims_encoded - before.prims_encoded;
+    assert!(prims < 64, "{prims} primitives");
+}
+
+#[test]
+fn a_resized_board_has_no_gaps_or_overlaps_between_hover_targets() {
+    let mut d = setup();
+    let start = tile(&d, 1, 1);
+    d.hover(Some(point(&d, start)));
+    space(&mut d, true, false);
+    d.resize(1, [439., 400.]);
+    d.pump();
+    let [x, y, w, h] = d.node_rect(start).unwrap();
+    assert_eq!(w, 23.5);
+    for row in 1..14 {
+        let edge = y + row as f32 * h;
+        for (offset, expected) in [(-0.1, row), (0.1, row + 1)] {
+            let hit = d.hit([x + w / 2., edge + offset]).unwrap();
+            assert_eq!(hit.1.0, tile(&d, expected, 1));
+        }
+    }
+}
+
+fn two_in_centre() -> StageDouble {
     let mut d = setup();
     d.resize(1, [106., 144.]);
     d.pump();
     let centre = tile(&d, 2, 2);
     let top = tile(&d, 1, 2);
-    let right = tile(&d, 2, 3);
-    let corner = tile(&d, 1, 1);
     fastrand::seed(2);
     assert!(d.click_at(point(&d, centre)));
     assert_eq!(face(&d, centre), "2");
@@ -106,11 +189,31 @@ fn holding_space_clears_a_number_on_entry_once_its_flags_match() {
     d.hover(Some(point(&d, top)));
     space(&mut d, true, false);
     d.hover(Some(point(&d, centre)));
+    assert_eq!(face(&d, tile(&d, 1, 1)), "Covered");
+    d
+}
+
+#[test]
+fn holding_space_clears_a_number_on_entry_once_its_flags_match() {
+    let mut d = two_in_centre();
+    let corner = tile(&d, 1, 1);
+    d.hover(Some(point(&d, tile(&d, 2, 3))));
     assert_eq!(face(&d, corner), "Covered");
-    d.hover(Some(point(&d, right)));
-    assert_eq!(face(&d, corner), "Covered");
-    d.hover(Some(point(&d, centre)));
+    d.hover(Some(point(&d, tile(&d, 2, 2))));
     assert_eq!(face(&d, corner), "1");
+    assert!(d.find(Role::Label, "Won").is_some());
+}
+
+#[test]
+fn releasing_immediately_after_entering_a_number_preserves_the_clear() {
+    let mut d = two_in_centre();
+    let centre = tile(&d, 2, 2);
+    let right = tile(&d, 2, 3);
+    queue_hover(&mut d, right);
+    queue_hover(&mut d, centre);
+    space(&mut d, false, false);
+    assert_eq!(face(&d, right), "Flagged");
+    assert_eq!(face(&d, tile(&d, 1, 1)), "1");
     assert!(d.find(Role::Label, "Won").is_some());
 }
 

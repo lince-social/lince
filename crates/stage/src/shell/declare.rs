@@ -1,6 +1,6 @@
 use crate::host::Host;
 use crate::scene::chunk::ItemContent;
-use crate::shell::placements::{Authority, ContentRef, NO_ROW, Pose};
+use crate::shell::placements::{Authority, ContentRef, NO_ROW, Pose, pl_flags};
 use crate::stage::Stage;
 use lince_wire::screen::Visible;
 use lince_wire::{ItemId, UiEvent};
@@ -15,6 +15,15 @@ pub(crate) struct ItemGrants {
 }
 
 impl<H: Host> Stage<H> {
+    pub fn keep_item_detail(&mut self, item: ItemId) {
+        let Some(row) = self.item_row(item) else {
+            return;
+        };
+        self.shell.placements.flags[row as usize] |= pl_flags::LIVE_INSTEAD_OF_SUMMARY;
+        self.shell
+            .mark_placements_changed(self.shell.placements.workspace[row as usize]);
+    }
+
     pub(crate) fn grant_items(&mut self) {
         let first = self.items.len() as ItemId;
         for _ in 0..ITEM_BLOCK {

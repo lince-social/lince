@@ -12,6 +12,12 @@ impl<H: Host> Stage<H> {
     pub(crate) fn remove_items(&mut self, items: &[ItemId]) {
         let mut ops = Vec::new();
         for &item in items {
+            if self
+                .item_row(item)
+                .is_some_and(|row| self.workspace_control(row))
+            {
+                continue;
+            }
             self.remove_tree(item, 0, &mut ops);
         }
         self.save_action(ops);

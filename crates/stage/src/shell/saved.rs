@@ -274,6 +274,7 @@ impl<H: Host> Stage<H> {
         let mut ops = Vec::new();
         let mut boxes = Vec::new();
         for &(row, start, size) in rows {
+            let size = self.constrain_control(row, size);
             let ws = self.shell.placements.workspace[row as usize];
             if self.saved.submit.is_some()
                 && let Some(pid) = self.saved.pid(row)

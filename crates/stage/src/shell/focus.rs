@@ -54,18 +54,34 @@ impl<H: Host> Stage<H> {
         self.set_focus(Target::Program(window), false);
     }
 
+    pub(crate) fn holds_workspace_focus(&self, target: Target) -> bool {
+        match target {
+            Target::None => false,
+            Target::Native(item) => self
+                .item_row(item)
+                .is_some_and(|row| !self.workspace_control(row)),
+            Target::Program(_) => true,
+        }
+    }
+
+    pub(crate) fn release_workspace_focus(&mut self) {
+        self.shell.focus.warp = None;
+        self.set_focus(Target::None, false);
+        if let Some(view) = self.canvas_view(self.seat.output)
+            && let Some(slide) = self.seat.slides.get_mut(view as usize)
+        {
+            *slide = None;
+        }
+    }
+
     pub(crate) fn focus_toggle(&mut self) {
+        if self.holds_workspace_focus(self.seat.router.focus()) {
+            self.release_workspace_focus();
+            return;
+        }
         let Some(view) = self.canvas_view(self.seat.output) else {
             return;
         };
-        if self.seat.router.focus() != Target::None {
-            self.shell.focus.warp = None;
-            self.set_focus(Target::None, false);
-            if let Some(s) = self.seat.slides.get_mut(view as usize) {
-                *s = None;
-            }
-            return;
-        }
         let ws = self.shell.views[view as usize].workspace;
         match self.focus_pick(ws, view) {
             Some(row) => self.focus_by_key(row),
@@ -225,6 +241,58 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn edit_mode_starts_unfocused_and_the_panel_does_not_block_restoring_focus() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::{Authority, Pose};
+        use lince_wire::screen::WorkspaceControl;
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            let w = s
+                .map_window(ws, Pose::flat(0., 0.), [100., 100.], &[])
+                .unwrap();
+            let panel = s
+                .add_item(
+                    ws,
+                    Pose::flat(0., 0.),
+                    [40., 40., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap();
+            s.set_workspace_control(
+                panel,
+                WorkspaceControl::Panel {
+                    width: 420,
+                    reserve: 52,
+                },
+            );
+            s.focus_opened_window(w, None);
+            assert!(s.window_handles_right_click(w));
+            s.set_edit_mode(true);
+            assert_eq!(s.keyboard_target(), Target::None);
+            assert!(!s.window_handles_right_click(w));
+            s.set_focus(Target::Native(panel), false);
+            assert!(!s.holds_workspace_focus(s.keyboard_target()));
+            s.focus_toggle();
+            assert_eq!(s.keyboard_target(), Target::Program(w));
+            s.set_edit_mode(true);
+            assert!(s.window_handles_right_click(w));
+            s.focus_toggle();
+            assert_eq!(s.keyboard_target(), Target::None);
+            s.set_edit_mode(false);
+            let overlay = s.panel_workspace(0).unwrap();
+            s.place_panel(w, overlay, [50., 50.], 1, false);
+            assert!(s.window_handles_right_click(w));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

@@ -1762,6 +1762,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn user_flags(&mut self, row: Row, new: u32) {
+        if self.workspace_control(row) {
+            return;
+        }
         let old = self.shell.tiling.bits(row);
         if new == old {
             return;

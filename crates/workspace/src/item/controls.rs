@@ -259,6 +259,28 @@ fn builder(t: Rc<ItemControls>) -> Builder {
 }
 
 fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemControls>, target: Placed, page: Page) {
+    if let Placed::Item(item) = target
+        && t.model.control(w, item).is_some()
+    {
+        look::label(w, holder, BODY, INK, "Workspace controls");
+        let size = look::wrap_row(w, holder);
+        for (name, cmd) in [
+            ("Narrower", command::ITEM_WIDTH_SHRINK),
+            ("Wider", command::ITEM_WIDTH_GROW),
+            ("Shorter", command::ITEM_HEIGHT_SHRINK),
+            ("Taller", command::ITEM_HEIGHT_GROW),
+        ] {
+            command_button(w, size, name, cmd);
+        }
+        look::paragraph(
+            w,
+            holder,
+            SMALL,
+            MUTED,
+            "Right-drag a control to move it. Drag its border to resize.",
+        );
+        return;
+    }
     let st = &t.controls;
     let tabs = look::wrap_row(w, holder);
     w.semantics(

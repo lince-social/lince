@@ -2044,6 +2044,20 @@ impl World {
         self.shell.push(ShellRequest::SetEditMode(on));
     }
 
+    pub fn workspace_control(
+        &mut self,
+        item: ItemId,
+        control: lince_wire::screen::WorkspaceControl,
+    ) {
+        self.shell
+            .push(ShellRequest::WorkspaceControl { item, control });
+    }
+
+    pub fn edit_workspace_controls(&mut self, workspace: Option<u8>) {
+        self.shell
+            .push(ShellRequest::EditWorkspaceControls(workspace));
+    }
+
     pub fn dismiss(&mut self, item: ItemId) {
         self.shell.push(ShellRequest::Dismiss { item });
     }
@@ -2513,7 +2527,7 @@ impl World {
     }
 
     pub fn region_of(&self, n: NodeIdx) -> Option<(ItemId, u32, [f32; 4])> {
-        if !self.rows.is_live(n) {
+        if !self.rows.is_live(n) || self.input_clipped(n) {
             return None;
         }
         let item = self.rows.item[n as usize];

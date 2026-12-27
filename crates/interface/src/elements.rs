@@ -1,3 +1,4 @@
+use lince_content::reactive::RtExt;
 use lince_content::vocab::{CoverRect, ScreenPin, Visible};
 use lince_content::world::World;
 use lince_scene::{
@@ -9,17 +10,169 @@ use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::Stage;
 use lince_wire::ItemId;
 use lince_workspace::model::Op;
+use lince_workspace::toolbar::Control;
 use lince_workspace::{Kind, Placement as Place, Show, Workspace};
 use std::rc::Rc;
 
 pub const SEEDED: &str = "elements.seeded";
 
+pub(crate) struct ToolbarChange {
+    pub entry: ItemId,
+    buttons: Vec<ItemId>,
+    bell: bool,
+}
+
+pub(crate) fn toolbar_commands(
+    w: &mut World,
+    components: &Workspace,
+    adder: &crate::adding::Adder,
+) {
+    use lince_wire::screen::command;
+    for cmd in [command::GROUP, command::UNGROUP] {
+        let (adder, model) = (adder.clone(), components.model());
+        w.on_command(
+            cmd,
+            Rc::new(move |w, target, _| {
+                let Some((Kind::Toolbar | Kind::ToolbarButton(_), ws)) =
+                    target.and_then(|item| model.control(w, item))
+                else {
+                    return;
+                };
+                if w.peek(model.editing_controls) != Some(Some(ws)) {
+                    return;
+                }
+                let controls = w.peek(model.controls).unwrap_or_default();
+                let same = controls.iter().filter(|c| c.2 == ws);
+                let Some(entry) = same.clone().find(|c| c.1 == Kind::Toolbar).map(|c| c.0) else {
+                    return;
+                };
+                let buttons: Vec<_> = same
+                    .filter(|c| matches!(c.1, Kind::ToolbarButton(_)))
+                    .map(|c| c.0)
+                    .collect();
+                if buttons.is_empty() == (cmd == command::UNGROUP) {
+                    adder.toolbar(ToolbarChange {
+                        entry,
+                        buttons,
+                        bell: model.toolbar_has_bell(entry),
+                    });
+                }
+            }),
+        );
+    }
+}
+
+impl ToolbarChange {
+    pub(crate) fn operations<H: Host>(
+        &self,
+        stage: &Stage<H>,
+        workspace: Pid,
+        area: [f32; 4],
+        origin: [f32; 2],
+    ) -> Option<Vec<SceneOp>> {
+        let toolbar = stage.item_pid(self.entry)?;
+        let buttons = self
+            .buttons
+            .iter()
+            .map(|&b| stage.item_pid(b))
+            .collect::<Option<Vec<_>>>()?;
+        Some(toolbar_placements(
+            workspace, toolbar, area, origin, self.bell, &buttons,
+        ))
+    }
+}
+
+fn toolbar_placements(
+    workspace: Pid,
+    toolbar: Pid,
+    area: [f32; 4],
+    origin: [f32; 2],
+    bell: bool,
+    detached: &[Pid],
+) -> Vec<SceneOp> {
+    use lince_workspace::toolbar::{CONTROL_H, CONTROLS, EDIT_W, GAP, PAD, ROW_H, SIZE};
+    let mut ops = Vec::new();
+    let separate = detached.is_empty();
+    let size = if separate {
+        [EDIT_W + 2.0 * PAD, ROW_H]
+    } else {
+        SIZE
+    };
+    ops.push(SceneOp::SetPlacement {
+        pid: toolbar,
+        value: PlacementValue::Natural(size),
+    });
+    if !separate {
+        ops.extend(detached.iter().copied().map(SceneOp::RemovePlacement));
+        return ops;
+    }
+    let [left, top, width, height] = area;
+    let mut x = origin[0] + EDIT_W + GAP;
+    let mut y = origin[1] - ROW_H;
+    let dy = if y - top >= height * 0.5 {
+        -ROW_H
+    } else {
+        ROW_H
+    };
+    for (control, width_px) in CONTROLS
+        .into_iter()
+        .chain(bell.then_some((Control::Notifications, CONTROL_H)))
+    {
+        let size = [width_px + 2.0 * PAD, ROW_H];
+        if x + size[0] > left + width {
+            x = left;
+            y += dy;
+        }
+        let name = kind_name(Kind::ToolbarButton(control));
+        let mut p = Placement::new(
+            Pid::generate(),
+            workspace,
+            Content::Native {
+                kind: Text::from(name),
+            },
+            WorldPos::ORIGIN,
+            size,
+        );
+        p.pin = Some(scene_pin(lince_workspace::BOTTOM_LEFT.moved_to(
+            [x, y],
+            size,
+            area,
+        )));
+        p.layer = lince_wire::screen::layer::CORNER;
+        p.summary.title = Text::from(name.trim_start_matches("workspace."));
+        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: p,
+            at: ZAt::Top,
+            area: None,
+            settings: Vec::new(),
+        })));
+        x += width_px + GAP;
+    }
+    ops
+}
+
 const FILL_NATURAL: [f32; 2] = [640.0, 480.0];
 const POPUP_NATURAL: [f32; 2] = [240.0, 40.0];
 
-const KINDS: [(Kind, &str); 8] = [
+const KINDS: [(Kind, &str); 18] = [
     (Kind::CornerMark, "workspace.corner-mark"),
     (Kind::Toolbar, "workspace.toolbar"),
+    (Kind::ToolbarButton(Control::Focus), "workspace.focus"),
+    (Kind::ToolbarButton(Control::Tiling), "workspace.tiling"),
+    (Kind::ToolbarButton(Control::View), "workspace.view"),
+    (Kind::ToolbarButton(Control::Floor), "workspace.floor"),
+    (Kind::ToolbarButton(Control::Recenter), "workspace.recenter"),
+    (
+        Kind::ToolbarButton(Control::BringHere),
+        "workspace.bring-here",
+    ),
+    (Kind::ToolbarButton(Control::ZoomOut), "workspace.zoom-out"),
+    (Kind::ToolbarButton(Control::Percent), "workspace.percent"),
+    (Kind::ToolbarButton(Control::ZoomIn), "workspace.zoom-in"),
+    (
+        Kind::ToolbarButton(Control::Notifications),
+        "workspace.notifications",
+    ),
     (Kind::EditPanel, "workspace.edit-panel"),
     (Kind::Palette, "workspace.palette"),
     (Kind::DeleteDialog, "workspace.delete-dialog"),
@@ -64,6 +217,22 @@ pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
 
     let mut ops = Vec::new();
     for workspace in scene.workspaces_in_order() {
+        if let Some(panel) = workspace
+            .z_order
+            .iter()
+            .filter_map(|pid| scene.placements.get(pid))
+            .find(|p| matches!(&p.content, Content::Native { kind } if &**kind == kind_name(Kind::EditPanel)))
+            && panel.natural == FILL_NATURAL
+            && panel.flags == PlacementFlags::default().with(PlacementFlags::MAXIMISED, true)
+            && panel.pin == Some(scene_pin(ScreenPin::at([0.0, 0.0])))
+        {
+            for value in [
+                PlacementValue::Flags(PlacementFlags::default()),
+                PlacementValue::Natural(lince_workspace::edit::SIZE),
+            ] {
+                ops.push(SceneOp::SetPlacement { pid: panel.pid, value });
+            }
+        }
         let Some(bar) = workspace
             .z_order
             .iter()
@@ -252,13 +421,15 @@ pub fn saved(scene: &Scene, workspace: Pid) -> Vec<Saved> {
                 flags: p.flags,
                 layer: p.layer,
                 visibility: p.visibility,
-                toolbar_bell: kind == Kind::Toolbar
-                    && matches!(
-                        scene
-                            .settings
-                            .get(&(workspace, Text::from(crate::boards::TOOLBAR_BELL))),
-                        Some(Value::Bool(true))
-                    ),
+                toolbar_bell: matches!(
+                    kind,
+                    Kind::Toolbar | Kind::ToolbarButton(Control::Notifications)
+                ) && matches!(
+                    scene
+                        .settings
+                        .get(&(workspace, Text::from(crate::boards::TOOLBAR_BELL))),
+                    Some(Value::Bool(true))
+                ),
             })
         })
         .collect()
@@ -299,6 +470,12 @@ pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> V
         }
     }
     for &(item, s) in &placed {
+        if s.kind == Kind::EditPanel {
+            stage.set_workspace_control(
+                item,
+                lince_workspace::edit::panel_control(lince_workspace::edit::WIDTH),
+            );
+        }
         if let Some(pin) = s.pin {
             stage.set_item_pin(item, Some(pin));
         }
@@ -352,8 +529,8 @@ pub fn carry_out(
             let items = match op {
                 Op::DeleteItems(items) => items,
                 Op::RemoveItem(item) => vec![item],
-                Op::AddItem { kind } => {
-                    crate::store::add_item(w, &kind);
+                Op::AddItem { kind, workspace } => {
+                    crate::store::add_item_in(w, &kind, workspace);
                     continue;
                 }
                 Op::OpenGallery => {
@@ -367,6 +544,13 @@ pub fn carry_out(
                     continue;
                 }
             };
+            let items: Vec<_> = items
+                .into_iter()
+                .filter(|&i| model.control(w, i).is_none())
+                .collect();
+            if items.is_empty() {
+                continue;
+            }
             closing(&items);
             w.remove(&items);
             crate::store::forget(w, &items);
@@ -469,10 +653,10 @@ mod tests {
             .iter()
             .find(|e| e.kind == Kind::EditPanel)
             .expect("the panel");
-        assert_eq!(
-            (panel.flags.has(PlacementFlags::MAXIMISED), panel.visibility),
-            (true, Visibility::EditMode)
-        );
+        assert_eq!(panel.flags, PlacementFlags::default());
+        assert_eq!(panel.visibility, Visibility::EditMode);
+        assert_eq!(panel.natural, lince_workspace::edit::SIZE);
+        assert_eq!(panel.pin, Some(ScreenPin::at([0.0, 0.0])));
         let dialog = saved
             .iter()
             .find(|e| e.kind == Kind::DeleteDialog)
@@ -552,6 +736,30 @@ mod tests {
         let e = &saved(&s, ws)[0];
         assert_eq!(e.pin, Some(screen_pin(moved)));
         assert_eq!(e.layer, 3);
+    }
+
+    #[test]
+    fn a_full_screen_edit_panel_gets_its_own_bounds_once() {
+        let (mut s, ws) = scene_with_workspace();
+        apply(&mut s, &seed_ops(ws));
+        let pid = saved(&s, ws)
+            .iter()
+            .find(|p| p.kind == Kind::EditPanel)
+            .unwrap()
+            .pid;
+        for value in [
+            PlacementValue::Natural(FILL_NATURAL),
+            PlacementValue::Flags(PlacementFlags::default().with(PlacementFlags::MAXIMISED, true)),
+        ] {
+            apply(&mut s, &[SceneOp::SetPlacement { pid, value }]);
+        }
+        let ops = upgrade_corner_controls(&s);
+        apply(&mut s, &ops);
+        let panel = &s.placements[&pid];
+        assert_eq!(panel.natural, lince_workspace::edit::SIZE);
+        assert_eq!(panel.flags, PlacementFlags::default());
+        assert!(upgrade_corner_controls(&s).is_empty());
+        s.check().unwrap();
     }
 
     #[test]
@@ -724,7 +932,12 @@ mod tests {
         let declared = placed.clone();
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
-            let _components = declare(&mut c.w, &declared, 0);
+            let components = declare(&mut c.w, &declared, 0);
+            c.w.on_shell(Rc::new(move |w, ev| {
+                if matches!(ev, lince_content::world::ShellEvent::Mode { edit: true }) {
+                    components.model().edit_controls(w, Some(0));
+                }
+            }));
             c.run(content_ends, None);
         });
         Run {
@@ -766,6 +979,38 @@ mod tests {
             ),
             "{what}: the screen comes to rest"
         );
+    }
+
+    #[test]
+    fn separating_and_regrouping_the_toolbar_preserves_the_edit_entry_and_trigger() {
+        let (mut s, ws) = scene_with_workspace();
+        apply(&mut s, &seed_ops(ws));
+        let defaults = saved(&s, ws);
+        let entry = defaults.iter().find(|e| e.kind == Kind::Toolbar).unwrap();
+        let area = [0.0, 0.0, 400.0, 480.0];
+        let origin = [0.0, 480.0];
+        let ops = toolbar_placements(ws, entry.pid, area, origin, true, &[]);
+        apply(&mut s, &ops);
+        let split = saved(&s, ws);
+        let buttons: Vec<_> = split
+            .iter()
+            .filter(|e| matches!(e.kind, Kind::ToolbarButton(_)))
+            .collect();
+        assert_eq!(buttons.len(), lince_workspace::toolbar::CONTROLS.len() + 1);
+        for button in &buttons {
+            let [x, y, w, h] = button.pin.unwrap().place(button.natural, area);
+            assert!(x >= 0.0 && y >= 0.0 && x + w <= area[2] && y + h <= area[3]);
+        }
+        assert_eq!(s.placements[&entry.pid].natural, [48.0, 48.0]);
+        assert_eq!(s.placements[&entry.pid].visibility, entry.visibility);
+        s.check().expect("consistent");
+        let items = buttons.iter().map(|e| e.pid).collect::<Vec<_>>();
+        apply(
+            &mut s,
+            &toolbar_placements(ws, entry.pid, area, origin, true, &items),
+        );
+        assert_eq!(saved(&s, ws), defaults);
+        s.check().expect("consistent");
     }
 
     #[test]
@@ -812,6 +1057,9 @@ mod tests {
         pointer(&mut r.stage, corner_at, PointerCtl::Motion);
         wait_for_toolbar(&mut r.stage, bar.item);
         settle(&r.stage, "revealed");
+        r.stage
+            .send(lince_stage::stage::proto::StageCtl::EditMode { on: true });
+        settle(&r.stage, "editing controls");
         use lince_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
         let from = [
             f64::from(PAD + EDIT_W / 2.0),

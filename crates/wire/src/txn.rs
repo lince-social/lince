@@ -329,6 +329,11 @@ pub enum ShellRequest {
         popup: ItemId,
     },
     SetEditMode(bool),
+    WorkspaceControl {
+        item: ItemId,
+        control: crate::screen::WorkspaceControl,
+    },
+    EditWorkspaceControls(Option<u8>),
     Dismiss {
         item: ItemId,
     },

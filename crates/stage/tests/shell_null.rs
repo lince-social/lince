@@ -499,6 +499,14 @@ fn the_edit_panel_takes_the_left_of_the_work_rectangle_and_camera_follow_centres
     send(&mut content, 2, |t| {
         t.shell.push(ShellRequest::SetEditMode(true))
     });
+    wait("edit mode released the previous focus", || {
+        while let Some(ev) = content.ui_rx.recv() {
+            if matches!(ev, UiEvent::Mode { edit: true }) {
+                return true;
+            }
+        }
+        false
+    });
     stage.send(StageCtl::FocusFollow { item: card });
     wait("centred right of the panel", || {
         near(centre(&mut stage), -210.0, 0.0)
@@ -515,6 +523,7 @@ fn the_edit_panel_takes_the_left_of_the_work_rectangle_and_camera_follow_centres
         near(centre(&mut stage), 0.0, -20.0)
     });
     stage.send(StageCtl::EditMode { on: true });
+    stage.send(StageCtl::FocusFollow { item: card });
     stage.send(StageCtl::Camera {
         view: 0,
         centre: [0.0, 0.0],

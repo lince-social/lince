@@ -1,17 +1,17 @@
 use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{Authority, ContentRef, Pose, Row, pl_flags};
-use crate::stage::Stage;
+use crate::stage::{ProgramEv, Stage};
 use crate::time::{Ns, now_ns};
 use lince_wire::screen::{
-    CoverRect, PopupSide, ScreenPin, Visible, layer, place_popup, place_tooltip,
+    CoverRect, PopupSide, ScreenPin, Visible, WorkspaceControl, layer, place_popup, place_tooltip,
 };
 use lince_wire::{ItemId, NodeRef, UiEvent, WindowId};
 use std::collections::HashMap;
 
 mod stacking;
 
-pub const EDIT_PANEL: f32 = 420.0;
+pub const EDIT_PANEL: f32 = lince_wire::screen::EDIT_PANEL_SIZE[0];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PopupRec {
@@ -72,6 +72,8 @@ pub(crate) struct Screen {
     layers: HashMap<Row, u8>,
     panels: HashMap<WindowId, bool>,
     visible: HashMap<Row, Visible>,
+    controls: HashMap<Row, WorkspaceControl>,
+    editing_controls: Option<u8>,
     reveals: HashMap<Row, RevealRec>,
     popups: Vec<PopupRec>,
     tooltips: Vec<TooltipRec>,
@@ -127,6 +129,15 @@ fn dim_boxes(hole: [f32; 4], area: [f32; 4]) -> [[f32; 4]; 4] {
 }
 
 impl Screen {
+    fn layer_of(&self, row: Row) -> u8 {
+        match self.controls.get(&row) {
+            Some(WorkspaceControl::Toolbar) => layer::CORNER + 1,
+            Some(WorkspaceControl::Corner) => layer::CORNER,
+            Some(_) => layer::CORNER - 1,
+            None => self.layers.get(&row).copied().unwrap_or(0),
+        }
+    }
+
     pub(crate) fn include_popups(&self, roots: &mut std::collections::BTreeSet<ItemId>) {
         loop {
             let count = roots.len();
@@ -175,22 +186,38 @@ impl<H: Host> Stage<H> {
     pub fn work_rect(&self, output: usize) -> Option<[f32; 4]> {
         let mut r = self.screen_rect(output, CoverRect::Usable)?;
         if self.screen.edit {
-            let panel = EDIT_PANEL.min(r[2]);
-            r[0] += panel;
-            r[2] -= panel;
+            let panel = self.screen.controls.iter().find_map(|(&row, role)| {
+                if !matches!(role, WorkspaceControl::Panel { .. })
+                    || self.output_for_row(row, None) != Some(output)
+                {
+                    return None;
+                }
+                Some(self.shell.placements.bounds(row))
+            });
+            if let Some(b) = panel {
+                let left = (b.x0 as f32 - r[0]).clamp(0.0, r[2]);
+                let right = (r[0] + r[2] - b.x1 as f32).clamp(0.0, r[2]);
+                if right >= left {
+                    r[0] += r[2] - right;
+                    r[2] = right;
+                } else {
+                    r[2] = left;
+                }
+            } else {
+                let width = EDIT_PANEL.min(r[2]);
+                r[0] += width;
+                r[2] -= width;
+            }
         }
         Some(r)
     }
 
     pub(crate) fn follow_offset(&self, v: u32) -> [f64; 2] {
-        self.view_work_area(v, 0.0).map_or([0.0; 2], |(offset, _)| offset)
+        self.view_work_area(v, 0.0)
+            .map_or([0.0; 2], |(offset, _)| offset)
     }
 
-    pub fn view_work_area(
-        &self,
-        v: u32,
-        reserve_bottom: f32,
-    ) -> Option<([f64; 2], [f64; 2])> {
+    pub fn view_work_area(&self, v: u32, reserve_bottom: f32) -> Option<([f64; 2], [f64; 2])> {
         let view = self.shell.views.get(v as usize)?;
         let o = view.output as usize;
         let mut r = self.work_rect(o)?;
@@ -380,8 +407,16 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn place_pinned(&mut self, row: Row) {
+    fn pin_area(&self, row: Row) -> Option<[f32; 4]> {
         let ws = self.shell.placements.workspace[row as usize];
+        let mut area = self.screen_area(ws, CoverRect::Usable)?;
+        if let Some(WorkspaceControl::Panel { reserve, .. }) = self.screen.controls.get(&row) {
+            area[3] = (area[3] - f32::from(*reserve)).max(1.0);
+        }
+        Some(area)
+    }
+
+    pub(crate) fn place_pinned(&mut self, row: Row) {
         if let Some(&(rect, preferred)) = self.screen.fills.get(&row) {
             if let Some(o) = self.output_for_row(row, preferred)
                 && let Some(r) = self.screen_rect(o, rect)
@@ -390,10 +425,7 @@ impl<H: Host> Stage<H> {
             }
             return;
         }
-        let (Some(&pin), Some(area)) = (
-            self.screen.pins.get(&row),
-            self.screen_area(ws, CoverRect::Usable),
-        ) else {
+        let (Some(&pin), Some(area)) = (self.screen.pins.get(&row), self.pin_area(row)) else {
             return;
         };
         let h = self.shell.placements.half_ext[row as usize];
@@ -404,7 +436,15 @@ impl<H: Host> Stage<H> {
             Some(&(own, given)) if same(given, now) => own,
             _ => now,
         };
-        let (size, b) = pinned_box(&pin, own, area);
+        let preferred = match self.screen.controls.get(&row) {
+            Some(WorkspaceControl::Panel { width, .. })
+                if same(own, lince_wire::screen::EDIT_PANEL_SIZE) =>
+            {
+                [f32::from(*width), area[3] / pin.scale]
+            }
+            _ => own,
+        };
+        let (size, b) = pinned_box(&pin, preferred, area);
         if same(size, own) {
             self.screen.clamped.remove(&row);
         } else {
@@ -659,7 +699,8 @@ impl<H: Host> Stage<H> {
                 Target::Program(id) => self.window_row(id),
                 Target::None => None,
             };
-            let visible = row.is_some_and(|r| self.row_shown(r) && !self.shell.placements.hidden(r));
+            let visible =
+                row.is_some_and(|r| self.row_shown(r) && !self.shell.placements.hidden(r));
             self.set_focus(if visible { restore } else { Target::None }, false);
         }
         if let Some(row) = self.window_row(window) {
@@ -672,6 +713,11 @@ impl<H: Host> Stage<H> {
         self.screen.panels.get(&window).copied().unwrap_or(true)
     }
 
+    pub(crate) fn window_handles_right_click(&self, window: WindowId) -> bool {
+        self.keyboard_target() == Target::Program(window)
+            || self.screen.panels.contains_key(&window)
+    }
+
     pub fn set_window_layer(&mut self, window: lince_wire::WindowId, layer: u8) {
         if let Some(row) = self.window_row(window) {
             self.set_row_layer(row, layer);
@@ -679,7 +725,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn row_layer(&self, row: Row) -> u8 {
-        self.screen.layers.get(&row).copied().unwrap_or(0)
+        self.screen.layer_of(row)
     }
 
     pub(crate) fn restack(&mut self, row: Row) {
@@ -712,8 +758,7 @@ impl<H: Host> Stage<H> {
         if self.screen.fills.contains_key(&row) {
             return Some(pin);
         }
-        let ws = self.shell.placements.workspace[row as usize];
-        let area = self.screen_area(ws, CoverRect::Usable)?;
+        let area = self.pin_area(row)?;
         let pl = &self.shell.placements;
         let (p, h) = (pl.resolved[row as usize].pos, pl.half_ext[row as usize]);
         let s = pin.scale;
@@ -892,6 +937,101 @@ impl<H: Host> Stage<H> {
         self.screen.reveals.values().filter_map(|r| r.until).min()
     }
 
+    pub fn set_workspace_control(&mut self, item: ItemId, control: WorkspaceControl) {
+        if let Some(row) = self.item_row(item) {
+            if self.screen.controls.insert(row, control) != Some(control) {
+                if matches!(control, WorkspaceControl::Panel { .. }) {
+                    self.place_pinned(row);
+                    self.work_rect_changed();
+                }
+                self.restack(row);
+            }
+            if self.workspace_control_locked(row) {
+                self.unselect_row(row);
+            }
+        }
+    }
+
+    pub(crate) fn workspace_control(&self, row: Row) -> bool {
+        self.screen.controls.contains_key(&row)
+    }
+
+    pub fn toolbar_layout(&self, item: ItemId) -> Option<(u8, [f32; 4], [f32; 2])> {
+        let row = self.item_row(item)?;
+        if self.workspace_control_locked(row)
+            || self.screen.controls.get(&row) != Some(&WorkspaceControl::Toolbar)
+        {
+            return None;
+        }
+        let pl = &self.shell.placements;
+        let ws = self.screen_canvas(pl.workspace[row as usize])?;
+        let b = pl.bounds(row);
+        Some((ws, self.pin_area(row)?, [b.x0 as f32, b.y1 as f32]))
+    }
+
+    pub(crate) fn toolbar_item(&self, row: Row) -> bool {
+        matches!(
+            self.screen.controls.get(&row),
+            Some(WorkspaceControl::Toolbar | WorkspaceControl::Button)
+        )
+    }
+
+    pub(crate) fn control_minimum(&self, row: Row) -> Option<[f32; 2]> {
+        self.screen.controls.get(&row).map(|control| match control {
+            WorkspaceControl::Panel { .. } => [240.0, 200.0],
+            WorkspaceControl::Corner => [40.0, 40.0],
+            _ => [48.0, 48.0],
+        })
+    }
+
+    pub(crate) fn constrain_control(
+        &mut self,
+        row: Row,
+        resize_from: Option<[f32; 2]>,
+    ) -> Option<[f32; 2]> {
+        let Some(min) = self.control_minimum(row) else {
+            return resize_from;
+        };
+        let Some(pin) = self.row_pin(row) else {
+            return resize_from;
+        };
+        let Some(area) = self.pin_area(row) else {
+            return resize_from;
+        };
+        let (centre, size) = self.wanted_box(row);
+        let own = [size[0].max(min[0]), size[1].max(min[1])];
+        let top_left = std::array::from_fn(|i| centre[i] as f32 - size[i] * pin.scale * 0.5);
+        let moved = pin.moved_to(top_left, own, area);
+        let (given, rect) = pinned_box(&moved, own, area);
+        let authored = resize_from.map(|from| match self.screen.clamped.remove(&row) {
+            Some((original, visible)) if from == visible => original,
+            _ => from,
+        });
+        let target = std::array::from_fn(|i| f64::from(rect[i] + rect[i + 2] * 0.5));
+        if given != size {
+            self.resize_row(row, given, target);
+        } else if target != centre {
+            self.move_row(row, target[0], target[1]);
+        }
+        authored
+    }
+
+    pub(crate) fn workspace_control_locked(&self, row: Row) -> bool {
+        if !self.workspace_control(row) {
+            return false;
+        }
+        let ws = self.shell.placements.workspace[row as usize];
+        self.screen.editing_controls != Some(self.screen_canvas(ws).unwrap_or(ws))
+    }
+
+    pub(crate) fn edit_workspace_controls(&mut self, workspace: Option<u8>) {
+        self.screen.editing_controls = workspace.filter(|_| self.screen.edit);
+        let rows = self.seat.selection.rows().to_vec();
+        if self.set_selected(&rows) {
+            self.selection_changed();
+        }
+    }
+
     pub fn set_edit_mode(&mut self, on: bool) {
         if !on && self.screen.edit && !self.spatial_may_leave_edit() {
             return;
@@ -905,6 +1045,10 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.screen.edit = on;
+        if on {
+            self.release_workspace_focus();
+        }
+        self.edit_workspace_controls(None);
         let rows: Vec<Row> = self
             .screen
             .visible
@@ -922,13 +1066,26 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn note_focus_taken(&mut self, from: Target, to: Target) {
-        if from != to {
-            self.cancel_hand();
-            self.recent_used(to);
+        if from == to {
+            return;
         }
-        if let Target::Native(item) = to
-            && from != to
-        {
+        self.cancel_hand();
+        self.recent_used(to);
+        let on = self.holds_workspace_focus(to);
+        if self.holds_workspace_focus(from) != on {
+            self.send_ui(UiEvent::KeyboardHeld { on });
+        }
+        for (target, gained) in [(from, false), (to, true)] {
+            if let Target::Program(window) = target {
+                let masks = if gained {
+                    self.seat.keyboard.masks()
+                } else {
+                    [0; 4]
+                };
+                self.tell_program(window, ProgramEv::Focus { gained, masks });
+            }
+        }
+        if let Target::Native(item) = to {
             self.screen.restore.insert(item, from);
         }
     }
@@ -1011,6 +1168,7 @@ impl<H: Host> Stage<H> {
         self.screen.fills.remove(&row);
         self.screen.layers.remove(&row);
         self.screen.visible.remove(&row);
+        self.screen.controls.remove(&row);
         self.screen.reveals.remove(&row);
         if self.screen.capture == Some(item) {
             self.screen.capture = None;
@@ -1537,10 +1695,20 @@ impl<H: Host> Stage<H> {
             else {
                 continue;
             };
-            let (Some(anchor), Some(area)) = (
-                self.control_on_screen(o, p.anchor, p.slot, p.rect),
-                self.screen_rect(o, CoverRect::Output),
-            ) else {
+            let actions = p.side == PopupSide::ItemActions;
+            let bounds = if actions {
+                CoverRect::Usable
+            } else {
+                CoverRect::Output
+            };
+            let anchor = if actions {
+                self.item_row(p.anchor)
+                    .and_then(|r| self.window_on_screen(o, r))
+                    .or_else(|| self.control_on_screen(o, p.anchor, p.slot, p.rect))
+            } else {
+                self.control_on_screen(o, p.anchor, p.slot, p.rect)
+            };
+            let (Some(anchor), Some(area)) = (anchor, self.screen_rect(o, bounds)) else {
                 continue;
             };
             let r = place_popup(anchor, p.size, area, p.side);
@@ -1552,18 +1720,25 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn press_dismisses_popups(&mut self, hit_item: Option<ItemId>) {
-        if self.screen.popups.is_empty() {
-            return;
-        }
-        if hit_item.is_some_and(|i| {
-            self.screen
-                .popups
-                .iter()
-                .any(|p| p.popup == i || p.anchor == i)
-        }) {
+        if self
+            .screen
+            .popups
+            .iter()
+            .all(|p| p.side == PopupSide::ItemActions)
+            || hit_item.is_some_and(|i| {
+                self.screen
+                    .popups
+                    .iter()
+                    .any(|p| p.side != PopupSide::ItemActions && (p.popup == i || p.anchor == i))
+            })
+        {
             return;
         }
         for p in std::mem::take(&mut self.screen.popups) {
+            if p.side == PopupSide::ItemActions {
+                self.screen.popups.push(p);
+                continue;
+            }
             self.set_visible(p.popup, Visible::Shown(false));
             self.send_ui(UiEvent::PopupDismissed { popup: p.popup });
         }
@@ -1912,6 +2087,76 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn panel_and_item_actions_follow_the_visible_frame_when_the_output_changes() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            let panel = s
+                .add_item(
+                    ws,
+                    Pose::flat(0., 0.),
+                    [210., 320., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap();
+            let actions = s
+                .add_item(
+                    ws,
+                    Pose::flat(0., 0.),
+                    [400., 22., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap();
+            s.set_edit_mode(true);
+            s.set_item_pin(panel, Some(ScreenPin::at([0., 0.])));
+            s.set_workspace_control(
+                panel,
+                WorkspaceControl::Panel {
+                    width: 392,
+                    reserve: 52,
+                },
+            );
+            s.set_usable(0, Some([0., 32., 800., 448.]));
+            let row = s.item_row(panel).unwrap();
+            let size = s.shell.placements.half_ext[row as usize];
+            assert_eq!(size[..2], [196., 198.]);
+            assert_eq!(s.work_rect(0), Some([392., 32., 408., 448.]));
+            s.open_popup(
+                actions,
+                panel,
+                0,
+                [0.; 4],
+                [800., 44.],
+                PopupSide::ItemActions,
+                layer::MENU,
+            );
+            assert_eq!(s.screen.popups[0].placed, [8., 40., 784., 44.]);
+            s.press_dismisses_popups(None);
+            s.set_usable(0, Some([0., 0., 360., 480.]));
+            s.place_popups();
+            assert_eq!(s.screen.popups[0].placed, [8., 8., 344., 44.]);
+            assert_eq!(s.shell.placements.half_ext[row as usize][..2], [180., 214.]);
+            assert_eq!(s.constrain_control(row, None), None);
+            s.set_usable(0, None);
+            assert_eq!(s.shell.placements.half_ext[row as usize][..2], [196., 214.]);
+            let from = s.wanted_size(row);
+            s.resize_row(row, [300., 300.], [150., 150.]);
+            assert_eq!(
+                s.constrain_control(row, Some(from)),
+                Some(lince_wire::screen::EDIT_PANEL_SIZE)
+            );
+            assert_eq!(s.wanted_size(row), [300., 300.]);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

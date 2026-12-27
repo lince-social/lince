@@ -61,7 +61,7 @@ impl Screen {
         let Some(workspace) = shell.workspaces.get_mut(ws as usize) else {
             return;
         };
-        let layer = |row: &Row| self.layers.get(row).copied().unwrap_or(0);
+        let layer = |row: &Row| self.layer_of(*row);
         if workspace.z_list.iter().map(layer).is_sorted() {
             return;
         }
@@ -87,7 +87,14 @@ impl<H: Host> Stage<H> {
         if !(command::PIN_TOGGLE..=command::SEND_TO_BACK).contains(&cmd) {
             return false;
         }
-        let rows = self.chosen_rows();
+        let rows: Vec<_> = self
+            .chosen_rows()
+            .into_iter()
+            .filter(|&row| {
+                !self.workspace_control_locked(row)
+                    && (cmd != command::PIN_TOGGLE || !self.workspace_control(row))
+            })
+            .collect();
         if rows.is_empty() {
             self.send_ui(UiEvent::CommandRefused {
                 command: cmd,

@@ -92,7 +92,7 @@ fn anchor(w: &mut World, item: ItemId, target: Placed) -> bool {
             let root = w.items.get(&subject).map_or(NIL, |it| it.root);
             if root != NIL
                 && w.rows.is_live(root)
-                && w.popup(item, root, SIZE, PopupSide::AboveCentred, layer::PANEL)
+                && w.popup(item, root, SIZE, PopupSide::ItemActions, layer::MENU)
             {
                 return true;
             }
@@ -239,8 +239,15 @@ fn builder(t: Rc<ItemControls>) -> Builder {
         );
         let t = t.clone();
         let (target, count, placement) = (t.target, t.count, t.placement);
+        let model = t.model.clone();
         let shape = w.memo(move |w| {
             let target = w.get(target);
+            let control = match target {
+                Some(Placed::Item(item)) => model
+                    .control(w, item)
+                    .map(|(kind, ws)| (kind, model.toolbar_split(w, ws))),
+                _ => None,
+            };
             let several = w.with(count, |c| *c > 1);
             let s = w
                 .get(placement)
@@ -248,13 +255,14 @@ fn builder(t: Rc<ItemControls>) -> Builder {
             (
                 target,
                 several,
+                control,
                 s.map(|s| (s.grouped, s.one_group, s.has(Subject::EVENT_BOUNDARY))),
             )
         });
         w.effect(move |w| {
-            let (target, several, s) = w.read(shape);
+            let (target, several, control, s) = w.read(shape);
             let Some(target) = target else { return };
-            w.untrack(|w| buttons(w, card, &t, target, several, s));
+            w.untrack(|w| buttons(w, card, &t, target, several, s, control));
         });
     })
 }
@@ -266,6 +274,7 @@ fn buttons(
     target: Placed,
     several: bool,
     placement: Option<(bool, bool, bool)>,
+    control: Option<(crate::Kind, bool)>,
 ) {
     let item_controls = t.clone();
     button(w, card, Icon::Grow, LAYOUT.1, move |w| {
@@ -276,6 +285,15 @@ fn buttons(
         button(w, card, Icon::Palette, CUSTOMIZE, move |w| {
             panel.customize_sand(w, item)
         });
+    }
+    if let Some((kind, split)) = control {
+        if !several && matches!(kind, crate::Kind::Toolbar | crate::Kind::ToolbarButton(_)) {
+            let (label, cmd) = crate::edit::toolbar_group_action(split);
+            button(w, card, command_icon(cmd), label, move |w| {
+                w.stage_command(cmd)
+            });
+        }
+        return;
     }
     let area = match target {
         Placed::Item(i) => w.ext::<Areas>().is_some_and(|a| a.entry(i).is_some()),

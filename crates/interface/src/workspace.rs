@@ -1028,6 +1028,7 @@ pub fn install(
     config::install(w);
     interface::install(w, &shared);
     layout_panel::install(w, &adder);
+    crate::elements::toolbar_commands(w, components, &adder);
     crate::containers::install(w, Some(adder.clone()));
     let initial: Vec<_> = shared
         .feed

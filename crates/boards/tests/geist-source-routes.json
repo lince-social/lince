@@ -750,7 +750,7 @@
     {"source":"b1f2fecb736df2444e42e8c8059df7a691b8ca8ce6e89fe68e733a3ac5ecd0bd","at":"boards/src/date_picker.rs::date_button#0","targets":{"lince_content::rows::Action::Fn":"node.click"}},
     {"source":"13a790aadf33471b83a24b0ef39b92dc57261e537488366667c4146ac0027d0b","at":"boards/src/date_picker.rs::date_choice#1","targets":{"lince_content::rows::Action::Fn":"node.click"}},
     {"source":"4590dd30085fd241c42bf692d798207a5b3dc5e22514060da02189c7cc95b81e","at":"boards/src/date_picker.rs::grid#2","targets":{"lince_controls::look::make_button":"look.make_button"}},
-    {"source":"8d3692e8c55bd4cae9629c0b24c4198090c742135f93a42109a6ad5582889f23","at":"boards/src/notifications.rs::information_button#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"fed81259839bcb887e43700db5482e2727be03e9101dc001748e434fff1e3f8b","at":"boards/src/notifications.rs::information_button#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
     {"source":"1760f5892745a922835e936db29f800c04e1b631b764bf03bba949d5739dea19","at":"boards/src/ontology/mod.rs::panel_text_button#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
     {"source":"a51b48a379c0fee7ea3e90a651b06d39afae5b8b2f0b0ba5d1056dc4ae63be11","at":"boards/src/ontology/mod.rs::panel_button#1","targets":{"lince_controls::look::make_button":"look.make_button"}},
     {"source":"f4c9ac8b8d903bd2cbb783bcf34222892c6cf5216b74915bde87fc139b365802","at":"boards/src/ontology/mod.rs::vocabularies#2","targets":{"kit::button":"kit.button"}},

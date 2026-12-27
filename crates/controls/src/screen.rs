@@ -1,10 +1,8 @@
-use lince_content::vocab::{ItemId, PopupSide};
+use lince_content::vocab::ItemId;
+pub use lince_content::vocab::{POPUP_GAP as GAP, POPUP_MARGIN as MARGIN, place_popup};
 use std::cell::Cell;
 
 pub const ITEM_BASE: ItemId = 0xC000_0000;
-
-pub const MARGIN: f32 = 8.0;
-pub const GAP: f32 = 4.0;
 
 thread_local! {
     static NEXT: Cell<ItemId> = const { Cell::new(ITEM_BASE) };
@@ -18,36 +16,10 @@ pub fn next_item() -> ItemId {
     })
 }
 
-pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: PopupSide) -> [f32; 4] {
-    let [ax, ay, aw, ah] = anchor;
-    let (top, bottom) = (area[1] + MARGIN, area[1] + area[3] - MARGIN);
-    let (left, right) = (area[0] + MARGIN, area[0] + area[2] - MARGIN);
-    let below = (bottom - (ay + ah + GAP)).max(0.0);
-    let above = ((ay - GAP) - top).max(0.0);
-    let go_below = match side {
-        PopupSide::Below | PopupSide::BelowCentred => size[1] <= below || below >= above,
-        PopupSide::Above | PopupSide::AboveCentred => !(size[1] <= above || above >= below),
-    };
-    let room = if go_below { below } else { above };
-    let h = size[1].min(room.max(0.0)).min(bottom - top).max(0.0);
-    let y = if go_below {
-        ay + ah + GAP
-    } else {
-        ay - GAP - h
-    };
-    let w = size[0].max(aw.min(right - left)).min(right - left).max(0.0);
-    let x = if matches!(side, PopupSide::BelowCentred | PopupSide::AboveCentred) {
-        ax + (aw - w) * 0.5
-    } else {
-        ax
-    };
-    let x = x.clamp(left, (right - w).max(left));
-    [x, y.clamp(top, (bottom - h).max(top)), w, h]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lince_content::vocab::PopupSide;
 
     #[test]
     fn a_popup_goes_below_its_control_and_flips_when_there_is_no_room() {

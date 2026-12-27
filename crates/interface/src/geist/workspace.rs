@@ -458,7 +458,7 @@ pub(super) fn invoke(
             }
             true
         }
-        Op::AddItem { kind } => {
+        Op::AddItem { kind, .. } => {
             if !KINDS.iter().any(|e| e.kind == kind.as_ref()) {
                 return Err("Item kind unavailable".into());
             }

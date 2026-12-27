@@ -1378,10 +1378,10 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.click.is_some() || h.press.is_some() || h.held.is_some() {
                 flags |= hit_flags::CLICK;
             }
-            if h.focusable {
-                flags |= hit_flags::FOCUSABLE;
-            } else if h.keep_focus && kind != NodeKind::Editable {
+            if h.keep_focus && kind != NodeKind::Editable {
                 flags |= hit_flags::KEEP_FOCUS;
+            } else if h.focusable {
+                flags |= hit_flags::FOCUSABLE;
             }
             if h.drag || h.drag_out.is_some() || h.preview_drag.is_some() || h.held.is_some() {
                 flags |= hit_flags::DRAG;

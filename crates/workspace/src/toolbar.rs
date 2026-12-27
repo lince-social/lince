@@ -33,7 +33,7 @@ pub fn zoom_text(zoom: f64) -> String {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Control {
     Focus,
     Tiling,
@@ -44,6 +44,7 @@ pub enum Control {
     ZoomOut,
     Percent,
     ZoomIn,
+    Notifications,
 }
 
 pub const CONTROLS: [(Control, f32); 9] = [
@@ -161,33 +162,87 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8, bell: Option
             }
             was = on;
         });
-        let strip = w.node(
-            row,
-            NodeKind::Scroll,
-            LayoutStyle {
-                overflow: [Overflow::Scroll, Overflow::Clip],
-                ..LayoutStyle::row()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fixed(CONTROL_H))
-                    .gap(GAP)
-                    .align(Align::Start, Align::Centre)
-            },
-            Visual::NONE,
-        );
-        let group = strip_group(item);
-        w.follow_scroll(group, strip);
-        let wheel: lince_content::rows::WheelHandler =
-            Rc::new(move |w: &mut World, _n, steps: [f32; 2]| {
-                let x = w.scroll_group_offset(group).map_or(0.0, |o| o[0]);
-                w.scroll_group_to(group, [x + (steps[0] + steps[1]) * WHEEL_STEP, 0.0]);
-            });
-        for &(c, width) in &CONTROLS {
-            let n = make_control(w, strip, c, width, &model, item, workspace);
-            w.rows.handlers.entry(n).or_default().wheel = Some(wheel.clone());
+        let watched = model.clone();
+        let grouped = w.memo(move |w| !watched.toolbar_split(w, workspace));
+        let (model, bell) = (model.clone(), bell.clone());
+        w.effect(move |w| {
+            if w.read(grouped) {
+                w.untrack(|w| strip(w, row, item, &model, workspace, bell.as_ref()));
+            }
+        });
+    })
+}
+
+fn strip(
+    w: &mut World,
+    row: NodeIdx,
+    item: ItemId,
+    model: &Rc<Model>,
+    workspace: u8,
+    bell: Option<&Bell>,
+) {
+    let strip = w.node(
+        row,
+        NodeKind::Scroll,
+        LayoutStyle {
+            overflow: [Overflow::Scroll, Overflow::Clip],
+            ..LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(CONTROL_H))
+                .gap(GAP)
+                .align(Align::Start, Align::Centre)
+        },
+        Visual::NONE,
+    );
+    let group = strip_group(item);
+    w.follow_scroll(group, strip);
+    let wheel: lince_content::rows::WheelHandler =
+        Rc::new(move |w: &mut World, _n, steps: [f32; 2]| {
+            let x = w.scroll_group_offset(group).map_or(0.0, |o| o[0]);
+            w.scroll_group_to(group, [x + (steps[0] + steps[1]) * WHEEL_STEP, 0.0]);
+        });
+    for &(c, width) in &CONTROLS {
+        let n = make_control(w, strip, c, width, model, item, workspace);
+        w.rows.handlers.entry(n).or_default().wheel = Some(wheel.clone());
+    }
+    if let Some(bell) = bell {
+        let button = bell(w, strip);
+        w.rows.handlers.entry(button).or_default().wheel = Some(wheel);
+    }
+}
+
+pub fn standalone(
+    model: Rc<Model>,
+    workspace: u8,
+    control: Control,
+    bell: Option<Bell>,
+) -> Builder {
+    Rc::new(move |w, item, root| {
+        if let Some(it) = w.items.get_mut(&item) {
+            it.body = BodyHit::None;
         }
-        if let Some(bell) = &bell {
-            let button = bell(w, strip);
-            w.rows.handlers.entry(button).or_default().wheel = Some(wheel);
+        w.set_layout(
+            root,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(PAD)
+                .align(Align::Centre, Align::Centre),
+        );
+        look::edit_body(w, root);
+        if control == Control::Notifications
+            && let Some(bell) = &bell
+        {
+            bell(w, root);
+        } else {
+            let button = make_control(w, root, control, CONTROL_H, &model, item, workspace);
+            w.set_layout(
+                button,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0))
+                    .align(Align::Centre, Align::Centre),
+            );
         }
     })
 }
@@ -202,6 +257,7 @@ fn make_control(
     workspace: u8,
 ) -> NodeIdx {
     match c {
+        Control::Notifications => control(w, parent, width),
         Control::Tiling => {
             let tiling = control(w, parent, width);
             let m1 = m.clone();
@@ -283,6 +339,7 @@ fn make_control(
                 Some(look::tr(look::Tr::ShortcutUnfocus).into()),
                 |w| w.stage_command(lince_content::vocab::command::FOCUS_TOGGLE),
             );
+            w.rows.handlers.entry(b).or_default().keep_focus = true;
             w.set_navigates(b, true);
             look::tip(w, b, look::tr(look::Tr::ShortcutUnfocus), true);
             b
@@ -382,7 +439,9 @@ pub fn corner(colour: u32) -> Builder {
                 w.untrack(|w| w.set_strokes(glyph, triangle(look::faded(colour, alpha))));
             });
         }
-        look::make_button(w, mark, Some("Show controls".into()), |_w| {});
+        look::make_button(w, mark, Some("Show controls".into()), |w| {
+            w.set_edit_mode(true)
+        });
     })
 }
 

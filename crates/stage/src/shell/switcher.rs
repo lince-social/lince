@@ -72,6 +72,7 @@ impl<H: Host> Stage<H> {
         let i = row as usize;
         if i >= pl.flags.len()
             || pl.flags[i] & pl_flags::REMOVED != 0
+            || self.workspace_control(row)
             || (pl.authority[i] == Authority::Physics
                 && !self.shell.area_bodies.rows.contains_key(&row))
             || self.is_screen_workspace(pl.workspace[i])

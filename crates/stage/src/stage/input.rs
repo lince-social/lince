@@ -3066,7 +3066,8 @@ impl<H: Host> Stage<H> {
                     ((world[0] - start[0]) / s) as f32,
                     ((world[1] - start[1]) / s) as f32,
                 ];
-                let (shift, new) = gesture::resized(size, edges, d, [48.0, 24.0]);
+                let minimum = self.control_minimum(row).unwrap_or([48.0, 24.0]);
+                let (shift, new) = gesture::resized(size, edges, d, minimum);
                 let tl = [
                     p0[0] - size[0] as f64 * 0.5 * s,
                     p0[1] - size[1] as f64 * 0.5 * s,
@@ -3348,19 +3349,37 @@ impl<H: Host> Stage<H> {
             Hit::Item { row, local, .. } | Hit::Window { row, local, .. } => {
                 let h = self.shell.placements.half_ext[row as usize];
                 let s = self.shell.placements.resolved[row as usize].scale;
-                let control = matches!(hit, Hit::Item { item, region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0 && (keep_selection || self.shell.views[view as usize].kind == crate::shell::view::ViewKind::Overlay || self.has_edit_body(o, item)));
+                let (control, handles_right_click) = match hit {
+                    Hit::Window { window, .. } => (true, self.window_handles_right_click(window)),
+                    Hit::Item {
+                        item,
+                        region: Some((_, _, flags, ..)),
+                        ..
+                    } => (
+                        flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0
+                            && (keep_selection
+                                || self.shell.views[view as usize].is_overlay()
+                                || self.has_edit_body(o, item)),
+                        false,
+                    ),
+                    _ => (false, false),
+                };
                 Under::Item {
                     size: [2.0 * h[0], 2.0 * h[1]],
                     at: local,
                     units_per_px: 1.0 / (ppu * s).max(1e-6),
                     tiled: self.shell.tiling.strip_rows.contains(&row),
-                    window: matches!(hit, Hit::Window { .. }),
+                    handles_right_click,
                     control,
                 }
             }
         };
         let drag = self.seat.bindings.drag(self.seat.mods, btn);
-        let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under, drag);
+        let g = if matches!(hit, Hit::Item { row, .. } if self.workspace_control_locked(row)) {
+            Gesture::Content
+        } else {
+            gesture::decide(self.seat.mode, btn, self.seat.mods, under, drag)
+        };
         let menu = btn == button::RIGHT
             && drag.is_none()
             && self.seat.mods.0 & (Mods::CTRL | Mods::ALT | Mods::SHIFT | Mods::SUPER) == 0
@@ -4708,48 +4727,20 @@ impl<H: Host> Stage<H> {
             self.note_focus_taken(old, to);
             self.seat.keyboard.reset_compose();
             self.seat.keyboard.cancel_repeat();
-            match old {
-                Target::Native(item) => self.links.ui_tx.send(UiEvent::Focus {
+            if let Target::Native(item) = old {
+                self.links.ui_tx.send(UiEvent::Focus {
                     item,
                     gained: false,
                     by_keyboard: follow,
-                }),
-                Target::Program(window) => self.seat.program.push(ProgramInput {
-                    seq: self.input_seq,
-                    window,
-                    ev: ProgramEv::Focus {
-                        gained: false,
-                        masks: [0; 4],
-                    },
-                    time: now_ns(),
-                }),
-                Target::None => {}
-            }
-            self.seat.router.set_focus(to);
-            if (old == Target::None) != (to == Target::None) {
-                self.links.ui_tx.send(UiEvent::KeyboardHeld {
-                    on: to != Target::None,
                 });
             }
-            match to {
-                Target::Native(item) => self.links.ui_tx.send(UiEvent::Focus {
+            self.seat.router.set_focus(to);
+            if let Target::Native(item) = to {
+                self.links.ui_tx.send(UiEvent::Focus {
                     item,
                     gained: true,
                     by_keyboard: follow,
-                }),
-                Target::Program(window) => {
-                    let masks = self.seat.keyboard.masks();
-                    self.seat.program.push(ProgramInput {
-                        seq: self.input_seq,
-                        window,
-                        ev: ProgramEv::Focus {
-                            gained: true,
-                            masks,
-                        },
-                        time: now_ns(),
-                    });
-                }
-                Target::None => {}
+                });
             }
         }
         self.focus = match to {

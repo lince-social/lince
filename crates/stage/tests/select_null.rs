@@ -830,7 +830,11 @@ fn in_edit_mode_a_press_on_a_canvas_elements_control_selects_the_element() {
     click(&mut stage, button::LEFT, [400.0, 240.0]);
     until(&mut content, "the button's press", pressed);
     stage.send(StageCtl::EditMode { on: true });
-    drain(&mut content);
+    until(
+        &mut content,
+        "entering edit mode releases the keyboard",
+        |e| matches!(e, UiEvent::Focus { item, gained: false, .. } if *item == card),
+    );
     click(&mut stage, button::LEFT, [400.0, 240.0]);
     let mut heard = until(
         &mut content,
@@ -839,12 +843,6 @@ fn in_edit_mode_a_press_on_a_canvas_elements_control_selects_the_element() {
     );
     heard.extend(barrier(&mut stage, &mut content));
     assert!(!heard.iter().any(pressed), "{heard:?}");
-    assert!(
-        heard
-            .iter()
-            .any(|e| matches!(e, UiEvent::Focus { item, gained: false, .. } if *item == card)),
-        "{heard:?}"
-    );
     click(&mut stage, button::LEFT, [100.0, 100.0]);
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
     click(&mut stage, button::RIGHT, [400.0, 240.0]);

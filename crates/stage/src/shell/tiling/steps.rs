@@ -68,11 +68,13 @@ impl<H: Host> Stage<H> {
             Target::None => None,
         };
         command_row(focus, self.seat.selection.rows(), edit_size).filter(|&r| {
-            self.shell
-                .placements
-                .flags
-                .get(r as usize)
-                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+            !self.workspace_control_locked(r)
+                && self
+                    .shell
+                    .placements
+                    .flags
+                    .get(r as usize)
+                    .is_some_and(|f| f & pl_flags::REMOVED == 0)
         })
     }
 
@@ -96,7 +98,7 @@ impl<H: Host> Stage<H> {
             );
         }
         let ws = self.shell.placements.workspace[row as usize];
-        if self.is_screen_workspace(ws) {
+        if self.is_screen_workspace(ws) && !self.workspace_control(row) {
             return refuse(
                 self,
                 "An element pinned to the screen keeps the size its pin gives it.",

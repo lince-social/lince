@@ -355,6 +355,25 @@ impl View {
         ((h / zoom) as f32, h)
     }
 
+    #[inline]
+    pub(crate) fn row_level(&self, flags: u32, width: f32, height: f32, scale: f32) -> Lod {
+        let level = classify(
+            Lod::Hidden,
+            width,
+            height,
+            scale,
+            flags & pl_flags::HIDDEN != 0,
+            flags & pl_flags::MUST_BE_LIVE != 0 || self.builds,
+            self.live_bias,
+        );
+        if level == Lod::Summary && !self.preview && flags & pl_flags::LIVE_INSTEAD_OF_SUMMARY != 0
+        {
+            Lod::Live
+        } else {
+            level
+        }
+    }
+
     pub fn update(
         &mut self,
         pl: &Placements,
@@ -427,15 +446,7 @@ impl View {
             let e = self.camera.zoom as f32 * scale;
             let f = pl.flags[i];
             let moving = camera_moved || row_moved(&mut self.seen_pos[i], i);
-            let lod = classify(
-                Lod::Hidden,
-                s_w * k,
-                s_h * k,
-                e * k,
-                f & pl_flags::HIDDEN != 0,
-                f & pl_flags::MUST_BE_LIVE != 0 || self.builds,
-                self.live_bias,
-            );
+            let lod = self.row_level(f, s_w * k, s_h * k, e * k);
             self.level[i] = lod as u8;
             let prev_demand = Lod::from_u8(self.demand[i]);
             let mut want = if self.preview && self.kind != ViewKind::Hole && !self.builds {
@@ -1352,6 +1363,35 @@ mod tests {
                 "at {zoom}: Live {live}"
             );
         }
+    }
+
+    #[test]
+    fn detailed_rows_keep_content_at_summary_scale_and_still_cull_when_tiny_or_offscreen() {
+        let (mut pl, members, z) = grid(2);
+        pl.flags[0] |= pl_flags::LIVE_INSTEAD_OF_SUMMARY;
+        let mut view = View::new(0, 0, IRect::from_size(800, 480), 1.0);
+        let mut demand = Vec::new();
+        for zoom in [1.0, 0.35, 0.2] {
+            view.camera.zoom = zoom;
+            view.update(&pl, &members, &z, |_| None, &mut demand);
+            assert_eq!(view.level_of(0), Lod::Live);
+            assert_eq!(view.demand_of(0), Lod::Live);
+        }
+        assert_eq!(view.level_of(1), Lod::Summary);
+        view.camera.zoom = 0.01;
+        view.update(&pl, &members, &z, |_| None, &mut demand);
+        assert_eq!(view.level_of(0), Lod::Proxy);
+        view.camera.zoom = 0.2;
+        view.update(&pl, &members, &z, |_| None, &mut demand);
+        assert_eq!(view.demand_of(0), Lod::Live);
+        view.camera.centre = [100_000.0, 100_000.0];
+        view.update(&pl, &members, &z, |_| None, &mut demand);
+        assert_eq!(view.demand_of(0), Lod::Hidden);
+        view.camera.centre = [0.0, 0.0];
+        view.preview = true;
+        view.update(&pl, &members, &z, |_| None, &mut demand);
+        assert_eq!(view.level_of(0), Lod::Summary);
+        assert_eq!(view.demand_of(0), Lod::Hidden);
     }
 
     #[test]

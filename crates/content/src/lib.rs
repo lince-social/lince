@@ -53,7 +53,8 @@ pub mod vocab {
     pub use lince_wire::files::{FileGrant, FileMode, FileScope};
     pub use lince_wire::overlay::{OverlayAt, OverlayShape};
     pub use lince_wire::screen::{
-        CameraOp, CoverRect, PopupSide, ScreenPin, Visible, command, layer,
+        CameraOp, CoverRect, EDIT_PANEL_SIZE, POPUP_GAP, POPUP_MARGIN, PopupSide, ScreenPin,
+        Visible, WorkspaceControl, command, layer, place_popup,
     };
     pub use lince_wire::{ItemId, Lod, Mods, WindowId};
     pub use lince_wire::{Placed, SwitchEntry, SwitcherEvent};

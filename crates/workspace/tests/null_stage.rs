@@ -114,7 +114,7 @@ fn run() -> Run {
             .add_item(
                 canvas,
                 Pose::flat(0.0, 0.0),
-                half([400.0, 300.0]),
+                half(lince_workspace::edit::SIZE),
                 0,
                 Authority::Authored,
             )
@@ -217,10 +217,11 @@ fn into_edit_mode(r: &mut Run) {
     });
     wait("the edit panel drawn", || drawn(&mut r.stage, r.panel));
     idle(&mut r.stage, "with the edit panel open");
+    let h = 480.0 - lince_workspace::edit::RESERVE;
     assert_eq!(
         item_box(&mut r.stage, r.panel),
-        Some(([400.0, 240.0], [800.0, 480.0])),
-        "the edit panel fills the usable rectangle"
+        Some(([210.0, f64::from(h) / 2.0], [420.0, h])),
+        "the edit target fits the panel and leaves the controls clear"
     );
 }
 
@@ -291,7 +292,7 @@ fn done_editing_takes_a_press_through_the_edit_panels_transparent_area() {
 }
 
 #[test]
-fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_through_outside() {
+fn only_an_unlocked_toolbar_is_grabbed_between_its_controls_in_edit_mode() {
     use lince_controls::look;
     let _serial = serial();
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
@@ -331,8 +332,10 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
     type Heard = Arc<Mutex<(Vec<bool>, Vec<Vec<ItemId>>)>>;
     let heard: Heard = Arc::default();
     let (p, h) = (pressed.clone(), heard.clone());
+    let (send, receive) = mpsc::channel();
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
+        send.send(c.w.poster()).unwrap();
         let ws = Workspace::install(&mut c.w, Env::default());
         let d = Workspace::defaults()
             .into_iter()
@@ -377,6 +380,22 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
     stage.send(StageCtl::EditMode { on: true });
     let h = heard.clone();
     wait("edit mode on", || h.lock().unwrap().0 == [true]);
+    pointer(&mut stage, gap, &PRESS);
+    idle(&mut stage, "the controls are locked");
+    assert!(
+        !heard
+            .lock()
+            .unwrap()
+            .1
+            .iter()
+            .any(|items| items.contains(&bar))
+    );
+    assert_eq!(item_box(&mut stage, bar), Some(home));
+    receive
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap()
+        .post(|w| w.edit_workspace_controls(Some(0)));
+    idle(&mut stage, "unlocked");
     pointer(
         &mut stage,
         gap,
@@ -420,6 +439,19 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
         h.lock().unwrap().0 == [true, false]
     });
     idle(&mut stage, "at the end");
+    stage.send(StageCtl::EditMode { on: true });
+    wait("a new edit session", || {
+        h.lock().unwrap().0 == [true, false, true]
+    });
+    pointer(&mut stage, [gap[0] + 40.0, gap[1] - 100.0], &PRESS);
+    idle(&mut stage, "locked again");
+    assert!(
+        h.lock()
+            .unwrap()
+            .1
+            .last()
+            .is_none_or(|items| !items.contains(&bar))
+    );
     assert_eq!(*pressed.lock().unwrap(), 1);
     stage.stop().expect("clean stop");
     content.join().expect("content stops");

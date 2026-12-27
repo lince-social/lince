@@ -29,7 +29,7 @@ use lince_content::files::PickerAsk;
 use lince_content::reactive::RtExt;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
-use lince_content::vocab::{CoverRect, Pose, ScreenPin, Visible, command, layer};
+use lince_content::vocab::{CoverRect, Pose, ScreenPin, Visible, WorkspaceControl, command, layer};
 use lince_content::world::{Builder, World};
 use lince_content::world::{DeclareAt, ShellEvent};
 use std::cell::Cell;
@@ -66,15 +66,14 @@ impl std::fmt::Debug for Env {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Toolbar,
+    ToolbarButton(toolbar::Control),
     CornerMark,
     EditPanel,
     Palette,
     DeleteDialog,
     Tooltip,
     Tutorial,
-    Overview {
-        monitor: Option<u32>,
-    },
+    Overview { monitor: Option<u32> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -323,9 +322,28 @@ impl Workspace {
         workspace: u8,
         bell: Option<toolbar::Bell>,
     ) {
+        let role = match kind {
+            Kind::Toolbar => Some(WorkspaceControl::Toolbar),
+            Kind::CornerMark => Some(WorkspaceControl::Corner),
+            Kind::EditPanel => Some(edit::panel_control(edit::WIDTH)),
+            Kind::ToolbarButton(_) => Some(WorkspaceControl::Button),
+            _ => None,
+        };
+        if let Some(role) = role {
+            w.workspace_control(item, role);
+            let signal = self.shared.model.controls;
+            let mut controls = w.peek(signal).unwrap_or_default();
+            controls.retain(|c| c.0 != item);
+            controls.push((item, kind, workspace));
+            w.set(signal, controls);
+        }
         let builder = match (kind, bell) {
+            (Kind::ToolbarButton(control), bell) => {
+                toolbar::standalone(self.model(), workspace, control, bell)
+            }
             (Kind::Toolbar, Some(bell)) => {
                 let m = self.model();
+                m.toolbar_bells.borrow_mut().insert(item);
                 toolbar::toolbar(m.clone(), m.edit, workspace, Some(bell))
             }
             _ => self.builder_in(kind, workspace),
@@ -541,7 +559,10 @@ impl Workspace {
             DefaultElement {
                 kind: Kind::EditPanel,
                 title: "Edit",
-                placement: Placement::Fill(CoverRect::Usable),
+                placement: Placement::Pin {
+                    pin: ScreenPin::at([0.0, 0.0]),
+                    size: edit::SIZE,
+                },
                 layer: layer::PANEL,
                 show: Show::EditMode,
             },
@@ -610,6 +631,7 @@ impl Workspace {
         let m = s.model.clone();
         match kind {
             Kind::Toolbar => toolbar::toolbar(m.clone(), m.edit, workspace, None),
+            Kind::ToolbarButton(control) => toolbar::standalone(m, workspace, control, None),
             Kind::CornerMark => toolbar::corner(toolbar::CORNER_COLOUR),
             Kind::EditPanel => edit::panel(m.clone(), m.edit, s.panel.clone(), workspace),
             Kind::Palette => Rc::new(move |w: &mut World, item, root| {
@@ -636,6 +658,9 @@ impl Workspace {
         if on && let Some(panel) = self.first(|k| k == Kind::EditPanel) {
             w.build_item(panel);
         }
+        if !on {
+            w.set(self.shared.model.editing_controls, None);
+        }
         w.set(self.shared.model.edit, on);
     }
 
@@ -659,6 +684,13 @@ impl Workspace {
         items: Vec<ItemId>,
         windows: Vec<lince_content::vocab::WindowId>,
     ) {
+        let items: Vec<_> = items
+            .into_iter()
+            .filter(|&i| self.shared.model.control(w, i).is_none())
+            .collect();
+        if items.is_empty() && windows.is_empty() {
+            return;
+        }
         let st = self.shared.dialog(w, item);
         confirm::request_all(w, &st, &self.shared.model, items, windows);
     }
@@ -778,7 +810,27 @@ impl Workspace {
         self.shared.panel.clone()
     }
 
+    pub fn forget_controls(&self, w: &mut World, items: &[ItemId]) {
+        let signal = self.shared.model.controls;
+        let mut controls = w.peek(signal).unwrap_or_default();
+        let had = controls.len();
+        controls.retain(|c| !items.contains(&c.0));
+        if controls.len() != had {
+            self.shared
+                .model
+                .toolbar_bells
+                .borrow_mut()
+                .retain(|i| !items.contains(i));
+            self.shared
+                .declared
+                .borrow_mut()
+                .retain(|c| !items.contains(&c.1));
+            w.set(signal, controls);
+        }
+    }
+
     pub fn close(&self, w: &mut World, item: ItemId) {
+        self.forget_controls(w, &[item]);
         if let Some(st) = self.shared.overviews.get(w, item) {
             overview::forget(w, &st);
         }
@@ -847,7 +899,13 @@ mod tests {
         let panel = d.iter().find(|e| e.kind == Kind::EditPanel).unwrap();
         assert_eq!(
             (panel.placement, panel.show),
-            (Placement::Fill(CoverRect::Usable), Show::EditMode)
+            (
+                Placement::Pin {
+                    pin: ScreenPin::at([0.0, 0.0]),
+                    size: edit::SIZE,
+                },
+                Show::EditMode
+            )
         );
         assert!(
             matches!(

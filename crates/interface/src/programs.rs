@@ -246,6 +246,7 @@ impl Fullscreen {
 #[derive(Debug)]
 struct Window {
     stage: Option<u32>,
+    output: usize,
     size: [f32; 2],
     saved: Option<(u8, SavedPlace)>,
     centre: Option<[f64; 2]>,
@@ -262,6 +263,18 @@ struct Window {
     parent: Option<SurfaceId>,
     app_id: Option<String>,
     popup_area: Option<comp::Rect>,
+}
+
+impl Window {
+    fn current_output<H: Host>(&mut self, stage: &Stage<H>) -> usize {
+        let preferred = self.fullscreen.map_or(self.output, |f| f.output);
+        self.output = self
+            .stage
+            .and_then(|id| stage.window_row(id))
+            .and_then(|row| stage.output_for_row(row, Some(preferred)))
+            .unwrap_or(preferred);
+        self.output
+    }
 }
 
 const FULLSCREEN_LAYER: u8 = lince_wire::screen::layer::CORNER + 1;
@@ -1093,13 +1106,7 @@ impl Programs {
             }
             return;
         };
-        let preferred = w
-            .fullscreen
-            .map_or_else(|| stage.pointer_output(), |f| f.output);
-        let output = stage
-            .window_row(window)
-            .and_then(|row| stage.output_for_row(row, Some(preferred)))
-            .unwrap_or(preferred);
+        let output = w.current_output(stage);
         let bounds = self
             .outputs
             .get(output)
@@ -1135,22 +1142,12 @@ impl Programs {
         }
     }
 
-    fn set_activated(&mut self, root: SurfaceId, on: bool) {
-        let bounds = self
-            .outputs
-            .first()
-            .and_then(|o| self.comp.usable_area(*o))
-            .map(|r| [r.w, r.h]);
+    fn set_activated<H: Host>(&mut self, stage: &Stage<H>, root: SurfaceId, on: bool) {
         let Some(w) = self.windows.get_mut(&root).filter(|w| w.activated != on) else {
             return;
         };
         w.activated = on;
-        let cfg = toplevel_configure(w, bounds);
-        if let Some(c) = self.comp.configure_toplevel(root, &cfg)
-            && let Some(w) = self.windows.get_mut(&root)
-        {
-            w.configured = Some(c);
-        }
+        self.tell_again(stage, root);
     }
 
     fn capture<H: Host>(&mut self, stage: &mut Stage<H>, f: comp::CaptureFrame) {
@@ -1336,15 +1333,15 @@ impl Programs {
         }
     }
 
-    fn tell_again(&mut self, surface: SurfaceId) {
-        let bounds = self
-            .outputs
-            .first()
-            .and_then(|o| self.comp.usable_area(*o))
-            .map(|r| [r.w, r.h]);
+    fn tell_again<H: Host>(&mut self, stage: &Stage<H>, surface: SurfaceId) {
         let Some(w) = self.windows.get_mut(&surface) else {
             return;
         };
+        let bounds = self
+            .outputs
+            .get(w.current_output(stage))
+            .and_then(|o| self.comp.usable_area(*o))
+            .map(|r| [r.w, r.h]);
         let cfg = toplevel_configure(w, bounds);
         if let Some(c) = self.comp.configure_toplevel(surface, &cfg) {
             w.configured = Some(c);
@@ -1506,6 +1503,7 @@ impl Programs {
                         surface,
                         Window {
                             stage: None,
+                            output,
                             size,
                             saved,
                             centre: None,
@@ -1525,7 +1523,11 @@ impl Programs {
                         },
                     );
                 }
-                self.comp.set_surface_outputs(surface, &self.outputs);
+                if let Some(id) = self.outputs.get(output) {
+                    self.comp.set_surface_outputs(surface, &[*id]);
+                    self.comp
+                        .set_surface_scale(surface, self.told[output].scale);
+                }
                 let bounds = self
                     .outputs
                     .get(output)
@@ -1767,7 +1769,7 @@ impl Programs {
                     Some(Some(id)) => {
                         self.stats.window_requests += 1;
                         if !stage.program_maximise(id, maximized) {
-                            self.tell_again(surface);
+                            self.tell_again(stage, surface);
                         }
                     }
                     _ if maximized => {
@@ -2182,7 +2184,7 @@ impl<H: Host> StageExtension<H> for Programs {
                 } => {
                     self.comp.set_modifier_masks(*masks);
                     self.comp.set_keyboard_focus(Some(root));
-                    self.set_activated(root, true);
+                    self.set_activated(stage, root, true);
                     self.lock_focus(root, true);
                 }
                 ProgramEv::Focus { gained: false, .. } => {
@@ -2196,7 +2198,7 @@ impl<H: Host> StageExtension<H> for Programs {
                     if self.comp.keyboard_focus().is_some_and(ours) {
                         self.comp.set_keyboard_focus(None);
                     }
-                    self.set_activated(root, false);
+                    self.set_activated(stage, root, false);
                     self.lock_focus(root, false);
                 }
                 ProgramEv::Configure {
@@ -2776,6 +2778,7 @@ mod tests {
             source_events: Vec<String>,
             send_bytes: Option<Vec<u8>>,
             sizes: Vec<(i32, i32)>,
+            bounds: Vec<(xdg_toplevel::XdgToplevel, [i32; 2])>,
             states: Vec<Vec<u32>>,
             offered: Vec<String>,
             dnd: Option<(u32, wl_data_offer::WlDataOffer)>,
@@ -2814,12 +2817,15 @@ mod tests {
         impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Program {
             fn event(
                 p: &mut Self,
-                _: &xdg_toplevel::XdgToplevel,
+                top: &xdg_toplevel::XdgToplevel,
                 event: xdg_toplevel::Event,
                 _: &(),
                 _: &Connection,
                 _: &QueueHandle<Self>,
             ) {
+                if let xdg_toplevel::Event::ConfigureBounds { width, height } = event {
+                    p.bounds.push((top.clone(), [width, height]));
+                }
                 if let xdg_toplevel::Event::Configure {
                     width,
                     height,
@@ -2859,7 +2865,7 @@ mod tests {
                         "wl_shm" => p.shm = Some(registry.bind(name, 1, qh, ())),
                         "wl_output" => p.outputs.push(registry.bind(name, 1, qh, ())),
                         "xdg_wm_base" => {
-                            p.wm_base = Some(registry.bind(name, version.min(2), qh, ()))
+                            p.wm_base = Some(registry.bind(name, version.min(4), qh, ()))
                         }
                         "wl_seat" => p.seat = Some(registry.bind(name, version.min(5), qh, ())),
                         "zwp_relative_pointer_manager_v1" => {
@@ -4036,11 +4042,26 @@ mod tests {
                 kind: PointerCtl::Motion,
             });
             assert_eq!(stage.probe(1).map(|v| v.centre), Some([-2_000.0, 500.0]));
-            let _third = open(&mut queue, &mut p, &mut stage, None, 1);
+            let third = open(&mut queue, &mut p, &mut stage, None, 1);
             assert_eq!(
                 press(&mut queue, &mut p, &mut stage, 1, [610.0, 290.0]),
                 (lince_wire::button::LEFT, (126.0, 73.0)),
                 "centred on the external display, receiving its input"
+            );
+            for _ in 0..2 {
+                press(&mut queue, &mut p, &mut stage, 0, [590.0, 210.0]);
+                press(&mut queue, &mut p, &mut stage, 1, [610.0, 290.0]);
+            }
+            queue.roundtrip(&mut p).unwrap();
+            let bounds: Vec<_> = p
+                .bounds
+                .iter()
+                .filter_map(|(top, size)| (*top == third.2).then_some(*size))
+                .collect();
+            assert!(!bounds.is_empty());
+            assert!(
+                bounds.iter().all(|&b| b == [1920, 1080]),
+                "focus changes keep the external display's bounds: {bounds:?}"
             );
             assert_eq!(stage.probe(0).map(|v| v.visible.len()), Some(1));
             drop(queue);

@@ -150,6 +150,63 @@ fn edit_panel_usable_bounds() {
 }
 
 #[test]
+fn customization_unlocks_only_this_edit_session_and_keeps_the_entry_controls() {
+    let (mut rig, ws, items) = start([1280.0, 900.0], 1.0);
+    let model = ws.model();
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Customization");
+    rig.click(Role::Button, edit::UNLOCK_CONTROLS);
+    assert_eq!(rig.w().peek(model.editing_controls), Some(Some(0)));
+    ws.ask_delete(rig.w(), vec![items.toolbar, items.panel, items.corner]);
+    rig.pump();
+    assert!(!rig.shown(items.dialog));
+    assert!(model.take_ops().is_empty());
+    rig.click(Role::Button, edit::LOCK_CONTROLS);
+    assert_eq!(rig.w().peek(model.editing_controls), Some(None));
+    rig.click(Role::Button, edit::UNLOCK_CONTROLS);
+    rig.click(Role::Button, toolbar::EDIT_ON);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert!(rig.has(Role::Button, edit::UNLOCK_CONTROLS));
+    assert_eq!(rig.w().peek(model.editing_controls), Some(None));
+}
+
+#[test]
+fn detaching_the_toolbar_buttons_preserves_the_original_edit_action() {
+    use lince_content::vocab::{Lod, command};
+    use lince_workspace::Kind;
+
+    let (mut rig, ws, items) = start([1280.0, 900.0], 1.0);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Customization");
+    rig.click(Role::Button, edit::UNLOCK_CONTROLS);
+    rig.click(Role::Button, "Ungroup toolbar buttons");
+    assert!(rig.commands.contains(&command::UNGROUP));
+    let focus = lince_controls::screen::next_item();
+    ws.declare(
+        rig.w(),
+        focus,
+        Kind::ToolbarButton(toolbar::Control::Focus),
+        "Focus",
+        0,
+    );
+    rig.d.place(focus, [600.0, 400.0], [88.0, 48.0], Lod::Live);
+    rig.pump();
+    assert!(rig.has(Role::Button, "Regroup toolbar buttons"));
+    let button = rig.find(Role::Button, toolbar::FOCUS);
+    assert_eq!(rig.w().rows.item[button as usize], focus);
+    assert!(!rig.has(Role::Button, toolbar::RESET_ZOOM));
+    let edit = rig.find(Role::Button, toolbar::EDIT_ON);
+    assert_eq!(rig.w().rows.item[edit as usize], items.toolbar);
+    rig.click(Role::Button, toolbar::EDIT_ON);
+    assert!(!ws.edit_mode(&rig.d.c.w));
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert!(ws.edit_mode(&rig.d.c.w));
+    ws.close(rig.w(), focus);
+    rig.pump();
+    assert!(rig.has(Role::Button, toolbar::RESET_ZOOM));
+}
+
+#[test]
 fn em_opening_gives_the_keyboard_to_the_tab_and_closing_to_the_toggle() {
     let (mut rig, ws, _) = start([1280.0, 800.0], 1.0);
     rig.click(Role::Button, toolbar::EDIT_OFF);
@@ -355,6 +412,32 @@ fn em_the_panel_lists_the_selection_and_deletes_it_through_the_stage() {
 }
 
 #[test]
+fn em_show_in_the_store_targets_the_sand_on_the_panels_workspace() {
+    use lince_content::vocab::{Placed, command};
+
+    let (mut rig, ws, _) = start([1280.0, 900.0], 1.0);
+    let m = ws.model();
+    let sand = |item, name: &str| PlacedItem {
+        item,
+        name: name.into(),
+        size: [320.0, 240.0],
+        has_text: false,
+    };
+    rig.w().set(m.shown, [(0, 1), (1, 0)].into_iter().collect());
+    rig.w().set(m.placed, vec![sand(101, "Primary")]);
+    rig.w().set(
+        m.placed_elsewhere,
+        [(0, vec![sand(103, "Fiote")])].into_iter().collect(),
+    );
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Sand store");
+    assert!(!rig.has(Role::Button, "Show Primary"));
+    rig.click(Role::Button, "Show Fiote");
+    assert_eq!(rig.commands, [command::BRING_TO_FRONT]);
+    assert_eq!(rig.activated, [Placed::Item(103)]);
+}
+
+#[test]
 fn em_workspaces_create_rename_remove_trash_and_restore() {
     let (mut rig, ws, _) = start([1280.0, 900.0], 1.0);
     let m = ws.model();
@@ -489,7 +572,8 @@ fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
         [
             Op::OpenGallery,
             Op::AddItem {
-                kind: "todo".into()
+                kind: "todo".into(),
+                workspace: Some(0)
             }
         ]
     );
@@ -512,6 +596,12 @@ fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
         .collect();
     assert_eq!(shown, [(0, [68.0, 60.0], 7), (1, [68.0, 60.0], 7)]);
     assert!(m.take_ops().is_empty(), "the gallery is asked for once");
+    for tab in Tab::ALL.into_iter().filter(|t| *t != Tab::Store) {
+        rig.click(Role::Button, tab.name());
+        assert!(rig.previews.is_empty(), "no store previews over {tab:?}");
+        rig.click(Role::Button, Tab::Store.name());
+        assert_eq!(rig.previews.len(), 2, "previews return after {tab:?}");
+    }
     rig.set_value(Role::TextInput, "Filter Sand store", "Todo");
     rig.pump();
     assert_eq!(rig.previews.keys().map(|k| k.1).collect::<Vec<_>>(), [1]);
@@ -1115,4 +1205,12 @@ fn cc_the_focus_control_says_unfocus_while_the_keyboard_is_held() {
     rig.d.send(lince_wire::UiEvent::KeyboardHeld { on: false });
     rig.pump();
     assert_eq!(rig.text_of(focus), "Focus");
+    let [x, y, w, h] = bounds;
+    let (_, _, _, _, flags) = rig.d.hit([x + w / 2.0, y + h / 2.0]).unwrap();
+    assert_ne!(flags & lince_wire::hit_flags::KEEP_FOCUS, 0);
+    let before = rig.focused();
+    rig.click_node(focus);
+    assert_eq!(rig.focused(), before);
+    rig.focus(focus);
+    assert_eq!(rig.focused(), Some(focus));
 }

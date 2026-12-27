@@ -15,7 +15,7 @@ pub enum Under {
         at: [f32; 2],
         units_per_px: f32,
         tiled: bool,
-        window: bool,
+        handles_right_click: bool,
         control: bool,
     },
 }
@@ -75,7 +75,7 @@ pub fn decide(mode: Mode, btn: u32, mods: Mods, under: Under, drag: Option<Drag>
             at,
             units_per_px,
             tiled,
-            window,
+            handles_right_click,
             control,
         } => {
             if btn == button::RIGHT && ctrl {
@@ -94,7 +94,7 @@ pub fn decide(mode: Mode, btn: u32, mods: Mods, under: Under, drag: Option<Drag>
                 };
             }
             match btn {
-                button::RIGHT if window => Gesture::Content,
+                button::RIGHT if handles_right_click => Gesture::Content,
                 button::RIGHT => {
                     if tiled {
                         Gesture::Nothing
@@ -102,7 +102,7 @@ pub fn decide(mode: Mode, btn: u32, mods: Mods, under: Under, drag: Option<Drag>
                         Gesture::Move
                     }
                 }
-                button::LEFT if mode == Mode::Edit && !tiled && !window && !control => {
+                button::LEFT if mode == Mode::Edit && !tiled && !control => {
                     match edges_at(size, at, units_per_px) {
                         0 => Gesture::Move,
                         e => Gesture::Resize(e),
@@ -161,7 +161,7 @@ mod tests {
             at,
             units_per_px: 1.0,
             tiled: false,
-            window: false,
+            handles_right_click: false,
             control: false,
         }
     }
@@ -172,7 +172,7 @@ mod tests {
             at,
             units_per_px: 1.0,
             tiled: false,
-            window: false,
+            handles_right_click: false,
             control: true,
         }
     }
@@ -233,7 +233,7 @@ mod tests {
             at: [2.0, 2.0],
             units_per_px: 1.0,
             tiled: true,
-            window: false,
+            handles_right_click: false,
             control: false,
         };
         assert_eq!(
@@ -288,8 +288,8 @@ mod tests {
             at: [100.0, 40.0],
             units_per_px: 1.0,
             tiled: false,
-            window: true,
-            control: false,
+            handles_right_click: true,
+            control: true,
         };
         assert_eq!(
             d(Mode::Edit, button::LEFT, none, window),
@@ -297,6 +297,11 @@ mod tests {
             "a window's surface is the program's"
         );
         assert_eq!(d(Mode::Edit, button::LEFT, logo, window), Move);
+        for mode in [Mode::Normal, Mode::Edit] {
+            assert_eq!(d(mode, button::RIGHT, none, window), Content);
+            assert_eq!(d(mode, button::RIGHT, none, control([100.0, 40.0])), Move);
+            assert_eq!(d(mode, button::RIGHT, Mods(Mods::CTRL), window), Select);
+        }
         let mut b = crate::input::bindings::Bindings::default();
         let key = lince_wire::screen::command::pointer_key;
         b.bind(

@@ -88,9 +88,11 @@ impl<H: Host> Stage<H> {
         };
         let pl = &self.shell.placements;
         rows.retain(|&r| {
-            pl.flags
-                .get(r as usize)
-                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+            !self.workspace_control(r)
+                && pl
+                    .flags
+                    .get(r as usize)
+                    .is_some_and(|f| f & pl_flags::REMOVED == 0)
         });
         if rows.is_empty() {
             refuse(self, "Select an item to move it to another workspace.");

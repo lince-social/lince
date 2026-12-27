@@ -98,7 +98,7 @@
     }
   },
   "sources": [
-    {"source":"be29276f37f0dabdf0415254f9147aba8b23ffe337a96bde2b0eda42b5400bbe","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
+    {"source":"7a3079c213f51c25c2d84cb50a73213852669315f5a4f142824d26f64a247399","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
   ],
   "supporting_types": [
     {
@@ -182,7 +182,7 @@
       ]
     },
     {
-      "source": "d863857cd2d860f916e5fdf409af71d6565a2b3497fca41c4d89b08495cf1d4b",
+      "source": "13fd32a043fceb614826f0a49c3add761de5f56a1f234c809c8eb3f34e583018",
       "at": "wire/src/event.rs::AccessAction",
       "role": "device input",
       "members": [
@@ -200,7 +200,7 @@
       "parents": []
     },
     {
-      "source": "f4dfde28b858f688d6a82dda88cb286716d7a6863d0bc93bc4fc7159abe475f5",
+      "source": "dee991072c070243ce39c8f451cd30ca0182b884bca5627c1baefaf567c58e7e",
       "at": "wire/src/event.rs::ImeEvent",
       "role": "device input",
       "members": [
@@ -216,7 +216,7 @@
       "parents": []
     },
     {
-      "source": "0fce33454db46cfba2b286548443eaa22d76e2a270abe623046293ca2d28b275",
+      "source": "687b639fa8629a52a47761725e3d1a1f5a9432350ff5d9e53f74e5da4cbf7cb7",
       "at": "wire/src/event.rs::SwitcherEvent",
       "role": "outcome",
       "members": [
@@ -233,7 +233,7 @@
       "parents": []
     },
     {
-      "source": "90a68b4da15fb78c24097aa6fb6013de4aed2d9e25412539c0bf0bd2270bd66e",
+      "source": "2ed3cbfd1d67a6e7784d404471815ee61e4626d8da7897bb9c34c598bce3c79d",
       "at": "wire/src/event.rs::UiEvent",
       "role": "internal protocol",
       "members": [
@@ -293,7 +293,7 @@
       "parents": []
     },
     {
-      "source": "90da898700ba353469e09ba63da3d1f9cc326ddc4e610ebe6d68a5b4199ea5f9",
+      "source": "48edc0d51867d0765fa04c7e50a92f582c8855ec1f3ea2da1e46ccbb00446882",
       "at": "wire/src/txn.rs::FocusRequest",
       "role": "payload",
       "members": [
@@ -309,7 +309,7 @@
       "parents": []
     },
     {
-      "source": "dad2c7b988795dc59450fc5faec6909965ff75581fc5f3985e2dad6d5db2e2a3",
+      "source": "5b2059330d5593865bbcc47d2dd7f3a1d37a4ac79c5dcf9ebb4522370a711dff",
       "at": "wire/src/txn.rs::ShellRequest",
       "role": "internal protocol",
       "members": [
@@ -338,6 +338,8 @@
         "Popup",
         "ClosePopup",
         "SetEditMode",
+        "WorkspaceControl",
+        "EditWorkspaceControls",
         "Dismiss",
         "Modal",
         "CaptureKeys",
@@ -382,6 +384,24 @@
         "stage/src/stage/mod.rs::apply_txn"
       ],
       "reason": "These are effects of a content transaction, including texture and surface lifetime, key routing and modal state. Clients request features through their actual owners. A transaction packet is not a capability.",
+      "parents": []
+    },
+    {
+      "source": "6f5468a2a8699f821050b1baee916e9332fa5bfe1ddc0d0e5a230c08febfe330",
+      "at": "wire/src/screen.rs::WorkspaceControl",
+      "role": "payload",
+      "members": [
+        "Corner",
+        "Toolbar",
+        "Panel",
+        "Button"
+      ],
+      "via": [
+        "workspace/src/lib.rs::declare_with",
+        "stage/src/shell/screen.rs::set_workspace_control",
+        "stage/src/shell/screen.rs::workspace_control_locked"
+      ],
+      "reason": "The workspace supplies each screen control’s role when declaring it. Stage uses the role to gate selection and keep the edit button reachable.",
       "parents": []
     }
   ]

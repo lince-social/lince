@@ -38,6 +38,8 @@ Compare snapshots from the same revision and PID. Divide the change in `stage.gp
 
 New windows take keyboard focus by default. To turn this off, open **Customization → Park desktop → Focus and application opening → Window focus**, switch **Focus new windows** off and save. An application opening rule can override this with **Initial focus**. Choose **Inherit** to use the global setting. A window on a hidden workspace does not take focus.
 
+A focused window receives right clicks, including on its title bar. To move a floating window, unfocus it with Mod + Backspace or the **Unfocus** button and drag it with the right mouse button. Entering edit mode releases focus automatically. Use **Focus** to return the keyboard to the selected or most recently focused window or component.
+
 `Mod` is Super (usually the Windows key) unless the shortcut editor sets it to Alt. Directional keys follow Vim: H left, J down, K up, L right. The table is the interface's command table (`crates/interface/src/commands.rs`); the keys marked Park run only in a Park session.
 
 | Keys | Action |
@@ -77,6 +79,14 @@ New windows take keyboard focus by default. To turn this off, open **Customizati
 Change a chord in the edit panel's **Shortcuts** page (Alt + E opens edit mode). The bindings are saved in `interface.lingua` in Lince's data directory, and Park keeps them while a program has the keyboard. Commands without a default chord (the layouts, compact groups, scratch items, magnification and more) are in the same list and in Operation, where `/session/logout` logs out.
 
 In **Shortcuts**, change **Zoom in** or **Zoom out** to rebind canvas zoom. The extra Mod + Equal shortcut applies only with the default **Zoom in** binding. Free and tiled layouts keep separate zoom levels. Click the percentage in the bottom-left controls to reset the current layout to 100%.
+
+## Customize the workspace controls
+
+Hover over the bottom-left triangle for 200 ms to reveal the controls. Click the paintbrush or press **Alt + E** to edit the workspace.
+
+The toolbar and edit panel stay usable while you edit other items. To move or resize them, open **Customization → Unlock workspace controls**. Right-drag to move, or drag a border to resize. **Ungroup toolbar buttons** lets you position the buttons separately. **Regroup toolbar buttons** puts them back together. The paintbrush stays available, and the controls lock again when you leave edit mode.
+
+To find an existing Sand or Castle, open **Sand store**, filter by name and choose **Show** under **In this workspace**. Park brings the item to the front and centers the view on it.
 
 ## Choose external programs
 

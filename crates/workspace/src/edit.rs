@@ -12,7 +12,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const WIDTH: f32 = 420.0;
+pub const SIZE: [f32; 2] = lince_content::vocab::EDIT_PANEL_SIZE;
+pub const WIDTH: f32 = SIZE[0];
 pub const GAP: f32 = 8.0;
 pub const FRAME_PAD: f32 = 16.0;
 pub const FRAME_GAP: f32 = 10.0;
@@ -37,6 +38,8 @@ pub const INFLUENCE: &str = "Rules affecting a Sand";
 pub const NO_SUBJECT: &str = "Select a Sand to inspect its evaluated rules.";
 pub const NOTHING_SELECTED: &str = "Nothing selected. Click a Sand in edit mode to select it.";
 const INTERFACE_SECTION: &str = "interface";
+pub const UNLOCK_CONTROLS: &str = "Unlock workspace controls";
+pub const LOCK_CONTROLS: &str = "Lock workspace controls";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
@@ -165,6 +168,13 @@ impl PanelState {
     }
 }
 
+pub fn panel_control(width: f32) -> lince_content::vocab::WorkspaceControl {
+    lince_content::vocab::WorkspaceControl::Panel {
+        width: if width > 0.0 { width.round() } else { WIDTH } as u16,
+        reserve: RESERVE as u16,
+    }
+}
+
 pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace: u8) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -179,15 +189,11 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         ));
         w.set_layout(
             root,
-            LayoutStyle {
-                padding: [0.0, 0.0, 0.0, RESERVE],
-                ..LayoutStyle::column()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fill(1.0))
-            },
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
         );
-        let frame_layout = |width: f32| LayoutStyle {
-            max: [width, f32::INFINITY],
+        let frame_layout = LayoutStyle {
             padding: [FRAME_PAD, FRAME_PAD, FRAME_PAD + BAR_ROOM, FRAME_PAD],
             ..LayoutStyle::column()
                 .w(Sizing::Fill(1.0))
@@ -197,7 +203,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         let frame = w.node(
             root,
             NodeKind::Box,
-            frame_layout(WIDTH),
+            frame_layout,
             Visual {
                 fill: look::PANEL,
                 border: 1.0,
@@ -207,8 +213,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         );
         w.effect(move |w| {
             let width = lince_controls::theme::number(w, lince_controls::theme::Token::PanelWidth);
-            let width = if width > 0.0 { width } else { WIDTH };
-            w.set_layout(frame, frame_layout(width));
+            w.workspace_control(item, panel_control(width));
         });
         w.semantics(
             frame,
@@ -514,7 +519,7 @@ fn build_page(
                 (observe.0)(w, page);
             }
         }
-        Tab::Store => store(w, page, m, st),
+        Tab::Store => store(w, page, m, st, workspace),
         Tab::Licenses => licences(w, page, m),
         Tab::Park => {
             if let Some(capture) = w.ext::<lince_component_hosts::CapturePage>() {
@@ -561,6 +566,14 @@ fn build_page(
         }
         Tab::Areas => crate::areas::page::page(w, page, workspace),
         Tab::Customization => {
+            let state = crate::customization::state(w);
+            let per_sand = matches!(
+                w.peek(state.scope),
+                Some(crate::customization::Scope::Item(_))
+            );
+            if !per_sand {
+                workspace_controls(w, page, m, workspace);
+            }
             let (m1, st1, item) = (m.clone(), st.clone(), st.item.get());
             crate::accordion::accordion(
                 w,
@@ -572,10 +585,67 @@ fn build_page(
                     interface_sections(w, body, &m1, &st1, workspace);
                 },
             );
+            if per_sand {
+                workspace_controls(w, page, m, workspace);
+            }
             if let Some(build) = w.ext::<lince_component_hosts::DesktopSettings>() {
                 (build.0)(w, page);
             }
         }
+    }
+}
+
+fn workspace_controls(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
+    let (editing, controls) = (m.editing_controls, m.clone());
+    look::toggle(
+        w,
+        page,
+        move |w| {
+            Arc::from(if w.get(editing) == Some(workspace) {
+                LOCK_CONTROLS
+            } else {
+                UNLOCK_CONTROLS
+            })
+        },
+        move |w| {
+            let unlock = w.peek(editing) != Some(Some(workspace));
+            controls.edit_controls(w, unlock.then_some(workspace));
+        },
+    );
+    look::paragraph(
+        w,
+        page,
+        SMALL,
+        MUTED,
+        "Drag a gap or right-drag a button to move the controls. Drag a border to resize. The controls lock again when you leave edit mode.",
+    );
+    let row = look::wrap_row(w, page);
+    let model = m.clone();
+    w.effect(move |w| {
+        if w.get(editing) != Some(workspace) {
+            return;
+        }
+        let Some(toolbar) = w.with(model.controls, |items| {
+            items
+                .iter()
+                .find(|c| c.1 == crate::Kind::Toolbar && c.2 == workspace)
+                .map(|c| c.0)
+        }) else {
+            return;
+        };
+        let (name, cmd) = toolbar_group_action(model.toolbar_split(w, workspace));
+        look::button(w, row, name, move |w| {
+            w.select(vec![toolbar]);
+            w.stage_command(cmd);
+        });
+    });
+}
+
+pub(crate) fn toolbar_group_action(split: bool) -> (&'static str, u32) {
+    if split {
+        ("Regroup toolbar buttons", command::GROUP)
+    } else {
+        ("Ungroup toolbar buttons", command::UNGROUP)
     }
 }
 
@@ -905,7 +975,7 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
             look::paragraph(w, holder, SMALL, MUTED, NOTHING_SELECTED);
             return;
         }
-        let placed = w.get(m1.placed);
+        let placed = m1.placed_in(w, workspace);
         let count = w.label(
             holder,
             LayoutStyle::default(),
@@ -1015,6 +1085,16 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
                 MUTED,
                 &format!("and {} more windows", wins.len() - SHOWN),
             );
+        }
+        if let [item] = sel[..]
+            && wins.is_empty()
+            && let Some((kind, ws)) = m1.control(w, item)
+        {
+            if matches!(kind, crate::Kind::Toolbar | crate::Kind::ToolbarButton(_)) {
+                let (name, cmd) = toolbar_group_action(m1.toolbar_split(w, ws));
+                look::button(w, holder, name, move |w| w.stage_command(cmd));
+            }
+            return;
         }
         let groups = look::wrap_row(w, holder);
         look::button(w, groups, GROUP, |w| {
@@ -1404,7 +1484,13 @@ fn store_tasks(name: &str) -> &'static str {
     }
 }
 
-fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
+pub fn show_item(w: &mut World, item: ItemId) {
+    w.select(vec![item]);
+    w.stage_command(command::BRING_TO_FRONT);
+    w.activate(lince_content::vocab::Placed::Item(item));
+}
+
+fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, workspace: u8) {
     m.ask_gallery();
     look::label(w, page, BODY, INK, look::tr(look::Tr::Filter));
     let start = st.filter.borrow().clone();
@@ -1535,7 +1621,10 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                         );
                         let (m, kind) = (m1.clone(), k.kind.clone());
                         look::make_button(w, card, Some(k.name.clone()), move |w| {
-                            m.push(Op::AddItem { kind: kind.clone() });
+                            m.push(Op::AddItem {
+                                kind: kind.clone(),
+                                workspace: Some(workspace),
+                            });
                             if w.rows.is_live(f) {
                                 w.set_field_text(f, "");
                             }
@@ -1543,9 +1632,10 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                     }
                 }
                 None => {
-                    let items: Vec<_> = w.with(m1.placed, |v| {
-                        v.iter().filter(|p| hit(&[&p.name])).cloned().collect()
-                    });
+                    let items: Vec<_> = m1.placed_in(w, workspace)
+                        .into_iter()
+                        .filter(|p| hit(&[&p.name]))
+                        .collect();
                     if items.is_empty() {
                         return;
                     }
@@ -1566,6 +1656,18 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                             &format!("{} × {}", p.size[0], p.size[1]),
                         );
                         let row = look::row(w, card, 8.0);
+                        let show = w.label(
+                            row,
+                            LayoutStyle::default().pad(4.0),
+                            look::text(SMALL, ACCENT),
+                            "Show",
+                        );
+                        look::make_button(
+                            w,
+                            show,
+                            Some(format!("Show {}", p.name).into()),
+                            move |w| show_item(w, p.item),
+                        );
                         if p.has_text {
                             let m = m1.clone();
                             let b = w.label(

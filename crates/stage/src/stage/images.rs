@@ -5,7 +5,7 @@ use crate::gpu::{GpuResult, ImageTexture, LevelCopy};
 use crate::host::Host;
 use crate::scene::chunk::ItemContent;
 use crate::scene::types::{Kind, Prim, SurfaceGpu, surface_flags};
-use crate::shell::placements::Row;
+use crate::shell::placements::{NO_ROW, Row};
 use crate::sync::{Receiver, Sender, Wake, mailbox};
 use lince_wire::gpu::{ArenaRange, chunk_flags, slots};
 use lince_wire::{ChunkPatch, FreeMsg, ItemId, UiEvent};
@@ -244,7 +244,7 @@ pub(super) fn chunks_naming(
     out: &mut Vec<(Row, Rect)>,
 ) {
     chunks.retain(|range, (item, slots)| {
-        let Some(it) = items.get(*item as usize) else {
+        let Some(it) = items.get(*item as usize).filter(|it| it.row != NO_ROW) else {
             return false;
         };
         let Some(c) = it
@@ -794,6 +794,34 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dropping_an_image_skips_recycled_items_that_still_have_chunks() {
+        use crate::scene::chunk::Chunk;
+
+        let range = ArenaRange {
+            block: 0,
+            first: 0,
+            count: 1,
+        };
+        let mut items = [ItemContent {
+            row: 5,
+            chunks: vec![Chunk {
+                range,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }];
+        let mut images = Images::default();
+        images.chunks.insert(range, (0, Box::new([slots::SURFACE])));
+        let mut damage = Vec::new();
+        chunks_naming(&mut images.chunks, &items, slots::SURFACE, &mut damage);
+        assert_eq!(damage.pop().map(|(row, _)| row), Some(5));
+        items[0].row = NO_ROW;
+        chunks_naming(&mut images.chunks, &items, slots::SURFACE, &mut damage);
+        assert!(damage.is_empty());
+        assert!(images.chunks.is_empty());
+    }
 
     #[test]
     fn levels_and_bytes_of_a_full_chain() {

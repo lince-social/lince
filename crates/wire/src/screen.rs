@@ -45,6 +45,16 @@ pub enum CoverRect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WorkspaceControl {
+    Corner,
+    Toolbar,
+    Panel { width: u16, reserve: u16 },
+    Button,
+}
+
+pub const EDIT_PANEL_SIZE: [f32; 2] = [420.0, 640.0];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Visible {
     Always,
     EditMode,
@@ -57,6 +67,7 @@ pub enum PopupSide {
     Above,
     BelowCentred,
     AboveCentred,
+    ItemActions,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -259,9 +270,25 @@ pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: Popup
     let (left, right) = (area[0] + POPUP_MARGIN, area[0] + area[2] - POPUP_MARGIN);
     let below = (bottom - (ay + ah + POPUP_GAP)).max(0.0);
     let above = ((ay - POPUP_GAP) - top).max(0.0);
+    if side == PopupSide::ItemActions {
+        let w = size[0].min((right - left).max(0.0));
+        let h = size[1].min((bottom - top).max(0.0));
+        let x = ax + (aw - w) * 0.5;
+        let y = if above < h && below >= h {
+            ay + ah + POPUP_GAP
+        } else {
+            ay - POPUP_GAP - h
+        };
+        return [
+            x.clamp(left, (right - w).max(left)),
+            y.clamp(top, (bottom - h).max(top)),
+            w,
+            h,
+        ];
+    }
     let go_below = match side {
         PopupSide::Below | PopupSide::BelowCentred => size[1] <= below || below >= above,
-        PopupSide::Above | PopupSide::AboveCentred => !(size[1] <= above || above >= below),
+        _ => !(size[1] <= above || above >= below),
     };
     let room = if go_below { below } else { above };
     let h = size[1].min(room.max(0.0)).min(bottom - top).max(0.0);
@@ -283,6 +310,28 @@ pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: Popup
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn item_actions_stay_whole_even_when_their_target_fills_the_screen() {
+        let actions = |anchor| {
+            place_popup(
+                anchor,
+                [800.0, 44.0],
+                [0.0, 32.0, 720.0, 480.0],
+                PopupSide::ItemActions,
+            )
+        };
+        assert_eq!(
+            actions([-40.0, -80.0, 980.0, 800.0]),
+            [8.0, 40.0, 704.0, 44.0]
+        );
+        assert_eq!(actions([0.0, 50.0, 420.0, 450.0]), [8.0, 40.0, 704.0, 44.0]);
+        assert_eq!(actions([0.0, 32.0, 300.0, 60.0]), [8.0, 96.0, 704.0, 44.0]);
+        assert_eq!(
+            actions([0.0, 464.0, 664.0, 48.0]),
+            [8.0, 416.0, 704.0, 44.0]
+        );
+    }
 
     #[test]
     fn a_pin_keeps_its_corner_whatever_the_screen() {

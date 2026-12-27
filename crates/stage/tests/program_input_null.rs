@@ -292,6 +292,54 @@ fn pointer(stage: &mut StageHandle, pos: [f64; 2], kind: PointerCtl) {
 }
 
 #[test]
+fn right_drag_moves_an_unfocused_program_but_a_focused_program_gets_the_click() {
+    use lince_wire::button::{LEFT, RIGHT};
+
+    let (mut stage, window) = start(0);
+    let click = |s: &mut StageHandle, pos, button| {
+        pointer(s, pos, PointerCtl::Press { button });
+        pointer(s, pos, PointerCtl::Release { button });
+    };
+    let button_at = |events: &[ProgramEv], which, down| {
+        events.iter().find_map(|e| match e {
+            ProgramEv::Button {
+                button,
+                pressed,
+                local,
+                ..
+            } if *button == which && *pressed == down => Some(*local),
+            _ => None,
+        })
+    };
+    let title = [400.0, 144.0];
+    click(&mut stage, title, LEFT);
+    click(&mut stage, title, RIGHT);
+    let got = take_events_when(&stage, window, |e| button_at(e, RIGHT, false).is_some());
+    let before = button_at(&got, RIGHT, true).expect("the program got its right click");
+    stage.send(StageCtl::EditMode { on: true });
+    take_events_when(&stage, window, |events| {
+        events
+            .iter()
+            .any(|e| matches!(e, ProgramEv::Focus { gained: false, .. }))
+    });
+    let end = [465.0, 144.0];
+    pointer(&mut stage, title, PointerCtl::Press { button: RIGHT });
+    pointer(&mut stage, end, PointerCtl::Motion);
+    pointer(&mut stage, end, PointerCtl::Release { button: RIGHT });
+    assert!(stage.settle(Duration::from_millis(30), PATIENCE));
+    click(&mut stage, end, LEFT);
+    let got = take_events_when(&stage, window, |e| button_at(e, LEFT, false).is_some());
+    assert!(button_at(&got, RIGHT, true).is_none());
+    assert!(button_at(&got, RIGHT, false).is_none());
+    let after = button_at(&got, LEFT, true).expect("left click refocuses the program");
+    assert!(
+        (after[0] - before[0]).abs() < 0.5,
+        "the window moved with the pointer: {got:?}"
+    );
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn a_window_the_pointer_leaves_hears_it_before_anything_else_happens() {
     let (mut stage, window) = start(1_000);
     pointer(&mut stage, [300.0, 240.0], PointerCtl::Motion);

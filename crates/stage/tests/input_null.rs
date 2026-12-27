@@ -415,6 +415,28 @@ fn keys_content_passed_on_after_handing_focus_to_a_program_reach_the_program_in_
             .iter()
             .any(|p| matches!(&p.ev, ProgramEv::Key { text: Some(t), .. } if &**t == "d"))
     });
+    send_txn(&mut content, 2, seqs[2], |t| t.focused = Some(Some(item)));
+    wait(&mut stage, "the program yields focus to content", |s| {
+        s.status
+            .program_input
+            .lock()
+            .expect("input")
+            .iter()
+            .any(|p| p.window == window && matches!(p.ev, ProgramEv::Focus { gained: false, .. }))
+    });
+    let focus: Vec<_> = stage
+        .status
+        .program_input
+        .lock()
+        .expect("input")
+        .iter()
+        .filter_map(|p| match p.ev {
+            ProgramEv::Focus { gained, .. } if p.window == window => Some(gained),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(focus, [true, false]);
+    assert_eq!(hit_probe(&mut stage, item).focus_item, Some(item));
     stage.stop().expect("clean stop");
 }
 

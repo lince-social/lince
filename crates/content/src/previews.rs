@@ -59,23 +59,29 @@ impl World {
                     *rec = Rec { held, ..fresh };
                 }
             }
-            None => {
-                if self
-                    .previews
-                    .list
-                    .remove(&(item, key))
-                    .is_some_and(|r| r.sent.is_some() || r.held)
-                {
-                    self.shell.push(ShellRequest::Preview {
-                        item,
-                        key,
-                        slot: 0,
-                        rect: [0.0; 4],
-                        clip: 0,
-                        workspace: None,
-                    });
-                }
-            }
+            None => self.withdraw_preview(item, key, true),
+        }
+    }
+
+    fn withdraw_preview(&mut self, item: ItemId, key: u32, forget: bool) {
+        let Some(rec) = self.previews.list.get_mut(&(item, key)) else {
+            return;
+        };
+        let visible = rec.sent.is_some() || rec.held;
+        rec.sent = None;
+        rec.held = false;
+        if forget {
+            self.previews.list.remove(&(item, key));
+        }
+        if visible {
+            self.shell.push(ShellRequest::Preview {
+                item,
+                key,
+                slot: 0,
+                rect: [0.0; 4],
+                clip: 0,
+                workspace: None,
+            });
         }
     }
 
@@ -91,7 +97,7 @@ impl World {
         if self.previews.list.is_empty() {
             return;
         }
-        let mut gone: Vec<(ItemId, u32)> = Vec::new();
+        let mut withdraw = Vec::new();
         let mut send: Vec<(ItemId, u32, u32, [f32; 4], u32, u8, Option<[f32; 4]>)> = Vec::new();
         for (&(item, key), rec) in &self.previews.list {
             let n = rec.node;
@@ -99,11 +105,14 @@ impl World {
                 || self.rows.ver[n as usize] != rec.ver
                 || self.rows.item[n as usize] != item
             {
-                gone.push((item, key));
+                withdraw.push((item, key, true));
                 continue;
             }
             let Some((_, slot, rect)) = self.region_of(n).filter(|r| r.2[2] > 0.0 && r.2[3] > 0.0)
             else {
+                if rec.sent.is_some() || rec.held {
+                    withdraw.push((item, key, false));
+                }
                 continue;
             };
             let clip = self.clip_around(n);
@@ -111,26 +120,13 @@ impl World {
                 send.push((item, key, slot, rect, clip, rec.workspace, rec.part));
             }
         }
-        for k in gone {
-            if self
-                .previews
-                .list
-                .remove(&k)
-                .is_some_and(|r| r.sent.is_some() || r.held)
-            {
-                self.shell.push(ShellRequest::Preview {
-                    item: k.0,
-                    key: k.1,
-                    slot: 0,
-                    rect: [0.0; 4],
-                    clip: 0,
-                    workspace: None,
-                });
-            }
+        for (item, key, forget) in withdraw {
+            self.withdraw_preview(item, key, forget);
         }
         for (item, key, slot, rect, clip, ws, part) in send {
             if let Some(r) = self.previews.list.get_mut(&(item, key)) {
                 r.sent = Some((slot, rect, clip));
+                r.held = false;
             }
             self.shell.push(ShellRequest::Preview {
                 item,

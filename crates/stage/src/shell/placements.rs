@@ -33,6 +33,7 @@ pub mod pl_flags {
     pub const REMOVED: u32 = 32;
     pub const ANCHORED: u32 = 64;
     pub const PRESENTATION: u32 = 128;
+    pub const LIVE_INSTEAD_OF_SUMMARY: u32 = 256;
 }
 
 #[derive(Debug, Default)]

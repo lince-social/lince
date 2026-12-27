@@ -3949,6 +3949,16 @@ fn previews_follow_their_nodes_and_go_with_them() {
         wider.iter().all(|p| p.2[2] == 644.0 && p.3 != 0),
         "{wider:?}"
     );
+    let layout = d.w().layout_of(previews[1]);
+    d.shell.clear();
+    d.w().set_layout(previews[1], layout.w(Sizing::Fixed(0.0)));
+    d.pump();
+    assert_eq!(sent(&d), [(1, 0, [0.0; 4], 0, None)]);
+    assert_eq!(d.w().preview_sent(1, 1), Some(None));
+    d.shell.clear();
+    d.w().set_layout(previews[1], layout);
+    d.pump();
+    assert_eq!(sent(&d), [wider[1]]);
     d.shell.clear();
     d.w().preview(previews[0], 0, None);
     d.pump();

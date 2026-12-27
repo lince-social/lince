@@ -2726,6 +2726,10 @@ impl<H: Host> Stage<H> {
                 } => self.open_popup(popup, anchor, slot, rect, size, side, layer),
                 ShellRequest::ClosePopup { popup } => self.close_popup(popup),
                 ShellRequest::SetEditMode(on) => self.set_edit_mode(on),
+                ShellRequest::WorkspaceControl { item, control } => {
+                    self.set_workspace_control(item, control);
+                }
+                ShellRequest::EditWorkspaceControls(ws) => self.edit_workspace_controls(ws),
                 ShellRequest::Dismiss { item } => self.dismiss(item),
                 ShellRequest::Modal { item, on } => {
                     self.screen.modal = if on {

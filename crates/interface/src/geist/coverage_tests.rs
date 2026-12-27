@@ -223,7 +223,7 @@ fn store_cases(w:&mut World, cases:&mut Cases, names:&Value) {
         let member=name("items",index);
         let kind=entry.kind;
         let call=desktop("workspace/add-item",json!({"kind":kind}));
-        let mut proof=outbox(w,&call,Op::AddItem{kind:kind.into()}).unwrap();
+        let mut proof=outbox(w,&call,Op::AddItem{kind:kind.into(),workspace:None}).unwrap();
         let invalid=desktop("workspace/add-item",json!({"kind":format!("retired/{kind}")}));
         assert!(handle(w,Intent::Check(invalid),true).is_err());
         proof["registration"]=json!(kind);

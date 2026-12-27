@@ -219,6 +219,8 @@ pub enum Op {
     )]
     AddItem {
         kind: Arc<str>,
+        #[serde(skip)]
+        workspace: Option<u8>,
     },
     #[schemars(
         description = "The store was shown for the first time: the Program makes its gallery once and sets\n[`Model::gallery`]."
@@ -269,6 +271,9 @@ pub enum Op {
 
 pub struct Model {
     pub edit: Signal<bool>,
+    pub editing_controls: Signal<Option<u8>>,
+    pub controls: Signal<Vec<(ItemId, crate::Kind, u8)>>,
+    pub(crate) toolbar_bells: RefCell<rustc_hash::FxHashSet<ItemId>>,
     pub workspaces: Signal<Vec<WorkspaceRow>>,
     pub trash: Signal<Vec<TrashRow>>,
     pub settings: Signal<Settings>,
@@ -282,6 +287,7 @@ pub struct Model {
     pub gallery: Signal<Option<Gallery>>,
     gallery_asked: std::cell::Cell<bool>,
     pub placed: Signal<Vec<PlacedItem>>,
+    pub placed_elsewhere: Signal<std::collections::BTreeMap<u8, Vec<PlacedItem>>>,
     pub licences: Signal<Vec<Licence>>,
     pub zooms: Signal<rustc_hash::FxHashMap<u8, f64>>,
     pub spatial: Signal<rustc_hash::FxHashMap<u8, bool>>,
@@ -310,6 +316,9 @@ impl Model {
     pub fn new(w: &mut World, scope: ScopeId) -> Model {
         w.within(scope, |w| Model {
             edit: w.signal(false),
+            editing_controls: w.signal(None),
+            controls: w.signal(Vec::new()),
+            toolbar_bells: RefCell::default(),
             workspaces: w.signal(Vec::new()),
             trash: w.signal(Vec::new()),
             settings: w.signal(Settings::default()),
@@ -323,6 +332,7 @@ impl Model {
             gallery: w.signal(None),
             gallery_asked: std::cell::Cell::new(false),
             placed: w.signal(Vec::new()),
+            placed_elsewhere: w.signal(std::collections::BTreeMap::default()),
             licences: w.signal(Vec::new()),
             zooms: w.signal(rustc_hash::FxHashMap::default()),
             spatial: w.signal(rustc_hash::FxHashMap::default()),
@@ -394,6 +404,30 @@ impl Model {
         }
     }
 
+    pub fn edit_controls(&self, w: &mut World, workspace: Option<u8>) {
+        let unlocked = workspace.filter(|_| w.peek(self.edit) == Some(true));
+        w.set(self.editing_controls, unlocked);
+        w.edit_workspace_controls(unlocked);
+    }
+
+    pub fn control(&self, w: &mut World, item: ItemId) -> Option<(crate::Kind, u8)> {
+        w.with(self.controls, |controls| {
+            controls.iter().find(|c| c.0 == item).map(|c| (c.1, c.2))
+        })
+    }
+
+    pub fn toolbar_has_bell(&self, item: ItemId) -> bool {
+        self.toolbar_bells.borrow().contains(&item)
+    }
+
+    pub fn toolbar_split(&self, w: &mut World, workspace: u8) -> bool {
+        w.with(self.controls, |controls| {
+            controls.iter().any(|&(_, kind, ws)| {
+                ws == workspace && matches!(kind, crate::Kind::ToolbarButton(_))
+            })
+        })
+    }
+
     pub fn placed_name(&self, w: &mut World, target: Placed) -> Arc<str> {
         match target {
             Placed::Item(item) => w
@@ -403,6 +437,17 @@ impl Model {
                 .or_else(|| w.items.get(&item).map(|i| i.title.clone()))
                 .unwrap_or_else(|| format!("Item {item}").into()),
             Placed::Window(window) => self.window_title(w, window),
+        }
+    }
+
+    pub fn placed_in(&self, w: &mut World, workspace: u8) -> Vec<PlacedItem> {
+        let primary = w.with(self.shown, |shown| shown.get(&0).copied());
+        if primary.is_none_or(|ws| ws == workspace) {
+            w.get(self.placed)
+        } else {
+            w.with(self.placed_elsewhere, |by_workspace| {
+                by_workspace.get(&workspace).cloned().unwrap_or_default()
+            })
         }
     }
 

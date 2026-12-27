@@ -226,16 +226,17 @@ impl<H: Host> Stage<H> {
         let old = self.seat.selection.rows().to_vec();
         let selectable;
         let flags = &self.shell.placements.flags;
-        let presentation = |row: &Row| {
-            flags
-                .get(*row as usize)
-                .is_some_and(|flags| flags & crate::shell::placements::pl_flags::PRESENTATION != 0)
+        let protected = |row: &Row| {
+            self.workspace_control_locked(*row)
+                || flags.get(*row as usize).is_some_and(|flags| {
+                    flags & crate::shell::placements::pl_flags::PRESENTATION != 0
+                })
         };
-        let rows = if rows.iter().any(presentation) {
+        let rows = if rows.iter().any(protected) {
             selectable = rows
                 .iter()
                 .copied()
-                .filter(|row| !presentation(row))
+                .filter(|row| !protected(row))
                 .collect::<Vec<_>>();
             selectable.as_slice()
         } else {
@@ -329,13 +330,31 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn delete_selection(&mut self) {
-        let (items, windows) = (self.selection(), self.selected_windows());
+        let (mut items, windows) = (self.selection(), self.selected_windows());
+        items.retain(|&item| {
+            self.item_row(item)
+                .is_some_and(|row| !self.workspace_control(row))
+        });
         if !items.is_empty() || !windows.is_empty() {
             self.send_ui(UiEvent::DeleteRequest { items, windows });
         }
     }
 
     pub(crate) fn run_command(&mut self, cmd: u32) -> bool {
+        if matches!(cmd, command::GROUP | command::UNGROUP)
+            && let [row] = *self.seat.selection.rows()
+            && self.toolbar_item(row)
+            && !self.workspace_control_locked(row)
+            && let ContentRef::Native(item) = self.shell.placements.content[row as usize]
+        {
+            let seq = self.next_input_seq();
+            self.send_ui(UiEvent::Command {
+                seq,
+                command: cmd,
+                item: Some(item),
+            });
+            return true;
+        }
         match cmd {
             command::DELETE_SELECTION => self.delete_selection(),
             command::CLOSE_FOCUSED_WINDOW => self.send_ui(focused_close(self.seat.router.focus())),

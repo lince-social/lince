@@ -1,7 +1,7 @@
 use crate::bus::Envelope;
 use crate::encode::{Encoder, publish};
 use crate::reactive::RtExt;
-use crate::rows::{Action, NIL, NodeIdx};
+use crate::rows::{Action, NIL, NodeIdx, NodeKind};
 use crate::store::Store;
 use crate::style::{Styles, TextStyle};
 use crate::text::TextSys;
@@ -1163,7 +1163,10 @@ impl Content {
                 self.w.native_event(n, crate::NativeEvent::Pressed);
                 self.w.drag_press(item, n, local);
                 self.w.held_press(item, n, local);
-                if self.w.rows.handlers.get(&n).is_some_and(|h| h.focusable) {
+                if self.w.rows.handlers.get(&n).is_some_and(|h| {
+                    h.focusable
+                        && (!h.keep_focus || self.w.rows.kind[n as usize] == NodeKind::Editable)
+                }) {
                     self.w.set_focus(Some(n));
                 }
                 if let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.press.clone()) {

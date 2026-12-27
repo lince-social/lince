@@ -460,6 +460,11 @@ impl Rig {
             let r = if self.output_cover.contains(&item) {
                 [0.0, 0.0, self.d.output[0], self.d.output[1]]
             } else if let Some(&(_, pin, size)) = self.pins.iter().find(|p| p.0 == item) {
+                let size = if size == lince_workspace::edit::SIZE {
+                    [size[0], (u[3] - lince_workspace::edit::RESERVE).max(1.0)]
+                } else {
+                    size
+                };
                 let r = pin.place(size, u);
                 let (w, h) = (r[2].min(u[2]), r[3].min(u[3]));
                 [

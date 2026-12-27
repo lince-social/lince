@@ -11,7 +11,7 @@ use lince_content::world::World;
 use lince_scene::{Content, Pid, Scene, SceneOp, Text, Value};
 use lince_workspace::Workspace;
 use lince_workspace::model::{PlacedItem, StoreGroup, StoreKind};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::adding::{self, Adder, NewItem, Request};
 
@@ -606,37 +606,29 @@ pub struct Placing {
     pub sands: std::cell::RefCell<Vec<Sand>>,
 }
 
-pub fn placed_of(sands: &[Sand], ws: u8) -> Vec<PlacedItem> {
-    let mut counts: Vec<(&str, u32)> = Vec::new();
-    sands
-        .iter()
-        .filter(|s| s.ws == ws)
-        .map(|s| {
-            let n = match counts.iter_mut().find(|(k, _)| *k == s.entry.kind) {
-                Some(c) => {
-                    c.1 += 1;
-                    c.1
-                }
-                None => {
-                    counts.push((s.entry.kind, 1));
-                    1
-                }
-            };
-            PlacedItem {
-                item: s.item,
-                name: Arc::from(format!("{} {n}", s.entry.name)),
-                size: s.size,
-                has_text: s.entry.kind == "composition",
-            }
-        })
-        .collect()
+fn placed_by_workspace(sands: &[Sand]) -> BTreeMap<u8, Vec<PlacedItem>> {
+    let mut counts = BTreeMap::new();
+    let mut placed = BTreeMap::<u8, Vec<PlacedItem>>::new();
+    for s in sands {
+        let n = counts.entry((s.ws, s.entry.kind)).or_insert(0u32);
+        *n += 1;
+        placed.entry(s.ws).or_default().push(PlacedItem {
+            item: s.item,
+            name: Arc::from(format!("{} {n}", s.entry.name)),
+            size: s.size,
+            has_text: s.entry.kind == "composition",
+        });
+    }
+    placed
 }
 
 pub fn set_placed(w: &mut World) {
     let Some(p) = w.ext::<Placing>() else { return };
-    let placed = placed_of(&p.sands.borrow(), p.canvas.get());
+    let mut elsewhere = placed_by_workspace(&p.sands.borrow());
+    let placed = elsewhere.remove(&p.canvas.get()).unwrap_or_default();
     let m = p.workspace.model();
     w.set(m.placed, placed);
+    w.set(m.placed_elsewhere, elsewhere);
 }
 
 pub fn forget(w: &mut World, items: &[ItemId]) {
@@ -650,6 +642,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     crate::containers::forget(w, items);
     let Some(p) = w.ext::<Placing>() else { return };
     let before = p.sands.borrow().len();
+    p.workspace.forget_controls(w, items);
     p.sands.borrow_mut().retain(|s| !items.contains(&s.item));
     if p.sands.borrow().len() != before {
         set_placed(w);
@@ -764,7 +757,8 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
         Content::Native { kind } => {
             let at = ws.unwrap_or(p.canvas.get());
             let declared = if let Some(k) = crate::elements::kind_of(kind) {
-                p.workspace.declare(w, item, k, &title, p.canvas.get());
+                let bell = crate::boards::toolbar_bell(w);
+                p.workspace.declare_with(w, item, k, &title, at, bell);
                 false
             } else if let Some(t) = COMPONENTS.iter().find(|t| (t.is_kind)(kind)) {
                 (t.declare)(w, item, kind, &title, &n.settings, n.placement.pid, at)
@@ -806,9 +800,7 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 crate::theme::declared(w, item, n.placement.pid, n.placement.workspace, kind, &n.settings);
                 crate::item_properties::declared(w, item, n.placement.pid, &n.settings);
                 crate::containers::declared(w, item, n.placement.pid, &n.settings);
-                if at == p.canvas.get() {
-                    set_placed(w);
-                }
+                set_placed(w);
             }
         }
         Content::Area => {
@@ -852,24 +844,36 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
 }
 
 pub fn add_item(w: &mut World, kind: &str) -> bool {
+    add_item_in(w, kind, None)
+}
+
+pub(crate) fn add_item_in(w: &mut World, kind: &str, workspace: Option<u8>) -> bool {
     let Some(e) = KINDS.iter().find(|e| e.kind == kind) else {
         return false;
     };
-    if kind == crate::records::RELATION {
-        return add(w, vec![crate::records::relation_area()]);
-    }
-    if kind == "kanban" {
-        let (items, group) = crate::canvas_host::kanban::store_board();
-        return add_grouped(w, items, vec![group], None);
-    }
-    if kind == crate::fiote::KIND {
-        let (items, group) = crate::fiote::placed(e.name, starting_settings(e.kind));
-        return add_grouped(w, items, vec![group], None);
-    }
-    if kind == crate::files::COMMAND {
-        return crate::files::add_command(w, e.name, starting_settings(e.kind));
-    }
-    add(w, vec![native_item(e)])
+    let (items, groups) = match kind {
+        crate::records::RELATION => (vec![crate::records::relation_area()], Vec::new()),
+        "kanban" => {
+            let (items, group) = crate::canvas_host::kanban::store_board();
+            (items, vec![group])
+        }
+        crate::fiote::KIND | crate::files::COMMAND => {
+            let place = if kind == crate::fiote::KIND {
+                crate::fiote::placed
+            } else {
+                crate::files::placed
+            };
+            let (items, group) = place(e.name, starting_settings(e.kind));
+            (items, vec![group])
+        }
+        _ => (vec![native_item(e)], Vec::new()),
+    };
+    hand_over(w, items, groups, workspace, move |adder, request| {
+        match workspace {
+            Some(ws) => adder.send_to(ws, request),
+            None => adder.send(request),
+        }
+    })
 }
 
 pub(crate) fn native_item(e: &Entry) -> NewItem {
@@ -915,7 +919,7 @@ pub fn add_at(w: &mut World, items: Vec<NewItem>, at: Option<[f64; 2]>) -> bool 
 }
 
 pub fn add_near(w: &mut World, items: Vec<NewItem>, near: ItemId) -> bool {
-    hand_over(w, items, Vec::new(), move |adder, request| {
+    hand_over(w, items, Vec::new(), None, move |adder, request| {
         adder.send_near(near, request)
     })
 }
@@ -926,7 +930,7 @@ pub(crate) fn add_beside(w: &mut World, item: NewItem, near: ItemId) -> bool {
         .filter(|sand| sand.ws == placing.canvas.get())
         .map(|sand| sand.item)
         .collect();
-    hand_over(w, vec![item], Vec::new(), move |adder, request| {
+    hand_over(w, vec![item], Vec::new(), None, move |adder, request| {
         adder.send_beside(near, neighbours, request)
     })
 }
@@ -937,7 +941,7 @@ pub fn add_grouped_near(
     groups: Vec<lince_scene::Group>,
     near: ItemId,
 ) -> bool {
-    hand_over(w, items, groups, move |adder, request| {
+    hand_over(w, items, groups, None, move |adder, request| {
         adder.send_near(near, request)
     })
 }
@@ -948,7 +952,7 @@ pub fn add_grouped(
     groups: Vec<lince_scene::Group>,
     at: Option<[f64; 2]>,
 ) -> bool {
-    hand_over(w, items, groups, move |adder, request| {
+    hand_over(w, items, groups, None, move |adder, request| {
         adder.send_at(at, request)
     })
 }
@@ -957,6 +961,7 @@ fn hand_over(
     w: &mut World,
     mut items: Vec<NewItem>,
     groups: Vec<lince_scene::Group>,
+    workspace: Option<u8>,
     how: impl FnOnce(&adding::Adder, Request) -> bool,
 ) -> bool {
     let Some(p) = w.ext::<Placing>() else {
@@ -965,9 +970,16 @@ fn hand_over(
     let Some(adder) = p.adder.clone() else {
         return false;
     };
-    if let Some(source) =
-        crate::workspace::active(w).and_then(|pid| crate::practice::source(w, pid))
-    {
+    let target = match workspace {
+        Some(ws) => crate::workspace::pid_of_stage(w, ws),
+        None => crate::workspace::active(w),
+    };
+    if workspace.is_some() && let Some(pid) = target {
+        for item in &mut items {
+            item.placement.workspace = pid;
+        }
+    }
+    if let Some(source) = target.and_then(|pid| crate::practice::source(w, pid)) {
         for item in &mut items {
             if !item
                 .settings
@@ -989,17 +1001,22 @@ fn hand_over(
             view: p.view,
             poster: w.poster(),
             done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
+                let mut show = None;
                 for (n, id) in kept.iter().zip(ids) {
                     if let Some(item) = *id {
-                        declare(w, item, n);
+                        declare_in(w, item, n, workspace);
                         match &n.placement.content {
                             Content::Area => w.report_operation(item, "place an Area"),
                             Content::Native { kind } if KINDS.iter().any(|e| e.kind == &**kind) => {
+                                show = Some(item);
                                 w.report_operation(item, "place a Sand")
                             }
                             _ => {}
                         }
                     }
+                }
+                if workspace.is_some() && let Some(item) = show {
+                    lince_workspace::edit::show_item(w, item);
                 }
             }),
         },
@@ -1234,7 +1251,8 @@ mod tests {
             sand(1, 12, "organ", [3.0, 4.0]),
             sand(1, 13, "composition", [5.0, 6.0]),
         ];
-        let placed = placed_of(&sands, 1);
+        let all = placed_by_workspace(&sands);
+        let placed = &all[&1];
         assert_eq!(
             placed
                 .iter()
@@ -1247,7 +1265,8 @@ mod tests {
             ]
         );
         assert_eq!(placed[2].size, [5.0, 6.0]);
-        assert!(placed_of(&sands, 3).is_empty());
+        assert_eq!(all[&2][0].name.as_ref(), "Composition 1");
+        assert!(!all.contains_key(&3));
     }
 
     #[test]

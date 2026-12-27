@@ -88,6 +88,7 @@ pub fn install(
             w.with(m.edit, |_| ());
             w.with(m.selection, |_| ());
             w.with(m.selection_windows, |_| ());
+            w.with(m.selection_workspace, |_| ());
             w.with(m.shown, |_| ());
             w.untrack(|w| sync(w, &t));
         });
@@ -127,7 +128,7 @@ pub fn sync(w: &mut World, t: &Rc<ItemControls>) {
     let items = w.peek(m.selection).unwrap_or_default();
     let windows = w.peek(m.selection_windows).unwrap_or_default();
     let before = t.subject(w);
-    let next = if !edit {
+    let next = if !edit || items.iter().any(|&item| m.control(w, item).is_some()) {
         None
     } else if let Some(&item) = items.iter().find(|i| !t.is_own(**i)) {
         Some(Placed::Item(item))
@@ -152,7 +153,7 @@ pub fn sync(w: &mut World, t: &Rc<ItemControls>) {
     }
     bar::place(w, t, next);
     controls::show(w, t, next.is_some());
-    if next.is_none() {
+    if next.is_none() || before != next {
         chooser::close(w, t);
     }
 }

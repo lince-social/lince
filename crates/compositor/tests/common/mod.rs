@@ -21,6 +21,10 @@ use wayland_client::protocol::{
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, event_created_child,
 };
+use wayland_protocols::ext::data_control::v1::client::{
+    ext_data_control_device_v1, ext_data_control_manager_v1, ext_data_control_offer_v1,
+    ext_data_control_source_v1,
+};
 use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_image_capture_source_v1, ext_output_image_capture_source_manager_v1,
 };
@@ -123,6 +127,7 @@ pub struct Globals {
     pub wm_base: Option<xdg_wm_base::XdgWmBase>,
     pub seat: Option<wl_seat::WlSeat>,
     pub ddm: Option<wl_data_device_manager::WlDataDeviceManager>,
+    pub control: Option<ext_data_control_manager_v1::ExtDataControlManagerV1>,
     pub output: Option<wl_output::WlOutput>,
     pub layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
     pub lock_manager: Option<ext_session_lock_manager_v1::ExtSessionLockManagerV1>,
@@ -218,6 +223,7 @@ pub struct TestState {
     pub popup_rects: Vec<(i32, i32, i32, i32)>,
     pub offers: HashMap<ObjectId, Vec<String>>,
     pub selection: Option<wl_data_offer::WlDataOffer>,
+    pub control_selection: Option<ext_data_control_offer_v1::ExtDataControlOfferV1>,
     pub source_data: Vec<u8>,
     pub source_sends: Vec<String>,
     pub source_events: Vec<String>,
@@ -545,6 +551,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "xdg_wm_base" => g.wm_base = Some(reg.bind(name, version.min(6), qh, ())),
             "wl_seat" => g.seat = Some(reg.bind(name, version.min(8), qh, ())),
             "wl_data_device_manager" => g.ddm = Some(reg.bind(name, version.min(3), qh, ())),
+            "ext_data_control_manager_v1" => g.control = Some(reg.bind(name, 1, qh, ())),
             "wl_output" if g.output.is_none() => {
                 g.output = Some(reg.bind(name, version.min(4), qh, ()))
             }
@@ -1243,6 +1250,58 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for TestState {
     event_created_child!(TestState, wl_data_device::WlDataDevice, [
         wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, ()),
     ]);
+}
+
+wayland_client::delegate_noop!(TestState: ignore ext_data_control_manager_v1::ExtDataControlManagerV1);
+
+impl Dispatch<ext_data_control_device_v1::ExtDataControlDeviceV1, ()> for TestState {
+    fn event(
+        state: &mut Self,
+        _: &ext_data_control_device_v1::ExtDataControlDeviceV1,
+        event: ext_data_control_device_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let ext_data_control_device_v1::Event::Selection { id } = event {
+            state.control_selection = id;
+        }
+    }
+
+    event_created_child!(TestState, ext_data_control_device_v1::ExtDataControlDeviceV1, [
+        ext_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ext_data_control_offer_v1::ExtDataControlOfferV1, ()),
+    ]);
+}
+
+impl Dispatch<ext_data_control_offer_v1::ExtDataControlOfferV1, ()> for TestState {
+    fn event(
+        state: &mut Self,
+        offer: &ext_data_control_offer_v1::ExtDataControlOfferV1,
+        event: ext_data_control_offer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let ext_data_control_offer_v1::Event::Offer { mime_type } = event {
+            state.offers.entry(offer.id()).or_default().push(mime_type);
+        }
+    }
+}
+
+impl Dispatch<ext_data_control_source_v1::ExtDataControlSourceV1, ()> for TestState {
+    fn event(
+        state: &mut Self,
+        _: &ext_data_control_source_v1::ExtDataControlSourceV1,
+        event: ext_data_control_source_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let ext_data_control_source_v1::Event::Send { mime_type, fd } = event {
+            state.source_sends.push(mime_type);
+            write_all(fd, &state.source_data);
+        }
+    }
 }
 
 impl Dispatch<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, ()> for TestState {

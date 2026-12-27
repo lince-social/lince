@@ -236,34 +236,31 @@ fn em_opening_gives_the_keyboard_to_the_tab_and_closing_to_the_toggle() {
 }
 
 #[test]
-fn panel_actions_leave_close_reachable_and_window_actions_get_their_own_width() {
+fn selecting_the_default_controls_for_direct_edits_leaves_the_panel_clear() {
     use lince_workspace::item::{ItemControls, bar};
 
     let (mut rig, ws, items) = start([1280.0, 720.0], 1.0);
     rig.click(Role::Button, toolbar::EDIT_OFF);
     rig.click(Role::Button, "Customization");
     rig.click(Role::Button, edit::UNLOCK_CONTROLS);
-    rig.select(&[items.panel]);
     let controls = rig.w().ext::<ItemControls>().unwrap();
-    let compact = controls.bar.item.get().unwrap();
-    let close = rect(&rig, Role::Button, "Close edit mode");
-    let actions = rect(&rig, Role::Group, bar::TITLE);
-    assert!(
-        actions[0] + actions[2] <= close[0],
-        "{actions:?} / {close:?}"
-    );
-    let width = rig.d.items[&compact].size[0];
-    assert!(width < 150.0);
+    for item in [items.panel, items.toolbar] {
+        rig.select(&[item]);
+        assert_eq!(controls.bar.item.get(), None);
+        assert!(!controls.controls.is_shown());
+        assert!(rig.has(Role::Button, "Close edit mode"));
+    }
     rig.select_with(&[], &[3]);
     let full = controls.bar.item.get().unwrap();
-    assert_ne!(compact, full);
-    assert!(rig.d.items[&full].size[0] > width);
+    assert_eq!(rig.d.items[&full].size[0], bar::SIZE[0]);
     assert!(
         rig.window_pins
             .iter()
             .any(|&(id, window, ..)| id == full && window == 3)
     );
     rig.select(&[items.panel]);
+    assert_eq!(controls.bar.item.get(), None);
+    assert!(!controls.controls.is_shown());
     rig.click(Role::Button, "Close edit mode");
     assert!(!ws.edit_mode(&rig.d.c.w));
 }
@@ -393,6 +390,78 @@ fn em_the_general_tabs_settings_follow_the_model_and_ask_the_program() {
 }
 
 #[test]
+fn em_area_interiors_are_edit_targets_only_in_edit_mode() {
+    use lince_content::world::BodyHit;
+    use lince_workspace::areas::{Areas, Outline, Spec, view};
+
+    let (mut rig, _, _) = start([1280.0, 900.0], 1.0);
+    let areas = Areas::of(rig.w());
+    let entry = areas.insert(rig.w(), 102, 0, Spec::new(Outline::Square));
+    rig.item(
+        102,
+        "Area",
+        [800.0, 200.0],
+        [320.0, 240.0],
+        view::area(areas, entry),
+    );
+    assert_eq!(rig.w().items[&102].body, BodyHit::Band(view::BAND));
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert_eq!(rig.w().items[&102].body, BodyHit::Whole);
+    rig.click(Role::Button, toolbar::EDIT_ON);
+    assert_eq!(rig.w().items[&102].body, BodyHit::Band(view::BAND));
+}
+
+#[test]
+fn em_castle_controls_and_delete_follow_the_selected_workspace() {
+    use lince_wire::UiEvent;
+    use lince_workspace::areas::{Areas, Outline, Spec};
+    use lince_workspace::item::ItemControls;
+
+    let (mut rig, ws, items) = start([1280.0, 900.0], 1.0);
+    let m = ws.model();
+    let areas = Areas::of(rig.w());
+    areas.insert(rig.w(), 102, 7, Spec::new(Outline::Square));
+    let castle = PlacedItem {
+        item: 103,
+        name: "Fiote".into(),
+        size: [880.0, 660.0],
+        has_text: false,
+    };
+    rig.w().set(m.shown, [(0, 0), (1, 7)].into_iter().collect());
+    rig.w().set(
+        m.placed_elsewhere,
+        [(7, vec![castle])].into_iter().collect(),
+    );
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    let selection = vec![103, 102];
+    rig.d.send(UiEvent::Selection {
+        items: selection.clone(),
+        windows: Vec::new(),
+        workspace: Some(7),
+    });
+    rig.pump();
+    let controls = rig.w().ext::<ItemControls>().unwrap();
+    let actions = controls.bar.item.get().unwrap();
+    let panel = controls.controls.item.get().unwrap();
+    assert!(rig.declares.contains(&(actions, 7)));
+    assert!(rig.declares.contains(&(panel, 7)));
+    rig.d.send(UiEvent::DeleteRequest {
+        items: selection.clone(),
+        windows: Vec::new(),
+    });
+    rig.pump();
+    assert!(!rig.shown(items.dialog));
+    assert!(rig.modal.is_empty());
+    assert_eq!(m.take_ops(), [Op::DeleteItems(selection.clone())]);
+    ws.forget_controls(rig.w(), &selection);
+    rig.pump();
+    assert!(!controls.controls.is_shown());
+    assert!(controls.bar.item.get().is_none());
+    assert!(!rig.w().items.contains_key(&panel));
+    assert!(!rig.w().items.contains_key(&actions));
+}
+
+#[test]
 fn em_the_panel_lists_the_selection_and_deletes_it_through_the_stage() {
     let (mut rig, ws, items) = start([1280.0, 1600.0], 1.0);
     let m = ws.model();
@@ -429,15 +498,13 @@ fn em_the_panel_lists_the_selection_and_deletes_it_through_the_stage() {
         rig.commands,
         [lince_content::vocab::command::DELETE_SELECTION]
     );
-    assert!(rig.shown(items.dialog), "the deletion dialog asks");
-    rig.click(Role::Button, "Delete");
+    assert!(!rig.shown(items.dialog));
     assert_eq!(program(&mut rig, &ws), [Op::DeleteItems(vec![103, 101])]);
     rig.select(&[]);
     assert!(rig.has(Role::Label, edit::NOTHING_SELECTED));
     rig.click(Role::Button, "Sand store");
     rig.click(Role::Button, "Remove Todo 3");
-    assert!(rig.shown(items.dialog));
-    rig.click(Role::Button, "Delete");
+    assert!(!rig.shown(items.dialog));
     assert_eq!(
         program(&mut rig, &ws),
         [Op::OpenGallery, Op::DeleteItems(vec![103])]
@@ -589,6 +656,7 @@ fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
     rig.click(Role::Button, toolbar::EDIT_OFF);
     rig.click(Role::Button, "Sand store");
     assert!(rig.has(Role::Label, "Sands") && rig.has(Role::Label, "Castles"));
+    assert!(!rig.has(Role::Label, "Filter"));
     rig.set_value(Role::TextInput, "Filter Sand store", "  TASK ");
     assert!(rig.has(Role::Button, "Todo") && !rig.has(Role::Button, "Square"));
     assert!(
@@ -738,6 +806,7 @@ fn cc_the_toolbar_asks_the_stage_for_its_camera_actions() {
         rig.text_of(rig.find(Role::Button, "Reset zoom to 100%")),
         "5.0%"
     );
+    assert!(rect(&rig, Role::Button, "Tiling off")[2] < 100.0);
     rig.click(Role::Button, "Tiling off");
     assert_eq!(program(&mut rig, &ws), [Op::Set(Setting::Tiling(true))]);
     assert!(rig.has(Role::Button, "Tiling on"));

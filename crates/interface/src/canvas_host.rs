@@ -504,7 +504,11 @@ impl Host {
             let direct = geometry.is_some();
             let mut changes = match geometry {
                 Some(changes) => changes,
-                None => apply::plan(&scene, &mut index, &before, &next.snapshot)?,
+                None => match native.as_deref().and_then(|plan| plan.gesture()).map(|g| &g.edit) {
+                    Some(lince_stage::shell::LayoutEdit::Remove(ids)) =>
+                        apply::plan_with_removals(&scene, &mut index, &before, &next.snapshot, ids)?,
+                    _ => apply::plan(&scene, &mut index, &before, &next.snapshot)?,
+                },
             };
             if let api::Request::Mutate { mutation, .. } = &request {
                 let api::Response::Receipt { receipt } = &response else {

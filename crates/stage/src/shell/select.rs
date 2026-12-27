@@ -202,7 +202,8 @@ impl<H: Host> Stage<H> {
         if !rows.is_empty() {
             self.set_focus(Target::None, false);
         }
-        if self.set_selected(rows) {
+        let rows = self.with_groups(rows);
+        if self.set_selected(&rows) {
             self.selection_changed();
         }
     }
@@ -325,7 +326,13 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn selection_changed(&mut self) {
         let (items, windows) = (self.selection(), self.selected_windows());
-        self.send_ui(UiEvent::Selection { items, windows });
+        let workspace = items.first().and_then(|&item| self.item_row(item))
+            .or_else(|| windows.first().and_then(|&window| self.window_row(window)))
+            .map(|row| {
+                let ws = self.shell.placements.workspace[row as usize];
+                self.screen_canvas(ws).unwrap_or(ws)
+            });
+        self.send_ui(UiEvent::Selection { items, windows, workspace });
         self.area_watch_follow();
     }
 
@@ -336,6 +343,9 @@ impl<H: Host> Stage<H> {
                 .is_some_and(|row| !self.workspace_control(row))
         });
         if !items.is_empty() || !windows.is_empty() {
+            if windows.is_empty() {
+                self.set_focus(Target::None, false);
+            }
             self.send_ui(UiEvent::DeleteRequest { items, windows });
         }
     }
@@ -387,9 +397,10 @@ impl<H: Host> Stage<H> {
         let mut out: Vec<Row> = Vec::with_capacity(rows.len());
         let mut seen = std::collections::HashSet::with_capacity(rows.len());
         for &r in rows {
-            if seen.insert(r) {
-                out.push(r);
+            if !seen.insert(r) {
+                continue;
             }
+            out.push(r);
             if let Some(g) = self.shell.groups.of(r) {
                 for &m in self.shell.groups.members(g) {
                     if (m as usize) < pl.flags.len() && !pl.hidden(m) && seen.insert(m) {
@@ -637,8 +648,7 @@ impl<H: Host> Stage<H> {
                     && let Some(row) = row
                     && !self.seat.selection.contains(row)
                 {
-                    let rows = self.with_groups(&[row]);
-                    self.select_rows(&rows);
+                    self.select_rows(&[row]);
                 }
             }
             Mode::Normal => {
@@ -658,6 +668,47 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn deleting_a_castle_releases_action_focus_for_keyboard_undo() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::{Authority, Pose};
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            let mut add = || {
+                s.add_item(
+                    ws,
+                    Pose::flat(0.0, 0.0),
+                    [100.0, 50.0, 0.0],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap()
+            };
+            let (area, sand, actions) = (add(), add(), add());
+            let group = Pid::generate();
+            s.restore_item_group(area, group);
+            s.restore_item_group(sand, group);
+            s.set_edit_mode(true);
+            s.select_items(&[sand]);
+            assert_eq!(s.selection(), [sand, area]);
+            s.set_focus(Target::Native(actions), false);
+            s.delete_selection();
+            s.remove_items(&[sand, area]);
+            assert_eq!(s.keyboard_target(), Target::None);
+            assert!(s.selection().is_empty());
+            assert!(s.bound_key(0x7a, true, Mods(Mods::CTRL)));
+            let requests = s.take_undo_requests();
+            assert_eq!(requests.len(), 1);
+            assert!(!requests[0].redo);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

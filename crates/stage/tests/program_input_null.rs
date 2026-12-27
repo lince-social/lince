@@ -328,6 +328,17 @@ fn right_drag_moves_an_unfocused_program_but_a_focused_program_gets_the_click() 
     pointer(&mut stage, end, PointerCtl::Release { button: RIGHT });
     assert!(stage.settle(Duration::from_millis(30), PATIENCE));
     click(&mut stage, end, LEFT);
+    click(&mut stage, end, RIGHT);
+    barrier(&mut stage);
+    {
+        let events = stage.status.program_input.lock().unwrap();
+        assert!(!events.iter().any(|e| matches!(
+            e.ev,
+            ProgramEv::Button { .. } | ProgramEv::Focus { gained: true, .. }
+        )));
+    }
+    stage.send(StageCtl::EditMode { on: false });
+    click(&mut stage, end, LEFT);
     let got = take_events_when(&stage, window, |e| button_at(e, LEFT, false).is_some());
     assert!(button_at(&got, RIGHT, true).is_none());
     assert!(button_at(&got, RIGHT, false).is_none());

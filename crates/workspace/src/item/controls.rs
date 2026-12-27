@@ -57,7 +57,6 @@ impl Page {
 pub struct ControlsState {
     pub item: Cell<Option<ItemId>>,
     workspace: Cell<u8>,
-    shown: Cell<bool>,
     pub page: Signal<Page>,
     pub minimized: Signal<bool>,
     pub status: Signal<Arc<str>>,
@@ -71,7 +70,6 @@ impl ControlsState {
         ControlsState {
             item: Cell::new(None),
             workspace: Cell::new(0),
-            shown: Cell::new(false),
             page: w.signal(Page::Controls),
             minimized: w.signal(false),
             status: w.signal(Arc::from("")),
@@ -82,7 +80,7 @@ impl ControlsState {
     }
 
     pub fn is_shown(&self) -> bool {
-        self.shown.get()
+        self.item.get().is_some()
     }
 }
 
@@ -93,51 +91,36 @@ pub fn mark(w: &mut World, signal: Signal<u32>) {
 
 pub fn show(w: &mut World, t: &Rc<ItemControls>, on: bool) {
     let st = &t.controls;
-    if !on {
-        if st.shown.replace(false)
-            && let Some(item) = st.item.get()
-        {
-            w.set_visible(item, Visible::Shown(false));
+    let workspace = t.model.selected_workspace(w);
+    if let Some(item) = st.item.get() {
+        if on && st.workspace.get() == workspace {
+            return;
         }
+        st.item.set(None);
+        w.dismiss(item);
+        w.remove(&[item]);
+    }
+    if !on {
         return;
     }
-    let workspace = t.model.notice_workspace(w);
-    if let Some(item) = st.item.get()
-        && st.workspace.get() != workspace
-    {
-        w.dismiss(item);
-        w.remove_item(item);
-        st.item.set(None);
-        st.shown.set(false);
-    }
-    match st.item.get() {
-        Some(item) => {
-            if !st.shown.replace(true) {
-                w.set_visible(item, Visible::Shown(true));
-            }
-        }
-        None => {
-            let item = w
-                .alloc_item()
-                .unwrap_or_else(lince_controls::screen::next_item);
-            st.item.set(Some(item));
-            st.workspace.set(workspace);
-            st.shown.set(true);
-            w.declare(
-                item,
-                TITLE,
-                builder(t.clone()),
-                DeclareAt {
-                    workspace,
-                    pose: Pose::flat(0.0, 0.0),
-                    size: SIZE,
-                    layer: layer::PANEL,
-                },
-            );
-            w.pin(item, Some(PIN));
-            w.set_visible(item, Visible::Shown(true));
-        }
-    }
+    let item = w
+        .alloc_item()
+        .unwrap_or_else(lince_controls::screen::next_item);
+    st.item.set(Some(item));
+    st.workspace.set(workspace);
+    w.declare(
+        item,
+        TITLE,
+        builder(t.clone()),
+        DeclareAt {
+            workspace,
+            pose: Pose::flat(0.0, 0.0),
+            size: SIZE,
+            layer: layer::PANEL,
+        },
+    );
+    w.pin(item, Some(PIN));
+    w.set_visible(item, Visible::Shown(true));
 }
 
 pub fn open_page(w: &mut World, t: &Rc<ItemControls>, page: Page) {
@@ -259,28 +242,6 @@ fn builder(t: Rc<ItemControls>) -> Builder {
 }
 
 fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemControls>, target: Placed, page: Page) {
-    if let Placed::Item(item) = target
-        && t.model.control(w, item).is_some()
-    {
-        look::label(w, holder, BODY, INK, "Workspace controls");
-        let size = look::wrap_row(w, holder);
-        for (name, cmd) in [
-            ("Narrower", command::ITEM_WIDTH_SHRINK),
-            ("Wider", command::ITEM_WIDTH_GROW),
-            ("Shorter", command::ITEM_HEIGHT_SHRINK),
-            ("Taller", command::ITEM_HEIGHT_GROW),
-        ] {
-            command_button(w, size, name, cmd);
-        }
-        look::paragraph(
-            w,
-            holder,
-            SMALL,
-            MUTED,
-            "Right-drag a control to move it. Drag its border to resize.",
-        );
-        return;
-    }
     let st = &t.controls;
     let tabs = look::wrap_row(w, holder);
     w.semantics(

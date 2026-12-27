@@ -9,8 +9,9 @@ use crate::shell::view::{Lod, VisRow};
 #[cfg(target_os = "linux")]
 use crate::surfaces::ExplicitSync;
 use crate::surfaces::{
-    Attach, Commit, ContentType, DmabufDesc, DmabufFormats, ImportError, PresentationHint, ShmCopy,
-    ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface, drm_format, presentation_flags,
+    Attach, Commit, ContentType, DmabufDesc, DmabufFormats, ImportError, InputRect,
+    PresentationHint, ShmCopy, ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface,
+    drm_format, presentation_flags,
 };
 use crate::sync::{Receiver, Sender, Wake, mailbox};
 use crate::time::{Ns, now_ns};
@@ -189,6 +190,7 @@ pub(crate) struct SurfaceEntry {
     window: Option<u32>,
     current_release: Option<SyncPoint>,
     view: SurfaceView,
+    input: Option<Box<[InputRect]>>,
     y_inverted: bool,
     queue: std::collections::VecDeque<Queued>,
     barrier: bool,
@@ -513,6 +515,38 @@ impl Surfaces {
             || self.images.has_mail()
             || self.captures.has_mail()
             || self.media.has_mail()
+    }
+
+    pub(crate) fn accepts_input(&self, window: u32, local: [f32; 2]) -> bool {
+        let Some(win) = self.windows.get(window as usize).filter(|w| w.mapped) else {
+            return false;
+        };
+        win.tree.is_empty()
+            || win.tree.iter().rev().any(|part| {
+                let x = f64::from(local[0]) - f64::from(part.offset[0]);
+                let y = f64::from(local[1]) - f64::from(part.offset[1]);
+                if !(0.0..f64::from(part.size[0])).contains(&x)
+                    || !(0.0..f64::from(part.size[1])).contains(&y)
+                {
+                    return false;
+                }
+                let Some(region) = self
+                    .surfaces
+                    .get(&part.surface)
+                    .and_then(|s| s.input.as_deref())
+                else {
+                    return true;
+                };
+                region
+                    .iter()
+                    .rev()
+                    .find_map(|op| {
+                        let [left, top, width, height] = op.rect.map(f64::from);
+                        (x >= left && y >= top && x < left + width && y < top + height)
+                            .then_some(op.add)
+                    })
+                    .unwrap_or(false)
+            })
     }
 
     pub(crate) fn window_of(&self, surface: u64) -> Option<u32> {
@@ -910,6 +944,12 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    pub fn set_input_region(&mut self, surface: u64, region: Option<Box<[InputRect]>>) {
+        if let Some(entry) = self.surfaces.surfaces.get_mut(&surface) {
+            entry.input = region;
+        }
+    }
+
     pub fn set_opaque_region(&mut self, surface: u64, rects: &[[i32; 4]]) {
         self.surfaces.opaque_pending.insert(surface, rects.to_vec());
     }
@@ -1114,6 +1154,7 @@ impl<H: Host> Stage<H> {
                 window: None,
                 current_release: None,
                 view: SurfaceView::default(),
+                input: None,
                 y_inverted: false,
                 queue: std::collections::VecDeque::new(),
                 barrier: false,
@@ -2914,6 +2955,75 @@ fn room_density(camera: &lince_world::camera::Camera, height: f32, pose: &Pose) 
 mod tests {
     use super::*;
     use crate::harness::{NullStageConfig, spawn_null};
+
+    #[test]
+    fn a_panel_shield_leaves_the_bar_clickable_and_an_empty_overlay_allows_external_panning() {
+        use crate::stage::PointerCtl;
+        use lince_wire::button;
+
+        let mut cfg = NullStageConfig::default();
+        let mut second = cfg.outputs[0].clone();
+        second.name = "External".into();
+        cfg.outputs.push(second);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+            let (a, b, overlay) = (s.add_workspace(), s.add_workspace(), s.add_workspace());
+            let (left, right) = (s.add_view(0, a), s.add_view(1, b));
+            let top = s.add_overlay_view(1, overlay);
+            let mut panel = |surface, height: f32| {
+                let size = [800., height];
+                let pose = Pose::flat(400., f64::from(height) * 0.5);
+                let tree = [TreeSurface {
+                    surface,
+                    offset: [0.; 2],
+                    size,
+                }];
+                let id = s.map_window(overlay, pose, size, &tree).unwrap();
+                let row = s.window_row(id).unwrap();
+                s.shell.views[top as usize].visible.push(VisRow {
+                    row,
+                    lod: Lod::Live,
+                    occluded: false,
+                });
+                id
+            };
+            let bar = panel(1, 32.);
+            let shield = panel(2, 480.);
+            s.set_input_region(
+                2,
+                Some(Box::new([
+                    InputRect {
+                        rect: [0, 0, 800, 480],
+                        add: true,
+                    },
+                    InputRect {
+                        rect: [0, 0, 800, 32],
+                        add: false,
+                    },
+                ])),
+            );
+            s.pointer(1, [400., 160.], PointerCtl::Motion, 1);
+            assert_eq!(s.seat.pointer_focus, Some(shield));
+            s.pointer(1, [400., 16.], PointerCtl::Motion, 2);
+            assert_eq!(s.seat.pointer_focus, Some(bar));
+            let button = button::LEFT;
+            s.pointer(1, [400., 16.], PointerCtl::Press { button }, 3);
+            assert_eq!(s.seat.pointer_focus, Some(bar));
+            s.pointer(1, [400., 16.], PointerCtl::Release { button }, 4);
+            s.set_input_region(2, Some(Box::new([])));
+            s.pointer(1, [400., 160.], PointerCtl::Press { button }, 5);
+            s.pointer(1, [440., 180.], PointerCtl::Motion, 6);
+            s.pointer(1, [440., 180.], PointerCtl::Release { button }, 7);
+            assert_eq!(s.view_camera(right).unwrap().0, [-40., -20.]);
+            assert_eq!(s.view_camera(left).unwrap().0, [0., 0.]);
+            s.set_input_region(2, None);
+            s.pointer(1, [400., 16.], PointerCtl::Motion, 8);
+            s.flush_motion();
+            assert_eq!(s.seat.pointer_focus, Some(shield));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[test]
     fn an_unsubmitted_full_copy_covers_later_partial_damage_once() {

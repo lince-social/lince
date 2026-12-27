@@ -201,6 +201,15 @@ impl Rig {
                 self.put(item, p);
                 self.tip = Some((item, anchor, node.0, anchored));
             }
+            ShellRequest::Select { items } => {
+                self.selection = items;
+                self.selection_windows.clear();
+                self.d.send(lince_wire::UiEvent::Selection {
+                    items: self.selection.clone(),
+                    windows: Vec::new(),
+                    workspace: None,
+                });
+            }
             ShellRequest::Command { command } => {
                 self.commands.push(command);
                 if command == lince_content::vocab::command::DELETE_SELECTION
@@ -741,6 +750,7 @@ impl Rig {
         self.d.send(lince_wire::UiEvent::Selection {
             items: items.to_vec(),
             windows: windows.to_vec(),
+            workspace: None,
         });
         self.pump();
     }

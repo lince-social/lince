@@ -256,6 +256,12 @@ pub struct TreeSurface {
     pub size: [f32; 2],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputRect {
+    pub rect: [i32; 4],
+    pub add: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SurfaceEvent {
     Release { buffer: u64 },

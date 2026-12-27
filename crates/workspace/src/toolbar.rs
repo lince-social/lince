@@ -49,7 +49,7 @@ pub enum Control {
 
 pub const CONTROLS: [(Control, f32); 9] = [
     (Control::Focus, 80.0),
-    (Control::Tiling, 112.0),
+    (Control::Tiling, 80.0),
     (Control::View, 60.0),
     (Control::Floor, 40.0),
     (Control::Recenter, 40.0),
@@ -259,7 +259,16 @@ fn make_control(
     match c {
         Control::Notifications => control(w, parent, width),
         Control::Tiling => {
-            let tiling = control(w, parent, width);
+            let tiling = w.node(
+                parent,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .h(Sizing::Fixed(CONTROL_H))
+                    .min_w(CONTROL_H)
+                    .pad_xy(10.0, 0.0)
+                    .align(Align::Centre, Align::Centre),
+                control_visual(),
+            );
             let m1 = m.clone();
             look::tip_label(
                 w,
@@ -412,17 +421,8 @@ pub fn corner(colour: u32) -> Builder {
                 .h(Sizing::Fill(1.0))
                 .align(Align::Start, Align::End),
         );
-        look::edit_body(w, root);
-        let mark = w.node(
-            root,
-            NodeKind::Box,
-            LayoutStyle::column()
-                .fixed(CORNER, CORNER)
-                .align(Align::Start, Align::End),
-            Visual::NONE,
-        );
         let glyph = w.node(
-            mark,
+            root,
             NodeKind::Box,
             LayoutStyle::default().fixed(GLYPH, GLYPH),
             Visual::NONE,
@@ -439,7 +439,7 @@ pub fn corner(colour: u32) -> Builder {
                 w.untrack(|w| w.set_strokes(glyph, triangle(look::faded(colour, alpha))));
             });
         }
-        look::make_button(w, mark, Some("Show controls".into()), |w| {
+        look::make_button(w, root, Some("Show controls".into()), |w| {
             w.set_edit_mode(true)
         });
     })

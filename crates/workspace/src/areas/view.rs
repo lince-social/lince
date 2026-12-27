@@ -482,9 +482,20 @@ pub const REMOVE_BEHAVIOUR: &str = "Remove behavior";
 
 pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        if let Some(it) = w.items.get_mut(&item) {
-            it.body = BodyHit::Band(BAND);
-        }
+        let edit = areas.edit;
+        w.effect(move |w| {
+            let body = if w.get(edit) {
+                BodyHit::Whole
+            } else {
+                BodyHit::Band(BAND)
+            };
+            if let Some(it) = w.items.get_mut(&item)
+                && it.body != body
+            {
+                it.body = body;
+                w.hit_dirty.insert(item);
+            }
+        });
         let fill = LayoutStyle {
             dir: Dir::Free,
             ..LayoutStyle::default()

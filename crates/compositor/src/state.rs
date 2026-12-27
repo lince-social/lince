@@ -267,6 +267,7 @@ impl State {
         seat.add_touch();
         let cursor_shape = CursorShapeManagerState::new::<State>(&dh);
         dh.create_global::<State, smithay::reexports::wayland_server::protocol::wl_data_device_manager::WlDataDeviceManager, _>(3, ());
+        crate::datadevice::control::register(&dh);
         let primary_selection = PrimarySelectionState::new::<State>(&dh);
         let activation = XdgActivationState::new::<State>(&dh);
         let layer_shell =

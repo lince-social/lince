@@ -15,7 +15,6 @@ pub const TITLE: &str = "Item actions";
 pub const SIZE: [f32; 2] = [800.0, 44.0];
 pub const GAP: f32 = 8.0;
 const SPACING: f32 = 4.0;
-const CONTROL_SIZE: [f32; 2] = [3.0 * (GLYPH + 2.0 * GLYPH_PAD + SPACING) + SPACING, SIZE[1]];
 
 pub const PIN: (&str, &str, u32) = (
     "Pin",
@@ -73,7 +72,7 @@ pub fn place(w: &mut World, t: &Rc<ItemControls>, target: Option<Placed>) {
         close(w, st);
         return;
     };
-    let workspace = t.model.notice_workspace(w);
+    let workspace = t.model.selected_workspace(w);
     if st.workspace.get() != workspace
         || matches!(
             (st.anchored.get(), target),
@@ -85,31 +84,21 @@ pub fn place(w: &mut World, t: &Rc<ItemControls>, target: Option<Placed>) {
     if st.item.get().is_some() && st.anchored.get() == Some(target) {
         return;
     }
-    let size = action_size(w, t, target);
     let item = match st.item.get() {
         Some(item) => item,
-        None => open(w, t, workspace, size),
+        None => open(w, t, workspace),
     };
     st.anchored.set(Some(target));
-    st.shown.set(anchor(w, item, target, size));
+    st.shown.set(anchor(w, item, target));
 }
 
-fn action_size(w: &mut World, t: &ItemControls, target: Placed) -> [f32; 2] {
-    if let Placed::Item(subject) = target
-        && t.model.control(w, subject).is_some()
-    {
-        return CONTROL_SIZE;
-    }
-    SIZE
-}
-
-fn anchor(w: &mut World, item: ItemId, target: Placed, size: [f32; 2]) -> bool {
+fn anchor(w: &mut World, item: ItemId, target: Placed) -> bool {
     match target {
         Placed::Item(subject) => {
             let root = w.items.get(&subject).map_or(NIL, |it| it.root);
             if root != NIL
                 && w.rows.is_live(root)
-                && w.popup(item, root, size, PopupSide::ItemActions, layer::MENU)
+                && w.popup(item, root, SIZE, PopupSide::ItemActions, layer::MENU)
             {
                 return true;
             }
@@ -118,13 +107,13 @@ fn anchor(w: &mut World, item: ItemId, target: Placed, size: [f32; 2]) -> bool {
         }
         Placed::Window(window) => {
             w.set_visible(item, Visible::Shown(true));
-            w.pin_to_window(item, window, [0.5, 0.0], [0.0, -(size[1] + GAP)]);
+            w.pin_to_window(item, window, [0.5, 0.0], [0.0, -(SIZE[1] + GAP)]);
             true
         }
     }
 }
 
-fn open(w: &mut World, t: &Rc<ItemControls>, workspace: u8, size: [f32; 2]) -> ItemId {
+fn open(w: &mut World, t: &Rc<ItemControls>, workspace: u8) -> ItemId {
     let st = &t.bar;
     let now = w.now_ns;
     let item = match st.free.get() {
@@ -145,7 +134,7 @@ fn open(w: &mut World, t: &Rc<ItemControls>, workspace: u8, size: [f32; 2]) -> I
         DeclareAt {
             workspace,
             pose: Pose::flat(0.0, 0.0),
-            size,
+            size: SIZE,
             layer: layer::PANEL,
         },
     );
@@ -171,8 +160,7 @@ pub fn dismissed(w: &mut World, t: &Rc<ItemControls>, popup: ItemId) {
     if let Some(target @ Placed::Item(_)) = st.anchored.get()
         && t.subject(w) == Some(target)
     {
-        let size = action_size(w, t, target);
-        st.shown.set(anchor(w, popup, target, size));
+        st.shown.set(anchor(w, popup, target));
     }
 }
 
@@ -257,15 +245,8 @@ fn builder(t: Rc<ItemControls>) -> Builder {
         );
         let t = t.clone();
         let (target, count, placement) = (t.target, t.count, t.placement);
-        let model = t.model.clone();
         let shape = w.memo(move |w| {
             let target = w.get(target);
-            let control = match target {
-                Some(Placed::Item(item)) => model
-                    .control(w, item)
-                    .map(|(kind, ws)| (kind, model.toolbar_split(w, ws))),
-                _ => None,
-            };
             let several = w.with(count, |c| *c > 1);
             let s = w
                 .get(placement)
@@ -273,14 +254,13 @@ fn builder(t: Rc<ItemControls>) -> Builder {
             (
                 target,
                 several,
-                control,
                 s.map(|s| (s.grouped, s.one_group, s.has(Subject::EVENT_BOUNDARY))),
             )
         });
         w.effect(move |w| {
-            let (target, several, control, s) = w.read(shape);
+            let (target, several, s) = w.read(shape);
             let Some(target) = target else { return };
-            w.untrack(|w| buttons(w, card, &t, target, several, s, control));
+            w.untrack(|w| buttons(w, card, &t, target, several, s));
         });
     })
 }
@@ -292,7 +272,6 @@ fn buttons(
     target: Placed,
     several: bool,
     placement: Option<(bool, bool, bool)>,
-    control: Option<(crate::Kind, bool)>,
 ) {
     let item_controls = t.clone();
     button(w, card, Icon::Grow, LAYOUT.1, move |w| {
@@ -303,15 +282,6 @@ fn buttons(
         button(w, card, Icon::Palette, CUSTOMIZE, move |w| {
             panel.customize_sand(w, item)
         });
-    }
-    if let Some((kind, split)) = control {
-        if !several && matches!(kind, crate::Kind::Toolbar | crate::Kind::ToolbarButton(_)) {
-            let (label, cmd) = crate::edit::toolbar_group_action(split);
-            button(w, card, command_icon(cmd), label, move |w| {
-                w.stage_command(cmd)
-            });
-        }
-        return;
     }
     let area = match target {
         Placed::Item(i) => w.ext::<Areas>().is_some_and(|a| a.entry(i).is_some()),

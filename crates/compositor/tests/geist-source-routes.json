@@ -44,7 +44,7 @@
   ],
   "supporting_types": [
     {
-      "source": "c01ba017c889f89f9029d8c196e953b9ff4dc30dc32753338deb2f9fcad83620",
+      "source": "2feb74114c4851cc9c10a1a958f44f04217f515e422b950335a900c1a5b951bf",
       "at": "compositor/src/event.rs::Event",
       "role": "internal protocol",
       "members": [
@@ -127,7 +127,7 @@
       "parents": []
     },
     {
-      "source": "46d4789410457b9be2b99d7b9bf2351a803488ab7eef13f111e66c2cc2d933b2",
+      "source": "9ea982e26044adeff4d7d730a3ae0aeff9080388d1e72f8c35c8d84b5ab0d17c",
       "at": "compositor/src/types.rs::DecorationPolicy",
       "role": "payload",
       "members": [
@@ -142,7 +142,7 @@
       "parents": []
     },
     {
-      "source": "db60a6a22960eb899449ba73751a5b1aef1918ee42b756abc8af3bb15938580e",
+      "source": "eceb0ec833cd76e5ad48cd846efbf400f66cbd0a0f954c304c3b2c7c33d35e67",
       "at": "compositor/src/types.rs::DropAction",
       "role": "payload",
       "members": [
@@ -158,7 +158,7 @@
       "parents": []
     },
     {
-      "source": "1c1cfbbc8e65b40a52d64f843a846c344365fb9ecf6f93ca953309de6c5d21ac",
+      "source": "12de01130d8f498cff5dbeb68d4335a5b0039e50dcb4966278c5f6583956735f",
       "at": "compositor/src/types.rs::Gesture",
       "role": "device input",
       "members": [
@@ -178,7 +178,7 @@
       "parents": []
     },
     {
-      "source": "53a444d047deb52eb6b8a806f3205fdd20de2ed236fc08dc8a0a1445dd390bb1",
+      "source": "b01357c4c220c02936a26f863a692da9d2c360b0cf0f787fb35fd112069269c0",
       "at": "compositor/src/types.rs::InputSource",
       "role": "device input",
       "members": [
@@ -193,7 +193,7 @@
       "parents": []
     },
     {
-      "source": "14807a73a72a75278deef812b8e3709f56987921f6a9316241c6d6b013946214",
+      "source": "cc0f16ce82f4dfe2de7d8ddf50a5e6f268c23f7e6059062ad32b8be7c9e44210",
       "at": "compositor/src/types.rs::RegionOp",
       "role": "payload",
       "members": [

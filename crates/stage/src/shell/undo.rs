@@ -262,7 +262,7 @@ impl<H: Host> Stage<H> {
         let pinned = self.is_screen_workspace(self.shell.placements.workspace[row as usize]);
         self.replay_body(row, |s| s.resize_row(row, n, [p[0], p[1]]));
         if pinned {
-            self.place_pinned(row);
+            self.place_resized_pin(row);
         }
         if self.is_graph_body(row) {
             self.body_resized(row);
@@ -314,6 +314,12 @@ impl<H: Host> Stage<H> {
                 *p = pose;
                 *h = half;
             });
+        }
+    }
+
+    pub fn restore_item_group(&mut self, item: ItemId, pid: Pid) {
+        if let Some(row) = self.item_row(item) {
+            self.replay_group(row, Some(pid));
         }
     }
 

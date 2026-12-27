@@ -991,7 +991,7 @@ fn a_selected_program_window_is_listed_closed_on_request_and_forgotten_when_it_u
     assert!(stage.settle(Duration::from_millis(20), PATIENCE));
     let heard = |content: &mut ContentEnds, what: &str| {
         wait_for(content, what, |e| {
-            if let UiEvent::Selection { items, windows } = e {
+            if let UiEvent::Selection { items, windows, .. } = e {
                 Some((items.clone(), windows.clone()))
             } else {
                 None
@@ -1132,14 +1132,15 @@ fn barrier_only(stage: &mut StageHandle) {
 #[test]
 fn groups_are_selected_and_moved_whole_and_grouping_ungrouping_and_detaching_are_saved() {
     let (mut stage, mut content, [a, b, _toolbar], batches) = start();
-    let mut turn = 1;
-    let mut command = |stage: &mut StageHandle, content: &mut ContentEnds, cmd: u32| {
-        turn += 1;
+    let turn = std::cell::Cell::new(1);
+    let submit = |stage: &mut StageHandle, content: &mut ContentEnds, request: ShellRequest| {
+        turn.set(turn.get() + 1);
         let before = txns(stage);
-        send(content, turn, |t| {
-            t.shell.push(ShellRequest::Command { command: cmd })
-        });
+        send(content, turn.get(), |t| t.shell.push(request));
         applied(stage, content, before)
+    };
+    let command = |stage: &mut StageHandle, content: &mut ContentEnds, cmd: u32| {
+        submit(stage, content, ShellRequest::Command { command: cmd })
     };
     let rect_both = |stage: &mut StageHandle| {
         stage.send(StageCtl::Modifiers {
@@ -1195,6 +1196,14 @@ fn groups_are_selected_and_moved_whole_and_grouping_ungrouping_and_detaching_are
     assert_eq!(sorted(selection(&mut content)), ab, "the group comes whole");
     key(&mut stage, KEY_ESC);
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
+    let selected = submit(&mut stage, &mut content, ShellRequest::Select { items: vec![b] });
+    assert!(selected.iter().any(|event| matches!(event, UiEvent::Selection {
+        items, workspace: Some(_), ..
+    } if items.as_slice() == [b, a])));
+    let removal = command(&mut stage, &mut content, command::DELETE_SELECTION);
+    assert!(removal.iter().any(|event| matches!(event, UiEvent::DeleteRequest {
+        items, windows
+    } if items.as_slice() == [b, a] && windows.is_empty())));
     stage.send(StageCtl::Pointer {
         output: 0,
         pos: [550.0, 270.0],

@@ -296,7 +296,7 @@ pub const USAGE: &str = usage!(
            --compositor other programs' windows (each --program CMD is started on its socket);
            --helper GRANTS=CMD starts a helper with desktop-automation permissions on a connection
            of its own (window-list, window-control, output-control, capture, desktop-control,
-           launch, comma-separated);
+           launch, clipboard, comma-separated);
            with --elements the default toolbar moved to a new place, saved for the next run;
            with --terminal a shell in a terminal on the canvas, a line typed and a flood of output;
            with --editor a 100,000-line document in a code editor, scrolled and typed into;
@@ -318,7 +318,7 @@ pub const USAGE: &str = usage!(
            --compositor other programs' windows (each --program CMD is started on its socket);
            --helper GRANTS=CMD starts a helper with desktop-automation permissions on a connection
            of its own (window-list, window-control, output-control, capture, desktop-control,
-           launch, comma-separated); --no-trim keeps freed memory in the allocator;
+           launch, clipboard, comma-separated); --no-trim keeps freed memory in the allocator;
            --host drm runs on the displays themselves as the desktop, from a free virtual terminal;
            --session is the desktop session: on the displays, with other programs' windows and
            Xwayland, until \"Log out of Park\" (/session/logout in the palette); the measured

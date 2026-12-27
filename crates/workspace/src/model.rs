@@ -277,6 +277,7 @@ pub struct Model {
     pub settings: Signal<Settings>,
     pub selection: Signal<Vec<ItemId>>,
     pub selection_windows: Signal<Vec<WindowId>>,
+    pub selection_workspace: Signal<Option<u8>>,
     pub windows: Signal<Vec<(WindowId, Arc<str>)>>,
     pub not_responding: Signal<Vec<WindowId>>,
     pub shared_windows: Signal<Vec<(WindowId, u8)>>,
@@ -322,6 +323,7 @@ impl Model {
             settings: w.signal(Settings::default()),
             selection: w.signal(Vec::new()),
             selection_windows: w.signal(Vec::new()),
+            selection_workspace: w.signal(None),
             windows: w.signal(Vec::new()),
             not_responding: w.signal(Vec::new()),
             shared_windows: w.signal(Vec::new()),
@@ -393,6 +395,28 @@ impl Model {
             .unwrap_or(0)
     }
 
+    pub fn selected_workspace(&self, w: &World) -> u8 {
+        w.peek(self.selection_workspace)
+            .flatten()
+            .unwrap_or_else(|| self.notice_workspace(w))
+    }
+
+    pub(crate) fn store_selection(&self, w: &mut World, items: &[ItemId]) -> bool {
+        let mut sand = false;
+        let areas = w.ext::<crate::areas::Areas>();
+        for &item in items {
+            let matches = |p: &PlacedItem| p.item == item;
+            if w.with(self.placed, |placed| placed.iter().any(matches))
+                || w.with(self.placed_elsewhere, |others| others.values().flatten().any(matches))
+            {
+                sand = true;
+            } else if !areas.as_ref().is_some_and(|a| a.entry(item).is_some()) {
+                return false;
+            }
+        }
+        sand
+    }
+
     pub fn is_spatial(&self, w: &mut World, workspace: u8) -> bool {
         w.with(self.spatial, |s| {
             s.get(&workspace).copied().unwrap_or(false)
@@ -441,6 +465,11 @@ impl Model {
             Placed::Item(item) => w
                 .with(self.placed, |p| {
                     p.iter().find(|p| p.item == item).map(|p| p.name.clone())
+                })
+                .or_else(|| {
+                    w.with(self.placed_elsewhere, |others| {
+                        others.values().flatten().find(|p| p.item == item).map(|p| p.name.clone())
+                    })
                 })
                 .or_else(|| w.items.get(&item).map(|i| i.title.clone()))
                 .unwrap_or_else(|| format!("Item {item}").into()),

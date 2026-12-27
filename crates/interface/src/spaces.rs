@@ -108,7 +108,8 @@ pub fn place<H: Host>(stage: &mut Stage<H>, load: &Load) -> Placed {
     let (centre, zoom) = flat(&load.cameras);
     stage.set_workspace_camera(ws, centre, zoom);
     let elements = crate::elements::place(stage, ws, &load.elements);
-    let mut placed: HashMap<Pid, ItemId> = elements.iter().map(|e| (e.pid, e.item)).collect();
+    let placed: HashMap<Pid, ItemId> = elements.iter().map(|e| (e.pid, e.item)).collect();
+    crate::adding::restore_existing_groups(stage, &load.groups, &placed);
     let ids = crate::adding::place_with(
         stage,
         ws,
@@ -117,13 +118,6 @@ pub fn place<H: Host>(stage: &mut Stage<H>, load: &Load) -> Placed {
         load.spatial.is_some(),
         &placed,
     );
-    placed.extend(
-        load.restored
-            .iter()
-            .zip(&ids)
-            .filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))),
-    );
-    crate::adding::regroup(stage, &load.groups, &placed);
     let world = load.spatial.as_ref().map(|s| {
         crate::world3d::place_carriers(stage, ws, &s.carriers);
         let world = stage.world_install(ws, s.records.clone());

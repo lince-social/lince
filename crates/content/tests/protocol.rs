@@ -2831,10 +2831,12 @@ fn the_selection_reaches_components_and_a_stage_command_goes_out() {
     d.send(UiEvent::Selection {
         items: vec![7, 3],
         windows: vec![],
+        workspace: Some(0),
     });
     d.send(UiEvent::Selection {
         items: vec![],
         windows: vec![],
+        workspace: None,
     });
     d.pump();
     assert_eq!(*heard.borrow(), vec![vec![7, 3], vec![]]);
@@ -3659,7 +3661,7 @@ fn windows_come_with_the_selection_and_are_closed_on_request() {
     let root = d.w().rt.root();
     d.w().within(root, |w| {
         w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| match ev {
-            ShellEvent::Selection { items, windows }
+            ShellEvent::Selection { items, windows, .. }
             | ShellEvent::DeleteRequest { items, windows } => {
                 h.borrow_mut().push((items.clone(), windows.clone()))
             }
@@ -3669,6 +3671,7 @@ fn windows_come_with_the_selection_and_are_closed_on_request() {
     d.send(UiEvent::Selection {
         items: vec![3],
         windows: vec![11, 12],
+        workspace: Some(2),
     });
     d.send(UiEvent::DeleteRequest {
         items: vec![3],

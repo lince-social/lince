@@ -551,9 +551,9 @@ impl Content {
                         .shell_event(&crate::world::ShellEvent::WindowUnmounted { window });
                 }
             }
-            UiEvent::Selection { items, windows } => self
+            UiEvent::Selection { items, windows, workspace } => self
                 .w
-                .shell_event(&crate::world::ShellEvent::Selection { items, windows }),
+                .shell_event(&crate::world::ShellEvent::Selection { items, windows, workspace }),
             UiEvent::CommandRefused { command, reason } => {
                 self.w
                     .shell_event(&crate::world::ShellEvent::CommandRefused {

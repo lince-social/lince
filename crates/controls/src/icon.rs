@@ -203,6 +203,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn confirmation_is_a_tick_without_a_surrounding_ring() {
+        let image = image::load_from_memory(&png(Icon::Check))
+            .unwrap()
+            .into_rgba8();
+        assert!(
+            image
+                .rows()
+                .take((RASTER / 5) as usize)
+                .flatten()
+                .all(|p| p[3] == 0)
+        );
+    }
+
+    #[test]
     fn every_icon_rasterises_to_a_visible_white_glyph() {
         for i in 0..COUNT {
             let bytes = rasterise(crate::icon_art::source(i));

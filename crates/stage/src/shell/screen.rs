@@ -416,7 +416,15 @@ impl<H: Host> Stage<H> {
         Some(area)
     }
 
+    pub(crate) fn place_resized_pin(&mut self, row: Row) {
+        self.screen.clamped.remove(&row);
+        self.place_pinned(row);
+    }
+
     pub(crate) fn place_pinned(&mut self, row: Row) {
+        if self.row_grabbed(row) {
+            return;
+        }
         if let Some(&(rect, preferred)) = self.screen.fills.get(&row) {
             if let Some(o) = self.output_for_row(row, preferred)
                 && let Some(r) = self.screen_rect(o, rect)
@@ -433,7 +441,7 @@ impl<H: Host> Stage<H> {
         let same =
             |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() <= 0.01 && (a[1] - b[1]).abs() <= 0.01;
         let own = match self.screen.clamped.get(&row) {
-            Some(&(own, given)) if same(given, now) => own,
+            Some(&(own, given)) if self.workspace_control(row) || same(given, now) => own,
             _ => now,
         };
         let preferred = match self.screen.controls.get(&row) {
@@ -518,6 +526,7 @@ impl<H: Host> Stage<H> {
     }
 
     fn unpin_row(&mut self, row: Row) {
+        self.screen.clamped.remove(&row);
         self.screen.pins.remove(&row);
         self.screen.fills.remove(&row);
         let ws = self.shell.placements.workspace[row as usize];
@@ -713,7 +722,7 @@ impl<H: Host> Stage<H> {
         self.screen.panels.get(&window).copied().unwrap_or(true)
     }
 
-    pub(crate) fn window_handles_right_click(&self, window: WindowId) -> bool {
+    pub(crate) fn window_focused_or_panel(&self, window: WindowId) -> bool {
         self.keyboard_target() == Target::Program(window)
             || self.screen.panels.contains_key(&window)
     }
@@ -814,6 +823,40 @@ impl<H: Host> Stage<H> {
         if self.shell.placements.hidden(row) == shown {
             self.set_hidden(row, !shown);
         }
+        self.sync_strip(row);
+    }
+
+    fn sync_strip(&mut self, row: Row) {
+        if !matches!(
+            self.screen.controls.get(&row),
+            Some(WorkspaceControl::Corner | WorkspaceControl::Toolbar | WorkspaceControl::Button)
+        ) {
+            return;
+        }
+        let pl = &self.shell.placements;
+        let ws = pl.workspace[row as usize];
+        let Some(shown) = self.screen.controls.iter().find_map(|(&r, &c)| {
+            (c == WorkspaceControl::Toolbar && pl.workspace[r as usize] == ws)
+                .then(|| !pl.hidden(r))
+        }) else {
+            return;
+        };
+        let changes: Vec<_> = self
+            .screen
+            .controls
+            .iter()
+            .filter_map(|(&r, &c)| {
+                let hidden = match c {
+                    WorkspaceControl::Corner => shown,
+                    WorkspaceControl::Button => !shown,
+                    _ => return None,
+                };
+                (pl.workspace[r as usize] == ws && pl.hidden(r) != hidden).then_some((r, hidden))
+            })
+            .collect();
+        for (r, hidden) in changes {
+            self.set_hidden(r, hidden);
+        }
     }
 
     pub(crate) fn show_row(&mut self, row: Row) {
@@ -869,19 +912,34 @@ impl<H: Host> Stage<H> {
                 Some(ContentRef::Native(i)) => Some(*i),
                 _ => None,
             };
-            let inside = !self.shell.placements.hidden(row)
-                && pointer.is_some_and(|(output, pos)| {
-                    let Some(view) = self.view_of_row(output, row) else {
+            let inside = |target| {
+                pointer.is_some_and(|(output, pos)| {
+                    let Some(view) = self.view_of_row(output, target) else {
                         return false;
                     };
                     let [x, y] = self.view_point(view, pos);
-                    let b = self.shell.placements.bounds(row);
+                    let b = self.shell.placements.bounds(target);
                     x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1
+                })
+            };
+            let corner = self
+                .item_row(self.screen.reveals[&row].trigger)
+                .is_some_and(|r| {
+                    self.screen.controls.get(&r) == Some(&WorkspaceControl::Corner) && inside(r)
                 });
+            let button = self.screen.controls.get(&row) == Some(&WorkspaceControl::Toolbar)
+                && self.screen.controls.iter().any(|(&r, &role)| {
+                    let pl = &self.shell.placements;
+                    role == WorkspaceControl::Button
+                        && pl.workspace[r as usize] == pl.workspace[row as usize]
+                        && !pl.hidden(r)
+                        && inside(r)
+                });
+            let over = corner || button || (!self.shell.placements.hidden(row) && inside(row));
             let Some(r) = self.screen.reveals.get_mut(&row) else {
                 continue;
             };
-            let over = inside
+            let over = over
                 || hit.is_some()
                     && (hit == item || hit == Some(r.trigger) || sibling == Some(r.trigger));
             if over == r.hovered {
@@ -916,7 +974,8 @@ impl<H: Host> Stage<H> {
                 r.until = None;
                 self.screen.reveals.insert(row, r);
             }
-            let keyboard = focus.is_some()
+            let keyboard = self.screen.controls.get(&row) != Some(&WorkspaceControl::Toolbar)
+                && focus.is_some()
                 && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger));
             let shown = (self.screen.edit || keyboard || r.hovered)
                 && !self.hidden_with_window(row)
@@ -925,6 +984,7 @@ impl<H: Host> Stage<H> {
                 && self.shell.placements.hidden(row) == shown
             {
                 self.set_hidden(row, !shown);
+                self.sync_strip(row);
                 changed = true;
             }
         }
@@ -940,6 +1000,7 @@ impl<H: Host> Stage<H> {
     pub fn set_workspace_control(&mut self, item: ItemId, control: WorkspaceControl) {
         if let Some(row) = self.item_row(item) {
             if self.screen.controls.insert(row, control) != Some(control) {
+                self.sync_strip(row);
                 if matches!(control, WorkspaceControl::Panel { .. }) {
                     self.place_pinned(row);
                     self.work_rect_changed();
@@ -1003,10 +1064,8 @@ impl<H: Host> Stage<H> {
         let top_left = std::array::from_fn(|i| centre[i] as f32 - size[i] * pin.scale * 0.5);
         let moved = pin.moved_to(top_left, own, area);
         let (given, rect) = pinned_box(&moved, own, area);
-        let authored = resize_from.map(|from| match self.screen.clamped.remove(&row) {
-            Some((original, visible)) if from == visible => original,
-            _ => from,
-        });
+        let authored =
+            resize_from.map(|from| self.screen.clamped.remove(&row).map_or(from, |p| p.0));
         let target = std::array::from_fn(|i| f64::from(rect[i] + rect[i + 2] * 0.5));
         if given != size {
             self.resize_row(row, given, target);
@@ -1158,6 +1217,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn screen_forget(&mut self, row: Row, item: ItemId) -> Vec<Row> {
+        self.screen.clamped.remove(&row);
         self.trial_hud(item, None);
         self.screen.trial_huds.retain(|_, (_, r, _)| *r != row);
         self.close_file_picker(item);
@@ -2087,6 +2147,140 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn hovering_the_usable_corner_switches_the_entire_strip_after_200ms() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            s.set_usable(0, Some([12., 10., 780., 450.]));
+            let mut add = |role, x| {
+                let item = s
+                    .add_item(
+                        ws,
+                        Pose::flat(0., 0.),
+                        [20., 20., 0.],
+                        0,
+                        Authority::Authored,
+                    )
+                    .unwrap();
+                let mut pin = ScreenPin::at([x, 0.]);
+                pin.anchor = [0., 1.];
+                s.set_item_pin(item, Some(pin));
+                s.set_workspace_control(item, role);
+                s.set_visible(item, Visible::Always);
+                (item, s.item_row(item).unwrap())
+            };
+            let (corner, mark) = add(WorkspaceControl::Corner, 0.);
+            let (bar, entry) = add(WorkspaceControl::Toolbar, 0.);
+            let (_, button) = add(WorkspaceControl::Button, 50.);
+            s.set_reveal(bar, corner, 200);
+            let start = now_ns();
+            s.reveal_hover(None, Some((0, [11., 459.])), start);
+            assert!(s.reveal_deadline().is_none());
+            s.reveal_hover(None, Some((0, [12., 459.])), start);
+            s.reveal_hover(None, Some((0, [26., 455.])), start + 150_000_000);
+            s.update_reveals(start + 199_999_999);
+            assert!(!s.shell.placements.hidden(mark));
+            assert!(s.shell.placements.hidden(entry));
+            assert!(s.shell.placements.hidden(button));
+            s.update_reveals(start + 200_000_000);
+            assert!(s.shell.placements.hidden(mark));
+            assert!(!s.shell.placements.hidden(entry));
+            assert!(!s.shell.placements.hidden(button));
+            s.reveal_hover(None, Some((0, [80., 435.])), start + 250_000_000);
+            assert!(s.reveal_deadline().is_none());
+            s.reveal_hover(None, None, start + 300_000_000);
+            s.update_reveals(start + 499_999_999);
+            assert!(s.shell.placements.hidden(mark));
+            s.update_reveals(start + 500_000_000);
+            assert!(!s.shell.placements.hidden(mark));
+            assert!(s.shell.placements.hidden(entry));
+            assert!(s.shell.placements.hidden(button));
+            s.set_visible(bar, Visible::Always);
+            assert!(s.shell.placements.hidden(mark));
+            assert!(!s.shell.placements.hidden(entry));
+            assert!(!s.shell.placements.hidden(button));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_panel_resize_saves_the_authored_size_through_output_changes() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::LayoutEdit;
+        use crate::stage::input::Grab;
+        use lince_scene::{Pid, PlacementValue, SceneOp};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            let panel = s
+                .add_item(
+                    ws,
+                    Pose::flat(0., 0.),
+                    [210., 320., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap();
+            let pid = Pid::generate();
+            s.set_workspace_pid(ws, Pid::generate());
+            s.set_item_pid(panel, pid);
+            s.set_item_pin(panel, Some(ScreenPin::at([0., 0.])));
+            s.set_workspace_control(
+                panel,
+                WorkspaceControl::Panel {
+                    width: 420,
+                    reserve: 52,
+                },
+            );
+            s.set_edit_mode(true);
+            s.edit_workspace_controls(Some(ws));
+            let row = s.item_row(panel).unwrap();
+            let (pos, size) = s.wanted_box(row);
+            let view = s.view_of_row(0, row).unwrap();
+            let (send, receive) = std::sync::mpsc::channel();
+            s.set_gesture_sink(move |gesture| send.send(gesture.edit).unwrap());
+            s.seat.grab = Grab::Resize {
+                row,
+                view,
+                edges: 0,
+                start: pos,
+                size,
+                pos,
+            };
+            s.resize_row(row, [500., 360.], [250., 180.]);
+            s.set_usable(0, Some([0., 0., 800., 470.]));
+            s.seat.grab = Grab::None;
+            s.placements_changed_by_user(&[(row, pos, Some(size))]);
+            let LayoutEdit::Boxes(boxes) = receive.try_recv().unwrap() else {
+                panic!()
+            };
+            assert_eq!(
+                boxes[0].resize,
+                Some((lince_wire::screen::EDIT_PANEL_SIZE, [500., 360.]))
+            );
+            s.set_usable(0, Some([0., 0., 380., 470.]));
+            assert_eq!(s.wanted_size(row), [380., 360.]);
+            s.set_usable(0, None);
+            assert_eq!(s.wanted_size(row), [500., 360.]);
+            for size in [lince_wire::screen::EDIT_PANEL_SIZE, [500., 360.]] {
+                s.replay(&[SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Natural(size),
+                }]);
+            }
+            assert_eq!(s.wanted_size(row), [500., 360.]);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

@@ -400,6 +400,7 @@ pub enum ShellEvent {
     Selection {
         items: Vec<ItemId>,
         windows: Vec<lince_wire::WindowId>,
+        workspace: Option<u8>,
     },
     FileGranted {
         item: ItemId,

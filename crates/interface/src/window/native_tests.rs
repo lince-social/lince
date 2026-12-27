@@ -548,3 +548,129 @@ fn exact_native_boxes_change_only_geometry_and_round_trip_without_projection_dri
     assert_eq!(scene.settings_of(pid).count(), 1);
     assert_eq!(scene.placements[&other].pos, WorldPos::ORIGIN);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn native_fiote_removal_and_undo_keep_the_area_and_dashboard_together() {
+    use lince_scene::UndoHistory;
+    use lince_stage::harness::{NullStageConfig, spawn_null};
+    use lince_wire::{ShellRequest, Txn, UiEvent};
+
+    let mut scene = Scene::new();
+    let ws = Pid::generate();
+    scene
+        .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: Workspace::new(ws, "Desk", 0),
+            settings: Vec::new(),
+        })))
+        .unwrap();
+    let (mut items, group) = crate::fiote::placed("Fiote", Vec::new());
+    let ids = [items[0].placement.pid, items[1].placement.pid];
+    let group_pid = group.pid;
+    scene
+        .apply(&SceneOp::AddGroup {
+            group: Box::new(group),
+            settings: Vec::new(),
+        })
+        .unwrap();
+    let pos = [124.0, -67.0, 0.0];
+    for n in &mut items {
+        n.placement.workspace = ws;
+        n.placement.pos = WorldPos::from_units(pos);
+        scene
+            .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+                placement: n.placement.clone(),
+                area: n.area.clone(),
+                settings: n.settings.clone(),
+                at: ZAt::Top,
+            })))
+            .unwrap();
+    }
+    let mut index = snapshot::Index::new(&scene).unwrap();
+    let view = View {
+        active: Some(ws),
+        selected: ids.into_iter().collect(),
+        locked: false,
+    };
+    let snapshot = snapshot::capture(&scene, &index, &view).unwrap();
+    let mut state = api::State::new(snapshot, factories::registry()).unwrap();
+    let before = state.snapshot.clone();
+    let mutations = layout(&scene, &index, &before, &LayoutEdit::Remove(ids.to_vec())).unwrap();
+    state
+        .handle(&Request::Mutate {
+            request_id: nucleus::new_uid("request"),
+            expected_revision: before.revision,
+            mutation: Mutation::Batch { mutations },
+        })
+        .unwrap();
+    assert!(state.snapshot.placements.is_empty());
+    assert!(apply::plan(&scene, &mut index, &before, &state.snapshot).is_err());
+    let removed =
+        apply::plan_with_removals(&scene, &mut index, &before, &state.snapshot, &ids).unwrap();
+    let mut history = UndoHistory::new();
+    for op in &removed.ops {
+        history.apply(&mut scene, 1, op).unwrap();
+    }
+    assert!(scene.placements.is_empty() && scene.areas.is_empty());
+    let restored = history.undo(&mut scene).unwrap();
+    assert!(restored.conflicts.is_empty());
+    assert_eq!(scene.areas.get(&ids[0]), items[0].area.as_ref());
+    for id in ids {
+        assert_eq!(scene.placements[&id].group, Some(group_pid));
+        assert_eq!(scene.placements[&id].pos.to_units(), pos);
+    }
+
+    let (ends, mut content, _dynamics) = lince_wire::channels().unwrap();
+    let (stage, _grants, (canvas, area, dashboard)) =
+        spawn_null(NullStageConfig::default(), ends, move |stage| {
+            let canvas = stage.add_workspace();
+            stage.add_view(0, canvas);
+            stage.set_workspace_pid(canvas, ws);
+            let placed = crate::adding::place_in(stage, canvas, [0.0; 2], &items, false);
+            assert!(placed.iter().all(Option::is_some));
+            let stage_of = |pid| (pid == ws).then_some(canvas);
+            let gone = crate::undo::replay(stage, &stage_of, &removed.ops);
+            assert_eq!(gone.removed.len(), 2);
+            let back = crate::undo::replay(stage, &stage_of, &restored.applied);
+            assert_eq!((back.placed.len(), back.later), (2, 0));
+            let item = |pid| {
+                let (_, _, id) = back
+                    .placed
+                    .iter()
+                    .find(|(n, _, _)| n.placement.pid == pid)
+                    .unwrap();
+                let row = stage.item_row(*id).unwrap();
+                assert_eq!(stage.shell().placements.resolved[row as usize].pos, pos);
+                *id
+            };
+            let (area, dashboard) = (item(ids[0]), item(ids[1]));
+            let rank =
+                |item| stage.shell().placements.z_rank[stage.item_row(item).unwrap() as usize];
+            assert!(rank(area) < rank(dashboard));
+            (canvas, area, dashboard)
+        })
+        .unwrap();
+    let mut txn = Box::new(Txn {
+        turn: 1,
+        ..Default::default()
+    });
+    txn.shell.push(ShellRequest::Select {
+        items: vec![dashboard],
+    });
+    content.txn_tx.send(txn);
+    content.txn_tx.flush();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if let Some(UiEvent::Selection {
+            items, workspace, ..
+        }) = content.ui_rx.recv()
+        {
+            assert_eq!(items, [dashboard, area]);
+            assert_eq!(workspace, Some(canvas));
+            break;
+        }
+        assert!(Instant::now() < deadline, "selection never arrived");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    stage.stop().unwrap();
+}

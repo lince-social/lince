@@ -250,6 +250,61 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn editing_an_unfocused_window_selects_moves_and_resizes_it_until_explicit_focus() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::input::gesture::edges;
+        use crate::shell::placements::Pose;
+        use crate::shell::view::{Lod, VisRow};
+        use crate::stage::input::{Grab, PointerCtl};
+        use lince_wire::button::{LEFT, RIGHT};
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            let window = s
+                .map_window(ws, Pose::flat(0., 0.), [200., 160.], &[])
+                .unwrap();
+            let row = s.window_row(window).unwrap();
+            s.shell.views[view as usize].visible = vec![VisRow {
+                row,
+                lod: Lod::Live,
+                occluded: false,
+            }];
+            s.focus_opened_window(window, None);
+            s.set_edit_mode(true);
+            let centre = [400., 240.];
+            for button in [LEFT, RIGHT] {
+                s.pointer(0, centre, PointerCtl::Press { button }, 1);
+                assert!(matches!(s.seat.grab, Grab::Move { .. }));
+                assert!(s.seat.selection.contains(row));
+                s.pointer(0, centre, PointerCtl::Release { button }, 2);
+                assert_eq!(s.keyboard_target(), Target::None);
+            }
+            let button = LEFT;
+            s.pointer(0, [498., 240.], PointerCtl::Press { button }, 3);
+            assert!(matches!(
+                s.seat.grab,
+                Grab::Resize {
+                    edges: edges::RIGHT,
+                    ..
+                }
+            ));
+            s.pointer(0, [528., 240.], PointerCtl::Motion, 4);
+            s.pointer(0, [528., 240.], PointerCtl::Release { button }, 5);
+            assert_eq!(s.keyboard_target(), Target::None);
+            s.focus_toggle();
+            assert_eq!(s.keyboard_target(), Target::Program(window));
+            s.pointer(0, centre, PointerCtl::Press { button }, 6);
+            assert_eq!(s.seat.grab, Grab::Program { window, button });
+            s.pointer(0, centre, PointerCtl::Release { button }, 7);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn edit_mode_starts_unfocused_and_the_panel_does_not_block_restoring_focus() {
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::shell::placements::{Authority, Pose};
@@ -279,22 +334,22 @@ mod tests {
                 },
             );
             s.focus_opened_window(w, None);
-            assert!(s.window_handles_right_click(w));
+            assert!(s.window_focused_or_panel(w));
             s.set_edit_mode(true);
             assert_eq!(s.keyboard_target(), Target::None);
-            assert!(!s.window_handles_right_click(w));
+            assert!(!s.window_focused_or_panel(w));
             s.set_focus(Target::Native(panel), false);
             assert!(!s.holds_workspace_focus(s.keyboard_target()));
             s.focus_toggle();
             assert_eq!(s.keyboard_target(), Target::Program(w));
             s.set_edit_mode(true);
-            assert!(s.window_handles_right_click(w));
+            assert!(s.window_focused_or_panel(w));
             s.focus_toggle();
             assert_eq!(s.keyboard_target(), Target::None);
             s.set_edit_mode(false);
             let overlay = s.panel_workspace(0).unwrap();
             s.place_panel(w, overlay, [50., 50.], 1, false);
-            assert!(s.window_handles_right_click(w));
+            assert!(s.window_focused_or_panel(w));
         })
         .unwrap();
         stage.stop().unwrap();

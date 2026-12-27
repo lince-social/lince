@@ -271,6 +271,7 @@ impl SessionLockHandler for State {
         self.lock = LockState::Unlocked;
         self.emit(Event::Unlocked);
         self.apply_keyboard_focus();
+        self.publish_control_selection();
     }
 
     fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {

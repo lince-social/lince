@@ -10,6 +10,14 @@ const MAX_DEPTH: u32 = 8;
 
 impl<H: Host> Stage<H> {
     pub(crate) fn remove_items(&mut self, items: &[ItemId]) {
+        let selection = self.seat.selection.rows();
+        if !selection.is_empty() && selection.iter().all(|&row| {
+            !self.workspace_control(row)
+                && matches!(self.shell.placements.content[row as usize],
+                    crate::shell::placements::ContentRef::Native(item) if items.contains(&item))
+        }) {
+            self.clear_selection();
+        }
         let mut ops = Vec::new();
         for &item in items {
             if self

@@ -366,13 +366,14 @@ pub fn parse_grants(text: &str) -> Result<Automation, String> {
     let mut grants = Automation::NONE;
     for name in text.split(',').map(str::trim).filter(|n| !n.is_empty()) {
         grants = grants.with(match name {
+            "clipboard" => Automation::CLIPBOARD,
             "window-list" => Automation::WINDOW_LIST,
             "window-control" => Automation::WINDOW_CONTROL,
             "output-control" => Automation::OUTPUT_CONTROL,
             "capture" => Automation::CAPTURE,
             "desktop-control" => Automation::DESKTOP_CONTROL,
             "launch" => Automation::LAUNCH,
-            other => return Err(format!("unknown automation permission '{other}' (window-list, window-control, output-control, capture, desktop-control, launch)")),
+            other => return Err(format!("unknown automation permission '{other}' (clipboard, window-list, window-control, output-control, capture, desktop-control, launch)")),
         });
     }
     Ok(grants)
@@ -1066,6 +1067,7 @@ mod tests {
             Ok(Automation::WINDOW_LIST.with(Automation::DESKTOP_CONTROL))
         );
         assert_eq!(parse_grants(""), Ok(Automation::NONE));
+        assert_eq!(parse_grants("clipboard"), Ok(Automation::CLIPBOARD));
         assert!(parse_grants("window-list,everything").is_err());
     }
 

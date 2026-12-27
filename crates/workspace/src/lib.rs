@@ -175,13 +175,6 @@ impl Workspace {
                 declared: RefCell::new(Vec::new()),
             }),
         };
-        let weak = Rc::downgrade(&ws.shared);
-        *ws.shared.panel.asker.borrow_mut() =
-            Some(Rc::new(move |w: &mut World, items: Vec<ItemId>| {
-                if let Some(shared) = weak.upgrade() {
-                    Workspace { shared }.ask_delete(w, items);
-                }
-            }));
         w.within(scope, |w| ws.listen(w));
         item::install(
             w,
@@ -279,13 +272,21 @@ impl Workspace {
         items: Vec<ItemId>,
         windows: Vec<lince_content::vocab::WindowId>,
     ) {
-        if let Some(d) = self.confirm_item(w) {
+        let m = &self.shared.model;
+        if windows.is_empty() && m.store_selection(w, &items) {
+            m.push(model::Op::DeleteItems(items));
+            return;
+        }
+        let workspace = windows.first()
+            .and_then(|window| w.mounted_windows.get(window).copied())
+            .unwrap_or_else(|| m.selected_workspace(w));
+        if let Some(d) = self.confirm_item(w, workspace) {
             self.request_delete_all(w, d, items, windows);
         }
     }
 
     pub fn ask_quit(&self, w: &mut World, answer: Rc<dyn Fn(&mut World, bool)>) {
-        if let Some(d) = self.confirm_item(w) {
+        if let Some(d) = self.confirm_item(w, self.shared.model.notice_workspace(w)) {
             let st = self.shared.dialog(w, d);
             confirm::quit(w, &st, answer);
         } else {
@@ -294,8 +295,7 @@ impl Workspace {
         }
     }
 
-    fn confirm_item(&self, w: &mut World) -> Option<ItemId> {
-        let shown = self.shared.model.notice_workspace(w);
+    fn confirm_item(&self, w: &World, shown: u8) -> Option<ItemId> {
         self.shared
             .declared
             .borrow()
@@ -436,8 +436,11 @@ impl Workspace {
                     (false, _) => tooltip::hidden(&st, *node),
                 }
             }
-            ShellEvent::Selection { items, windows } => {
+            ShellEvent::Selection { items, windows, workspace } => {
                 let m = &ws.shared.model;
+                if w.peek(m.selection_workspace) != Some(*workspace) {
+                    w.set(m.selection_workspace, *workspace);
+                }
                 if w.with(m.selection, |s| s != items) {
                     w.set(m.selection, items.clone());
                 }
@@ -811,7 +814,16 @@ impl Workspace {
     }
 
     pub fn forget_controls(&self, w: &mut World, items: &[ItemId]) {
-        let signal = self.shared.model.controls;
+        let m = &self.shared.model;
+        let mut selection = w.peek(m.selection).unwrap_or_default();
+        if selection.iter().any(|i| items.contains(i)) {
+            selection.retain(|i| !items.contains(i));
+            if selection.is_empty() && w.peek(m.selection_windows).is_none_or(|v| v.is_empty()) {
+                w.set(m.selection_workspace, None);
+            }
+            w.set(m.selection, selection);
+        }
+        let signal = m.controls;
         let mut controls = w.peek(signal).unwrap_or_default();
         let had = controls.len();
         controls.retain(|c| !items.contains(&c.0));

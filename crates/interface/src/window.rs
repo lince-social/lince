@@ -407,15 +407,9 @@ fn run_stage<H: lince_stage::host::Host>(
         .collect();
     let elements = crate::elements::place(&mut stage, ws, &s.elements);
     placed.extend(elements.iter().map(|e| (e.pid, e.item)));
+    crate::adding::restore_existing_groups(&mut stage, &s.groups, &placed);
     let restored =
         crate::adding::place_with(&mut stage, ws, [0.0, 0.0], &s.restored, false, &placed);
-    placed.extend(
-        s.restored
-            .iter()
-            .zip(&restored)
-            .filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))),
-    );
-    crate::adding::regroup(&mut stage, &s.groups, &placed);
     stage.set_workspace_view3d(ws, s.view3d);
     stage.set_arrangement(ws, &s.arrangement);
     for (mods, keysym, cmd) in s.chords {
@@ -1347,6 +1341,10 @@ fn run_window(
                 }
                 crate::carry::install(&mut c.w, content_carry_grants);
                 crate::driver::ailuros_project::karma::install(&mut c.w);
+                #[cfg(target_os = "linux")]
+                if let Some(link) = &automation {
+                    c.w.set_ext(std::rc::Rc::new(link.clone()));
+                }
                 crate::desktop::install(
                     &mut c.w,
                     desktop_settings,

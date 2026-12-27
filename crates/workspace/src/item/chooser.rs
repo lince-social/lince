@@ -108,17 +108,20 @@ fn grouped(w: &World, t: &ItemControls) -> Vec<Placed> {
         .collect()
 }
 
-pub fn eligible(w: &World, t: &ItemControls, into: Placed) -> Candidates {
+pub fn eligible(w: &mut World, t: &ItemControls, into: Placed) -> Candidates {
     let grouped = grouped(w, t);
     let free = |p: Placed| p != into && !grouped.contains(&p);
     let mut out: Candidates = Vec::new();
-    for p in w.peek(t.model.placed).unwrap_or_default() {
+    let workspace = t.model.selected_workspace(w);
+    for p in t.model.placed_in(w, workspace) {
         if !t.is_own(p.item) && free(Placed::Item(p.item)) {
             out.push((Placed::Item(p.item), p.name.clone()));
         }
     }
     for (window, title) in w.peek(t.model.windows).unwrap_or_default() {
-        if free(Placed::Window(window)) {
+        if free(Placed::Window(window))
+            && w.mounted_windows.get(&window).is_none_or(|&ws| ws == workspace)
+        {
             out.push((Placed::Window(window), title));
         }
     }
@@ -163,7 +166,7 @@ fn still_there(w: &World, t: &ItemControls, target: Placed) -> bool {
 fn open(w: &mut World, t: &Rc<ItemControls>, ask: Ask, candidates: Candidates) {
     close(w, t);
     let st = &t.chooser;
-    let (now, workspace) = (w.now_ns, t.model.notice_workspace(w));
+    let (now, workspace) = (w.now_ns, t.model.selected_workspace(w));
     let item = match st.free.get() {
         Some((id, at, ws)) if at != now && ws == workspace => {
             st.free.set(None);

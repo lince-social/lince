@@ -554,6 +554,7 @@ impl Automation {
     pub const CAPTURE: Automation = Automation(1 << 3);
     pub const DESKTOP_CONTROL: Automation = Automation(1 << 4);
     pub const LAUNCH: Automation = Automation(1 << 5);
+    pub const CLIPBOARD: Automation = Automation(1 << 6);
 
     pub const fn contains(self, other: Automation) -> bool {
         self.0 & other.0 == other.0

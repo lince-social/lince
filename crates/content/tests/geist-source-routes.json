@@ -171,7 +171,7 @@
       ]
     },
     {
-      "source": "93b89309e12df31332de29a839709a27c546492a5d4e88eafed48553d598a75b",
+      "source": "d0f6e35ade620dea0496b6d23912bf60ff83eec81bdf093472038fcf7f2b80ae",
       "at": "content/src/world.rs::ShellEvent",
       "role": "internal protocol",
       "members": [

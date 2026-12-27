@@ -120,12 +120,9 @@ pub struct PanelState {
     pub frame: Cell<NodeIdx>,
     pub item: Cell<ItemId>,
     pub editor: Rc<crate::shortcuts::EditorState>,
-    pub asker: RefCell<Option<Asker>>,
     pub text_of: Signal<Option<ItemId>>,
     customization_visit: Signal<u64>,
 }
-
-pub type Asker = Rc<dyn Fn(&mut World, Vec<ItemId>)>;
 
 impl PanelState {
     pub fn new(w: &mut World) -> PanelState {
@@ -137,7 +134,6 @@ impl PanelState {
             frame: Cell::new(lince_content::rows::NIL),
             item: Cell::new(0),
             editor: Rc::new(crate::shortcuts::EditorState::new(w)),
-            asker: RefCell::new(None),
             text_of: w.signal(None),
             customization_visit: w.signal(0),
         }
@@ -150,13 +146,6 @@ impl PanelState {
         w.set(self.tab, Tab::Customization);
         let visit = w.peek(self.customization_visit).unwrap_or_default();
         w.set(self.customization_visit, visit.wrapping_add(1));
-    }
-
-    pub fn ask_delete(&self, w: &mut World, items: Vec<ItemId>) {
-        let ask = self.asker.borrow().clone();
-        if let Some(ask) = ask {
-            ask(w, items);
-        }
     }
 
     pub fn tab_button(&self, tab: Tab) -> Option<NodeIdx> {
@@ -1492,7 +1481,6 @@ pub fn show_item(w: &mut World, item: ItemId) {
 
 fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, workspace: u8) {
     m.ask_gallery();
-    look::label(w, page, BODY, INK, look::tr(look::Tr::Filter));
     let start = st.filter.borrow().clone();
     let f = look::input(
         w,
@@ -1684,7 +1672,6 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, works
                                 },
                             );
                         }
-                        let st = st1.clone();
                         let b = w.label(
                             row,
                             LayoutStyle::default().pad(4.0),
@@ -1695,7 +1682,10 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, works
                             w,
                             b,
                             Some(format!("Remove {}", p.name).into()),
-                            move |w| st.ask_delete(w, vec![p.item]),
+                            move |w| {
+                                w.select(vec![p.item]);
+                                w.stage_command(command::DELETE_SELECTION);
+                            },
                         );
                     }
                 }

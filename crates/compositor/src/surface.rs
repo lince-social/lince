@@ -351,8 +351,11 @@ impl State {
         if opaque_changed {
             rec.opaque = raw.opaque.clone();
         }
+        let input_changed = rec.input != raw.input;
+        if input_changed {
+            rec.input = raw.input.clone();
+        }
         rec.size = size;
-        rec.input = raw.input.clone();
         rec.window_geometry = raw.window_geometry;
         let wants_frame = !raw.callbacks.is_empty();
         rec.frame_callbacks
@@ -380,6 +383,7 @@ impl State {
                 opaque: raw.opaque,
                 opaque_changed,
                 input: raw.input,
+                input_changed,
                 wants_frame,
                 frame_callbacks: rec.frame_callbacks.len() as u32,
                 wants_feedback,

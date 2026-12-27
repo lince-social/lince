@@ -28,6 +28,7 @@ pub struct SurfaceCommit {
     pub opaque: Option<Region>,
     pub opaque_changed: bool,
     pub input: Option<Region>,
+    pub input_changed: bool,
     pub wants_frame: bool,
     pub frame_callbacks: u32,
     pub wants_feedback: bool,

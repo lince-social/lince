@@ -1084,7 +1084,7 @@
     {"source":"8ab84dc9ce8cda90da49948f6c90ed05f744907e6d062933719982a61fe46d88","at":"interface/src/terrain_drape.rs::bind#0","targets":{"look::button":"look.button"}},
     {"source":"722f1568fc59f2983db1a560d8558ca2a740f8e30b83ad2e6e6c0c64027200f4","at":"interface/src/geist/panel/design/preview.rs::controls#0","targets":{"look::button":"look.button"}},
     {"source":"7914bbcb4781f810c9f40c308594cec6b1b9338c1f5cb4cec1cce5aaf7551add","at":"interface/src/geist/panel/design/preview.rs::controls#1","targets":{"look::button":"look.button"}},
-    {"source":"2e21a5acfd333c237d8d3d0914b9f3cf728d195fc7fbfec2252c4acb7ec6692a","at":"interface/src/desktop.rs::Action","targets":{"BrightnessDown":"Action.BrightnessDown","BrightnessUp":"Action.BrightnessUp","VolumeDown":"Action.VolumeDown","VolumeUp":"Action.VolumeUp","VolumeMute":"Action.VolumeMute","MicrophoneMute":"Action.MicrophoneMute","MediaPlayPause":"Action.MediaPlayPause","MediaNext":"Action.MediaNext","MediaPrevious":"Action.MediaPrevious","ScreenshotScreen":"Action.ScreenshotScreen","ScreenshotRegion":"Action.ScreenshotRegion","Editor":"Action.Editor","DisplayOff":"Action.DisplayOff","DisplayOn":"Action.DisplayOn"}},
+    {"source":"f892386e78a2d9efbe4aef9f4ecfc8e0e6036d973ca1e7fbbd2ec99818c056f1","at":"interface/src/desktop.rs::Action","targets":{"BrightnessDown":"Action.BrightnessDown","BrightnessUp":"Action.BrightnessUp","VolumeDown":"Action.VolumeDown","VolumeUp":"Action.VolumeUp","VolumeMute":"Action.VolumeMute","MicrophoneMute":"Action.MicrophoneMute","MediaPlayPause":"Action.MediaPlayPause","MediaNext":"Action.MediaNext","MediaPrevious":"Action.MediaPrevious","ScreenshotScreen":"Action.ScreenshotScreen","ScreenshotRegion":"Action.ScreenshotRegion","Editor":"Action.Editor","DisplayOff":"Action.DisplayOff","DisplayOn":"Action.DisplayOn"}},
     {"at":"interface/src/driver/geist.rs::show#0","source":"ee2d660655069adbcac53a67eab22c2f2677fb49694c2718b05314d269462929","targets":{"look::button":"look.button"}},
     {"at":"interface/src/driver/geist.rs::show#1","source":"958d9a6d9950a75393939e49c1f05d13e392d9ebd413a17687b54e964bb48f6b","targets":{"look::button":"look.button"}},
     {"at":"interface/src/driver/geist.rs::show#2","source":"3f98e970e1cb3f6192cf463900db507908c276386204b25b8e09fb1804062a60","targets":{"look::button":"look.button"}},
@@ -1852,7 +1852,7 @@
       "parents": []
     },
     {
-      "source": "79fc65fba51db763bbe28cf3580854f7c193fec33ce53785d410b085260d4685",
+      "source": "9a34afdf5094138b39a422d824b01b3884aad00999518eb0982b035944e576ba",
       "at": "interface/src/config.rs::Command",
       "role": "internal protocol",
       "members": [

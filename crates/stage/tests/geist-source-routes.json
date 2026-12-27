@@ -149,7 +149,7 @@
       "parents": []
     },
     {
-      "source": "3bc7bfd356fedb715df76e016d5fb6d50442ac8dc328030860ab54b896e79963",
+      "source": "a41a4e9d3afa80c446c0e3bbd4cda1e73437e09f96b9b2bcb4b47d793ab757ee",
       "at": "stage/src/stage/mod.rs::GlidePolicy",
       "role": "payload",
       "members": [
@@ -164,7 +164,7 @@
       "parents": []
     },
     {
-      "source": "de547e8ce7b086475c6f182d60859ef3d29399f1ffef08c22da42d7006d5ea2d",
+      "source": "104d4f1eaf060d942811063313b2b8828cb339ae132816b4ae48b6f7a9ad1bf2",
       "at": "stage/src/surfaces.rs::CaptureEvent",
       "role": "outcome",
       "members": [
@@ -179,7 +179,7 @@
       "parents": []
     },
     {
-      "source": "9520dc72c66993b0283a5c6990c92607337a0a4df15c2d58e7a18b73d2db087a",
+      "source": "99f378237495b47f2878d3b77747826c09c45eb14b6b8bab905547f887fa0a28",
       "at": "stage/src/surfaces.rs::SurfaceEvent",
       "role": "internal protocol",
       "members": [

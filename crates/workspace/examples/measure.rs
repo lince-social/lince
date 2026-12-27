@@ -107,6 +107,7 @@ fn main() {
             rig.d.send(lince_wire::UiEvent::Selection {
                 items,
                 windows: vec![],
+                workspace: Some(0),
             });
         },
     );

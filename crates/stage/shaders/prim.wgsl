@@ -600,7 +600,7 @@ fn glyph_select(prim: Prim, pen: vec2<f32>, s: f32, snap: bool, exactable: bool,
 
     // LADDER: unhinted raster at the nearest of eight size buckets, bilinear, not snapped.
     let upem = 1.0 / fi.inv_upem;
-    if (tm == TM_AUTO && (in_motion || (exactable && ppem <= 64.0))) || tm == TM_LADDER {
+    if (tm == TM_AUTO && (small || in_motion || (exactable && ppem <= 64.0))) || tm == TM_LADDER {
         let j = u32(clamp(round(2.0 * log2(ppem / 5.656854)), 0.0, 7.0));
         let lb = ladder_base[fi.face * 8u + j];
         if lb != NONE {

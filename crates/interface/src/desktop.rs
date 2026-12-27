@@ -632,7 +632,7 @@ pub fn install(
     });
     w.set_ext(desktop.clone());
     if session && let Some(ready) = desktop.settings.program(Program::Startup).cloned() {
-        start(w, &desktop, Program::Startup.label(), ready);
+        start(w, &desktop, "launch.startup", ready);
     }
 }
 
@@ -685,10 +685,21 @@ pub fn run(w: &mut World, id: &str) -> bool {
     true
 }
 
+#[cfg(target_os = "linux")]
+fn clipboard_access(id: &str, program: &Description) -> bool {
+    Program::of_command(id) == Some(Program::Startup)
+        || program.capabilities.contains(&Capability::Clipboard)
+}
+
 fn start(w: &mut World, desktop: &Desktop, what: &str, program: Description) {
     let Some(socket) = desktop.socket.clone() else {
         return w.notices.push(Arc::from(NO_COMPOSITOR));
     };
+    #[cfg(target_os = "linux")]
+    let clipboard = w
+        .ext::<crate::programs::AutomationLink>()
+        .filter(|_| clipboard_access(what, &program))
+        .map(|link| (*link).clone());
     let (x_display, poster, what) = (desktop.x_display, w.poster(), what.to_string());
     let name = program.program.clone();
     let spawned = std::thread::Builder::new()
@@ -702,7 +713,17 @@ fn start(w: &mut World, desktop: &Desktop, what: &str, program: Description) {
                 &socket,
                 x_display,
             );
-            match crate::launch::at_base(|| command.spawn()) {
+            match crate::launch::at_base(|| {
+                #[cfg(target_os = "linux")]
+                if let Some(link) = clipboard {
+                    return crate::programs::spawn_helper(
+                        &link,
+                        lince_compositor::Automation::CLIPBOARD,
+                        command,
+                    );
+                }
+                command.spawn()
+            }) {
                 Ok(mut child) => {
                     let _ = child.wait();
                 }
@@ -849,6 +870,27 @@ mod tests {
                 Some(Err(NOT_CHOSEN.into()))
             );
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_the_session_shell_and_explicit_helpers_get_background_clipboard_access() {
+        let settings = Settings::parse(
+            br#"{"ready":{"program":"sh","arguments":["-c","exec my-shell"]}}"#,
+        )
+        .unwrap();
+        let mut command = settings.command("launch.startup", false).unwrap().unwrap();
+        assert!(clipboard_access("launch.startup", &command));
+        for id in [
+            "launch.stop-startup",
+            "launch.terminal",
+            "launch.launcher",
+            "session.lock",
+        ] {
+            assert!(!clipboard_access(id, &command));
+        }
+        command.capabilities.push(Capability::Clipboard);
+        assert!(clipboard_access("launch.launcher", &command));
     }
 
     #[test]

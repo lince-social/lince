@@ -86,7 +86,7 @@ fn close() -> &'static str {
 }
 
 fn check() -> &'static str {
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/><path d="M5 7a9 9 0 0 1 10-2" stroke-width="1.4"/></svg>"##
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>"##
 }
 
 fn workspaces() -> &'static str {

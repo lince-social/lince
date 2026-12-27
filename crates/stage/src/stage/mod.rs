@@ -3377,7 +3377,7 @@ impl<H: Host> Stage<H> {
                         &mut self.raster_scratch,
                     );
                 }
-                if gliding || view_moving || force_ladder {
+                if gliding || view_moving || force_ladder || view.builds {
                     let scale = view.px_per_unit() as f32 * item_scale;
                     self.text.ensure_ladder(
                         scale,
@@ -3389,8 +3389,8 @@ impl<H: Host> Stage<H> {
                     );
                 } else if view.gpu_flags & view_flags::PREVIEW_TEXT != 0 {
                     let scale = view.px_per_unit() as f32 * item_scale;
-                    self.text.ensure_ladder_from(
-                        crate::text::exact::PREVIEW_MIN_PPEM,
+                    self.text.ensure_ladder_up_to(
+                        crate::text::exact::EXACT_PPEM_MIN,
                         scale,
                         uses,
                         row,

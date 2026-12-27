@@ -102,6 +102,7 @@ fn the_library_lists_adds_deletes_and_saves_the_selection() {
     d.send(UiEvent::Selection {
         items: vec![5, 6, 7],
         windows: vec![],
+        workspace: Some(0),
     });
     d.pump();
     d.click(Role::TextInput, "Custom Castle name")

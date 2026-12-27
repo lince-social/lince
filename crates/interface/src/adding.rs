@@ -2140,26 +2140,16 @@ impl Ext {
                 }
             }
         }
+        if !groups.is_empty() {
+            let placements = &stage.shell().placements;
+            let available = (lince_stage::shell::placements::ROW_CAPACITY - placements.len()) as usize
+                + placements.free_rows();
+            if stage.shell().workspaces.get(canvas as usize).is_none() || items.len() > available {
+                poster.post(move |w| done(w, &[]));
+                return Vec::new();
+            }
+        }
         let placed = place_in(stage, canvas, centre, &items, self.spaces.has_world(canvas));
-        let by_pid: HashMap<Pid, ItemId> = items
-            .iter()
-            .zip(&placed)
-            .filter_map(|(n, id)| id.map(|i| (n.placement.pid, i)))
-            .collect();
-        let members: Vec<(Pid, Vec<Pid>)> = groups
-            .iter()
-            .map(|g| {
-                (
-                    g.pid,
-                    items
-                        .iter()
-                        .filter(|n| n.placement.group == Some(g.pid))
-                        .map(|n| n.placement.pid)
-                        .collect(),
-                )
-            })
-            .collect();
-        regroup(stage, &members, &by_pid);
         let mut ops: Vec<SceneOp> = groups
             .into_iter()
             .map(|g| SceneOp::AddGroup {
@@ -2385,6 +2375,9 @@ pub fn place_with<H: Host>(
             };
             let item = stage.add_item(canvas, pose, half, crate::window::literal_colour(p.summary.colour), Authority::Authored)?;
             stage.set_item_pid(item, p.pid);
+            if let Some(group) = p.group {
+                stage.restore_item_group(item, group);
+            }
             if matches!(&p.content,lince_scene::Content::Native {kind} if kind.as_ref()==crate::records::WINDOW) {stage.capture_window_source(item,None);}
             Some(item)
         })
@@ -2408,11 +2401,7 @@ pub fn place_with<H: Host>(
             );
         }
         stage.set_item_flags(item, p.flags);
-        if let Content::Native { kind } = &p.content
-            && crate::store::KINDS
-                .iter()
-                .any(|entry| entry.kind == &**kind)
-        {
+        if matches!(p.content, Content::Native { .. } | Content::Area) {
             stage.keep_item_detail(item);
         }
         if p.layer != 0 {
@@ -2452,19 +2441,14 @@ pub fn saved_groups(scene: &Scene, workspace: Pid) -> Vec<(Pid, Vec<Pid>)> {
     by.into_iter().collect()
 }
 
-pub fn regroup<H: Host>(
+pub fn restore_existing_groups<H: Host>(
     stage: &mut Stage<H>,
     groups: &[(Pid, Vec<Pid>)],
     placed: &HashMap<Pid, ItemId>,
 ) {
     for (g, members) in groups {
-        let rows: Vec<lince_wire::dynamics::Row> = members
-            .iter()
-            .filter_map(|p| placed.get(p))
-            .filter_map(|&i| stage.item_row(i))
-            .collect();
-        if rows.len() >= 2 {
-            stage.group_rows(&rows, Some(*g));
+        for &item in members.iter().filter_map(|p| placed.get(p)) {
+            stage.restore_item_group(item, *g);
         }
     }
 }
@@ -2747,25 +2731,31 @@ mod tests {
         use std::time::Duration;
 
         let (ends, _content, _dynamics) = lince_wire::channels().expect("channels");
-        let (mut stage, _grants, (view, a, b)) =
+        let (mut stage, _grants, (view, rows)) =
             spawn_null(NullStageConfig::default(), ends, |s| {
                 let ws = s.add_workspace();
                 let view = s.add_view(0, ws);
-                s.set_camera(view, [0.0, 0.0], 0.2);
+                s.set_camera(view, [0.0, 0.0], 0.16);
                 let square = crate::store::native_item(&crate::sands::ENTRIES[0]);
-                let fiote = crate::store::native_item(&crate::fiote::ENTRY);
-                let a = place(s, ws, [-600.0, 0.0], &[square])[0].expect("new Sand");
-                let b = place_with(s, ws, [0.0, 0.0], &[fiote], false, &HashMap::new())[0]
-                    .expect("restored Castle");
-                (view, s.item_row(a).unwrap(), s.item_row(b).unwrap())
+                let (fiote, _) = crate::fiote::placed("Fiote Castle", Vec::new());
+                let mut native = square.clone();
+                native.placement.pid = Pid::generate();
+                native.placement.content = Content::Native { kind: "custom".into() };
+                let mut items = place(s, ws, [-600.0, 0.0], &[square]);
+                items.extend(place_with(s, ws, [0.0, 0.0], &fiote, false, &HashMap::new()));
+                items.extend(place(s, ws, [600.0, 0.0], &[native]));
+                let rows: Vec<_> = items.into_iter().map(|item| s.item_row(item.unwrap()).unwrap()).collect();
+                (view, rows)
             })
             .expect("stage");
         assert!(stage.wait_until(Duration::from_secs(5), |s| {
             s.frames[0].load(Ordering::Relaxed) > 0
         }));
         let visible = stage.probe(view).unwrap().visible;
-        assert!(visible.contains(&(a, lince_wire::Lod::Live)));
-        assert!(visible.contains(&(b, lince_wire::Lod::Live)));
+        assert_eq!(rows.len(), 4);
+        for row in rows {
+            assert!(visible.contains(&(row, lince_wire::Lod::Live)));
+        }
         stage.stop().expect("stage stops");
     }
 
@@ -2955,7 +2945,6 @@ mod tests {
                     settings: Vec::new(),
                 })
                 .collect();
-            let groups = saved_groups(scene, ws);
             let (stage, _grants, cards) = lince_stage::harness::spawn_null(
                 lince_stage::harness::NullStageConfig::default(),
                 stage_ends,
@@ -2966,12 +2955,6 @@ mod tests {
                     s.set_workspace_pid(canvas, ws);
                     s.set_batch_sink(Box::new(ToTest(tx)));
                     let ids = place(s, canvas, [0.0, 0.0], &items);
-                    let by_pid: HashMap<Pid, ItemId> = items
-                        .iter()
-                        .zip(&ids)
-                        .filter_map(|(n, i)| i.map(|i| (n.placement.pid, i)))
-                        .collect();
-                    regroup(s, &groups, &by_pid);
                     [ids[0].expect("A placed"), ids[1].expect("B placed")]
                 },
             )

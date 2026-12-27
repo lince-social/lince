@@ -1077,6 +1077,25 @@ impl Programs {
             cursor_hotspot: sc.cursor_buffer_hotspot(),
         };
         stage.commit_explicit(sc.surface.0, commit, sync, release_unused);
+        if sc.input_changed {
+            let region = sc.input.map(|region| {
+                region
+                    .ops
+                    .into_iter()
+                    .map(|op| {
+                        let (r, add) = match op {
+                            comp::RegionOp::Add(r) => (r, true),
+                            comp::RegionOp::Subtract(r) => (r, false),
+                        };
+                        surfaces::InputRect {
+                            rect: [r.x, r.y, r.w, r.h],
+                            add,
+                        }
+                    })
+                    .collect()
+            });
+            stage.set_input_region(sc.surface.0, region);
+        }
         if let Some(w) = self.windows.get_mut(&sc.surface) {
             w.acked = w.acked.max(sc.acked_configure);
             if let Some((serial, of)) = w.asked

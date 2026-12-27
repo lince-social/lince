@@ -23,11 +23,14 @@ use crate::types::*;
 
 pub(crate) const DND_ICON_ROLE: &str = "dnd_icon";
 
+pub(crate) mod control;
+
 #[derive(Default)]
 pub(crate) enum Clipboard {
     #[default]
     Empty,
     Program(WlDataSource),
+    Control(control::Source, Vec<String>),
     Native(Vec<String>),
     X11(Vec<String>),
 }
@@ -35,6 +38,7 @@ pub(crate) enum Clipboard {
 #[derive(Default)]
 pub(crate) struct DataDevices {
     devices: Vec<WlDataDevice>,
+    controllers: Vec<control::Device>,
     clipboard: Clipboard,
     generation: u64,
     focus: Option<WlClientId>,
@@ -189,7 +193,7 @@ impl State {
         match &self.dd.clipboard {
             Clipboard::Empty => None,
             Clipboard::Program(s) => Some(source_info(s).0),
-            Clipboard::Native(m) | Clipboard::X11(m) => Some(m.clone()),
+            Clipboard::Control(_, m) | Clipboard::Native(m) | Clipboard::X11(m) => Some(m.clone()),
         }
     }
 
@@ -250,12 +254,18 @@ impl State {
         {
             o.cancelled();
         }
+        if let Clipboard::Control(source, _) = old
+            && source.is_alive()
+        {
+            source.cancelled();
+        }
         self.dd.generation += 1;
         if let Some(c) = self.dd.focus.clone() {
             for d in self.devices_of(&c) {
                 self.offer_clipboard(&d);
             }
         }
+        self.publish_control_selection();
         let types = self.clipboard_types();
         match &self.dd.clipboard {
             Clipboard::X11(_) => {}
@@ -283,6 +293,10 @@ impl State {
                 s.send(mime_type, fd.as_fd());
                 Ok(())
             }
+            Clipboard::Control(s, m) if !self.is_locked() && m.contains(&mime_type) => {
+                s.send(mime_type, fd.as_fd());
+                Ok(())
+            }
             Clipboard::X11(m) if m.contains(&mime_type) => {
                 let handle = self.loop_handle.clone();
                 match self.xwm.as_mut() {
@@ -297,14 +311,8 @@ impl State {
     }
 
     pub(crate) fn clipboard_to_x11(&mut self, mime_type: String, fd: OwnedFd) {
-        match &self.dd.clipboard {
-            Clipboard::Program(s) => s.send(mime_type, fd.as_fd()),
-            Clipboard::Native(_) => self.emit(Event::SelectionRequested {
-                kind: SelectionKind::Clipboard,
-                mime_type,
-                fd,
-            }),
-            _ => {}
+        if !self.clipboard_is_x11() {
+            self.clipboard_offer_receive(self.dd.generation, mime_type, fd);
         }
     }
 
@@ -312,31 +320,16 @@ impl State {
         if generation != self.dd.generation {
             return;
         }
-        match &self.dd.clipboard {
-            Clipboard::Program(s) => {
-                if source_info(s).0.contains(&mime_type) {
-                    s.send(mime_type, fd.as_fd());
-                }
+        if let Clipboard::Native(m) = &self.dd.clipboard {
+            if m.contains(&mime_type) {
+                self.emit(Event::SelectionRequested {
+                    kind: SelectionKind::Clipboard,
+                    mime_type,
+                    fd,
+                });
             }
-            Clipboard::Native(m) => {
-                if m.contains(&mime_type) {
-                    self.emit(Event::SelectionRequested {
-                        kind: SelectionKind::Clipboard,
-                        mime_type,
-                        fd,
-                    });
-                }
-            }
-            Clipboard::X11(m) => {
-                if m.contains(&mime_type) {
-                    let handle = self.loop_handle.clone();
-                    if let Some(wm) = self.xwm.as_mut() {
-                        let _ =
-                            wm.send_selection(SelectionTarget::Clipboard, mime_type, fd, handle);
-                    }
-                }
-            }
-            Clipboard::Empty => {}
+        } else {
+            let _ = self.request_clipboard(mime_type, fd);
         }
     }
 

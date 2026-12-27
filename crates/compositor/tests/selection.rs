@@ -46,6 +46,146 @@ fn pipe() -> (std::os::fd::OwnedFd, std::os::fd::OwnedFd) {
     rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).expect("pipe")
 }
 
+fn clipboard_helper(h: &mut Harness) -> Client {
+    h.client(ClientCaps {
+        automation: Automation::CLIPBOARD,
+        ..ClientCaps::none()
+    })
+}
+
+#[test]
+fn a_background_clipboard_helper_can_read_app_text_and_screenshots_and_restore_a_selection() {
+    use wayland_client::Proxy;
+    let mut h = Harness::new();
+    let mut app = h.client(ClientCaps::all());
+    assert!(app.state.g.control.is_none());
+    let _keyboard = app.keyboard();
+    let device = app.data_device();
+    let (_surface, _xdg, id) = mapped_window(&mut h, &mut app);
+    let mut helper = clipboard_helper(&mut h);
+    h.comp.set_keyboard_focus(Some(id));
+    h.deliver(&mut [&mut app, &mut helper]);
+    let serial = key_serial(&mut h, &mut app, &mut helper);
+    let src = app
+        .state
+        .g
+        .ddm
+        .as_ref()
+        .unwrap()
+        .create_data_source(&app.qh, ());
+    src.offer(TEXT.into());
+    app.state.source_data = b"earlier text".to_vec();
+    device.set_selection(Some(&src), serial);
+    h.roundtrip(&mut [&mut app, &mut helper]);
+
+    let manager = helper.state.g.control.clone().unwrap();
+    let history = manager.get_data_device(helper.state.g.seat.as_ref().unwrap(), &helper.qh, ());
+    h.roundtrip(&mut [&mut app, &mut helper]);
+    let text = helper.state.control_selection.clone().unwrap();
+    assert_eq!(helper.state.offers[&text.id()], [TEXT]);
+    let (r, w) = pipe();
+    text.receive(TEXT.into(), w.as_fd());
+    drop(w);
+    h.roundtrip(&mut [&mut helper, &mut app]);
+    assert_eq!(read_all(r), b"earlier text");
+
+    h.comp
+        .set_selection(SelectionKind::Clipboard, vec!["image/png".into()]);
+    h.deliver(&mut [&mut app, &mut helper]);
+    let png = helper.state.control_selection.clone().unwrap();
+    assert_eq!(helper.state.offers[&png.id()], ["image/png"]);
+    assert_eq!(
+        app.state.offers[&app.state.selection.as_ref().unwrap().id()],
+        ["image/png"]
+    );
+    let (r, w) = pipe();
+    png.receive("image/png".into(), w.as_fd());
+    drop(w);
+    h.roundtrip(&mut [&mut helper]);
+    let output = h
+        .take()
+        .into_iter()
+        .find_map(|event| match event {
+            Event::SelectionRequested {
+                kind: SelectionKind::Clipboard,
+                mime_type,
+                fd,
+            } if mime_type == "image/png" => Some(fd),
+            _ => None,
+        })
+        .unwrap();
+    write_all(output, b"\x89PNG\r\n\x1a\n");
+    assert_eq!(read_all(r), b"\x89PNG\r\n\x1a\n");
+
+    let restored = manager.create_data_source(&helper.qh, ());
+    restored.offer(TEXT.into());
+    helper.state.source_data = b"restored".to_vec();
+    history.set_selection(Some(&restored));
+    h.roundtrip(&mut [&mut app, &mut helper]);
+    let (r, w) = pipe();
+    app.state
+        .selection
+        .as_ref()
+        .unwrap()
+        .receive(TEXT.into(), w.as_fd());
+    drop(w);
+    h.roundtrip(&mut [&mut app, &mut helper]);
+    assert_eq!(read_all(r), b"restored");
+    let (r, w) = pipe();
+    text.receive(TEXT.into(), w.as_fd());
+    drop(w);
+    h.roundtrip(&mut [&mut app, &mut helper]);
+    assert!(read_all(r).is_empty());
+    restored.destroy();
+    h.roundtrip(&mut [&mut app, &mut helper]);
+    assert!(app.state.selection.is_none());
+}
+
+#[test]
+fn background_clipboard_access_stops_at_lock_and_resumes_with_the_current_offer() {
+    use wayland_client::Proxy;
+    let mut h = Harness::new();
+    let mut helper = clipboard_helper(&mut h);
+    let mut locker = h.client(ClientCaps::all());
+    let manager = helper.state.g.control.clone().unwrap();
+    let history = manager.get_data_device(helper.state.g.seat.as_ref().unwrap(), &helper.qh, ());
+    h.comp
+        .set_selection(SelectionKind::Clipboard, vec![TEXT.into()]);
+    h.deliver(&mut [&mut helper]);
+    let old = helper.state.control_selection.clone().unwrap();
+    let lock = locker
+        .state
+        .g
+        .lock_manager
+        .as_ref()
+        .unwrap()
+        .lock(&locker.qh, ());
+    h.roundtrip(&mut [&mut locker]);
+    assert!(h.comp.is_locked());
+    let (r, w) = pipe();
+    old.receive(TEXT.into(), w.as_fd());
+    drop(w);
+    history.set_selection(None);
+    h.roundtrip(&mut [&mut helper]);
+    assert!(!h.take().iter().any(|e| matches!(
+        e,
+        Event::SelectionChanged { .. } | Event::SelectionRequested { .. }
+    )));
+    assert!(read_all(r).is_empty());
+    h.comp.confirm_lock();
+    h.comp
+        .set_selection(SelectionKind::Clipboard, vec!["image/png".into()]);
+    h.deliver(&mut [&mut helper, &mut locker]);
+    assert_eq!(
+        helper.state.control_selection.as_ref().unwrap().id(),
+        old.id()
+    );
+    lock.unlock_and_destroy();
+    h.roundtrip(&mut [&mut locker, &mut helper]);
+    let new = helper.state.control_selection.as_ref().unwrap();
+    assert_eq!(helper.state.offers[&new.id()], ["image/png"]);
+}
+
 #[test]
 fn clipboard_round_trips() {
     let mut h = Harness::new();

@@ -246,6 +246,7 @@ pub enum UiEvent {
     Selection {
         items: Vec<ItemId>,
         windows: Vec<WindowId>,
+        workspace: Option<u8>,
     },
     CommandRefused { command: u32, reason: Box<str> },
     Value {

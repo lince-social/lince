@@ -98,9 +98,7 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn select_items(&mut self, items: &[ItemId]) {
         let rows: Vec<Row> = items.iter().filter_map(|&i| self.item_row(i)).collect();
-        if !rows.is_empty() {
-            self.select_rows(&rows);
-        }
+        self.select_rows(&rows);
     }
 
     pub(crate) fn set_subject(&mut self, item: Option<ItemId>) {

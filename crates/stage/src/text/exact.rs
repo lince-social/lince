@@ -578,16 +578,24 @@ impl ExactAtlas {
         entries: &mut Table<RasterEntry>,
         out: &mut Vec<RasterRequest>,
     ) {
-        self.ensure_ladder_from(EXACT_PPEM_MIN, scale, uses, row, ladder_base, entries, out);
+        self.ensure_ladder_up_to(
+            EXACT_PPEM_MAX * 1.2,
+            scale,
+            uses,
+            row,
+            ladder_base,
+            entries,
+            out,
+        );
     }
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "the text's run, its sizes and the least size the ladder serves"
+        reason = "the text's run, its sizes and the largest size the ladder serves"
     )]
-    pub fn ensure_ladder_from(
+    pub fn ensure_ladder_up_to(
         &mut self,
-        least: f32,
+        limit: f32,
         scale: f32,
         uses: &GlyphUses,
         row: Row,
@@ -600,7 +608,7 @@ impl ExactAtlas {
                 continue;
             };
             let ppem = font.size * scale;
-            if !(least..=EXACT_PPEM_MAX * 1.2).contains(&ppem) {
+            if !(PREVIEW_MIN_PPEM..=limit).contains(&ppem) {
                 continue;
             }
             let j = ladder_bucket(ppem);
@@ -1260,6 +1268,41 @@ mod tests {
             let r = ppem / LADDER_PPEM[ladder_bucket(ppem) as usize];
             assert!((0.83..=1.2).contains(&r), "{ppem}: {r}");
         }
+    }
+
+    #[test]
+    fn small_text_uses_the_same_raster_during_and_after_zoom() {
+        let mut atlas = atlas_with_glyphs(3);
+        let (_, mut en) = tables();
+        let mut lb = Table::new(TableId::LadderBase, NONE, 0, 0);
+        let mut out = Vec::new();
+        let glyphs = uses(&[100, 101]);
+        atlas.ensure_ladder(0.16, &glyphs, 4, &mut lb, &mut en, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].ppem_64, (LADDER_PPEM[0] * 64.0).round() as u32);
+        out.clear();
+        for scale in [0.16, 0.05, 1.0] {
+            atlas.ensure_ladder_up_to(
+                EXACT_PPEM_MIN,
+                scale,
+                &glyphs,
+                4,
+                &mut lb,
+                &mut en,
+                &mut out,
+            );
+        }
+        assert!(out.is_empty());
+        atlas.ensure_ladder_up_to(
+            EXACT_PPEM_MIN,
+            0.16,
+            &uses(&[102]),
+            4,
+            &mut lb,
+            &mut en,
+            &mut out,
+        );
+        assert_eq!(out.len(), 1);
     }
 
     #[test]

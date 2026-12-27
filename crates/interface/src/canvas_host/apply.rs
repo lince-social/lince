@@ -55,6 +55,16 @@ pub(super) fn plan(
     before: &api::Snapshot,
     after: &api::Snapshot,
 ) -> Result<Changes, String> {
+    plan_with_removals(s, i, before, after, &[])
+}
+
+pub(super) fn plan_with_removals(
+    s: &Scene,
+    i: &mut snapshot::Index,
+    before: &api::Snapshot,
+    after: &api::Snapshot,
+    native_removals: &[Pid],
+) -> Result<Changes, String> {
     let mut ops = Vec::new();
     let mut refresh_ids = Vec::new();
     let mut visibility = Vec::new();
@@ -173,7 +183,11 @@ pub(super) fn plan(
             continue;
         }
         let p = s.placements.get(&pid).ok_or("Placement disappeared.")?;
-        if snapshot::protected(s, p) {
+        if snapshot::protected(s, p)
+            && !(native_removals.contains(&pid)
+                && matches!(&p.content, Content::Native { kind }
+                    if crate::store::KINDS.iter().any(|entry| entry.kind == kind.as_ref())))
+        {
             return Err("Close this managed placement in its own component.".into());
         }
         ops.push(SceneOp::RemovePlacement(pid));

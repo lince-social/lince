@@ -366,7 +366,10 @@ impl View {
             flags & pl_flags::MUST_BE_LIVE != 0 || self.builds,
             self.live_bias,
         );
-        if level == Lod::Summary && !self.preview && flags & pl_flags::LIVE_INSTEAD_OF_SUMMARY != 0
+        if !self.preview
+            && flags & pl_flags::LIVE_INSTEAD_OF_SUMMARY != 0
+            && (level == Lod::Summary
+                || level == Lod::Proxy && width.min(height) >= thresholds::LABEL_MIN_H)
         {
             Lod::Live
         } else {
@@ -675,8 +678,8 @@ impl View {
         {
             flags |= view_flags::PREVIEW_LINES;
         }
-        if self.preview
-            && self.builds
+        if ((self.preview && self.builds)
+            || (!self.preview && self.kind == ViewKind::Canvas && ppu < 1.0))
             && lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_TEXT)
         {
             flags |= view_flags::PREVIEW_TEXT;
@@ -1363,6 +1366,27 @@ mod tests {
                 "at {zoom}: Live {live}"
             );
         }
+    }
+
+    #[test]
+    fn scaled_canvas_keeps_small_text_and_compact_sands() {
+        let mut view = View::new(0, 0, IRect::from_size(800, 480), 1.25);
+        let detail = pl_flags::LIVE_INSTEAD_OF_SUMMARY;
+        assert_eq!(view.row_level(detail, 20., 20., 0.16), Lod::Live);
+        assert_eq!(view.row_level(detail, 6., 6., 0.05), Lod::Proxy);
+        assert_eq!(
+            view.row_level(detail | pl_flags::HIDDEN, 20., 20., 0.16),
+            Lod::Hidden
+        );
+        assert_eq!(view.view_gpu(1, 0).flags & view_flags::PREVIEW_TEXT, 0);
+        view.set_zoom(0.16, 2);
+        for now in [3, 3 + thresholds::SETTLE_NS] {
+            assert_ne!(view.view_gpu(now, 0).flags & view_flags::PREVIEW_TEXT, 0);
+        }
+        view.preview = true;
+        assert_eq!(view.view_gpu(4, 0).flags & view_flags::PREVIEW_TEXT, 0);
+        view.builds = true;
+        assert_ne!(view.view_gpu(5, 0).flags & view_flags::PREVIEW_TEXT, 0);
     }
 
     #[test]

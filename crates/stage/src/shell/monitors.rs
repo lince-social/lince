@@ -1,6 +1,7 @@
 use crate::host::Host;
 use crate::shell::placements::Row;
 use crate::stage::Stage;
+use crate::stage::input::Hit;
 use lince_scene::TileMode;
 use lince_wire::screen::command;
 
@@ -73,7 +74,20 @@ impl<H: Host> Stage<H> {
         match (cmd - command::FOCUS_MONITOR_LEFT) >> 2 {
             0 => {
                 self.pointer_to_output(to);
-                self.focus_remembered();
+                if self.seat.mode == crate::input::gesture::Mode::Edit {
+                    return true;
+                }
+                if self.key_owner().is_none()
+                    && let Some(Hit::Window { row, .. } | Hit::Item { row, .. }) =
+                        self.hit_displayed(to, self.seat.pos)
+                    && self.switch_target(row)
+                    && !self.shell.placements.hidden(row)
+                    && let Some(target) = self.target_of(row)
+                {
+                    self.set_focus(target, false);
+                } else {
+                    self.focus_remembered();
+                }
             }
             1 | 2 => {
                 let mut rows: Vec<Row> = self.seat.selection.rows().to_vec();
@@ -133,6 +147,63 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn changing_monitors_focuses_whats_under_the_pointer_before_recent_items() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::input::route::Target;
+        use crate::shell::placements::{Authority, Pose};
+        use crate::shell::view::{Lod, VisRow};
+
+        let mut cfg = NullStageConfig::default();
+        let mut other = cfg.outputs[0].clone();
+        other.name = "External".into();
+        other.width = 1920;
+        other.height = 1080;
+        cfg.outputs.push(other);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+            let (a, b) = (s.add_workspace(), s.add_workspace());
+            let (left, right) = (s.add_view(0, a), s.add_view(1, b));
+            let centre = Pose::flat(0., 0.);
+            let app = s.map_window(b, centre, [100.; 2], &[]).unwrap();
+            let side = s
+                .map_window(b, Pose::flat(240., 0.), [100.; 2], &[])
+                .unwrap();
+            let native = s
+                .add_item(a, centre, [50., 50., 0.], 0, Authority::Authored)
+                .unwrap();
+            let live = |row| VisRow {
+                row,
+                lod: Lod::Live,
+                occluded: false,
+            };
+            s.shell.views[left as usize].visible = vec![live(s.item_row(native).unwrap())];
+            s.shell.views[right as usize].visible = vec![
+                live(s.window_row(app).unwrap()),
+                live(s.window_row(side).unwrap()),
+            ];
+            s.set_focus(Target::Program(side), false);
+            s.set_focus(Target::None, false);
+            assert!(s.monitor_command(command::FOCUS_MONITOR_RIGHT));
+            assert_eq!(s.seat.pos, [960., 540.]);
+            assert_eq!(s.keyboard_target(), Target::Program(app));
+            assert!(s.monitor_command(command::FOCUS_MONITOR_LEFT));
+            assert_eq!(s.keyboard_target(), Target::Native(native));
+            s.set_edit_mode(true);
+            assert!(s.monitor_command(command::FOCUS_MONITOR_RIGHT));
+            assert_eq!(s.keyboard_target(), Target::None);
+            assert!(s.monitor_command(command::FOCUS_MONITOR_LEFT));
+            assert_eq!(s.keyboard_target(), Target::None);
+            s.set_edit_mode(false);
+            s.shell.views[right as usize].visible.clear();
+            assert!(s.monitor_command(command::FOCUS_MONITOR_RIGHT));
+            assert_eq!(s.keyboard_target(), Target::Program(app));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[test]
     fn the_monitor_on_a_side_is_the_nearest_one_that_way() {

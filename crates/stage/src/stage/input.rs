@@ -905,15 +905,7 @@ impl<H: Host> Stage<H> {
         }
         let flipped = self.outputs[o].flipped_turn;
         match self.shell.placements.content[row as usize] {
-            ContentRef::Window(window)
-                if !self
-                    .surfaces
-                    .windows
-                    .get(window as usize)
-                    .is_some_and(|w| w.mapped) =>
-            {
-                None
-            }
+            ContentRef::Window(window) if !self.surfaces.accepts_input(window, local) => None,
             ContentRef::Window(window) => Some(Hit::Window {
                 view,
                 world,
@@ -985,7 +977,11 @@ impl<H: Host> Stage<H> {
 
     fn edit_grab(&self, o: usize, hit: &Hit) -> bool {
         self.seat.mode == Mode::Edit
-            && matches!(*hit, Hit::Item { item, .. } if !self.has_edit_body(o, item))
+            && match *hit {
+                Hit::Item { item, .. } => !self.has_edit_body(o, item),
+                Hit::Window { window, .. } => !self.window_focused_or_panel(window),
+                Hit::Background { .. } => false,
+            }
     }
 
     fn region_at(
@@ -1551,6 +1547,7 @@ impl<H: Host> Stage<H> {
 
     fn hover_motion(&mut self, o: usize, pos: [f64; 2], t_dev: Ns) -> bool {
         if let Some((window, local)) = self.cached_window_at(o, pos) {
+            self.reveal_hover(None, Some((o, pos)), now_ns());
             self.seat.motion_due = None;
             self.seat.program.push(ProgramInput {
                 seq: self.input_seq,
@@ -1630,7 +1627,9 @@ impl<H: Host> Stage<H> {
             return None;
         }
         let local = self.world_to_item(c.row, view_point_with(v, &v.camera, pos))?;
-        Some((c.window, local))
+        self.surfaces
+            .accepts_input(c.window, local)
+            .then_some((c.window, local))
     }
 
     fn pointer_cache(
@@ -3350,7 +3349,10 @@ impl<H: Host> Stage<H> {
                 let h = self.shell.placements.half_ext[row as usize];
                 let s = self.shell.placements.resolved[row as usize].scale;
                 let (control, handles_right_click) = match hit {
-                    Hit::Window { window, .. } => (true, self.window_handles_right_click(window)),
+                    Hit::Window { window, .. } => {
+                        let interactive = self.window_focused_or_panel(window);
+                        (interactive, interactive)
+                    }
                     Hit::Item {
                         item,
                         region: Some((_, _, flags, ..)),
@@ -3885,8 +3887,7 @@ impl<H: Host> Stage<H> {
                 } else if self.released_as_click(pos) {
                     match row {
                         Some(r) => {
-                            let rows = self.with_groups(&[r]);
-                            self.select_rows(&rows);
+                            self.select_rows(&[r]);
                         }
                         None => self.clear_selection(),
                     }

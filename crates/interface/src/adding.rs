@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 #[cfg(target_os = "linux")]
 use std::io::{Read, Write};
 #[cfg(target_os = "linux")]
@@ -733,6 +733,7 @@ pub struct Ext {
     content: Option<Poster>,
     moves_checking: usize,
     undos_held: Vec<bool>,
+    additions_held: VecDeque<(Option<Pid>, Job)>,
     undos_in_flight: usize,
     held_views: Vec<mpsc::Sender<crate::canvas_host::View>>,
     after_undos: Vec<mpsc::Sender<()>>,
@@ -965,6 +966,7 @@ impl Ext {
                 mapped_seen: 0,
                 moves_checking: 0,
                 undos_held: Vec::new(),
+                additions_held: VecDeque::new(),
                 undos_in_flight: 0,
                 held_views: Vec::new(),
                 after_undos: Vec::new(),
@@ -1083,12 +1085,40 @@ impl Ext {
         self.grants = Some(grants);
     }
 
+    fn next_request<H: Host>(&mut self, stage: &mut Stage<H>) -> Option<Job> {
+        loop {
+            if !self.additions_held.is_empty() && !self.me.native.layout_pending() {
+                let (workspace, job) = self.additions_held.pop_front()?;
+                let current = self.canvas_view_now(stage);
+                if !current.locked && current.active == workspace {
+                    return Some(job);
+                }
+                if let Job::Add(request, _)
+                | Job::AddNear(request, ..)
+                | Job::AddFrom { request, .. } = job
+                {
+                    request.poster.post(move |w| (request.done)(w, &[]));
+                }
+                continue;
+            }
+            let job = self.rx.try_recv().ok()?;
+            if matches!(job, Job::Add(..) | Job::AddNear(..) | Job::AddFrom { .. })
+                && (!self.additions_held.is_empty() || self.me.native.layout_pending())
+            {
+                let workspace = self.canvas_view_now(stage).active;
+                self.additions_held.push_back((workspace, job));
+                continue;
+            }
+            return Some(job);
+        }
+    }
+
     fn take_requests<H: Host>(&mut self, stage: &mut Stage<H>) {
         #[cfg(target_os = "linux")]
         let mut buf = [0u8; 64];
         #[cfg(target_os = "linux")]
         while matches!(self.wake.read(&mut buf), Ok(n) if n > 0) {}
-        while let Ok(job) = self.rx.try_recv() {
+        while let Some(job) = self.next_request(stage) {
             match job {
                 Job::Locate {
                     output,

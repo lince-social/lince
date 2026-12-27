@@ -53,6 +53,7 @@ edit off
 wait gone group "Edit panel"
 place "Command Castle"
 wait for field "Slug"
+expect group "Area Command Castle" count 1
 click field "Slug"
 type "read-token"
 wait for button "Local echo — @read-token"

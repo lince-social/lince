@@ -53,6 +53,27 @@ pub(crate) fn restacked<T: Copy>(rows: &[T], chosen: &[bool], up: bool, all: boo
     order.into_iter().map(|i| rows[i]).collect()
 }
 
+impl Screen {
+    pub(crate) fn order_layers(&self, shell: &mut crate::shell::Shell, ws: u8) {
+        if self.layers.is_empty() {
+            return;
+        }
+        let Some(workspace) = shell.workspaces.get_mut(ws as usize) else {
+            return;
+        };
+        let layer = |row: &Row| self.layers.get(row).copied().unwrap_or(0);
+        if workspace.z_list.iter().map(layer).is_sorted() {
+            return;
+        }
+        workspace.z_list.sort_by_key(layer);
+        for (rank, &row) in workspace.z_list.iter().enumerate() {
+            shell.placements.z_rank[row as usize] = rank as u32;
+        }
+        workspace.proxies.dirty = true;
+        shell.mark_placements_changed(ws);
+    }
+}
+
 impl<H: Host> Stage<H> {
     fn chosen_rows(&self) -> Vec<Row> {
         let rows = self.with_groups(self.seat.selection.rows());
@@ -215,6 +236,7 @@ impl<H: Host> Stage<H> {
         spaces.dedup();
         let mut ops = Vec::new();
         for ws in spaces {
+            self.screen.order_layers(&mut self.shell, ws);
             let Some(w) = self.shell.workspaces.get(ws as usize) else {
                 continue;
             };
@@ -299,6 +321,37 @@ mod tests {
         assert_eq!(out.anchor, [0.0, 0.0]);
         assert!((out.offset[0] + 50.0).abs() < 1e-3);
         assert!(out.is_valid());
+    }
+
+    #[test]
+    fn a_tooltip_created_before_two_windows_stays_above_their_replayed_stack() {
+        let mut shell = crate::shell::Shell::default();
+        let ws = shell.add_workspace();
+        let [base, tip, front, back] = std::array::from_fn(|i| {
+            shell
+                .add_placement(
+                    ws,
+                    Pose::flat(i as f64, 0.0),
+                    [1.0, 1.0, 0.0],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap()
+        });
+        let mut screen = Screen::default();
+        screen.layers.insert(tip, layer::TOOLTIP);
+        screen.order_layers(&mut shell, ws);
+        assert_eq!(
+            shell.workspaces[ws as usize].z_list,
+            [base, front, back, tip]
+        );
+        shell.place_in_stack(front, 2);
+        screen.order_layers(&mut shell, ws);
+        let stack = &shell.workspaces[ws as usize].z_list;
+        assert_eq!(stack, &[base, back, front, tip]);
+        for (rank, &row) in stack.iter().enumerate() {
+            assert_eq!(shell.placements.z_rank[row as usize], rank as u32);
+        }
     }
 
     #[test]

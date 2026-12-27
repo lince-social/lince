@@ -478,6 +478,7 @@ impl Qualification {
 
 #[derive(Serialize)]
 pub struct Comparison {
+    pub shapes: Vec<String>,
     pub lines: Vec<String>,
     pub records: BTreeMap<String, Evidence>,
     pub qualifications: BTreeMap<String, Qualification>,
@@ -597,6 +598,15 @@ pub fn select(comparison: &Comparison) -> Selection {
     let mut rejected = BTreeMap::new();
     let mut eligible: Vec<(usize, usize, String)> = Vec::new();
     'drivers: for (driver, records) in &by_driver {
+        if comparison.shapes.len() > 1 {
+            for shape in &comparison.shapes {
+                let key = format!("{shape}/{driver}");
+                if !comparison.records.contains_key(&key) {
+                    rejected.insert(driver.clone(), format!("{key} returned no usable result"));
+                    continue 'drivers;
+                }
+            }
+        }
         for (key, record) in records {
             let Some(q) = comparison.qualifications.get(*key) else {
                 rejected.insert(driver.clone(), format!("{key} was not qualified"));
@@ -826,6 +836,7 @@ pub fn compare_shapes_in(
         return Err("Comparison cancelled".into());
     }
     Ok(Comparison {
+        shapes: shapes.iter().map(|shape| shape.name.to_owned()).collect(),
         lines,
         records,
         qualifications,
@@ -1311,6 +1322,7 @@ mod tests {
         qualifications.get_mut("wide/arris").unwrap().precision =
             Verdict::Failed("over the 0.01 mm³ limit".into());
         let comparison = Comparison {
+            shapes: vec!["plate".into(), "wide".into()],
             lines: Vec::new(),
             records,
             qualifications,
@@ -1332,6 +1344,14 @@ mod tests {
                 .contains(&"Loft refused · no loft".to_owned())
         );
         let mut none = comparison;
+        none.records.remove("wide/brepkit");
+        none.qualifications.remove("wide/brepkit");
+        let incomplete = select(&none);
+        assert_eq!(incomplete.selected.as_deref(), Some("monstertruck"));
+        assert!(incomplete.rejected["brepkit"].contains("wide/brepkit"));
+        none.shapes.push("missing".into());
+        assert_eq!(select(&none).selected, None);
+        none.shapes.pop();
         for q in none.qualifications.values_mut() {
             q.topology = Verdict::Untested;
         }
@@ -1352,6 +1372,7 @@ mod tests {
         records.insert("plate/occt".to_owned(), probe_evidence("OCCT"));
         records.insert("plate/brepkit".to_owned(), probe_evidence("brepkit"));
         let comparison = Comparison {
+            shapes: vec!["plate".into()],
             lines: Vec::new(),
             records,
             qualifications: BTreeMap::new(),

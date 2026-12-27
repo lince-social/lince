@@ -733,3 +733,81 @@ fn keep(
     said.push(format!("{record_path} · {}", record.summary()));
     Ok(said.join(" · "))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_ailuros_package::Role;
+    use lince_ailuros_project::session::Seed;
+    use lince_world::cad::solid::BodyMeasure;
+
+    #[test]
+    fn a_changed_step_source_invalidates_the_solid_and_assembly_without_a_part_edit() {
+        use crate::driver::ailuros_project::assembly::model;
+
+        let (mut session, _) = Session::new_project("Plate", Seed::Sheet).unwrap();
+        let path = "mechanical/adapter.json";
+        let file = "mechanical/imports/foreign.step";
+        let bytes = b"ISO-10303-21; original";
+        let previous = ImportSource::new(&session, file.into(), b"replacement".to_vec());
+        session.stage_source(file, bytes.to_vec(), Role::Source).unwrap();
+        assert!(previous.check(&session, path).unwrap_err().contains("changed during import"));
+        let body = BodyMeasure {
+            body: "2".into(),
+            volume_mm3: 24.,
+            volume_error_mm3: 0.,
+            area_mm2: 52.,
+            centroid_mm: [1., 1.5, 2.],
+            extent_mm: [[0., 2.], [0., 3.], [0., 4.]],
+        };
+        let imported = x::Imported {
+            file: file.into(),
+            sha256: sha256_hex(bytes),
+            kernel: "brepkit".into(),
+            version: "4.12.9".into(),
+            volume_mm3: body.volume_mm3,
+            volume_error_mm3: body.volume_error_mm3,
+            area_mm2: body.area_mm2,
+            centroid_mm: body.centroid_mm,
+            extent_mm: body.extent_mm,
+            faces: vec![],
+            cylinders: vec![],
+            edges: vec![],
+        };
+        let part = part_edit::propose(
+            &part_edit::new_part("adapter").unwrap(),
+            &Change::Import { name: "foreign".into(), imported },
+        ).unwrap();
+        let history = part.to_json();
+        session.stage_source(path, history.clone(), Role::Source).unwrap();
+        let record = Record {
+            schema: RECORD_SCHEMA.into(),
+            part: "adapter".into(),
+            revision: part.revision(),
+            kernel: "brepkit".into(),
+            version: "4.12.9".into(),
+            model_precision_mm: 0.001,
+            offset_mm: [0.; 3],
+            frames: BTreeMap::new(),
+            axes: BTreeMap::new(),
+            bodies: vec![body],
+            step: None,
+            build: None,
+        };
+        session.stage_derived(
+            &x::record_path("adapter"),
+            record.to_json(),
+            vec![path.into(), file.into()],
+            PRODUCER.into(),
+        ).unwrap();
+        assert_eq!(solid_record(&session, path).unwrap().mass().0, 24.);
+        model::part_design_with(path, &history, &session).unwrap();
+        let identical = ImportSource::new(&session, file.into(), bytes.to_vec());
+        identical.check(&session, "mechanical/second.json").unwrap();
+        assert!(identical.edit(&session).is_none());
+        session.stage_source(file, b"ISO-10303-21; changed".to_vec(), Role::Source).unwrap();
+        assert!(solid_record(&session, path).unwrap_err().contains(file));
+        assert!(freshness_text(&session, path, &part).starts_with("Stale result"));
+        assert!(model::part_design_with(path, &history, &session).is_err());
+    }
+}

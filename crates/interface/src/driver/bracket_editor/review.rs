@@ -174,6 +174,7 @@ mod tests {
         .unwrap();
         let w = &mut content.w;
         let comparison = |name: &str| Comparison {
+            shapes: vec![name.into()],
             lines: vec![name.into()],
             records: BTreeMap::new(),
             qualifications: BTreeMap::new(),

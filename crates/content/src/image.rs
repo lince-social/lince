@@ -27,6 +27,8 @@ pub const THUMB_LIVE_SCALE: f32 = 0.45;
 pub const THUMB_MAX_SIDE: u32 = 128;
 
 pub const DOWN_AFTER_NS: u64 = 5_000_000_000;
+const MASK_SAMPLES: u32 = 4;
+const MASK_RASTER_LIMIT: u32 = 128;
 
 pub fn thumb_size(natural: [u32; 2], target: [u32; 2]) -> [u32; 2] {
     let (nw, nh) = (natural[0].max(1) as f64, natural[1].max(1) as f64);
@@ -731,6 +733,7 @@ impl crate::world::World {
         if let Some(im) = self.images.nodes.get_mut(&n)
             && im.tint != Some(tint)
         {
+            self.images.ask |= im.tint.is_none();
             im.tint = Some(tint);
             self.paint_dirty.insert(self.rows.boundary[n as usize]);
         }
@@ -983,10 +986,14 @@ impl crate::world::World {
                 .get(&self.rows.item[n as usize])
                 .map_or((1.0, 1.0), |it| (it.px_per_logical, it.scale));
             let k = (ppl * scale).max(0.01);
-            let px = [
+            let mut px = [
                 (b.w * k).ceil().max(1.0) as u32,
                 (b.h * k).ceil().max(1.0) as u32,
             ];
+            if im.tint.is_some() {
+                px = px
+                    .map(|side| side.max(side.saturating_mul(MASK_SAMPLES).min(MASK_RASTER_LIMIT)));
+            }
             let w = want.entry(im.key).or_insert([0, 0]);
             *w = [w[0].max(px[0]), w[1].max(px[1])];
         }
@@ -1242,7 +1249,7 @@ impl crate::world::World {
                     rect,
                     slot,
                     colour,
-                    0,
+                    lince_wire::prim_flags::ALPHA_MASK,
                     node,
                     clip,
                 ));

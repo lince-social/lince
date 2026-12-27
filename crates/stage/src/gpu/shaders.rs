@@ -556,6 +556,7 @@ mod tests {
             ("PF_ROOT_DIRECT", t::prim_flags::ROOT_DIRECT),
             ("PF_ARROW_A", t::prim_flags::ARROW_A),
             ("PF_ARROW_B", t::prim_flags::ARROW_B),
+            ("PF_ALPHA_MASK", t::prim_flags::ALPHA_MASK),
             ("PF_SCREEN_SIZED", t::stage_prim_flags::SCREEN_SIZED),
             (
                 "PF_ROOT_SCREEN",

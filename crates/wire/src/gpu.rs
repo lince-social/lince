@@ -32,6 +32,7 @@ pub mod prim_flags {
     pub const OVER_EFFECT: u32 = 4;
     pub const ARROW_A: u32 = 8;
     pub const ARROW_B: u32 = 16;
+    pub const ALPHA_MASK: u32 = 64;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]

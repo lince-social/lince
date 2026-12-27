@@ -236,6 +236,39 @@ fn em_opening_gives_the_keyboard_to_the_tab_and_closing_to_the_toggle() {
 }
 
 #[test]
+fn panel_actions_leave_close_reachable_and_window_actions_get_their_own_width() {
+    use lince_workspace::item::{ItemControls, bar};
+
+    let (mut rig, ws, items) = start([1280.0, 720.0], 1.0);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Customization");
+    rig.click(Role::Button, edit::UNLOCK_CONTROLS);
+    rig.select(&[items.panel]);
+    let controls = rig.w().ext::<ItemControls>().unwrap();
+    let compact = controls.bar.item.get().unwrap();
+    let close = rect(&rig, Role::Button, "Close edit mode");
+    let actions = rect(&rig, Role::Group, bar::TITLE);
+    assert!(
+        actions[0] + actions[2] <= close[0],
+        "{actions:?} / {close:?}"
+    );
+    let width = rig.d.items[&compact].size[0];
+    assert!(width < 150.0);
+    rig.select_with(&[], &[3]);
+    let full = controls.bar.item.get().unwrap();
+    assert_ne!(compact, full);
+    assert!(rig.d.items[&full].size[0] > width);
+    assert!(
+        rig.window_pins
+            .iter()
+            .any(|&(id, window, ..)| id == full && window == 3)
+    );
+    rig.select(&[items.panel]);
+    rig.click(Role::Button, "Close edit mode");
+    assert!(!ws.edit_mode(&rig.d.c.w));
+}
+
+#[test]
 fn the_sand_palette_opens_customization_for_its_own_sand() {
     use lince_content::world::World;
     use lince_controls::theme::{self, Token, TokenValue};

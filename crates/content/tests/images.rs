@@ -30,6 +30,48 @@ fn png(w: u32, h: u32) -> Arc<[u8]> {
 }
 
 #[test]
+fn tinted_glyphs_share_a_supersampled_mask_at_fractional_scale() {
+    let mut d = double();
+    let key = d.w().image_from_bytes(png(128, 128));
+    d.w().add_item(
+        1,
+        "Icons",
+        Rc::new(move |w: &mut World, _, root| {
+            for side in [10.0, 14.0] {
+                w.glyph_image(
+                    root,
+                    LayoutStyle::default().fixed(side, side),
+                    key,
+                    u32::MAX,
+                );
+            }
+        }),
+    );
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.pump();
+    assert_eq!(d.images.len(), 1);
+    let (&slot, (size, _)) = d.images.iter().next().unwrap();
+    assert_eq!(*size, [64, 64]);
+    let masks = d
+        .prims(1)
+        .iter()
+        .filter(|(p, _)| {
+            p.kind_bits() == Kind::Image as u32
+                && p.id_bits() == slot
+                && p.flags() & lince_wire::prim_flags::ALPHA_MASK != 0
+        })
+        .count();
+    assert_eq!(masks, 2);
+    d.zoom = 1.25;
+    d.relevel();
+    d.pump();
+    d.pump();
+    assert_eq!(d.images.len(), 1);
+    assert_eq!(d.images[&slot].0, [128, 128]);
+}
+
+#[test]
 fn a_picture_is_sent_at_the_size_it_is_shown_and_given_back_when_gone() {
     let mut d = double();
     let key = d.w().image_from_bytes(png(1600, 1200));
@@ -65,7 +107,9 @@ fn a_picture_is_sent_at_the_size_it_is_shown_and_given_back_when_gone() {
     assert!(
         prims
             .iter()
-            .any(|(p, _)| p.kind_bits() == Kind::Image as u32 && p.style >> 12 == slot),
+            .any(|(p, _)| p.kind_bits() == Kind::Image as u32
+                && p.style >> 12 == slot
+                && p.flags() & lince_wire::prim_flags::ALPHA_MASK == 0),
         "an image prim names the slot"
     );
     assert!(

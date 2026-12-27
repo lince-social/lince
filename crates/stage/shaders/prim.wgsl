@@ -160,6 +160,7 @@ const PF_ARROW_B: u32 = 16u;
 // inner node (`scene::types::stage_prim_flags`; the Stage's summaries of dormant cards, DR-63).
 const PF_SCREEN_SIZED: u32 = 32u;
 const PF_ROOT_SCREEN: u32 = 33u;
+const PF_ALPHA_MASK: u32 = 64u;
 
 const RF_VIEW_FRACTION: u32 = 1u;
 const RF_HIDDEN: u32 = 2u;
@@ -211,6 +212,7 @@ const MODE_GLYPH_ATLAS: u32 = 2u;  // EXACT and LADDER: one atlas sample
 const MODE_SEGMENT: u32 = 3u;      // line, edge
 const MODE_GLYPH_CURVE: u32 = 4u;  // CURVE: analytic coverage from the glyph's curves
 const MODE_TEXTURE: u32 = 5u;      // image, program surface: one texture sample
+const MODE_ALPHA_MASK: u32 = 8u;
 const MODE_PICKER: u32 = 6u;       // colour pickers: the colour computed per fragment (05k)
 
 // Text path forcing (view.text_mode; `stage::TextMode`): measurements only.
@@ -749,6 +751,22 @@ fn affine_inverse(c0: vec2<f32>, c1: vec2<f32>, t: vec2<f32>, q: vec2<f32>) -> v
     return vec2<f32>(d.x * c1.y - d.y * c1.x, d.y * c0.x - d.x * c0.y) / det;
 }
 
+fn texture_sampling(out: ptr<function, VsOut>, kind: u32, flags: u32, surf: SurfaceGpu, extent: vec2<f32>) {
+    let tex = surf.tex & 0xFFFFu;
+    let tsize = vec2<f32>(f32(surf.size & 0xFFFFu), f32(surf.size >> 16u));
+    let px = max(extent, vec2<f32>(1e-6));
+    let ratio = max(length(surf.uv0 * tsize) / px.x, length(surf.uv1 * tsize) / px.y);
+    let top = f32(max(surf.levels, 1u) - 1u);
+    let lod = log2(max(ratio, 1e-6));
+    if kind == KIND_IMAGE && (flags & PF_ALPHA_MASK) != 0u {
+        (*out).shape = vec4<f32>(clamp(lod - 2.0, 0.0, top), vec2<f32>(0.25) / px, ratio);
+        (*out).info = vec4<u32>(kind, MODE_ALPHA_MASK, tex, 0u);
+    } else {
+        (*out).shape = vec4<f32>(clamp(lod, 0.0, top), 0.0, 0.0, 0.0);
+        (*out).info = vec4<u32>(kind, MODE_TEXTURE, tex, surf.tex >> 16u);
+    }
+}
+
 fn vs_spatial(prim: Prim, kind: u32, pflags: u32, style: Style, corner: vec2<f32>) -> VsOut {
     if kind == KIND_EDGE {
         return culled(); // relation arrows in a spatial view: a later step
@@ -897,12 +915,7 @@ fn vs_spatial(prim: Prim, kind: u32, pflags: u32, style: Style, corner: vec2<f32
         p = prim.a.xy + prim.a.zw * corner;
         out.local = surf.uv0 * corner.x + surf.uv1 * corner.y + surf.uv2;
         out.colour = colour * surf.alpha;
-        let tsize = vec2<f32>(f32(surf.size & 0xFFFFu), f32(surf.size >> 16u));
-        let rx = length(surf.uv0 * tsize) / max(abs(prim.a.z) * sx, 1e-6);
-        let ry = length(surf.uv1 * tsize) / max(abs(prim.a.w) * sy, 1e-6);
-        let top = f32(max(surf.levels, 1u) - 1u);
-        out.shape = vec4<f32>(clamp(log2(max(max(rx, ry), 1e-6)), 0.0, top), 0.0, 0.0, 0.0);
-        out.info = vec4<u32>(kind, MODE_TEXTURE, tex, surf.tex >> 16u);
+        texture_sampling(&out, kind, pflags, surf, abs(prim.a.zw) * vec2<f32>(sx, sy));
     } else {
         return culled();
     }
@@ -1140,16 +1153,16 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         }
         let p = prim.a.xy + prim.a.zw * corner;
         dev = f.o + f.bx * p.x + f.by * p.y;
+        let extent = abs(prim.a.zw) * vec2<f32>(sx, sy);
+        if kind == KIND_IMAGE && (pflags & PF_ALPHA_MASK) != 0u && exactable && !in_motion
+            && all(extent >= vec2<f32>(1.0)) && all(abs(extent - round_half_up(extent)) < vec2<f32>(1e-4)) {
+            dev = round_half_up(dev);
+        }
         out.local = surf.uv0 * corner.x + surf.uv1 * corner.y + surf.uv2;
         out.colour = colour * surf.alpha;
         // Level of detail from texels per device px along the rectangle's two axes, here and not
         // from derivatives in the fragment stage (D-16): the frame is affine, so it is exact.
-        let tsize = vec2<f32>(f32(surf.size & 0xFFFFu), f32(surf.size >> 16u));
-        let rx = length(surf.uv0 * tsize) / max(abs(prim.a.z) * sx, 1e-6);
-        let ry = length(surf.uv1 * tsize) / max(abs(prim.a.w) * sy, 1e-6);
-        let top = f32(max(surf.levels, 1u) - 1u);
-        out.shape = vec4<f32>(clamp(log2(max(max(rx, ry), 1e-6)), 0.0, top), 0.0, 0.0, 0.0);
-        out.info = vec4<u32>(kind, MODE_TEXTURE, tex, surf.tex >> 16u);
+        texture_sampling(&out, kind, pflags, surf, extent);
     } else {
         // Gradient, PickerHsv, PickerHue: later packages.
         return culled();
@@ -1490,6 +1503,18 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             rgb = hsv_to_rgb(select(uv.y, uv.x, in.shape.x >= in.shape.y), 1.0, 1.0);
         }
         colour = vec4<f32>(rgb, 1.0) * in.colour.a;
+    } else if mode == MODE_ALPHA_MASK {
+        if in.shape.w <= 1.0 {
+            cov = textureSampleLevel(surface_tex[in.info.z], tex_samp, in.local, 0.0).a;
+        } else {
+            for (var i = 0; i < 4; i++) {
+                for (var j = 0; j < 4; j++) {
+                    let at = in.local + (vec2<f32>(f32(i), f32(j)) - vec2<f32>(1.5)) * in.shape.yz;
+                    cov += textureSampleLevel(surface_tex[in.info.z], tex_samp, at, in.shape.x).a;
+                }
+            }
+            cov *= 0.0625;
+        }
     } else if mode == MODE_TEXTURE {
         // Premultiplied texels times the premultiplied tint. An sRGB picture was decoded and
         // filtered in linear light; it is encoded again, as everything blends in encoded space.

@@ -14,6 +14,8 @@ use std::rc::Rc;
 pub const TITLE: &str = "Item actions";
 pub const SIZE: [f32; 2] = [800.0, 44.0];
 pub const GAP: f32 = 8.0;
+const SPACING: f32 = 4.0;
+const CONTROL_SIZE: [f32; 2] = [3.0 * (GLYPH + 2.0 * GLYPH_PAD + SPACING) + SPACING, SIZE[1]];
 
 pub const PIN: (&str, &str, u32) = (
     "Pin",
@@ -72,27 +74,42 @@ pub fn place(w: &mut World, t: &Rc<ItemControls>, target: Option<Placed>) {
         return;
     };
     let workspace = t.model.notice_workspace(w);
-    if st.item.get().is_some() && st.workspace.get() != workspace {
+    if st.workspace.get() != workspace
+        || matches!(
+            (st.anchored.get(), target),
+            (Some(Placed::Item(_)), Placed::Window(_))
+        )
+    {
         close(w, st);
     }
     if st.item.get().is_some() && st.anchored.get() == Some(target) {
         return;
     }
+    let size = action_size(w, t, target);
     let item = match st.item.get() {
         Some(item) => item,
-        None => open(w, t, workspace),
+        None => open(w, t, workspace, size),
     };
     st.anchored.set(Some(target));
-    st.shown.set(anchor(w, item, target));
+    st.shown.set(anchor(w, item, target, size));
 }
 
-fn anchor(w: &mut World, item: ItemId, target: Placed) -> bool {
+fn action_size(w: &mut World, t: &ItemControls, target: Placed) -> [f32; 2] {
+    if let Placed::Item(subject) = target
+        && t.model.control(w, subject).is_some()
+    {
+        return CONTROL_SIZE;
+    }
+    SIZE
+}
+
+fn anchor(w: &mut World, item: ItemId, target: Placed, size: [f32; 2]) -> bool {
     match target {
         Placed::Item(subject) => {
             let root = w.items.get(&subject).map_or(NIL, |it| it.root);
             if root != NIL
                 && w.rows.is_live(root)
-                && w.popup(item, root, SIZE, PopupSide::ItemActions, layer::MENU)
+                && w.popup(item, root, size, PopupSide::ItemActions, layer::MENU)
             {
                 return true;
             }
@@ -101,13 +118,13 @@ fn anchor(w: &mut World, item: ItemId, target: Placed) -> bool {
         }
         Placed::Window(window) => {
             w.set_visible(item, Visible::Shown(true));
-            w.pin_to_window(item, window, [0.5, 0.0], [0.0, -(SIZE[1] + GAP)]);
+            w.pin_to_window(item, window, [0.5, 0.0], [0.0, -(size[1] + GAP)]);
             true
         }
     }
 }
 
-fn open(w: &mut World, t: &Rc<ItemControls>, workspace: u8) -> ItemId {
+fn open(w: &mut World, t: &Rc<ItemControls>, workspace: u8, size: [f32; 2]) -> ItemId {
     let st = &t.bar;
     let now = w.now_ns;
     let item = match st.free.get() {
@@ -128,7 +145,7 @@ fn open(w: &mut World, t: &Rc<ItemControls>, workspace: u8) -> ItemId {
         DeclareAt {
             workspace,
             pose: Pose::flat(0.0, 0.0),
-            size: SIZE,
+            size,
             layer: layer::PANEL,
         },
     );
@@ -154,7 +171,8 @@ pub fn dismissed(w: &mut World, t: &Rc<ItemControls>, popup: ItemId) {
     if let Some(target @ Placed::Item(_)) = st.anchored.get()
         && t.subject(w) == Some(target)
     {
-        st.shown.set(anchor(w, popup, target));
+        let size = action_size(w, t, target);
+        st.shown.set(anchor(w, popup, target, size));
     }
 }
 
@@ -216,9 +234,9 @@ fn builder(t: Rc<ItemControls>) -> Builder {
             root,
             NodeKind::Box,
             LayoutStyle {
-                padding: [4.0; 4],
+                padding: [SPACING; 4],
                 ..LayoutStyle::row()
-                    .gap(4.0)
+                    .gap(SPACING)
                     .align(Align::Start, Align::Centre)
             },
             Visual {

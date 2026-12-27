@@ -140,6 +140,33 @@ fn checker(w: u32, h: u32) -> Arc<[u8]> {
     v.into()
 }
 
+fn show(content: &mut Fake, item: ItemId, node: u32, prims: &[Prim]) {
+    let range = content.chunk(prims);
+    let bounds = Rect::from_xywh(0.0, 0.0, BOX[0] as f32, BOX[1] as f32);
+    content.push(Txn {
+        items: vec![ItemUpdate {
+            item,
+            chunks: vec![ChunkPatch::Insert {
+                at: 0,
+                range,
+                bounds,
+                flags: chunk_flags::HAS_IMAGE,
+                glyph_uses: None,
+            }],
+            props: vec![PropPatch::Add {
+                slot: node,
+                parent: NONE,
+                xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                flags: 0,
+                opacity: 1.0,
+            }],
+            size_serial: 1,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+}
+
 #[test]
 fn pictures_draw_nothing_until_they_land_then_their_pixels_and_their_mips() {
     let Some((mut stage, mut content, item)) = start() else {
@@ -166,30 +193,7 @@ fn pictures_draw_nothing_until_they_land_then_their_pixels_and_their_mips() {
             0,
         ),
     ];
-    let range = content.chunk(&prims);
-    let bounds = Rect::from_xywh(0.0, 0.0, BOX[0] as f32, BOX[1] as f32);
-    content.push(Txn {
-        items: vec![ItemUpdate {
-            item,
-            chunks: vec![ChunkPatch::Insert {
-                at: 0,
-                range,
-                bounds,
-                flags: chunk_flags::HAS_IMAGE,
-                glyph_uses: None,
-            }],
-            props: vec![PropPatch::Add {
-                slot: node,
-                parent: NONE,
-                xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
-                flags: 0,
-                opacity: 1.0,
-            }],
-            size_serial: 1,
-            ..Default::default()
-        }],
-        ..Default::default()
-    });
+    show(&mut content, item, node, &prims);
     let img = settled_snapshot(&mut stage);
     let centre = (X0 + BOX[0] / 2, Y0 + BOX[1] / 2);
     assert!(
@@ -284,4 +288,72 @@ fn pictures_draw_nothing_until_they_land_then_their_pixels_and_their_mips() {
     );
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
+}
+
+#[test]
+fn glyph_masks_use_pixel_coverage_at_integral_fractional_and_reduced_sizes() {
+    let Some((mut stage, mut content, item)) = start() else {
+        return;
+    };
+    let node = slots::INNER;
+    let mask = |x, y, side| {
+        Prim::surface(
+            Kind::Image,
+            [x, y, side, side],
+            SLOT,
+            u32::MAX,
+            lince_wire::prim_flags::ALPHA_MASK,
+            node,
+            0,
+        )
+    };
+    show(
+        &mut content,
+        item,
+        node,
+        &[
+            Prim::rect(
+                Kind::Rect,
+                [0.0, 0.0, BOX[0] as f32, BOX[1] as f32],
+                premul_rgba8(0, 0, 0, 255),
+                0,
+                StyleId(0),
+                node,
+                0,
+            ),
+            mask(12.4, 14.4, 16.0),
+            mask(48.0, 20.0, 20.5),
+            mask(92.0, 20.0, 8.0),
+        ],
+    );
+    let mut pixels = Vec::<u8>::with_capacity(128 * 128 * 4);
+    for y in 0..128 {
+        for x in 0..128 {
+            let on = (56..72).contains(&x) || (56..72).contains(&y);
+            pixels.extend_from_slice(&[if on { 255 } else { 0 }; 4]);
+        }
+    }
+    content.push(Txn {
+        shell: vec![ShellRequest::Image {
+            slot: SLOT,
+            width: 128,
+            height: 128,
+            pixels: pixels.into(),
+        }],
+        ..Default::default()
+    });
+    assert!(stage.wait_until(
+        Duration::from_secs(10),
+        |s| s.images_landed.load(Ordering::Relaxed) == 1
+    ));
+    let img = settled_snapshot(&mut stage);
+    let ink = |x: u32, y: u32| px(&img, X0 + x, Y0 + y)[0];
+    assert!(ink(18, 18) <= 4 && ink(21, 18) <= 4);
+    assert!(ink(19, 18) >= 251 && ink(20, 18) >= 251);
+    let coverage: f32 = (48..69).map(|x| f32::from(ink(x, 25)) / 255.0).sum();
+    assert!((coverage - 20.5 / 8.0).abs() < 0.18, "{coverage}");
+    for x in [95, 96] {
+        assert!(ink(x, 22).abs_diff(128) < 4, "{}", ink(x, 22));
+    }
+    stage.stop().unwrap();
 }

@@ -71,7 +71,8 @@ pub mod stage_prim_flags {
                 | prim_flags::OPAQUE
                 | prim_flags::OVER_EFFECT
                 | prim_flags::ARROW_A
-                | prim_flags::ARROW_B)
+                | prim_flags::ARROW_B
+                | prim_flags::ALPHA_MASK)
             == 0
             && SCREEN_SIZED < 128,
         "a bit of the seven no shared prim flag uses"

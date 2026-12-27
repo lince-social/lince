@@ -113,10 +113,19 @@ case "${1:-}" in
         # Publish only the examples reloaded from Custom Castles offline.
         # The EXIT trap removes the rest of the disposable workspace.
         if (( ${#failed[@]} == 0 )); then
-            run cp -- "$scratch"/lince-drive-*/home/fiote-workspace/custom-castles/project-plan-*.castle fiote-out/project-plan.castle
-            run cp -- "$scratch"/lince-drive-*/home/fiote-packing/custom-castles/road-trip-*.castle fiote-out/road-trip.castle
-            run cp -- "$scratch"/lince-drive-*/home/fiote-chat/custom-castles/travel-card-*.castle fiote-out/travel-card.castle
-            run cp -- "$scratch"/lince-drive-*/home/fiote-shopping/custom-castles/groceries-*.castle fiote-out/groceries.castle
+            collect_example() (
+                shopt -s nullglob
+                files=("$scratch"/lince-drive-*/home/fiote-"$1"/workspaces/custom-castles/"$2"-*.{lingua,castle})
+                if (( ${#files[@]} != 1 )); then
+                    echo "Expected one saved $2 example, found ${#files[@]}" >&2
+                    return 1
+                fi
+                cp -- "${files[0]}" "fiote-out/$2.${files[0]##*.}"
+            )
+            run collect_example workspace project-plan
+            run collect_example packing road-trip
+            run collect_example chat travel-card
+            run collect_example shopping groceries
         fi
         ;;
     binary)

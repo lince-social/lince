@@ -114,6 +114,7 @@ wait for label "Exchange" in "Ailuros Project" value "revision * · mechanical/p
 wait for label "Solid record" in "Ailuros Project" value "mechanical/plate.solid.json measures revision * but the part is now *: export it again"
 
 wait for label "Solid evaluation" in "Ailuros Project" value "Historical · *plate.json changed*"
+wait for label "Exchange result" in "Ailuros Project" value "Historical · *plate.json changed*"
 
 # A foreign solid: the Ø10 export, still in the project, imported into a new part.
 click field "Part name" in "Ailuros Project"
@@ -170,6 +171,9 @@ key Ctrl+A
 type "second"
 click button "New part" in "Ailuros Project"
 wait for label "Part" in "Ailuros Project" value "second · mechanical/second.json*"
+wait for label "Exchange result" in "Ailuros Project" value "Historical · *adapter.json*"
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "Refused for mechanical/second.json*"
 click field "STEP file" in "Ailuros Project"
 key Ctrl+A
 type "mechanical/adapter.step"

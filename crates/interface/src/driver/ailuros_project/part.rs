@@ -41,7 +41,7 @@ struct Editor {
     tick: Signal<u64>,
     solids: Rc<solids::Solids>,
     kernels: Signal<Arc<str>>,
-    comparison_inputs: RefCell<Option<exchange::Snapshot>>,
+    comparison_inputs: RefCell<Option<(exchange::Snapshot, String)>>,
     comparing: RefCell<Option<Arc<Cancel>>>,
     rebuilds: RefCell<cad::Rebuilds>,
     reuse: Signal<Arc<str>>,
@@ -49,6 +49,7 @@ struct Editor {
 
 #[derive(Clone)]
 struct Proposal {
+    owner: std::rc::Weak<Shared>,
     path: String,
     base: Vec<u8>,
     preview: Preview,
@@ -737,6 +738,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let e = editor.clone();
         look::button(w, row, "Cancel kernel comparison", move |w| {
+            e.comparison_inputs.borrow_mut().take();
             let running = e.comparing.borrow().clone();
             match running {
                 Some(cancel) => {
@@ -751,10 +753,13 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let (v, e) = (view.clone(), editor.clone());
         look::status(w, section, "Kernel comparison", move |w| {
             let text = w.get(e.kernels);
-            if let Some(snapshot) = e.comparison_inputs.borrow().as_ref()
-                && let Some(why) = snapshot.stale(w, &v, &e)
-            {
-                return Arc::from(format!("Historical · {why} · Compare kernels again."));
+            if let Some((snapshot, file)) = e.comparison_inputs.borrow().as_ref() {
+                if let Some(why) = snapshot.stale(w, &v, &e) {
+                    return Arc::from(format!("Historical · {why} · Compare kernels again."));
+                }
+                if w.field_value(step_field).is_none_or(|(s, _)| s.trim() != file.trim()) {
+                    return Arc::from("Historical · Part STEP changed. Compare kernels again.");
+                }
             }
             text
         });
@@ -926,7 +931,8 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
         Ok(found) => found,
         Err(why) => return refuse(w, format!("Refused for {path}: {why}.")),
     };
-    let step = match read_step(&look::field_text(w, step_field)) {
+    let file = look::field_text(w, step_field);
+    let step = match read_step(&file) {
         Ok(step) => step,
         Err(why) => return refuse(w, format!("Refused: {why}.")),
     };
@@ -934,7 +940,7 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
         Ok(cancel) => Arc::new(cancel),
         Err(e) => return refuse(w, format!("Refused: no cancel handle ({e}).")),
     };
-    let snapshot = match exchange::Snapshot::freeze(&shared, &path, &Default::default()) {
+    let snapshot = match exchange::Snapshot::part(&shared, &path) {
         Ok(snapshot) => snapshot,
         Err(why) => return refuse(w, why),
     };
@@ -964,7 +970,7 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
             }
             let text = match outcome {
                 Ok(text) => {
-                    *e.comparison_inputs.borrow_mut() = Some(snapshot);
+                    *e.comparison_inputs.borrow_mut() = Some((snapshot, file));
                     format!("{path} · {text}")
                 }
                 Err(why) => format!("{path} · no comparison: {why}"),
@@ -1276,6 +1282,7 @@ fn propose(
             );
             let text = preview.to_string();
             *editor.proposal.borrow_mut() = Some(Proposal {
+                owner: Rc::downgrade(&shared),
                 path,
                 base,
                 preview,
@@ -1311,7 +1318,9 @@ fn accept(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>) {
         .borrow()
         .bytes_of(&proposal.path)
         .map(<[u8]>::to_vec);
-    if now.as_deref() != Some(proposal.base.as_slice()) {
+    if !proposal.owner.ptr_eq(&Rc::downgrade(&shared))
+        || now.as_deref() != Some(proposal.base.as_slice())
+    {
         editor.proposal.borrow_mut().take();
         editor.bump(w);
         return view.say(

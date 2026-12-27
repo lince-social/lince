@@ -28,6 +28,7 @@ const PRODUCER: &str = "Lince brepkit cad.exchange/1";
 struct Exchange {
     report: Signal<Arc<str>>,
     result: Signal<Arc<str>>,
+    exported: RefCell<Option<Snapshot>>,
     running: RefCell<Option<Arc<Cancel>>>,
 }
 
@@ -35,6 +36,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     let ex = Rc::new(Exchange {
         report: w.signal(Arc::<str>::from("no STEP file imported")),
         result: w.signal(Arc::<str>::from("no export made")),
+        exported: RefCell::default(),
         running: RefCell::default(),
     });
 
@@ -74,13 +76,17 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             );
             match settings {
                 Ok(settings) => export(w, &v, &e, &ex, Some(settings)),
-                Err(why) => w.set(ex.result, Arc::from(format!("Refused: {why}."))),
+                Err(why) => {
+                    ex.exported.borrow_mut().take();
+                    w.set(ex.result, Arc::from(format!("Refused: {why}.")));
+                }
             }
         });
     }
     {
         let ex = ex.clone();
         look::button(w, row, "Cancel exchange", move |w| {
+            ex.exported.borrow_mut().take();
             let running = ex.running.borrow().clone();
             match running {
                 Some(cancel) => {
@@ -97,8 +103,16 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "STEP import", move |w| w.get(ex.report));
     }
     {
-        let ex = ex.clone();
-        look::status(w, section, "Exchange result", move |w| w.get(ex.result));
+        let (v, e, ex) = (view.clone(), editor.clone(), ex.clone());
+        look::status(w, section, "Exchange result", move |w| {
+            let text = w.get(ex.result);
+            if let Some(snapshot) = ex.exported.borrow().as_ref()
+                && let Some(why) = snapshot.stale(w, &v, &e)
+            {
+                return Arc::from(format!("Historical · {why} · Export this part again."));
+            }
+            text
+        });
     }
     {
         let (v, e) = (view.clone(), editor.clone());
@@ -440,6 +454,7 @@ fn preview_import(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, read: R
         Ok(preview) => {
             let text = format!("{preview}. Accept change keeps {target} with it.");
             *editor.proposal.borrow_mut() = Some(Proposal {
+                owner: Rc::downgrade(&shared),
                 path: now_path,
                 base,
                 preview,
@@ -465,12 +480,18 @@ pub(super) struct Snapshot {
     read: super::super::studies::Inputs,
 }
 impl Snapshot {
-    pub(super) fn freeze(shared:&super::Shared, path:&str, program:&Program) -> Result<Self,String> {
+    pub(super) fn part(shared: &super::Shared, path: &str) -> Result<Self, String> {
         let mut read = super::super::studies::Inputs::default();
-        let s = shared.session.borrow();
-        read.add(&s, path)?;
-        for imported in imported_files(program) { read.add(&s, &imported)?; }
+        read.add(&shared.session.borrow(), path)?;
         Ok(Self { path: path.to_owned(), owner: Rc::downgrade(&shared.session), read })
+    }
+
+    pub(super) fn freeze(shared: &super::Shared, path: &str, program: &Program) -> Result<Self, String> {
+        let mut snapshot = Self::part(shared, path)?;
+        for imported in imported_files(program) {
+            snapshot.read.add(&shared.session.borrow(), &imported)?;
+        }
+        Ok(snapshot)
     }
 
     pub(super) fn stale(&self, w: &mut World, view: &Castle, editor: &Editor) -> Option<String> {
@@ -517,6 +538,7 @@ fn export(
     ex: &Rc<Exchange>,
     build: Option<BuildSettings>,
 ) {
+    ex.exported.borrow_mut().take();
     let refuse = |w: &mut World, why: String| w.set(ex.result, Arc::from(why));
     let Some(shared) = view.shared(w) else {
         return refuse(w, "Refused: open or start a project first.".into());
@@ -616,6 +638,7 @@ fn export(
             );
             match staged {
                 Ok(text) => {
+                    *x2.exported.borrow_mut() = Some(snapshot);
                     shared.changed(w);
                     w.set(x2.result, Arc::from(format!("{path} · {text}")));
                 }

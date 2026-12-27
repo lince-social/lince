@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -21,6 +21,7 @@ use super::{DRAWING, Editor, current, propose, status, value_line};
 
 pub(super) struct Solids {
     result: Signal<Arc<str>>,
+    has_measurement: Cell<bool>,
     running: RefCell<Option<Arc<Cancel>>>,
     inputs: RefCell<Option<super::exchange::Snapshot>>,
     answer: RefCell<Option<(String, BTreeMap<String, String>, Evaluation)>>,
@@ -47,6 +48,7 @@ impl Solids {
     pub(super) fn new(w: &mut World) -> Rc<Self> {
         Rc::new(Self {
             result: w.signal(Arc::<str>::from("no solid evaluation run")),
+            has_measurement: Cell::new(false),
             running: RefCell::default(),
             inputs: RefCell::default(),
             answer: RefCell::default(),
@@ -98,6 +100,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     {
         let s = solids.clone();
         look::button(w, row, "Cancel solid evaluation", move |w| {
+            s.has_measurement.set(false);
             let running = s.running.borrow().clone();
             match running {
                 Some(cancel) => {
@@ -112,8 +115,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Solid evaluation", move |w| {
             let text = w.get(s.result);
-            if let Some(why) = s.stale(w, &v, &e) {
-                return Arc::from(format!("Historical · {why} · {text}"));
+            if s.has_measurement.get() && let Some(why) = s.stale(w, &v, &e) {
+                return Arc::from(format!("Historical · {why} · Evaluate this part again."));
             }
             text
         });
@@ -534,6 +537,7 @@ fn shown_body(
 }
 
 fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<Solids>) {
+    solids.has_measurement.set(false);
     let refuse = |w: &mut World, why: String| w.set(solids.result, Arc::from(why));
     let Some(shared) = view.shared(w) else {
         return refuse(w, "Refused: open or start a project first.".into());
@@ -599,6 +603,7 @@ fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<S
             }
             let text = match outcome {
                 Ok((text, labels, e)) => {
+                    s.has_measurement.set(true);
                     *s.inputs.borrow_mut() = Some(frozen);
                     *s.answer.borrow_mut() = Some((path.clone(), labels, e));
                     w.set(s.body,Arc::from("Choose Show body for this evaluation."));

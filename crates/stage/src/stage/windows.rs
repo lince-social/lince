@@ -54,6 +54,7 @@ impl UploadMem {
 
 pub(crate) struct UploadJob {
     surface: u64,
+    buffer: u64,
     serial: u64,
     mem: UploadMem,
     copy: ShmCopy,
@@ -63,10 +64,17 @@ pub(crate) struct UploadJob {
 
 pub(crate) struct UploadDone {
     surface: u64,
+    buffer: u64,
     serial: u64,
     mem: UploadMem,
-    rects: Vec<[i32; 4]>,
     ok: bool,
+}
+
+struct RecordedUpload {
+    frame: u64,
+    surface: u64,
+    rects: Vec<[i32; 4]>,
+    mem: UploadMem,
 }
 
 fn upload_worker(wake: Arc<Wake>, mut rx: Receiver<UploadJob>, mut tx: Sender<UploadDone>) {
@@ -94,9 +102,9 @@ fn upload_worker(wake: Arc<Wake>, mut rx: Receiver<UploadJob>, mut tx: Sender<Up
         }
         tx.send(UploadDone {
             surface: job.surface,
+            buffer: job.buffer,
             serial: job.serial,
             mem: job.mem,
-            rects: std::mem::take(&mut job.rects),
             ok,
         });
         tx.flush();
@@ -138,6 +146,7 @@ struct Pending {
     buffer: u64,
     damage: Vec<[i32; 4]>,
     state: PendState,
+    upload: Option<UploadMem>,
     wants_frame: bool,
     wants_feedback: bool,
     release: Option<SyncPoint>,
@@ -171,11 +180,10 @@ pub(crate) struct SurfaceEntry {
     pending: Option<Pending>,
     shm_tex: u32,
     shm_size: [u32; 2],
+    shm_format: u32,
     mem: Option<UploadMem>,
-    busy: Option<(u64, UploadMem)>,
-    shm_damage: Vec<[i32; 4]>,
+    uploading: Option<u64>,
     copies: Option<(Vec<[i32; 4]>, UploadMem)>,
-    recorded_rects: Option<Vec<[i32; 4]>>,
     frame_requested: bool,
     feedback: Vec<(u64, u64)>,
     window: Option<u32>,
@@ -232,6 +240,7 @@ pub(crate) struct Surfaces {
     surfaces: HashMap<u64, SurfaceEntry>,
     pub windows: Vec<WindowContent>,
     pub(crate) window_zoom: Vec<f64>,
+    outputs_dirty: bool,
     free_slots: Vec<u32>,
     next_slot: u32,
     #[cfg(target_os = "linux")]
@@ -264,7 +273,7 @@ pub(crate) struct Surfaces {
     owing: Vec<u64>,
     owing_walk: Vec<u64>,
     copying: Vec<u64>,
-    reading: Vec<u64>,
+    reading: VecDeque<RecordedUpload>,
     foreign_refs: HashMap<u32, (u32, usize)>,
     #[cfg(target_os = "linux")]
     free_watches: Vec<usize>,
@@ -642,9 +651,12 @@ impl Surfaces {
                     return Err(e);
                 }
             }
-            s.recorded_rects = Some(rects);
-            s.busy = Some((serial, mem));
-            self.reading.push(id);
+            self.reading.push_back(RecordedUpload {
+                frame: serial,
+                surface: id,
+                rects,
+                mem,
+            });
         }
         self.media.record(enc, serial)?;
         enc.acquire_foreign(foreign)
@@ -656,36 +668,27 @@ impl Surfaces {
 
     pub(crate) fn requeue_uploads(&mut self, serial: u64) {
         self.media.requeue(serial);
-        let Surfaces {
-            surfaces,
-            copying,
-            reading,
-            ..
-        } = self;
-        reading.retain(|id| {
-            let Some(s) = surfaces.get_mut(id) else {
-                return false;
-            };
-            if s.busy.as_ref().is_some_and(|(f, _)| *f == serial)
-                && let Some((_, mem)) = s.busy.take()
-            {
-                let rects = s.recorded_rects.take().unwrap_or_default();
-                s.copies = Some((rects, mem));
-                copying.push(*id);
-                return false;
+        while self.reading.back().is_some_and(|u| u.frame == serial) {
+            let u = self.reading.pop_back().expect("recorded upload");
+            if let Some(s) = self.surfaces.get_mut(&u.surface) {
+                s.copies = Some((u.rects, u.mem));
+                self.copying.push(u.surface);
             }
-            s.busy.is_some()
-        });
+        }
     }
 
     pub(crate) fn record_uploads_null(&mut self, serial: u64) {
         self.media.record_null(serial);
         for id in std::mem::take(&mut self.copying) {
             if let Some(s) = self.surfaces.get_mut(&id)
-                && let Some((_, mem)) = s.copies.take()
+                && let Some((rects, mem)) = s.copies.take()
             {
-                s.busy = Some((serial, mem));
-                self.reading.push(id);
+                self.reading.push_back(RecordedUpload {
+                    frame: serial,
+                    surface: id,
+                    rects,
+                    mem,
+                });
             }
         }
     }
@@ -817,7 +820,9 @@ impl<H: Host> Stage<H> {
     pub fn destroy_buffer(&mut self, buffer: u64) {
         self.forget_capture_buffer(buffer);
         let held = self.surfaces.surfaces.values().any(|s| {
-            s.current == Some(buffer) || s.pending.as_ref().is_some_and(|p| p.buffer == buffer)
+            s.current == Some(buffer)
+                || s.pending.as_ref().is_some_and(|p| p.buffer == buffer)
+                || s.queue.iter().any(|q| q.buffer == buffer)
         });
         if held {
             if let Some(b) = self.surfaces.buffers.get_mut(&buffer) {
@@ -1091,11 +1096,10 @@ impl<H: Host> Stage<H> {
                 pending: None,
                 shm_tex: 0,
                 shm_size: [0, 0],
+                shm_format: 0,
                 mem: None,
-                busy: None,
-                shm_damage: Vec::new(),
+                uploading: None,
                 copies: None,
-                recorded_rects: None,
                 frame_requested: false,
                 feedback: Vec::new(),
                 window: None,
@@ -1260,22 +1264,38 @@ impl<H: Host> Stage<H> {
             }
             return;
         };
-        let is_shm = matches!(b.kind, BufKind::Shm(_));
         let size = b.size;
+        let s = &self.surfaces.surfaces[&surface];
+        let format = match &b.kind {
+            BufKind::Shm(desc) => Some(desc.fourcc),
+            BufKind::Dmabuf { .. } => None,
+        };
+        let replace = format.is_some_and(|f| {
+            s.shm_tex == 0 || s.tex != s.shm_tex || s.shm_size != size || s.shm_format != f
+        }) || s.pending.as_ref().is_some_and(|p| {
+            p.view != view
+                || self
+                    .surfaces
+                    .buffers
+                    .get(&p.buffer)
+                    .is_none_or(|b| b.size != size)
+        });
+        let damage = if replace {
+            vec![full(size)]
+        } else if s.pending.is_some() || s.copies.is_some() {
+            let mut rects = clip_rects(&damage, size);
+            if let Some(p) = &s.pending {
+                merge_rects(&mut rects, &clip_rects(&p.damage, size));
+            }
+            if let Some((copies, _)) = &s.copies {
+                merge_rects(&mut rects, &clip_rects(copies, size));
+            }
+            rects
+        } else {
+            damage
+        };
         self.supersede_pending(surface, Some(buffer));
-        let state = if is_shm {
-            let s = self
-                .surfaces
-                .surfaces
-                .get_mut(&surface)
-                .expect("inserted above");
-            let whole = s.shm_size != size || s.shm_tex == 0;
-            let rects = if whole {
-                vec![[0, 0, size[0] as i32, size[1] as i32]]
-            } else {
-                clip_rects(&damage, size)
-            };
-            merge_rects(&mut s.shm_damage, &rects);
+        let state = if format.is_some() {
             PendState::Queued
         } else {
             #[cfg(target_os = "linux")]
@@ -1316,6 +1336,7 @@ impl<H: Host> Stage<H> {
             buffer,
             damage,
             state,
+            upload: None,
             wants_frame,
             wants_feedback,
             release,
@@ -1726,6 +1747,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn take_surface_events(&mut self, out: &mut Vec<SurfaceEvent>) {
+        self.tell_window_outputs();
         out.append(&mut self.surfaces.events);
     }
 
@@ -1937,6 +1959,9 @@ impl<H: Host> Stage<H> {
         let Some(p) = s.pending.take() else {
             return;
         };
+        if let Some(mem) = p.upload {
+            s.mem = Some(mem);
+        }
         let current = s.current;
         if p.wants_feedback {
             self.surfaces.events.push(SurfaceEvent::Discarded {
@@ -1957,19 +1982,20 @@ impl<H: Host> Stage<H> {
         }
         if p.buffer != current.unwrap_or(u64::MAX)
             && Some(p.buffer) != next
-            && !matches!(p.state, PendState::Copied)
+            && !matches!(p.state, PendState::Copied | PendState::Uploading)
         {
             self.surfaces
                 .events
                 .push(SurfaceEvent::Release { buffer: p.buffer });
-            if self
+        }
+        if Some(p.buffer) != next
+            && self
                 .surfaces
                 .buffers
                 .get(&p.buffer)
                 .is_some_and(|b| b.destroyed)
-            {
-                self.forget_buffer(p.buffer);
-            }
+        {
+            self.destroy_buffer(p.buffer);
         }
         if let Some(r) = p.release {
             self.signal_release(&r);
@@ -1991,7 +2017,7 @@ impl<H: Host> Stage<H> {
         let Some(p) = s.pending.as_ref() else {
             return;
         };
-        if p.state != PendState::Queued || s.busy.is_some() {
+        if p.state != PendState::Queued || s.uploading.is_some() {
             return;
         }
         let Some(BufferEntry {
@@ -2002,29 +2028,9 @@ impl<H: Host> Stage<H> {
         else {
             return;
         };
-        let (size, copy, fourcc) = (*size, desc.copy.clone(), desc.fourcc);
-        let serial = p.serial;
-        if s.shm_size != size || s.shm_tex == 0 {
-            let old_tex = s.shm_tex;
-            let tex = match self.gfx.create_owned(size[0], size[1], fourcc) {
-                Ok(t) => t,
-                Err(_) => {
-                    self.counters.frames_skipped += 1;
-                    return;
-                }
-            };
-            if old_tex != 0 {
-                self.gfx.drop_texture(old_tex);
-            }
-            let s = self
-                .surfaces
-                .surfaces
-                .get_mut(&surface)
-                .expect("checked above");
-            s.shm_tex = tex;
-            s.shm_size = size;
-            s.mem = None;
-        }
+        let (size, copy) = (*size, desc.copy.clone());
+        let (serial, buffer) = (p.serial, p.buffer);
+        let rects = clip_rects(&p.damage, size);
         let need = size[0] as usize * size[1] as usize * 4;
         let mem = match self
             .surfaces
@@ -2037,6 +2043,7 @@ impl<H: Host> Stage<H> {
                 Ok(m) => m,
                 Err(_) => {
                     self.counters.frames_skipped += 1;
+                    self.supersede_pending(surface, None);
                     return;
                 }
             },
@@ -2047,13 +2054,14 @@ impl<H: Host> Stage<H> {
             .surfaces
             .get_mut(&surface)
             .expect("checked above");
-        let rects = std::mem::take(&mut s.shm_damage);
-        if let Some(p) = s.pending.as_mut() {
-            p.state = PendState::Uploading;
-        }
         if let Some(tx) = self.surfaces.upload_tx.as_mut() {
+            s.uploading = Some(serial);
+            if let Some(p) = s.pending.as_mut() {
+                p.state = PendState::Uploading;
+            }
             tx.send(UploadJob {
                 surface,
+                buffer,
                 serial,
                 mem,
                 copy,
@@ -2061,6 +2069,8 @@ impl<H: Host> Stage<H> {
                 width: size[0],
             });
             tx.flush();
+        } else {
+            self.supersede_pending(surface, None);
         }
     }
 
@@ -2093,35 +2103,37 @@ impl<H: Host> Stage<H> {
         for d in done {
             let UploadDone {
                 surface,
+                buffer,
                 serial,
                 mem,
-                rects,
                 ok,
             } = d;
+            self.surfaces.events.push(SurfaceEvent::Release { buffer });
             let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
                 continue;
             };
+            if s.uploading != Some(serial) {
+                continue;
+            }
+            s.uploading = None;
             let current_pending = s
                 .pending
                 .as_ref()
                 .is_some_and(|p| p.serial == serial && p.state == PendState::Uploading);
             if !current_pending || !ok {
-                merge_rects(&mut s.shm_damage, &rects);
                 s.mem = Some(mem);
-                if let Some(p) = s.pending.as_mut()
-                    && p.state == PendState::Uploading
-                {
-                    p.state = PendState::Queued;
+                if current_pending {
+                    s.shm_format = 0;
+                    self.supersede_pending(surface, None);
+                    self.dirty_surface_outputs(surface);
+                } else {
+                    self.start_upload(surface);
                 }
-                self.start_upload(surface);
                 continue;
             }
-            s.copies = Some((rects, mem));
-            self.surfaces.copying.push(surface);
             if let Some(p) = s.pending.as_mut() {
                 p.state = PendState::Copied;
-                let buffer = p.buffer;
-                self.surfaces.events.push(SurfaceEvent::Release { buffer });
+                p.upload = Some(mem);
             }
             self.surfaces.to_latch.push(surface);
             self.damage_surface_pending(surface);
@@ -2164,7 +2176,7 @@ impl<H: Host> Stage<H> {
             let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
                 continue;
             };
-            let Some(p) = s
+            let Some(mut p) = s
                 .pending
                 .take_if(|p| matches!(p.state, PendState::Ready | PendState::Copied))
             else {
@@ -2173,9 +2185,35 @@ impl<H: Host> Stage<H> {
             let Some(b) = self.surfaces.buffers.get(&p.buffer) else {
                 continue;
             };
-            let (tex, y_inverted, size, foreign) = match b.kind {
-                BufKind::Dmabuf { tex, .. } => (tex, b.y_inverted, b.size, Some(tex)),
-                BufKind::Shm(_) => (s.shm_tex, false, b.size, None),
+            let destroyed_shm = b.destroyed && matches!(b.kind, BufKind::Shm(_));
+            let (tex, y_inverted, size, foreign) = match &b.kind {
+                BufKind::Dmabuf { tex, .. } => (*tex, b.y_inverted, b.size, Some(*tex)),
+                BufKind::Shm(desc) => {
+                    let Some(mem) = p.upload.take() else {
+                        continue;
+                    };
+                    if s.shm_tex == 0 || s.shm_size != b.size || s.shm_format != desc.fourcc {
+                        let Ok(tex) = self.gfx.create_owned(b.size[0], b.size[1], desc.fourcc)
+                        else {
+                            self.counters.frames_skipped += 1;
+                            p.upload = Some(mem);
+                            s.pending = Some(p);
+                            self.supersede_pending(surface, None);
+                            continue;
+                        };
+                        self.gfx.drop_texture(s.shm_tex);
+                        s.shm_tex = tex;
+                        s.shm_size = b.size;
+                        s.shm_format = desc.fourcc;
+                    }
+                    if s.copies
+                        .replace((clip_rects(&p.damage, b.size), mem))
+                        .is_none()
+                    {
+                        self.surfaces.copying.push(surface);
+                    }
+                    (s.shm_tex, false, b.size, None)
+                }
             };
             let old_foreign = std::mem::replace(&mut s.foreign_tex, foreign);
             s.latched_at[(s.latches % LATCH_HISTORY as u64) as usize] = now_ns();
@@ -2231,6 +2269,9 @@ impl<H: Host> Stage<H> {
                 }
             }
             self.surfaces.foreign_update(old_foreign, foreign);
+            if destroyed_shm {
+                self.destroy_buffer(p.buffer);
+            }
             self.damage_surface(surface, &damage);
             self.apply_opaque_region(surface);
             self.refresh_surface_flags(surface);
@@ -2684,28 +2725,16 @@ impl<H: Host> Stage<H> {
             self.surfaces.retire.pop_front();
             self.give_back(buffer);
         }
-        let mut waiting = Vec::new();
-        let Surfaces {
-            surfaces, reading, ..
-        } = &mut self.surfaces;
-        reading.retain(|&id| {
-            let Some(s) = surfaces.get_mut(&id) else {
-                return false;
-            };
-            if s.busy.as_ref().is_some_and(|(f, _)| *f <= serial) {
-                s.mem = s.busy.take().map(|(_, m)| m);
-                if s.pending
-                    .as_ref()
-                    .is_some_and(|p| p.state == PendState::Queued)
-                {
-                    waiting.push(id);
-                }
-                return false;
+        while self
+            .surfaces
+            .reading
+            .front()
+            .is_some_and(|u| u.frame <= serial)
+        {
+            let u = self.surfaces.reading.pop_front().expect("recorded upload");
+            if let Some(s) = self.surfaces.surfaces.get_mut(&u.surface) {
+                s.mem = Some(u.mem);
             }
-            s.busy.is_some()
-        });
-        for id in waiting {
-            self.start_upload(id);
         }
     }
 
@@ -2761,10 +2790,13 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        self.tell_window_outputs();
+        self.surfaces.outputs_dirty = true;
     }
 
-    fn tell_window_outputs(&mut self) {
+    pub(super) fn tell_window_outputs(&mut self) {
+        if !std::mem::take(&mut self.surfaces.outputs_dirty) {
+            return;
+        }
         let (views, outputs) = (&self.shell.views, &self.outputs);
         for (id, win) in self.surfaces.windows.iter_mut().enumerate() {
             if !win.mapped {
@@ -2775,19 +2807,27 @@ impl<H: Host> Stage<H> {
             while bits != 0 {
                 let v = bits.trailing_zeros() as usize;
                 bits &= bits - 1;
-                let Some(o) = views.get(v).map(|v| v.output as usize).filter(|&o| o < 32) else {
+                let Some(view) = views.get(v) else {
                     continue;
                 };
+                let o = view.output as usize;
+                if o >= 32
+                    || view.preview && !view.is_hole()
+                    || view.workspace != self.shell.placements.workspace[win.row as usize]
+                    || !outputs
+                        .get(o)
+                        .is_some_and(|out| out.views.contains(&(v as u32)))
+                {
+                    continue;
+                }
                 on |= 1 << o;
                 let h = self.shell.placements.half_ext[win.row as usize];
                 let extent = (2.0 * h[0].max(h[1])).max(1.0);
                 let pose = &self.shell.placements.resolved[win.row as usize];
                 let projected = if let Some(room) = self.spatial.view(v as u32) {
-                    room_density(&room.camera, views[v].target.height() as f32, pose)
+                    room_density(&room.camera, view.target.height() as f32, pose)
                 } else {
-                    views[v].camera.zoom as f32
-                        * pose.scale
-                        * outputs.get(o).map_or(1.0, |out| out.desc.scale)
+                    view.camera.zoom as f32 * pose.scale * outputs[o].desc.scale
                 };
                 scale = scale.max(projected.min(16384.0 / extent));
             }
@@ -2854,4 +2894,49 @@ fn room_density(camera: &lince_world::camera::Camera, height: f32, pose: &Pose) 
     let stretch = 0.5 * ((a + d).hypot(c - b) + (a - d).hypot(c + b));
     let density = stretch * pose.scale * camera.focal_px(height) / z;
     2.0_f32.powf((density.clamp(0.125, 8.0).log2() * 8.0).round() / 8.0)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use crate::harness::{NullStageConfig, spawn_null};
+
+    #[test]
+    fn previews_and_transient_view_rebuilds_do_not_change_client_density() {
+        let (ends, _content, _dynamics) = lince_wire::channels().expect("channels");
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            let preview = s.add_view(0, ws);
+            s.set_camera(view, [0.0; 2], 1.0);
+            s.set_camera(preview, [0.0; 2], 4.0);
+            s.shell.views[preview as usize].preview = true;
+            let window = s
+                .map_window(ws, Pose::flat(0.0, 0.0), [100.0; 2], &[])
+                .unwrap();
+            let row = s.window_row(window).unwrap();
+            let visible = [VisRow {
+                row,
+                lod: Lod::Live,
+                occluded: false,
+            }];
+            s.note_window_visibility(view, &visible);
+            s.note_window_visibility(preview, &visible);
+            let mut events = Vec::new();
+            s.take_surface_events(&mut events);
+            assert_eq!(s.surfaces.windows[window as usize].told, (1, 120));
+            events.clear();
+            s.note_window_visibility(view, &[]);
+            s.note_window_visibility(preview, &[]);
+            s.note_window_visibility(view, &visible);
+            s.take_surface_events(&mut events);
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e, SurfaceEvent::WindowOutputs { .. }))
+            );
+        })
+        .expect("stage");
+        stage.stop().expect("clean stop");
+    }
 }

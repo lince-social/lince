@@ -41,6 +41,7 @@ pub(crate) struct Sizing {
     next_serial: u32,
     due: Vec<(Row, [f32; 2], [f64; 2])>,
     due_at: Option<Ns>,
+    next_drag_ask: Ns,
     held: HashMap<u8, Held>,
     counts: [u64; 2],
     trees: HashMap<WindowId, (u8, [f32; 2], Vec<TreeSurface>)>,
@@ -165,11 +166,11 @@ impl<H: Host> Stage<H> {
             centre[1] - f64::from(size[1]) * 0.5 * s,
         ];
         self.window_to_corner(row, corner);
+        self.shell.sizing.due.retain(|d| d.0 != row);
         if self.window_states(row).resizing {
             let sizing = &mut self.shell.sizing;
-            sizing.due.retain(|d| d.0 != row);
             sizing.due.push((row, size, corner));
-            sizing.due_at.get_or_insert(now_ns() + ASK_EVERY_NS);
+            sizing.due_at = Some(sizing.next_drag_ask);
         } else {
             self.ask_window(row, size, corner);
         }
@@ -228,12 +229,23 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn flush_window_asks(&mut self, now: bool) {
+    pub(crate) fn flush_window_asks(&mut self, force: bool) {
+        if force {
+            self.shell.sizing.next_drag_ask = 0;
+        }
         let Some(at) = self.shell.sizing.due_at else {
             return;
         };
-        if !now && now_ns() < at {
-            return;
+        if !force {
+            let now = now_ns();
+            if now < at {
+                return;
+            }
+            let period = self
+                .outputs
+                .get(self.seat.output)
+                .map_or(ASK_EVERY_NS, |o| o.desc.period_ns.clamp(1, ASK_EVERY_NS));
+            self.shell.sizing.next_drag_ask = now.saturating_add(period);
         }
         self.shell.sizing.due_at = None;
         for (row, size, corner) in std::mem::take(&mut self.shell.sizing.due) {
@@ -457,6 +469,35 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_first_drag_size_is_due_now_and_a_final_size_supersedes_a_queued_drag() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::Pose;
+
+        let (ends, _content, _dynamics) = lince_wire::channels().expect("channels");
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            let window = s
+                .map_window(ws, Pose::flat(0.0, 0.0), [100.0; 2], &[])
+                .unwrap();
+            let row = s.window_row(window).unwrap();
+            s.seat.resizing.push((row, view, [0.0; 2], [100.0; 2]));
+            s.resize_window_row(row, [300.0, 100.0], [100.0, 0.0]);
+            assert_eq!(s.sizing_deadline(), Some(0));
+            s.flush_window_asks(false);
+            assert_eq!(s.shell.sizing.asked(row), Some([300.0, 100.0]));
+            s.resize_window_row(row, [400.0, 100.0], [150.0, 0.0]);
+            s.seat.resizing.clear();
+            s.resize_window_row(row, [200.0, 100.0], [50.0, 0.0]);
+            s.flush_window_asks(true);
+            assert_eq!(s.shell.sizing.asked(row), Some([200.0, 100.0]));
+        })
+        .expect("stage");
+        stage.stop().expect("clean stop");
+    }
 
     #[test]
     fn a_size_is_asked_in_whole_pixels() {

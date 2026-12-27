@@ -1767,8 +1767,8 @@ impl<H: Host> Stage<H> {
             planes.overlays.resize_with(o + 1, Vec::new);
         }
         let mut cands = std::mem::take(&mut planes.candidates);
-        let mut was = std::mem::take(&mut planes.overlays[o]);
         self.overlay_candidates(o, views, &mut cands);
+        let mut was = std::mem::take(&mut self.surfaces.planes.overlays[o]);
         let mut now = std::mem::take(&mut self.surfaces.planes.overlays_spare);
         now.clear();
         if cands.is_empty() {

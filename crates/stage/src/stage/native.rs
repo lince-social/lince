@@ -89,6 +89,7 @@ impl<H: Host> Stage<H> {
             self.compose_due();
             self.on_mail();
             self.compose_due();
+            self.tell_window_outputs();
             if !self.surfaces.events.is_empty() {
                 let mut events = std::mem::take(&mut self.surfaces.events);
                 ext.surface_events(self, &events);

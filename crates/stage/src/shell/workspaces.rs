@@ -495,6 +495,7 @@ impl<H: Host> Stage<H> {
     pub(crate) fn point_view(&mut self, view: u32, ws: u8) {
         if self.shell.views[view as usize].workspace != ws {
             self.cancel_kanban_view(view);
+            self.note_window_visibility(view, &[]);
         }
         let old = self.shell.views[view as usize].workspace;
         if let Some(w) = self.shell.workspaces.get_mut(old as usize) {
@@ -849,6 +850,7 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.outputs[o].views.retain(|&v| v != strip);
+        self.note_window_visibility(strip, &[]);
         let ws = self.shell.views[strip as usize].workspace;
         if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
             w.shown_by.retain(|&v| v != strip);

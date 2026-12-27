@@ -342,6 +342,7 @@ impl<H: Host> Stage<H> {
         lower.placements_changed = true;
         lower.list_dirty = true;
         self.outputs[o].views.retain(|&x| x != split.upper);
+        self.note_window_visibility(split.upper, &[]);
         let ws = self.shell.views[split.upper as usize].workspace;
         if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
             w.shown_by.retain(|&x| x != split.upper);
@@ -474,6 +475,7 @@ impl<H: Host> Stage<H> {
         if let Some(out) = self.outputs.get_mut(o) {
             out.views.retain(|&x| x != v);
         }
+        self.note_window_visibility(v, &[]);
         let ws = self.shell.views[v as usize].workspace;
         if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
             w.shown_by.retain(|&x| x != v);

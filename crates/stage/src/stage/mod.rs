@@ -1377,6 +1377,7 @@ impl<H: Host> Stage<H> {
             }
             self.outputs[o].dirty = false;
             if !cursor
+                && !self.surfaces.planes.overlay_due(o)
                 && self.outputs[o].damage.current.is_empty()
                 && !self.continuous(o)
                 && !self.text.has_pending()
@@ -1386,6 +1387,7 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             if !cursor
+                && !self.surfaces.planes.overlay_due(o)
                 && self.outputs[o].damage.current.is_empty()
                 && !self.continuous(o)
                 && !self.text.has_pending()
@@ -1464,7 +1466,9 @@ impl<H: Host> Stage<H> {
     }
 
     fn has_mail(&self) -> bool {
-        !self.links.txn_rx.is_empty()
+        !self.seat.program.is_empty()
+            || !self.surfaces.events.is_empty()
+            || !self.links.txn_rx.is_empty()
             || !self.links.dyn_evt.is_empty()
             || !self.links.raster_rx.is_empty()
             || !self.links.ctl_rx.is_empty()
@@ -1664,6 +1668,7 @@ impl<H: Host> Stage<H> {
             beat!(self, mail);
             self.on_mail();
             self.compose_due();
+            self.tell_window_outputs();
             if !self.surfaces.events.is_empty() {
                 surface_events.clear();
                 std::mem::swap(&mut surface_events, &mut self.surfaces.events);

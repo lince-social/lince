@@ -453,6 +453,107 @@ fn a_hidden_window_gets_no_frame_callbacks() {
 }
 
 #[test]
+fn superseded_resize_copies_keep_the_old_texture_and_release_only_after_reading() {
+    let mut stage = start();
+    map(&mut stage, &[WIN]);
+    let (open, gate) = mpsc::channel::<()>();
+    let gate = Arc::new(Mutex::new(gate));
+    let (copies, copied) = mpsc::channel();
+    for (id, width, height, fourcc) in [
+        (1, 200, 100, drm_format::ARGB8888),
+        (2, 800, 480, drm_format::ARGB8888),
+        (3, 420, 220, drm_format::ARGB8888),
+        (4, 160, 80, drm_format::ARGB8888),
+        (5, 160, 80, drm_format::XRGB8888),
+    ] {
+        let gate = gate.clone();
+        let copies = copies.clone();
+        let desc = ShmDesc {
+            width,
+            height,
+            stride: width * 4,
+            fourcc,
+            bytes_per_pixel: 4,
+            copy: Arc::new(move |rect: [i32; 4], _dst: &mut [u8], stride: usize| {
+                copies.send((id, rect)).expect("copy");
+                if id == 2
+                    && gate
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5))
+                        .is_err()
+                {
+                    return false;
+                }
+                stride == width as usize * 4
+            }),
+        };
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::Surface(SurfaceCtl::ImportShm {
+            buffer: id,
+            desc,
+            reply: Some(tx),
+        }));
+        rx.recv_timeout(Duration::from_secs(2)).unwrap().unwrap();
+    }
+    let attach = |stage: &mut StageHandle, id| {
+        commit(
+            stage,
+            WIN,
+            Commit {
+                serial: id,
+                attach: Attach::Buffer(id),
+                damage: vec![[1, 1, 2, 2]],
+                wants_feedback: true,
+                ..Default::default()
+            },
+        );
+    };
+    let copy = || copied.recv_timeout(Duration::from_secs(3)).expect("copy");
+    let shown = |stage: &StageHandle, id| {
+        wait_event(
+            stage,
+            "presented",
+            |e| matches!(e, SurfaceEvent::Presented { surface: WIN, through, .. } if *through == id),
+        );
+    };
+    attach(&mut stage, 1);
+    assert_eq!(copy(), (1, [0, 0, 200, 100]));
+    shown(&stage, 1);
+    let original = probe(&mut stage, WIN).unwrap();
+    attach(&mut stage, 2);
+    assert_eq!(copy(), (2, [0, 0, 800, 480]));
+    attach(&mut stage, 3);
+    attach(&mut stage, 4);
+    let held = probe(&mut stage, WIN).unwrap();
+    let early = events(&stage);
+    open.send(()).unwrap();
+    assert_eq!(held.tex, original.tex);
+    assert_eq!(held.pending, Some(4));
+    assert!(
+        !early
+            .iter()
+            .any(|e| matches!(e, SurfaceEvent::Release { buffer: 2 }))
+    );
+    assert_eq!(copy(), (4, [0, 0, 160, 80]));
+    shown(&stage, 4);
+    assert_eq!(
+        events(&stage)
+            .iter()
+            .filter(|e| matches!(e, SurfaceEvent::Release { buffer: 2 }))
+            .count(),
+        1
+    );
+    let resized = probe(&mut stage, WIN).unwrap();
+    assert_eq!(resized.size, [160, 80]);
+    attach(&mut stage, 5);
+    assert_eq!(copy(), (5, [0, 0, 160, 80]));
+    shown(&stage, 5);
+    assert_ne!(probe(&mut stage, WIN).unwrap().tex, resized.tex);
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn shared_memory_rows_are_copied_by_a_worker_damaged_rows_only_and_the_buffer_released_after_the_copy()
  {
     let mut stage = start();

@@ -4,10 +4,13 @@ use lince_content::effect_preview::Preview;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::theme::Theme;
 use lince_content::world::World;
 use lince_controls::look::{self, DANGER, INK, SURFACE, faded, mixed, token};
 use lince_controls::theme::Token;
 use std::rc::Rc;
+
+const FIELD: u32 = mixed(Token::Surface, Token::Ink, 2);
 
 pub(super) fn field(w: &mut World, area: NodeIdx) -> NodeIdx {
     let preview = Preview {
@@ -18,7 +21,7 @@ pub(super) fn field(w: &mut World, area: NodeIdx) -> NodeIdx {
     };
     let layout = LayoutStyle::default();
     let base = Visual {
-        fill: mixed(Token::Surface, Token::Ink, 2),
+        fill: FIELD,
         ..Visual::NONE
     };
     if let Some(node) = w.effect_preview(area, layout, base, &preview) {
@@ -42,7 +45,7 @@ fn number(n: u8) -> u32 {
         7 => Token::ClockPresent,
         _ => Token::Ink,
     };
-    mixed(colour, Token::Ink, if n == 1 { 8 } else { 5 })
+    mixed(colour, Token::Ink, if n == 1 { 7 } else { 4 })
 }
 
 fn style(w: &mut World, node: NodeIdx, size: f32, colour: u32) {
@@ -58,26 +61,40 @@ pub(super) struct Metrics {
     side: f32,
     font: f32,
     light: bool,
+    open: u32,
 }
 
 impl Metrics {
     pub fn new(w: &World, board: NodeIdx, side: f32) -> Self {
-        let theme = w.theme_of(w.rows.item[board as usize]);
-        let [r, g, b, _] = theme.colour(SURFACE).to_le_bytes().map(f32::from);
+        Self::for_theme(w.theme_of(w.rows.item[board as usize]), side)
+    }
+
+    fn for_theme(theme: &Theme, side: f32) -> Self {
+        let surface = theme.colour(SURFACE).to_le_bytes();
+        let [r, g, b, _] = surface.map(f32::from);
         let light = 0.299 * r + 0.587 * g + 0.114 * b >= 128.;
+        let open = if light {
+            let alpha = surface[3];
+            u32::from_le_bytes(surface.map(|c| c + alpha.saturating_sub(c).div_ceil(10)))
+        } else {
+            FIELD
+        };
         Self {
             side,
             font: theme.font(),
             light,
+            open,
         }
     }
 
     fn cell(self, face: Face, hot: bool) -> Visual {
         let fill = match face {
-            Face::Open(_) if hot => mixed(Token::Surface, Token::Ink, 1),
-            Face::Open(_) => SURFACE,
-            Face::Covered if hot => faded(INK, if self.light { 22 } else { 8 }),
-            Face::Covered => faded(look::TRACK, if self.light { 52 } else { 195 }),
+            Face::Open(_) if hot && self.light => mixed(Token::Surface, Token::Ink, 1),
+            Face::Open(_) if hot => look::TRACK,
+            Face::Open(_) => self.open,
+            Face::Covered if self.light && hot => faded(INK, 40),
+            Face::Covered if self.light => faded(mixed(Token::CanvasGrid, Token::Ink, 4), 64),
+            Face::Covered => faded(SURFACE, if hot { 196 } else { 232 }),
             Face::Flag => mixed(Token::Surface, Token::Warning, 1),
             Face::Mine | Face::WrongFlag => mixed(Token::Surface, Token::Error, 1),
             Face::Detonated => mixed(Token::Surface, Token::Error, 8),
@@ -86,6 +103,8 @@ impl Metrics {
             mixed(Token::Accent, Token::Ink, 8)
         } else if matches!(face, Face::Open(_)) {
             mixed(Token::Surface, Token::Ink, 1)
+        } else if face == Face::Covered && !self.light {
+            look::TRACK
         } else {
             SURFACE
         };
@@ -435,4 +454,40 @@ pub(super) fn toolbar(
         );
         w.set_layout(slot, row.fixed(dims.button_width(), h));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_controls::theme::{ColorScheme, ThemeSettings, TokenOverrides, table};
+
+    #[test]
+    fn covered_tiles_stay_darker_and_numbers_keep_their_colours() {
+        for scheme in ColorScheme::ALL {
+            let settings = ThemeSettings {
+                scheme,
+                ..Default::default()
+            };
+            let theme = table(&settings, None, &TokenOverrides::default());
+            let metrics = Metrics::for_theme(&theme, 30.);
+            let brightness = |colour| {
+                let [r, g, b, _] = theme.colour(colour).to_le_bytes().map(f32::from);
+                0.299 * r + 0.587 * g + 0.114 * b
+            };
+            for hot in [false, true] {
+                let covered = theme.colour(metrics.cell(Face::Covered, hot).fill);
+                let alpha = f32::from(covered.to_le_bytes()[3]) / 255.;
+                let shade = brightness(covered) + (1. - alpha) * brightness(FIELD);
+                let open = metrics.cell(Face::Open(0), hot).fill;
+                assert!(shade < brightness(open), "{scheme:?}, hover {hot}");
+                for n in 1..=8 {
+                    assert_eq!(
+                        theme.readable_text_on(number(n), open),
+                        theme.colour(number(n)),
+                        "{scheme:?}, hover {hot}, number {n}"
+                    );
+                }
+            }
+        }
+    }
 }

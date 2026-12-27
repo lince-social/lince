@@ -17,7 +17,7 @@
 # f4, the back f5; f6 the right side. A drill on a side face at (20, 10) would leave the 8 mm
 # face, so the drill below is refused unless f3 is the top or the bottom.
 case ailuros_solid_exchange
-tags ailuros ailuros-installed
+tags ailuros-journey ailuros-installed
 timeout 300
 
 place "Ailuros Project"

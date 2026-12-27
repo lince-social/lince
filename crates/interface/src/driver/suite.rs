@@ -2848,8 +2848,6 @@ mod tests {
             "ailuros_bracket_part",
             "ailuros_sketch",
             "ailuros_solids",
-            "ailuros_solid_exchange",
-            "ailuros_finished_plate",
             "ailuros_mount_study",
             "ailuros_material_assign",
             "ailuros_material_evidence",
@@ -2905,6 +2903,8 @@ mod tests {
         assert_eq!(
             &names[fast.len() + 1..],
             &[
+                "ailuros_solid_exchange",
+                "ailuros_finished_plate",
                 "ailuros_commodity",
                 "ailuros_commodity_reopen",
                 "ailuros_commodity_sheet",
@@ -2965,6 +2965,8 @@ mod tests {
             assert!(run.contains(&case), "{case} is in the fast interface run");
         }
         for apart in [
+            "ailuros_solid_exchange",
+            "ailuros_finished_plate",
             "ailuros_commodity",
             "ailuros_commodity_reopen",
             "ailuros_commodity_sheet",

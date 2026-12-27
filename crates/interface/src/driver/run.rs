@@ -910,6 +910,7 @@ impl Run<'_> {
     fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
         self.stage_caught_up()?;
         let mut missed = None;
+        let mut margin = 0.;
         for _ in 0..4 {
             let sought = self.watched(t, |r| {
                 let s = r.sought(t)?;
@@ -920,7 +921,7 @@ impl Run<'_> {
                     Err(format!("{t}'s page is still being rebuilt"))
                 }
             })?;
-            self.reveal(sought.found.node)?;
+            self.reveal_with_margin(sought.found.node, margin)?;
             let mut seen = self.watched(t, |r| r.one(t))?;
             if seen.found.node != sought.found.node {
                 self.reveal(seen.found.node)?;
@@ -962,6 +963,9 @@ impl Run<'_> {
                     .recv_timeout(Duration::from_secs(5))
                     .map_err(|_| "the Stage did not answer the displayed control probe")?;
                 if actual != Some(expected) {
+                    if actual.is_some_and(|(item, _, _)| item != expected.0) {
+                        margin += self.output()[3] / 8.;
+                    }
                     missed = Some(format!(
                         "{t} at {p:?} needs {expected:?}, the output shows {actual:?}"
                     ));

@@ -1,5 +1,5 @@
 case ailuros_finished_plate
-tags ailuros
+tags ailuros-journey
 timeout 180
 
 place "Ailuros Project"

@@ -12,7 +12,7 @@ A workspace file may contain personal text, labels, application identifiers, vis
 
 Open the workspace and unlock the desktop for automatic edits. Lince compares the current file, last accepted version and live workspace. Independent changes can merge, including geometry, the title, colors, theme selection and selected component settings. Rules can be paused or tightened. Changes with potential Record effects require review. A conflicting, missing or malformed file pauses saving. The live scene stays available in the journal. Keep a separate copy of your external changes before resolving a conflict. Deleting a definition never deletes its workspace.
 
-**Split file** writes local parts and publishes the manifest last. **Combine files** brings items back together when they fit. Large workspaces split automatically. Keep the part names and references intact. Old parts can remain after a successful replacement. The worker reuses verified generated parts on subsequent saves.
+**Split file** writes local parts and publishes the manifest last. **Combine files** brings items back together when they fit. Lince splits projects automatically above 1,024 items or 192 KiB of serialized layout data, whichever comes first. The rendered text size can differ. Keep the part names and references intact. Old parts can remain after a successful replacement. The worker reuses verified generated parts on subsequent saves.
 
 ## Portable workspaces and temporary sessions
 
@@ -32,7 +32,7 @@ A local move saves its layout before submitting the corresponding Record change.
 
 ## Components and appearance
 
-A definition contains a zero-quantity Lingua Record and one versioned `lince.workspace` Extension. Each item declares an ID, kind, schema, center and natural size in workspace units. Owners declare restorable fields and export rules. Commands, private drafts, authorizations, installed behavior revisions, cached query results and external asset bytes stay with their owners. A placement marked `requires_owner true` has omitted or unavailable state. The workspace file alone cannot restore those resources.
+A definition contains a zero-quantity Lingua Record and one versioned `lince.workspace` Extension. Each item declares an ID, kind, schema, center and natural size in workspace units. Owners declare restorable fields and export rules. Lince writes only nondefault placement metadata. Leaving out a field such as the stacking layer restores its default. Commands, private drafts, authorizations, installed behavior revisions, cached query results and external asset bytes stay with their owners. A placement marked `requires_owner true` has omitted or unavailable state. The workspace file alone cannot restore those resources.
 
 Set a square's `SandBackground` to `"#25508C"` or remove the token to inherit its color. Authored theme, workspace, item and part settings are distinct from the local profile. Changing a profile requires separate permission. A paint binding can supply a temporary value while authorized. Manual overrides pause the binding. Inspect its source, reset it or explicitly resume the binding. The live value never goes into the workspace file.
 

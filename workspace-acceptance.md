@@ -31,7 +31,7 @@ Retrieve fresh main and check out the tested revision. With GitHub CLI access to
 python3 -B .github/scripts/workspace-acceptance.py "$tests" "$paired" "$desktop"
 ```
 
-The [checker](.github/scripts/workspace-acceptance.py) requires successful runs from one commit, all six debug test jobs, 109 named regression tests, paired baseline data and measurements from each of the five routes before and after undo. A missing or skipped required test fails the check. Review remaining ignored targets and advisory Clippy separately.
+The [checker](.github/scripts/workspace-acceptance.py) requires successful runs from one commit, all six debug test jobs, 110 named regression tests, paired baseline data and measurements from each of the five routes before and after undo. A missing or skipped required test fails the check. Review remaining ignored targets and advisory Clippy separately.
 
 ## Measurements
 
@@ -50,4 +50,6 @@ The [initial paired run](https://github.com/lince-social/lince/actions/runs/5201
 - [Expanded integration](https://github.com/lince-social/lince/actions/runs/52022611738) includes the catalog round-trip fix. Both storage shards passed 578 tests and three engine shards passed 1,732. The desktop and dependencies had 4,533 passing and ten failing tests. The failures included orientation drift on reopen, paint lease revocation and concurrent Record proposals.
 - [Geist inventory](https://github.com/lince-social/lince/actions/runs/52024162316) and [optimized desktop](https://github.com/lince-social/lince/actions/runs/52022911159) both stopped at a compile warning in the delegation check. The warning was fixed in `935d4ffd2`.
 - [Cell and parser rerun](https://github.com/lince-social/lince/actions/runs/52025800641) passed 602 tests with two optimized cases reserved for long runs. Both Geist inventory checks passed.
-- The Nix desktop run on `0511601e2` passed 93 tests, with one optimized case reserved. Dynamics passed 23 tests. Separate Nix runs passed the standalone undo authorization test and the repeated style and nested geometry test.
+- The Nix desktop run on `0511601e2` passed 93 tests, with one optimized case reserved. Dynamics passed 24 tests including the follow-up for interrupted reviews. Separate Nix runs passed the standalone undo authorization test and the repeated style and nested geometry test.
+- [Desktop integration](https://github.com/lince-social/lince/actions/runs/52032884065) passed 6,916 tests after fixing the native Geist signature. The [earlier optimized probe](https://github.com/lince-social/lince/actions/runs/52027122068) found that 1,000 stacked native squares could exceed the Lingua syntax budget, even though simple notes passed. We reproduced the error, omitted default placement metadata and split dense layouts earlier without raising parser limits.
+- [Dense project regression](https://github.com/lince-social/lince/actions/runs/52036162057) passed all 110 required cases and 6,917 tests across 533 targets. The [paired release comparison](https://github.com/lince-social/lince/actions/runs/52036164995) passed on the same revision.

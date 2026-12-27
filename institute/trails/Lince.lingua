@@ -74,13 +74,7 @@ The Contribution of organization of the support is a task of the Lince Institute
 
 The second task is with the support, it should be possible, and necessary to do the work with those involved in the project in aligning the tool and the actions taken with the philosophy of Lince.
 
-Currently, agentic development is the way the Contribution of the Lince tool is done, if that is the case, it should be done well, as best as possible. It is currently believed that entropy of slop is something to be fought while in a creative moment of breakage and ideas. Because of that, the force of creation will try to make features as best as possible, but if not audited by some external, posterior moment, it might leave behind much more technical debt than expected. For that the current strategy is some recurring audits and refactors of the codebase. We need to use frequency+fiote to run some recurring work on the codebase as .lingua files. Each change made by these automatic Fiotes should report to user what it contributed to, so they can look at the result, have a testable instance, and then approve the changes, maybe in worktrees:
-- [x] Vendoring, updating or removing dependencies.
-- [x] Adjusting code to correct architecture and composition of files and reuseable shared utilities prior to one-off solutions.
-- [x] Security vulnerabilities research of external CVEs and self-discovery/exploration.
-- [x] Performance and optimizations.
-- [x] Lines of code (LOC) shrinkage without regressions.
-- [x] Rethinking groups of features to turn into lower amount of shared primitives.
+Currently, agentic development is the way the Contribution of the Lince tool is done, if that is the case, it should be done well, as best as possible. It is currently believed that entropy of slop is something to be fought while in a creative moment of breakage and ideas. Because of that, the force of creation will try to make features as best as possible, but if not audited by some external, posterior moment, it might leave behind much more technical debt than expected. For that the current strategy is some recurring audits and refactors of the codebase. We need to use frequency+fiote to run some recurring work on the codebase as .lingua files. Each change made by these automatic Fiotes should report to user what it contributed to, so they can look at the result, have a testable instance, and then approve the changes, maybe in worktrees.
 
 The [Trail](Lince.lingua#r_Q46Z5FZHZFACPNSNPJP2GEDC1D) is where the Institute organizes and shares this knowledge.
 } r_1A5CDYZBF8DSXHMFNQWEY0F2HA
@@ -841,40 +835,6 @@ Use normal Sync and source workflows to retrieve, review, exchange, and publish 
 Build an open university style body of knowledge: primary sources, explanations, examples, evidence, and practical processes from basic materials to advanced production. Keep it useful, correct it, and deepen it as knowledge changes. The content can be easy to enter and demanding to master without requiring readers to learn an extra abstraction.
 
 Open [Trails — Knowledge to learn and use](Lince.lingua#r_7A4AY51TXG87NVHR9J1XNZTJQ9) for the Institute’s curriculum branches.
-
-Here are the subjects wanted to create Trails for, from fields of knowledge to simple daily workflows, fabrication of items...:
-
-- [x] Basic Economic Transfers - these might really like certain features that have some specific combinations, being useful to make a Castle that is an easy way to enact certain workflows. People can download these Trails for living in cities, as templates on how to use Lince for doing common things like buying seats at an event, cinema, restaurant reservations, or ride sharing, supermarket purchases, all as preset workflows, Trails.
-  - [x] Ride sharing
-  - [x] Grocery Shopping
-  - [x] Reservations and ticket buying in certain places.
-  - [x] Circular tool sharing.
-
-- [x] Health can import individual Medicine modules or the complete bundle of Trails.
-  - [/] Phisio: A 3D representation of your body that can be overlapped with a textbook representation as to how it should function. Useful for tracking together with health professionals the state of your health. From skin evolution to blood test measurement over your age and conditions, to glucose levels, expected range of motion, normal pain points, allergies, ancestors medical history, all imported and managed with correct interface.
-    - [/] The character one controls in the 3D can be altered, the character modeling task on a stage of the Workspace refactor is already thought of. It will have an anatomically realistic model of the human body, in edit mode it can be analyzed in many layers of the body.
-    - [x] The Shoulder Trail opens the 3D arm model and highlights the left humerus.
-    - [x] The arm reference keeps dated measurements and notes by person and structure in private revisions. Individual observations can be imported and exported as FHIR R4 quantities or text.
-  - [x] Demeter Pathway/Trail (like in Lord of Mysteries): how to organize the food you eat, according to many different diets. With steps on how to plant/acquire it (scanning possible vendors around you with Transfer proposals if you want it), treat it, and cook it, separating into several portions, reading data from your measurements to determine the amount of your Needs of certain foods and what you must avoid due to alergies (one shoudl use a Medical Lingua Vocabulary, to read your records of alergies and have the exact term of an alergy the Trail can query to cancel the recommendation and alert you of things you should avoid, avoid eating together, avoid eating at all if it even may contain something you can ingest due to a processing error).
-	- [x] Nutrients
-	- [x] Farming
-	- [x] Meal Preparation - Optimizer: It had also an optimizer for price of the items and to get all the nutrients you needed with least amount of price and restrictions on minimum and maximum amount of grams per item you'd be able to build a set of meals for X days, so it would be a good guide on what groceries to buy. The optimizer minimizes total generic-currency price over food gram variables.
-  It uses a two-phase simplex tableau with these constraints: - per-food min, max, and forced grams - total marmita volume from pot count and pot volume - minimum calories from Mifflin-St Jeor estimated expenditure - minimum daily protein - minimum daily fiber If the LP is infeasible, the UI reports the violated class of constraint and keeps a generated fallback rather than silently producing a broken plan.
-
-- [x] Techne - The product of sweat to build and maintain a complex production society.
-  - [x] From mineration to mechanical machines and computers (needs probably to be intertwined with other parts, there should be instructions from using hands to break trees to building wood pickaxes to creating GPUs).
-  - [x] Techne:
-    - [x] Math
-    - [x] Physics
-    - [x] Chemistry
-    - [x] Production Engineering:
-      - [x] Production Planning Programming and Control.
-    - [x] Computer Science:
-      - [x] Data Structures and Algorithms
-      - [x] Eletronics
-      - [x] Programming Languages
-      - [x] Operating Systems
-      - [x] Software Engineering
 
 - [ ] Translations of the Trails (Brazilian Portuguese, German, Mandarin, more later), AI-translated with the same meaning, links and structure. Keep `institute/trails/` as the English source of truth and give each language a mirror tree at `institute/translations/<language>/` (BCP 47 codes: `pt-BR`, `de`, `zh-Hans`) with exactly the same folders and file names, so every relative link, Import and Continue chain lands on the same node in the same language without rewriting, and languages never mix in one load. Readers choose a language with ordinary features: select that tree's root in the Sync Sand (for example `translations/pt-BR/techne/Techne.lingua`, titled like "Techne — Português"). Translate whole files, trail by trail, with subagents: keep record headers, handles, Imports and link targets byte for byte; translate only titles, prose, link text and vocabulary definition strings; leave the format's predicates (`#chapter`, `#part-of`) in English; translate quotations as the translation's own while still citing the original edition; adapt examples only in the few lessons about English itself (French–English false friends, English metre and the sonnet, the Language trails taught through English). No system keeps the languages equal, only discipline: write in each language's root the English commit it was translated from, and to update, list with git the English files changed since that commit and retranslate those files. After each batch run the link and record-ID check and a structure check (same files, record IDs and link targets as English; about 30 lines of Python). Before starting, check in the code: whether the Sync Sand or the record store needs record IDs unique across everything one user loads (if so, derive per-language IDs deterministically and rewrite every reference); that the interface renders Chinese glyphs and wraps lines between characters, likely the only new Lince feature; and how the Sync Sand lists trail roots. Pilot one complete trail in pt-BR and open it in a real session, then do the rest of pt-BR, then German, then Mandarin last. The English trails are about 55 MB (about 14 million tokens), so each language is a large batch job.
 } r_Q46Z5FZHZFACPNSNPJP2GEDC1D

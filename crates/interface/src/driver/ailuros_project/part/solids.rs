@@ -19,7 +19,7 @@ use lince_world::cad_history::Match;
 use super::super::{Castle, caption};
 use super::{DRAWING, Editor, current, propose, status, value_line};
 
-struct Solids {
+pub(super) struct Solids {
     result: Signal<Arc<str>>,
     running: RefCell<Option<Arc<Cancel>>>,
     inputs: RefCell<Option<super::exchange::Snapshot>>,
@@ -30,26 +30,35 @@ struct Solids {
 }
 
 impl Solids {
-    fn stale(&self, w:&mut World, view:&Rc<Castle>)->Option<String>{
-        let held=self.inputs.borrow();
-        let frozen=held.as_ref()?;
-        let Some(shared)=view.shared(w) else {return Some("Reopen the original project.".into())};
-        let _=w.get(shared.turn);
-        frozen.current(&shared).err()
+    fn stale(&self, w: &mut World, view: &Castle, editor: &Editor) -> Option<String> {
+        self.inputs.borrow().as_ref()?.stale(w, view, editor)
+    }
+
+    pub(super) fn measured_volume(&self, w: &mut World, view: &Castle, editor: &Editor) -> Option<f64> {
+        let _ = w.get(self.result);
+        if self.stale(w, view, editor).is_some() {
+            return None;
+        }
+        let answer = self.answer.borrow();
+        let (_, _, evaluation) = answer.as_ref()?;
+        Some(evaluation.bodies.iter().map(|b| b.volume_mm3).sum())
+    }
+
+    pub(super) fn new(w: &mut World) -> Rc<Self> {
+        Rc::new(Self {
+            result: w.signal(Arc::<str>::from("no solid evaluation run")),
+            running: RefCell::default(),
+            inputs: RefCell::default(),
+            answer: RefCell::default(),
+            body: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
+            section: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
+            shown_face: w.signal(Arc::<str>::from("")),
+        })
     }
 }
 
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
-    let solids = Rc::new(Solids {
-        result: w.signal(Arc::<str>::from("no solid evaluation run")),
-        running: RefCell::default(),
-        inputs: RefCell::default(),
-        answer: RefCell::default(),
-        body: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
-        section: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
-        shown_face: w.signal(Arc::<str>::from("")),
-    });
-
+    let solids = editor.solids.clone();
     let row = look::wrap_row(w, section);
     caption(w, row, "Solid command");
     let command = look::input(
@@ -100,8 +109,14 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
     {
-        let s = solids.clone();
-        look::status(w, section, "Solid evaluation", move |w| w.get(s.result));
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
+        look::status(w, section, "Solid evaluation", move |w| {
+            let text = w.get(s.result);
+            if let Some(why) = s.stale(w, &v, &e) {
+                return Arc::from(format!("Historical · {why} · {text}"));
+            }
+            text
+        });
     }
 
     let row = look::wrap_row(w, section);
@@ -124,9 +139,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         64,
     );
     {
-        let (s,v) = (solids.clone(),view.clone());
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::button(w, row, "Show body", move |w| {
-            if let Some(why)=s.stale(w,&v) {
+            if let Some(why)=s.stale(w, &v, &e) {
                 return v.say(w,format!("Historical geometry · {why}"));
             }
             let typed = [body_field, section_field].map(|f| look::field_text(w, f));
@@ -142,17 +157,17 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         });
     }
     {
-        let (s,v) = (solids.clone(),view.clone());
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Body volume", move |w| {
             let text=w.get(s.body);
-            s.stale(w,&v).map_or(text, |why|Arc::from(format!("Historical · {why}")))
+            s.stale(w, &v, &e).map_or(text, |why|Arc::from(format!("Historical · {why}")))
         });
     }
     {
-        let (s,v) = (solids.clone(),view.clone());
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Section area", move |w| {
             let text=w.get(s.section);
-            s.stale(w,&v).map_or(text, |why|Arc::from(format!("Historical · {why}")))
+            s.stale(w, &v, &e).map_or(text, |why|Arc::from(format!("Historical · {why}")))
         });
     }
 
@@ -184,10 +199,10 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     {
-        let (s,v) = (solids.clone(),view.clone());
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::status(w, section, "Face matches", move |w| {
             let _ = w.get(s.result);
-            if let Some(why)=s.stale(w,&v) { return Arc::from(format!("Historical · {why}")); }
+            if let Some(why)=s.stale(w, &v, &e) { return Arc::from(format!("Historical · {why}")); }
             Arc::from(faces_text(&s.answer.borrow()))
         });
     }
@@ -238,7 +253,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                 return v.say(w, "Open or start a project first.");
             };
             let open = current(&shared, &e).map(|(path, _, _)| path);
-            if let Some(why)=s.stale(w,&v) {
+            if let Some(why)=s.stale(w, &v, &e) {
                 return v.say(w,format!("Evaluate the current part first · {why}"));
             }
             let answered = s.answer.borrow().clone();
@@ -293,10 +308,10 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         },
     );
     {
-        let (s,v) = (solids.clone(),view.clone());
+        let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         w.effect(move |w| {
             let _ = w.get(s.result);
-            if s.stale(w,&v).is_some() {
+            if s.stale(w, &v, &e).is_some() {
                 w.set_image_pixels(picture,DRAWING,descendants_pixels(None,None).into());
                 return;
             }

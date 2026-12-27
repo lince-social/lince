@@ -25,7 +25,7 @@ use lince_world::cad::sketch;
 
 use super::{Castle, Shared, caption, group, object_row, value};
 
-mod exchange;
+pub(super) mod exchange;
 pub(crate) mod materials;
 mod solids;
 pub(crate) mod loads;
@@ -39,7 +39,9 @@ struct Editor {
     plane: Cell<Option<FeatureId>>,
     proposal: RefCell<Option<Proposal>>,
     tick: Signal<u64>,
+    solids: Rc<solids::Solids>,
     kernels: Signal<Arc<str>>,
+    comparison_inputs: RefCell<Option<exchange::Snapshot>>,
     comparing: RefCell<Option<Arc<Cancel>>>,
     rebuilds: RefCell<cad::Rebuilds>,
     reuse: Signal<Arc<str>>,
@@ -50,7 +52,7 @@ struct Proposal {
     path: String,
     base: Vec<u8>,
     preview: Preview,
-    sources: Vec<(String, Vec<u8>)>,
+    import: Option<exchange::ImportSource>,
 }
 
 impl Editor {
@@ -123,15 +125,16 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         plane: Cell::new(None),
         proposal: RefCell::default(),
         tick: w.signal(0u64),
+        solids: solids::Solids::new(w),
         kernels: w.signal(Arc::<str>::from("no comparison run")),
+        comparison_inputs: RefCell::default(),
         comparing: RefCell::default(),
         rebuilds: RefCell::new(cad::Rebuilds::new()),
         reuse: w.signal(Arc::<str>::from("no preview evaluated yet")),
     });
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Part name");
-    let name_field = field(w, row, "Part name", "carrier", 150.);
+    let name_field = labeled_field(w, row, "Part name", "carrier", 150.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "New part", move |w| new_part(w, &v, &e, name_field));
@@ -184,40 +187,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
-    let picture = w.image_canvas(SECTION);
-    let image = w.image(
-        section,
-        LayoutStyle::default().fixed(SECTION[0] as f32, SECTION[1] as f32),
-        Visual::NONE,
-        picture,
-        ImageFit::Fill,
-    );
-    w.semantics(
-        image,
-        Semantics {
-            role: Role::Image,
-            name: Some("Part section".into()),
-            ..Default::default()
-        },
-    );
-    {
-        let (v, e) = (view.clone(), editor.clone());
-        w.effect(move |w| {
-            let _ = w.get(e.tick);
-            let shown = v.shared(w).and_then(|shared| {
-                let _ = w.get(shared.turn);
-                let previewed = e
-                    .proposal
-                    .borrow()
-                    .as_ref()
-                    .and_then(|p| p.preview.after.as_ref().ok().cloned());
-                previewed.or_else(|| {
-                    current(&shared, &e).and_then(|(_, history, _)| cad::evaluate(&history).ok())
-                })
-            });
-            w.set_image_pixels(picture, SECTION, section_pixels(shown.as_ref()));
-        });
-    }
     status(w, section, view, &editor, "Part", |_, editor, part| match part {
         None => "no part · type a name and press New part".to_owned(),
         Some((path, history, _)) => format!(
@@ -230,92 +199,28 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             }
         ),
     });
-    status(w, section, view, &editor, "Part features", |_, _, part| match part {
-        None => "no part".to_owned(),
-        Some((_, history, _)) => features_text(&history),
-    });
-    status(w, section, view, &editor, "Part planes", |_, editor, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        let built = cad::evaluate(&history).ok();
-        let planes: Vec<String> = history
-            .features
-            .iter()
-            .filter(|f| f.kind == FeatureKind::Plane && !f.suppressed)
-            .map(|f| {
-                let z = built
-                    .as_ref()
-                    .and_then(|b| b.anchor_mm(&cad::Reference::new(f.id, "plane", "base")))
-                    .map_or("unresolved".to_owned(), |p| format!("z = {} mm", number(p[2])));
-                let chosen = if editor.plane.get() == Some(f.id) {
-                    " (chosen)"
-                } else {
-                    ""
-                };
-                format!("plane {} at {z}{chosen}", f.id.0)
-            })
-            .collect();
-        if planes.is_empty() {
-            "no plane · press Add plane".to_owned()
-        } else {
-            planes.join(" · ")
-        }
-    });
-    value_line(w, section, view, &editor, "Solid properties", |_, _, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        match cad::evaluate(&history) {
-            Err(failures) => format!("the accepted part fails: {}", cad::describe(&failures)),
-            Ok(built) if !built.has_body() => {
-                "no body yet · constrain a sketch on a plane and extrude it".to_owned()
-            }
-            Ok(built) => solid_text(&built),
-        }
-    });
-    value_line(w, section, view, &editor, "Part volume", |_, _, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        match cad::evaluate(&history) {
-            Ok(built) if built.has_body() => {
-                format!("{} mm³ accepted", number(built.solid.volume_mm3))
-            }
-            Ok(_) => "no body yet".to_owned(),
-            Err(_) => "no solid: the accepted part fails".to_owned(),
-        }
-    });
-    value_line(w, section, view, &editor, "Bracket reference", |_, _, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        bracket_reference(&history)
-    });
-    status(w, section, view, &editor, "Part mounts", |_, _, part| {
-        let Some((_, history, _)) = part else {
-            return "no part".to_owned();
-        };
-        match cad::evaluate(&history) {
-            Ok(built) => {
-                let mounts = part_edit::mounts(&history, &built);
-                if mounts.is_empty() {
-                    "no mounts · cut a hole or hold a face".to_owned()
-                } else {
-                    mounts
-                        .iter()
-                        .map(|m| m.to_string())
-                        .collect::<Vec<_>>()
-                        .join(" | ")
-                }
-            }
-            Err(_) => "no mounts: the accepted part fails".to_owned(),
-        }
-    });
+    let details = look::column(w, section, 0.);
+    let (v, e) = (view.clone(), editor.clone());
+    let (active, selected) = (view.clone(), editor.clone());
+    look::keyed(
+        w,
+        details,
+        move |w| {
+            let _ = w.get(selected.tick);
+            active.shared(w).and_then(|shared| {
+                let _ = w.get(shared.turn);
+                current(&shared, &selected).map(|_| ())
+            }).into_iter().collect()
+        },
+        move |w, host, _| {
+            let section = look::column(w, host, look::CASTLE_GAP);
+            part_details(w, section, &v, &e);
+            section
+        },
+    );
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Plane offset");
-    let offset_field = field(w, row, "Plane offset", "0 mm", 80.);
+    let offset_field = labeled_field(w, row, "Plane offset", "0 mm", 80.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Add plane", move |w| {
@@ -327,8 +232,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    caption(w, row, "Sketch plane");
-    let plane_field = field(w, row, "Sketch plane", "1", 50.);
+    let plane_field = labeled_field(w, row, "Sketch plane", "1", 50.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Choose plane", move |w| {
@@ -374,10 +278,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Sketch width");
-    let width_field = field(w, row, "Sketch width", "80 mm", 80.);
-    caption(w, row, "Sketch depth");
-    let depth_field = field(w, row, "Sketch depth", "40 mm", 80.);
+    let width_field = labeled_field(w, row, "Sketch width", "80 mm", 80.);
+    let depth_field = labeled_field(w, row, "Sketch depth", "40 mm", 80.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Constrain sketch", move |w| {
@@ -417,8 +319,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Extrusion height");
-    let height_field = field(w, row, "Extrusion height", "8 mm", 80.);
+    let height_field = labeled_field(w, row, "Extrusion height", "8 mm", 80.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Extrude", move |w| {
@@ -431,14 +332,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Hole face");
-    let face_field = field(w, row, "Hole face", "top", 60.);
-    caption(w, row, "Hole diameter");
-    let diameter_field = field(w, row, "Hole diameter", "10 mm", 70.);
-    caption(w, row, "Hole x");
-    let x_field = field(w, row, "Hole x", "0 mm", 60.);
-    caption(w, row, "Hole y");
-    let y_field = field(w, row, "Hole y", "0 mm", 60.);
+    let face_field = labeled_field(w, row, "Hole face", "top", 60.);
+    let diameter_field = labeled_field(w, row, "Hole diameter", "10 mm", 70.);
+    let x_field = labeled_field(w, row, "Hole x", "0 mm", 60.);
+    let y_field = labeled_field(w, row, "Hole y", "0 mm", 60.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Cut hole", move |w| {
@@ -459,10 +356,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Held face");
-    let held_field = field(w, row, "Held face", "left", 60.);
-    caption(w, row, "Held at");
-    let at_field = field(w, row, "Held at", "0, 0, 0 mm", 110.);
+    let held_field = labeled_field(w, row, "Held face", "left", 60.);
+    let at_field = labeled_field(w, row, "Held at", "0, 0, 0 mm", 110.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Hold face", move |w| {
@@ -477,12 +372,9 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Feature");
-    let feature_field = field(w, row, "Feature", "", 50.);
-    caption(w, row, "Dimension");
-    let dimension_field = field(w, row, "Dimension", "width_mm", 110.);
-    caption(w, row, "Dimension value");
-    let value_field = field(w, row, "Dimension value", "", 90.);
+    let feature_field = labeled_field(w, row, "Feature", "", 50.);
+    let dimension_field = labeled_field(w, row, "Dimension", "width_mm", 110.);
+    let value_field = labeled_field(w, row, "Dimension value", "", 90.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Edit dimension", move |w| {
@@ -525,10 +417,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Chamfer edge");
-    let chamfer_field = field(w, row, "Chamfer edge", "left-front", 90.);
-    caption(w, row, "Chamfer distance");
-    let distance_field = field(w, row, "Chamfer distance", "2 mm", 70.);
+    let chamfer_field = labeled_field(w, row, "Chamfer edge", "left-front", 90.);
+    let distance_field = labeled_field(w, row, "Chamfer distance", "2 mm", 70.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Add chamfer", move |w| {
@@ -545,8 +435,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     let row = look::wrap_row(w, section);
-    caption(w, row, "Removed reference");
-    let removed_field = field(w, row, "Removed reference", "", 140.);
+    let removed_field = labeled_field(w, row, "Removed reference", "", 140.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Remove reference", move |w| {
@@ -559,8 +448,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    caption(w, row, "Repair choice");
-    let repair_field = field(w, row, "Repair choice", "", 220.);
+    let repair_field = labeled_field(w, row, "Repair choice", "", 220.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Choose repair", move |w| {
@@ -665,8 +553,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
-    caption(w, row, "Drawing command");
-    let command_field = field(w, row, "Drawing command", "", 240.);
+    let command_field = labeled_field(w, row, "Drawing command", "", 240.);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Draw", move |w| {
@@ -861,8 +748,16 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
-        let e = editor.clone();
-        look::status(w, section, "Kernel comparison", move |w| w.get(e.kernels));
+        let (v, e) = (view.clone(), editor.clone());
+        look::status(w, section, "Kernel comparison", move |w| {
+            let text = w.get(e.kernels);
+            if let Some(snapshot) = e.comparison_inputs.borrow().as_ref()
+                && let Some(why) = snapshot.stale(w, &v, &e)
+            {
+                return Arc::from(format!("Historical · {why} · Compare kernels again."));
+            }
+            text
+        });
     }
 
     solids::controls(w, section, view, &editor);
@@ -873,7 +768,147 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     loads::controls(w, body, view, &editor);
 }
 
+fn part_details(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
+    let picture = w.image_canvas(SECTION);
+    let image = w.image(
+        section,
+        LayoutStyle::default().fixed(SECTION[0] as f32, SECTION[1] as f32),
+        Visual::NONE,
+        picture,
+        ImageFit::Fill,
+    );
+    w.semantics(
+        image,
+        Semantics {
+            role: Role::Image,
+            name: Some("Part section".into()),
+            ..Default::default()
+        },
+    );
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        w.effect(move |w| {
+            let _ = w.get(e.tick);
+            let shown = v.shared(w).and_then(|shared| {
+                let _ = w.get(shared.turn);
+                let previewed = e
+                    .proposal
+                    .borrow()
+                    .as_ref()
+                    .and_then(|p| p.preview.after.as_ref().ok().cloned());
+                previewed.or_else(|| {
+                    current(&shared, &e).and_then(|(_, history, _)| cad::evaluate(&history).ok())
+                })
+            });
+            w.set_image_pixels(picture, SECTION, section_pixels(shown.as_ref()));
+        });
+    }
+    status(w, section, view, editor, "Part features", |_, _, part| match part {
+        None => "no part".to_owned(),
+        Some((_, history, _)) => features_text(&history),
+    });
+    status(w, section, view, editor, "Part planes", |_, editor, part| {
+        let Some((_, history, _)) = part else {
+            return "no part".to_owned();
+        };
+        let built = cad::evaluate(&history).ok();
+        let planes: Vec<String> = history
+            .features
+            .iter()
+            .filter(|f| f.kind == FeatureKind::Plane && !f.suppressed)
+            .map(|f| {
+                let z = built
+                    .as_ref()
+                    .and_then(|b| b.anchor_mm(&cad::Reference::new(f.id, "plane", "base")))
+                    .map_or("unresolved".to_owned(), |p| format!("z = {} mm", number(p[2])));
+                let chosen = if editor.plane.get() == Some(f.id) {
+                    " (chosen)"
+                } else {
+                    ""
+                };
+                format!("plane {} at {z}{chosen}", f.id.0)
+            })
+            .collect();
+        if planes.is_empty() {
+            "no plane · press Add plane".to_owned()
+        } else {
+            planes.join(" · ")
+        }
+    });
+    let (v, e) = (view.clone(), editor.clone());
+    let measures = w.memo(move |w| {
+        let _ = w.get(e.tick);
+        let Some(shared) = v.shared(w) else { return None };
+        let _ = w.get(shared.turn);
+        let (path, history, _) = current(&shared, &e)?;
+        let result = match cad::evaluate(&history) {
+            Err(failures) => (
+                format!("The accepted part fails: {}", cad::describe(&failures)),
+                "Volume unavailable".to_owned(),
+            ),
+            Ok(built) if !built.has_body() => (
+                "Constrain a sketch on a plane and extrude it.".to_owned(),
+                "no body yet".to_owned(),
+            ),
+            Ok(built) if built.solid.volume_mm3 > 0. => (
+                solid_text(&built),
+                format!("{} mm³ accepted", number(built.solid.volume_mm3)),
+            ),
+            Ok(built) => {
+                let volume = e.solids.measured_volume(w, &v, &e).or_else(|| {
+                    exchange::checked_record(&shared.session.borrow(), lince_world::cad::exchange::part_of(&path)?, &history)
+                        .ok().map(|record| record.mass().0)
+                });
+                match volume {
+                    Some(volume) => (
+                        format!("Kernel measurement · {} body(ies)", built.bodies.len()),
+                        format!("{} mm³ measured", number(volume)),
+                    ),
+                    None => (
+                        "Choose Evaluate solids to measure this part.".to_owned(),
+                        "Volume pending".to_owned(),
+                    ),
+                }
+            }
+        };
+        Some(result)
+    });
+    value(w, section, "Solid properties", move |w| {
+        Arc::from(w.read(measures).map(|pair| pair.0).unwrap_or_default())
+    });
+    value(w, section, "Part volume", move |w| {
+        Arc::from(w.read(measures).map(|pair| pair.1).unwrap_or_default())
+    });
+    value_line(w, section, view, editor, "Bracket reference", |_, _, part| {
+        let Some((_, history, _)) = part else {
+            return "no part".to_owned();
+        };
+        bracket_reference(&history)
+    });
+    status(w, section, view, editor, "Part mounts", |_, _, part| {
+        let Some((_, history, _)) = part else {
+            return "no part".to_owned();
+        };
+        match cad::evaluate(&history) {
+            Ok(built) => {
+                let mounts = part_edit::mounts(&history, &built);
+                if mounts.is_empty() {
+                    "no mounts · cut a hole or hold a face".to_owned()
+                } else {
+                    mounts
+                        .iter()
+                        .map(|m| m.to_string())
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                }
+            }
+            Err(_) => "no mounts: the accepted part fails".to_owned(),
+        }
+    });
+}
+
 fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_field: NodeIdx) {
+    editor.comparison_inputs.borrow_mut().take();
     let refuse = |w: &mut World, why: String| w.set(editor.kernels, Arc::from(why));
     let Some(shared) = view.shared(w) else {
         return refuse(w, "Refused: open or start a project first.".into());
@@ -899,6 +934,10 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
         Ok(cancel) => Arc::new(cancel),
         Err(e) => return refuse(w, format!("Refused: no cancel handle ({e}).")),
     };
+    let snapshot = match exchange::Snapshot::freeze(&shared, &path, &Default::default()) {
+        Ok(snapshot) => snapshot,
+        Err(why) => return refuse(w, why),
+    };
     *editor.comparing.borrow_mut() = Some(cancel.clone());
     w.set(
         editor.kernels,
@@ -920,9 +959,14 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
             kernels::compare_shapes(&[shape], &cancel).map(|c| summary(&c, &plate, &analytic))
         },
         move |w, outcome: Result<String, String>| {
-            e.comparing.borrow_mut().take();
+            if e.comparing.borrow_mut().take().is_none_or(|cancel| cancel.is_cancelled()) {
+                return w.set(e.kernels, Arc::from("Comparison cancelled."));
+            }
             let text = match outcome {
-                Ok(text) => format!("{path} · {text}"),
+                Ok(text) => {
+                    *e.comparison_inputs.borrow_mut() = Some(snapshot);
+                    format!("{path} · {text}")
+                }
                 Err(why) => format!("{path} · no comparison: {why}"),
             };
             w.set(e.kernels, Arc::from(text));
@@ -1235,7 +1279,7 @@ fn propose(
                 path,
                 base,
                 preview,
-                sources: Vec::new(),
+                import: None,
             });
             editor.bump(w);
             view.say(w, format!("Previewed, not accepted: {text}"));
@@ -1284,19 +1328,20 @@ fn accept(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>) {
         path: proposal.path.clone(),
         features: bytes.clone(),
     };
-    let edit = if proposal.sources.is_empty() {
-        part
+    let edit = if let Some(source) = &proposal.import {
+        let session = shared.session.borrow();
+        if let Err(why) = source.check(&session, &proposal.path) {
+            drop(session);
+            editor.proposal.borrow_mut().take();
+            editor.bump(w);
+            return view.say(w, format!("Not accepted: {why}"));
+        }
+        match source.edit(&session) {
+            Some(source) => Edit::Batch(vec![source, part]),
+            None => part,
+        }
     } else {
-        let mut edits: Vec<Edit> = proposal
-            .sources
-            .iter()
-            .map(|(path, bytes)| Edit::Source {
-                path: path.clone(),
-                bytes: bytes.clone(),
-            })
-            .collect();
-        edits.push(part);
-        Edit::Batch(edits)
+        part
     };
     super::apply_edit(
         w,
@@ -1462,6 +1507,11 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Edit
             }
         },
     );
+}
+
+fn labeled_field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
+    let column = look::form_column(w, row, width.max(116.));
+    look::field(w, column, name, initial, 64)
 }
 
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
@@ -1764,7 +1814,7 @@ fn solid_text(built: &Built) -> String {
 fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
     let [width, height] = [SECTION[0] as usize, SECTION[1] as usize];
     let mut pixels = vec![0u8; width * height * 4];
-    let body = built.filter(|b| b.has_body());
+    let body = built.filter(|b| b.solid.volume_mm3 > 0.);
     for y in 0..height {
         for x in 0..width {
             let mut colour = [32, 36, 40, 255];

@@ -2844,6 +2844,7 @@ mod tests {
             "ailuros_bracket_part",
             "ailuros_sketch",
             "ailuros_solids",
+            "ailuros_solid_exchange",
             "ailuros_mount_study",
             "ailuros_material_assign",
             "ailuros_material_evidence",

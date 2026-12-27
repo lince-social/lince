@@ -824,10 +824,10 @@ fn sheet(
     if closed {
         stock = Some((extent(built.solid.extent_mm), "its extent".to_owned()));
     } else if stock.is_none()
-        && let Some(path) = x::part_of(part).map(x::record_path)
-        && let Some(bytes) = session.bytes_of(&path)
+        && let Some(name) = x::part_of(part)
     {
-        match x::Record::from_json(bytes).and_then(|r| r.at(&history.revision()).map(|r| r.extent()))
+        let path = x::record_path(name);
+        match super::super::part::exchange::checked_record(session, name, &history).map(|r| r.extent())
         {
             Ok(e) => stock = Some((extent(e), format!("the kernel's extent in {path}"))),
             Err(why) => unresolved.push(format!("no stock size: {why}")),

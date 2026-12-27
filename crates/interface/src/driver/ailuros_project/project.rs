@@ -146,8 +146,7 @@ pub(super) fn inventory(session: &Session) -> Result<Vec<Item>, String> {
     Inventory::from_json(&file.bytes).map(|inv| inv.items).map_err(|e|e.to_string())
 }
 
-pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
-    let section = group(w, body, "Project");
+fn open_status(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "Unavailable on open", move |w| {
@@ -168,6 +167,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             shared.work.member_panels.implementations(&shared.session.borrow())
         });
     }
+}
+
+pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
+    let section = group(w, body, "Project");
+    super::when_open(w, section, view, open_status);
     lists(w, section, view);
     super::studies::portable::controls(w, section, view);
     saves(w, section, view);

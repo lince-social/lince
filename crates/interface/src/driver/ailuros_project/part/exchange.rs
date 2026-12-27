@@ -21,7 +21,7 @@ use lince_world::cad::history::{self as cad, FeatureKind, History};
 use lince_world::cad::solid::{Axis, Frame, Program, Step};
 
 use super::super::{Castle, caption, value};
-use super::{Editor, Proposal, current, field, status};
+use super::{Editor, Proposal, current, labeled_field, status};
 
 const PRODUCER: &str = "Lince brepkit cad.exchange/1";
 
@@ -48,8 +48,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         "",
         1024,
     );
-    caption(w, row, "Import name");
-    let name_field = field(w, row, "Import name", "foreign", 110.);
+    let name_field = labeled_field(w, row, "Import name", "foreign", 110.);
     {
         let (v, e, ex) = (view.clone(), editor.clone(), ex.clone());
         look::button(w, row, "Import STEP", move |w| {
@@ -62,12 +61,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         let (v, e, ex) = (view.clone(), editor.clone(), ex.clone());
         look::button(w, row, "Export STEP", move |w| export(w, &v, &e, &ex, None));
     }
-    caption(w, row, "3MF tolerance");
-    let tolerance_field = field(w, row, "3MF tolerance", "0.01", 60.);
-    caption(w, row, "Print orientation");
-    let orientation_field = field(w, row, "Print orientation", "+z", 50.);
-    caption(w, row, "Slicer extensions");
-    let extensions_field = field(w, row, "Slicer extensions", "production", 130.);
+    let tolerance_field = labeled_field(w, row, "3MF tolerance", "0.01", 60.);
+    let orientation_field = labeled_field(w, row, "Print orientation", "+z", 50.);
+    let extensions_field = labeled_field(w, row, "Slicer extensions", "production", 130.);
     {
         let (v, e, ex) = (view.clone(), editor.clone(), ex.clone());
         look::button(w, row, "Export 3MF", move |w| {
@@ -171,18 +167,42 @@ pub(crate) fn solid_record(session: &Session, part_path: &str) -> Result<Record,
         .bytes_of(part_path)
         .ok_or_else(|| format!("the project holds no {part_path}"))
         .and_then(|bytes| cad::from_json(bytes).map_err(|e| e.to_string()))?;
+    checked_record(session, part, &history)
+}
+
+pub(crate) fn checked_record(session: &Session, part: &str, history: &History) -> Result<Record, String> {
     let path = x::record_path(part);
     let bytes = session
         .bytes_of(&path)
         .ok_or_else(|| format!("{path} is not derived yet: press Export STEP"))?;
     let record = Record::from_json(bytes)?;
-    record.at(&history.revision()).cloned()
+    record.at(&history.revision())?;
+    if record.part != part {
+        return Err(format!("{path} measures a different part. Export it again."));
+    }
+    check_imports(session, history)?;
+    session.require_current(&path)?;
+    Ok(record)
+}
+
+fn check_imports(session: &Session, history: &History) -> Result<(), String> {
+    for (id, imported) in &history.imports {
+        if history.feature(*id).is_some_and(|f| !f.suppressed)
+            && session.sources().get(&imported.file).map(|s| &s.digest) != Some(&imported.sha256)
+        {
+            return Err(format!("{} changed or is missing. Reimport it before using this part.", imported.file));
+        }
+    }
+    Ok(())
 }
 
 fn freshness_text(session: &Session, path: &str, history: &History) -> String {
     let Some(part) = x::part_of(path) else {
         return format!("{path} is not a part this editor exports");
     };
+    if let Err(why) = check_imports(session, history) {
+        return format!("Stale result · {why}");
+    }
     let now = history.revision();
     let (step_path, build_path) = (x::step_path(part), x::build_path(part));
     let digest = |p: &str| session.bytes_of(p).map(sha256_hex);
@@ -204,6 +224,53 @@ fn freshness_text(session: &Session, path: &str, history: &History) -> String {
     )
 }
 
+#[derive(Clone)]
+pub(super) struct ImportSource {
+    path: String,
+    previous: Option<String>,
+    bytes: Vec<u8>,
+}
+
+impl ImportSource {
+    fn new(session: &Session, path: String, bytes: Vec<u8>) -> Self {
+        let previous = session.sources().get(&path).map(|s| s.digest.clone());
+        Self { path, previous, bytes }
+    }
+
+    pub(super) fn check(&self, session: &Session, part: &str) -> Result<(), String> {
+        let held = session.sources().get(&self.path);
+        if held.is_some_and(|s| s.bytes == self.bytes) {
+            return Ok(());
+        }
+        if held.map(|s| &s.digest) != self.previous.as_ref() {
+            return Err(format!("{} changed during import. Preview the file again.", self.path));
+        }
+        for (path, source) in session.sources() {
+            if path == part || x::part_of(path).is_none() {
+                continue;
+            }
+            if let Ok(history) = cad::from_json(&source.bytes)
+                && history.imports.values().any(|i| i.file == self.path)
+            {
+                return Err(format!(
+                    "{} is used by {path}. Choose a different Import name to keep both files.",
+                    self.path
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn edit(&self, session: &Session) -> Option<lince_ailuros_project::session::Edit> {
+        (session.bytes_of(&self.path) != Some(self.bytes.as_slice())).then(|| {
+            lince_ailuros_project::session::Edit::Source {
+                path: self.path.clone(),
+                bytes: self.bytes.clone(),
+            }
+        })
+    }
+}
+
 fn import(
     w: &mut World,
     view: &Rc<Castle>,
@@ -222,6 +289,8 @@ fn import(
     if ex.running.borrow().is_some() {
         return refuse(w, "An exchange is already running: wait for it or cancel it.".into());
     }
+    editor.proposal.borrow_mut().take();
+    editor.bump(w);
     let name = look::field_text(w, name_field).trim().to_owned();
     if !x::valid_name(&name) {
         return refuse(
@@ -241,6 +310,11 @@ fn import(
         Ok(bytes) => bytes,
         Err(why) => return refuse(w, format!("Refused: {why}.")),
     };
+    let source = ImportSource::new(&shared.session.borrow(), target.clone(), bytes);
+    if let Err(why) = source.check(&shared.session.borrow(), &path) {
+        return refuse(w, format!("Refused: {why}"));
+    }
+    let owner = Rc::downgrade(&shared.session);
     let cancel = match Cancel::new() {
         Ok(cancel) => Arc::new(cancel),
         Err(e) => return refuse(w, format!("Refused: no cancel handle ({e}).")),
@@ -254,13 +328,18 @@ fn import(
         )),
     );
     let (v, e, x2) = (view.clone(), editor.clone(), ex.clone());
-    let sent = bytes.clone();
+    let sent = source.bytes.clone();
     let file = target.clone();
     crate::study_waiter::wait(
         w,
         move || evaluator::import(&file, &sent, &cancel),
         move |w, outcome: Result<ImportReport, String>| {
-            x2.running.borrow_mut().take();
+            if x2.running.borrow_mut().take().is_none_or(|c| c.is_cancelled()) {
+                return w.set(x2.report, Arc::from("Import cancelled."));
+            }
+            if v.shared(w).is_none_or(|s| !owner.ptr_eq(&Rc::downgrade(&s.session))) {
+                return w.set(x2.report, Arc::from("Project changed during import."));
+            }
             let report = match outcome {
                 Ok(report) => report,
                 Err(why) => {
@@ -276,8 +355,7 @@ fn import(
                 history,
                 name,
                 imported,
-                target,
-                bytes,
+                source,
             };
             preview_import(w, &v, &e, read);
         },
@@ -319,8 +397,7 @@ struct ReadFile {
     history: History,
     name: String,
     imported: x::Imported,
-    target: String,
-    bytes: Vec<u8>,
+    source: ImportSource,
 }
 
 fn preview_import(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, read: ReadFile) {
@@ -329,9 +406,9 @@ fn preview_import(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, read: R
         history: read_from,
         name,
         imported,
-        target,
-        bytes,
+        source,
     } = read;
+    let target = &source.path;
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project first.");
     };
@@ -346,7 +423,7 @@ fn preview_import(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, read: R
     }
     let existing = history.features.iter().find(|f| {
         f.kind == FeatureKind::Import
-            && history.imports.get(&f.id).is_some_and(|i| i.file == target)
+            && history.imports.get(&f.id).is_some_and(|i| i.file == *target)
     });
     let change = match existing {
         Some(f) => Change::Reimport {
@@ -355,26 +432,23 @@ fn preview_import(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, read: R
         },
         None => Change::Import { name, imported },
     };
-    let held = shared.session.borrow().bytes_of(&target).map(<[u8]>::to_vec);
-    let sources = if held.as_deref() == Some(bytes.as_slice()) {
-        Vec::new()
-    } else {
-        vec![(target.clone(), bytes)]
-    };
+    if let Err(why) = source.check(&shared.session.borrow(), &path) {
+        return view.say(w, format!("Not previewed: {why}"));
+    }
     let previewed = part_edit::preview_with(&history, &change, &mut editor.rebuilds.borrow_mut());
     match previewed {
         Ok(preview) => {
-            let text = preview.to_string();
+            let text = format!("{preview}. Accept change keeps {target} with it.");
             *editor.proposal.borrow_mut() = Some(Proposal {
                 path: now_path,
                 base,
                 preview,
-                sources,
+                import: Some(source),
             });
             editor.bump(w);
             view.say(
                 w,
-                format!("Previewed, not accepted: {text}. Accept change keeps {target} with it."),
+                format!("Previewed, not accepted: {text}"),
             );
         }
         Err(e) => view.say(w, format!("Refused: {e}. The part is unchanged.")),
@@ -386,6 +460,7 @@ pub(super) fn attach(session: &Session, program: &mut Program) -> Result<(), Str
 }
 
 pub(super) struct Snapshot {
+    path: String,
     owner: std::rc::Weak<RefCell<Session>>,
     read: super::super::studies::Inputs,
 }
@@ -395,7 +470,22 @@ impl Snapshot {
         let s = shared.session.borrow();
         read.add(&s, path)?;
         for imported in imported_files(program) { read.add(&s, &imported)?; }
-        Ok(Self { owner:Rc::downgrade(&shared.session), read })
+        Ok(Self { path: path.to_owned(), owner: Rc::downgrade(&shared.session), read })
+    }
+
+    pub(super) fn stale(&self, w: &mut World, view: &Castle, editor: &Editor) -> Option<String> {
+        let _ = w.get(editor.tick);
+        let Some(shared) = view.shared(w) else {
+            return Some("Reopen the original project.".into());
+        };
+        let _ = w.get(shared.turn);
+        if let Err(why) = self.current(&shared) {
+            return Some(why);
+        }
+        if current(&shared, editor).is_none_or(|(path, _, _)| path != self.path) {
+            return Some(format!("The result belongs to {}.", self.path));
+        }
+        None
     }
 
     pub(super) fn current(&self, shared:&super::Shared) -> Result<(),String> {

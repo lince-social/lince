@@ -324,7 +324,7 @@ fn em_the_panel_lists_the_selection_and_deletes_it_through_the_stage() {
     assert_eq!(rig.value(Role::Label, "Selection count"), "2 selected");
     assert!(rig.has(Role::ListItem, "Todo 3") && rig.has(Role::ListItem, "Todo 1"));
     let selection = rect(&rig, Role::Label, "Selection count");
-    let settings = rect(&rig, Role::Button, "Reload workspace settings");
+    let settings = rect(&rig, Role::Button, "Save workspace now");
     assert!(selection[1] < settings[1]);
     assert!(
         !rig.has(Role::Button, "Edit native component"),
@@ -522,15 +522,15 @@ fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
 }
 
 #[test]
-fn em_reload_stays_inside_the_panel_and_reports_the_current_settings_file() {
-    let name = "Reload workspace settings";
+fn em_save_now_stays_inside_the_panel_and_reports_the_current_workspace_file() {
+    let name = "Save workspace now";
     for size in [[360., 640.], [1600., 900.]] {
         let (mut rig, ws, _) = start(size, 1.);
         let m = ws.model();
         rig.click(Role::Button, toolbar::EDIT_OFF);
         let panel = rect(&rig, Role::Group, "Edit panel");
         let reload = rig.find(Role::Button, name);
-        for path in [format!("/scratch/{}/settings.toml", "folder/".repeat(25)), "next.toml".into()] {
+        for path in [format!("/scratch/{}/Workspace.lingua", "folder/".repeat(25)), "next.lingua".into()] {
             let mut settings = m.settings_now(&rig.d.c.w);
             settings.settings_path = path.clone().into();
             rig.w().set(m.settings, settings);
@@ -544,11 +544,11 @@ fn em_reload_stays_inside_the_panel_and_reports_the_current_settings_file() {
             assert_eq!(rows.semantics[&reload].value.as_deref(), Some(path.as_str()));
             assert_eq!(
                 rows.handlers[&reload].tooltip.as_deref(),
-                Some(format!("{name} from {path}").as_str())
+                Some(format!("Synchronize workspace changes with {path}").as_str())
             );
         }
         rig.click_node(reload);
-        assert_eq!(program(&mut rig, &ws), [Op::ReloadWorkspaceSettings]);
+        assert_eq!(program(&mut rig, &ws), [Op::SaveWorkspaceNow]);
     }
 }
 

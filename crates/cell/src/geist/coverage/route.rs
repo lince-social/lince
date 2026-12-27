@@ -48,6 +48,7 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
         ("desktop", "document" | "component" | "properties") =>
             "interface/src/geist/document.rs::invoke",
         ("desktop", "presentation") => "interface/src/geist/presentation.rs::invoke",
+        ("desktop", "appearance") => "interface/src/theme/live.rs::invoke",
         ("desktop", "files") => "interface/src/geist/files.rs::invoke",
         ("desktop", "display") => "interface/src/geist/display.rs::invoke",
         ("desktop","topology"|"board-arrangement")=>"interface/src/geist/canvas.rs::invoke",
@@ -138,6 +139,8 @@ fn subject<'a>(family: &'a str, member: &str) -> &'a str {
         "space-map" => "mounted Map sources panel",
         "space-navigation"|"space-view" => "mounted Map placement",
         "simulation-native"|"simulation-command"=>"mounted Simulation Castle",
+        "appearance" if matches!(member,"profile"|"profile-token") => "independent local profile decision",
+        "appearance" => "named input and palette on one mounted Sand",
         "desktop-preferences" => "local desktop preferences and prepared program drafts",
         "desktop-opening" => "opening rules of the current desktop",
         "desktop-mode" => "named Park output and its current trial",
@@ -182,7 +185,7 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
         | "insight" | "insight-control" | "insight-panel" | "insight-update" | "fiote-voice"
         | "space-configuration" | "space-map" | "space-navigation" | "space-view"
         | "simulation-native" | "simulation-command"
-        | "desktop-preferences" | "desktop-opening" | "desktop-mode" | "desktop-session"
+        | "desktop-preferences" | "desktop-opening" | "desktop-mode" | "desktop-session" | "appearance"
         | "studio" | "controller" | "controller-file" | "controller-service"
         | "media-request" | "speech" | "video" | "call" | "call-start"
         | "placement" | "mesh" | "imported" | "desk" | "simulation" => Some(format!("{family}/{member}")),
@@ -220,6 +223,7 @@ pub(super) fn restriction(family: &str, member: &str) -> Option<&'static str> {
         return Some("Requires direct one-use preparation on the panel. Only null args cross the binding.");
     }
     match (family, member) {
+        ("mutation","owner-edit")=>Some("Requires the registered local editor and its one-use proposal. Unavailable to saved bindings."),
         ("topology","undo")=>Some("Requires a global-scene-history grant and review at the current scene version"),
         ("shortcuts","edit.undo"|"edit.redo")=>Some("Requires explicit global-scene-history authority"),
         ("workspace","run-command")=>Some("Undo and redo require explicit global-scene-history authority"),
@@ -255,6 +259,7 @@ fn scoped_handler(family: &str, member: &str) -> Option<&'static str> {
         ("desktop-reads", "event") => Some("interface/src/geist/events.rs::read"),
         ("desktop-reads", "area-event") => Some("interface/src/geist/area.rs::read"),
         ("desktop-reads", "control") => Some("interface/src/geist/control.rs::read"),
+        ("desktop-reads", "appearance") => Some("interface/src/theme/inspect.rs::read"),
         ("desktop-reads", "component" | "document") => Some("interface/src/geist/document.rs::read"),
         ("desktop-reads", "window") => Some("interface/src/geist/presentation.rs::inspect"),
         ("desktop-reads", "item") => Some("interface/src/geist/workspace.rs::inspect"),
@@ -566,7 +571,10 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
                 add("readback","nucleus/src/canvas/state.rs::handle")?;
             }
         }
-        if matches!(family,"mutation"|"canvas-components"|"canvas-settings")
+        if family=="mutation" && member=="owner-edit" {
+            add("registered editor","interface/src/canvas_host/editor.rs::commit_editor")?;
+            add("guard and receipt","nucleus/src/canvas/state.rs::accept_owner_edit")?;
+        } else if matches!(family,"mutation"|"canvas-components"|"canvas-settings")
             || (family=="canvas" && member=="mutate") {
             add("guard and receipt","nucleus/src/canvas/state.rs::mutate")?;
             add("native edit","nucleus/src/canvas/state/mutation.rs::apply")?;

@@ -15,9 +15,11 @@ pub const MAX_STATE_PLACEMENTS: usize = 16_384;
 
 pub mod appearance;
 pub mod authoring;
+pub mod declaration;
 pub mod room;
 pub mod scene;
 mod state;
+pub mod style;
 mod validation;
 
 #[cfg(test)]
@@ -228,6 +230,8 @@ pub struct View {
 #[serde(deny_unknown_fields)]
 pub struct Pinned {
     pub anchor: [f64; 2],
+    #[serde(default)]
+    pub offset: [f64; 2],
     pub scale: f64,
 }
 
@@ -258,9 +262,32 @@ impl Default for Spatial {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LayoutFlag {
+    Floating,
+    Minimised,
+    Maximised,
+    Fullscreen,
+    WindowedFullscreen,
+    Scratch,
+    CameraBound,
+    EventBoundary,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Metadata {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub layout_flags: std::collections::BTreeSet<LayoutFlag>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<declaration::Visibility>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tokens: style::Tokens,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub paint: BTreeMap<String, style::Paint>,
     #[serde(default)]
     pub room: Option<room::Room>,
     #[serde(default)]
@@ -284,6 +311,14 @@ pub struct Metadata {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Workspace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tiling: Option<declaration::tiling::Tiling>,
+    #[serde(default)]
+    pub dynamics: declaration::Dynamics,
+    #[serde(default, skip_serializing_if = "declaration::Environment::is_empty")]
+    pub environment: declaration::Environment,
+    #[serde(default)]
+    pub style: style::Style,
     pub id: u64,
     pub name: String,
     pub center: [f64; 2],
@@ -313,6 +348,16 @@ pub struct Snapshot {
     pub next_offset: Option<usize>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Editor {
+    Kanban,
+    Topology,
+    Material,
+    Physical,
+    Presentation,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
 #[expect(
@@ -320,6 +365,59 @@ pub struct Snapshot {
     reason = "AddWithMetadata retains its public inline component and metadata"
 )]
 pub enum Mutation {
+    #[schemars(description = "Only the registered local editor may submit the matching live proposal.")]
+    OwnerEdit {
+        workspace: u64,
+        owner: Editor,
+        digest: [u8; 32],
+    },
+    CreateFrom {
+        source: String,
+    },
+    SetTiling {
+        workspace: u64,
+        layout: Option<declaration::tiling::Tiling>,
+    },
+    SetEnvironment {
+        workspace: u64,
+        value: declaration::Environment,
+    },
+    SetDynamics {
+        workspace: u64,
+        value: declaration::Dynamics,
+    },
+    SetTheme {
+        workspace: u64,
+        value: Option<String>,
+    },
+    DefineTheme {
+        workspace: u64,
+        name: String,
+        theme: Option<style::Theme>,
+    },
+    SetPaint {
+        workspace: u64,
+        placement: String,
+        token: String,
+        binding: Option<style::Paint>,
+    },
+    SetToken {
+        workspace: u64,
+        #[serde(default)]
+        placement: Option<String>,
+        #[serde(default)]
+        theme: Option<String>,
+        token: String,
+        value: Option<String>,
+    },
+    Batch {
+        mutations: Vec<Mutation>,
+    },
+    SetSetting {
+        placement: String,
+        key: String,
+        value: Value,
+    },
     SetRoomMembers {
         members: BTreeMap<String, Option<room::Member>>,
     },
@@ -361,6 +459,10 @@ pub enum Mutation {
     Configure {
         placement: String,
         component: Component,
+    },
+    Stack {
+        placement: String,
+        above: Option<String>,
     },
     Move {
         placement: String,
@@ -476,6 +578,8 @@ pub enum Response {
     },
     Registry {
         components: Vec<Descriptor>,
+        #[serde(default)]
+        contracts: BTreeMap<String, declaration::fields::Contract>,
     },
     Receipt {
         receipt: Receipt,

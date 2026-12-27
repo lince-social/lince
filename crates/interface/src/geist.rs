@@ -56,7 +56,10 @@ pub(crate) fn attach(
         }),
     )?;
     let emitter = lease.emitter();
-    poster.post(move |w| events::attach(w, emitter));
+    poster.post(move |w| {
+        crate::theme::live::release(w, None);
+        events::attach(w, emitter);
+    });
     Ok(lease)
 }
 
@@ -77,7 +80,14 @@ pub(crate) fn install(w: &mut World) {
 #[async_trait::async_trait]
 impl Owner for Desktop {
     async fn handle(&self, actor: Option<&str>, intent: Intent) -> Result<Value, String> {
-        if actor.is_some() {
+        if engine::operation_origin::is_delegated()
+            && matches!(&intent, Intent::Read(call) | Intent::Check(call) | Intent::Apply { call, .. }
+                if call.member.starts_with("sync-workspace/") || call.member == "sync-request/Workspace")
+        {
+            return Err("Workspace sharing requires a verified participant on this host.".into());
+        }
+        if actor.is_some() || (engine::operation_origin::is_fiote()
+            && !matches!(&intent, Intent::Describe(_))) {
             return Err("This presentation belongs to the local operator".into());
         }
         if files::handles(&intent) {
@@ -95,6 +105,14 @@ impl Owner for Desktop {
         } else {
             (Some(self.capacity.try_acquire().map_err(|_| "Content is busy")?), None)
         };
+        if workspace::lifecycle::handles(&intent) {
+            return tokio::time::timeout(
+                Duration::from_secs(5),
+                workspace::lifecycle::dispatch(&self.poster, self.session, intent),
+            )
+            .await
+            .map_err(|_| "Workspace action expired")?;
+        }
         let (sender, receiver) = tokio::sync::oneshot::channel();
         let session = self.session;
         let press = engine::geist::current_press();
@@ -111,6 +129,7 @@ impl Owner for Desktop {
                 features::dispatch(w, intent, sender);
             } else if crate::driver::bench_castle::owner::handles(&intent) {
                 if let Intent::Release(binding) = &intent {
+                    crate::theme::live::release(w, Some(binding));
                     media::release(w, binding);
                     sync::release(w, binding);
                     voice::release(w, binding);
@@ -169,6 +188,7 @@ fn handle(w: &mut World, intent: Intent, session: bool) -> Result<Value, String>
             insight::read(w,&call,session),
         Intent::Read(call) => match call.member.as_str() {
             "control" => control::read(w, &call),
+            "appearance" => crate::theme::inspect::read(w, &call),
             "organ" | "castle" => features::read(w, &call),
             "event" => events::read(w, &call),
             "area-event" => area::read(w, &call),
@@ -197,10 +217,15 @@ fn handle(w: &mut World, intent: Intent, session: bool) -> Result<Value, String>
             if media_controls::handles(&call.member) {
                 media_controls::consume(w,&checked,&binding,&ticket)?;
             }
-            let outcome = route(w, call, session, Some(binding))?;
+            let outcome = if crate::theme::live::handles(&call.member) {
+                crate::theme::live::apply(w, &call, &binding, &ticket, expires_at_ms)?
+            } else {
+                route(w, call, session, Some(binding))?
+            };
             Ok(json!({"ticket":ticket,"owner":"desktop","outcome":outcome}))
         }
         Intent::Release(binding) => Ok(json!({"holds":0,"released_media":media::release(w, &binding),
+            "released_paint":crate::theme::live::release(w, Some(&binding)),
             "released_sync":sync::release(w,&binding),
             "released_voice":voice::release(w,&binding),
             "released_simulation":simulation::release(w,&binding)})),
@@ -215,7 +240,9 @@ fn route(w: &mut World, call: Call, session: bool, binding: Option<nucleus::geis
     if w.pressed.is_some() {
         return Err("Manual input has priority".into());
     }
-    if insight::handles(&call.member) {
+    if crate::theme::live::handles(&call.member) {
+        crate::theme::live::check(w, &call)
+    } else if insight::handles(&call.member) {
         insight::invoke(w,&call,session,apply)
     } else if call.member.starts_with("fiote-voice/") {
         voice::invoke(w,&call,session,binding)

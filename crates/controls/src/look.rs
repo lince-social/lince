@@ -565,12 +565,7 @@ pub fn choice(
     cursor: impl Fn(&mut World) -> bool + 'static,
     preview: impl Fn(&mut World, bool) + 'static,
 ) {
-    let mark = w.node(
-        row,
-        NodeKind::Box,
-        LayoutStyle::default().fixed(3.0, BODY),
-        Visual::NONE,
-    );
+    let mark = choice_mark(w, row);
     let hover = w.signal(false);
     w.on_hover(row, move |w, _, over| {
         w.set(hover, over);
@@ -580,35 +575,55 @@ pub fn choice(
         let chosen = selected(w);
         let over = w.get(hover);
         let active = cursor(w);
-        let fill = choice_fill(chosen, over);
         w.track_theme();
-        let theme = w.theme_of(w.rows.item[row as usize]);
-        let ink = theme.readable_text_on(INK, if fill == 0 { SURFACE } else { fill });
-        w.set_visual(
-            row,
-            Visual {
-                fill,
-                radius: RADIUS,
-                border: LINE,
-                border_colour: if active { ink } else { 0 },
-                shadow: None,
-            },
-        );
-        w.set_visual(
-            mark,
-            Visual {
-                fill: if chosen { ink } else { 0 },
-                radius: 1.5,
-                ..Visual::NONE
-            },
-        );
-        if let Some(sem) = w.rows.semantics.get_mut(&row)
-            && sem.selected != Some(chosen)
-        {
-            sem.selected = Some(chosen);
-            w.sem_dirty.insert(row);
-        }
+        paint_choice(w, row, mark, chosen, over, active);
     });
+}
+
+pub(crate) fn choice_mark(w: &mut World, row: NodeIdx) -> NodeIdx {
+    w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default().fixed(3.0, BODY),
+        Visual::NONE,
+    )
+}
+
+pub(crate) fn paint_choice(
+    w: &mut World,
+    row: NodeIdx,
+    mark: NodeIdx,
+    chosen: bool,
+    over: bool,
+    active: bool,
+) {
+    let fill = choice_fill(chosen, over);
+    let theme = w.theme_of(w.rows.item[row as usize]);
+    let ink = theme.readable_text_on(INK, if fill == 0 { SURFACE } else { fill });
+    w.set_visual(
+        row,
+        Visual {
+            fill,
+            radius: RADIUS,
+            border: LINE,
+            border_colour: if active { ink } else { 0 },
+            shadow: None,
+        },
+    );
+    w.set_visual(
+        mark,
+        Visual {
+            fill: if chosen { ink } else { 0 },
+            radius: 1.5,
+            ..Visual::NONE
+        },
+    );
+    if let Some(sem) = w.rows.semantics.get_mut(&row)
+        && sem.selected != Some(chosen)
+    {
+        sem.selected = Some(chosen);
+        w.sem_dirty.insert(row);
+    }
 }
 
 pub fn button_layout() -> LayoutStyle {

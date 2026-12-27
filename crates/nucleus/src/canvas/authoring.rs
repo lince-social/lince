@@ -132,6 +132,17 @@ pub struct Edits {
     pub groups: BTreeMap<String, Vec<String>>,
 }
 
+pub fn semantic_reference(usage: &str, name: &str) -> bool {
+    matches!(
+        (usage, name),
+        ("background" | "border" | "text", "Surface" | "Ink" | "Accent" | "Warning" | "Error" | "SandInk")
+            | ("font-size", "FontSize")
+            | ("radius", "Roundness")
+            | ("spacing", "Spacing")
+            | ("padding", "Padding")
+    )
+}
+
 pub fn part_id(id: &str) -> Result<(), String> {
     if id.is_empty() || id.len() > 512 || id.chars().any(char::is_control) {
         Err("Use a nonempty stable part identity of at most 512 bytes.".into())
@@ -143,6 +154,17 @@ pub fn part_id(id: &str) -> Result<(), String> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "change", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Change {
+    SetToken {
+        part: String,
+        token: String,
+        value: Option<TokenValue>,
+    },
+    ArrangePart {
+        part: String,
+        geometry: Option<Geometry>,
+        order: Option<usize>,
+        parent: Option<String>,
+    },
     SetPart {
         part: String,
         edit: PartEdit,

@@ -9,6 +9,41 @@ use crate::{
     terrain::Anchor,
 };
 
+fn part_paint<'a>(
+    edits: &'a authoring::Edits,
+    name: &str,
+    part: &str,
+) -> Option<(Option<authoring::TokenValue>, Option<&'a str>)> {
+    let edit = edits.parts.get(part)?;
+    let keys: &[&str] = match name {
+        "SandBackground" => &["background", "Background", "BackgroundColor"],
+        "SandBorder" => &["border", "BorderColor"],
+        _ => return None,
+    };
+    let usage = edit.token_uses.get(keys[0]).map(String::as_str);
+    let value = keys.iter().find_map(|key| edit.tokens.get(*key))
+        .or_else(|| usage.and_then(|source| edit.tokens.get(source)))
+        .copied();
+    (value.is_some() || usage.is_some()).then_some((value, usage))
+}
+
+fn replace_component(item: &mut Placement, component: Component) {
+    if !item.metadata.paint.is_empty() {
+        let before = authoring::edits_ref(&item.component);
+        let after = authoring::edits_ref(&component);
+        let replaced = authoring::base(&item.component) != authoring::base(&component);
+        for (name, paint) in &mut item.metadata.paint {
+            if replaced || ["root", "root/0", "face"].iter().any(|part| {
+                before.and_then(|e| part_paint(e, name, part))
+                    != after.and_then(|e| part_paint(e, name, part))
+            }) {
+                paint.paused = true;
+            }
+        }
+    }
+    item.component = component;
+}
+
 impl State {
     pub(super) fn apply(
         &self,
@@ -34,8 +69,48 @@ impl State {
                 Some(next.active_workspace),
             ));
         }
+        if let Mutation::Batch { mutations } = mutation {
+            let mut affected = std::collections::BTreeSet::new();
+            let mut workspaces = std::collections::BTreeSet::new();
+            let creating = matches!(mutations.first(), Some(Mutation::CreateWorkspace { .. }));
+            for member in mutations {
+                let mut resolved;
+                let member = if creating {
+                    resolved = member.clone();
+                    match &mut resolved {
+                        Mutation::SetTheme { workspace, .. }
+                        | Mutation::SetTiling { workspace, .. }
+                        | Mutation::SetEnvironment { workspace, .. }
+                        | Mutation::SetDynamics { workspace, .. }
+                        | Mutation::DefineTheme { workspace, .. }
+                        | Mutation::SetToken { workspace, .. }
+                        | Mutation::AddWithMetadata { workspace, .. } => {
+                            *workspace = self.next_workspace_id
+                        }
+                        _ => (),
+                    }
+                    &resolved
+                } else {
+                    member
+                };
+                let (placements, workspace) = self.apply(next, member)?;
+                affected.extend(placements);
+                workspaces.extend(workspace);
+                if affected.len() > MAX_PLACEMENTS {
+                    return Err("A batch can change at most 256 placements.".into());
+                }
+            }
+            let workspace = if workspaces.len() == 1 {
+                workspaces.pop_first()
+            } else {
+                None
+            };
+            return Ok((affected.into_iter().collect(), workspace));
+        }
+        if Arc::strong_count(next) > 1 {
+            performance::add("canvas-mutation-snapshots-copied", 1);
+        }
         let next = Arc::make_mut(next);
-        performance::add("canvas-mutation-snapshots-copied", 1);
         let require_workspace = |id| {
             if next.workspaces.iter().any(|w| w.id == id) {
                 Ok(())
@@ -44,6 +119,152 @@ impl State {
             }
         };
         match mutation {
+            Mutation::Batch { .. } => unreachable!(),
+            Mutation::OwnerEdit { .. } => Err("Use the registered local editor.".into()),
+            Mutation::CreateFrom { .. } => {
+                Err("Expand the workspace definition before activation.".into())
+            }
+            Mutation::SetTiling { workspace, layout } => {
+                let space = next
+                    .workspaces
+                    .iter_mut()
+                    .find(|space| space.id == *workspace)
+                    .ok_or("Workspace unavailable.")?;
+                let touched = space
+                    .tiling
+                    .iter()
+                    .chain(layout.iter())
+                    .flat_map(|tiling| tiling.members())
+                    .cloned()
+                    .collect::<std::collections::BTreeSet<_>>();
+                if touched.len() > MAX_PLACEMENTS {
+                    return Err("A tiling edit can affect at most 256 items.".into());
+                }
+                space.tiling.clone_from(layout);
+                Ok((touched.into_iter().collect(), Some(*workspace)))
+            }
+            Mutation::SetEnvironment { workspace, value } => {
+                next.workspaces
+                    .iter_mut()
+                    .find(|space| space.id == *workspace)
+                    .ok_or("Workspace unavailable.")?
+                    .environment
+                    .clone_from(value);
+                Ok((vec![], Some(*workspace)))
+            }
+            Mutation::SetDynamics { workspace, value } => {
+                next.workspaces
+                    .iter_mut()
+                    .find(|space| space.id == *workspace)
+                    .ok_or("Workspace unavailable.")?
+                    .dynamics = *value;
+                Ok((vec![], Some(*workspace)))
+            }
+            Mutation::SetTheme { workspace, value } => {
+                next.style_mut(*workspace)?.theme = value.clone();
+                Ok((vec![], Some(*workspace)))
+            }
+            Mutation::DefineTheme {
+                workspace,
+                name,
+                theme,
+            } => {
+                let themes = &mut next.style_mut(*workspace)?.themes;
+                if let Some(theme) = theme {
+                    themes.insert(name.clone(), theme.clone());
+                } else {
+                    themes.remove(name).ok_or("Unknown workspace theme.")?;
+                }
+                Ok((vec![], Some(*workspace)))
+            }
+            Mutation::SetPaint {
+                workspace,
+                placement,
+                token,
+                binding,
+            } => {
+                let item = find(next, placement)?;
+                if item.workspace != *workspace {
+                    return Err("This placement belongs to a different workspace.".into());
+                }
+                if let Some(binding) = binding {
+                    if !binding.paused && authoring::edits_ref(&item.component).is_some_and(|edits| {
+                        ["root", "root/0", "face"].iter().any(|part| part_paint(edits, token, part).is_some())
+                    }) {
+                        return Err("Inherit the part color before resuming live paint.".into());
+                    }
+                    item.metadata.paint.insert(token.clone(), binding.clone());
+                } else if item.metadata.paint.remove(token).is_none() {
+                    return Err("This property has no paint binding.".into());
+                }
+                Ok((vec![placement.clone()], Some(*workspace)))
+            }
+            Mutation::SetToken {
+                workspace,
+                placement,
+                theme,
+                token,
+                value,
+            } => {
+                let tokens = if let Some(id) = placement {
+                    let item = find(next, id)?;
+                    if item.workspace != *workspace {
+                        return Err("This placement belongs to a different workspace.".into());
+                    }
+                    if let Some(paint) = item.metadata.paint.get_mut(token) {
+                        paint.paused = true;
+                    }
+                    &mut item.metadata.tokens
+                } else {
+                    let style = next.style_mut(*workspace)?;
+                    match theme {
+                        Some(name) => {
+                            &mut style
+                                .themes
+                                .get_mut(name)
+                                .ok_or("Unknown workspace theme.")?
+                                .tokens
+                        }
+                        None => &mut style.tokens,
+                    }
+                };
+                if let Some(value) = value {
+                    tokens.insert(token.clone(), value.clone());
+                } else {
+                    tokens
+                        .remove(token)
+                        .ok_or("This token already inherits its value.")?;
+                }
+                Ok((placement.iter().cloned().collect(), Some(*workspace)))
+            }
+            Mutation::SetSetting {
+                placement,
+                key,
+                value,
+            } => {
+                let selected = find(next, placement)?;
+                let base = match &mut selected.component {
+                    Component::Authored { base, .. } => base.as_mut(),
+                    base => base,
+                };
+                let Component::Native { settings, kind, .. } = base else {
+                    return Err("Choose a component with registered settings.".into());
+                };
+                if self
+                    .registry
+                    .iter()
+                    .find(|d| d.kind == *kind)
+                    .and_then(|d| d.settings.get(key))
+                    .is_none_or(|field| matches!(field, crate::canvas::Setting::Text { .. }))
+                {
+                    return Err(
+                        "Use Configure for text and settings that may contain bindings.".into(),
+                    );
+                }
+                settings.insert(key.clone(), value.clone());
+                base.validate(&self.registry, true)?;
+                Ok((vec![placement.clone()], Some(selected.workspace)))
+            }
             Mutation::SetRoomMembers { members } => {
                 if members.is_empty() || members.len() > MAX_PLACEMENTS {
                     return Err("Assign between one and 256 room members at a time.".into());
@@ -63,7 +284,7 @@ impl State {
                 let selected = find(next, placement)?;
                 let component = authoring::rebind(&selected.component, records)?;
                 component.validate(&self.registry, true)?;
-                selected.component = component;
+                replace_component(selected, component);
                 Ok((vec![placement.clone()], Some(selected.workspace)))
             }
             Mutation::Patch { placement, changes } => {
@@ -97,7 +318,7 @@ impl State {
                     edits,
                 };
                 component.validate_snapshot(&self.registry)?;
-                selected.component = component;
+                replace_component(selected, component);
                 Ok((vec![placement.clone()], Some(selected.workspace)))
             }
             Mutation::Duplicate {
@@ -123,6 +344,17 @@ impl State {
                     ]);
                 }
                 duplicate.group = None;
+                duplicate.metadata.target = None;
+                for paint in duplicate.metadata.paint.values_mut() {
+                    paint.paused = true;
+                }
+                if matches!(
+                    duplicate.metadata.visibility,
+                    Some(crate::canvas::declaration::Visibility::Reveal { .. })
+                ) {
+                    duplicate.metadata.visibility =
+                        Some(crate::canvas::declaration::Visibility::OnDemand);
+                }
                 duplicate.selected = false;
                 duplicate.metadata.attachment = None;
                 duplicate.metadata.group_pose = None;
@@ -195,7 +427,7 @@ impl State {
                         "A Fiote composition must retain its protected host and origin.".into(),
                     );
                 }
-                selected.component = component.clone();
+                replace_component(selected, component.clone());
                 Ok((vec![placement.clone()], Some(selected.workspace)))
             }
             Mutation::SetMetadata {
@@ -207,12 +439,45 @@ impl State {
                     selected.metadata.spatial.elevation,
                     selected.metadata.spatial.rotation,
                 );
-                selected.metadata = metadata.clone();
+                if selected.metadata.paint != metadata.paint {
+                    return Err("Use SetPaint to change one paint binding.".into());
+                }
+                let previous = std::mem::replace(&mut selected.metadata, metadata.clone());
+                for (token, paint) in &mut selected.metadata.paint {
+                    if previous.paint.contains_key(token)
+                        && previous.tokens.get(token) != metadata.tokens.get(token)
+                    {
+                        paint.paused = true;
+                    }
+                }
                 if selected.metadata.room_member.is_some() {
                     selected.metadata.spatial.elevation = projected_pose.0;
                     selected.metadata.spatial.rotation = projected_pose.1;
                 }
                 Ok((vec![placement.clone()], Some(selected.workspace)))
+            }
+            Mutation::Stack { placement, above } => {
+                let from = next
+                    .placements
+                    .iter()
+                    .position(|p| p.id == *placement)
+                    .ok_or("The placement no longer exists.")?;
+                let item = next.placements.remove(from);
+                let workspace = item.workspace;
+                let at = if let Some(anchor) = above {
+                    next.placements
+                        .iter()
+                        .position(|p| p.id == *anchor && p.workspace == workspace)
+                        .ok_or("Choose a stacking anchor in the same workspace.")?
+                        + 1
+                } else {
+                    next.placements
+                        .iter()
+                        .position(|p| p.workspace == workspace)
+                        .unwrap_or(from)
+                };
+                next.placements.insert(at, item);
+                Ok((vec![placement.clone()], Some(workspace)))
             }
             Mutation::Move {
                 placement,
@@ -260,6 +525,16 @@ impl State {
                 affected.extend(room::detach_descendants(&mut next.placements, placement));
                 next.placements.retain(|p| &p.id != placement);
                 for item in &mut next.placements {
+                    if matches!(&item.metadata.visibility,Some(crate::canvas::declaration::Visibility::Reveal{trigger,..}) if trigger==placement)
+                    {
+                        item.metadata.visibility =
+                            Some(crate::canvas::declaration::Visibility::OnDemand);
+                        affected.push(item.id.clone());
+                    }
+                    if item.metadata.target.as_ref() == Some(placement) {
+                        item.metadata.target = None;
+                        affected.push(item.id.clone());
+                    }
                     if let Some(binding) = &mut item.metadata.binding
                         && matches!(&binding.anchor, Anchor::Item(id) if id == placement)
                     {
@@ -268,6 +543,8 @@ impl State {
                         affected.push(item.id.clone());
                     }
                 }
+                affected.sort_unstable();
+                affected.dedup();
                 Ok((affected, Some(workspace)))
             }
             Mutation::CreateWorkspace { name } => {
@@ -278,6 +555,10 @@ impl State {
                     name: name.trim().into(),
                     center: [0.0, 0.0],
                     zoom: 1.0,
+                    tiling: None,
+                    dynamics: Default::default(),
+                    environment: Default::default(),
+                    style: Default::default(),
                     view: None,
                 });
                 next.active_workspace = id;

@@ -3,7 +3,7 @@ use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row, pl_flags};
 use crate::stage::Stage;
 use crate::stage::input::Grab;
-use lince_scene::{PlacementFlags, PlacementValue, SceneOp};
+use lince_scene::PlacementFlags;
 use lince_wire::screen::command;
 use lince_wire::{ItemId, UiEvent};
 use std::collections::HashMap;
@@ -80,21 +80,19 @@ impl<H: Host> Stage<H> {
         let on = !rows.iter().any(|&r| self.shell.tiling.bits(r) & flag != 0);
         let mut ops = Vec::new();
         for row in rows {
-            let new = PlacementFlags(self.shell.tiling.bits(row)).with(flag, on).0;
-            if new == self.shell.tiling.bits(row) {
+            let old = self.shell.tiling.bits(row);
+            let new = PlacementFlags(old).with(flag, on).0;
+            if new == old {
                 continue;
             }
             self.apply_scene_flags(row, new, false);
             if self.shell.tiling.flags.get(&row).is_some_and(|f| f.known)
                 && let Some(pid) = self.saved.pid(row)
             {
-                ops.push(SceneOp::SetPlacement {
-                    pid,
-                    value: PlacementValue::Flags(PlacementFlags(new)),
-                });
+                ops.push((pid, old, new));
             }
         }
-        self.save_action(ops);
+        self.save_layout_flags(ops);
         true
     }
 
@@ -180,12 +178,9 @@ impl<H: Host> Stage<H> {
         if self.shell.tiling.flags.get(&row).is_some_and(|f| f.known)
             && let Some(pid) = self.saved.pid(row)
         {
-            ops.push(SceneOp::SetPlacement {
-                pid,
-                value: PlacementValue::Flags(PlacementFlags(new)),
-            });
+            ops.push((pid, bits, new));
         }
-        self.save_action(ops);
+        self.save_layout_flags(ops);
     }
 
     pub(crate) fn camera_bound_changed(&mut self, row: Row, on: bool) {

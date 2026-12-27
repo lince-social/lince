@@ -129,6 +129,9 @@ enum Job {
     Carry(Vec<SceneOp>),
     Save(Vec<SceneOp>),
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
+    NativeReview(u64, Box<lince_stage::shell::BoxEdit>, lince_wire::dynamics::CrossingReview, mpsc::Sender<Option<(ItemId, Poster)>>),
+    NativeFinished(u64, bool, Option<String>),
+    NativeTransfer(lince_stage::shell::moves::WorkspaceMove),
     ShowSketch(Pid, ItemId, Vec<Pid>),
     Sketch(u64, Vec<Pid>, mpsc::Sender<([u32; 2], Vec<u8>)>),
     EndSketch(u64),
@@ -142,10 +145,10 @@ enum Job {
         Vec<crate::canvas_host::physical::ProjectedEffect>,
         mpsc::Sender<Vec<(ItemId, Arc<lince_stage::stage::spatial::EffectPixels>)>>,
     ),
-    CanvasDocument(crate::scene_doc::canvas::Task),
+    CanvasDocument(Box<crate::scene_doc::canvas::Task>),
     CanvasCall(Pid, nucleus::component::CallStart),
     CanvasParts(Pid, mpsc::Sender<Vec<nucleus::canvas::authoring::PartInfo>>),
-    CanvasEdits(Vec<SceneOp>, Vec<NewItem>),
+    CanvasEdits(Vec<SceneOp>, Vec<NewItem>, bool),
     CanvasSpaces(Vec<crate::workspace::Saved>, Vec<crate::spaces::Load>),
     Bind(Vec<(u32, u32, Option<u32>)>),
     Size {
@@ -162,7 +165,7 @@ enum Job {
     },
     Order(Vec<Pid>),
     Create {
-        load: crate::spaces::Load,
+        load: Box<crate::spaces::Load>,
         ops: Vec<SceneOp>,
         poster: Poster,
         done: SpaceDone,
@@ -221,6 +224,8 @@ enum Job {
 
 #[derive(Clone, Debug)]
 pub struct Adder {
+    pub(crate) setup: crate::workspace::setup::Approvals,
+    pub(crate) native: crate::canvas_host::native::Queue,
     tx: mpsc::Sender<Job>,
     #[cfg(target_os = "linux")]
     wake: Arc<UnixStream>,
@@ -359,7 +364,7 @@ impl Adder {
     }
 
     pub(crate) fn canvas_document(&self, task: crate::scene_doc::canvas::Task) -> bool {
-        self.job(Job::CanvasDocument(task))
+        self.job(Job::CanvasDocument(Box::new(task)))
     }
 
     pub(crate) fn physical_boards(&self, read: crate::canvas_host::physical::board::Read) -> bool {
@@ -402,6 +407,27 @@ impl Adder {
         self.job(Job::EndSketch(frame));
     }
 
+    pub(crate) fn native_transfer(&self, mut movement: lince_stage::shell::moves::WorkspaceMove) {
+        movement.placements.retain(|p| p.pid.is_none());
+        if !movement.placements.is_empty() {
+            self.job(Job::NativeTransfer(movement));
+        }
+    }
+
+    pub(crate) fn review_drop(
+        &self,
+        serial: u64,
+        edit: lince_stage::shell::BoxEdit,
+        review: lince_wire::dynamics::CrossingReview,
+    ) -> Option<mpsc::Receiver<Option<(ItemId, Poster)>>> {
+        let (reply, answer) = mpsc::channel();
+        self.job(Job::NativeReview(serial, Box::new(edit), review, reply)).then_some(answer)
+    }
+
+    pub(crate) fn native_finished(&self, serial: u64, accepted: bool, message: Option<String>) {
+        self.job(Job::NativeFinished(serial, accepted, message));
+    }
+
     pub(crate) fn canvas_view(&self) -> Option<mpsc::Receiver<crate::canvas_host::View>> {
         let (reply, answer) = mpsc::channel();
         self.job(Job::CanvasView(reply)).then_some(answer)
@@ -428,7 +454,11 @@ impl Adder {
     }
 
     pub(crate) fn canvas_edits(&self, ops: Vec<SceneOp>, refresh: Vec<NewItem>) -> bool {
-        self.job(Job::CanvasEdits(ops, refresh))
+        self.job(Job::CanvasEdits(ops, refresh, false))
+    }
+
+    pub(crate) fn restore_native(&self, ops: Vec<SceneOp>, refresh: Vec<NewItem>) -> bool {
+        self.job(Job::CanvasEdits(ops, refresh, true))
     }
 
     pub fn desktop(&self, job: crate::desktop_settings::StageJob) -> bool {
@@ -471,7 +501,7 @@ impl Adder {
         done: SpaceDone,
     ) -> bool {
         self.job(Job::Create {
-            load,
+            load: Box::new(load),
             ops,
             poster,
             done,
@@ -721,6 +751,9 @@ impl Ext {
         stage: &mut Stage<H>,
         m: lince_stage::shell::moves::WorkspaceMove,
     ) {
+        if stage.submit_workspace_move(&m) {
+            return;
+        }
         let pids: Vec<Pid> = m.placements.iter().filter_map(|p| p.pid).collect();
         let to = m.to_pid.filter(|_| !pids.is_empty());
         let scene = to.and_then(|_| self.sink.as_mut().and_then(BatchSink::read_scene));
@@ -750,7 +783,7 @@ impl Ext {
     }
 
     fn undo<H: Host>(&mut self, _stage: &mut Stage<H>, redo: bool) {
-        if self.moves_checking > 0 {
+        if self.moves_checking > 0 || self.me.native.busy() {
             self.undos_held.push(redo);
             return;
         }
@@ -764,7 +797,7 @@ impl Ext {
         let view=self.canvas_view_now(stage);
         let UndoReview{version,workspace,expires_at_ms,reply}=review;
         let live=move || nucleus::execution::now().timestamp_millis()<expires_at_ms;
-        if self.moves_checking>0 || self.undos_pending() || view.locked
+        if self.moves_checking>0 || self.me.native.busy() || self.undos_pending() || view.locked
             || view.active!=Some(workspace) || !live() {
             let _=reply.send(None);
             return;
@@ -842,7 +875,25 @@ impl Ext {
     ) {
         let done = undone.map(|u| {
             let spaces = &self.spaces;
-            let replay = crate::undo::replay(stage, &|ws| spaces.stage_of(ws), &u.applied);
+            let mut replay = crate::undo::replay(stage, &|ws| spaces.stage_of(ws), &u.applied);
+            let settings = u.applied.iter().filter_map(|op| match op {
+                SceneOp::Setting { pid, key, .. } if !pid.is_nil()
+                    && !replay.placed.iter().any(|(n, _, _)| n.placement.pid == *pid) =>
+                {
+                    Some((*pid, key.clone()))
+                }
+                _ => None,
+            }).collect::<Vec<_>>();
+            if !settings.is_empty() && let Some(sink) = self.sink.as_mut() {
+                let me = self.me.clone();
+                let count = settings.len();
+                if sink.query(Box::new(move |scene| {
+                    crate::canvas_host::native::restore_settings(&me, scene, settings);
+                })) {
+                    replay.later = replay.later.saturating_sub(count);
+                }
+            }
+            crate::theme::replay(self.content.as_ref(), &u.applied);
             self.spaces.world_changes(stage, &u.applied);
             crate::spaces::components::surface::replay(self.content.as_ref(), &u.applied);
             (
@@ -883,6 +934,8 @@ impl Ext {
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder {
+            setup: Default::default(),
+            native: Default::default(),
             tx,
             #[cfg(target_os = "linux")]
             wake: Arc::new(write),
@@ -1230,7 +1283,7 @@ impl Ext {
                             "Scene request is outside the active local workspace.".into(),
                         ));
                     } else if let Some(poster) = self.content.as_ref() {
-                        poster.post(move |w| crate::scene_doc::canvas::dispatch(w, task));
+                        poster.post(move |w| crate::scene_doc::canvas::dispatch(w, *task));
                     }
                 }
                 Job::PhysicalBoards(read) => {
@@ -1382,12 +1435,42 @@ impl Ext {
                     });
                     stage.capture_sketch(frame, items, write);
                 }
+                Job::NativeTransfer(m) => {
+                    if m.to_pid.is_some_and(|id| stage.workspace_of_pid(id) == Some(m.to)) {
+                        stage.carry_out_workspace_move(&m);
+                        self.moved(stage);
+                    }
+                }
+                Job::NativeReview(serial, edit, review, reply) => {
+                    let target = self.content.clone().and_then(|poster| {
+                        stage.review_drop(serial, &edit, review).map(|item| (item, poster))
+                    });
+                    let _ = reply.send(target);
+                }
+                Job::NativeFinished(serial, accepted, message) => {
+                    if serial != 0 {
+                        stage.resolve_gesture(serial, accepted);
+                    }
+                    if let Some(poster) = &self.content {
+                        poster.post(move |w| {
+                            if let Some(message) = message {
+                                w.notices.push(message.into());
+                            }
+                        });
+                    }
+                    if self.moves_checking == 0 && !self.me.native.busy() {
+                        for redo in std::mem::take(&mut self.undos_held) {
+                            self.undo(stage, redo);
+                        }
+                        self.undos_settled(stage);
+                    }
+                }
                 Job::CanvasView(reply) => {
                     stage.apply_arrived();
                     for r in stage.take_undo_requests() {
                         self.undo(stage, r.redo);
                     }
-                    if self.undos_pending() {
+                    if self.undos_in_flight > 0 || (!self.undos_held.is_empty() && !self.me.native.busy()) {
                         self.held_views.push(reply);
                     } else {
                         let _ = reply.send(self.canvas_view_now(stage));
@@ -1421,7 +1504,8 @@ impl Ext {
                         poster.post(move |w| crate::workspace::canvas_changed(w, updates, created));
                     }
                 }
-                Job::CanvasEdits(ops, refresh) => {
+                Job::CanvasEdits(ops, refresh, force) => {
+                    crate::theme::replay(self.content.as_ref(), &ops);
                     crate::spaces::components::surface::replay(self.content.as_ref(), &ops);
                     self.spaces.world_changes(stage, &ops);
                     let replay = crate::undo::replay(stage, &|ws| self.spaces.stage_of(ws), &ops);
@@ -1448,6 +1532,9 @@ impl Ext {
                                 crate::store::declare_in(w, item, &n, Some(ws));
                             }
                             for (ws, item, n) in refreshed {
+                                if !force && crate::canvas_host::native_parts::refresh(w, item, &n) {
+                                    continue;
+                                }
                                 let early =
                                     w.items.get(&item).map(|old| lince_content::world::Early {
                                         config: Some((
@@ -1721,6 +1808,7 @@ impl Ext {
                     if let Some(p) = self.programs.as_ref() {
                         flag.store(p.locked(), std::sync::atomic::Ordering::Relaxed);
                     }
+                    self.me.native.set_lock(flag.clone());
                     self.locked = Some(flag);
                 }
                 Job::Restore {
@@ -2305,7 +2393,8 @@ impl<H: Host> StageExtension<H> for Ext {
                 poster.post(move |w| crate::media::capture::publish(w, sessions));
             }
             if let Some(flag) = &self.locked {
-                flag.store(p.locked(), std::sync::atomic::Ordering::Relaxed);
+                flag.store(p.locked(), std::sync::atomic::Ordering::Release);
+                self.me.native.check_lock();
             }
             if p.stats.mapped != self.mapped_seen {
                 self.mapped_seen = p.stats.mapped;

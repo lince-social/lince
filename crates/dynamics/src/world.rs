@@ -1,4 +1,6 @@
 pub mod mechanism;
+mod review;
+use lince_wire::dynamics::CrossingReview;
 
 use crate::areas::{Areas, Effect, SortItem, Who, affects};
 use crate::engine::{BodyHandle, Engine, EngineSettings, Motion};
@@ -119,9 +121,18 @@ pub enum WorldCmd {
         row: Row,
         pose: Pose,
     },
+    Restore {
+        row: Row,
+        pose: Pose,
+    },
     Hold {
         row: Row,
         target: Pose,
+    },
+    Review {
+        row: Row,
+        record: RecordKey,
+        review: CrossingReview,
     },
     Release {
         row: Row,
@@ -196,7 +207,9 @@ impl WorldCmd {
             WorldCmd::Resize { .. } => "resize",
             WorldCmd::SetBody { .. } => "set-body",
             WorldCmd::Move { .. } => "move",
+            WorldCmd::Restore { .. } => "restore",
             WorldCmd::Hold { .. } => "hold",
+            WorldCmd::Review { .. } => "review",
             WorldCmd::Release { .. } => "release",
             WorldCmd::SetCardPlane { .. } => "card-plane",
             WorldCmd::SetArea { .. } => "set-area",
@@ -320,6 +333,7 @@ struct Held {
     prev_tick: u64,
     pickup: Pose,
     pickup_inside: Vec<AreaId>,
+    review: Option<review::HeldReview>,
 }
 
 #[derive(Clone, Debug)]
@@ -1062,12 +1076,12 @@ impl World {
             WorldCmd::PlanarDrop(drop) => self.planar_drop(*drop, out),
             WorldCmd::AddBody { row, spec } => self.add_body(row, spec, 0, out),
             WorldCmd::RemoveBody { row } => {
-                if !self.batch_command(row, None) {
-                    self.remove_body(row);
+                if !self.batch_command(row, None, out) {
+                    self.remove_body(row, out);
                 }
             }
             WorldCmd::Resize { row, size } => {
-                if !self.batch_command(row, Some(size)) {
+                if !self.batch_command(row, Some(size), out) {
                     self.resize(row, size);
                 }
             }
@@ -1077,8 +1091,14 @@ impl World {
                 BodyChange::Kind(k) => self.set_kind(row, k),
                 BodyChange::Flags(f) => self.set_flags(row, f, out),
             },
-            WorldCmd::Move { row, pose } => self.move_body(row, pose, out),
+            WorldCmd::Move { row, pose } => self.move_body(row, pose, true, out),
+            WorldCmd::Restore { row, pose } => self.move_body(row, pose, false, out),
             WorldCmd::Hold { row, target } => self.hold(row, target, out),
+            WorldCmd::Review {
+                row,
+                record,
+                review,
+            } => self.review(row, record, review, out),
             WorldCmd::Release { row, vel, cancel } => self.release(row, vel, cancel, out),
             WorldCmd::SetCardPlane { area, frame, spec } => {
                 self.card_planes
@@ -1149,6 +1169,9 @@ impl World {
 
     fn set_settings(&mut self, s: WorldSettings, out: &mut Outbox) {
         let s = sanitize_settings(s);
+        if self.settings != s {
+            self.invalidate_reviews();
+        }
         let old = std::mem::replace(&mut self.settings, s);
         let (old_es, es) = (engine_settings(&old, &self.tuning), self.engine_settings());
         if old.spatial != self.settings.spatial || old.rotation != self.settings.rotation {
@@ -1406,7 +1429,7 @@ impl World {
 
     fn add_body(&mut self, row: Row, spec: BodySpec, internal_flags: u32, out: &mut Outbox) {
         if self.rows.contains_key(&row) {
-            self.remove_body(row);
+            self.remove_body(row, out);
         }
         let mut spec = spec;
         spec.pose = self.sanitize_pose(spec.pose);
@@ -1462,11 +1485,14 @@ impl World {
         self.mark_changed(row);
     }
 
-    fn remove_body(&mut self, row: Row) {
+    fn remove_body(&mut self, row: Row, out: &mut Outbox) {
         let Some(slot) = self.rows.remove(&row) else {
             return;
         };
-        let b = self.slots[slot as usize].take().expect("row map");
+        let mut b = self.slots[slot as usize].take().expect("row map");
+        if let Some(review) = b.held.as_mut().and_then(|h| h.review.take()) {
+            review.finish(row, false, out);
+        }
         self.free.push(slot);
         if let Some(rec) = b.record {
             let eff = b.held.as_ref().map_or(&b.inside, |h| &h.pickup_inside);
@@ -1518,6 +1544,9 @@ impl World {
         let b = self.slots[s].as_mut().expect("row map");
         if b.record == record {
             return;
+        }
+        if let Some(check) = b.held.as_ref().and_then(|h| h.review.as_ref()) {
+            check.token.revoke();
         }
         let old = std::mem::replace(&mut b.record, record);
         let eff: Vec<AreaId> = b
@@ -1579,7 +1608,7 @@ impl World {
         self.eng.wake(h);
     }
 
-    fn move_body(&mut self, row: Row, pose: Pose, out: &mut Outbox) {
+    fn move_body(&mut self, row: Row, pose: Pose, emit: bool, out: &mut Outbox) {
         let Some(s) = self.slot_of(row) else { return };
         if self.slots[s].as_ref().expect("row map").held.is_some() {
             self.hold(row, pose, out);
@@ -1592,7 +1621,7 @@ impl World {
         self.eng.set_linvel(h, [0.0; 3], true);
         self.eng.stop_turning(h);
         self.mark_changed(row);
-        self.update_membership(s, true, out);
+        self.update_membership(s, emit, out);
         self.restart_graphs_of(row, Restart::Moved);
     }
 
@@ -1606,6 +1635,9 @@ impl World {
         match &mut b.held {
             Some(held) => {
                 if held.target != t {
+                    if let Some(check) = &held.review {
+                        check.token.revoke();
+                    }
                     held.prev_target = held.target;
                     held.prev_tick = held.target_tick;
                     held.target = t;
@@ -1620,6 +1652,7 @@ impl World {
                     prev_tick: tick,
                     pickup: pose,
                     pickup_inside: b.inside.clone(),
+                    review: None,
                 });
                 self.eng.set_motion(h, Motion::Kinematic);
                 sorted_insert(&mut self.held, row);
@@ -1660,6 +1693,11 @@ impl World {
         };
         let spatial = self.settings.spatial;
         self.eng.set_motion(h, m);
+        if !cancel && held.review.is_some() {
+            let mut pose = self.pose(row).expect("reviewed body");
+            pose.pos = held.target;
+            self.eng.set_pose(h, &pose, true);
+        }
         if cancel {
             self.eng.set_pose(h, &held.pickup, true);
             self.eng.set_linvel(h, [0.0; 3], true);
@@ -1686,17 +1724,43 @@ impl World {
                 held: false,
             }));
         }
-        if let Some(rec) = record {
-            let (rec_left, rec_entered) = self.apply_record_diff(rec, &held.pickup_inside, &inside);
-            if !cancel && (!rec_left.is_empty() || !rec_entered.is_empty()) {
+        let (rec_left, rec_entered) = record
+            .map(|rec| self.apply_record_diff(rec, &held.pickup_inside, &inside))
+            .unwrap_or_default();
+        if let Some(review) = held.review {
+            let emitted = !cancel
+                && record == Some(review.record)
+                && self.reviewed_release(
+                    RecordMove {
+                        tick: self.tick,
+                        record: review.record,
+                        row,
+                        left: rec_left,
+                        entered: rec_entered,
+                        inside: self.record_inside(review.record),
+                        released: true,
+                    },
+                    &review,
+                    out,
+                );
+            review.finish(row, emitted, out);
+        } else if let Some(rec) = record
+            && !cancel
+        {
+            if !rec_left.is_empty() || !rec_entered.is_empty() {
                 self.record_moved(rec, row, rec_left, rec_entered, true, out);
             }
+            out.content
+                .push(DynContentEvent::Released { row, record: rec });
         }
         self.mark_changed(row);
         self.restart_graphs_of(row, Restart::Released);
     }
 
     fn set_area(&mut self, id: AreaId, spec: AreaSpec, out: &mut Outbox) {
+        if self.areas.get(id).is_none_or(|a| a.spec != spec) {
+            self.invalidate_reviews();
+        }
         let old_reach: Vec<Row> = self
             .areas
             .get(id)
@@ -1741,6 +1805,7 @@ impl World {
     }
 
     fn remove_area(&mut self, id: AreaId, out: &mut Outbox) {
+        self.invalidate_reviews();
         if self.card_planes.remove(&id).is_some() {
             self.rules.remove(&id);
             self.eligible_inside.retain(|e| e.0 != id);
@@ -1759,6 +1824,9 @@ impl World {
     }
 
     fn set_rules(&mut self, area: AreaId, rules: Option<Box<AreaRules>>) {
+        if self.rules.get(&area) != rules.as_deref() {
+            self.invalidate_reviews();
+        }
         match rules {
             Some(r) => {
                 self.rules.insert(area, *r);
@@ -1878,7 +1946,7 @@ impl World {
             .position(|b| b.specs.iter().any(|(r, _)| *r == row))
     }
 
-    fn batch_command(&mut self, row: Row, size: Option<[f64; 2]>) -> bool {
+    fn batch_command(&mut self, row: Row, size: Option<[f64; 2]>, out: &mut Outbox) -> bool {
         let Some(i) = self.batch_of(row) else {
             return false;
         };
@@ -1897,7 +1965,7 @@ impl World {
             None => {
                 b.world.drop_prelayout();
                 b.specs.retain(|(r, _)| *r != row);
-                b.world.remove_body(row);
+                b.world.remove_body(row, out);
             }
         }
         true
@@ -2075,16 +2143,8 @@ impl World {
         (rec_left, rec_entered)
     }
 
-    fn record_moved(
-        &mut self,
-        rec: RecordKey,
-        row: Row,
-        left: Vec<AreaId>,
-        entered: Vec<AreaId>,
-        released: bool,
-        out: &mut Outbox,
-    ) {
-        for &a in &entered {
+    fn update_eligibility(&mut self, rec: RecordKey, entered: &[AreaId]) {
+        for &a in entered {
             let ok = self
                 .rules
                 .get(&a)
@@ -2094,6 +2154,18 @@ impl World {
                 self.eligible_inside.insert((a, rec));
             }
         }
+    }
+
+    fn record_moved(
+        &mut self,
+        rec: RecordKey,
+        row: Row,
+        left: Vec<AreaId>,
+        entered: Vec<AreaId>,
+        released: bool,
+        out: &mut Outbox,
+    ) {
+        self.update_eligibility(rec, &entered);
         if !self.rules.is_empty() {
             let mv = RecordMove {
                 tick: self.tick,
@@ -2211,15 +2283,7 @@ impl World {
 
     fn emit_move(&mut self, mv: RecordMove, press: Option<u64>, out: &mut Outbox) {
         let settings = self.trigger_settings();
-        let d = decide(
-            &self.trig,
-            &mv,
-            &Book {
-                rules: &self.rules,
-                eligible_inside: &self.eligible_inside,
-            },
-            &settings,
-        );
+        let d = self.decision(&mv);
         if press.is_some() && matches!(d, Decision::Defer) {
             return;
         }

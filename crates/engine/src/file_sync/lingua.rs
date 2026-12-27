@@ -168,6 +168,9 @@ impl Engine {
             }
         }
         let mut projected = lingua::project(&document).map_err(invalid)?;
+        if projected.extensions.iter().any(|ext| matches!(ext.namespace.as_str(), nucleus::canvas::declaration::NAMESPACE | nucleus::canvas::declaration::PART_NAMESPACE)) {
+            return Err(invalid("Workspace definitions are managed by the local desktop."));
+        }
         projected.extensions.sort_by(|left, right| {
             (&left.target_slug, &left.namespace).cmp(&(&right.target_slug, &right.namespace))
         });
@@ -666,6 +669,7 @@ impl Engine {
         binding: Option<&super::DirectorySync>,
     ) -> Result<FileSyncReport, EngineError> {
         let mut report = FileSyncReport::default();
+        self.check_workspace_root(dir)?;
         let directory = std::fs::canonicalize(dir)?;
         let dir = directory.as_path();
         let directory_key = binding

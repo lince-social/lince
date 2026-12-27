@@ -90,7 +90,8 @@ impl Context<'_> {
         if observation.as_ref().is_some_and(|o|o.epoch!=h.epoch) {
             return Err("The observed binding was retired".into());
         }
-        let fingerprint = digest(&(&id, &event, review, karma.map(|r| &r.input_digest)))?;
+        let fingerprint = digest(&(&id, &event, review, karma.map(|r| &r.input_digest),
+            engine::operation_origin::current_fiote()))?;
         if let Some(t) = self.store.trace(&id, &ticket)? {
             if t.fingerprint != fingerprint {
                 return Err("Ticket already used for another decision".into());
@@ -130,13 +131,22 @@ impl Context<'_> {
             return Err("Binding or provider changed. Reauthorize the behavior".into());
         }
         self.scheduled_source(&h, &ticket).await?;
-        let reads = owners::complete_sample(self.engine, self.actor, &h.draft,
-            observation.map(|o|o.reads).unwrap_or_default()).await?;
+        let reads = match owners::complete_sample(self.engine, self.actor, &h.draft,
+            observation.map(|o|o.reads).unwrap_or_default()).await {
+            Ok(reads) => reads,
+            Err(error) => {
+                if super::appearance::paints(&h.draft) {
+                    owners::release(self.engine, self.actor, &h).await?;
+                }
+                return Err(error);
+            }
+        };
         events::validate(&h,&ticket,&event,&reads,self.engine,&mut expires)?;
         composition::charge(nucleus::json::encoded_len(&(&reads,&event)).map_err(error)?)?;
         fresh(expires)?;
         endpoints.current(self.engine)?;
         let mut trace = Trace {
+            initiator: engine::operation_origin::current_fiote(),
             children: Vec::new(), usage: None, admitted:false,
             ephemeral: matches!(&h.draft.runtime, Runtime::Graph(g) if !g.retain),
             destinations: None,
@@ -314,7 +324,11 @@ impl Context<'_> {
         frame.model(outputs.clone());
         trace.outputs = outputs;
         trace.next_state = next_state;
-        let (decision, routes) = frame.resolve_indexed(&h.draft)?;
+        let (mut decision, routes) = frame.resolve_indexed(&h.draft)?;
+        for (ordinal, (call, _)) in decision.actions.iter_mut().enumerate() {
+            owners::bind_canvas_occurrence(self.engine, self.actor, call,
+                (&trace.binding, trace.epoch, &trace.ticket, ordinal)).await?;
+        }
         if let Runtime::Graph(g) = &h.draft.runtime {
             for (ordinal, &action) in routes.iter().enumerate() {
                 let call = &decision.actions[ordinal].0;
@@ -345,6 +359,9 @@ impl Context<'_> {
         trace.decision = decision;
         if let Some(source) = karma {
             use nucleus::karma::GeistOperation;
+            if trace.decision.actions.iter().any(|(call, _)| owners::workspace_sharing(call)) {
+                return Err("Karma cannot delegate a participant's workspace access.".into());
+            }
             if matches!(source.origin, store::karma::geist::Origin::Operand { .. })
                 && !trace.next_state.is_empty() {
                 return Err("A fresh Rule calculation cannot advance model memory".into());
@@ -562,6 +579,11 @@ impl Context<'_> {
             return Err("Renew the proposal with its live owner identities".into());
         }
         h.endpoints.current(self.engine)?;
+        if let Some((agent, thread)) = engine::operation_origin::current_fiote()
+            && !h.draft.fiotes.iter().any(|id| id == &agent || id == &thread)
+        {
+            return Err("The initiating conversation no longer has this binding.".into());
+        }
         let grant = self.validate_access(&h.draft,false).await?;
         if h.grant.as_ref() != Some(&grant) {
             return Err("The grant changed".into());
@@ -585,6 +607,11 @@ impl Context<'_> {
             }
         }
         let mut prepared = Vec::with_capacity(t.decision.actions.len());
+        if (!reviewed || karma.is_some() || t.ticket.starts_with("karma:"))
+            && t.decision.actions.iter().any(|(call, _)| owners::workspace_sharing(call))
+        {
+            return Err("Review shared workspace changes directly on their host.".into());
+        }
         let retry = t.unresolved();
         for (index,(call, _)) in t.decision.actions.iter().enumerate() {
             if t.children.get(index).is_some_and(|d|d.receipt.is_some() || d.withdrawn ||
@@ -715,7 +742,14 @@ impl Context<'_> {
         karma: Option<&Invocation>,
         direct_event: bool,
     ) -> Result<Trace, String> {
-        if let Err(e) = self.dispatch(&h, &mut t, reviewed, karma, direct_event).await {
+        let initiator = t.initiator.clone();
+        let dispatch = self.dispatch(&h, &mut t, reviewed, karma, direct_event);
+        let outcome = if let Some((agent, thread)) = initiator {
+            engine::operation_origin::fiote(&agent, &thread, dispatch).await
+        } else {
+            dispatch.await
+        };
+        if let Err(e) = outcome {
             if t.status == "dispatching" || t.unresolved().is_some() {
                 t.status = "uncertain".into();
                 t.reason = Some(e.clone());

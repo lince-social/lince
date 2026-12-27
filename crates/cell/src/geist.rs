@@ -1,4 +1,6 @@
 mod activation;
+mod appearance;
+mod canvas_slots;
 mod archive;
 #[cfg(all(feature = "measure", target_os = "linux"))]
 pub mod metering;
@@ -116,42 +118,16 @@ impl Host {
     }
 }
 
-fn engine_selector(member: &str, path: &str) -> bool {
+fn engine_selector(call: &Call, path: &str, domain: &nucleus::geist::Domain) -> bool {
+    let member=call.member.as_str();
     let mut keys = path.split('/').skip(1);
     match (member, keys.next()) {
         (_, Some("action" | "target" | "subject" | "record" | "uid"))
         | ("set-record-stock-limit", Some("person"))
+        | ("workspace", _)
         | ("canvas", Some("canvas")) => true,
         ("add-quantity-group-exact", Some("changes")) => keys.next().is_none(),
-        ("canvas", Some("request")) => match keys.next() {
-            None | Some("operation" | "workspace" | "placement") => true,
-            Some("query") => !matches!(
-                (keys.next(), keys.next(), keys.next()),
-                (Some("edit"), Some("operation"), Some("metres"))
-            ),
-            Some("mutation") => match keys.next() {
-                None | Some("operation" | "placement" | "placements" | "workspace"
-                    | "copy" | "group" | "receipt" | "records") => true,
-                Some("members") => matches!(keys.nth(1), None | Some("room" | "parent")),
-                Some("changes") => match keys.nth(1) {
-                    None | Some("change" | "part" | "id" | "members") => true,
-                    Some("behavior" | "link") => keys.next() != Some("enabled"),
-                    Some("definition") => keys.next() != Some("size"),
-                    Some("edit") => matches!(keys.next(), None | Some("parent" | "layout_parent")),
-                    Some("component") => keys.next() != Some("settings"),
-                    _ => false,
-                },
-                Some("component") => keys.next() != Some("settings"),
-                Some("metadata") => match keys.next() {
-                    None => true,
-                    Some("room_member") => matches!(keys.next(), None | Some("room" | "parent")),
-                    Some("binding") => matches!(keys.next(), None | Some("anchor")),
-                    _ => false,
-                },
-                _ => false,
-            },
-            _ => false,
-        },
+        ("canvas", _) => !canvas_slots::permits(call,path,domain),
         _ => false,
     }
 }
@@ -172,15 +148,7 @@ fn validate_engine_selection(call: &Call) -> Result<(), String> {
         "set-record-stock-limit" => selected("record") && call.args["person"].as_str().is_some_and(uid),
         "add-quantity-group-exact" => call.args["changes"].as_object()
             .is_some_and(|changes| changes.keys().all(|key| uid(key))),
-        "canvas" => {
-            if !call.args["canvas"].as_str().is_some_and(|id| nucleus::valid_uid(id, "canvas"))
-                && serde_json::from_value::<nucleus::canvas::Request>(call.args["request"].clone())
-                    .map_err(error)?.is_mutation()
-            {
-                return Err("Choose a fixed Canvas UID for a saved mutation".into());
-            }
-            true
-        }
+        "canvas" => return canvas_slots::validate(call),
         _ => true,
     };
     if !stable {
@@ -203,6 +171,13 @@ impl Context<'_> {
 
     async fn validate_access(&self, draft: &Draft, preflight:bool) -> Result<String, String> {
         draft.validate_routes()?;
+        appearance::validate(draft, self.actor)?;
+        if (!draft.karma.is_empty() || !draft.fiotes.is_empty()) && owners::shares_workspace(draft) {
+            return Err("Workspace sharing requires direct participant review.".into());
+        }
+        for call in draft.reads.values().chain(draft.actions.iter().map(|a| &a.call)) {
+            owners::workspace_consent(call)?;
+        }
         if nucleus::json::encoded_len(draft).map_err(error)? > 4 << 20 {
             return Err("Keep large artifacts outside the draft".into());
         }
@@ -233,11 +208,19 @@ impl Context<'_> {
             {
                 return Err("Choose a fixed behavior and review policy".into());
             }
+            canvas_slots::component(a)?;
             if a.call.owner == "engine" {
-                if a.slots.keys().any(|path| engine_selector(&a.call.member, path)) {
+                if a.slots.iter().any(|(path,slot)| engine_selector(&a.call, path,&slot.domain)) {
                     return Err("A model may not rewrite a pinned operation or subject".into());
                 }
                 validate_engine_selection(&a.call)?;
+            }
+            if a.call.owner=="desktop" && !a.slots.is_empty() && (
+                matches!(a.call.member.as_str(),"sync-workspace/Capture"|"sync-workspace/CompareSelection")
+                || a.call.member=="sync-request/Workspace" && (a.call.args["command"]=="Capture"
+                    || a.slots.contains_key("/command"))
+            ) {
+                return Err("Choose a fixed workspace capture and sharing scope before review".into());
             }
             if a.call.owner=="desktop" && a.call.member=="media/start" && !a.slots.is_empty() {
                 return Err("Fix the media source and grants before authorization".into());
@@ -505,6 +488,15 @@ impl engine::geist::Host for Host {
         if let Some((agent, thread)) = engine::operation_origin::current_fiote() {
             ctx.permit_assistant(&agent, &thread, &request)?;
         }
+        if (engine::operation_origin::is_delegated() || composition::delegated())
+            && let Invoke { binding, .. } | Review { binding, .. } | Redeliver { binding, .. }
+                | Reconcile { binding, .. } | History { binding, .. } | Replay { binding, .. }
+                | Inspect { binding } | Change { binding, .. } | Rule { binding, .. }
+                | LinkRule { binding, .. } | OutputSignal { binding, .. } = &request
+            && owners::shares_workspace(&ctx.store.get(binding)?.draft)
+        {
+            return Err("Workspace sharing requires direct participant review.".into());
+        }
         match request {
             #[cfg(not(target_os = "linux"))]
             Describe {
@@ -541,7 +533,10 @@ impl engine::geist::Host for Host {
             #[cfg(not(target_os="linux"))]
             Read { call } if lab::is_kernel(&call) => ctx.kernel(call).await,
             Read { call } => owners::read(engine, actor, &call).await,
-            Offer { call, write } => owners::offer(engine, actor, call, write).await,
+            Offer { call, write } => {
+                owners::workspace_consent(&call)?;
+                owners::offer(engine, actor, call, write).await
+            }
             Plan { draft } => nucleus::geist::graph::explain(&draft),
             Rehearse { draft, snapshot } => nucleus::geist::graph::rehearse(&draft, *snapshot),
             RevisionPlan { binding, draft } => ctx.revision_plan(&binding,&draft).await,
@@ -703,6 +698,11 @@ impl karma_geist::Host for Host {
             revision: request.binding.revision,
         };
         let h = ctx.store.get(&id).map_err(fail)?;
+        if owners::shares_workspace(&h.draft) {
+            return Err(EngineError::Forbidden(
+                "Karma cannot delegate a participant's workspace access.".into(),
+            ));
+        }
         if !h.permits(request) {
             return Err(EngineError::Forbidden(
                 "This Rule has no grant for the binding".into(),

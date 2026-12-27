@@ -268,10 +268,7 @@ pub(super) fn valid(component: &Component) -> bool {
                 let mut ids = BTreeSet::new();
                 !composition.name.trim().is_empty()
                     && composition.name.len() <= 320
-                    && composition.origin.as_ref().is_none_or(|origin| {
-                        nucleus::valid_uid(&origin.agent, "r")
-                            && nucleus::valid_uid(&origin.thread, "r")
-                    })
+                    && composition.origin.is_none()
                     && composition.parts.iter().all(|part| {
                         !part.id.is_empty()
                             && part.id.len() <= 80
@@ -512,6 +509,24 @@ impl Engine {
             layout: layout.clone(),
         };
         let mut policy_error = None;
+        let references = policy_records(&policy);
+        if !references.is_empty() {
+            let graph = crate::access::policy_graph_on(tx, &[])
+                .await
+                .map_err(crate::record_policy::denied)?;
+            if !references.is_subset(&self.readable_on(tx, actor, &graph).await?) {
+                policy_error = Some("Workspace policy references unavailable Records");
+            }
+        }
+        if self.workspace_layout_ceiling(tx, &hosted).await.is_err()
+            || self
+                .workspace_admission_on(tx, actor, &hosted)
+                .await
+                .is_err()
+        {
+            policy_error =
+                Some("The complete layout exceeds your authority or the workspace ceiling");
+        }
         for changes in layout.areas.values() {
             if self
                 .workspace_recipe_ceiling(tx, &policy, changes)

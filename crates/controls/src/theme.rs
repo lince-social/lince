@@ -90,13 +90,17 @@ pub fn literal(w: &mut World, c: u32) -> u32 {
 }
 
 pub fn table(settings: &ThemeSettings, kind: Option<SandStyleKind>, own: &TokenOverrides) -> Theme {
+    resolved_table(kind, |token| settings.resolve(token, kind, own).0)
+}
+
+fn resolved_table(kind: Option<SandStyleKind>, value: impl Fn(Token) -> TokenValue) -> Theme {
     let mut t = Theme {
         colours: [0; lince_content::theme::SLOTS],
         numbers: [0.0; lince_content::theme::SLOTS],
     };
     for d in TOKENS {
         let slot = d.token as usize;
-        match settings.resolve(d.token, kind, own).0 {
+        match value(d.token) {
             TokenValue::Color([r, g, b, a]) => t.colours[slot] = rgba(r, g, b, a),
             TokenValue::Number(v) => t.numbers[slot] = v,
         }
@@ -149,14 +153,64 @@ pub fn syntax(ink: u32) -> &'static SyntaxColours {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct WorkspaceStyle {
+    pub scheme: Option<ColorScheme>,
+    pub definition: TokenOverrides,
+    pub tokens: TokenOverrides,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemStyle {
+    pub workspace: Option<Rc<WorkspaceStyle>>,
     pub kind: Option<SandStyleKind>,
     pub own: TokenOverrides,
+}
+
+impl ItemStyle {
+    pub fn resolve(&self, profile: &ThemeSettings, token: Token) -> (TokenValue, &'static str) {
+        if let Some(value) = self.own.0.get(&token) {
+            return (*value, "This Sand");
+        }
+        if let Some(layer) = &self.workspace {
+            if let Some(value) = layer.tokens.0.get(&token) {
+                return (*value, "Workspace");
+            }
+            if let Some(value) = self
+                .kind
+                .and_then(|kind| profile.kinds.get(&kind))
+                .and_then(|values| values.0.get(&token))
+            {
+                return (*value, "Sand type");
+            }
+            if let Some(value) = profile.global.0.get(&token) {
+                return (*value, "All Sands");
+            }
+            if let Some(value) = layer.definition.0.get(&token) {
+                return (*value, "Workspace theme");
+            }
+            if let Some(scheme) = layer.scheme {
+                let theme = ThemeSettings {
+                    scheme,
+                    ..Default::default()
+                };
+                return (
+                    theme.resolve(token, self.kind, &self.own).0,
+                    "Workspace scheme",
+                );
+            }
+        }
+        profile.resolve(token, self.kind, &self.own)
+    }
+
+    fn table(&self, profile: &ThemeSettings) -> Theme {
+        resolved_table(self.kind, |token| self.resolve(profile, token).0)
+    }
 }
 
 pub struct Themes {
     settings: RefCell<ThemeSettings>,
     items: RefCell<FxHashMap<ItemId, ItemStyle>>,
+    paint: RefCell<FxHashMap<ItemId, TokenOverrides>>,
     changed: Signal<u32>,
     classes: RefCell<Vec<ItemStyle>>,
     unsaved_theme: Cell<bool>,
@@ -187,6 +241,7 @@ pub fn themes(w: &mut World) -> Rc<Themes> {
     let t = Rc::new(Themes {
         settings: RefCell::new(ThemeSettings::default()),
         items: RefCell::new(FxHashMap::default()),
+        paint: RefCell::default(),
         changed,
         classes: RefCell::new(Vec::new()),
         unsaved_theme: Cell::new(false),
@@ -247,11 +302,21 @@ impl Themes {
     }
 
     fn put_item(&self, w: &mut World, item: ItemId, style: ItemStyle, unsaved: bool) -> bool {
-        if !style.own.validate() {
+        if !style.own.validate()
+            || style
+                .workspace
+                .as_ref()
+                .is_some_and(|layer| !layer.tokens.validate() || !layer.definition.validate())
+        {
             return false;
         }
         if self.items.borrow().get(&item) == Some(&style) {
             return true;
+        }
+        if let Some(live) = self.paint.borrow_mut().get_mut(&item) {
+            let old = self.item(item).own;
+            live.0
+                .retain(|key, _| old.0.get(key) == style.own.0.get(key));
         }
         if style == ItemStyle::default() {
             self.items.borrow_mut().remove(&item);
@@ -286,14 +351,22 @@ impl Themes {
 
     pub fn forget(&self, items: &[ItemId]) {
         self.items.borrow_mut().retain(|i, _| !items.contains(i));
+        self.paint.borrow_mut().retain(|i, _| !items.contains(i));
         self.unsaved_items
             .borrow_mut()
             .retain(|i| !items.contains(i));
     }
 
     pub fn resolve(&self, item: Option<ItemId>, t: Token) -> (TokenValue, &'static str) {
+        if let Some(value) = item.and_then(|i| self.paint.borrow().get(&i)?.0.get(&t).copied()) {
+            return (value, "Live binding");
+        }
+        self.authored(item, t)
+    }
+
+    pub fn authored(&self, item: Option<ItemId>, t: Token) -> (TokenValue, &'static str) {
         let style = item.map(|i| self.item(i)).unwrap_or_default();
-        self.settings.borrow().resolve(t, style.kind, &style.own)
+        style.resolve(&self.settings.borrow(), t)
     }
 
     pub fn take_unsaved(&self) -> Unsaved {
@@ -329,25 +402,60 @@ impl Themes {
             let classes: Vec<(u64, Theme)> = w
                 .theme_classes()
                 .into_iter()
-                .filter_map(|(c, _)| {
-                    known
-                        .get(c as usize - 1)
-                        .map(|st| (c, table(&s, st.kind, &st.own)))
-                })
+                .filter_map(|(c, _)| known.get(c as usize - 1).map(|st| (c, st.table(&s))))
                 .collect();
             (table(&s, None, &TokenOverrides::default()), classes)
         };
         w.set_themes(shared, &classes);
     }
 
+    pub fn paint(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        token: Token,
+        color: Option<TokenValue>,
+    ) -> bool {
+        if !matches!(token, Token::SandBackground | Token::SandBorder)
+            || color.is_some_and(|v| !matches!(v, TokenValue::Color([_, _, _, 255])))
+            || !w.items.contains_key(&item)
+        {
+            return false;
+        }
+        let mut paint = self.paint.borrow_mut();
+        if paint.get(&item).and_then(|v| v.0.get(&token)).copied() == color {
+            return true;
+        }
+        if let Some(value) = color {
+            if !paint.entry(item).or_default().set(token, value) {
+                return false;
+            }
+        } else if let Some(live) = paint.get_mut(&item) {
+            live.0.remove(&token);
+            if live.0.is_empty() {
+                paint.remove(&item);
+            }
+        }
+        drop(paint);
+        self.apply_item(w, item);
+        self.mark(w);
+        true
+    }
+
     fn apply_item(&self, w: &mut World, item: ItemId) {
-        let style = self.item(item);
+        let mut style = self.item(item);
+        if let Some(paint) = self.paint.borrow().get(&item) {
+            style
+                .own
+                .0
+                .extend(paint.0.iter().map(|(&key, &value)| (key, value)));
+        }
         if style == ItemStyle::default() {
             w.set_item_theme(item, None);
             return;
         }
         let class = self.class_of(w, &style);
-        let t = table(&self.settings.borrow(), style.kind, &style.own);
+        let t = style.table(&self.settings.borrow());
         w.set_item_theme(item, Some((class, t)));
     }
 }

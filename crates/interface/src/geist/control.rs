@@ -212,6 +212,9 @@ fn inspect(w: &World, p: &Part, modal: bool, canvas_part: Option<&String>) -> Va
         json!({"rgba":style.colour.to_le_bytes(),"size":style.size,"line_height":style.line_height})
     });
     row["canvas_part"] = json!(canvas_part);
+    if crate::theme::live::bound(w, w.rows.item[i]) {
+        return row;
+    }
     row["style"] = json!({"background":visual.fill.to_le_bytes(),
         "border":visual.border_colour.to_le_bytes(),"border_width":visual.border,
         "radius":visual.radius,"padding":layout.padding,"gap":layout.gap,"text":text});

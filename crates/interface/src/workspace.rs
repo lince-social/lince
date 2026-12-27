@@ -1,6 +1,9 @@
 pub mod config;
 pub mod interface;
 pub mod layout_panel;
+pub(crate) mod lifecycle;
+pub(crate) mod setup;
+pub(crate) mod temporary;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -40,6 +43,8 @@ mod key {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
+    canvas_id: u64,
+    temporary: bool,
     pub pid: Pid,
     order: i32,
     pub name: Arc<str>,
@@ -47,6 +52,7 @@ pub struct Saved {
     pub physics: bool,
     config: config::Config,
     config_error: Option<Arc<str>>,
+    file_status: Arc<str>,
     config_requested: bool,
     pub tiling: bool,
     pub corner: Option<Pid>,
@@ -69,6 +75,7 @@ impl Saved {
         let toolbar = pid_of(lince_workspace::Kind::Toolbar);
         Saved {
             pid: ws.pid,
+            temporary: lince_journal::temporary::is(scene, ws.pid),
             order: ws.order,
             name: Arc::from(&*ws.name),
             trashed: match scene.settings.get(&(ws.pid, Text::from(TRASHED))) {
@@ -76,8 +83,10 @@ impl Saved {
                 _ => None,
             },
             physics: ws.physics,
-            config: config::Config::new(ws.physics),
+            canvas_id: crate::canvas_host::workspace_id(scene,ws.pid),
+            config: config::Config::from_saved(config::saved(scene,ws.pid,ws.physics)),
             config_error: None,
+            file_status: Arc::from("Checking workspace file…"),
             config_requested: false,
             tiling: matches!(
                 scene.settings.get(&(ws.pid, Text::from(key::TILING))),
@@ -246,7 +255,7 @@ impl Feed {
     }
 
     pub fn output_shown(&mut self, o: usize, stage: u8) -> Option<SceneOp> {
-        let pid = self.workspaces.iter().find(|w| w.stage == Some(stage))?.pid;
+        let pid = self.workspaces.iter().find(|w| w.stage == Some(stage) && !w.temporary)?.pid;
         let rec = self.outputs.get_mut(o)?;
         rec.saved = rec.shown(pid)?;
         self.save_outputs.then(|| SceneOp::SetOutput {
@@ -261,11 +270,15 @@ impl Feed {
 
     fn show_config(&mut self) {
         if let Some(space) = self.shown() {
-            let (physics, error) = (space.physics, space.config_error.clone());
+            let (physics, error, status) = (space.physics, space.config_error.clone(),space.file_status.clone());
+            self.settings.workspace_sync = status;
             self.settings.physics = physics;
             self.settings.settings_error = error;
         }
-        if let Some(files) = &self.config_files {
+        if self.shown().is_some_and(|space| space.temporary) {
+            self.settings.settings_path = "Temporary workspace".into();
+            self.settings.workspace_sync = "In memory only. Closing discards this layout.".into();
+        } else if let Some(files) = &self.config_files {
             self.settings.settings_path = files.path(self.active);
         }
     }
@@ -339,9 +352,15 @@ impl Feed {
         } else {
             (at + 1..rows.len()).find(|&i| rows[i].1.trashed.is_none())
         }.ok_or("There is no workspace in that direction.")?;
+        if rows[at].1.temporary || rows[next].1.temporary {
+            return Err("Keep the temporary workspace before changing its order.");
+        }
         rows.swap(at, next);
         let changes: Vec<_> = rows.into_iter().enumerate()
             .filter_map(|(rank, (slot, w))| {
+                if w.temporary {
+                    return None;
+                }
                 let order = rank as i32;
                 (order != w.order).then_some((slot, w.pid, order))
             }).collect();
@@ -443,6 +462,7 @@ impl Feed {
                     .workspaces
                     .get_mut(*id as usize)
                     .filter(|w| w.trashed.is_none())?;
+                let now_ms = if w.temporary { DISCARDED } else { now_ms };
                 w.trashed = Some(now_ms);
                 Some(vec![SceneOp::Setting {
                     pid: w.pid,
@@ -454,7 +474,7 @@ impl Feed {
                 let w = self
                     .workspaces
                     .get_mut(*id as usize)
-                    .filter(|w| w.trashed.is_some())?;
+                    .filter(|w| w.trashed.is_some() && !w.temporary)?;
                 w.trashed = None;
                 Some(vec![SceneOp::Setting {
                     pid: w.pid,
@@ -648,6 +668,11 @@ pub fn active(w: &World) -> Option<Pid> {
     w.ext::<Shared>().map(|sh| sh.feed.borrow().active)
 }
 
+pub(crate) fn canvas_id(w: &World, pid: Pid) -> Option<u64> {
+    w.ext::<Shared>()?.feed.borrow().workspaces.iter()
+        .find(|ws|ws.pid==pid && ws.trashed.is_none()).map(|ws|ws.canvas_id)
+}
+
 pub fn pid_of_stage(w: &World, stage: u8) -> Option<Pid> {
     w.ext::<Shared>().and_then(|sh| {
         sh.feed
@@ -804,19 +829,26 @@ pub(crate) fn canvas_changed(
     let Some(sh) = w.ext::<Shared>() else { return };
     {
         let mut feed = sh.feed.borrow_mut();
-        for update in updates {
+        for update in &updates {
             if let Some(current) = feed
                 .workspaces
                 .iter_mut()
                 .find(|entry| entry.pid == update.pid)
             {
-                current.name = update.name;
+                current.name.clone_from(&update.name);
                 current.order = update.order;
-                current.trashed = update.trashed;
+                current.trashed = if current.temporary && update.trashed.is_some() {
+                    Some(DISCARDED)
+                } else {
+                    update.trashed
+                };
             } else {
-                feed.workspaces.push(update);
+                feed.workspaces.push(update.clone());
             }
         }
+    }
+    for update in updates {
+        config::apply(w,&sh,update.pid,update.config);
     }
     for space in created {
         placed(w, space);
@@ -848,6 +880,9 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
     if let Some(left) = left {
         crate::canvas_host::desk::switched(w);
         adder.save_camera(left);
+        if let Some(files) = &sh.feed.borrow().config_files {
+            files.switched();
+        }
         if let Some(p) = w.ext::<crate::store::Placing>() {
             p.canvas.set(ws);
         }
@@ -1003,6 +1038,7 @@ pub fn install(
         adder: adder.clone(),
     });
     w.set_ext(shared.clone());
+    w.set_crossing_scope(|w| active(w).is_none_or(|pid| temporary::is(w, pid)));
     config::install(w);
     interface::install(w, &shared);
     layout_panel::install(w, &adder);
@@ -1028,6 +1064,7 @@ pub fn install(
     let (sh, a) = (shared.clone(), adder.clone());
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
         if let ShellEvent::WorkspaceShown { output, workspace } = *ev {
+            w.invalidate_crossings();
             shown(w, &sh, usize::from(output), workspace, &a);
         }
     }));
@@ -1103,7 +1140,14 @@ pub fn install(
                 adder.show(pid, item);
             }
         }
-        Op::ReloadWorkspaceSettings => {
+        Op::CreateWorkspace | Op::RenameWorkspace { .. }
+            if shared.feed.borrow().config_files.is_some()
+                && !crate::lesson::temporary_workspace(w, shared.feed.borrow().active) =>
+        {
+            lifecycle::submit(w, &op);
+        }
+        Op::SaveWorkspaceNow => {
+            if let Some(files)=&shared.feed.borrow().config_files {files.save();}
             let pid = shared.feed.borrow().active;
             config::request(w, &shared, pid, config::Change::Reload);
         }
@@ -1125,6 +1169,12 @@ pub fn install(
             spatial,
         } => set_spatial(w, &shared, &adder, ws, spatial),
         op => {
+            if let Op::TrashWorkspace(id) = &op {
+                let space = shared.feed.borrow().workspaces.get(*id as usize).map(|s| s.pid);
+                if space.is_some_and(|pid| !temporary::closing(w, pid)) {
+                    return;
+                }
+            }
             let (active, neighbour) = {
                 let f = shared.feed.borrow();
                 match op {

@@ -163,7 +163,11 @@ pub(super) fn prune_history(root: &Path, command: &str, runs: &[Run]) -> Result<
     Ok(())
 }
 
-pub(super) fn read(path: &Path, offset: u64) -> Result<(Vec<Event>, u64), String> {
+pub(super) fn read(
+    path: &Path,
+    offset: u64,
+    active: bool,
+) -> Result<(Vec<Event>, u64, bool), String> {
     let mut file = open(path)?;
     let length = file.metadata().map_err(|error| error.to_string())?.len();
     if offset > length {
@@ -196,12 +200,44 @@ pub(super) fn read(path: &Path, offset: u64) -> Result<(Vec<Event>, u64), String
             break;
         }
     }
-    Ok((events, next))
+    let complete = !active && (events.is_empty() || next == length);
+    Ok((events, next, complete))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_finishing_after_an_empty_read_delivers_its_final_event() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("run.jsonl");
+        let mut file = File::create(&path).unwrap();
+        append(&mut file, &Event::Resize { cols: 80, rows: 24 }).unwrap();
+        let offset = file.metadata().unwrap().len();
+        let (pending, resume, complete) = read(&path, offset, true).unwrap();
+        append(
+            &mut file,
+            &Event::Finished {
+                finished_ms: 42,
+                exit_code: None,
+                error: Some("Stopped by user".into()),
+            },
+        )
+        .unwrap();
+        assert!(pending.is_empty());
+        assert_eq!(offset, resume);
+        assert!(!complete);
+        let (events, end, complete) = read(&path, resume, false).unwrap();
+        assert!(matches!(
+            events.as_slice(),
+            [Event::Finished { error: Some(error), .. }] if error == "Stopped by user"
+        ));
+        assert!(complete && end > resume);
+        let (events, next, complete) = read(&path, end, false).unwrap();
+        assert!(events.is_empty() && complete);
+        assert_eq!(end, next);
+    }
 
     #[test]
     fn output_position_waits_for_a_complete_event() {
@@ -213,26 +249,32 @@ mod tests {
         file.write_all(br#"{"event":"resize","cols":"#)
             .expect("partial event");
 
-        let (events, next) = read(&path, 0).expect("read the completed event");
+        let (events, next, complete) = read(&path, 0, true).expect("read the completed event");
+        assert!(!complete);
         assert!(matches!(
             events.as_slice(),
             [Event::Resize { cols: 80, rows: 24 }]
         ));
         assert_eq!(next, boundary);
-        let (events, next) = read(&path, boundary).expect("read the incomplete tail");
+        let (events, next, complete) =
+            read(&path, boundary, true).expect("read the incomplete tail");
+        assert!(!complete);
+        assert!(read(&path, boundary, false).unwrap().2);
         assert!(events.is_empty());
         assert_eq!(next, boundary);
 
         file.write_all(b"4,\"rows\":5}\n")
             .expect("complete the event");
-        let (events, next) = read(&path, boundary).expect("resume at the boundary");
+        let (events, next, complete) =
+            read(&path, boundary, false).expect("resume at the boundary");
+        assert!(complete);
         assert!(matches!(
             events.as_slice(),
             [Event::Resize { cols: 4, rows: 5 }]
         ));
         assert_eq!(next, file.metadata().expect("new journal length").len());
         assert_eq!(
-            read(&path, boundary + 1).expect_err("offset is inside an event"),
+            read(&path, boundary + 1, false).expect_err("offset is inside an event"),
             "Output position is not an event boundary"
         );
     }

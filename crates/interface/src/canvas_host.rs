@@ -1,16 +1,28 @@
 mod apply;
 mod authoring;
+pub(crate) mod checkpoint;
 pub(crate) mod balloon;
 pub(crate) mod compose;
 pub(crate) mod desk;
+mod environment;
+mod editor;
 mod factories;
+pub(crate) use factories::area_effects::review as review_area_crossing;
 mod history;
 pub(crate) mod inspector;
 mod item;
 pub(crate) mod kanban;
+#[path = "window/layout.rs"]
+mod layout;
+#[path = "window/crossings.rs"]
+mod crossings;
+#[path = "window/native.rs"]
+pub(crate) mod native;
 pub(crate) mod native_parts;
 pub(crate) mod physical;
 mod snapshot;
+mod tiling;
+pub(crate) use snapshot::workspace_id;
 #[cfg(test)]
 pub(crate) mod mounted_tests;
 pub(crate) mod topology;
@@ -28,8 +40,8 @@ use tokio::{runtime::Handle, task::JoinHandle};
 
 const STATE: &str = "canvas.action-history";
 pub(crate) const SAVED_ID: &str = "canvas.placement-id";
-const COMPONENT: &str = "canvas.component";
-const METADATA: &str = "canvas.metadata";
+pub(crate) const COMPONENT: &str = "canvas.component";
+pub(crate) const METADATA: &str = "canvas.metadata";
 
 #[derive(Clone)]
 pub(crate) struct View {
@@ -38,7 +50,7 @@ pub(crate) struct View {
     pub locked: bool,
 }
 
-fn uid(kind: &str, pid: Pid) -> String {
+pub(crate) fn uid(kind: &str, pid: Pid) -> String {
     format!("{kind}_{}", nucleus::ulid_from(pid.unix_ms(), pid.0))
 }
 
@@ -49,7 +61,7 @@ fn setting<'a>(scene: &'a Scene, pid: Pid, key: &str) -> Option<&'a str> {
     }
 }
 
-fn saved(scene: &Scene, pid: Pid) -> Option<NewItem> {
+pub(crate) fn saved(scene: &Scene, pid: Pid) -> Option<NewItem> {
     Some(NewItem {
         placement: scene.placements.get(&pid)?.clone(),
         area: scene.areas.get(&pid).cloned(),
@@ -86,8 +98,10 @@ pub(crate) fn start(
         registry.clone(),
     )?;
     let mut presentations = cell.engine.subscribe_components();
-    let (mut requests, mut approved, mut desktop) = desk::open(&cell.engine, poster, data);
+    let (mut requests, mut approved, mut desktop) = desk::open(&cell.engine, poster, data, uid("canvas",home));
+    let mut local = native::Controller::new(&adder, home);
     let mut host = Host {
+        editor: receiver.editor(),
         adder,
         writer,
         registry,
@@ -104,9 +118,11 @@ pub(crate) fn start(
         physical_ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             let request = tokio::select! {
+                event = local.next() => Input::Native(event),
                 Some(call) = requests.recv() => Input::Access(call),
                 Some(work) = approved.recv() => Input::Work(work),
-                Some(job) = panel.recv() => Input::Ui(job),
+                Some(done) = desktop.completed.recv() => Input::Completed(done),
+                Some(job) = panel.recv() => Input::Ui(Box::new(job)),
                 _ = physical_ticks.tick(), if host.physical.values().any(physical::Session::active)=>Input::Tick,
                 call = receiver.recv() => match call {
                     Some(call) => Input::Action(Arc::new(call)),
@@ -120,41 +136,50 @@ pub(crate) fn start(
             };
             let task = tokio::task::spawn_blocking(move || {
                 match request {
-                    Input::Ui(topology::Job::Edit(job))=>topology::handle(&mut host,job),
-                    Input::Ui(topology::Job::Physical(job))=>physical::handle(&mut host,job),
-                    Input::Ui(topology::Job::Planar(job))=>kanban::gesture::handle(&mut host,job),
-                    Input::Ui(topology::Job::Item(job))=>item::handle(&mut host,job),
-                    Input::Ui(topology::Job::Behavior(job))=>topology::behavior::handle(&mut host,job),
-                    Input::Ui(topology::Job::Kanban(job))=>kanban::arrange::handle(&mut host,job),
-                    Input::Ui(topology::Job::Compose(job))=>compose::handle(&mut host,job),
+                    Input::Ui(job) => match *job {
+                        topology::Job::Edit(job) => topology::handle(&mut host, job),
+                        topology::Job::Physical(job) => physical::handle(&mut host, job),
+                        topology::Job::Planar(job) => kanban::gesture::handle(&mut host, job),
+                        topology::Job::Item(job) => item::handle(&mut host, job),
+                        topology::Job::Behavior(job) => topology::behavior::handle(&mut host, job),
+                        topology::Job::Kanban(job) => kanban::arrange::handle(&mut host, job),
+                        topology::Job::Compose(job) => compose::handle(&mut host, job),
+                    },
+                    Input::Native(event) => local.handle(&mut host, event),
                     Input::Tick=>physical::tick(&mut host),
                     Input::Access(call)=>desktop.request(&mut host,call),
                     Input::Work(work)=>desktop.handle(&mut host,work),
+                    Input::Completed(done)=>desktop.finish(&mut host, done),
                     Input::Action(call) => {
-                        let response = host.action(&call);
+                        let response = local.authorized(&mut host, &call)
+                            .or_else(|| desktop.authorized(&mut host, &call))
+                            .unwrap_or_else(|| host.action(&call));
                         if let Ok(call) = Arc::try_unwrap(call) { let _ = call.complete(response); }
                     }
                     Input::Present(message) => if let Err(e) = host.present(message) {
                         eprintln!("lince-interface: could not present the component: {e}");
                     },
                 }
-                (host,desktop)
+                (host, desktop, local)
             });
             let Ok(next) = task.await else { return };
-            (host,desktop) = next;
+            (host, desktop, local) = next;
         }
     }))
 }
 
 enum Input {
+    Native(native::Event),
     Access(engine::canvas::WorkspaceCall),
     Work(desk::Work),
-    Ui(topology::Job),
+    Completed(desk::Completion),
+    Ui(Box<topology::Job>),
     Tick,
     Action(Arc<engine::canvas::Call>),
     Present(nucleus::component::Presentation),
 }
 struct Host {
+    editor: engine::canvas::Editor,
     output_display: Option<physical::Display>,
     assets: std::path::PathBuf,
     cell: cell::CellRuntime,
@@ -188,12 +213,17 @@ impl Host {
         }
     }
 
-    fn read(&mut self) -> Result<(View, u64, Scene), String> {
+    fn view(&mut self) -> Result<View, String> {
         let view = self.adder.canvas_view().ok_or("The canvas is closed.")?;
         let view = self.await_reply(view)?;
         if view.locked {
             return Err("Unlock the canvas to use it.".into());
         }
+        Ok(view)
+    }
+
+    fn read(&mut self) -> Result<(View, u64, Scene), String> {
+        let view = self.view()?;
         let answer = self.writer.read_version();
         let (version, scene) = self.await_reply(answer)?;
         Ok((view, version, scene))
@@ -236,7 +266,7 @@ impl Host {
                 );
             }
         }
-        let reply = self.writer.commit(
+        let reply = self.writer.commit_status(
             version,
             live,
             Batch {
@@ -244,7 +274,7 @@ impl Host {
                 ops: ops.clone(),
             },
         );
-        self.await_reply(reply)??;
+        let persistent = self.await_reply(reply)??;
         let mut updated = BTreeSet::new();
         let mut created = BTreeSet::new();
         for op in &ops {
@@ -256,7 +286,7 @@ impl Host {
                 SceneOp::SetWorkspace { pid, .. } => {
                     updated.insert(*pid);
                 }
-                SceneOp::Setting { pid, key, .. } if key.as_ref() == crate::workspace::TRASHED => {
+                SceneOp::Setting { pid, key, .. } if matches!(key.as_ref(),crate::workspace::TRASHED|crate::workspace::config::RULES) => {
                     updated.insert(*pid);
                 }
                 _ => (),
@@ -300,7 +330,7 @@ impl Host {
         if !self.adder.canvas_edits(ops, refresh) {
             return Err("Scene saved while the canvas was closing.".into());
         }
-        Ok(self.writer.flush_blocking(Duration::from_secs(2)).is_ok())
+        Ok(persistent && self.writer.flush_blocking(Duration::from_secs(2)).is_ok())
     }
 
     fn action(&mut self, call: &Arc<engine::canvas::Call>) -> Result<api::Response, String> {
@@ -309,10 +339,7 @@ impl Host {
         }
         if call.context.origin.is_some()
             && self.cell.engine.workspace_attached()
-            && !matches!(
-                &call.request,
-                api::Request::Registry | api::Request::Receipt { .. }
-            )
+            && !matches!(&call.request, api::Request::Registry)
         {
             return Err("Use lince_workspace with the operator's desktop permission.".into());
         }
@@ -320,6 +347,9 @@ impl Host {
             call.request.validate()?;
             let (view, _, scene) = self.read()?;
             let ws = view.active.ok_or("No active workspace.")?;
+            if lince_journal::temporary::is(&scene, ws) {
+                return Err("Keep this workspace before using a saved scene document.".into());
+            }
             if snapshot::workspace_id(&scene, ws) != *workspace {
                 return Err("Open the requested scene in the active workspace.".into());
             }
@@ -349,19 +379,65 @@ impl Host {
         request: api::Request,
         live: Box<dyn FnOnce() -> bool + Send>,
     ) -> Result<api::Response, String> {
-        let (view, version, scene) = self.read()?;
-        let mut index = snapshot::Index::new(&scene)?;
-        let current = snapshot::capture(&scene, &index, &view)?;
-        let mut next = match self.state.clone() {
+        let input = self.read()?;
+        self.apply_received(request, live, input, &Default::default())
+    }
+
+    fn synchronized(&self, scene: &Scene, view: &View, index: &snapshot::Index) -> Result<api::State, String> {
+        let current = snapshot::capture(scene, index, view)?;
+        match self.state.clone() {
             Some(mut state) => {
                 state.refresh_registry(self.registry.clone())?;
                 state.synchronize(current)?;
-                state
+                Ok(state)
             }
-            None => history::recover(&scene, current, self.registry.clone())?,
+            None => history::recover(scene, current, self.registry.clone()),
+        }
+    }
+
+    fn apply_received(
+        &mut self,
+        request: api::Request,
+        live: Box<dyn FnOnce() -> bool + Send>,
+        input: (View,u64,Scene),
+        reserved: &std::collections::BTreeMap<String,Pid>,
+    ) -> Result<api::Response, String> {
+        self.apply_received_with(request, live, input, reserved, None)
+    }
+
+    fn apply_received_with(
+        &mut self,
+        request: api::Request,
+        mut live: Box<dyn FnOnce() -> bool + Send>,
+        (view, version, scene): (View,u64,Scene),
+        reserved: &std::collections::BTreeMap<String,Pid>,
+        prepared: Option<(&mut native::Plan, snapshot::Index)>,
+    ) -> Result<api::Response, String> {
+        let (native, mut index) = match prepared {
+            Some((plan, index)) => (Some(plan), index),
+            None => (None, snapshot::Index::new(&scene)?),
         };
+        if let api::Request::Export { placement, .. } = &request
+            && index.items.get(placement).and_then(|p| scene.placements.get(p))
+                .is_some_and(|p| lince_journal::temporary::is(&scene, p.workspace))
+        {
+            return Err("Keep this workspace before exporting its components.".into());
+        }
+        let mut next = if native.is_some() {
+            self.state.clone().ok_or("The local canvas was closed.")?
+        } else {
+            self.synchronized(&scene, &view, &index)?
+        };
+        for (id,pid) in reserved {
+            if index.items.insert(id.clone(), *pid).is_some() || scene.placements.contains_key(pid) {
+                return Err("The proposed placement identity is no longer available.".into());
+            }
+        }
         let before = next.snapshot.clone();
         let mut response = next.handle(&request)?;
+        if matches!(&request, api::Request::Inspect {workspace: None, offset: 0, ..}) {
+            self.adder.setup.observe(&scene, &index.spaces, before.revision);
+        }
         if let (
             api::Request::InspectElement { offset, limit, .. },
             api::Response::Element { element },
@@ -423,37 +499,79 @@ impl Host {
                 }
                 native_parts::validate(&parts, edits)?;
             }
-            let mut changes = apply::plan(&scene, &mut index, &before, &next.snapshot)?;
-            if let api::Request::Mutate {
-                mutation:
-                    api::Mutation::Duplicate {
-                        placement, copy, ..
-                    },
-                ..
-            } = &request
-                && let (Some(&source), Some(&target)) =
-                    (index.items.get(placement), index.items.get(copy))
-            {
-                apply::duplicate_sand(&scene, source, target, &mut changes);
-            }
-            let mut normalized = scene.clone();
-            for op in &changes.ops {
-                normalized.apply(op).map_err(|e| e.to_string())?;
-            }
-            let normalized_index = snapshot::Index::new(&normalized)?;
-            let active = changes.show.or(view.active);
-            let normalized_view = View {
-                active,
-                selected: view.selected.clone(),
-                locked: false,
+            let geometry = native.as_deref()
+                .and_then(|plan| plan.geometry(&scene, &index, &before, &next.snapshot));
+            let direct = geometry.is_some();
+            let mut changes = match geometry {
+                Some(changes) => changes,
+                None => apply::plan(&scene, &mut index, &before, &next.snapshot)?,
             };
-            next.normalize_applied_snapshot(snapshot::capture(
-                &normalized,
-                &normalized_index,
-                &normalized_view,
-            )?)?;
-            changes.ops.extend(history::record(&scene, &next));
+            if let api::Request::Mutate { mutation, .. } = &request {
+                let api::Response::Receipt { receipt } = &response else {
+                    return Err("Missing canvas receipt.".into());
+                };
+                if let Some(setup) = self.adder.setup.record(
+                    &scene, &index.spaces, before.active_workspace, &request, receipt,
+                )? {
+                    changes.ops.push(setup.operation);
+                    live = Box::new(move || live() && (setup.live)());
+                }
+                layout::plan(
+                    &scene, &index, &before, &next.snapshot,
+                    (mutation, receipt), native.is_some(), &mut changes,
+                )?;
+                for member in mutation.operations() {
+                    if let api::Mutation::Duplicate { placement, copy, .. } = member
+                        && let (Some(&source), Some(&target)) =
+                            (index.items.get(placement), index.items.get(copy))
+                    {
+                        if let Some(from) = scene.placements.get(&source)
+                            && let Some(to) = next.snapshot.placements.iter().find(|p| &p.id == copy)
+                            && let Some(&ws) = index.spaces.get(&to.workspace)
+                            && ws != from.workspace
+                            && (lince_journal::temporary::is(&scene, ws)
+                                || lince_journal::temporary::is(&scene, from.workspace))
+                        {
+                            return Err("Keep this workspace before copying placements between workspaces.".into());
+                        }
+                        apply::duplicate_sand(&scene, source, target, &mut changes);
+                    }
+                }
+            }
+            if let Some(plan) = native.as_deref() {
+                plan.adjust(&scene, &mut changes)?;
+            }
+            if !direct {
+                let mut normalized = scene.clone();
+                for op in &changes.ops {
+                    normalized.apply(op).map_err(|e| e.to_string())?;
+                }
+                let reviews = crossings::check(
+                    self, &scene, &normalized, &request, native.as_deref(),
+                    &mut changes.ops,
+                )?;
+                if !reviews.is_empty() {
+                    live = Box::new(move || live() && reviews.iter().all(|review| review.valid()));
+                }
+                let normalized_index = snapshot::Index::new(&normalized)?;
+                let active = changes.show.or(view.active);
+                let normalized_view = View {
+                    active,
+                    selected: view.selected.clone(),
+                    locked: false,
+                };
+                next.normalize_applied_snapshot(snapshot::capture(
+                    &normalized,
+                    &normalized_index,
+                    &normalized_view,
+                )?)?;
+            }
+            changes.ops.extend(history::record(&scene, &next, &index));
+            let committed = version.checked_add(changes.ops.len() as u64);
             let durable = self.commit(version, changes.ops, changes.refresh, &scene, live)?;
+            if direct && let (Some(plan), Some(stamp)) = (native, committed) {
+                plan.remember(view, stamp, index, &next);
+            }
             if let Some(ws) = changes.show {
                 self.adder.show(ws, None);
             }
@@ -511,7 +629,7 @@ impl Host {
                 })
             });
         if !ops.is_empty() {
-            self.commit(version, ops, refresh, &scene, Box::new(|| true))?;
+            self.commit_editor((api::Editor::Presentation, active), version, ops, refresh, &scene, Box::new(|| true))?;
         }
         if let Some(pid) = pid {
             for call in calls {

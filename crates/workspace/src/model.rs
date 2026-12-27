@@ -102,6 +102,7 @@ pub struct Settings {
     pub always_controls: bool,
     pub physics: bool,
     pub settings_path: Arc<str>,
+    pub workspace_sync: Arc<str>,
     pub settings_error: Option<Arc<str>>,
     pub tiling: bool,
     pub inspect: [bool; 5],
@@ -122,7 +123,8 @@ impl Default for Settings {
         Settings {
             always_controls: false,
             physics: true,
-            settings_path: Arc::from("workspace.toml"),
+            settings_path: Arc::from("Workspace.lingua"),
+            workspace_sync: Arc::from("Checking workspace files…"),
             settings_error: None,
             tiling: false,
             inspect: [false; 5],
@@ -203,7 +205,7 @@ impl Setting {
 )]
 pub enum Op {
     Set(Setting),
-    ReloadWorkspaceSettings,
+    SaveWorkspaceNow,
     CreateWorkspace,
     RenameWorkspace {
         id: u32,
@@ -354,7 +356,7 @@ impl Model {
                 (Setting::Inspect(a, _), Setting::Inspect(b, _)) => a == b,
                 _ => std::mem::discriminant(other) == std::mem::discriminant(target),
             },
-            Op::SwitchWorkspace(_) | Op::OpenWorkspace { .. } | Op::ReloadWorkspaceSettings => true,
+            Op::SwitchWorkspace(_) | Op::OpenWorkspace { .. } | Op::SaveWorkspaceNow => true,
             _ => false,
         })
     }

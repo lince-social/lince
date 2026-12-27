@@ -107,23 +107,41 @@ async fn killed_host_rolls_back_consequences_and_retries_the_durable_review_once
         },
     );
     let workspace = engine.act(Action::Workspace { request: Request { client: Client::default(), command: Command::Publish { name: "Crash host".into(), policy: json!({"required_capabilities":[],"ceiling":{"read":{"all":[]},"grants":[{"operation":"update","selector":{"kind_eq":"plain"},"properties":["quantity"],"assertions_add":[],"assertions_remove":[]}]}}), layout: serde_json::to_value(layout).unwrap() } } }, None).await.unwrap().created.unwrap();
+    let change = Change::Move {
+        element: area,
+        position: [10000.0, 0.0],
+    };
+    let preview = act(
+        &engine,
+        Command::Preview {
+            workspace: workspace.clone(),
+            change: change.clone(),
+        },
+    )
+    .await;
     let pending = act(
         &engine,
         Command::Propose {
             workspace: workspace.clone(),
-            request_id: nucleus::new_uid("request"),
+            request_id: preview["request_id"].as_str().unwrap().into(),
             base_revision: 1,
-            change: Change::Move {
-                element: area,
-                position: [10000.0, 0.0],
-            },
+            change,
+        },
+    )
+    .await;
+    let proposal = pending["proposal"].as_str().unwrap().to_owned();
+    let preview = act(
+        &engine,
+        Command::PreviewProposal {
+            workspace: workspace.clone(),
+            proposal: proposal.clone(),
         },
     )
     .await;
     let command = Command::Review {
         workspace: workspace.clone(),
-        proposal: pending["proposal"].as_str().unwrap().into(),
-        request_id: nucleus::new_uid("request"),
+        proposal,
+        request_id: preview["request_id"].as_str().unwrap().into(),
         expected_revision: 1,
         approve: true,
     };

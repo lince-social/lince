@@ -678,8 +678,30 @@ impl Content {
     pub fn dynamics(&mut self, ev: DynContentEvent) {
         self.ran = true;
         match ev {
-            DynContentEvent::Write { world, change, .. } => {
-                self.write_crossing(world, change, None);
+            DynContentEvent::ReviewedWrite { world, row, change, review } => {
+                if let Some(permit) = self.w.reviewed_write(world, row, &change, &review) {
+                    self.write_crossing(world, change, Some(permit));
+                } else {
+                    self.w.notices.push("The layout moved. The Area permission expired and the Record was not changed.".into());
+                    self.w.dyn_out.push(DynCmd::Receipt { world, record: change.record, accepted: false });
+                }
+            }
+            DynContentEvent::ReviewedRelease { row, record, review, emitted } => {
+                self.w.take_crossing(&review);
+                if review.digest().is_some() {
+                    if !emitted {
+                        self.w.notices.push("The Area changed during the move. Check the layout and Record.".into());
+                    }
+                    self.w.queue_request(None, crate::bus::Request::Released {
+                        row,
+                        record,
+                        request: review.id().to_string(),
+                    });
+                }
+            }
+            DynContentEvent::Write { world, row, change, .. } => {
+                let permit = self.w.crossing_permit(world, row, &change);
+                self.write_crossing(world, change, Some(permit));
             }
             DynContentEvent::PlanarWrite {
                 world,
@@ -740,7 +762,7 @@ impl Content {
             return None;
         };
         let guard = permit.map(|permit| crate::bus::PlanarTransition {
-            permit,
+            permit: permit.into(),
             quantity: self.w.store.confirmed(record, qf),
             operation: change.quantity,
         });

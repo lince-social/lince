@@ -513,7 +513,7 @@ fn main() -> Result<(), Error> {
             eprintln!("Creating encrypted owner backup; Lince will reopen when finished");
             let captured = cell::owner_backup::capture_stopped(&data_dir, request);
             let message = match captured {
-                Ok(_) => "Encrypted owner backup saved. Retained Records and owner keys are included; external attachments, interface layouts and live messaging sessions are excluded. Copy the complete data directory with Lince stopped for a directory backup".to_string(),
+                Ok(_) => "Encrypted owner backup saved. The archive includes retained Records, owner keys and saved Lingua workspaces. It excludes external attachments, the desktop journal and live messaging sessions. Copy the complete data directory with Lince stopped for a directory backup".to_string(),
                 Err(error) => format!("Owner backup failed. The running data and any earlier backup were kept: {error}"),
             };
             let journal = match utils::diagnostics::Journal::open(

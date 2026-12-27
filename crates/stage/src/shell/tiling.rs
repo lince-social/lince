@@ -4,8 +4,8 @@ use crate::shell::placements::{Authority, ContentRef, Row, pl_flags};
 use crate::shell::tabs::TabStripRec;
 use crate::stage::Stage;
 use lince_scene::{
-    Arrangement, HeightSpec, Pid, PlacementFlags, PlacementValue, SceneOp, TileMode, WidthSpec,
-    WorkspaceValue, WorldPos,
+    Arrangement, HeightSpec, Pid, PlacementFlags, SceneOp, TileMode, WidthSpec, WorkspaceValue,
+    WorldPos,
 };
 use lince_wire::screen::command;
 use std::collections::{HashMap, HashSet};
@@ -1742,17 +1742,15 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn user_flags(&mut self, row: Row, new: u32) {
-        if new == self.shell.tiling.bits(row) {
+        let old = self.shell.tiling.bits(row);
+        if new == old {
             return;
         }
         self.apply_scene_flags(row, new, false);
         if self.shell.tiling.flags.get(&row).is_some_and(|f| f.known)
             && let Some(pid) = self.saved.pid(row)
         {
-            self.save_action(vec![SceneOp::SetPlacement {
-                pid,
-                value: PlacementValue::Flags(PlacementFlags(new)),
-            }]);
+            self.save_layout_flags(vec![(pid, old, new)]);
         }
     }
 

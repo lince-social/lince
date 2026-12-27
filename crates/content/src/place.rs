@@ -1,5 +1,5 @@
 use crate::world::{Builder, World};
-use lince_wire::dynamics::{AreaId, AreaRules, WorldId};
+use lince_wire::dynamics::{AreaId, AreaRules, CrossingReview, WorldId};
 use lince_wire::{DynCmd, ItemId, ShellRequest};
 
 pub use lince_wire::{
@@ -234,6 +234,171 @@ impl World {
         }
     }
 
+    pub fn set_crossing_scope(&mut self, temporary: fn(&World) -> bool) {
+        self.set_ext(std::rc::Rc::new(CrossingScope {
+            temporary,
+            approval: Default::default(),
+        }));
+    }
+
+    pub fn allow_temporary_crossing(&self) {
+        if let Some(scope) = self.ext::<CrossingScope>()
+            && !self.gated()
+            && (scope.temporary)(self)
+        {
+            scope
+                .approval
+                .set(Some((self.crossing_epoch(), std::time::Instant::now())));
+        }
+    }
+
+    fn crossing_access(&self) -> Access {
+        if self.gated() {
+            return Access::Denied;
+        }
+        if let Some(scope) = self.ext::<CrossingScope>()
+            && (scope.temporary)(self)
+        {
+            return match scope.approval.take() {
+                Some((epoch, time))
+                    if epoch == self.crossing_epoch()
+                        && time.elapsed() < std::time::Duration::from_secs(30) =>
+                {
+                    Access::Temporary(time)
+                }
+                _ => Access::Denied,
+            };
+        }
+        Access::Persistent
+    }
+
+    pub fn invalidate_crossings(&mut self) {
+        if let Some(reviews) = self.ext::<ReviewedDrops>() {
+            for (_, permit) in reviews.0.borrow_mut().drain(..) {
+                if let Some(review) = permit.review {
+                    review.revoke();
+                }
+            }
+        }
+        self.set_ext(std::rc::Rc::new(CrossingEpoch(
+            self.crossing_epoch().wrapping_add(1),
+        )));
+    }
+
+    fn crossing_epoch(&self) -> u64 {
+        self.ext::<CrossingEpoch>().map_or(0, |epoch| epoch.0)
+    }
+
+    pub(crate) fn crossing_permit(
+        &self,
+        world: WorldId,
+        row: u32,
+        change: &lince_wire::Change,
+    ) -> PlanarPermit {
+        let mut rules = Vec::new();
+        for &(area, edge) in &change.fired {
+            let matched = self.placed.iter().find_map(|(&owner, owned)| {
+                let (&key, _) = owned.areas.iter().find(|(_, id)| **id == (world, area))?;
+                let rule = owned.rules_sent.get(&key)?.as_ref()?;
+                if !rule.enabled
+                    || rule
+                        .filter
+                        .as_ref()
+                        .is_some_and(|f| !f.contains(change.record))
+                {
+                    return None;
+                }
+                match edge {
+                    lince_wire::dynamics::Edge::Enter => rule.entry.as_ref()?,
+                    lince_wire::dynamics::Edge::Exit => rule.leaving.as_ref()?,
+                };
+                Some((owner, key, area, rule.clone()))
+            });
+            if let Some(found) = matched {
+                rules.push(found);
+            } else {
+                rules.clear();
+                break;
+            }
+        }
+        PlanarPermit {
+            world,
+            row: Some(row),
+            press: 0,
+            record: change.record,
+            poster: self.poster(),
+            epoch: self.crossing_epoch(),
+            access: self.crossing_access(),
+            crossing: Some(rules),
+            review: None,
+        }
+    }
+
+    pub fn reserve_crossing(
+        &mut self,
+        world: WorldId,
+        row: u32,
+        change: lince_wire::Change,
+        review: CrossingReview,
+    ) -> Option<bool> {
+        let field = self.schema.id("quantity")?;
+        if self.gated()
+            || !review.valid()
+            || change.fired.is_empty()
+            || self.store.has_overlay(change.record, field)
+        {
+            return None;
+        }
+        let mut permit = self.crossing_permit(world, row, &change);
+        let persistent = permit.persistent().ok()?;
+        self.confirm_planar_write(&permit, 0, false)?;
+        permit.review = Some(review);
+        let pending = self.ext::<ReviewedDrops>().unwrap_or_else(|| {
+            let pending = std::rc::Rc::new(ReviewedDrops::default());
+            self.set_ext(pending.clone());
+            pending
+        });
+        let mut all = pending.0.borrow_mut();
+        all.retain(|(_, old)| old.review.as_ref().is_some_and(CrossingReview::valid));
+        if all.len() >= 64 || all.iter().any(|(_, old)| old.record == permit.record) {
+            return None;
+        }
+        all.push((change, permit));
+        Some(persistent)
+    }
+
+    pub(crate) fn take_crossing(
+        &self,
+        review: &CrossingReview,
+    ) -> Option<(lince_wire::Change, PlanarPermit)> {
+        let pending = self.ext::<ReviewedDrops>()?;
+        let mut all = pending.0.borrow_mut();
+        let at = all
+            .iter()
+            .position(|(_, p)| p.review.as_ref() == Some(review))?;
+        Some(all.swap_remove(at))
+    }
+
+    pub(crate) fn reviewed_write(
+        &self,
+        world: WorldId,
+        row: u32,
+        change: &lince_wire::Change,
+        review: &CrossingReview,
+    ) -> Option<PlanarPermit> {
+        let (approved, permit) = self.take_crossing(review)?;
+        if !review.valid()
+            || review.digest().is_none()
+            || world != permit.world
+            || permit.row != Some(row)
+            || &approved != change
+        {
+            return None;
+        }
+        self.confirm_planar_write(&permit, 0, false)?;
+        Some(permit)
+    }
+
     pub(crate) fn begin_planar_write(
         &self,
         world: WorldId,
@@ -255,9 +420,14 @@ impl World {
             gate.board,
             PlanarPermit {
                 world,
+                row: None,
                 press,
                 record,
                 poster: self.poster(),
+                epoch: self.crossing_epoch(),
+                access: self.crossing_access(),
+                crossing: None,
+                review: None,
             },
         ))
     }
@@ -266,7 +436,34 @@ impl World {
         &self,
         permit: &PlanarPermit,
         mutation: crate::bus::MutationId,
+        consume: bool,
     ) -> Option<()> {
+        if self.gated()
+            || permit.epoch != self.crossing_epoch()
+            || permit.review.as_ref().is_some_and(|review| !review.valid())
+        {
+            return None;
+        }
+        let temporary = self
+            .ext::<CrossingScope>()
+            .is_some_and(|scope| (scope.temporary)(self));
+        match permit.access {
+            Access::Persistent if !temporary => (),
+            Access::Temporary(at)
+                if temporary && at.elapsed() < std::time::Duration::from_secs(30) => {}
+            _ => return None,
+        }
+        if let Some(rules) = &permit.crossing {
+            let field = self.schema.id("quantity")?;
+            return (!rules.is_empty()
+                && !self.store.has_other_overlay(permit.record, field, mutation)
+                && rules.iter().all(|(owner, key, area, rule)| {
+                    self.placed.get(owner).and_then(|o| o.areas.get(key))
+                        == Some(&(permit.world, *area))
+                        && self.area_rules(*owner, *key) == Some(rule)
+                }))
+            .then_some(());
+        }
         let pending = self.ext::<PendingPlanarDrop>()?;
         let mut pending = pending.0.borrow_mut();
         let gate = pending.as_ref()?;
@@ -275,15 +472,41 @@ impl World {
         {
             return None;
         }
-        let gate = pending.take()?;
         let field = self.schema.id("quantity")?;
-        (!self.store.has_other_overlay(permit.record, field, mutation) && (gate.valid)(self))
-            .then_some(())
+        let valid =
+            !self.store.has_other_overlay(permit.record, field, mutation) && (gate.valid)(self);
+        if consume {
+            pending.take();
+        }
+        valid.then_some(())
     }
 }
 
+struct CrossingScope {
+    temporary: fn(&World) -> bool,
+    approval: std::cell::Cell<Option<(u64, std::time::Instant)>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Access {
+    Denied,
+    Temporary(std::time::Instant),
+    Persistent,
+}
+
+#[derive(Default)]
+struct ReviewedDrops(std::cell::RefCell<Vec<(lince_wire::Change, PlanarPermit)>>);
+
+struct CrossingEpoch(u64);
+type CrossingRules = Vec<(ItemId, u32, AreaId, AreaRules)>;
+
 #[derive(Clone, Debug)]
 pub struct PlanarPermit {
+    review: Option<CrossingReview>,
+    row: Option<u32>,
+    access: Access,
+    epoch: u64,
+    crossing: Option<CrossingRules>,
     world: WorldId,
     press: u64,
     record: u64,
@@ -292,18 +515,46 @@ pub struct PlanarPermit {
 
 impl PartialEq for PlanarPermit {
     fn eq(&self, other: &Self) -> bool {
-        (self.world, self.press, self.record) == (other.world, other.press, other.record)
+        self.review == other.review
+            && self.row == other.row
+            && self.access == other.access
+            && self.epoch == other.epoch
+            && self.crossing == other.crossing
+            && (self.world, self.press, self.record) == (other.world, other.press, other.record)
     }
 }
 
 impl PlanarPermit {
+    pub fn persistent(&self) -> Result<bool, &'static str> {
+        match self.access {
+            Access::Persistent => Ok(true),
+            Access::Temporary(_) => Ok(false),
+            Access::Denied => {
+                Err("Unlock the workspace and approve the next Record change before crossing.")
+            }
+        }
+    }
+
+    pub fn is_board(&self) -> bool {
+        self.crossing.is_none()
+    }
+
+    pub fn review(&self) -> Option<&CrossingReview> {
+        self.review.as_ref()
+    }
+
+    pub fn crossing_row(&self) -> Option<(u32, u64)> {
+        self.row.map(|row| (row, self.record))
+    }
+
     pub fn confirm(
         &self,
         mutation: crate::bus::MutationId,
+        consume: bool,
         done: impl FnOnce(bool) + Send + 'static,
     ) {
         let permit = self.clone();
         self.poster
-            .post(move |w| done(w.confirm_planar_write(&permit, mutation).is_some()));
+            .post(move |w| done(w.confirm_planar_write(&permit, mutation, consume).is_some()));
     }
 }

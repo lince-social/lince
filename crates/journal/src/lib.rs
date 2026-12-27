@@ -9,6 +9,7 @@ pub mod recover;
 pub mod service;
 pub mod snapshot;
 pub mod storage;
+pub mod temporary;
 pub mod transfer;
 pub mod writer;
 

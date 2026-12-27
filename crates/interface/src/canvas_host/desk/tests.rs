@@ -1,9 +1,13 @@
+mod appearance;
+
+use super::super::{api, apply, factories};
 use super::*;
-use crate::adding::{NewItem, new_placement};
+use crate::adding::new_placement;
 use lince_scene::{NewPlacement, NewWorkspace, PlacementValue, Value as Setting, Workspace, ZAt};
 
 struct Desktop {
     scene: Scene,
+    state: Option<api::State>,
     view: View,
     version: u64,
     interrupt: Option<Arc<AtomicBool>>,
@@ -11,27 +15,6 @@ struct Desktop {
 impl edits::Canvas for Desktop {
     fn read(&mut self) -> Result<(View, u64, Scene), String> {
         Ok((self.view.clone(), self.version, self.scene.clone()))
-    }
-    fn commit(
-        &mut self,
-        version: u64,
-        ops: Vec<SceneOp>,
-        _: Vec<NewItem>,
-        _: &Scene,
-        live: Box<dyn FnOnce() -> bool + Send>,
-    ) -> Result<bool, String> {
-        if let Some(stop) = self.interrupt.take() {
-            stop.store(false, Ordering::Release);
-        }
-        if !live() || version != self.version {
-            return Err("interrupted".into());
-        }
-        for op in ops {
-            self.scene.apply(&op).unwrap();
-        }
-        self.scene.check().unwrap();
-        self.version += 1;
-        Ok(true)
     }
 }
 fn setup() -> (Desktop, Session) {
@@ -72,6 +55,7 @@ fn setup() -> (Desktop, Session) {
         existing: Default::default(),
         label: "Organ".into(),
         editable: false,
+        parts: None,
         live: Arc::new(AtomicBool::new(true)),
         images: Default::default(),
         generation: Default::default(),
@@ -83,6 +67,8 @@ fn setup() -> (Desktop, Session) {
         origin: edits::free(&scene, ws, Some(subject), [360., 480.]),
         pieces,
         files: Default::default(),
+        inspection: None,
+        inspected_generation: Some(0),
         receipts: Default::default(),
     };
     (
@@ -90,6 +76,7 @@ fn setup() -> (Desktop, Session) {
             scene,
             view,
             version: 1,
+            state: None,
             interrupt: None,
         },
         session,
@@ -124,7 +111,50 @@ fn change_with_placement(
         generation: s.grant.generation.load(Ordering::Acquire),
     };
     let scene = d.scene.clone();
-    s.change(d, &work, d.version, &scene, lib)
+    if !s.needs_action(&work.call.request) {
+        return s.save_or_replay(d, &work, &scene, lib);
+    }
+    let mut index = snapshot::Index::new(&scene)?;
+    let before = snapshot::capture(&scene, &index, &d.view)?;
+    let mut state = match d.state.clone() {
+        Some(mut state) => {
+            state.synchronize(before)?;
+            state
+        }
+        None => api::State::new(before, factories::registry())?,
+    };
+    let before = state.snapshot.clone();
+    let plan = s.prepare(&scene, &d.view, &work, &before, lib)?;
+    index.items.extend(plan.created.clone());
+    let request = api::Request::Mutate {
+        request_id: nucleus::new_uid("request"),
+        expected_revision: before.revision,
+        mutation: plan.mutation.clone(),
+    };
+    request.validate()?;
+    let api::Response::Receipt { mut receipt } = state.handle(&request)? else {
+        panic!("missing receipt")
+    };
+    let changes = apply::plan(&scene, &mut index, &before, &state.snapshot)?;
+    let mut next = scene;
+    for op in changes.ops {
+        next.apply(&op).map_err(|e| e.to_string())?;
+    }
+    next.check().unwrap();
+    let index = snapshot::Index::new(&next)?;
+    state.normalize_applied_snapshot(snapshot::capture(&next, &index, &d.view)?)?;
+    if let Some(stop) = d.interrupt.take() {
+        stop.store(false, Ordering::Release);
+    }
+    if !work.guard()() {
+        return Err("interrupted".into());
+    }
+    d.scene = next;
+    d.version += 1;
+    state.mark_saved(&receipt.request_id)?;
+    receipt.persistence = api::Persistence::Saved;
+    d.state = Some(state);
+    s.accept(&d.scene, &index, plan, &work, receipt, true)
 }
 
 fn add_fiote(d: &mut Desktop, at: [f64; 2]) -> Pid {
@@ -1479,6 +1509,21 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     stage.pump();
     assert_eq!(grants(stage.w(), 1).len(), 1);
     turn(stage.w(), (record.clone(), thread.clone()), false, Some(1));
+    let stale = engine.ask_workspace(
+        &record, &record, "Design", &thread,
+        json!({"op":"edit","request_id":"stale-turn","revision":results[3]["revision"],
+            "pieces":[{"id":"note","x":17}]}),
+    );
+    tokio::pin!(stale);
+    let refused = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            tokio::select! {
+                result = &mut stale => break result.unwrap_err(),
+                _ = tokio::time::sleep(Duration::from_millis(2)) => { stage.pump(); }
+            }
+        }
+    }).await.unwrap();
+    assert!(refused.contains("Inspect the subject again in this turn"), "{refused}");
     host.send(
         &thread,
         "Check the copy and place the Demeter sand to the right of this Fiote sand",
@@ -1501,7 +1546,8 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     .unwrap();
     assert_eq!(checked["ok"], true, "{checked}");
     let latest = &checked["result"];
-    assert_eq!(latest["revision"], results[3]["revision"]);
+    assert_eq!(latest["pieces"], results[3]["pieces"]);
+    assert_ne!(latest["revision"], results[3]["revision"]);
     let mut confirmations = 0;
     let placed = tokio::time::timeout(Duration::from_secs(12), async {
         loop {
@@ -1657,4 +1703,455 @@ fn explicit_selection_disambiguates_two_castles_without_revealing_a_neighbor() {
         2
     );
     assert!(candidates(&d.scene, &d.view, ws, Some("Wrong subject")).is_err());
+}
+
+#[test]
+fn approved_sketch_becomes_one_durable_canvas_batch_with_native_targets_and_tokens() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, s) = setup();
+    let (reply, _rx) = tokio::sync::oneshot::channel();
+    let work = Work {
+        call: WorkspaceCall {
+            record: "fiote".into(),
+            who: "Design".into(),
+            thread: "here".into(),
+            request: json!({"op":"edit","request_id":"one","revision":s.revision(&d.scene),"pieces":[
+                {"id":"note","kind":"note","text":"Milk"},
+                {"id":"toggle","kind":"square","text":"Details","target":"note","tone":"accent"}
+            ]}),
+            live: Arc::new(AtomicBool::new(true)),
+            reply,
+        },
+        placement: None,
+        grant: s.grant.clone(),
+        generation: 0,
+    };
+    let mut index = snapshot::Index::new(&d.scene).unwrap();
+    let before = snapshot::capture(&d.scene, &index, &d.view).unwrap();
+    let plan = s.prepare(&d.scene, &d.view, &work, &before, &lib).unwrap();
+    assert!(matches!(plan.mutation, api::Mutation::Batch { .. }));
+    let mut state = api::State::new(before.clone(), factories::registry()).unwrap();
+    let id = nucleus::new_uid("request");
+    let request = api::Request::Mutate {
+        request_id: id.clone(),
+        expected_revision: 0,
+        mutation: plan.mutation,
+    };
+    let first = state.handle(&request).unwrap();
+    assert_eq!(first, state.handle(&request).unwrap());
+    let changes = apply::plan(&d.scene, &mut index, &before, &state.snapshot).unwrap();
+    for op in changes.ops {
+        d.scene.apply(&op).unwrap();
+    }
+    let button = state
+        .snapshot
+        .placements
+        .iter()
+        .find(|p| p.metadata.target.is_some())
+        .unwrap();
+    let target = &index.items[button.metadata.target.as_ref().unwrap()];
+    let button_pid = index.items[&button.id];
+    assert_eq!(
+        d.scene.settings[&(button_pid, crate::sands::key::LOCAL_TARGET.into())],
+        Setting::Pid(*target)
+    );
+    assert!(button.metadata.tokens.contains_key("SandBackground"));
+    assert!(
+        super::super::setting(&d.scene, *target, crate::sands::key::AREAS)
+            .unwrap()
+            .contains("Milk")
+    );
+    state
+        .handle(&api::Request::Mutate {
+            request_id: nucleus::new_uid("request"),
+            expected_revision: 1,
+            mutation: api::Mutation::UndoChanges { receipt: id },
+        })
+        .unwrap();
+    assert_eq!(state.snapshot.placements, before.placements);
+}
+
+#[test]
+fn a_shared_button_can_move_out_of_a_group_and_change_its_own_colour_without_rebinding() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"edit","request_id":"create","pieces":[
+            {"id":"detail","kind":"note","text":"One","group":"details"},
+            {"id":"toggle","kind":"square","text":"Open","target":"detail","group":"details"}
+        ]}),
+    )
+    .unwrap();
+    let pid = s.pieces.ids["toggle"];
+    let target = s.pieces.ids["detail"];
+    let group = d.scene.placements[&pid].group.unwrap();
+    let rev = s.revision(&d.scene);
+    for bad in [
+        json!({"CanvasBackground":"#112233"}),
+        json!({"SandBackground":"#11223300"}),
+        json!({"Padding":"not a number"}),
+    ] {
+        assert!(change(&mut d,&mut s,&lib,json!({"op":"edit","request_id":"bad","pieces":[{"id":"toggle","x":300,"tokens":bad}]})).is_err());
+        assert_eq!(s.revision(&d.scene), rev);
+    }
+    let answer = change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"edit","request_id":"button","pieces":[
+            {"id":"toggle","group":"","x":300,"tokens":{"SandBackground":"#102030"}}
+        ]}),
+    )
+    .unwrap();
+    let button = answer["pieces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "toggle")
+        .unwrap();
+    assert_eq!(button["tokens"]["SandBackground"], "#102030");
+    assert_eq!(button["target"], "detail");
+    assert_eq!(button["x"], 300.);
+    assert_eq!(d.scene.placements[&pid].group, None);
+    assert_eq!(
+        d.scene.settings[&(pid, sands::key::LOCAL_TARGET.into())],
+        Setting::Pid(target)
+    );
+    change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"undo","request_id":"revert","receipt":"button"}),
+    )
+    .unwrap();
+    assert_eq!(d.scene.placements[&pid].group, Some(group));
+    assert_eq!(
+        d.scene.settings[&(pid, sands::key::LOCAL_TARGET.into())],
+        Setting::Pid(target)
+    );
+}
+
+fn mount_authoring(
+    d: &mut Desktop,
+    s: &mut Session,
+    c: api::Component,
+) -> lince_content::harness::StageDouble {
+    use super::super::native_parts;
+    use lince_components::composition::{CompositionDef, CompositionStore, composition_in};
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        vocab::Lod,
+    };
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut stage = StageDouble::new(content, block, [1024., 768.]);
+    let pid = Pid::generate();
+    let mut item = factories::build(
+        &c,
+        pid,
+        s.grant.ws,
+        &api::Geometry {
+            position: [0.; 2],
+            size: [400., 300.],
+        },
+    )
+    .unwrap();
+    if let Some(body) = item.settings.iter().find_map(|(key, value)| match value {
+        Setting::Text(text) if key.as_ref() == crate::store::COMPOSITION_BODY => Some(text.clone()),
+        _ => None,
+    }) {
+        item.placement.content = Content::Native {
+            kind: "composition".into(),
+        };
+        item.settings
+            .retain(|(key, _)| key.as_ref() != super::super::COMPONENT);
+        stage.w().add_item(
+            1,
+            "Portable",
+            composition_in(
+                CompositionDef { body },
+                std::rc::Rc::new(CompositionStore::default()),
+            ),
+        );
+    } else {
+        stage
+            .w()
+            .add_item(1, "Native", std::rc::Rc::new(|_, _, _| {}));
+    }
+    item.settings
+        .push(("local.owner".into(), Setting::Text("never expose".into())));
+    native_parts::decorate(stage.w(), 1, &item);
+    d.scene
+        .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: item.placement,
+            settings: item.settings,
+            at: ZAt::Top,
+            area: None,
+        })))
+        .unwrap();
+    d.view.selected = BTreeSet::from([pid]);
+    stage.place(1, [0., 0.], [400., 300.], Lod::Live);
+    stage.pump();
+    stage.pump();
+    stage.attach();
+    let mut choices = candidates(&d.scene, &d.view, s.grant.ws, None).unwrap();
+    assert_eq!(choices.len(), 1);
+    let choice = choices.pop().unwrap();
+    assert!(!choice.editable);
+    s.grant.subject = Some(pid);
+    s.grant.parts = choice.parts;
+    s.pieces.ids.insert("subject".into(), pid);
+    s.inspection =
+        Some(parts::Inspection::mounted(stage.w(), 1, s.grant.parts.as_ref().unwrap(), 0).unwrap());
+    stage
+}
+
+fn portable_counter() -> api::Component {
+    let composition = serde_json::from_value(json!({
+        "name":"Counter","parts":[{"id":"private-source","size":[360,250],
+        "component":{"kind":"composition","composition":{"name":"Panel","parts":[
+           {"id":"label","size":[200,30],"component":{"kind":"text","text":"never expose"},
+             "settings":{"text":"=str(num(counter))"},"events":[{"event":"bump","action":{"action":"composition.set","value":"counter","to":"=num(counter)+1"}}]},
+           {"id":"first","position":[0,50],"size":[100,36],"component":{"kind":"button","label":"Same","action":{"action":"composition.emit","event":"bump"}}},
+           {"id":"second","position":[120,50],"size":[100,36],"component":{"kind":"button","label":"Same","action":{"action":"composition.set","value":"counter","to":7}}}
+        ]}}}]
+    })).unwrap();
+    api::Component::Builtin {
+        state: nucleus::component::ComponentState::Composition { composition },
+    }
+}
+
+#[test]
+fn approved_nested_edits_preserve_local_values_and_handlers_across_reorder_and_undo() {
+    use super::super::native_parts;
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let mut stage = mount_authoring(&mut d, &mut s, portable_counter());
+    let pid = s.grant.subject.unwrap();
+    let before = s.inspect(&d.scene).unwrap();
+    for private in [
+        "never expose",
+        "private-source",
+        "Same",
+        "composition.set",
+        "counter",
+        "bump",
+    ] {
+        assert!(!before.to_string().contains(private));
+    }
+    let rows = &before["pieces"][0]["parts"];
+    let button = &rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "button" && r["order"] == 1)
+        .unwrap()["id"];
+    let label = &rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "text")
+        .unwrap()["id"];
+    let nodes = native_parts::public_rows(stage.w(), 1).unwrap();
+    let trigger = nodes["private-source/first"];
+    let count = nodes["private-source/label"];
+    let click = stage.w().rows.handlers[&trigger].click.clone().unwrap();
+    assert!(stage.w().perform_action(&click, trigger));
+    stage.pump();
+    assert_eq!(&*stage.w().rows.text[&count].text, "1");
+    let edit = json!({"op":"edit","request_id":"parts","pieces":[{"id":"subject","parts":[
+        {"id":button,"x":20,"order":0,"tokens":{"background":"#123456"},"group":"pair"},
+        {"id":label,"group":"pair"}]}]});
+    let mutation = s.patch_parts(&d.scene, &edit["pieces"]).unwrap().unwrap();
+    assert!(matches!(mutation, api::Mutation::Patch { .. }));
+    let result = change(&mut d, &mut s, &lib, edit.clone()).unwrap();
+    assert_eq!(result["verified"], true);
+    assert!(!result.to_string().contains("never expose"));
+    let item = saved(&d.scene, pid).unwrap();
+    assert_eq!(kind(&item.placement), Some("composition"));
+    assert!(
+        item.settings
+            .iter()
+            .any(|(key, _)| key.as_ref() == "local.owner")
+    );
+    assert!(native_parts::refresh(stage.w(), 1, &item));
+    stage.pump();
+    assert_eq!(native_parts::public_rows(stage.w(), 1).unwrap(), nodes);
+    assert_eq!(stage.w().layout_of(trigger).free_pos, [20., 50.]);
+    let style = stage.w().rows.vstyle[trigger as usize];
+    assert_eq!(
+        stage.w().styles.v(style).fill.to_le_bytes(),
+        [18, 52, 86, 255]
+    );
+    let body = native_parts::portable_body(stage.w(), 1).unwrap();
+    let doc = nucleus::component::Document::decode(&body)
+        .unwrap()
+        .composition;
+    let nested = super::super::authoring::portable_parts(&doc);
+    assert_eq!(nested[1].0, "private-source/first");
+    assert_eq!(nested[2].2.events.len(), 1);
+    assert_eq!(nested[2].2.settings["text"], "=str(num(counter))");
+    assert!(stage.w().perform_action(&click, trigger));
+    stage.pump();
+    assert_eq!(&*stage.w().rows.text[&count].text, "2");
+    let committed =
+        parts::Inspection::mounted(stage.w(), 1, s.grant.parts.as_ref().unwrap(), 0).unwrap();
+    assert!(s.inspection.as_ref().unwrap().same_mount(&committed));
+    s.inspection = Some(committed);
+    change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"undo","request_id":"reverse","receipt":"parts"}),
+    )
+    .unwrap();
+    assert!(native_parts::refresh(
+        stage.w(),
+        1,
+        &saved(&d.scene, pid).unwrap()
+    ));
+    stage.pump();
+    assert_eq!(stage.w().layout_of(trigger).free_pos, [0., 50.]);
+    assert_eq!(&*stage.w().rows.text[&count].text, "2");
+    assert!(stage.w().perform_action(&click, trigger));
+    stage.pump();
+    assert_eq!(&*stage.w().rows.text[&count].text, "3");
+    stage.w().part_key(trigger, "geist-authority");
+    assert!(native_parts::public_rows(stage.w(), 1).is_none());
+    s.grant.revoke();
+    assert!(change(&mut d, &mut s, &lib, edit).is_err());
+}
+
+#[test]
+fn native_authored_parts_keep_links_and_geometry_on_group_detach_and_color_reset() {
+    use super::super::native_parts;
+    use api::authoring::{AddedPart, Edits, Link};
+    let mut edits = Edits::default();
+    for (key, parent) in [
+        ("user/panel", "root"),
+        ("user/a", "user/panel"),
+        ("user/b", "user/panel"),
+    ] {
+        edits.added.insert(
+            key.into(),
+            AddedPart {
+                parent: parent.into(),
+                component: None,
+                size: if parent == "root" {
+                    [300., 220.]
+                } else {
+                    [80., 36.]
+                },
+            },
+        );
+        edits
+            .parts
+            .entry(key.into())
+            .or_default()
+            .style
+            .choices
+            .insert("position".into(), "absolute".into());
+    }
+    edits.links.insert(
+        "private-link".into(),
+        Link {
+            from: "user/a".into(),
+            to: "user/b".into(),
+            event: "click".into(),
+            receive: "accepted".into(),
+            enabled: true,
+        },
+    );
+    let base = api::Component::Native {
+        kind: "square".into(),
+        settings: Default::default(),
+        bindings: vec![],
+    };
+    let c = api::Component::Authored {
+        base: Box::new(base),
+        edits: edits.clone(),
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let mut stage = mount_authoring(&mut d, &mut s, c);
+    let pid = s.grant.subject.unwrap();
+    let before = s.inspect(&d.scene).unwrap();
+    assert!(!before.to_string().contains("private-link"));
+    let rows = before["pieces"][0]["parts"].as_array().unwrap();
+    let members: Vec<_> = rows
+        .iter()
+        .filter(|r| r["parent"].is_string())
+        .map(|r| r["id"].clone())
+        .collect();
+    let panel = &rows.iter().find(|r| r["parent"].is_null()).unwrap()["id"];
+    for forbidden in [
+        json!({"id":members[0],"text":"replace"}),
+        json!({"id":members[0],"action":"send"}),
+        json!({"id":members[0],"tokens":{"background":"#01020300"}}),
+        json!({"id":members[0],"order":99}),
+        json!({"id":panel,"parent":members[0]}),
+        json!({"id":"root/0","x":20}),
+    ] {
+        let pieces = json!([{"id":"subject","parts":[forbidden]}]);
+        assert!(s.patch_parts(&d.scene, &pieces).is_err());
+    }
+    let nodes = native_parts::public_rows(stage.w(), 1).unwrap();
+    let click = nodes["user/a"];
+    assert!(stage.w().rows.handlers[&click].click.is_some());
+    let mounted_version = stage.w().rows.ver[click as usize];
+    change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"edit","request_id":"pair","pieces":[{"id":"subject","parts":[
+            {"id":members[0],"group":"pair","x":40,"tokens":{"border":"#102030"}},
+            {"id":members[1],"group":"pair","x":130}
+        ]}]}),
+    )
+    .unwrap();
+    assert!(native_parts::refresh(
+        stage.w(),
+        1,
+        &saved(&d.scene, pid).unwrap()
+    ));
+    stage.pump();
+    assert_eq!(stage.w().layout_of(click).free_pos, [40., 0.]);
+    s.inspection = parts::Inspection::mounted(stage.w(), 1, s.grant.parts.as_ref().unwrap(), 0);
+    change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"edit","request_id":"detach","pieces":[{"id":"subject","parts":[
+            {"id":members[0],"group":"","tokens":{"border":null}},{"id":members[1],"group":""}
+        ]}]}),
+    )
+    .unwrap();
+    assert!(native_parts::refresh(
+        stage.w(),
+        1,
+        &saved(&d.scene, pid).unwrap()
+    ));
+    let component = factories::capture(&d.scene, &d.scene.placements[&pid]).unwrap();
+    let after = api::authoring::edits(&component);
+    assert!(after.groups.is_empty());
+    assert_eq!(after.links, edits.links);
+    assert_eq!(
+        after.parts["user/a"].geometry.as_ref().unwrap().position,
+        [40., 0.]
+    );
+    assert!(after.parts["user/a"].tokens.is_empty());
+    assert_eq!(native_parts::public_rows(stage.w(), 1).unwrap(), nodes);
+    assert!(stage.w().rows.handlers[&click].click.is_some());
+    assert_eq!(stage.w().rows.ver[click as usize], mounted_version);
+    stage.w().rows.rebind(click);
+    assert!(native_parts::public_rows(stage.w(), 1).is_none());
+    s.grant.interrupt();
+    assert!(s.inspect(&d.scene).is_err());
 }

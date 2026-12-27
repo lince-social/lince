@@ -7,7 +7,7 @@ pub(super) struct Index {
     pub items: BTreeMap<String, Pid>,
     pub groups: BTreeMap<String, Pid>,
 }
-pub(super) fn workspace_id(s: &Scene, pid: Pid) -> u64 {
+pub(crate) fn workspace_id(s: &Scene, pid: Pid) -> u64 {
     match s.settings.get(&(pid, "canvas.workspace-id".into())) {
         Some(Value::Int(id)) if *id > 0 => *id as u64,
         _ => (pid.0 as u64 & ((1 << 52) - 1)).max(1),
@@ -194,6 +194,11 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
             glam::Quat::from_array(rotation(cam.orient.map(f64::from)).map(|x| x as f32));
         let (yaw, pitch, _) = rotation.to_euler(glam::EulerRot::YXZ);
         workspaces.push(api::Workspace {
+            tiling: tiling::capture(s, &ws.arrangement, &i.items),
+            dynamics: crate::workspace::config::saved(s, ws.pid, ws.physics),
+            style: crate::theme::workspace(s, ws.pid)?,
+            environment: super::environment::capture(s, ws.pid)?,
+
             id,
             name: ws.name.to_string(),
             center: [x, y],
@@ -235,9 +240,52 @@ pub(super) fn capture(s: &Scene, i: &Index, view: &View) -> Result<api::Snapshot
                 depth: (p.depth > 0.).then(|| p.depth.into()),
                 world_pinned: p.flags.has(Flags::WORLD_PINNED),
             };
-            meta.follow_slope = p.flags.has(Flags::FOLLOW_SLOPE);
+            use api::declaration::Visibility as Rule;
+            use lince_scene::Visibility;
+            meta.visibility = match p.visibility {
+                Visibility::Always => None,
+                Visibility::EditMode => Some(Rule::EditMode),
+                Visibility::OnDemand => Some(Rule::OnDemand),
+                Visibility::Reveal { trigger, hide_ms }
+                    if s.placements
+                        .get(&trigger)
+                        .is_some_and(|t| t.workspace == p.workspace && !protected(s, t))
+                        && i.items.contains_key(&placement_id(s, trigger)) =>
+                {
+                    Some(Rule::Reveal {
+                        trigger: placement_id(s, trigger),
+                        hide_ms,
+                    })
+                }
+                Visibility::Reveal { .. } => Some(Rule::OnDemand),
+            };
+            meta.target = match s
+                .settings
+                .get(&(pid, crate::sands::key::LOCAL_TARGET.into()))
+            {
+                Some(Value::Pid(target))
+                    if s.placements.get(target).is_some_and(|target| {
+                        target.workspace == p.workspace && !protected(s, target)
+                    }) && *target != pid
+                        && i.items.contains_key(&placement_id(s, *target)) =>
+                {
+                    Some(placement_id(s, *target))
+                }
+                _ => None,
+            };
+            meta.tokens = setting(s, pid, crate::theme::ITEM_KEY)
+                .and_then(crate::theme::tokens_of)
+                .map(|own| {
+                    own.0
+                        .into_iter()
+                        .map(|(key, value)| (key.identifier().into(), value.display()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            layout::project(&mut meta, p.flags);
             meta.pinned = p.pin.map(|pin| api::Pinned {
                 anchor: pin.anchor.map(f64::from),
+                offset: pin.offset.map(f64::from),
                 scale: pin.scale.into(),
             });
             meta.order = p.layer.into();

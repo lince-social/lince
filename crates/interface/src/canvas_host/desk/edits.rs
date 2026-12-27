@@ -6,28 +6,10 @@ use lince_scene::{Group, NewPlacement, PlacementValue, Value as Setting, WorldPo
 
 pub(super) trait Canvas {
     fn read(&mut self) -> Result<(View, u64, Scene), String>;
-    fn commit(
-        &mut self,
-        version: u64,
-        ops: Vec<SceneOp>,
-        refresh: Vec<NewItem>,
-        scene: &Scene,
-        live: Box<dyn FnOnce() -> bool + Send>,
-    ) -> Result<bool, String>;
 }
 impl Canvas for Host {
     fn read(&mut self) -> Result<(View, u64, Scene), String> {
         Host::read(self)
-    }
-    fn commit(
-        &mut self,
-        version: u64,
-        ops: Vec<SceneOp>,
-        refresh: Vec<NewItem>,
-        scene: &Scene,
-        live: Box<dyn FnOnce() -> bool + Send>,
-    ) -> Result<bool, String> {
-        Host::commit(self, version, ops, refresh, scene, live)
     }
 }
 
@@ -46,6 +28,8 @@ struct Piece {
     group: Option<String>,
     target: Option<String>,
     tone: Option<String>,
+    #[serde(default)]
+    tokens: BTreeMap<String, Option<String>>,
 }
 
 fn pair_buttons(list: &mut Vec<Piece>, pieces: &Pieces, automatic: bool) -> Result<(), String> {
@@ -98,7 +82,7 @@ fn pair_buttons(list: &mut Vec<Piece>, pieces: &Pieces, automatic: bool) -> Resu
 }
 
 impl Pieces {
-    fn remember_note(&mut self, scene: &Scene, pid: Pid) {
+    pub(super) fn remember_note(&mut self, scene: &Scene, pid: Pid) {
         let Some(item) = saved(scene, pid) else {
             return;
         };
@@ -116,7 +100,7 @@ impl Pieces {
     }
 }
 
-fn alias(name: &str) -> Result<(), String> {
+pub(super) fn alias(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name.len() > 64
         || !name
@@ -450,7 +434,7 @@ fn add(n: NewItem) -> SceneOp {
         at: ZAt::Top,
     }))
 }
-fn fingerprint(scene: &Scene, id: Pid) -> blake3::Hash {
+pub(super) fn fingerprint(scene: &Scene, id: Pid) -> blake3::Hash {
     let mut hash = blake3::Hasher::new();
     if let Some(p) = scene.placements.get(&id) {
         hash.update(format!("{p:?}").as_bytes());
@@ -475,6 +459,10 @@ impl Session {
     pub(super) fn revision(&self, scene: &Scene) -> String {
         let mut hash = blake3::Hasher::new();
         hash.update(&self.grant.ws.0.to_le_bytes());
+        hash.update(&self.grant.generation.load(Ordering::Acquire).to_le_bytes());
+        if let Some(parts) = &self.inspection {
+            hash.update(parts.digest().as_bytes());
+        }
         for (name, id) in &self.pieces.ids {
             hash.update(name.as_bytes());
             hash.update(fingerprint(scene, *id).as_bytes());
@@ -518,7 +506,9 @@ impl Session {
                 "x":x-self.origin[0], "y":y-self.origin[1], "width":p.natural[0], "height":p.natural[1],
                 "fiote_can_edit":id!="subject"||self.grant.editable
             });
-            if let Some(k @ (sands::EDITABLE | sands::TEXT | sands::SQUARE)) = native {
+            if let Some(k @ (sands::EDITABLE | sands::TEXT | sands::SQUARE)) = native
+                && !(id == "subject" && self.grant.parts.is_some())
+            {
                 let d = sands::sand_def(k, &saved(scene, pid).unwrap().settings);
                 let area = d.areas.first();
                 piece["text"] = json!(area.map(|a| &*a.text));
@@ -533,7 +523,18 @@ impl Session {
                         .find(|(_, i)| i.0 == t)
                         .map(|(k, _)| k)
                 }));
-                piece["tokens"] = json!(super::super::setting(scene, pid, crate::theme::ITEM_KEY));
+                let own = super::super::setting(scene, pid, crate::theme::ITEM_KEY)
+                    .and_then(crate::theme::tokens_of)
+                    .unwrap_or_default();
+                piece["tokens"] = json!(
+                    own.0
+                        .iter()
+                        .map(|(token, value)| (token.identifier(), value.display()))
+                        .collect::<BTreeMap<_, _>>()
+                );
+            }
+            if id == "subject" && self.grant.parts.is_some() {
+                self.inspect_parts(scene, &mut piece)?;
             }
             pieces.push(piece);
         }
@@ -542,7 +543,7 @@ impl Session {
         )
     }
 
-    fn plan(
+    pub(super) fn plan(
         &self,
         scene: &Scene,
         pieces: &mut Pieces,
@@ -588,7 +589,7 @@ impl Session {
                 }
                 pieces.ids.insert(c.id.clone(), Pid::generate());
             }
-            if let Some(g) = &c.group {
+            if let Some(g) = c.group.as_ref().filter(|g| !g.is_empty()) {
                 alias(g)?;
                 if !pieces.groups.contains_key(g) {
                     let pid = Pid::generate();
@@ -644,7 +645,8 @@ impl Session {
                 saved(scene, pid).ok_or("The item was removed")?
             };
             let p = &mut n.placement;
-            if p.workspace != self.grant.ws || p.pin.is_some() || snapshot::protected(scene, p) {
+            if p.workspace != self.grant.ws || !parts::shareable(p) || snapshot::protected(scene, p)
+            {
                 return Err("This piece is unavailable".into());
             }
             let k = kind(p)
@@ -690,7 +692,12 @@ impl Session {
                 }
             }
             if let Some(g) = &c.group {
-                p.group = Some(pieces.groups[g]);
+                if p.group
+                    .is_some_and(|group| !pieces.groups.values().any(|id| *id == group))
+                {
+                    return Err("Share the group before changing its members.".into());
+                }
+                p.group = (!g.is_empty()).then(|| pieces.groups[g]);
             }
             let mut changes = Vec::new();
             if let Some(text) = c.text.as_deref() {
@@ -757,7 +764,7 @@ impl Session {
             let tone = c.tone.as_deref().or_else(|| {
                 (new && k == sands::SQUARE && d.local_target.is_some()).then_some("accent")
             });
-            if compact || tone.is_some() {
+            if compact || tone.is_some() || !c.tokens.is_empty() {
                 let key = crate::theme::ITEM_KEY;
                 let mut own = match super::super::setting(scene, pid, key) {
                     Some(s) => crate::theme::tokens_of(s).ok_or("Invalid existing style")?,
@@ -769,6 +776,29 @@ impl Session {
                 }
                 if let Some(tone) = tone {
                     apply_tone(&mut own, tone)?;
+                }
+                for (name, display) in &c.tokens {
+                    let token = Token::from_identifier(name)
+                        .filter(|t| {
+                            matches!(
+                                t,
+                                Token::SandBackground
+                                    | Token::SandInk
+                                    | Token::SandBorder
+                                    | Token::Padding
+                                    | Token::Roundness
+                            )
+                        })
+                        .ok_or("Choose a supported Sand token.")?;
+                    if let Some(display) = display {
+                        let value = token.parse(display).ok_or("Invalid Sand token value.")?;
+                        if matches!(value,TokenValue::Color([_,_,_,a]) if a != 255) {
+                            return Err("Use an opaque color for a shared sketch.".into());
+                        }
+                        own.set(token, value);
+                    } else {
+                        own.0.remove(&token);
+                    }
                 }
                 let json = serde_json::to_string(&own).map_err(|e| e.to_string())?;
                 changes.push((key.into(), Some(Setting::Text(json.into()))));
@@ -842,8 +872,9 @@ impl Session {
                 preview.summary
             ));
         }
-        let digest = blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0));
-        let entry = library.save_if(&name, &castles::encode(&c.scene), c.items as u32, || {
+        let data = castles::library_data(&c.scene);
+        let digest = blake3::hash(&data.bytes);
+        let entry = library.save_if(&name, &data, c.items as u32, || {
             work.live()
                 && host.read().is_ok_and(|(view, _, latest)| {
                     view.active == Some(self.grant.ws)
@@ -890,10 +921,7 @@ impl Session {
         {
             return Err("That group does not match the saved Castle. Check the source.".into());
         }
-        let c = library.load(&saved.file)?;
-        if blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0)) != saved.digest {
-            return Err("The Castle file changed. Review it by hand.".into());
-        }
+        let c = library.load_checked(&saved.file, Some(saved.digest))?;
         let (items, groups, _) = castles::instantiate(&c.scene);
         if pieces.ids.len() + items.len() > 128 {
             return Err("Too many sketch pieces".into());
@@ -925,11 +953,45 @@ impl Session {
         Ok(ops)
     }
 
-    pub(super) fn change(
+    pub(super) fn needs_action(&self, request: &Value) -> bool {
+        matches!(
+            request["op"].as_str(),
+            Some("edit" | "undo" | "add" | "place")
+        ) && request["request_id"]
+            .as_str()
+            .is_none_or(|id| !self.receipts.contains_key(id))
+    }
+
+    pub(super) fn proposed_ops(
+        &self,
+        scene: &Scene,
+        pieces: &mut Pieces,
+        work: &Work,
+        library: &castles::Library,
+    ) -> Result<Vec<SceneOp>, String> {
+        let r = &work.call.request;
+        match r["op"].as_str() {
+            Some("edit") => self.plan(scene, pieces, r["pieces"].clone()),
+            Some("add") => self.copy(scene, library, pieces, r),
+            Some("place") => {
+                let (anchor, entry) = work
+                    .placement
+                    .ok_or("Confirm this Store placement first.")?;
+                if store_castle(r)? != entry {
+                    return Err("The requested Castle changed. Ask again.".into());
+                }
+                let item = place_right(scene, self.grant.ws, anchor, &entry)?;
+                pieces.placed.insert(item.placement.pid);
+                Ok(vec![add(item)])
+            }
+            _ => Err("Choose a workspace operation".into()),
+        }
+    }
+
+    pub(super) fn save_or_replay(
         &mut self,
         host: &mut impl Canvas,
         work: &Work,
-        version: u64,
         scene: &Scene,
         library: &castles::Library,
     ) -> Answer {
@@ -938,6 +1000,10 @@ impl Session {
         alias(request_id)?;
         let hash = blake3::hash(r.to_string().as_bytes());
         if let Some(receipt) = self.receipts.get(request_id) {
+            if !work.live() {
+                return Err("Workspace permission expired.".into());
+            }
+            self.inspect(scene)?;
             if receipt.hash != hash {
                 return Err("Choose a new request_id for a changed operation".into());
             }
@@ -965,7 +1031,20 @@ impl Session {
                 result["placement_current"] = json!(true);
                 return Ok(result);
             }
-            let mut result = receipt.result.clone();
+            let mut result = if receipt.canvas.is_some() {
+                let mut live = self.inspect(scene)?;
+                for key in ["status", "receipt", "flushed"] {
+                    live[key] = receipt.result[key].clone();
+                }
+                live["verified"] = json!(
+                    !receipt.undone
+                        && receipt.result["verified"] == true
+                        && live["revision"] == receipt.result["revision"]
+                );
+                live
+            } else {
+                receipt.result.clone()
+            };
             result["replayed"] = json!(true);
             result["undone"] = json!(receipt.undone);
             return Ok(result);
@@ -977,135 +1056,19 @@ impl Session {
             return Err(WorkspaceCall::CHANGED.into());
         }
         self.inspect(scene)?;
-        let mut pieces = self.pieces.clone();
-        let mut inverse = Vec::new();
-        let mut created = BTreeMap::new();
-        let mut undo = None;
-        let op = r["op"].as_str().ok_or("Choose a workspace operation")?;
-        let mut result = if op == "save" {
-            self.save(host, work, scene, library)?
-        } else {
-            let ops = match op {
-                "edit" => self.plan(scene, &mut pieces, r["pieces"].clone())?,
-                "add" => self.copy(scene, library, &mut pieces, r)?,
-                "place" => {
-                    let (anchor, entry) = work
-                        .placement
-                        .ok_or("Confirm this Store placement first.")?;
-                    if store_castle(r)? != entry {
-                        return Err("The requested Castle changed. Ask again.".into());
-                    }
-                    let item = place_right(scene, self.grant.ws, anchor, &entry)?;
-                    pieces.placed.insert(item.placement.pid);
-                    vec![add(item)]
-                }
-                "undo" => {
-                    let id = r["receipt"].as_str().ok_or("Choose the edit receipt")?;
-                    let prev = self
-                        .receipts
-                        .get(id)
-                        .filter(|p| !p.undone && !p.inverse.is_empty())
-                        .ok_or("Choose a completed canvas edit")?;
-                    if prev
-                        .created
-                        .iter()
-                        .any(|(&pid, d)| fingerprint(scene, pid) != *d)
-                    {
-                        return Err("A person changed a created piece. Keep their edits.".into());
-                    }
-                    let mut check = scene.clone();
-                    for g in &prev.inverse {
-                        if !check.holds(&g.expect) {
-                            return Err("The edited property changed since that operation".into());
-                        }
-                        check.apply(&g.op).map_err(|e| e.to_string())?;
-                    }
-                    pieces
-                        .ids
-                        .retain(|_, pid| check.placements.contains_key(pid));
-                    pieces
-                        .placed
-                        .retain(|pid| check.placements.contains_key(pid));
-                    pieces
-                        .written
-                        .retain(|pid, _| check.placements.contains_key(pid));
-                    pieces
-                        .groups
-                        .retain(|_, pid| check.groups.contains_key(pid));
-                    undo = Some(id);
-                    prev.inverse.iter().map(|v| v.op.clone()).collect()
-                }
-                _ => return Err("Choose inspect, navigate, edit, place, save, add or undo".into()),
-            };
-            let mut after = scene.clone();
-            let mut refresh = BTreeSet::new();
-            for op in &ops {
-                let mut changes = after.apply(op).map_err(|e| e.to_string())?;
-                changes.append(&mut inverse);
-                inverse = changes;
-                match op {
-                    SceneOp::Setting { pid, key, .. } => {
-                        refresh.insert(*pid);
-                        if &**key == sands::key::AREAS {
-                            pieces.remember_note(&after, *pid);
-                        }
-                    }
-                    SceneOp::AddPlacement(n) => {
-                        created.insert(n.placement.pid, fingerprint(&after, n.placement.pid));
-                        pieces.remember_note(&after, n.placement.pid);
-                    }
-                    _ => {}
-                }
-            }
-            let refresh = refresh
-                .into_iter()
-                .filter_map(|id| saved(&after, id))
-                .collect();
-            if !work.live() {
-                return Err("Stopped before editing".into());
-            }
-            let flushed =
-                ops.is_empty() || host.commit(version, ops, refresh, scene, work.guard())?;
-            self.pieces = pieces;
-            if let Some(id) = undo {
-                self.receipts.get_mut(id).unwrap().undone = true;
-            }
-            let mut result = match host.read() {
-                Ok((view, _, current)) if view.active == Some(self.grant.ws) && work.live() => {
-                    let mut current_result = self.inspect(&current).unwrap_or_else(|_| json!({}));
-                    current_result["verified"] =
-                        json!(self.revision(&current) == self.revision(&after));
-                    current_result
-                }
-                _ => json!({"verified":false}),
-            };
-            result["status"] = json!(match op {
-                _ if result["verified"] != true => "Edit applied · inspect again before continuing",
-                "undo" => "Edit undone",
-                "add" => "Copy added",
-                _ => "Sketch updated",
-            });
-            if let Some((_, entry)) = work.placement
-                && result["verified"] == true
-            {
-                result["status"] = json!(format!(
-                    "Placed {} to the right of the conversation",
-                    entry.name
-                ));
-                result["placed"] = json!({"name":entry.name, "kind":entry.kind, "side":"right"});
-            }
-            result["flushed"] = json!(flushed);
-            result
-        };
+        if r["op"] != "save" {
+            return Err("Choose a workspace operation".into());
+        }
+        let mut result = self.save(host, work, scene, library)?;
         result["receipt"] = json!(request_id);
         self.receipts.insert(
             request_id.into(),
             Receipt {
                 hash,
+                canvas: None,
                 result: result.clone(),
-                inverse,
-                created,
-                anchor: work.placement.map(|(id, _)| (id, fingerprint(scene, id))),
+                created: Default::default(),
+                anchor: None,
                 undone: false,
             },
         );

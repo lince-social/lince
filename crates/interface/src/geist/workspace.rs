@@ -1,3 +1,4 @@
+pub(super) mod lifecycle;
 use super::*;
 use crate::{
     commands,
@@ -48,6 +49,9 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         .collect();
     let mut offer = features::describe();
     offer.as_object_mut().expect("feature schemas").extend(
+        crate::theme::live::describe().as_object().expect("appearance schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
         voice::describe().as_object().expect("Fiote voice schemas").clone()
     );
     offer.as_object_mut().expect("feature schemas").extend(
@@ -75,7 +79,7 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         preferences::describe().as_object().expect("desktop settings schemas").clone()
     );
     let desktop = json!({"version":1,"native":native,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
-        "controls":control::verbs(),"presentation":presentation::describe(),"reads":["display","workspace","item","control","event","area-event","media","bench","bench/position","bench/group","component","document","window","organ","castle","placement"],
+        "controls":control::verbs(),"presentation":presentation::describe(),"reads":["display","workspace","item","control","appearance","event","area-event","media","bench","bench/position","bench/group","component","document","window","organ","castle","placement"],
         "media":media::describe(),
         "display":display::describe(),
         "display_address":"Read display for connected head names and the current preview. Preview and Keep are separate reviewed requests. Keep and Revert take the preview identifier.",
@@ -175,6 +179,7 @@ pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
     });
     Ok(
         json!({"uid":uid,"kind":kind,"title":it.title,"size":it.size,"mounted":it.is_live(),
+        "paint":crate::theme::live::discover(w,id),
         "file_roots":files::discover(w,id)?,
         "media":media::available(w,id),"bench":bench,"area":area::available(w,id),
         "simulation":simulation,
@@ -422,7 +427,7 @@ pub(super) fn invoke(
             w.peek(m.last_folders)
                 .and_then(|v| v.get(requester).cloned())
         ),
-        Op::ReloadWorkspaceSettings => json!(m.settings_now(w)),
+        Op::SaveWorkspaceNow => json!(m.settings_now(w)),
         Op::Tutorial(action) => tutorial(w, &m, action)?,
         Op::CreateWorkspace | Op::OpenGallery | Op::AddItem { .. } => Value::Null,
     };
@@ -460,9 +465,7 @@ pub(super) fn invoke(
             false
         }
         Op::OpenGallery
-        | Op::ReloadWorkspaceSettings
-        | Op::CreateWorkspace
-        | Op::RenameWorkspace { .. }
+        | Op::SaveWorkspaceNow
         | Op::SwitchWorkspace(_)
         | Op::RestoreWorkspace(_)
         | Op::EditText(_)
@@ -470,7 +473,9 @@ pub(super) fn invoke(
         | Op::SurfaceEffect(_)
         | Op::OpenWorkspace { .. }
         | Op::SetSpatial { .. } => false,
-        Op::DeleteItems(_)
+        Op::CreateWorkspace
+        | Op::RenameWorkspace { .. }
+        | Op::DeleteItems(_)
         | Op::RemoveItem(_)
         | Op::TrashWorkspace(_)
         | Op::Tutorial(_)

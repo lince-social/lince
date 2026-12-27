@@ -468,6 +468,7 @@ fn run_stage<H: lince_stage::host::Host>(
         .map_or(([1_600, 900], 1.0), |o| ([o.width, o.height], o.scale));
     let (mut ext, adder) = crate::adding::Ext::new(programs, ws, s.workspace, s.sink)
         .map_err(|e| format!("the additions' wake-up: {e}"))?;
+    adder.native.attach(&mut stage);
     ext.spaces_mut().placed(s.workspace, ws, s.cameras);
     ext.set_assets(s.assets.clone());
     let spaces = ext.place_saved(&mut stage, s.others, s.held, &s.order);
@@ -636,7 +637,7 @@ fn run_window(
     let (journal, recovered, mut senders) = Journal::open(
         &config.scene_dir(),
         Options {
-            senders: 3,
+            senders: 6,
             ..Options::default()
         },
     )?;
@@ -737,6 +738,10 @@ fn run_window(
         .map(|w| w.pid)
         .collect();
     for ws in every {
+        for op in crate::workspace::config::migrate(&config.data_dir,&scene,ws) {
+            scene.apply(&op).map_err(|e|io::Error::other(e.to_string()))?;
+            seeded_others.push(op);
+        }
         for op in crate::store::seed_components(&scene, ws) {
             scene.apply(&op).map_err(|e| {
                 io::Error::other(format!("seeding the components' default elements: {e}"))
@@ -763,7 +768,8 @@ fn run_window(
         crate::commands::table(),
         crate::commands::bindings_path(&config.data_dir),
     );
-    feed.config_files = Some(crate::workspace::config::Files::open(&config.data_dir)?);
+    let workspace_sources = crate::workspace::config::Files::open(&config.data_dir,&scene);
+    feed.config_files = Some(workspace_sources.clone());
     let folders_file = config.data_dir.join(crate::folders::KEPT_FILE);
     feed.folders = crate::folders::Kept::read(&folders_file);
     feed.undo = Some(journal.undo_labels());
@@ -859,6 +865,9 @@ fn run_window(
     });
     let castle_reader = senders.pop();
     let canvas_writer = senders.pop();
+    let checkpoint_reader = senders.pop();
+    let area_writer = senders.pop();
+    let temporary_writer = senders.pop();
     let (topology_ui, topology_jobs) = tokio::sync::mpsc::channel(16);
     let restored_items = crate::store::restorable(
         &scene,
@@ -1284,6 +1293,7 @@ fn run_window(
                 crate::observe_follow::install(&mut c.w, &lesson_dir);
                 crate::item_properties::install(&mut c.w, content_uids.clone());
                 crate::spaces::components::install(&mut c.w, content_uids.clone());
+                crate::sync::pin_canvas(&mut c.w, workspace);
                 crate::sync::install(
                     &mut c.w,
                     content_backup,
@@ -1653,6 +1663,9 @@ fn run_window(
                     })
                     .collect();
                 feed.show(first_shown);
+                if let Some(writer) = temporary_writer {
+                    crate::workspace::temporary::install(&mut c.w, writer);
+                }
                 let rest =
                     crate::workspace::install(&mut c.w, &workspace_elements, feed, adder.clone());
                 crate::appearance::install(
@@ -1918,6 +1931,15 @@ fn run_window(
     } else {
         None
     };
+    let workspace_files = crate::canvas_host::checkpoint::start(
+        &config.data_dir,
+        backend.handle(),
+        backend.cell().engine.clone(),
+        workspace,
+        checkpoint_reader,
+        workspace_sources,
+        content_poster.clone(),
+    );
     let canvas_worker = canvas_writer
         .map(|writer| {
             crate::canvas_host::start(
@@ -1935,12 +1957,13 @@ fn run_window(
         })
         .transpose()
         .map_err(io::Error::other)?;
-    let link = adapter::start_at(
+    let link = adapter::start_with_journal(
         &backend.handle(),
         backend.cell().clone(),
         Box::new(combined_bus),
         Arc::clone(&interner),
         Some(config.data_dir.clone()),
+        area_writer,
     );
     let _ = acks.set(Arc::clone(&link.acks));
     held.lock()
@@ -2937,6 +2960,7 @@ fn run_window(
     let launched = crate::caps::children();
     #[cfg(feature = "measure")]
     let end = now();
+    started.adder.native.drain(Duration::from_secs(5));
     step(&mut ctl, StageCtl::Stop);
     let stage_ran = stage_join
         .join()
@@ -3153,6 +3177,9 @@ fn run_window(
                 .map(|i| i.state.borrow().executable.clone())
         })
         .flatten();
+    if let Some(worker) = workspace_files {
+        worker.finish();
+    }
     backend.shutdown();
     if let Some(worker) = canvas_worker {
         worker.abort();

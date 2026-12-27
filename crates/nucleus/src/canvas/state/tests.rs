@@ -15,6 +15,9 @@ fn state() -> State {
                 name: "Main".into(),
                 center: [0.0, 0.0],
                 zoom: 1.0,
+                tiling: None,
+                dynamics: Default::default(), environment: Default::default(),
+                style: Default::default(),
                 view: None,
             }],
             placements: vec![],
@@ -411,4 +414,215 @@ fn a_state_restored_from_kept_receipts_finds_retries_and_refuses_their_undo() {
     );
     assert!(restored.handle(&undo).is_err());
     assert_eq!(restored.snapshot.workspaces[0].name, "Camera");
+}
+
+#[test]
+fn batch_is_atomic_validated_and_has_one_undo_receipt() {
+    use crate::canvas::style::Theme;
+    let mut state = state();
+    let define = Mutation::DefineTheme {
+        workspace: 1,
+        name: "night".into(),
+        theme: Some(Theme {
+            scheme: "Moss".into(),
+            tokens: Default::default(),
+        }),
+    };
+    let select = Mutation::SetTheme {
+        workspace: 1,
+        value: Some("night".into()),
+    };
+    let accent = Mutation::SetToken {
+        workspace: 1,
+        placement: None,
+        theme: Some("night".into()),
+        token: "Accent".into(),
+        value: Some("#00FF00".into()),
+    };
+    let batch = |mutations| Mutation::Batch { mutations };
+    let before = state.snapshot.clone();
+    for invalid in [
+        batch(vec![]),
+        batch(vec![define.clone(), batch(vec![select.clone()])]),
+        batch(vec![define.clone(); 257]),
+        batch(vec![select.clone()]),
+        batch(vec![
+            define.clone(),
+            Mutation::RemoveWorkspace { workspace: 1 },
+        ]),
+        batch(vec![
+            define.clone(),
+            Mutation::Resize {
+                placement: crate::new_uid("placement"),
+                size: [1., 1.],
+            },
+        ]),
+    ] {
+        assert!(state.handle(&mutate(&state, invalid)).is_err());
+        assert_eq!(state.snapshot, before);
+    }
+    let request = mutate(&state, batch(vec![define, select, accent]));
+    let Response::Receipt { receipt } = state.handle(&request).unwrap() else {
+        panic!()
+    };
+    assert_eq!(receipt.revision, 1);
+    assert_eq!(
+        state.snapshot.workspaces[0].style.themes["night"].tokens["Accent"],
+        "#00FF00"
+    );
+    state.handle(&request).unwrap();
+    let undo = mutate(
+        &state,
+        Mutation::Undo {
+            receipt: receipt.request_id,
+        },
+    );
+    state.handle(&undo).unwrap();
+    assert_eq!(state.snapshot.workspaces, before.workspaces);
+}
+
+#[test]
+fn token_patch_only_changes_the_named_value() {
+    use crate::canvas::authoring::{Change, Edits, TokenValue};
+    let mut edits = Edits::default();
+    let part = "root/0".to_string();
+    edits.parts.entry(part.clone()).or_default().text = Some("Corrected".into());
+    let before = edits.clone();
+    let set = |value| Change::SetToken {
+        part: part.clone(),
+        token: "background".into(),
+        value,
+    };
+    edits
+        .apply(&set(Some(TokenValue::Color([1, 2, 3, 255]))))
+        .unwrap();
+    assert_eq!(edits.parts[&part].text.as_deref(), Some("Corrected"));
+    edits.apply(&set(None)).unwrap();
+    assert_eq!(edits, before);
+}
+
+#[test]
+fn guarded_token_undo_keeps_later_overrides_and_refuses_a_conflict() {
+    let mut state = state();
+    let id = crate::new_uid("placement");
+    let add = mutate(
+        &state,
+        Mutation::Add {
+            placement: id.clone(),
+            workspace: 1,
+            component: Component::Builtin {
+                state: ComponentState::Text {
+                    text: "Note".into(),
+                },
+            },
+            geometry: Geometry {
+                position: [1., 1.],
+                size: [80., 80.],
+            },
+        },
+    );
+    state.handle(&add).unwrap();
+    let paint = |state: &mut State, token: &str, value: &str| {
+        let request = mutate(
+            state,
+            Mutation::SetToken {
+                workspace: 1,
+                placement: Some(id.clone()),
+                theme: None,
+                token: token.into(),
+                value: Some(value.into()),
+            },
+        );
+        let Response::Receipt { receipt } = state.handle(&request).unwrap() else {
+            panic!()
+        };
+        receipt.request_id
+    };
+    let blue = paint(&mut state, "SandBackground", "#1155AA");
+    let ink = paint(&mut state, "SandInk", "#101010");
+    let undo = mutate(&state, Mutation::UndoChanges { receipt: blue });
+    state.handle(&undo).unwrap();
+    let tokens = &state.snapshot.placements[0].metadata.tokens;
+    assert!(!tokens.contains_key("SandBackground"));
+    assert_eq!(tokens["SandInk"], "#101010");
+    paint(&mut state, "SandInk", "#333333");
+    let undo = mutate(&state, Mutation::UndoChanges { receipt: ink });
+    assert!(state.handle(&undo).is_err());
+    assert_eq!(
+        state.snapshot.placements[0].metadata.tokens["SandInk"],
+        "#333333"
+    );
+}
+
+#[test]
+fn delta_measurements_match_full_validation_and_expire_on_snapshot_replacement() {
+    let mut state = state();
+    let id = crate::new_uid("placement");
+    let add = mutate(
+        &state,
+        Mutation::Add {
+            placement: id.clone(),
+            workspace: 1,
+            component: Component::Builtin {
+                state: ComponentState::Text {
+                    text: "Snow 雪".into(),
+                },
+            },
+            geometry: Geometry {
+                position: [1., 1.],
+                size: [80., 80.],
+            },
+        },
+    );
+    state.handle(&add).unwrap();
+    for i in 1..105 {
+        let x = f64::from(i);
+        let request = mutate(
+            &state,
+            Mutation::Batch {
+                mutations: vec![
+                    Mutation::Move {
+                        placement: id.clone(),
+                        workspace: 1,
+                        position: [-x * 1.25, 1. / x],
+                    },
+                    Mutation::Resize {
+                        placement: id.clone(),
+                        size: [x + 80., 100.],
+                    },
+                    Mutation::SetToken {
+                        workspace: 1,
+                        placement: (i % 2 == 0).then(|| id.clone()),
+                        theme: None,
+                        token: "SandInk".into(),
+                        value: ((i - 1) % 4 < 2).then(|| "#112233".into()),
+                    },
+                ],
+            },
+        );
+        state.handle(&request).unwrap();
+        let bytes = state.current_measure().unwrap().bytes;
+        assert_eq!(bytes, state.snapshot.measure_full().unwrap());
+        let receipt = state.receipts.last().unwrap();
+        assert_eq!(
+            receipt.encoded_bytes,
+            Some(super::encoded_len(&(&receipt.before, &receipt.after)).unwrap())
+        );
+        if i == 38 {
+            state = serde_json::from_value(serde_json::to_value(&state).unwrap()).unwrap();
+            assert!(state.current_measure().is_none());
+        }
+    }
+    let request = mutate(
+        &state,
+        Mutation::Move {
+            placement: id,
+            workspace: 1,
+            position: [30., 20.],
+        },
+    );
+    Arc::make_mut(&mut state.snapshot).active_workspace = 999;
+    assert!(state.current_measure().is_none());
+    assert!(state.handle(&request).is_err());
+    assert_eq!(state.snapshot.revision, 105);
 }

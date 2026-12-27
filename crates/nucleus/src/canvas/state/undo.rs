@@ -15,6 +15,39 @@ fn undo_field<T: Clone + PartialEq>(before: &T, after: &T, current: &mut T) -> R
     Ok(())
 }
 
+fn undo_tokens<T: Clone + PartialEq>(
+    before: &BTreeMap<String, T>,
+    after: &BTreeMap<String, T>,
+    current: &mut BTreeMap<String, T>,
+) -> Result<(), String> {
+    if before == after {
+        return Ok(());
+    }
+    for token in before
+        .keys()
+        .chain(after.keys())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let original = before.get(token);
+        let applied = after.get(token);
+        if original == applied {
+            continue;
+        }
+        if current.get(token) != applied {
+            return Err("Undo conflicts with a later edit to the same token.".into());
+        }
+        match original {
+            Some(value) => {
+                current.insert(token.clone(), value.clone());
+            }
+            None => {
+                current.remove(token);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn same_authored_binding(left: Option<&SpatialBinding>, right: Option<&SpatialBinding>) -> bool {
     match (left, right) {
         (None, None) => true,
@@ -57,6 +90,37 @@ pub(super) fn undo_placements(
     if before.workspaces != after.workspaces || before.active_workspace != after.active_workspace {
         return Err("Use ordinary canvas undo for workspace changes.".into());
     }
+    let mut orders = BTreeMap::new();
+    for workspace in &before.workspaces {
+        let order = |snapshot: &Snapshot| {
+            snapshot
+                .placements
+                .iter()
+                .filter(|p| p.workspace == workspace.id)
+                .map(|p| p.id.clone())
+                .collect::<Vec<_>>()
+        };
+        let initial = order(before);
+        let applied = order(after);
+        if initial != applied {
+            if order(current) != applied {
+                let before_ids = initial.iter().collect::<std::collections::BTreeSet<_>>();
+                let after_ids = applied.iter().collect::<std::collections::BTreeSet<_>>();
+                if before_ids == after_ids {
+                    return Err("Undo conflicts with a later edit to the stack.".into());
+                }
+                continue;
+            }
+            orders.insert(
+                workspace.id,
+                initial
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, id)| (id, i))
+                    .collect::<BTreeMap<_, _>>(),
+            );
+        }
+    }
     let old: BTreeMap<_, _> = before.placements.iter().map(|p| (&p.id, p)).collect();
     let new: BTreeMap<_, _> = after.placements.iter().map(|p| (&p.id, p)).collect();
     for (id, added) in &new {
@@ -67,6 +131,11 @@ pub(super) fn undo_placements(
                 .find(|p| &p.id == *id)
                 .ok_or("The added placement was already removed.")?;
             if found.component != added.component
+                || found.metadata.layout_flags != added.metadata.layout_flags
+                || found.metadata.visibility != added.metadata.visibility
+                || found.metadata.tokens != added.metadata.tokens
+                || found.metadata.paint != added.metadata.paint
+                || found.metadata.target != added.metadata.target
                 || found.metadata.room != added.metadata.room
                 || found.metadata.room_member != added.metadata.room_member
                 || found.metadata.material != added.metadata.material
@@ -131,6 +200,41 @@ pub(super) fn undo_placements(
             &mut found.metadata.room_member,
         )?;
         undo_field(&before.group, &after.group, &mut found.group)?;
+        undo_field(
+            &before.metadata.visibility,
+            &after.metadata.visibility,
+            &mut found.metadata.visibility,
+        )?;
+        undo_field(
+            &before.metadata.light,
+            &after.metadata.light,
+            &mut found.metadata.light,
+        )?;
+        undo_field(
+            &before.metadata.material,
+            &after.metadata.material,
+            &mut found.metadata.material,
+        )?;
+        undo_field(
+            &before.metadata.target,
+            &after.metadata.target,
+            &mut found.metadata.target,
+        )?;
+        undo_tokens(
+            &before.metadata.paint,
+            &after.metadata.paint,
+            &mut found.metadata.paint,
+        )?;
+        undo_tokens(
+            &before.metadata.tokens,
+            &after.metadata.tokens,
+            &mut found.metadata.tokens,
+        )?;
+        undo_field(
+            &before.metadata.layout_flags,
+            &after.metadata.layout_flags,
+            &mut found.metadata.layout_flags,
+        )?;
         undo_field(
             &before.metadata.order,
             &after.metadata.order,
@@ -205,6 +309,23 @@ pub(super) fn undo_placements(
                 return Err("Undo conflicts with a later spatial binding edit.".into());
             }
             found.metadata.binding = before.metadata.binding.clone();
+        }
+    }
+    for (ws, ranks) in orders {
+        let indices = current
+            .placements
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.workspace == ws)
+            .map(|(i, _)| i)
+            .collect::<Vec<_>>();
+        let mut reordered = indices
+            .iter()
+            .map(|&i| current.placements[i].clone())
+            .collect::<Vec<_>>();
+        reordered.sort_by_key(|p| ranks.get(&p.id).copied());
+        for (i, p) in indices.into_iter().zip(reordered) {
+            current.placements[i] = p;
         }
     }
     Ok(())

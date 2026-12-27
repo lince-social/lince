@@ -186,6 +186,52 @@ async fn engine_selectors_stay_fixed_while_the_record_value_can_change() {
 }
 
 #[tokio::test]
+async fn workspace_sharing_requires_direct_review_and_prevents_delegated_replay() {
+    use engine::workspace_sync::{Change, Client, Command, Request as Sharing};
+    let (engine, _root) = host().await;
+    let draft_id = nucleus::new_uid("draft");
+    let args = json!({"request":Sharing {
+        client: Client::default(),
+        command: Command::SaveDraft {
+            uid: draft_id.clone(), host: None, workspace: nucleus::new_uid("workspace"),
+            base_revision: 1, change: Change::Rename { name: "Private draft".into() },
+        },
+    }});
+    refuse_selector(&engine, "workspace", &args, "/request/command/workspace",
+        json!(nucleus::new_uid("workspace"))).await;
+    let draft = json!({"name":"Save draft","runtime":"rule","reads":{},"budget_ms":30000,
+        "actions":[{"call":{"owner":"engine","member":"workspace","version":1,"args":args}}]});
+    let mut conversation = draft.clone();
+    conversation["fiotes"] = json!(["assistant"]);
+    assert!(request(&engine, json!({"do":"install","draft":conversation})).await.is_err());
+    let mut rule = draft.clone();
+    record(&engine, "inventory").await;
+    record(&engine, "plan").await;
+    rule["karma"] = json!([save(&engine, None, "@inventory", "@plan = 0").await]);
+    assert!(request(&engine, json!({"do":"install","draft":rule})).await.is_err());
+    let binding = enable(&engine, draft).await;
+    let invoke = json!({"do":"invoke","binding":binding,"ticket":"save"});
+    let review = json!({"do":"review","binding":binding,"ticket":"save","accept":true});
+    let agent = engine::operation_origin::ExternalAgent {
+        id: nucleus::new_uid("mcp"), write: true, manage_commands: true, execute_commands: true,
+    };
+    assert!(agent.scope(request(&engine, invoke.clone())).await.is_err());
+    let pending = request(&engine, invoke.clone()).await.unwrap();
+    assert_eq!(pending["status"], "proposed");
+    assert!(agent.scope(request(&engine, review.clone())).await.is_err());
+    assert!(engine::operation_origin::fiote("assistant", "thread",
+        request(&engine, review.clone())).await.is_err());
+    let approved = request(&engine, review).await.unwrap();
+    assert_eq!(approved["status"], "committed");
+    assert_eq!(approved["effects"][0]["created"], draft_id);
+    assert_eq!(request(&engine, invoke.clone()).await.unwrap(), approved);
+    for delegated in [invoke, json!({"do":"replay","binding":binding,"ticket":"save"}),
+        json!({"do":"inspect","binding":binding}), json!({"do":"history","binding":binding})] {
+        assert!(agent.scope(request(&engine, delegated)).await.is_err());
+    }
+}
+
+#[tokio::test]
 async fn canvas_slots_move_the_selected_placement_without_retargeting_the_request() {
     use nucleus::canvas::{Component, Descriptor, Geometry, Mutation, Placement, Request as Query,
         Snapshot, State, Workspace};
@@ -205,7 +251,7 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
     };
     let mut state = State::new(Snapshot {
         revision: 0, active_workspace: 1, next_offset: None,
-        workspaces: vec![Workspace { id: 1, name: "Main".into(), center: [0.; 2], zoom: 1., view: None }],
+        workspaces: vec![Workspace { id: 1, name: "Main".into(), center: [0.; 2], zoom: 1., tiling: None, dynamics: Default::default(), environment: Default::default(), style: Default::default(), view: None }],
         placements: vec![tile(&placement), tile(&other)],
     }, Vec::<Descriptor>::new()).unwrap();
     let task = tokio::spawn(async move {
@@ -233,6 +279,20 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
     ] {
         refuse_selector(&engine, "canvas", &args, path, replacement).await;
     }
+    let mut palette=args.clone();
+    palette["request"]["mutation"]=json!(Mutation::Batch{mutations:vec![
+        Mutation::SetToken{workspace:1,placement:Some(placement.clone()),theme:None,
+            token:"SandBackground".into(),value:Some("#1155AA".into())},
+        Mutation::SetDynamics{workspace:1,value:Default::default()},
+    ]});
+    for (path,other) in [
+        ("/request/mutation/mutations/0/token",json!("SandInk")),
+        ("/request/mutation/mutations/0/placement",json!(other)),
+        ("/request/mutation/mutations/1/value/rules/paused",json!(true)),
+        ("/request/expected_revision",json!(3)),
+    ] {
+        refuse_selector(&engine,"canvas",&palette,path,other).await;
+    }
     let motion = |args: &Value| engine_slot("canvas", args, "/request/mutation/position/0",
         json!({"number":{"min":-500.0,"max":500.0,"unit":"px"}}));
     let implicit = motion(&json!({"request":args["request"]}));
@@ -242,16 +302,66 @@ async fn canvas_slots_move_the_selected_placement_without_retargeting_the_reques
     let reply = request(&engine, json!({"do":"invoke","binding":binding,"ticket":"move",
         "event":{"value":75.0,"placement":other}})).await.unwrap();
     assert_eq!(reply["status"], "committed", "{reply}");
+    let again = json!({"do":"invoke","binding":binding,"ticket":"move-again","event":{"value":85.0}});
+    let reply = request(&engine, again.clone()).await.unwrap();
+    assert_eq!(reply["status"], "committed", "{reply}");
+    request(&engine, again).await.unwrap();
     let snapshot = request(&engine, json!({"do":"read","call":{"owner":"engine","member":"canvas",
         "version":1,"args":{"request":Query::Inspect {
             workspace: None, selected_only: false, offset: 0, limit: 10,
         }}}})).await.unwrap();
     let observed: Snapshot = serde_json::from_value(snapshot["data"]["snapshot"].clone()).unwrap();
-    assert_eq!(observed.revision, 1);
-    for (id, x) in [(placement, 75.), (other, 10.)] {
+    assert_eq!(observed.revision, 2);
+    for (id, x) in [(placement.clone(), 85.), (other.clone(), 10.)] {
         let tile = observed.placements.iter().find(|p| p.id == id).unwrap();
         assert_eq!(tile.geometry.position, [x, 20.]);
     }
+    let set = json!({"canvas":canvas,"request":Query::Mutate {
+        request_id:nucleus::new_uid("request"),expected_revision:0,
+        mutation: Mutation::SetToken { workspace:1, placement:Some(placement.clone()),theme:None,
+            token:"SandBackground".into(),value:Some("#1155AA".into()) },
+    }});
+    let paint = enable(&engine,engine_slot("canvas",&set,"/request/mutation/value",
+        json!({"choice":["#1155AA","#102030"]}))).await;
+    let proposed=request(&engine,json!({"do":"invoke","binding":paint,"ticket":"paint",
+        "event":{"value":"#102030","placement":other}})).await.unwrap();
+    assert_eq!(proposed["status"],"proposed","{proposed}");
+    let read = json!({"do":"read","call":{"owner":"engine","member":"canvas",
+        "version":1,"args":{"canvas":canvas,"request":Query::Inspect {
+            workspace:Some(1),selected_only:false,offset:0,limit:10,
+        }}}});
+    assert_eq!(request(&engine,read.clone()).await.unwrap()["data"]["snapshot"]["revision"],2);
+    let approved=request(&engine,json!({"do":"review","binding":paint,"ticket":"paint","accept":true})).await.unwrap();
+    assert_eq!(approved["status"],"committed","{approved}");
+    let painted=request(&engine,read.clone()).await.unwrap();
+    let state:Snapshot=serde_json::from_value(painted["data"]["snapshot"].clone()).unwrap();
+    assert_eq!(state.revision,3);
+    assert_eq!(state.placements[0].metadata.tokens["SandBackground"],"#102030");
+    assert!(state.placements[1].metadata.tokens.is_empty());
+
+    let plan=record(&engine,"plan").await;
+    let rule=save(&engine,None,"@inventory","@plan = 0").await;
+    let lighting=enable(&engine,json!({
+        "name":"Reading light","runtime":"rule","budget_ms":30000,"karma":[rule],"reads":{},
+        "actions":[{"call":{"owner":"engine","version":1,"member":"canvas","args":set}}]
+    })).await;
+    let activation=json!({"uid":lighting["uid"],"revision":lighting["revision"],
+        "operation":"decide","review":true,"budget_ms":30000});
+    save(&engine,Some(&rule),"@inventory",&format!("@plan: geist({activation})")).await;
+    engine.append_user(&uid,1.).await.unwrap();
+    assert!(engine.run_due_effects().await.unwrap().is_empty());
+    assert_eq!(request(&engine,read.clone()).await.unwrap()["data"]["snapshot"]["revision"],3);
+    engine.append_user(&uid,1.).await.unwrap();
+    let ticket=outcome(&engine).await;
+    assert_eq!(request(&engine,read.clone()).await.unwrap()["data"]["snapshot"]["revision"],3);
+    let approved=request(&engine,json!({"do":"review","binding":lighting,"ticket":ticket,"accept":true})).await.unwrap();
+    assert_eq!(approved["status"],"committed","{approved}");
+    let painted=request(&engine,read).await.unwrap();
+    let state:Snapshot=serde_json::from_value(painted["data"]["snapshot"].clone()).unwrap();
+    assert_eq!(state.revision,4);
+    assert_eq!(state.placements[0].metadata.tokens["SandBackground"],"#1155AA");
+    assert!(state.placements[1].metadata.tokens.is_empty());
+    assert_eq!(level(&engine,&plan).await,DecimalValue::from_integer(0));
     task.abort();
 }
 

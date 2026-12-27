@@ -87,6 +87,7 @@ impl Edits {
                         | "cursor"
                         | "font-size"
                         | "spacing"
+                        | "radius"
                         | "padding"
                         | "icon-size"
                         | "icon-padding"
@@ -94,6 +95,16 @@ impl Edits {
                     return Err("Unsupported token use.".into());
                 }
                 part_id(token)?;
+                if !edit.tokens.contains_key(token) && !super::semantic_reference(usage, token) {
+                    return Err(format!(
+                        "Unknown or incompatible token {token} for {usage}."
+                    ));
+                }
+                if edit.tokens.contains_key(usage) || edit.token_uses.contains_key(token) {
+                    return Err(
+                        "Use one literal or one direct token reference per property.".into(),
+                    );
+                }
             }
         }
         for (id, part) in &self.added {
@@ -165,6 +176,50 @@ impl Edits {
 
     pub fn apply(&mut self, change: &Change) -> Result<(), String> {
         match change {
+            Change::SetToken { part, token, value } => {
+                if let Some(value) = value {
+                    let edit = self.parts.entry(part.clone()).or_default();
+                    edit.token_uses.remove(token);
+                    edit.tokens.insert(token.clone(), *value);
+                } else {
+                    let edit = self
+                        .parts
+                        .get_mut(part)
+                        .ok_or("No local token value to inherit")?;
+                    if edit.tokens.remove(token).is_none()
+                        && edit.token_uses.remove(token).is_none()
+                    {
+                        return Err("No local token value to inherit".into());
+                    }
+                    if *edit == Default::default() {
+                        self.parts.remove(part);
+                    }
+                }
+            }
+            Change::ArrangePart {
+                part,
+                geometry,
+                order,
+                parent,
+            } => {
+                change.validate()?;
+                let edit = self.parts.entry(part.clone()).or_default();
+                if edit.removed {
+                    return Err("Choose a live part.".into());
+                }
+                if let Some(geometry) = geometry {
+                    edit.geometry = Some(geometry.clone());
+                }
+                if let Some(order) = order {
+                    edit.order = Some(*order);
+                }
+                if let Some(parent) = parent {
+                    if edit.layout_parent.is_some() || edit.layout_detached {
+                        return Err("The layout owner must detach this part first.".into());
+                    }
+                    edit.parent = Some(parent.clone());
+                }
+            }
             Change::SetPart { part, edit } => {
                 self.parts.insert(part.clone(), edit.clone());
             }
@@ -297,6 +352,34 @@ fn event_name(name: &str) -> Result<(), String> {
 impl Change {
     pub fn validate(&self) -> Result<(), String> {
         let id = match self {
+            Self::SetToken { part, token, value } => {
+                part_id(token)?;
+                if matches!(value, Some(TokenValue::Number(number)) if !number.is_finite()) {
+                    return Err("Token values must be finite.".into());
+                }
+                part
+            }
+            Self::ArrangePart {
+                part,
+                geometry,
+                order,
+                parent,
+            } => {
+                if part == "root"
+                    || parent.as_ref() == Some(part)
+                    || order.is_some_and(|n| n > 512)
+                    || (geometry.is_none() && order.is_none() && parent.is_none())
+                {
+                    return Err("Choose a child part and a bounded layout change.".into());
+                }
+                if let Some(parent) = parent {
+                    part_id(parent)?;
+                }
+                if let Some(geometry) = geometry {
+                    geometry.validate()?;
+                }
+                part
+            }
             Self::SetPart { part, .. }
             | Self::ResetPart { part }
             | Self::InsertPart { part, .. }
@@ -311,5 +394,61 @@ impl Change {
         };
         part_id(id)?;
         bounded(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn arranging_parts_does_not_replace_style_text_or_behavior() {
+        let mut edits = Edits::default();
+        let part = "user/child".to_string();
+        let entry = edits.parts.entry(part.clone()).or_default();
+        entry.text = Some("Corrected".into());
+        entry.native_actions_enabled = Some(false);
+        entry
+            .tokens
+            .insert("background".into(), TokenValue::Color([10, 20, 30, 255]));
+        entry.settings.insert("value".into(), json!(9));
+        let original = entry.clone();
+        let change = Change::ArrangePart {
+            part: part.clone(),
+            order: Some(2),
+            geometry: Some(Geometry {
+                position: [3., 4.],
+                size: [60., 45.],
+            }),
+            parent: Some("user/panel".into()),
+        };
+        let mut expected = original;
+        expected.order = Some(2);
+        expected.geometry = Some(Geometry {
+            position: [3., 4.],
+            size: [60., 45.],
+        });
+        expected.parent = Some("user/panel".into());
+        edits.apply(&change).unwrap();
+        assert_eq!(edits.parts[&part], expected);
+        for (id, owner, order) in [
+            ("root", "user/x", 0),
+            ("user/x", "user/x", 0),
+            ("user/x", "root", 513),
+        ] {
+            assert!(
+                Change::ArrangePart {
+                    part: id.into(),
+                    order: Some(order),
+                    geometry: None,
+                    parent: Some(owner.into())
+                }
+                .validate()
+                .is_err()
+            );
+        }
+        edits.parts.entry("user/panel".into()).or_default().parent = Some(part);
+        assert!(edits.validate(&[]).is_err());
     }
 }

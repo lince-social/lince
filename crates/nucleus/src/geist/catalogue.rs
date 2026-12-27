@@ -12,7 +12,7 @@ fn entries<'a>(v: &'a Value, name: &str) -> impl Iterator<Item = &'a Value> {
 }
 
 const NAMED: &[&str] = &[
-    "desktop-preferences", "desktop-opening", "desktop-mode", "desktop-session",
+    "desktop-preferences", "desktop-opening", "desktop-mode", "desktop-session", "appearance",
     "board-arrangement", "topology", "area-drawing",
     "insight", "insight-control", "insight-panel", "insight-update",
 ];
@@ -41,7 +41,7 @@ fn listed_args(description: &Value, family: &str, member: &str) -> Value {
         ("sync-request", "Watch") => json!({"page":null}),
         ("sync-request", "Access") => Value::Null,
         ("sync-request", _) => json!({"command":null,"args":{}}),
-        ("sync-workspace", "Capture") => json!({}),
+        ("sync-workspace", "Capture") => json!({"selected_only":true,"host":"","colours":false}),
         ("space-configuration", "Refresh") | ("space-map" | "space-navigation", "Load")
         | ("space-view", "Feed" | "Paint") => json!({}),
         _ if family.starts_with("space-") => {
@@ -83,6 +83,8 @@ impl Catalogue {
         }
         let subject = if family == "topology" && member == "undo" {
             "global-scene-history"
+        } else if family == "appearance" && matches!(member,"profile"|"profile-token") {
+            ""
         } else {
             uid
         };

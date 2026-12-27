@@ -34,7 +34,10 @@ fn policy(quantity: bool) -> Value {
 }
 
 async fn fixture() -> (Engine, String, String, String) {
-    let engine = Engine::open_memory().await.unwrap();
+    fixture_on(Engine::open_memory().await.unwrap()).await
+}
+
+async fn fixture_on(engine: Engine) -> (Engine, String, String, String) {
     let record = engine
         .act(
             Action::CreateRecord {
@@ -118,21 +121,37 @@ async fn revision(engine: &Engine, workspace: &str) -> i64 {
         .unwrap()
 }
 
-async fn propose(engine: &Engine, workspace: &str, change: Change, actor: Option<&str>) -> Value {
-    act(
+async fn prepared(
+    engine: &Engine,
+    workspace: &str,
+    change: Change,
+    actor: Option<&str>,
+) -> Result<Command, engine::EngineError> {
+    let preview = act(
         engine,
-        Command::Propose {
+        Command::Preview {
             workspace: workspace.into(),
-            request_id: nucleus::new_uid("request"),
-            base_revision: revision(engine, workspace).await,
-            change,
+            change: change.clone(),
         },
         actor,
     )
-    .await
-    .unwrap()
+    .await?
     .data
-    .unwrap()
+    .unwrap();
+    Ok(Command::Propose {
+        workspace: workspace.into(),
+        request_id: preview["request_id"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| nucleus::new_uid("request")),
+        base_revision: preview["base_revision"].as_i64().unwrap(),
+        change,
+    })
+}
+
+async fn propose(engine: &Engine, workspace: &str, change: Change, actor: Option<&str>) -> Value {
+    let command = prepared(engine, workspace, change, actor).await.unwrap();
+    act(engine, command, actor).await.unwrap().data.unwrap()
 }
 
 fn element(component: ComponentState, position: [f64; 2], size: [f64; 2]) -> Element {
@@ -313,10 +332,25 @@ async fn presentation_is_shared_but_area_effects_never_lend_authority() {
     store::auth::grant(&engine.store.pool, role, permission)
         .await
         .unwrap();
+    assert!(act(&engine, request.clone(), Some(&person)).await.is_err());
+    let Command::Propose { change, .. } = request else {
+        unreachable!()
+    };
+    let request = prepared(&engine, &workspace, change, Some(&person))
+        .await
+        .unwrap();
     let result = act(&engine, request.clone(), Some(&person)).await.unwrap();
     assert_eq!(result.data.as_ref().unwrap()["state"], "applied");
-    let replay = act(&engine, request, Some(&person)).await.unwrap();
+    let replay = act(&engine, request.clone(), Some(&person)).await.unwrap();
     assert_eq!(replay.data, result.data);
+    store::auth::revoke(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
+    assert!(act(&engine, request.clone(), Some(&person)).await.is_err());
+    store::auth::grant(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
+    assert!(act(&engine, request, Some(&person)).await.is_err());
     assert_eq!(
         store::records::get(&engine.store.pool, &record)
             .await
@@ -702,16 +736,11 @@ async fn record_creation_and_deletion_require_review_and_workspace_grants() {
             .unwrap()
             .is_none()
     );
-    act(
+    review(
         &engine,
-        Command::Review {
-            workspace: workspace.clone(),
-            proposal: pending["proposal"].as_str().unwrap().into(),
-            request_id: nucleus::new_uid("request"),
-            expected_revision: revision(&engine, &workspace).await,
-            approve: true,
-        },
-        None,
+        &workspace,
+        pending["proposal"].as_str().unwrap(),
+        true,
     )
     .await
     .unwrap();
@@ -732,16 +761,11 @@ async fn record_creation_and_deletion_require_review_and_workspace_grants() {
         None,
     )
     .await;
-    act(
+    review(
         &engine,
-        Command::Review {
-            workspace: workspace.clone(),
-            proposal: pending["proposal"].as_str().unwrap().into(),
-            request_id: nucleus::new_uid("request"),
-            expected_revision: revision(&engine, &workspace).await,
-            approve: true,
-        },
-        None,
+        &workspace,
+        pending["proposal"].as_str().unwrap(),
+        true,
     )
     .await
     .unwrap();
@@ -875,6 +899,39 @@ async fn workspace_ceiling_rolls_back_data_and_topology_together() {
     );
 }
 
+async fn decision(
+    engine: &Engine,
+    workspace: &str,
+    proposal: &str,
+    approve: bool,
+) -> Result<Command, engine::EngineError> {
+    let preview = if approve {
+        act(
+            engine,
+            Command::PreviewProposal {
+                workspace: workspace.into(),
+                proposal: proposal.into(),
+            },
+            None,
+        )
+        .await?
+        .data
+        .unwrap()
+    } else {
+        Value::Null
+    };
+    Ok(Command::Review {
+        workspace: workspace.into(),
+        proposal: proposal.into(),
+        request_id: preview["request_id"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| nucleus::new_uid("request")),
+        expected_revision: revision(engine, workspace).await,
+        approve,
+    })
+}
+
 async fn review(
     engine: &Engine,
     workspace: &str,
@@ -883,13 +940,7 @@ async fn review(
 ) -> Result<engine::actions::ActionOutcome, engine::EngineError> {
     act(
         engine,
-        Command::Review {
-            workspace: workspace.into(),
-            proposal: proposal.into(),
-            request_id: nucleus::new_uid("request"),
-            expected_revision: revision(engine, workspace).await,
-            approve,
-        },
+        decision(engine, workspace, proposal, approve).await?,
         None,
     )
     .await
@@ -1000,13 +1051,14 @@ async fn moving_an_area_previews_and_commits_all_crossings_once() {
             store::exact::zero()
         );
     }
-    let request = Command::Review {
-        workspace: workspace.clone(),
-        proposal: pending["proposal"].as_str().unwrap().into(),
-        request_id: nucleus::new_uid("request"),
-        expected_revision: revision(&engine, &workspace).await,
-        approve: true,
-    };
+    let request = decision(
+        &engine,
+        &workspace,
+        pending["proposal"].as_str().unwrap(),
+        true,
+    )
+    .await
+    .unwrap();
     let accepted = act(&engine, request.clone(), None).await.unwrap();
     assert_eq!(
         act(&engine, request, None).await.unwrap().data,
@@ -1044,26 +1096,18 @@ async fn review_and_preview_recheck_the_original_author_without_borrowing_manage
         None,
     )
     .await;
-    let pending = propose(
-        &engine,
-        &workspace,
-        Change::ChangeRecord {
-            record: record.clone(),
-            changes: engine::area_transition::RecordChanges {
-                quantity: Some("+=1".into()),
-                ..Default::default()
-            },
+    let change = Change::ChangeRecord {
+        record: record.clone(),
+        changes: engine::area_transition::RecordChanges {
+            quantity: Some("+=1".into()),
+            ..Default::default()
         },
-        Some(&person),
-    )
-    .await;
-    let proposal = pending["proposal"].as_str().unwrap();
-    let preview = Command::PreviewProposal {
-        workspace: workspace.clone(),
-        proposal: proposal.into(),
     };
-    assert!(act(&engine, preview.clone(), None).await.is_err());
-    assert!(review(&engine, &workspace, proposal, true).await.is_err());
+    assert!(
+        prepared(&engine, &workspace, change.clone(), Some(&person))
+            .await
+            .is_err()
+    );
     let role = store::auth::role_by_name(&engine.store.pool, "Editor")
         .await
         .unwrap()
@@ -1074,6 +1118,12 @@ async fn review_and_preview_recheck_the_original_author_without_borrowing_manage
     store::auth::grant(&engine.store.pool, role, permission)
         .await
         .unwrap();
+    let pending = propose(&engine, &workspace, change.clone(), Some(&person)).await;
+    let proposal = pending["proposal"].as_str().unwrap();
+    let preview = Command::PreviewProposal {
+        workspace: workspace.clone(),
+        proposal: proposal.into(),
+    };
     let simulated = act(&engine, preview.clone(), None)
         .await
         .unwrap()
@@ -1089,14 +1139,26 @@ async fn review_and_preview_recheck_the_original_author_without_borrowing_manage
             .quantity,
         store::exact::zero()
     );
+    let approved = decision(&engine, &workspace, proposal, true).await.unwrap();
     store::auth::revoke(&engine.store.pool, role, permission)
         .await
         .unwrap();
-    assert!(review(&engine, &workspace, proposal, true).await.is_err());
+    assert!(act(&engine, preview.clone(), None).await.is_err());
+    assert!(act(&engine, approved.clone(), None).await.is_err());
     store::auth::grant(&engine.store.pool, role, permission)
         .await
         .unwrap();
-    review(&engine, &workspace, proposal, true).await.unwrap();
+    assert!(act(&engine, approved, None).await.is_err());
+    assert!(act(&engine, preview, None).await.is_err());
+    let renewed = propose(&engine, &workspace, change, Some(&person)).await;
+    review(
+        &engine,
+        &workspace,
+        renewed["proposal"].as_str().unwrap(),
+        true,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         store::records::get(&engine.store.pool, &record)
             .await
@@ -1155,18 +1217,33 @@ async fn pending_proposals_do_not_survive_revoked_and_regranted_organ_authentica
         .await
         .unwrap();
     let login = engine.login_granted(&node).await.unwrap();
-    let command = Command::Propose {
-        workspace: workspace.clone(),
-        request_id: nucleus::new_uid("request"),
-        base_revision: revision(&engine, &workspace).await,
-        change: Change::ChangeRecord {
-            record: record.clone(),
-            changes: engine::area_transition::RecordChanges {
-                quantity: Some("+=1".into()),
-                ..Default::default()
-            },
+    assert!(
+        login
+            .run(&engine, true, act(&engine, Command::List, None))
+            .await
+            .is_err()
+    );
+    assert!(
+        login
+            .run(&engine, true, act(&engine, Command::List, Some(&person)))
+            .await
+            .is_ok()
+    );
+    let change = Change::ChangeRecord {
+        record: record.clone(),
+        changes: engine::area_transition::RecordChanges {
+            quantity: Some("+=1".into()),
+            ..Default::default()
         },
     };
+    let command = login
+        .run(
+            &engine,
+            true,
+            prepared(&engine, &workspace, change, Some(&person)),
+        )
+        .await
+        .unwrap();
     let result = login
         .run(&engine, true, act(&engine, command, Some(&person)))
         .await
@@ -1543,16 +1620,11 @@ async fn reviewers_can_accept_an_editors_proposal_without_topology_editing_permi
 async fn approve_change(engine: &Engine, workspace: &str, change: Change) {
     let proposal = propose(engine, workspace, change, None).await;
     assert_eq!(proposal["state"], "pending");
-    act(
+    review(
         engine,
-        Command::Review {
-            workspace: workspace.into(),
-            proposal: proposal["proposal"].as_str().unwrap().into(),
-            request_id: nucleus::new_uid("request"),
-            expected_revision: revision(engine, workspace).await,
-            approve: true,
-        },
-        None,
+        workspace,
+        proposal["proposal"].as_str().unwrap(),
+        true,
     )
     .await
     .unwrap();
@@ -1628,8 +1700,12 @@ async fn declared_composed_controls_recheck_actor_ceiling_and_policy_suspension(
         )
         .await
         .unwrap();
+    assert!(act(&engine, command(), Some(&person)).await.is_err());
+    let approved = prepared(&engine, &workspace, invoke.clone(), Some(&person))
+        .await
+        .unwrap();
     assert_eq!(
-        act(&engine, command(), Some(&person))
+        act(&engine, approved, Some(&person))
             .await
             .unwrap()
             .data
@@ -1797,16 +1873,19 @@ async fn shared_text_is_previewed_atomically_and_retained_in_collaborative_docum
             },
         ],
     };
-    let proposal = propose(&engine, &workspace, refused, None).await;
+    assert!(
+        prepared(&engine, &workspace, refused.clone(), None)
+            .await
+            .is_err()
+    );
     assert!(
         act(
             &engine,
-            Command::Review {
+            Command::Propose {
                 workspace: workspace.clone(),
-                proposal: proposal["proposal"].as_str().unwrap().into(),
                 request_id: nucleus::new_uid("request"),
-                expected_revision: revision(&engine, &workspace).await,
-                approve: true
+                base_revision: revision(&engine, &workspace).await,
+                change: refused,
             },
             None
         )
@@ -2084,16 +2163,11 @@ async fn identity_refinement_and_restoration_use_separate_declared_authority() {
         },
     };
     let pending = propose(&engine, &workspace, restore, Some(&person)).await;
-    act(
+    review(
         &engine,
-        Command::Review {
-            workspace: workspace.clone(),
-            proposal: pending["proposal"].as_str().unwrap().into(),
-            request_id: nucleus::new_uid("request"),
-            expected_revision: revision(&engine, &workspace).await,
-            approve: true,
-        },
-        None,
+        &workspace,
+        pending["proposal"].as_str().unwrap(),
+        true,
     )
     .await
     .unwrap();
@@ -2125,7 +2199,21 @@ async fn identity_refinement_and_restoration_use_separate_declared_authority() {
 
 #[tokio::test]
 async fn history_pages_bound_large_record_drafts_without_skipping_changes() {
-    let (engine, workspace, record, _) = fixture().await;
+    let (engine, _, record, _) = fixture().await;
+    let mut text = policy(true);
+    text["ceiling"]["grants"][0]["properties"] = json!(["head", "body"]);
+    let workspace = act(
+        &engine,
+        Command::Create {
+            name: "Draft history".into(),
+            policy: text,
+        },
+        None,
+    )
+    .await
+    .unwrap()
+    .created
+    .unwrap();
     propose(
         &engine,
         &workspace,
@@ -2292,5 +2380,174 @@ async fn composed_record_crossings_use_local_part_coordinates_and_current_actor(
             .quantity
             .to_string(),
         "1"
+    );
+}
+
+#[path = "workspace_sync/presentation.rs"]
+mod presentation;
+
+#[tokio::test]
+async fn delegated_requests_cannot_borrow_operators_or_replay_their_receipts() {
+    let (engine, workspace, _, person) = fixture().await;
+    let rename = |name: &str| Command::Propose {
+        workspace: workspace.clone(),
+        request_id: nucleus::new_uid("request"),
+        base_revision: 1,
+        change: Change::Rename { name: name.into() },
+    };
+    let saved = rename("Reviewed");
+    act(&engine, saved.clone(), None).await.unwrap();
+    let agent = engine::operation_origin::ExternalAgent {
+        id: nucleus::new_uid("mcp"),
+        write: true,
+        manage_commands: true,
+        execute_commands: true,
+    };
+    for command in [Command::List, rename("Unreviewed"), saved] {
+        for actor in [None, Some(person.as_str())] {
+            let delegated = act(&engine, command.clone(), actor);
+            assert!(agent.scope(delegated).await.is_err());
+            let delegated = act(&engine, command.clone(), actor);
+            assert!(
+                engine::operation_origin::fiote("assistant", "thread", delegated)
+                    .await
+                    .is_err()
+            );
+        }
+    }
+    assert_eq!(revision(&engine, &workspace).await, 2);
+    assert_eq!(
+        act(&engine, Command::List, None)
+            .await
+            .unwrap()
+            .data
+            .unwrap()["workspaces"][0]["name"],
+        "Reviewed"
+    );
+}
+
+#[tokio::test]
+async fn host_effect_previews_bind_exact_change_caller_record_version_and_review() {
+    let (engine, workspace, record, person) = fixture().await;
+    propose(
+        &engine,
+        &workspace,
+        Change::Add {
+            element: element(
+                ComponentState::Record {
+                    record: record.clone(),
+                    mode: Default::default(),
+                    start_call: None,
+                },
+                [200., 0.],
+                [20.; 2],
+            ),
+        },
+        None,
+    )
+    .await;
+    let change = |amount: &str| Change::ChangeRecord {
+        record: record.clone(),
+        changes: engine::area_transition::RecordChanges {
+            quantity: Some(amount.into()),
+            ..Default::default()
+        },
+    };
+    let cmd = prepared(&engine, &workspace, change("+=1"), None)
+        .await
+        .unwrap();
+    let mut substituted = cmd.clone();
+    let Command::Propose { change: value, .. } = &mut substituted else {
+        unreachable!()
+    };
+    *value = change("+=2");
+    assert!(act(&engine, substituted, None).await.is_err());
+    assert!(act(&engine, cmd.clone(), Some(&person)).await.is_err());
+    let prior = revision(&engine, &workspace).await;
+    engine
+        .write_record_text(&record, Some("Independent correction"), None)
+        .await
+        .unwrap();
+    assert!(act(&engine, cmd, None).await.is_err());
+    assert_eq!(revision(&engine, &workspace).await, prior);
+
+    let expired = prepared(&engine, &workspace, change("+=1"), None)
+        .await
+        .unwrap();
+    let Command::Propose { request_id, .. } = &expired else {
+        unreachable!()
+    };
+    store::sqlx::query("UPDATE workspace_preview SET expires_ms=0 WHERE request_id=?")
+        .bind(request_id)
+        .execute(&engine.store.pool)
+        .await
+        .unwrap();
+    assert!(act(&engine, expired, None).await.is_err());
+
+    let pending = propose(&engine, &workspace, change("+=1"), None).await;
+    let proposal = pending["proposal"].as_str().unwrap();
+    let review = decision(&engine, &workspace, proposal, true).await.unwrap();
+    let mut altered = review.clone();
+    let Command::Review { approve, .. } = &mut altered else {
+        unreachable!()
+    };
+    *approve = false;
+    assert!(act(&engine, altered, None).await.is_err());
+    engine
+        .write_record_text(&record, Some("Revised after review"), None)
+        .await
+        .unwrap();
+    assert!(act(&engine, review, None).await.is_err());
+    assert!(decision(&engine, &workspace, proposal, true).await.is_err());
+    assert_eq!(revision(&engine, &workspace).await, prior);
+    assert_eq!(
+        store::records::get(&engine.store.pool, &record)
+            .await
+            .unwrap()
+            .unwrap()
+            .quantity,
+        store::exact::zero()
+    );
+
+    let request = prepared(&engine, &workspace, change("+=1"), None)
+        .await
+        .unwrap();
+    let first = act(&engine, request.clone(), None).await.unwrap();
+    let duplicate = act(&engine, request, None).await.unwrap();
+    assert_eq!(first.data, duplicate.data);
+    let pending = first.data.unwrap();
+    let approved = decision(
+        &engine,
+        &workspace,
+        pending["proposal"].as_str().unwrap(),
+        true,
+    )
+    .await
+    .unwrap();
+    let mut other = approved.clone();
+    let Command::Review { proposal: id, .. } = &mut other else {
+        unreachable!()
+    };
+    *id = proposal.to_owned();
+    assert!(act(&engine, other, None).await.is_err());
+    let reject = decision(&engine, &workspace, proposal, false)
+        .await
+        .unwrap();
+    let rejected = act(&engine, reject.clone(), None).await.unwrap();
+    assert_eq!(rejected.data.as_ref().unwrap()["state"], "rejected");
+    assert_eq!(
+        rejected.data,
+        act(&engine, reject, None).await.unwrap().data
+    );
+    let saved = act(&engine, approved.clone(), None).await.unwrap();
+    assert_eq!(saved.data, act(&engine, approved, None).await.unwrap().data);
+    assert_eq!(revision(&engine, &workspace).await, prior + 1);
+    assert_eq!(
+        store::records::get(&engine.store.pool, &record)
+            .await
+            .unwrap()
+            .unwrap()
+            .quantity,
+        store::exact::one()
     );
 }

@@ -108,7 +108,8 @@ impl Drop for Stop {
 #[async_trait::async_trait]
 impl Owner for Design {
     async fn handle(&self, actor: Option<&str>, intent: Intent) -> Result<Value, String> {
-        if actor.is_some() {
+        if actor.is_some() || (engine::operation_origin::is_fiote()
+            && !matches!(&intent, Intent::Describe(_))) {
             return Err("Design belongs to the local operator".into());
         }
         match intent {

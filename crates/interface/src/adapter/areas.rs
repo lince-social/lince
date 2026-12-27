@@ -1,3 +1,6 @@
+mod pending;
+pub(crate) use pending::{Pending, pending_layout};
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -61,6 +64,43 @@ fn planar_quantity(op: lince_wire::QuantityOp) -> Result<String, Arc<str>> {
     let value = nucleus::DecimalValue::from_mantissa(operand.scale() as u8, operand.mantissa())
         .map_err(|e| Arc::<str>::from(e.to_string()))?;
     Ok(format!("{prefix}{value}"))
+}
+
+pub(crate) fn digest(preview: &TransitionPreview) -> Result<String, Arc<str>> {
+    let payload =
+        serde_json::to_vec(preview).map_err(|_| Arc::<str>::from("Invalid Area preview."))?;
+    Ok(nucleus::fact::sha256_hex(&payload))
+}
+
+pub(crate) fn review_action(target: String, change: &lince_wire::Change) -> Result<Action, String> {
+    let mut changes = transition(
+        None,
+        &change.assert,
+        &change.retract,
+        &change.assign,
+        &change.unassign,
+    )
+    .map_err(|e| e.to_string())?
+    .unwrap_or_default();
+    changes.quantity = change
+        .quantity
+        .map(planar_quantity)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    if changes.is_empty() || !changes.validate() {
+        return Err("Invalid Area change.".into());
+    }
+    Ok(Action::PreviewAreaTransition {
+        target,
+        changes,
+        constraints: RecordChanges::default(),
+    })
+}
+
+pub(crate) fn quantity_matches(value: &Value, preview: &TransitionPreview) -> bool {
+    observed_quantity(value)
+        .zip(nucleus::DecimalValue::parse_inferred(&preview.expected.quantity).ok())
+        .is_some_and(|(a, b)| a.exact_numeric_cmp(b).is_eq())
 }
 
 fn observed_quantity(value: &Value) -> Option<nucleus::DecimalValue> {
@@ -133,6 +173,21 @@ pub fn transition(
         ));
     }
     Ok(Some(changes))
+}
+
+async fn confirm(
+    guard: &crate::bus::PlanarTransition,
+    mutation: MutationId,
+    consume: bool,
+) -> Result<(), Arc<str>> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    guard.permit.confirm(mutation, consume, move |valid| {
+        let _ = send.send(valid);
+    });
+    match tokio::time::timeout(std::time::Duration::from_secs(2), receive).await {
+        Ok(Ok(true)) => Ok(()),
+        _ => Err("The Area, task or crossing changed before the move could be applied.".into()),
+    }
 }
 
 impl super::Adapter {
@@ -217,7 +272,11 @@ impl super::Adapter {
         changes: RecordChanges,
         planar: Option<&crate::bus::PlanarTransition>,
     ) -> Result<MutationOk, Arc<str>> {
-        let defaults = planar.and_then(|guard| board_concepts(&guard.quantity, &changes));
+        let persistent = planar.map_or(Ok(true), |g| g.permit.persistent())?;
+        let writer = self.area_writer.as_ref().filter(|_| persistent);
+        let defaults = planar
+            .filter(|g| persistent && g.permit.is_board())
+            .and_then(|guard| board_concepts(&guard.quantity, &changes));
         let preview = Action::PreviewAreaTransition {
             target,
             changes,
@@ -235,6 +294,8 @@ impl super::Adapter {
                     .map_err(|e| Arc::<str>::from(e.to_string()))?
                     .is_none()
                 {
+                    let guard = planar.ok_or("Area confirmation missing.")?;
+                    confirm(guard, mutation, false).await?;
                     engine
                         .act(
                             Action::CreateConcept {
@@ -263,33 +324,53 @@ impl super::Adapter {
                     "Property changes inactive. The Cell did not return a valid change preview.",
                 )
             })?;
-        if let Some(guard) = planar {
-            let old = observed_quantity(&guard.quantity);
-            let current = nucleus::DecimalValue::parse_inferred(&preview.expected.quantity).ok();
-            if !old
-                .zip(current)
-                .is_some_and(|(a, b)| a.exact_numeric_cmp(b).is_eq())
-            {
-                return Err("The task quantity changed during the move.".into());
+        if let Some(guard) = planar
+            && (guard.operation.is_some() || guard.permit.is_board())
+            && !quantity_matches(&guard.quantity, &preview)
+        {
+            return Err("The task quantity changed during the move.".into());
+        }
+        let review = planar.and_then(|g| g.permit.review());
+        if let Some(approved) = review
+            && (!approved.valid() || approved.digest() != Some(digest(&preview)?.as_str()))
+        {
+            return Err("The approved Area change expired or the Record changed. Inspect the layout and Record.".into());
+        }
+        let request_id = if let Some(writer) = writer {
+            let link = review
+                .map(|approved| {
+                    let (row, record) = planar
+                        .and_then(|g| g.permit.crossing_row())
+                        .ok_or("Missing held Record.")?;
+                    Ok::<_, Arc<str>>((row, record, approved.clone()))
+                })
+                .transpose()?;
+            writer.prepare(link, &preview).await?
+        } else if let Some(approved) = review {
+            if persistent {
+                return Err("The Area journal is unavailable.".into());
             }
-            let (send, receive) = tokio::sync::oneshot::channel();
-            guard.permit.confirm(mutation, move |valid| {
-                let _ = send.send(valid);
-            });
-            if !matches!(
-                tokio::time::timeout(std::time::Duration::from_secs(2), receive).await,
-                Ok(Ok(true))
-            ) {
-                return Err(
-                    "The board, task or crossing changed before the move could be applied.".into(),
-                );
+            approved.id().to_string()
+        } else {
+            nucleus::new_uid("area")
+        };
+        if let Some(guard) = planar
+            && let Err(e) = confirm(guard, mutation, true).await
+        {
+            if let Some(writer) = writer {
+                writer.finish(&request_id).await;
             }
+            return Err(e);
         }
         let apply = Action::ApplyAreaTransition {
-            request_id: nucleus::new_uid("area"),
+            request_id: request_id.clone(),
             preview,
         };
-        match self.runtime.engine.act(apply, None).await {
+        let outcome = self.runtime.engine.act(apply, None).await;
+        if let Some(writer) = writer {
+            writer.finish(&request_id).await;
+        }
+        match outcome {
             Ok(outcome) => Ok(MutationOk {
                 record_rev: 0,
                 warnings: outcome.warnings.into_iter().map(Arc::from).collect(),

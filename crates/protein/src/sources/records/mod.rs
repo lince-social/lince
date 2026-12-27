@@ -28,12 +28,14 @@ pub(crate) async fn execute_records(
     subject: Option<&str>,
 ) -> Result<Vec<Value>, ProteinError> {
     let selection = Span::new("protein-record-selection-await");
+    let mut trail_graph = None;
     let rows = select_records_for::<Option<String>>(
         store,
         protein,
         visible,
         subject,
         record_schema::requires_body(protein),
+        &mut trail_graph,
     )
     .await?;
     drop(selection);
@@ -53,7 +55,10 @@ pub(crate) async fn execute_records(
     {
         Some((
             settings,
-            record_links::Graph::load(store, settings, subject).await?,
+            match trail_graph {
+                Some(graph) => graph,
+                None => record_links::Graph::load(store, settings, subject).await?,
+            },
         ))
     } else {
         None

@@ -84,6 +84,7 @@ fn validate_projection(
         || !include.numeric_fields.is_empty()
         || include.relation_context.is_some()
         || include.record_after.is_some()
+        || include.trail_root.is_some()
         || include.facts.is_some()
         || include.promises.is_some()
         || include.links.is_some()

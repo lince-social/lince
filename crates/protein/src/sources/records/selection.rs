@@ -8,6 +8,7 @@ use store::{
     sqlx::Error::Protocol,
 };
 
+use crate::record_links::Graph;
 use crate::{Predicate, Protein, ProteinError, record_order, record_predicates, record_schema};
 
 pub async fn matching_records(
@@ -87,7 +88,7 @@ pub async fn select_records(
     protein: &Protein,
     visible: Option<&HashSet<String>>,
 ) -> Result<Vec<RecordRow>, ProteinError> {
-    select_records_for::<String>(store, protein, visible, None, true).await
+    select_records_for::<String>(store, protein, visible, None, true, &mut None).await
 }
 
 pub(super) async fn select_records_for<Body: RecordBody>(
@@ -96,12 +97,38 @@ pub(super) async fn select_records_for<Body: RecordBody>(
     visible: Option<&HashSet<String>>,
     subject: Option<&str>,
     with_body: bool,
+    graph: &mut Option<Graph>,
 ) -> Result<Vec<RecordRow<Body>>, ProteinError> {
     let mut rows =
         matching_records_for::<Body>(store, protein, visible, subject, with_body).await?;
     rows.retain(|row| row.slug.as_deref() != Some(LOCAL_CELL_SLUG));
     if protein.aggregate.is_none() {
         rows = record_order::records(store, rows, &protein.order).await?;
+        if let Some(root) = &protein.include.trail_root {
+            let token = root.trim().trim_start_matches('@');
+            let start = rows.iter().position(|r| r.uid == token)
+                .or_else(|| rows.iter().position(|r| r.slug.as_deref() == Some(token)))
+                .ok_or_else(|| Protocol("Trail root is outside the matching Records. Check the slug, UID and filters.".into()))?;
+            let seed = rows[start].uid.clone();
+            let settings = protein
+                .include
+                .links
+                .as_ref()
+                .ok_or_else(|| Protocol("Include links to follow a trail".into()))?;
+            let graph = graph.insert(Graph::load(store, settings, subject).await?);
+            let uids = rows.iter().map(|row| row.uid.as_str()).collect::<Vec<_>>();
+            let distance = graph.distances(&uids, start, settings.direction);
+            let mut ranked = rows.into_iter().zip(distance).collect::<Vec<_>>();
+            ranked.sort_by_cached_key(|(row, hops)| {
+                let fill = if *hops == usize::MAX {
+                    nucleus::rows::key_of(&format!("{seed}/{}", row.uid)).0
+                } else {
+                    0
+                };
+                (*hops, fill)
+            });
+            rows = ranked.into_iter().map(|(row, _)| row).collect();
+        }
         if let Some(after) = &protein.include.record_after {
             let position = rows
                 .iter()

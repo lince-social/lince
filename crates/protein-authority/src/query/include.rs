@@ -12,6 +12,8 @@ pub struct Include {
     pub relation_context: Option<relation_context::Include>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record_after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trail_root: Option<String>,
     pub facts: Option<FactsInclude>,
     pub promises: Option<PromisesInclude>,
     pub links: Option<LinksInclude>,

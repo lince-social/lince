@@ -121,6 +121,7 @@ fn direct_record_target(protein: &Protein) -> Option<&str> {
             Include {
                 relation_context: None,
                 record_after: None,
+                trail_root: None,
                 facts: None,
                 promises: None,
                 links: None,

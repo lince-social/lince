@@ -99,6 +99,34 @@ async fn named_relation_paths_keep_terminal_records_and_isolate_shared_branches(
             .iter()
             .any(|link| link["from"] == greek && link["direction"] == "in")
     );
+    let mut trail = query.clone();
+    trail.include.trail_root = Some("@philosophy-root".into());
+    trail.limit = Some(2);
+    let near = execute(&e.store, &trail).await.unwrap();
+    assert_eq!(near.len(), 2);
+    assert_eq!(near[0]["uid"], root);
+    assert_eq!(near[1]["uid"], greek);
+    trail.include.trail_root = Some(last.clone());
+    let back = execute(&e.store, &trail).await.unwrap();
+    assert_eq!(back[0]["uid"], last);
+    assert_eq!(back[1]["uid"], greek);
+    trail.include.trail_root = Some(medieval.clone());
+    assert!(execute(&e.store, &trail).await.is_err());
+    trail.filter = vec![Predicate::Any(
+        [&root, &greek, &last, &medieval, &geography]
+            .into_iter()
+            .map(|uid| Predicate::UidEq(uid.clone()))
+            .collect(),
+    )];
+    trail.include.trail_root = Some(root.clone());
+    trail.limit = Some(4);
+    let filled = execute(&e.store, &trail).await.unwrap();
+    assert_eq!(filled.len(), 4);
+    assert_eq!(filled[0]["uid"], root);
+    assert_eq!(filled[1]["uid"], greek);
+    assert_eq!(filled[2]["uid"], last);
+    assert!(filled[3]["uid"] == medieval || filled[3]["uid"] == geography);
+    assert_eq!(execute(&e.store, &trail).await.unwrap(), filled);
     query.filter = vec![Predicate::Relation {
         kind: "philosophy".into(),
         direction: LinkDirection::Both,

@@ -58,6 +58,38 @@ impl Graph {
         Self { edges, adjacent }
     }
 
+    pub(crate) fn distances(
+        &self,
+        uids: &[&str],
+        root: usize,
+        direction: LinkDirection,
+    ) -> Vec<usize> {
+        let indices: HashMap<_, _> = uids.iter().enumerate().map(|(i, uid)| (*uid, i)).collect();
+        let mut distances = vec![usize::MAX; uids.len()];
+        distances[root] = 0;
+        let mut queue = std::collections::VecDeque::from([root]);
+        while let Some(i) = queue.pop_front() {
+            let uid = uids[i];
+            for &index in self.adjacent.get(uid).into_iter().flatten() {
+                let edge = &self.edges[index];
+                let other = if edge.subject_uid == uid && direction != LinkDirection::In {
+                    &edge.object_uid
+                } else if edge.object_uid == uid && direction != LinkDirection::Out {
+                    &edge.subject_uid
+                } else {
+                    continue;
+                };
+                if let Some(&j) = indices.get(other.as_str())
+                    && distances[j] == usize::MAX
+                {
+                    distances[j] = distances[i] + 1;
+                    queue.push_back(j);
+                }
+            }
+        }
+        distances
+    }
+
     pub(crate) fn for_record(
         &self,
         record: &str,

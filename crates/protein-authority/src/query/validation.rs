@@ -79,6 +79,13 @@ pub fn validate(protein: &Protein) -> Result<(), ValidationError> {
             "Record paging needs a Record list and a valid cursor".into(),
         ));
     }
+    if let Some(root) = &include.trail_root
+        && (!record_rows || root.trim().is_empty() || root.len() > 256 || include.links.is_none())
+    {
+        return Err(ValidationError(
+            "A trail needs a Record list, links and a starting slug or UID".into(),
+        ));
+    }
     if let Some(threads) = &include.threads
         && (threads.message_before.len() > 100
             || threads.message_before.values().any(|cursor| {

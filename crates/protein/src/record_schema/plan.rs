@@ -32,6 +32,7 @@ pub(crate) fn selected_include(query: &Protein) -> Cow<'_, Include> {
     Cow::Owned(Include {
         relation_context: include_if(wants("relation_context"), &include.relation_context),
         record_after: include.record_after.clone(),
+        trail_root: include.trail_root.clone(),
         facts: include_if(wants("facts"), &include.facts),
         promises: include_if(wants("promises"), &include.promises),
         links: include_if(wants("links"), &include.links),

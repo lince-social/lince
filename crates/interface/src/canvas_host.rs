@@ -122,7 +122,7 @@ pub(crate) fn start(
                 Some(call) = requests.recv() => Input::Access(call),
                 Some(work) = approved.recv() => Input::Work(work),
                 Some(done) = desktop.completed.recv() => Input::Completed(done),
-                Some(job) = panel.recv() => Input::Ui(job),
+                Some(job) = panel.recv() => Input::Ui(Box::new(job)),
                 _ = physical_ticks.tick(), if host.physical.values().any(physical::Session::active)=>Input::Tick,
                 call = receiver.recv() => match call {
                     Some(call) => Input::Action(Arc::new(call)),
@@ -136,13 +136,15 @@ pub(crate) fn start(
             };
             let task = tokio::task::spawn_blocking(move || {
                 match request {
-                    Input::Ui(topology::Job::Edit(job))=>topology::handle(&mut host,job),
-                    Input::Ui(topology::Job::Physical(job))=>physical::handle(&mut host,job),
-                    Input::Ui(topology::Job::Planar(job))=>kanban::gesture::handle(&mut host,job),
-                    Input::Ui(topology::Job::Item(job))=>item::handle(&mut host,job),
-                    Input::Ui(topology::Job::Behavior(job))=>topology::behavior::handle(&mut host,job),
-                    Input::Ui(topology::Job::Kanban(job))=>kanban::arrange::handle(&mut host,job),
-                    Input::Ui(topology::Job::Compose(job))=>compose::handle(&mut host,job),
+                    Input::Ui(job) => match *job {
+                        topology::Job::Edit(job) => topology::handle(&mut host, job),
+                        topology::Job::Physical(job) => physical::handle(&mut host, job),
+                        topology::Job::Planar(job) => kanban::gesture::handle(&mut host, job),
+                        topology::Job::Item(job) => item::handle(&mut host, job),
+                        topology::Job::Behavior(job) => topology::behavior::handle(&mut host, job),
+                        topology::Job::Kanban(job) => kanban::arrange::handle(&mut host, job),
+                        topology::Job::Compose(job) => compose::handle(&mut host, job),
+                    },
                     Input::Native(event) => local.handle(&mut host, event),
                     Input::Tick=>physical::tick(&mut host),
                     Input::Access(call)=>desktop.request(&mut host,call),
@@ -171,7 +173,7 @@ enum Input {
     Access(engine::canvas::WorkspaceCall),
     Work(desk::Work),
     Completed(desk::Completion),
-    Ui(topology::Job),
+    Ui(Box<topology::Job>),
     Tick,
     Action(Arc<engine::canvas::Call>),
     Present(nucleus::component::Presentation),

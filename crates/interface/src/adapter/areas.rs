@@ -326,10 +326,9 @@ impl super::Adapter {
             })?;
         if let Some(guard) = planar
             && (guard.operation.is_some() || guard.permit.is_board())
+            && !quantity_matches(&guard.quantity, &preview)
         {
-            if !quantity_matches(&guard.quantity, &preview) {
-                return Err("The task quantity changed during the move.".into());
-            }
+            return Err("The task quantity changed during the move.".into());
         }
         let review = planar.and_then(|g| g.permit.review());
         if let Some(approved) = review

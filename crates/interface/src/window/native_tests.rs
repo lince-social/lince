@@ -238,13 +238,10 @@ async fn native_edits_use_the_engine_host_and_real_journal_receipts() {
     exercise_host(None).await;
 }
 
+#[cfg(not(debug_assertions))]
 #[tokio::test]
 #[ignore = "optimized native gesture to journal timing"]
 async fn accepted_native_gesture_timing() {
-    assert!(
-        !cfg!(debug_assertions),
-        "Use an optimized desktop test binary."
-    );
     for items in [10, 100, 1000, 10_000] {
         exercise_host(Some(items)).await;
     }

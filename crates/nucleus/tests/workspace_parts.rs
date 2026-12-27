@@ -103,10 +103,10 @@ fn a_custom_filename_cannot_claim_reserved_paths_or_another_namespace() {
     assert!(Project::root_uid(&source.replace("lince.workspace", "lince.other")).is_err());
 }
 
+#[cfg(not(debug_assertions))]
 #[test]
 #[ignore = "optimized cold and warm Lingua checkpoints"]
 fn workspace_file_timings() {
-    assert!(!cfg!(debug_assertions));
     for count in [10, 100, 1000, 10000] {
         style_workload(count, 136);
         let initial = fixture(count);

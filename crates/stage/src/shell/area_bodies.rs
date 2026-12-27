@@ -365,7 +365,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn area_bodies_dropped(&mut self, rows: &[(Row, [f64; 2], Option<[f32; 2]>)]) {
+    pub(crate) fn area_bodies_dropped(&mut self, rows: &[super::saved::Origin]) {
         if self.shell.area_bodies.on.is_empty() {
             return;
         }

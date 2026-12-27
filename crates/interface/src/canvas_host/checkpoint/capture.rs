@@ -93,17 +93,15 @@ fn item(
                 kind.as_ref(),
                 crate::sands::SQUARE | crate::sands::TEXT | crate::sands::EDITABLE
             )
-        {
-            if let Some(Value::Pid(target)) = scene
+            && let Some(Value::Pid(target)) = scene
                 .settings
                 .get(&(pid, crate::sands::key::LOCAL_TARGET.into()))
-                && *target != Pid::NIL
-            {
-                if included.contains(target) && *target != pid {
-                    result.target = Some(placement_id(scene, *target));
-                } else {
-                    result.requires_owner = true;
-                }
+            && *target != Pid::NIL
+        {
+            if included.contains(target) && *target != pid {
+                result.target = Some(placement_id(scene, *target));
+            } else {
+                result.requires_owner = true;
             }
         }
     }

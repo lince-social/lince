@@ -52,7 +52,7 @@ pub struct Gesture {
 }
 
 type Submit = Box<dyn FnMut(Gesture) + Send>;
-type Origin = (Row, [f64; 2], Option<[f32; 2]>);
+pub(crate) type Origin = (Row, [f64; 2], Option<[f32; 2]>);
 
 pub(crate) struct Saved {
     sink: Option<Box<dyn BatchSink>>,

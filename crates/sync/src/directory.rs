@@ -1,7 +1,7 @@
 use super::*;
 use lince_controls::dropdown::{self, DropdownDef};
 
-pub struct WorkspaceControls(pub Rc<dyn Fn(&mut W, Node)>);
+pub struct WorkspaceControls(pub fn(&mut W, Node));
 
 pub enum Command {
     PracticeFile {

@@ -145,7 +145,7 @@ enum Job {
         Vec<crate::canvas_host::physical::ProjectedEffect>,
         mpsc::Sender<Vec<(ItemId, Arc<lince_stage::stage::spatial::EffectPixels>)>>,
     ),
-    CanvasDocument(crate::scene_doc::canvas::Task),
+    CanvasDocument(Box<crate::scene_doc::canvas::Task>),
     CanvasCall(Pid, nucleus::component::CallStart),
     CanvasParts(Pid, mpsc::Sender<Vec<nucleus::canvas::authoring::PartInfo>>),
     CanvasEdits(Vec<SceneOp>, Vec<NewItem>, bool),
@@ -165,7 +165,7 @@ enum Job {
     },
     Order(Vec<Pid>),
     Create {
-        load: crate::spaces::Load,
+        load: Box<crate::spaces::Load>,
         ops: Vec<SceneOp>,
         poster: Poster,
         done: SpaceDone,
@@ -364,7 +364,7 @@ impl Adder {
     }
 
     pub(crate) fn canvas_document(&self, task: crate::scene_doc::canvas::Task) -> bool {
-        self.job(Job::CanvasDocument(task))
+        self.job(Job::CanvasDocument(Box::new(task)))
     }
 
     pub(crate) fn physical_boards(&self, read: crate::canvas_host::physical::board::Read) -> bool {
@@ -501,7 +501,7 @@ impl Adder {
         done: SpaceDone,
     ) -> bool {
         self.job(Job::Create {
-            load,
+            load: Box::new(load),
             ops,
             poster,
             done,
@@ -1283,7 +1283,7 @@ impl Ext {
                             "Scene request is outside the active local workspace.".into(),
                         ));
                     } else if let Some(poster) = self.content.as_ref() {
-                        poster.post(move |w| crate::scene_doc::canvas::dispatch(w, task));
+                        poster.post(move |w| crate::scene_doc::canvas::dispatch(w, *task));
                     }
                 }
                 Job::PhysicalBoards(read) => {

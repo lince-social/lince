@@ -762,7 +762,7 @@ impl Content {
             return None;
         };
         let guard = permit.map(|permit| crate::bus::PlanarTransition {
-            permit,
+            permit: permit.into(),
             quantity: self.w.store.confirmed(record, qf),
             operation: change.quantity,
         });

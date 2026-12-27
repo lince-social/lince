@@ -283,9 +283,9 @@ pub fn install(
     uids: Arc<Mutex<crate::adapter::rows::Interner>>,
 ) {
     if !session {
-        w.set_ext(Rc::new(ui::directory::WorkspaceControls(Rc::new(
+        w.set_ext(Rc::new(ui::directory::WorkspaceControls(
             crate::workspace::config::controls,
-        ))));
+        )));
     }
     if !session && backup.installed {
         w.set_ext(Rc::new(backup.clone()));

@@ -450,10 +450,7 @@ impl World {
         match permit.access {
             Access::Persistent if !temporary => (),
             Access::Temporary(at)
-                if temporary && at.elapsed() < std::time::Duration::from_secs(30) =>
-            {
-                ()
-            }
+                if temporary && at.elapsed() < std::time::Duration::from_secs(30) => {}
             _ => return None,
         }
         if let Some(rules) = &permit.crossing {

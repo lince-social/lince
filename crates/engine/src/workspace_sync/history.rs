@@ -105,7 +105,18 @@ impl Engine {
             .await
             .map_err(crate::record_policy::denied)?;
         let readable = self.readable_on(&mut tx, actor, &graph).await?;
-        let rows: Vec<(String,String,i64,Option<i64>,String,String,Option<String>,String,Option<String>)> =
+        type HistoryRow = (
+            String,
+            String,
+            i64,
+            Option<i64>,
+            String,
+            String,
+            Option<String>,
+            String,
+            Option<String>,
+        );
+        let rows: Vec<HistoryRow> =
             query_as("SELECT uid,actor_uid,base_revision,applied_revision,change,status,reviewed_by,created_at,record_scope
                       FROM workspace_change WHERE workspace_uid = ? AND (? IS NULL OR uid < ?) ORDER BY uid DESC LIMIT 64")
             .bind(workspace).bind(before).bind(before).fetch_all(&mut *tx).await?;

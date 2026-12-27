@@ -262,7 +262,7 @@ pub struct SubDemand {
 pub struct PlanarTransition {
     pub quantity: Value,
     pub operation: Option<lince_wire::QuantityOp>,
-    pub permit: crate::place::PlanarPermit,
+    pub permit: Arc<crate::place::PlanarPermit>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

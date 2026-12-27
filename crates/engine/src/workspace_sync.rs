@@ -2005,7 +2005,15 @@ impl Engine {
                 if *expected_revision != hosted.revision {
                     return Err(stale());
                 }
-                let row: Option<(String,String,String,Option<String>,Option<String>)> = store::sqlx::query_as("SELECT actor_uid,change,status,author_admission,effect_condition FROM workspace_change WHERE uid=? AND workspace_uid=?").bind(proposal).bind(workspace).fetch_optional(&mut *tx).await?;
+                type ProposalRow = (String, String, String, Option<String>, Option<String>);
+                let row: Option<ProposalRow> = store::sqlx::query_as(
+                    "SELECT actor_uid,change,status,author_admission,effect_condition
+                     FROM workspace_change WHERE uid=? AND workspace_uid=?",
+                )
+                .bind(proposal)
+                .bind(workspace)
+                .fetch_optional(&mut *tx)
+                .await?;
                 let (author, raw, state, admission, original) =
                     row.ok_or_else(|| invalid("Proposal unavailable"))?;
                 if state != "pending" {

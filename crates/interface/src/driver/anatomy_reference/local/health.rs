@@ -32,7 +32,7 @@ pub(super) const LESSON: &str = "Shoulder lesson";
 pub(super) const ABOVE: &str = "Shoulder from above";
 
 const SOURCE_PATH: &str =
-    "ergon/gaia/medicine/orthopedics/shoulder/anatomy/Bones-and-landmarks.lingua";
+    "techne/gaia/medicine/orthopedics/shoulder/anatomy/Bones-and-landmarks.lingua";
 
 pub(super) fn reading(w: &mut World) {
     let installed = lince_practice::content::location()

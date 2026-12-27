@@ -57,7 +57,7 @@ That is normal, not a defect.
 `crates/lingua/src/grammar.rs` is the syntax authority. The parser, formatter,
 and checker share this typed `rust-sitter` grammar. See the Lingua Record in
 `institute/trails/Lince.lingua` and the examples in
-`institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua/`.
+`institute/trails/techne/hephaestus/computer-science/programming-languages-and-implementation/lingua/`.
 
 To sync a script, give its Record the identity `is #command` and put the
 source in a single fenced `lingua` block. Sync stores the source and its

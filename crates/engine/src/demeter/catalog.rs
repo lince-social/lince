@@ -206,7 +206,7 @@ impl Engine {
             }
         }
         Ok(
-            json!({"foods":foods,"references":references,"templates":templates,"offers":offers,"plans":plans,"vocabulary":vocabulary,"trails":{"entry":"institute/trails/ergon/gaia/nutrition/Meal-preparation.lingua","needs":"institute/trails/ergon/gaia/nutrition/Nutrition-needs.lingua","farming":"institute/trails/ergon/gaia/farming/Farming.lingua"}}),
+            json!({"foods":foods,"references":references,"templates":templates,"offers":offers,"plans":plans,"vocabulary":vocabulary,"trails":{"entry":"institute/trails/techne/gaia/nutrition/Meal-preparation.lingua","needs":"institute/trails/techne/gaia/nutrition/Nutrition-needs.lingua","farming":"institute/trails/techne/gaia/farming/Farming.lingua"}}),
         )
     }
 

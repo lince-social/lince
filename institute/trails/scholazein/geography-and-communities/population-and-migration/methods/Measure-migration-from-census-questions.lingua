@@ -18,7 +18,7 @@ These tables can be pulled directly. The metadata endpoint, servicodados.ibge.go
 3. Compute the net migration rate of each state as the balance divided by the 2022 population aged five or more from table 9514, and map it with [Geography, cartography, and geographic information](../../geography-cartography-and-geographic-information/Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4).
 4. Compare birthplace data for 2010 from table 1505 with the fixed-date data for the same state, and explain why lifetime and five-year migration can point in opposite directions.
 
-**Shared foundations.** [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1) for measurement validity; [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for rates and their denominators.
+**Shared foundations.** [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1) for measurement validity; [Statistics and inference](../../../../techne/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for rates and their denominators.
 
 **Continue:** [Investigate why a state's migration balance changed between two censuses](../research/Investigate-a-state-migration-balance.lingua#r_TBF5ZE5763D9Y4BMZ5B4H67ED3).
 

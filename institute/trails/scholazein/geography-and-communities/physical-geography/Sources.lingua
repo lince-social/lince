@@ -32,7 +32,7 @@ Import "sources/ESA-WorldCover.lingua"
 Import "sources/World-Weather-Attribution-floods.lingua"
 
 Physical geography sources — classic geographers, open textbooks, and official data from Brazil and the world (@physgeo-sources: 0, is #chapter, #part-of @physical-geography) { r_PS7AEGD578FVZEXR7DJQFXESA5
-The trail reads landscapes through two classic Brazilian geographers, one open English textbook, research papers on climate, stone lines, refuges, floodplains, deserts, glaciers and river channels, the official maps and data of IBGE, ANA and MapBiomas, and open records from the United States, Switzerland, the Himalaya and global datasets. The underlying physics, chemistry and geology are taught in the linked Ergon trails, whose own source records carry their editions. All books, maps and datasets stay outside this repository; each record says what was actually opened on 12 December 2026.
+The trail reads landscapes through two classic Brazilian geographers, one open English textbook, research papers on climate, stone lines, refuges, floodplains, deserts, glaciers and river channels, the official maps and data of IBGE, ANA and MapBiomas, and open records from the United States, Switzerland, the Himalaya and global datasets. The underlying physics, chemistry and geology are taught in the linked Techne trails, whose own source records carry their editions. All books, maps and datasets stay outside this repository; each record says what was actually opened on 12 December 2026.
 
 **Brazilian geographers and research on Brazilian landscapes**
 
@@ -77,7 +77,7 @@ The trail reads landscapes through two classic Brazilian geographers, one open E
 - [Copernicus DEM — global elevation models](sources/Copernicus-DEM.lingua#r_CCB0CMCT3JA9ZA7QFMPAHY0K10)
 - [ESA WorldCover — global land cover at 10 m](sources/ESA-WorldCover.lingua#r_5FW4AQ1VQ6R4VVG3JGVC16GY56)
 
-Hydrological series from ANA's HidroWeb and Cemaden's monitoring are already documented in Ergon's [Índices e Estatísticas Hidrometeorológicas](../../../ergon/gaia/earth/hydrology-and-water-science/sources/Indices-e-Estatisticas-Hidrometeorologicas-ANA.lingua#r_6NV02VEMP824N3KC057Z5KG66P) and [Cemaden](../../../ergon/gaia/earth/natural-hazards-and-disaster-science/sources/CEMADEN.lingua#r_6CHBBPRDD2J3JN2N3FVWCMVGTG) records and are reused from there.
+Hydrological series from ANA's HidroWeb and Cemaden's monitoring are already documented in Techne's [Índices e Estatísticas Hidrometeorológicas](../../../techne/gaia/earth/hydrology-and-water-science/sources/Indices-e-Estatisticas-Hidrometeorologicas-ANA.lingua#r_6NV02VEMP824N3KC057Z5KG66P) and [Cemaden](../../../techne/gaia/earth/natural-hazards-and-disaster-science/sources/CEMADEN.lingua#r_6CHBBPRDD2J3JN2N3FVWCMVGTG) records and are reused from there.
 
 **Return:** [Physical geography and landscapes](Physical-geography.lingua#r_CC7BPZHJDC96SWR00N4NJJSVBR).
 } r_PS7AEGD578FVZEXR7DJQFXESA5

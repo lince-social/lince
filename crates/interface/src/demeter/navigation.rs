@@ -105,7 +105,7 @@ pub(super) fn shopping(w: &mut World, item: ItemId, title: &str, query: &str) {
 }
 
 pub(super) fn sources(w: &mut World, item: ItemId) {
-    const SOURCE: &str = "ergon/gaia/nutrition/Meal-preparation.lingua";
+    const SOURCE: &str = "techne/gaia/nutrition/Meal-preparation.lingua";
     let installed = lince_practice::content::location()
         .and_then(|s| lince_resources::address(&s).ok()?.to_file_path().ok())
         .and_then(|entry| {

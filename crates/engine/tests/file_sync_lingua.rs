@@ -54,7 +54,7 @@ fn copy_user_file() -> PathBuf {
 #[tokio::test]
 async fn lingua_examples_sync_as_commands_without_importing_their_contents() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua");
+        .join("../../institute/trails/techne/hephaestus/computer-science/programming-languages-and-implementation/lingua");
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     let mut expected = Vec::new();
@@ -317,7 +317,7 @@ async fn large_trail_record_syncs_every_assertion_and_reopens_cleanly() {
 async fn institute_farming_references_import_in_a_disposable_directory() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    let source = include_str!("../../../institute/trails/ergon/gaia/farming/Sources.lingua");
+    let source = include_str!("../../../institute/trails/techne/gaia/farming/Sources.lingua");
     std::fs::write(dir.join("Sources.lingua"), source).unwrap();
     std::fs::write(
         dir.join("Farming.lingua"),

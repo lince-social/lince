@@ -20,7 +20,7 @@ Measure market structure and prices — concentration, dispersion and pass-throu
 3. Find in your series a week when the wholesale or crude price changed sharply, and measure the change in the average retail price in the following four weeks.
 4. Write a data note: file names, dates, fields, and the limits of the data as the publisher describes them, including whether it is a sample or a census of stations.
 
-**Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for dispersion, regression and its limits.
+**Shared foundations:** [Statistics and inference](../../../../techne/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for dispersion, regression and its limits.
 
 **Continue:** [Investigate competition and price setting in Brazilian fuel retail](../research/Investigate-competition-in-fuel-retail.lingua#r_QMRV8B9Y9GTV1VFNN9WQFKX98H).
 

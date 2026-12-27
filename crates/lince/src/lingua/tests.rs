@@ -28,7 +28,7 @@ fn the_synced_examples_still_run_as_files() {
     let directory = tempfile::tempdir().unwrap();
     populated_instance(directory.path(), "3");
     let examples = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua");
+        .join("../../institute/trails/techne/hephaestus/computer-science/programming-languages-and-implementation/lingua");
     let mut failures = Vec::new();
     for path in lingua::lingua_paths(&examples).unwrap() {
         let source = read_source(&path).unwrap();

@@ -18,7 +18,7 @@ Map a city from inside with census tracts (@urbgeo-census-tracts: 0, is #chapter
 5. Repeat steps 2 and 3 for a city in another country with open small-area data: census tracts of the United States through the American Community Survey and the TIGER/Line files, Lower Layer Super Output Areas of England and Wales, IRIS units of France, or the AGEB units of Mexico's INEGI. Note how large the units are, what variables they publish and how often, and whether your Brazilian pattern appears there too.
 6. Save the downloaded files with their names, dates and a checksum, and keep your calculations in a script or a spreadsheet with formulas, so that the next lesson's fieldwork and the investigation can reuse them.
 
-**Shared foundations.** Rates, indices and uncertainty are treated in [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393); survey design and secondary data in [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1).
+**Shared foundations.** Rates, indices and uncertainty are treated in [Statistics and inference](../../../../techne/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393); survey design and secondary data in [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1).
 
 **Continue:** [Observe a street and its block faces with a recorded protocol](Urban-fieldwork-and-observation.lingua#r_FWTS3VRC108MR4GE89QZ0V8H5E).
 

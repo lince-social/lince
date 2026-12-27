@@ -980,7 +980,7 @@
               export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="''${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS--C link-arg=-fuse-ld=${pkgs.wild-unwrapped}/bin/wild -C target-cpu=native}"
             fi
           '';
-          linguaExamples = "institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua";
+          linguaExamples = "institute/trails/techne/hephaestus/computer-science/programming-languages-and-implementation/lingua";
           bundledCargo = builtins.pathExists ./revision && builtins.pathExists ./vendor;
           cleanSrc = lib.cleanSourceWith {
             src = ./.;

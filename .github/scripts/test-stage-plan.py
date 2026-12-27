@@ -25,7 +25,7 @@ def crate(name, count):
 
 packages = [crate("engine", 165), crate("store", 84), crate("lince-compositor", 3),
             crate("lince-resources", 4), crate("lince-interface", 4)]
-packages[3]["targets"].append(dict(name="ergon", kind=["test"], test=True))
+packages[3]["targets"].append(dict(name="techne", kind=["test"], test=True))
 names = [p["name"] for p in packages]
 meta = dict(workspace_members=names, packages=packages,
             resolve=dict(nodes=[dict(id=name, features=["default", "publication"]) for name in names]))
@@ -45,7 +45,7 @@ for package, count in zip(packages, (3, 2, 1, 1, 1), strict=True):
     assert flags.count("--lib") == flags.count("--doc") == 1
     for kind in ("test", "example", "bin"):
         selected = Counter(command[i+1] for command in commands for i, arg in enumerate(command) if arg == f"--{kind}")
-        expected = Counter(t["name"] for t in package["targets"] if kind in t["kind"] and t["name"] != "ergon")
+        expected = Counter(t["name"] for t in package["targets"] if kind in t["kind"] and t["name"] != "techne")
         assert expected == selected
 assert plan(meta, [], False) == []
 assert plan(meta, ["store"], True)[0]["label"] == "probe"

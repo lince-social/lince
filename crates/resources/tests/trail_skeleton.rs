@@ -40,7 +40,7 @@ fn curriculum_entrances_form_a_connected_skeleton_without_markdown_inventories()
         .canonicalize()
         .unwrap();
     let trails = institute.join("trails");
-    assert!(!trails.join("ergon/connected-systems").exists());
+    assert!(!trails.join("techne/connected-systems").exists());
     let root = "r_7A4AY51TXG87NVHR9J1XNZTJQ9";
     let entry = trails.join("Lince.lingua");
     let guidance = project(&entry);
@@ -140,7 +140,7 @@ fn curriculum_entrances_form_a_connected_skeleton_without_markdown_inventories()
             {
                 let source = fs::read_to_string(&path).unwrap();
                 assert!(
-                    !source.contains("Trails.md") && !source.contains("Ergon.md"),
+                    !source.contains("Trails.md") && !source.contains("Techne.md"),
                     "{}",
                     path.display()
                 );
@@ -163,7 +163,7 @@ fn curriculum_entrances_form_a_connected_skeleton_without_markdown_inventories()
 #[test]
 fn a_completed_subject_keeps_its_identity_and_context_after_export_and_relocation() {
     let entry = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/ergon/hephaestus/mathematics/algebra/Algebra.lingua");
+        .join("../../institute/trails/techne/hephaestus/mathematics/algebra/Algebra.lingua");
     let temporary = tempfile::tempdir().unwrap();
     let library = Library::new(temporary.path().join("library"));
     let publication = Publication::load(&library, entry.to_str().unwrap(), &[], false).unwrap();

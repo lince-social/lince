@@ -18,7 +18,7 @@ Work with price, money and interest-rate data — indices, deflators and real ra
 3. Compute the real policy rate for 2025 by the exact formula for Brazil, from the Selic and the IPCA, and for one other country from its central bank and statistics office, such as Mexico, India, the euro area or the United States.
 4. Write a data note for the investigation: series codes, units, breaks and conversions.
 
-**Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for index numbers and growth rates on a log scale.
+**Shared foundations:** [Statistics and inference](../../../../techne/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for index numbers and growth rates on a log scale.
 
 **Continue:** [Investigate Brazilian inflation in the 1980s with three rival schools](../research/Investigate-high-inflation-in-the-1980s.lingua#r_CEK7ZH22WQ2HBPW0VV4X6P54PJ).
 

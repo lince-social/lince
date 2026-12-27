@@ -270,7 +270,7 @@ fn container_capacity_requires_a_measured_density() {
 fn adult_selection_changes_with_age_and_applies_personal_overrides() {
     let publication = lingua::project(
         &lingua::parse(include_str!(
-            "../../../institute/trails/ergon/gaia/nutrition/Nutrition-needs.lingua"
+            "../../../institute/trails/techne/gaia/nutrition/Nutrition-needs.lingua"
         ))
         .unwrap(),
     )
@@ -376,7 +376,7 @@ fn all_463_food_profiles_can_participate_in_a_bounded_weekly_solve() {
     let started = std::time::Instant::now();
     let publication = lingua::project(
         &lingua::parse(include_str!(
-            "../../../institute/trails/ergon/gaia/nutrition/Nutrients.lingua"
+            "../../../institute/trails/techne/gaia/nutrition/Nutrients.lingua"
         ))
         .unwrap(),
     )

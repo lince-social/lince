@@ -7,7 +7,7 @@ use lince_resources::{Library, publication::Publication};
 #[test]
 fn medicine_entries_discover_the_readings_and_export_external_resource_references() {
     let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/ergon/gaia/medicine");
+        .join("../../institute/trails/techne/gaia/medicine");
     let temporary = tempfile::tempdir().unwrap();
     let library = Library::new(temporary.path().join("library"));
     let expected = Publication::files(&directory).unwrap().len();
@@ -91,7 +91,7 @@ fn medicine_entries_discover_the_readings_and_export_external_resource_reference
 #[test]
 fn shoulder_can_be_imported_and_reopened_without_the_other_health_modules() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/ergon/gaia/medicine");
+        .join("../../institute/trails/techne/gaia/medicine");
     let temp = tempfile::tempdir().unwrap();
     let library = Library::new(temp.path().join("library"));
     let file = root.join("Medicine.lingua");

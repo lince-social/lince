@@ -71,7 +71,7 @@ native = Path(os.environ["RUNNER_TEMP"]) / "lince-native-inputs"
 inputs = [
     "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", ".cargo", "crates",
     "institute/assets", "institute/packaging", "institute/trails/Lince.lingua",
-    "institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua",
+    "institute/trails/techne/hephaestus/computer-science/programming-languages-and-implementation/lingua",
 ]
 sources = snapshot(Path.cwd(), inputs)
 profiles = tomllib.loads((lockfile.parent / "Cargo.toml").read_text()).get("profile", {})

@@ -68,10 +68,10 @@ def plan(meta, packages, long):
             args = ["test", "--lib"]
             for target in targets:
                 for kind in ("bin", "example", "test"):
-                    if kind in target["kind"] and target["name"] != "ergon":
+                    if kind in target["kind"] and target["name"] != "techne":
                         args.extend([f"--{kind}", target["name"]])
             jobs.append(job(name, [name], [args, ["test", "--doc"]]))
-            print("::notice::Select the long lince-resources suite to include ergon")
+            print("::notice::Select the long lince-resources suite to include techne")
         elif count > 1 and len(tests) >= count and not any(t.get("required-features") for t in targets):
             for index, group in enumerate(partitions(name, tests, count)):
                 args = ["test"]

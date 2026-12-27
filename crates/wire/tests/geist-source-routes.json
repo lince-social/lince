@@ -98,7 +98,7 @@
     }
   },
   "sources": [
-    {"source":"362bb0ad25e7b9577fea7e973a938e56f88e876a06d949faa699c78943775de1","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
+    {"source":"e7a70b411cca8b4fd63443aeedcf819f7428cfb6a70db7a214596081640ce192","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
   ],
   "supporting_types": [
     {
@@ -389,17 +389,19 @@
       "parents": []
     },
     {
-      "source": "ccec65c4b97e88dcf759df01cd89571f437ea8e6c00006e84944d383763da176",
+      "source": "f7e69e3ee32f04dc63bb611d89e955d4a8c53ed585b8a539c47732756e0e9d52",
       "at": "wire/src/screen.rs::WorkspaceControl",
       "role": "payload",
       "members": [
         "Corner",
         "Toolbar",
         "Panel",
+        "Drawer",
         "Button"
       ],
       "via": [
         "workspace/src/lib.rs::declare_with",
+        "interface/src/records/drawer.rs::declare",
         "stage/src/shell/screen.rs::set_workspace_control",
         "stage/src/shell/screen.rs::workspace_control_locked"
       ],

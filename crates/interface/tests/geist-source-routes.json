@@ -250,6 +250,24 @@
         "interface/src/commands.rs::program_command"
       ]
     },
+    "kit.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The local button helper lays out the label and delegates pointer and keyboard activation to the shared make_button implementation.",
+      "via": [
+        "records/src/kit.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
     "look.button": {
       "cases": {
         "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
@@ -1056,7 +1074,10 @@
     {"source":"8d42572e0f52ee9c610f0c8a09e5d81f8ee098267d9f0bae4c2c3162fc8294c4","at":"interface/src/reconstruction_task.rs::open#1","targets":{"look::button":"look.button"}},
     {"source":"4431ca3724ea3a8648e702fa50aeefbab50b9a3cb0851dc4feb44996eb7e1e45","at":"interface/src/reconstruction_task.rs::open#2","targets":{"look::button":"look.button"}},
     {"source":"c50b208296efc93aae30b7b74bbead09cf8139a206a6e53529c2eca519c644cb","at":"interface/src/reconstruction_task.rs::open#3","targets":{"look::button":"look.button"}},
-    {"source":"1aaa9425e32ccc905283e8296fcf3bf774cde2d73c0e246554444778e553aa37","at":"interface/src/records.rs::area_section#0","targets":{"lince_controls::look::button":"look.button"}},
+    {"source":"71b426b219d704fd776bd297933cda680f0360977ee985401c2fa1f3a0d9cfcf","at":"interface/src/records.rs::area_section#0","targets":{"lince_controls::look::button":"look.button"}},
+    {"source":"9b12273f1450a4118ca4e1ab9ea594ed873566f875476f785ceddbb17283bfb7","at":"interface/src/records.rs::area_section#1","targets":{"lince_controls::look::button":"look.button"}},
+    {"source":"e9f0fcaad8378beb57eaf199679d3278b4879a3371df05bda9631fe5742a19c0","at":"interface/src/records/drawer.rs::panel_builder#0","targets":{"kit::button":"kit.button"}},
+    {"source":"165a1c859813b6f025554d84e0dd030787bf1dd78945709124c84bd5908ee4d3","at":"interface/src/records/drawer.rs::panel_builder#1","targets":{"kit::button":"kit.button"}},
     {"source":"e17e911a6f8624075e3d6c0ce37091334f6d2a994d50051b7946dc8208fc27ea","at":"interface/src/rendering.rs::page#0","targets":{"look::button":"look.button"}},
     {"source":"8fed0703480f4a06dcb1e050403bdbc267e66489363c6acf6e9132d376a6e53b","at":"interface/src/representations.rs::section#0","targets":{"look::button":"look.button"}},
     {"source":"e30bf37448550288d080d37515380aee91edf3ff1fd820a3d400800726ea700a","at":"interface/src/representations.rs::draw#1","targets":{"look::button":"look.button"}},

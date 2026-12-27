@@ -202,6 +202,14 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         camera: w.signal(None),
     };
     let snap = w.signal(Value::Null);
+    let drafts = address::Drafts::default();
+    let open = drafts.clone();
+    w.effect(move |w| {
+        let data = w.get(snap);
+        if data["organs"].is_array() {
+            open.retain_addresses(&data);
+        }
+    });
     let generation = w.signal(0u32);
     let connected = w.signal(false);
     let p = panel.clone();
@@ -324,7 +332,7 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
             match route {
                 Route::Home => overview::organs(w, body, snap, nav),
                 Route::Organ(uid, detail) => {
-                    overview::details(&p, w, body, snap, nav, uid, *detail)
+                    overview::details(&p, w, body, snap, nav, uid, *detail, drafts.clone())
                 }
                 Route::Register => overview::register(&p, w, body, nav, snap),
                 Route::Nearby => pages::nearby(&p, w, body, snap, nav),

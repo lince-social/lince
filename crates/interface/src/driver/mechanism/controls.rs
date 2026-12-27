@@ -23,8 +23,71 @@ fn numbers<const N: usize>(w: &World, field: NodeIdx, name: &str) -> Result<[f64
     Ok(result)
 }
 
-fn field(w: &mut World, parent: NodeIdx, name: &str, text: &str) -> NodeIdx {
-    look::field(w, parent, name, text, 128)
+#[derive(Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
+enum Form {
+    Body(u32),
+    Joint(u32),
+    Gravity,
+    Model,
+}
+
+#[derive(Default)]
+pub(super) struct Drafts(RefCell<std::collections::BTreeMap<Form, Rc<Draft>>>);
+
+impl Drafts {
+    fn form(&self, key: Form) -> Rc<Draft> {
+        self.0.borrow_mut().entry(key).or_default().clone()
+    }
+
+    pub(super) fn reconcile(&self, old: &Definition, next: &Definition) {
+        self.0.borrow_mut().retain(|form, draft| match *form {
+            Form::Body(id) => old.bodies.iter().find(|b| b.id == id)
+                .is_some_and(|b| next.bodies.contains(b)),
+            Form::Joint(id) => {
+                let unchanged = id == 0 || old.joints.iter().find(|j| j.id == id)
+                    .is_some_and(|j| next.joints.contains(j));
+                unchanged && draft.ends.get().is_none_or(|ends| {
+                    ends.iter().all(|id| next.bodies.iter().any(|b| b.id == *id))
+                })
+            }
+            Form::Gravity => old.gravity_m_s2 == next.gravity_m_s2,
+            Form::Model => old.name == next.name,
+        });
+    }
+}
+
+#[derive(Default)]
+struct Draft {
+    text: RefCell<std::collections::BTreeMap<&'static str, Arc<str>>>,
+    toggle: Cell<Option<bool>>,
+    ends: Cell<Option<[u32; 2]>>,
+    kind: Cell<Option<JointKind>>,
+}
+
+impl Draft {
+    fn field(self: &Rc<Self>, w: &mut World, parent: NodeIdx, name: &'static str, text: &str) -> NodeIdx {
+        let initial = self.text.borrow().get(name).cloned();
+        let field = look::field(w, parent, name, initial.as_deref().unwrap_or(text), 128);
+        let draft = self.clone();
+        let saved = text.to_owned();
+        w.effect(move |w| {
+            if let Some((value, _)) = w.field_value(field) {
+                if value.as_ref() == saved {
+                    draft.text.borrow_mut().remove(name);
+                } else {
+                    draft.text.borrow_mut().insert(name, value);
+                }
+            }
+        });
+        field
+    }
+
+    fn toggle(self: &Rc<Self>, w: &mut World, initial: bool) -> Signal<bool> {
+        let signal = w.signal(self.toggle.get().unwrap_or(initial));
+        let draft = self.clone();
+        w.effect(move |w| draft.toggle.set(Some(w.get(signal))));
+        signal
+    }
 }
 
 fn hint(w: &mut World, parent: NodeIdx, text: &str) {
@@ -127,7 +190,7 @@ impl Editor {
             let page = self.page;
             look::button(w, row, "Edit body", move |w| w.set(page, Page::Bodies));
             choose(w, root, "Active body", names(m), self.selected);
-            let impulse = field(w, root, "Push in X, Y, Z (N·s)", "0.03, 0, 0");
+            let impulse = self.drafts.form(Form::Body(selected.unwrap_or(0))).field(w, root, "Push in X, Y, Z (N·s)", "0.03, 0, 0");
             self.button(w, root, "Apply push", move |e, w| {
                 let id = selected.ok_or("Choose a body.")?;
                 let p = numbers(w, impulse, "push")?;
@@ -166,7 +229,7 @@ impl Editor {
             }
         }
         look::section_heading(w, root, "Environment");
-        let gravity = field(
+        let gravity = self.drafts.form(Form::Gravity).field(
             w,
             root,
             "Gravity in X, Y, Z (m/s²)",
@@ -220,18 +283,19 @@ impl Editor {
         };
         choose(w, root, "Active body", names(m), self.selected);
         let id = body.id;
-        let name = field(w, root, "Body name", &body.name);
-        let at = field(w, root, "Centre X, Y, Z (m)", &triple(body.centre_m));
-        let size = field(w, root, "Width, height, depth (m)", &triple(body.size_m));
-        let density = field(w, root, "Density (kg/m³)", &body.density_kg_m3.to_string());
-        let surface = field(
+        let draft = self.drafts.form(Form::Body(id));
+        let name = draft.field(w, root, "Body name", &body.name);
+        let at = draft.field(w, root, "Centre X, Y, Z (m)", &triple(body.centre_m));
+        let size = draft.field(w, root, "Width, height, depth (m)", &triple(body.size_m));
+        let density = draft.field(w, root, "Density (kg/m³)", &body.density_kg_m3.to_string());
+        let surface = draft.field(
             w,
             root,
             "Friction, restitution",
             &format!("{}, {}", body.friction, body.restitution),
         );
-        let force = field(w, root, "Constant force X, Y, Z (N)", &triple(body.force_n));
-        let fixed = w.signal(body.fixed);
+        let force = draft.field(w, root, "Constant force X, Y, Z (N)", &triple(body.force_n));
+        let fixed = draft.toggle(w, body.fixed);
         look::toggle_button(w, root, fixed, "Body motion", "Movable", "Fixed");
         let attached: Vec<_> = m
             .joints
@@ -383,7 +447,8 @@ impl Editor {
             .iter()
             .find(|j| Some(j.id) == selected)
             .unwrap_or(&new);
-        let [a, b] = j.bodies.map(|id| w.signal(Some(id)));
+        let draft = self.drafts.form(Form::Joint(j.id));
+        let [a, b] = draft.ends.get().unwrap_or(j.bodies).map(|id| w.signal(Some(id)));
         let pair = look::wrap_row(w, root);
         for (label, sig) in [("First body", a), ("Second body", b)] {
             let column = look::form_column(w, pair, 160.);
@@ -392,7 +457,12 @@ impl Editor {
         }
         use JointKind::*;
         let kinds = [Fixed, Revolute, Prismatic, Cylindrical, Planar, Spherical];
-        let kind = w.signal(j.kind);
+        let kind = w.signal(draft.kind.get().unwrap_or(j.kind));
+        let options = draft.clone();
+        w.effect(move |w| {
+            options.kind.set(Some(w.get(kind)));
+            options.ends.set(Some([a, b].map(|id| w.get(id).unwrap_or(0))));
+        });
         look::label(w, root, look::SMALL, look::MUTED, "Joint type");
         dropdown::dropdown(
             w,
@@ -412,9 +482,9 @@ impl Editor {
                 }
             },
         );
-        let pivot = field(w, root, "Pivot X, Y, Z (m)", &triple(j.pivot_m));
-        let axis = field(w, root, "Axis X, Y, Z", &triple(j.axis));
-        let limits = field(
+        let pivot = draft.field(w, root, "Pivot X, Y, Z (m)", &triple(j.pivot_m));
+        let axis = draft.field(w, root, "Axis X, Y, Z", &triple(j.axis));
+        let limits = draft.field(
             w,
             root,
             "Lower, upper limits",
@@ -427,7 +497,7 @@ impl Editor {
             root,
             "Use metres for slides and cylindrical travel, radians for angles. Leave blank for unrestricted travel. Fixed joints have no travel.",
         );
-        let motor = w.signal(j.motor.is_some());
+        let motor = draft.toggle(w, j.motor.is_some());
         look::toggle_button(
             w,
             root,
@@ -444,10 +514,10 @@ impl Editor {
                 w.untrack(|w| {
                     let panel = look::stack(w,root);
                     inputs.set(Some([
-                        field(w,panel,"Supply (V)",&d.volts.to_string()),
-                        field(w,panel,"Loop, winding (Ω)",&format!("{}, {}",d.loop_ohms,d.winding_ohms)),
-                        field(w,panel,"Motor constant (N·m/A)",&d.nm_a.to_string()),
-                        field(w,panel,"Capacity (J/K), cooling (W/K), ambient (K)",&triple([d.heat_capacity_j_k,d.cooling_w_k,d.ambient_k])),
+                        draft.field(w,panel,"Supply (V)",&d.volts.to_string()),
+                        draft.field(w,panel,"Loop, winding (Ω)",&format!("{}, {}",d.loop_ohms,d.winding_ohms)),
+                        draft.field(w,panel,"Motor constant (N·m/A)",&d.nm_a.to_string()),
+                        draft.field(w,panel,"Capacity (J/K), cooling (W/K), ambient (K)",&triple([d.heat_capacity_j_k,d.cooling_w_k,d.ambient_k])),
                     ]));
                     hint(w,panel,"Revolute only. DC winding with back-EMF, no inductance. Winding losses heat one uniform mass. Resistance stays constant.");
                 });
@@ -504,6 +574,7 @@ impl Editor {
                     }
                     Ok(())
                 })?;
+                e.drafts.0.borrow_mut().remove(&Form::Joint(id));
                 w.set(e.joint, Some(chosen));
                 Ok(())
             },
@@ -522,7 +593,7 @@ impl Editor {
 
     pub(super) fn portable(self: &Rc<Self>, w: &mut World, root: NodeIdx, m: &Definition) {
         look::section_heading(w, root, "Definition");
-        let name = field(w, root, "Model name", &m.name);
+        let name = self.drafts.form(Form::Model).field(w, root, "Model name", &m.name);
         self.button(w, root, "Rename model", move |e, w| {
             let name = look::field_text(w, name);
             e.edit(w, |m| {
@@ -559,6 +630,7 @@ impl Editor {
         self.button(w, root, "Import model", move |e, w| {
             let data = Definition::parse(&look::field_text(w, json))?;
             e.install(w, data)?;
+            e.drafts.0.borrow_mut().clear();
             e.say(
                 w,
                 "Loaded the definition at rest. Undo restores the previous model.",

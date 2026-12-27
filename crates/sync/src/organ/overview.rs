@@ -85,7 +85,7 @@ fn link(
         look::paragraph(w, main, look::SMALL, look::MUTED, subtitle);
     }
     if !state.is_empty() {
-        look::label(w, row, look::SMALL, ink, state);
+        look::paragraph(w, main, look::SMALL, ink, state);
     }
     look::label(w, row, look::SECTION, look::MUTED, "›");
     look::make_button(w, row, Some(name.into()), open);
@@ -287,6 +287,7 @@ pub(super) fn details(
     nav: Nav,
     uid: &str,
     detail: Detail,
+    drafts: address::Drafts,
 ) {
     let uid = uid.to_owned();
     let reload = w.signal(0u32);
@@ -323,6 +324,8 @@ pub(super) fn details(
                 w.set(ask, true)
             });
             let confirmation = look::column(w, body, 0.);
+            let discard = drafts.clone();
+            let target = uid.clone();
             w.effect(move |w| {
                 if w.get(ask) {
                     w.untrack(|w| {
@@ -334,11 +337,16 @@ pub(super) fn details(
                             look::tr_text("Replace the draft on this page with saved settings?"),
                         );
                         let actions = look::wrap_row(w, confirmation);
+                        let discard = discard.clone();
+                        let target = target.clone();
                         button(
                             w,
                             actions,
                             look::tr_text("Reload saved settings"),
                             move |w| {
+                                if detail == Detail::Summary {
+                                    discard.forget(&target);
+                                }
                                 let n = w.peek(reload).unwrap_or_default();
                                 w.set(reload, n.wrapping_add(1));
                             },
@@ -422,7 +430,7 @@ pub(super) fn details(
                     if contact {
                         pages::contact_settings(p, w, body, row);
                     } else if !local {
-                        address::editor(p, w, body, row, snap);
+                        address::editor(p, w, body, row, snap, &drafts);
                     }
                 }
                 _ => note(w, body, look::tr_text("This Organ is no longer a contact.")),

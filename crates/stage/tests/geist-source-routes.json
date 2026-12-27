@@ -19,7 +19,7 @@
       "parents": []
     },
     {
-      "source": "2f92fa85eeeb909d2529e8761796babe39e81cdcaf234d65a1a0fe8c036fd98f",
+      "source": "daf96f6e2d03f088c2c957505efc1900354a9a9a032d589bf56f864aa0c6e4e6",
       "at": "stage/src/host/mod.rs::HostEvent",
       "role": "internal protocol",
       "members": [
@@ -29,6 +29,7 @@
         "TargetReady",
         "Resized",
         "Input",
+        "NativeKey",
         "Key",
         "Modifiers",
         "Keymap",
@@ -46,6 +47,7 @@
       ],
       "via": [
         "stage/src/stage/input.rs::host_event",
+        "stage/src/host/native.rs::key",
         "stage/src/host/nested.rs::poll"
       ],
       "reason": "Backend notifications deliver physical input, readiness, presentation and session changes from a host to Stage.",
@@ -197,7 +199,7 @@
       "parents": []
     },
     {
-      "source": "3049df598e6acd5dfc2ecec9c5f49dbbf4ff44c5a1eea230ba3dda9eb3cf1d71",
+      "source": "fb9ef67a37764abcba7815f596858847914a13bc0c05d86ab2308d3db4b3fd43",
       "at": "stage/src/host/mod.rs::ClipboardEvent",
       "role": "internal protocol",
       "members": [

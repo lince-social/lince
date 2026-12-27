@@ -6,7 +6,7 @@ use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row};
 use crate::stage::Stage;
 use lince_scene::Pid;
-use lince_wire::screen::command;
+use lince_wire::screen::{CameraOp, ZOOM_STEP, command};
 use lince_wire::{GroupId, ItemId, Keysym, Mods, UiEvent, WindowId, button};
 use std::collections::HashMap;
 
@@ -365,6 +365,10 @@ impl<H: Host> Stage<H> {
             command::REDO => self.ask_undo(true),
             command::POINTER_MOVE | command::POINTER_RESIZE => {}
             command::FOCUS_TOGGLE => self.focus_toggle(),
+            command::ZOOM_IN => self.camera_op(self.keyboard_output(), CameraOp::Zoom(ZOOM_STEP)),
+            command::ZOOM_OUT => {
+                self.camera_op(self.keyboard_output(), CameraOp::Zoom(1.0 / ZOOM_STEP))
+            }
             _ => {
                 return self.move_command(cmd)
                     || self.workspace_command(cmd)
@@ -654,6 +658,72 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn zoom_keys_follow_keyboard_focus_then_the_pointer_while_toolbar_zoom_stays_local() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::{Authority, Pose};
+        use crate::stage::input::PointerCtl;
+        use lince_wire::screen::{ScreenPin, WorkspaceControl};
+
+        let mut cfg = NullStageConfig::default();
+        let mut other = cfg.outputs[0].clone();
+        other.name = "External".into();
+        cfg.outputs.push(other);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(cfg, ends, |s| {
+            let (a, b) = (s.add_workspace(), s.add_workspace());
+            let (left, right) = (s.add_view(0, a), s.add_view(1, b));
+            let pose = Pose::flat(0.0, 0.0);
+            let one = s.map_window(a, pose, [100.0; 2], &[]).unwrap();
+            let two = s.map_window(b, pose, [100.0; 2], &[]).unwrap();
+            let native = s
+                .add_item(b, pose, [50.0, 50.0, 0.0], 0, Authority::Authored)
+                .unwrap();
+            let toolbar = s
+                .add_item(a, pose, [80.0, 24.0, 0.0], 0, Authority::Authored)
+                .unwrap();
+            s.set_workspace_control(toolbar, WorkspaceControl::Toolbar);
+            s.pin_row(
+                s.item_row(toolbar).unwrap(),
+                Some(ScreenPin::at([0.0, 0.0])),
+            );
+            let mods = Mods(Mods::SUPER);
+            let shift = Mods(Mods::SUPER | Mods::SHIFT);
+            s.set_binding(mods, 0x3d, Some(command::ZOOM_IN));
+            s.set_binding(shift, 0x2b, Some(command::ZOOM_IN));
+            s.set_binding(mods, 0x2d, Some(command::ZOOM_OUT));
+
+            s.pointer(0, [100.0, 100.0], PointerCtl::Motion, 1);
+            s.set_focus(Target::Program(two), false);
+            assert!(s.bound_key(0x3d, true, mods));
+            assert_eq!(s.view_camera(left).unwrap().1, 1.0);
+            assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP);
+            s.camera_op_for(toolbar, CameraOp::Zoom(1.5));
+            assert_eq!(s.view_camera(left).unwrap().1, 1.5);
+            assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP);
+
+            s.pointer(1, [100.0, 100.0], PointerCtl::Motion, 2);
+            s.set_focus(Target::Program(one), false);
+            assert!(s.bound_key(0x2d, true, mods));
+            assert_eq!(s.view_camera(left).unwrap().1, 1.5 * (1.0 / ZOOM_STEP));
+            assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP);
+            s.set_focus(Target::None, false);
+            assert!(s.bound_key(0x2b, true, shift));
+            assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP * ZOOM_STEP);
+
+            s.pointer(0, [100.0, 100.0], PointerCtl::Motion, 3);
+            s.set_focus(Target::Native(native), false);
+            assert!(s.bound_key(0x2d, true, mods));
+            assert!((s.view_camera(right).unwrap().1 - ZOOM_STEP).abs() < 1e-9);
+            s.set_focus(Target::None, false);
+            assert!(s.bound_key(0x3d, true, mods));
+            assert!((s.view_camera(left).unwrap().1 - 1.5).abs() < 1e-9);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[test]
     fn closing_the_focus_proposes_only_one_program_window() {

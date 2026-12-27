@@ -44,7 +44,7 @@
   ],
   "supporting_types": [
     {
-      "source": "5d3d0bf356ca6b0b834f4db7f501cf74b30ed625b2684f4567de5150b55dfc2c",
+      "source": "c01ba017c889f89f9029d8c196e953b9ff4dc30dc32753338deb2f9fcad83620",
       "at": "compositor/src/event.rs::Event",
       "role": "internal protocol",
       "members": [

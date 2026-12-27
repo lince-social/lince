@@ -6,6 +6,7 @@ use lince_content::vocab::{CameraOp, ItemId};
 use lince_content::world::{BodyHit, Builder, Stroke, World};
 use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, INK};
+pub use lince_wire::screen::ZOOM_STEP;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -17,7 +18,6 @@ pub const CORNER: f32 = look::MIN_TARGET;
 pub const REVEAL_MS: u32 = 200;
 pub const SIZE: [f32; 2] = [strip_width(), ROW_H];
 pub type Bell = Rc<dyn Fn(&mut World, NodeIdx) -> NodeIdx>;
-pub const ZOOM_STEP: f64 = 1.2;
 
 pub const EDIT_OFF: &str = "Edit mode";
 pub const EDIT_ON: &str = "Done editing";

@@ -600,16 +600,16 @@ fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
     assert_eq!(rig.value(Role::TextInput, "Filter Sand store"), "  TASK ");
     assert!(!rig.has(Role::Button, "Square"));
     rig.click(Role::Button, "Todo");
+    m.push(Op::AddItem { kind: "square".into() });
     assert_eq!(
-        program(&mut rig, &ws),
+        m.take_routed_ops(),
         [
-            Op::OpenGallery,
-            Op::AddItem {
-                kind: "todo".into(),
-                workspace: Some(0)
-            }
+            (Op::OpenGallery, None),
+            (Op::AddItem { kind: "todo".into() }, Some(0)),
+            (Op::AddItem { kind: "square".into() }, None),
         ]
     );
+    rig.pump();
     assert_eq!(rig.value(Role::TextInput, "Filter Sand store"), "");
     assert!(rig.has(Role::Button, "Square"));
     assert!(rig.previews.is_empty());

@@ -1092,6 +1092,8 @@ pub fn stage_command(id: &str) -> Option<u32> {
     use lince_wire::screen::command;
     match id {
         "view.overview" => Some(command::OPEN_OVERVIEW),
+        "view.zoom-in" => Some(command::ZOOM_IN),
+        "view.zoom-out" => Some(command::ZOOM_OUT),
         "selection.delete" => Some(command::DELETE_SELECTION),
         "operation.open-native" | "operation.open" => Some(command::OPEN_OPERATION),
         "item.close" => Some(command::CLOSE_FOCUSED_WINDOW),
@@ -1256,9 +1258,7 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
     if stage_command(id).is_some()
         || matches!(
             id,
-            "view.zoom-in"
-                | "view.zoom-out"
-                | "workspace.move-earlier"
+            "workspace.move-earlier"
                 | "workspace.move-later"
                 | "view.spatial"
                 | "view.flat"
@@ -1901,11 +1901,8 @@ mod tests {
     #[test]
     fn park_zoom_is_global_and_remapping_replaces_the_extra_equals_binding() {
         let t = table();
-        let zoom = |id: &str| {
-            let i = t.iter().position(|c| &*c.id == id).unwrap();
-            program_command(i, id, t[i].scope, true).unwrap()
-        };
-        let (plus, minus) = (zoom("view.zoom-in"), zoom("view.zoom-out"));
+        use lince_wire::screen::command;
+        let (plus, minus) = (command::ZOOM_IN, command::ZOOM_OUT);
         let commands = global(&t, true);
         assert!(commands.contains(&plus) && commands.contains(&minus));
         let mut bindings = Bindings::default();
@@ -1937,7 +1934,7 @@ mod tests {
                 .position(|c| &*c.id == id)
                 .and_then(|i| program_command(i, id, t[i].scope, session))
         };
-        let zoom = own("view.zoom-in", false).unwrap();
+        let zoom = command::ZOOM_IN;
         assert!(d.contains(&(8, 0x3d, zoom)));
         assert!(d.contains(&(9, 0x2b, zoom)));
         let mut custom = Bindings::default();

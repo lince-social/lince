@@ -525,11 +525,11 @@ pub fn carry_out(
 ) {
     let model = components.model();
     w.on_turn_end(Rc::new(move |w: &mut World| {
-        for op in model.take_ops() {
+        for (op, workspace) in model.take_routed_ops() {
             let items = match op {
                 Op::DeleteItems(items) => items,
                 Op::RemoveItem(item) => vec![item],
-                Op::AddItem { kind, workspace } => {
+                Op::AddItem { kind } => {
                     crate::store::add_item_in(w, &kind, workspace);
                     continue;
                 }

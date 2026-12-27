@@ -25,6 +25,12 @@ pub(crate) fn warp_point(pointer: [f64; 2], rect: [f64; 4]) -> Option<[f64; 2]> 
 }
 
 impl<H: Host> Stage<H> {
+    pub(crate) fn keyboard_output(&self) -> usize {
+        self.focus_row()
+            .and_then(|r| self.output_for_row(r, Some(self.seat.output)))
+            .unwrap_or(self.seat.output)
+    }
+
     pub fn set_focus_policy(&mut self, policy: FocusPolicy) {
         self.shell.focus.policy = policy;
         if !policy.warp {

@@ -1,5 +1,5 @@
 use crate::host::{Host, OutputDesc};
-use crate::stage::{Stage, input::Target};
+use crate::stage::Stage;
 use crate::surfaces::{CaptureDst, CaptureEvent, CaptureTarget, drm_format};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak, mpsc};
@@ -68,14 +68,7 @@ impl<H: Host> Stage<H> {
         if self.session_locked || !self.session_active() || self.cancel_screenshot() {
             return true;
         }
-        let focused = match self.seat.router.focus() {
-            Target::Native(item) => self.item_row(item),
-            Target::Program(window) => self.window_row(window),
-            Target::None => None,
-        };
-        let active = focused
-            .and_then(|r| self.output_for_row(r, Some(self.seat.output)))
-            .unwrap_or(self.seat.output);
+        let active = self.keyboard_output();
         let cancelled = Arc::new(AtomicBool::new(false));
         self.captures().screenshots.cancel = Arc::downgrade(&cancelled);
         let mut sources = Vec::new();
@@ -175,6 +168,7 @@ mod tests {
     use super::*;
     use crate::harness::{NullStageConfig, spawn_null};
     use crate::shell::placements::{Authority, Pose};
+    use crate::stage::input::Target;
     use lince_wire::Mods;
 
     #[test]

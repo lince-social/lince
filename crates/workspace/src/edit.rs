@@ -1621,10 +1621,7 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, works
                         );
                         let (m, kind) = (m1.clone(), k.kind.clone());
                         look::make_button(w, card, Some(k.name.clone()), move |w| {
-                            m.push(Op::AddItem {
-                                kind: kind.clone(),
-                                workspace: Some(workspace),
-                            });
+                            m.add_from_store(kind.clone(), workspace);
                             if w.rows.is_live(f) {
                                 w.set_field_text(f, "");
                             }

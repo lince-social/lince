@@ -53,6 +53,7 @@ pub enum WorkspaceControl {
 }
 
 pub const EDIT_PANEL_SIZE: [f32; 2] = [420.0, 640.0];
+pub const ZOOM_STEP: f64 = 1.2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Visible {
@@ -210,6 +211,8 @@ pub mod command {
     pub const CAMERA_TURN_DOWN: u32 = 0x0001_0209;
     pub const CAMERA_ROLL_LEFT: u32 = 0x0001_020a;
     pub const CAMERA_ROLL_RIGHT: u32 = 0x0001_020b;
+    pub const ZOOM_IN: u32 = 0x0001_020c;
+    pub const ZOOM_OUT: u32 = 0x0001_020d;
 
     pub const fn camera_bit(cmd: u32) -> Option<u16> {
         if cmd >= CAMERA_FORWARD && cmd <= CAMERA_ROLL_RIGHT {

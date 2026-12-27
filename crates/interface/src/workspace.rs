@@ -1122,8 +1122,7 @@ pub fn install(
                 }
                 return;
             }
-            let items = shared.feed.borrow().items();
-            run_command(w, &shared.components, items, &path);
+            run_command(w, &shared.components, &path);
         }
         Op::Set(Setting::Tiling(on)) => {
             if shared.feed.borrow().settings.tiling != on {
@@ -1339,7 +1338,7 @@ fn set_spatial(w: &mut World, shared: &Shared, adder: &Adder, ws: u8, spatial: b
     }
 }
 
-fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) {
+fn run_command(w: &mut World, components: &Workspace, path: &str) {
     let Some(id) = crate::commands::id_of(path) else {
         return;
     };
@@ -1347,7 +1346,6 @@ fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) 
         w.stage_command(cmd);
         return;
     }
-    let step = lince_workspace::toolbar::ZOOM_STEP;
     match id {
         "workspace.move-earlier" | "workspace.move-later" => {
             let Some(sh) = w.ext::<Shared>() else { return };
@@ -1360,18 +1358,6 @@ fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) 
             }
             sh.adder.order(sh.feed.borrow().order());
             set_workspaces(w, &sh);
-        }
-        "view.zoom-in" | "view.zoom-out" => {
-            if let Some(item) = items.corner.or(items.toolbar) {
-                w.camera(
-                    item,
-                    lince_wire::screen::CameraOp::Zoom(if id == "view.zoom-in" {
-                        step
-                    } else {
-                        1.0 / step
-                    }),
-                );
-            }
         }
         "edit.toggle" | "edit.toggle-native" => {
             let on = components.edit_mode(w);

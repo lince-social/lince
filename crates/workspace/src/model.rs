@@ -219,8 +219,6 @@ pub enum Op {
     )]
     AddItem {
         kind: Arc<str>,
-        #[serde(skip)]
-        workspace: Option<u8>,
     },
     #[schemars(
         description = "The store was shown for the first time: the Program makes its gallery once and sets\n[`Model::gallery`]."
@@ -301,7 +299,7 @@ pub struct Model {
     pub lesson_pages: Signal<Vec<crate::tutorial::LessonPage>>,
     pub overview_items: Signal<Vec<(u32, crate::overview::OverviewItem)>>,
     pub overview_spaces: Signal<Vec<crate::overview::OverviewSpace>>,
-    ops: RefCell<Vec<Op>>,
+    ops: RefCell<Vec<(Op, Option<u8>)>>,
 }
 
 impl std::fmt::Debug for Model {
@@ -351,7 +349,13 @@ impl Model {
     }
 
     pub fn push(&self, op: Op) {
-        self.ops.borrow_mut().push(op);
+        self.ops.borrow_mut().push((op, None));
+    }
+
+    pub(crate) fn add_from_store(&self, kind: Arc<str>, workspace: u8) {
+        self.ops
+            .borrow_mut()
+            .push((Op::AddItem { kind }, Some(workspace)));
     }
 
     pub fn ask_gallery(&self) {
@@ -361,7 +365,7 @@ impl Model {
     }
 
     pub fn setting_pending(&self, target: &Setting) -> bool {
-        self.ops.borrow().iter().any(|op| match op {
+        self.ops.borrow().iter().any(|(op, _)| match op {
             Op::Set(other) => match (other, target) {
                 (Setting::Inspect(a, _), Setting::Inspect(b, _)) => a == b,
                 _ => std::mem::discriminant(other) == std::mem::discriminant(target),
@@ -372,6 +376,10 @@ impl Model {
     }
 
     pub fn take_ops(&self) -> Vec<Op> {
+        self.take_routed_ops().into_iter().map(|(op, _)| op).collect()
+    }
+
+    pub fn take_routed_ops(&self) -> Vec<(Op, Option<u8>)> {
         std::mem::take(&mut *self.ops.borrow_mut())
     }
 

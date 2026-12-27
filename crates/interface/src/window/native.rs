@@ -953,8 +953,10 @@ fn split_fields(
             return Err("The component changed elsewhere. The saved value was restored.".into());
         }
         if key.as_ref() == crate::sands::key::LOCAL_TARGET {
-            if kind != crate::sands::SQUARE || snapshot::protected(scene, p) {
-                return Err("Only an editable square can choose a local target.".into());
+            if !matches!(kind, crate::sands::SQUARE | crate::sands::TEXT | crate::sands::EDITABLE)
+                || snapshot::protected(scene, p)
+            {
+                return Err("Only an editable Sand can choose a local target.".into());
             }
             let id = match value {
                 Some(Value::Pid(target)) if !target.is_nil() => Some(placement_id(scene, *target)),

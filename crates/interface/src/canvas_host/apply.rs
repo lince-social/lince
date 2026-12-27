@@ -319,10 +319,11 @@ pub(super) fn plan(
             return Err("Bind paint only on a locally editable Sand.".into());
         }
         if b.and_then(|old| old.metadata.target.as_ref()) != m.target.as_ref() {
-            if !matches!(&item.placement.content, Content::Native {kind} if kind.as_ref()==crate::sands::SQUARE)
+            if !matches!(&item.placement.content, Content::Native {kind}
+                if matches!(kind.as_ref(), crate::sands::SQUARE | crate::sands::TEXT | crate::sands::EDITABLE))
                 || previous.is_some_and(|p| snapshot::protected(s, p))
             {
-                return Err("Only an editable square can control another Sand.".into());
+                return Err("Only an editable Sand can control another Sand.".into());
             }
             let target = if let Some(name) = &m.target {
                 let target = after

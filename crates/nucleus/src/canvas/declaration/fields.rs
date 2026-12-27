@@ -60,14 +60,13 @@ pub fn keys(kind: &str) -> &'static [&'static str] {
         ],
         "todo" => &["todo.protein", "todo.show-ids"],
         "kanban" => &["kanban.query", "state"],
-        "sands.square" => &[
+        "sands.square" | "sands.text" | "sands.editable" => &[
             "sand.name",
             "sand.event",
             "sand.toggles",
             "sand.hover",
             "sand.areas",
         ],
-        "sands.text" | "sands.editable" => &["sand.areas"],
         "spaces.drawing" => &["state"],
         "spaces.shader" => &["slug"],
         "files.document" => &["document.zoom"],

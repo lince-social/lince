@@ -113,7 +113,7 @@ fn arm(w: &mut World, st: &Rc<RefusedState>) {
 }
 
 fn open(w: &mut World, st: &Rc<RefusedState>) {
-    let (now, workspace) = (w.now_ns, w.active_workspace);
+    let (now, workspace) = (w.now_ns, w.location.workspace);
     let item = match st.free.get() {
         Some((id, at, ws)) if at != now && ws == workspace => {
             st.free.set(None);

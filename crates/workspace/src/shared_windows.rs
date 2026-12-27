@@ -82,7 +82,7 @@ pub fn dismissed(w: &mut World, st: &SharedState, popup: ItemId) {
 }
 
 fn open(w: &mut World, m: &Rc<Model>, st: &Rc<SharedState>, window: WindowId, operators: u8) {
-    let (now, workspace) = (w.now_ns, w.active_workspace);
+    let (now, workspace) = (w.now_ns, w.location.workspace);
     let reuse = {
         let mut free = st.free.borrow_mut();
         free.iter()

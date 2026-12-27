@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use lince_content::reactive::RtExt;
-use lince_content::world::{ShellEvent, World};
+use lince_content::world::{Location, ShellEvent, World};
 use lince_scene::{
     NewWorkspace, Pid, PlacementValue, Scene, SceneOp, Text, Value, Visibility,
     Workspace as SavedWorkspace, WorkspaceValue,
@@ -402,6 +402,7 @@ impl Feed {
                     number: Some(n),
                     name: w.name.clone(),
                     active: w.pid == self.active,
+                    stage: w.stage,
                 }
             })
             .collect()
@@ -706,7 +707,7 @@ pub fn show(w: &World, pid: Pid) {
         .iter()
         .any(|x| x.pid == pid && x.trashed.is_none() && x.stage.is_some());
     if held {
-        sh.adder.show(pid, None);
+        sh.adder.show(pid, None, Some(w.location.output));
     }
 }
 
@@ -995,15 +996,17 @@ fn placed(w: &mut World, placed: crate::spaces::Placed) {
     }
 }
 
+pub type Run = Rc<dyn Fn(&mut World, Op, Option<Location>)>;
+
 pub fn install(
     w: &mut World,
     components: &Workspace,
     feed: Feed,
     adder: Adder,
-) -> Rc<dyn Fn(&mut World, Op)> {
+) -> Run {
     let m = components.model();
     if let Some(ws) = feed.shown().and_then(|s| s.stage) {
-        w.active_workspace = ws;
+        w.location.workspace = ws;
     }
     w.set(m.workspaces, feed.rows());
     w.set(m.workspace_names, feed.names());
@@ -1054,7 +1057,7 @@ pub fn install(
                 a.record(vec![op]);
             }
         }
-        ShellEvent::WorkspaceActive { workspace } => {
+        ShellEvent::WorkspaceActive { workspace, .. } => {
             w.invalidate_crossings();
             activate(w, &sh, workspace, &a);
         }
@@ -1106,7 +1109,7 @@ pub fn install(
             })
             .collect()
     };
-    let carry_out: Rc<dyn Fn(&mut World, Op)> = Rc::new(move |w: &mut World, op: Op| match op {
+    let carry_out: Run = Rc::new(move |w: &mut World, op: Op, origin| match op {
         Op::RunCommand(path) => {
             let view = crate::commands::id_of(&path).and_then(|id| match id {
                 "view.spatial" => Some(true),
@@ -1150,7 +1153,7 @@ pub fn install(
                 .filter(|w| w.trashed.is_none() && w.stage.is_some())
                 .map(|w| w.pid);
             if let Some(pid) = pid {
-                adder.show(pid, item);
+                adder.show(pid, item, origin.map(|l| l.output));
             }
         }
         Op::CreateWorkspace | Op::RenameWorkspace { .. }
@@ -1239,7 +1242,7 @@ pub fn install(
                         Box::new(move |w: &mut World, stage: Option<u8>| {
                             if stage.is_some() {
                                 w.report_operation(0, "create a workspace");
-                                a.show(pid, None);
+                                a.show(pid, None, origin.map(|l| l.output));
                             }
                         }),
                     );
@@ -1247,7 +1250,7 @@ pub fn install(
                 Op::TrashWorkspace(id) => {
                     adder.save(ops);
                     if let Some(next) = neighbour.filter(|_| active) {
-                        adder.show(next, None);
+                        adder.show(next, None, origin.map(|l| l.output));
                     }
                     adder.order(shared.feed.borrow().order());
                     let pid = shared
@@ -1304,7 +1307,7 @@ pub fn install(
         let run = carry_out.clone();
         w.on_command(
             command,
-            Rc::new(move |w: &mut World, _item, _seq| run(w, Op::RunCommand(path.clone()))),
+            Rc::new(move |w: &mut World, _item, _seq| run(w, Op::RunCommand(path.clone()), None)),
         );
     }
     carry_out
@@ -1492,6 +1495,82 @@ mod tests {
             crate::commands::table(),
             PathBuf::from("/nonexistent/interface.lingua"),
         )
+    }
+
+    #[test]
+    fn a_workspace_row_click_keeps_its_panel_output_until_dispatch() {
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::rows::Role;
+        use lince_stage::harness::{NullStageConfig, spawn_null};
+        use lince_stage::stage::PointerCtl;
+        use lince_stage::surfaces::StageExtension;
+        use lince_wire::{Lod, UiEvent, button};
+
+        let fonts = lince_stage::text::font::ui_font_db().unwrap();
+        let mut cfg = NullStageConfig {
+            fonts: Some(fonts.clone()),
+            ..Default::default()
+        };
+        let mut external = cfg.outputs[0].clone();
+        external.name = "External".into();
+        cfg.outputs.push(external);
+        let (ends, mut events, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(cfg, ends, move |s| {
+            let (mut scene, graph, daily) = scene();
+            let notes = Pid::generate();
+            scene
+                .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+                    workspace: SavedWorkspace::new(notes, "Notes", 2),
+                    settings: Vec::new(),
+                })))
+                .unwrap();
+            let (a, b, c) = (s.add_workspace(), s.add_workspace(), s.add_workspace());
+            s.add_view(0, a);
+            s.add_view(1, b);
+            let (mut ext, adder) = crate::adding::Ext::new(None, a, graph, None).unwrap();
+            let mut f = feed(&scene, graph);
+            for (pid, ws) in [(graph, a), (daily, b), (notes, c)] {
+                f.placed(pid, ws, Items::default());
+                ext.spaces_mut().placed(pid, ws, Default::default());
+            }
+            let (content, block) = headless_content(fonts).unwrap();
+            let mut d = StageDouble::new(content, block, [1280., 900.]);
+            let ui = Workspace::install(d.w(), Default::default());
+            ui.declare(d.w(), 1, lince_workspace::Kind::EditPanel, "Edit panel", b);
+            let rest = install(d.w(), &ui, f, adder);
+            crate::elements::carry_out(d.w(), &ui, Rc::new(|_: &[ItemId]| {}), Some(rest));
+            d.place(1, [0., 0.], [420., 840.], Lod::Live);
+            ui.set_edit_mode(d.w(), true);
+            d.w().build_item(1);
+            d.pump();
+            d.attach();
+            d.click(Role::Button, "Workspaces").unwrap();
+            let name = d.find(Role::TextInput, "Workspace name").unwrap();
+            assert_eq!(&*d.w().field_value(name).unwrap().0, "Daily");
+            assert!(d.find(Role::Button, "Graph").is_some());
+
+            let mut click_output = |output, d: &mut StageDouble| {
+                let button = button::LEFT;
+                s.pointer(output, [60., 70.], PointerCtl::Press { button }, 1);
+                s.pointer(output, [60., 70.], PointerCtl::Release { button }, 2);
+                while let Some(event) = events.ui_rx.recv() {
+                    if matches!(event, UiEvent::WorkspaceActive { .. }) {
+                        d.send(event);
+                    }
+                }
+                d.pump();
+                assert_eq!(usize::from(d.w().location.output), output);
+            };
+            click_output(1, &mut d);
+            d.click(Role::Button, "Notes").unwrap();
+            click_output(0, &mut d);
+            ext.dispatch(s, lince_wire::now_ns());
+            assert_eq!(s.shown_workspace(0), Some(a));
+            assert_eq!(s.shown_workspace(1), Some(c));
+            assert_eq!(s.active_output(), 0);
+        })
+        .unwrap();
+        stage.stop().unwrap();
     }
 
     #[test]

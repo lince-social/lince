@@ -238,7 +238,10 @@ fn question(d: &mut StageDouble) {
 fn deleting_a_thread_or_a_message_is_shown_at_once() {
     let (mut d, b) = common::setup();
     place(&mut d, &b);
-    d.send(lince_wire::UiEvent::WorkspaceActive { workspace: 7 });
+    d.send(lince_wire::UiEvent::WorkspaceActive {
+        output: 1,
+        workspace: 7,
+    });
     d.pump();
     d.click(Role::Button, "Delete Planning").unwrap();
     question(&mut d);

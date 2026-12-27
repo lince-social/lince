@@ -1264,7 +1264,7 @@ pub fn placed_records(w: &mut World) -> Vec<String> {
     let Some(i) = w.ext::<Installed>() else {
         return Vec::new();
     };
-    let ws = w.active_workspace;
+    let ws = w.location.workspace;
     let items: Vec<ItemId> = i
         .placed
         .borrow()

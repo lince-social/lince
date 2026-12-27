@@ -575,9 +575,9 @@ impl Content {
             UiEvent::WorkspaceShown { output, workspace } => self
                 .w
                 .shell_event(&crate::world::ShellEvent::WorkspaceShown { output, workspace }),
-            UiEvent::WorkspaceActive { workspace } => self
+            UiEvent::WorkspaceActive { output, workspace } => self
                 .w
-                .shell_event(&crate::world::ShellEvent::WorkspaceActive { workspace }),
+                .shell_event(&crate::world::ShellEvent::WorkspaceActive { output, workspace }),
             UiEvent::FocusEnter { item, from_end } => {
                 let order = self.w.focus_order(item);
                 if let Some(&n) = if from_end {

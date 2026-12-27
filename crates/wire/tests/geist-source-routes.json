@@ -182,7 +182,7 @@
       ]
     },
     {
-      "source": "7209c09ada1bd064b145a1efc69b9c780e874dd42807da01f383595962fa5e29",
+      "source": "d042e68540975082a962fde9871b8ece2c5e58c79050b97be9cbd8b65e682643",
       "at": "wire/src/event.rs::AccessAction",
       "role": "device input",
       "members": [
@@ -200,7 +200,7 @@
       "parents": []
     },
     {
-      "source": "3715420ff79000151da7617288c077d3331552445deeb0bab534ff9aeaafc512",
+      "source": "0bf1083c276c31896d4c2c4db472c8733b45f1c811b9ac06b10be559517cdad1",
       "at": "wire/src/event.rs::ImeEvent",
       "role": "device input",
       "members": [
@@ -216,7 +216,7 @@
       "parents": []
     },
     {
-      "source": "1e77aff8eac36106297f1b6e33a36da6438b54e881e016682a5cbc02c33e401a",
+      "source": "d89c2f98229fe874f30b0786913b046022dd9d1a8092d39c58e41aae95583967",
       "at": "wire/src/event.rs::SwitcherEvent",
       "role": "outcome",
       "members": [
@@ -233,7 +233,7 @@
       "parents": []
     },
     {
-      "source": "bf30a23b951b253c7688db8a4f564d11ba280532519b55a752405f7a888534da",
+      "source": "08f1b20dc893142b9fef0be984a952bf6913a3fef9fc88831163f4e2d072dc81",
       "at": "wire/src/event.rs::UiEvent",
       "role": "internal protocol",
       "members": [

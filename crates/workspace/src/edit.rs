@@ -475,7 +475,7 @@ fn build_page(
     match t {
         Tab::General => general(w, page, m, workspace, st.tab),
         Tab::Workspaces => {
-            workspaces(w, page, m, st);
+            workspaces(w, page, m, st, workspace);
             crate::scene::section(w, page, m, st.item.get());
             if let Some(trees) = w.ext::<lince_component_hosts::RepresentationPage>() {
                 (trees.0)(w, page);
@@ -1234,10 +1234,10 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
     });
 }
 
-fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
+fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, workspace: u8) {
     let m1 = m.clone();
-    look::button(w, page, look::tr(look::Tr::NewWorkspace), move |_w| {
-        m1.push(Op::CreateWorkspace)
+    look::button(w, page, look::tr(look::Tr::NewWorkspace), move |w| {
+        m1.push_on(Op::CreateWorkspace, w.location)
     });
     let list = look::column(w, page, 4.0);
     w.semantics(
@@ -1257,7 +1257,7 @@ fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) 
             let rows = w.get(m1.workspaces);
             let many = rows.len() > 1;
             rows.iter()
-                .map(|r| (r.id, r.active, many))
+                .map(|r| (r.id, r.current(workspace), many))
                 .collect::<Vec<_>>()
         },
         move |w, parent, &(id, active, many)| {
@@ -1332,7 +1332,9 @@ fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) 
                     look::text(BODY, ACCENT),
                     move |w| label(w).map(|r| r.name).unwrap_or_default(),
                 );
-                look::make_button(w, b, None, move |_w| m.push(Op::SwitchWorkspace(id)));
+                look::make_button(w, b, None, move |w| {
+                    m.push_on(Op::SwitchWorkspace(id), w.location);
+                });
             }
             if many {
                 let st = st2.clone();
@@ -1376,7 +1378,7 @@ fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) 
             look::tr(look::Tr::TrashWorkspace),
             move |w| {
                 w.set(st.removing, None);
-                m.push(Op::TrashWorkspace(id));
+                m.push_on(Op::TrashWorkspace(id), w.location);
             },
         );
         let st = st1.clone();
@@ -1609,7 +1611,10 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, works
                         );
                         let (m, kind) = (m1.clone(), k.kind.clone());
                         look::make_button(w, card, Some(k.name.clone()), move |w| {
-                            m.add_from_store(kind.clone(), workspace);
+                            m.push_on(
+                                Op::AddItem { kind: kind.clone() },
+                                lince_content::world::Location { workspace, ..w.location },
+                            );
                             if w.rows.is_live(f) {
                                 w.set_field_text(f, "");
                             }

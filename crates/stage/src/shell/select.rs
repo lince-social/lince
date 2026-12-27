@@ -804,17 +804,28 @@ mod tests {
             assert!(s.bound_key(0x3d, true, mods));
             assert_eq!(s.view_camera(left).unwrap().1, left_zoom);
             assert_eq!(s.view_camera(right).unwrap().1, ZOOM_STEP * ZOOM_STEP);
+
+            s.set_focus(Target::Program(two), false);
+            assert!(s.restore_view_workspace(left, b));
+            assert_eq!(s.active_output(), 1);
+            assert_eq!(s.keyboard_target(), Target::Program(two));
+            s.pointer(0, [700., 400.], PointerCtl::Press { button }, 8);
+            s.pointer(0, [700., 400.], PointerCtl::Release { button }, 9);
+            assert_eq!(s.active_output(), 0);
+            assert!(s.restore_view_workspace(right, a));
+            assert_eq!(s.active_output(), 0);
+            assert_eq!(s.active_workspace(), Some(b));
             (a, b)
         })
         .unwrap();
         stage.stop().unwrap();
         let mut active = Vec::new();
         while let Some(event) = content.ui_rx.recv() {
-            if let UiEvent::WorkspaceActive { workspace } = event {
-                active.push(workspace);
+            if let UiEvent::WorkspaceActive { output, workspace } = event {
+                active.push((output, workspace));
             }
         }
-        assert_eq!(active, [a, b, a, b]);
+        assert_eq!(active, [(0, a), (1, b), (0, a), (1, b), (0, b)]);
     }
 
     #[test]

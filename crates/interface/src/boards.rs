@@ -1017,7 +1017,7 @@ mod tests {
                 }));
                 for (n, id) in restored.iter().zip(&ids) {
                     if let Some(item) = *id {
-                        crate::store::declare(&mut c.w, item, n);
+                        crate::store::declare_in(&mut c.w, item, n, None);
                     }
                 }
                 let poster = c.w.poster();

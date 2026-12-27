@@ -34,13 +34,13 @@ pub(super) fn exercise(cases: &mut Cases) {
     let earlier = desktop("command/workspace.move-earlier", Value::Null);
     let first = desktop("command/workspace.select-1", Value::Null);
     let stale = handle(w, Intent::Check(first.clone()), true).unwrap();
-    run(w, Op::RunCommand("/workspace/move-earlier".into()));
+    run(w, Op::RunCommand("/workspace/move-earlier".into()), None);
     assert_eq!(order(w)[0], active);
     assert_eq!(crate::workspace::saved_pids(w), spaces);
     assert!(handle(w, Intent::Check(earlier), true).is_err());
     assert!(handle(w, apply(&first, stale["guard"].clone()), true).is_err());
     assert!(workspace::model(w).unwrap().take_ops().is_empty());
-    run(w, Op::RunCommand("/workspace/move-later".into()));
+    run(w, Op::RunCommand("/workspace/move-later".into()), None);
     assert_eq!(order(w), &spaces[..9]);
 
     for (slot, args, op) in [

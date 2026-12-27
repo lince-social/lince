@@ -521,16 +521,16 @@ pub fn carry_out(
     w: &mut World,
     components: &Workspace,
     closing: Rc<dyn Fn(&[ItemId])>,
-    rest: Option<Rc<dyn Fn(&mut World, Op)>>,
+    rest: Option<crate::workspace::Run>,
 ) {
     let model = components.model();
     w.on_turn_end(Rc::new(move |w: &mut World| {
-        for (op, workspace) in model.take_routed_ops() {
+        for (op, origin) in model.take_routed_ops() {
             let items = match op {
                 Op::DeleteItems(items) => items,
                 Op::RemoveItem(item) => vec![item],
                 Op::AddItem { kind } => {
-                    crate::store::add_item_in(w, &kind, workspace);
+                    crate::store::add_item_in(w, &kind, origin.map(|l| l.workspace));
                     continue;
                 }
                 Op::OpenGallery => {
@@ -539,7 +539,7 @@ pub fn carry_out(
                 }
                 op => {
                     if let Some(rest) = &rest {
-                        rest(w, op);
+                        rest(w, op, origin);
                     }
                     continue;
                 }

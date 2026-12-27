@@ -229,12 +229,14 @@ fn main() {
         vec![
             WorkspaceRow {
                 id: 1,
+                stage: None,
                 number: Some(1),
                 name: "Home".into(),
                 active: true,
             },
             WorkspaceRow {
                 id: 2,
+                stage: None,
                 number: Some(2),
                 name: "Lab".into(),
                 active: false,
@@ -287,6 +289,7 @@ fn main() {
     let rows5: Vec<WorkspaceRow> = (1..=5u32)
         .map(|k| WorkspaceRow {
             id: k,
+            stage: None,
             number: Some(k),
             name: format!("Workspace {k}").into(),
             active: k == 1,

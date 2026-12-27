@@ -286,7 +286,7 @@ impl Workspace {
     }
 
     pub fn ask_quit(&self, w: &mut World, answer: Rc<dyn Fn(&mut World, bool)>) {
-        if let Some(d) = self.confirm_item(w, w.active_workspace) {
+        if let Some(d) = self.confirm_item(w, w.location.workspace) {
             let st = self.shared.dialog(w, d);
             confirm::quit(w, &st, answer);
         } else {
@@ -361,6 +361,15 @@ impl Workspace {
             .borrow()
             .iter()
             .find(|(k, _, _)| f(*k))
+            .map(|(_, i, _)| *i)
+    }
+
+    fn local(&self, w: &World, f: impl Fn(Kind) -> bool) -> Option<ItemId> {
+        self.shared
+            .declared
+            .borrow()
+            .iter()
+            .find(|(k, _, ws)| *ws == w.location.workspace && f(*k))
             .map(|(_, i, _)| *i)
     }
 
@@ -467,7 +476,7 @@ impl Workspace {
         w.on_command(
             command::OPEN_OPERATION,
             Rc::new(move |w: &mut World, item, _seq| {
-                if let Some(p) = item.or_else(|| ws.first(|k| k == Kind::Palette)) {
+                if let Some(p) = item.or_else(|| ws.local(w, |k| k == Kind::Palette)) {
                     ws.open_palette(w, p);
                 }
             }),
@@ -476,7 +485,7 @@ impl Workspace {
         w.on_command(
             command::OPEN_OVERVIEW,
             Rc::new(move |w: &mut World, item, _seq| {
-                if let Some(o) = item.or_else(|| ws.first(|k| matches!(k, Kind::Overview { .. }))) {
+                if let Some(o) = item.or_else(|| ws.local(w, |k| matches!(k, Kind::Overview { .. }))) {
                     ws.open_overview(w, o);
                 }
             }),
@@ -485,7 +494,7 @@ impl Workspace {
         let (root, opened) = (w.rt.root(), w.rt.event_name(overview::OPEN_EVENT));
         w.within(root, |w| {
             w.listen(opened, move |w, _| {
-                if let Some(o) = ws.first(|k| matches!(k, Kind::Overview { .. })) {
+                if let Some(o) = ws.local(w, |k| matches!(k, Kind::Overview { .. })) {
                     ws.open_overview(w, o);
                 }
             });
@@ -651,13 +660,14 @@ impl Workspace {
             Kind::Tutorial => tutorial::card(m, s.tutorial.found),
             Kind::Overview { monitor } => Rc::new(move |w: &mut World, item, root| {
                 let st = s.overview(w, item);
+                st.workspace.set(workspace);
                 overview::overview(s.model.clone(), st, monitor)(w, item, root)
             }),
         }
     }
 
     pub fn set_edit_mode(&self, w: &mut World, on: bool) {
-        if on && let Some(panel) = self.first(|k| k == Kind::EditPanel) {
+        if on && let Some(panel) = self.local(w, |k| k == Kind::EditPanel) {
             w.build_item(panel);
         }
         if !on {
@@ -736,7 +746,7 @@ impl Workspace {
             .iter()
             .find(|(_, i, _)| *i == ask.requester)
             .map(|&(_, _, ws)| ws)
-            .unwrap_or(w.active_workspace);
+            .unwrap_or(w.location.workspace);
         w.declare(
             item,
             picker::TITLE,

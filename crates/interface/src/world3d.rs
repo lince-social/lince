@@ -696,7 +696,7 @@ mod tests {
         until(&mut stage, "the model lands", &|p| {
             p.models == 1 && p.imports_pending == 0
         });
-        assert!(adder.show(room, None));
+        assert!(adder.show(room, None, None));
         until(&mut stage, "the hill's tiles as the view looks", &|p| {
             p.tiles > 0
         });
@@ -781,7 +781,7 @@ mod tests {
             Some((world, look(300.0).pos)),
             "the room keeps the camera it was left at"
         );
-        assert!(adder.show(room, None));
+        assert!(adder.show(room, None, None));
         until_ws(
             &mut stage,
             "the room in 3D through the camera it was left at",
@@ -791,7 +791,7 @@ mod tests {
             view: 0,
             camera: look(-250.0),
         }));
-        assert!(adder.show(graph, None));
+        assert!(adder.show(graph, None, None));
         until_ws(&mut stage, "Graph flat", &|p| {
             p.views[0].0 == canvas && in_3d(p).is_none()
         });
@@ -866,7 +866,7 @@ mod tests {
         assert_eq!(dims(&batches, room).dim, Dim::Spatial);
         assert!(adder.spatial(graph, true, None));
         assert_eq!(dims(&batches, graph).dim, Dim::Spatial);
-        assert!(adder.show(graph, None));
+        assert!(adder.show(graph, None, None));
         until_ws(&mut stage, "Graph in 3D over a World of its own", &|p| {
             p.views[0].0 == canvas && in_3d(p).is_some_and(|(w, _)| w != world)
         });
@@ -874,7 +874,7 @@ mod tests {
         until_ws(&mut stage, "Graph flat again", &|p| {
             p.views[0].0 == canvas && in_3d(p).is_none()
         });
-        assert!(adder.show(graph, None));
+        assert!(adder.show(graph, None, None));
         let deadline = Instant::now() + PATIENCE;
         while stage
             .probe(0)

@@ -409,12 +409,14 @@ fn ov_cards_titles_items_and_the_keyboard() {
         vec![
             WorkspaceRow {
                 id: 1,
+                stage: None,
                 number: Some(1),
                 name: "Home".into(),
                 active: true,
             },
             WorkspaceRow {
                 id: 2,
+                stage: None,
                 number: Some(2),
                 name: "Lab".into(),
                 active: false,
@@ -499,6 +501,7 @@ fn ov_list_opens_overlapping_items_and_distinguishes_repeated_titles() {
         m.workspaces,
         vec![WorkspaceRow {
             id: 1,
+            stage: None,
             number: Some(1),
             name: "Home".into(),
             active: true,
@@ -566,6 +569,7 @@ fn ov_live_previews_lie_under_the_buttons_and_both_lists_scroll_as_one() {
     let rows: Vec<WorkspaceRow> = (1..=5u32)
         .map(|k| WorkspaceRow {
             id: k,
+            stage: None,
             number: Some(k),
             name: format!("Space {k}").into(),
             active: k == 1,
@@ -739,6 +743,7 @@ fn ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_
         m.workspaces,
         vec![WorkspaceRow {
             id: 1,
+            stage: None,
             number: Some(1),
             name: "Home".into(),
             active: true,
@@ -835,12 +840,14 @@ fn ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keybo
         vec![
             WorkspaceRow {
                 id: 1,
+                stage: None,
                 number: Some(1),
                 name: "Home".into(),
                 active: active == 1,
             },
             WorkspaceRow {
                 id: 2,
+                stage: None,
                 number: Some(2),
                 name: "Work".into(),
                 active: active == 2,
@@ -1062,6 +1069,7 @@ fn ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves() {
         (1..=8u32)
             .map(|k| WorkspaceRow {
                 id: k,
+                stage: None,
                 number: Some(k),
                 name: format!("Space {k}").into(),
                 active: k == 1,

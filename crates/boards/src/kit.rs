@@ -257,7 +257,7 @@ pub fn dialog(
         builder,
         about,
         lince_content::world::DeclareAt {
-            workspace: w.active_workspace,
+            workspace: w.location.workspace,
             pose: Pose::flat(0.0, 0.0),
             size: [DIALOG_WIDTH, 240.0],
             layer: layer::TUTORIAL,

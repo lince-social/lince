@@ -349,7 +349,7 @@ fn focus_domains(w: &mut World, workspace: Pid) {
         .iter()
         .filter(|s| crate::workspace::pid_of_stage(w, s.ws) == Some(workspace));
     if let Some(sand) = here.clone().find(|s| s.entry.kind == super::domains::KIND) {
-        adder.show(workspace, Some(sand.item));
+        adder.show(workspace, Some(sand.item), Some(w.location.output));
         return;
     }
     let Some((owner, stage)) = here.next().map(|s| (s.item, s.ws)) else {
@@ -373,6 +373,7 @@ fn focus_domains(w: &mut World, workspace: Pid) {
         return;
     }
     let focus = adder.clone();
+    let output = w.location.output;
     let kept = new.clone();
     let sent = adder.add_from(
         Request {
@@ -386,7 +387,7 @@ fn focus_domains(w: &mut World, workspace: Pid) {
                 }
                 if let Some(item) = ids.first().copied().flatten() {
                     crate::store::declare_in(w, item, &kept, Some(stage));
-                    focus.show(workspace, Some(item));
+                    focus.show(workspace, Some(item), Some(output));
                 }
             }),
         },

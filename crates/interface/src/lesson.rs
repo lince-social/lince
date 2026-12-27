@@ -620,7 +620,7 @@ pub fn install(
         }
     }));
     w.on_shell(Rc::new(|w: &mut World, ev: &ShellEvent| {
-        if let ShellEvent::WorkspaceActive { workspace } = *ev
+        if let ShellEvent::WorkspaceActive { workspace, .. } = *ev
             && let Some(ls) = w.ext::<Lessons>()
         {
             ls.canvas.set(Some(workspace));

@@ -567,9 +567,17 @@ fn skeleton(
             },
         );
     }
+    let (workspaces, workspace) = (model.workspaces, st.workspace.get());
+    let rows = w.memo(move |w| {
+        let mut rows = w.get(workspaces);
+        for row in &mut rows {
+            row.active = row.current(workspace);
+        }
+        rows
+    });
     let (m, s) = (model.clone(), st.clone());
     w.effect(move |w| {
-        let rows = w.get(m.workspaces);
+        let rows = w.read(rows);
         let spaces = w.get(m.overview_spaces);
         let list_view = w.get(list_mode);
         if !controls {
@@ -633,10 +641,7 @@ fn skeleton(
                 w.set_visual(tb, TITLE_VISUAL);
             }
             look::make_button(w, tb, Some(t.as_str().into()), move |w| {
-                mm.push(Op::OpenWorkspace {
-                    workspace: id,
-                    item: None,
-                });
+                mm.push_on(Op::OpenWorkspace { workspace: id, item: None }, w.location);
                 close(w, &ss);
             });
             let mut card_stops = vec![tb];
@@ -771,10 +776,7 @@ fn skeleton(
                 }
                 let (mm, ss, target) = (m.clone(), s.clone(), it.item);
                 look::make_button(w, b, Some(it.name.clone()), move |w| {
-                    mm.push(Op::OpenWorkspace {
-                        workspace: id,
-                        item: Some(target),
-                    });
+                    mm.push_on(Op::OpenWorkspace { workspace: id, item: Some(target) }, w.location);
                     close(w, &ss);
                 });
                 if !list_view {

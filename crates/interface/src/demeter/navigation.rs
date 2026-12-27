@@ -15,7 +15,7 @@ fn place(w: &mut World, owner: ItemId, mut entry: NewItem, action: Open) {
         return;
     };
     let Some(adder) = &store.adder else { return };
-    let ws = w.active_workspace;
+    let ws = w.location.workspace;
     let Some(workspace) = crate::workspace::pid_of_stage(w, ws) else {
         return;
     };

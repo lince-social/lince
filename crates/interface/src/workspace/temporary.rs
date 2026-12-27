@@ -52,13 +52,14 @@ fn open(w: &mut World, sh: &Shared) {
         return;
     };
     let adder = sh.adder.clone();
+    let output = w.location.output;
     place_created(
         w,
         &sh.adder,
         ops,
         Box::new(move |w, stage| {
             if stage.is_some() {
-                adder.show(pid, None);
+                adder.show(pid, None, Some(output));
                 w.notices.push("Temporary workspace. Closing discards the layout. Record edits, files and app changes still persist.".into());
             }
         }),
@@ -144,7 +145,7 @@ fn discard_current(w: &mut World, sh: &Shared, pid: Pid) {
             .push("Open another workspace before discarding this one.".into());
         return;
     };
-    sh.adder.show(next, None);
+    sh.adder.show(next, None, Some(w.location.output));
     discard(w, pid);
 }
 

@@ -93,6 +93,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Castle, String> {
         .insert(home, Workspace::new(home, "Library", 0));
     let mut index = snapshot::Index::new(&scene)?;
     let view = View {
+        output: 0,
         active: Some(home),
         selected: Default::default(),
         locked: false,

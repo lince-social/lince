@@ -45,6 +45,7 @@ pub(crate) const METADATA: &str = "canvas.metadata";
 
 #[derive(Clone)]
 pub(crate) struct View {
+    pub output: u8,
     pub active: Option<Pid>,
     pub selected: BTreeSet<Pid>,
     pub locked: bool,
@@ -560,6 +561,7 @@ impl Host {
                 let normalized_index = snapshot::Index::new(&normalized)?;
                 let active = changes.show.or(view.active);
                 let normalized_view = View {
+                    output: view.output,
                     active,
                     selected: view.selected.clone(),
                     locked: false,
@@ -573,11 +575,12 @@ impl Host {
             changes.ops.extend(history::record(&scene, &next, &index));
             let committed = version.checked_add(changes.ops.len() as u64);
             let durable = self.commit(version, changes.ops, changes.refresh, &scene, live)?;
+            let output = view.output;
             if direct && let (Some(plan), Some(stamp)) = (native, committed) {
                 plan.remember(view, stamp, index, &next);
             }
             if let Some(ws) = changes.show {
-                self.adder.show(ws, None);
+                self.adder.show(ws, None, Some(output));
             }
             if durable && let api::Response::Receipt { receipt } = &mut response {
                 next.mark_saved(&receipt.request_id)?;

@@ -9,6 +9,7 @@ pub(crate) fn start(
 ) -> (u64, JoinHandle<()>) {
     let registry = Arc::new(factories::registry());
     let view = View {
+        output: 0,
         active: Some(ws),
         locked: false,
         selected: Default::default(),

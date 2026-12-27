@@ -38,6 +38,8 @@ Compare snapshots from the same revision and PID. Divide the change in `stage.gp
 
 In Park, click, drag or type on a display or use **Mod + Y/U/I/O** to make it active. Zoom, tiling and new items follow the active workspace. You can hover or scroll on another display without switching workspaces.
 
+Each display’s **Edit → Workspaces** panel shows its current workspace in the name field. Clicking another workspace switches that display.
+
 New windows take keyboard focus by default. To turn this off, open **Customization → Park desktop → Focus and application opening → Window focus**, switch **Focus new windows** off and save. An application opening rule can override this with **Initial focus**. Choose **Inherit** to use the global setting. A window on a hidden workspace does not take focus.
 
 A focused window receives right clicks, including on its title bar. To move a floating window, unfocus it with Mod + Backspace or the **Unfocus** button and drag it with the right mouse button. Entering edit mode releases focus automatically. Use **Focus** to return the keyboard to the selected or most recently focused window or component.

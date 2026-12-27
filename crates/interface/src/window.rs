@@ -469,7 +469,7 @@ fn run_stage<H: lince_stage::host::Host>(
     ext.set_canvas(&mut stage, s.canvas);
     let mut outputs = ext.show_saved_outputs(&mut stage, s.outputs.as_ref());
     if let Some(pid) = s.start
-        && ext.spaces_mut().show(&mut stage, pid, None)
+        && ext.spaces_mut().show(&mut stage, pid, None, None)
         && let Some(first) = outputs.first_mut()
     {
         first.1 = stage.shown_workspace(0);
@@ -1486,7 +1486,7 @@ fn run_window(
                         };
                         let _ = crate::adapter::terminal::start(io, program);
                     }));
-                c.w.active_workspace = first_shown;
+                c.w.location.workspace = first_shown;
                 c.w.set_ext(std::rc::Rc::new(crate::store::Placing {
                     components: components.clone(),
                     workspace: workspace_elements.clone(),

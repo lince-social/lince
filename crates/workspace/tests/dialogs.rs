@@ -133,8 +133,10 @@ fn rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself() {
         rig.d
             .send(lince_wire::UiEvent::WorkspaceShown { output, workspace });
     }
-    rig.d
-        .send(lince_wire::UiEvent::WorkspaceActive { workspace: 2 });
+    rig.d.send(lince_wire::UiEvent::WorkspaceActive {
+        output: 1,
+        workspace: 2,
+    });
     rig.pump();
     refuse(
         &mut rig,
@@ -259,8 +261,10 @@ fn delete_uses_the_dialog_on_the_active_workspace() {
         rig.d
             .send(lince_wire::UiEvent::WorkspaceShown { output, workspace });
     }
-    rig.d
-        .send(lince_wire::UiEvent::WorkspaceActive { workspace: 2 });
+    rig.d.send(lince_wire::UiEvent::WorkspaceActive {
+        output: 1,
+        workspace: 2,
+    });
     rig.d.send(lince_wire::UiEvent::DeleteRequest {
         items: vec![41],
         windows: vec![],

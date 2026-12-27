@@ -227,6 +227,7 @@ mod tests {
     fn ten_fiote_canvas_edits_add_under_ten_kib_to_the_journal() {
         let (mut scene, ws) = desk(12);
         let view = View {
+            output: 0,
             active: Some(ws),
             selected: BTreeSet::new(),
             locked: false,
@@ -308,6 +309,7 @@ mod tests {
         let scene = journal.scene();
         let index = snapshot::Index::new(scene).unwrap();
         let view = View {
+            output: 0,
             active: Some(home),
             selected: BTreeSet::new(),
             locked: false,

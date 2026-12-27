@@ -163,6 +163,7 @@ enum Job {
     Show {
         workspace: Pid,
         item: Option<ItemId>,
+        output: Option<u8>,
     },
     Order(Vec<Pid>),
     Create {
@@ -506,8 +507,8 @@ impl Adder {
         self.job(Job::WorkspaceDynamics(workspace, settings))
     }
 
-    pub fn show(&self, workspace: Pid, item: Option<ItemId>) -> bool {
-        self.job(Job::Show { workspace, item })
+    pub fn show(&self, workspace: Pid, item: Option<ItemId>, output: Option<u8>) -> bool {
+        self.job(Job::Show { workspace, item, output })
     }
 
     pub fn order(&self, order: Vec<Pid>) -> bool {
@@ -865,6 +866,7 @@ impl Ext {
             .as_ref()
             .is_some_and(|l| l.load(std::sync::atomic::Ordering::Acquire));
         crate::canvas_host::View {
+            output: stage.active_output() as u8,
             active,
             selected,
             locked,
@@ -1805,8 +1807,8 @@ impl Ext {
                 Job::Follow { leader, follower } => {
                     stage.follow_box(leader, follower);
                 }
-                Job::Show { workspace, item } => {
-                    self.spaces.show(stage, workspace, item);
+                Job::Show { workspace, item, output } => {
+                    self.spaces.show(stage, workspace, item, output);
                 }
                 Job::Order(order) => self.spaces.set_order(stage, &order),
                 Job::Create {

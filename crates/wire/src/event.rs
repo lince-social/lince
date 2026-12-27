@@ -264,7 +264,7 @@ pub enum UiEvent {
         tiled: bool,
     },
     WorkspaceShown { output: u8, workspace: u8 },
-    WorkspaceActive { workspace: u8 },
+    WorkspaceActive { output: u8, workspace: u8 },
     Frame {
         item: ItemId,
         output: u8,

@@ -285,10 +285,20 @@ impl Spaces {
         stage.set_workspace_order(&ws);
     }
 
-    pub fn show<H: Host>(&mut self, stage: &mut Stage<H>, pid: Pid, item: Option<ItemId>) -> bool {
-        let (Some(ws), Some(view)) = (self.stage_of(pid), stage.canvas_view(stage.active_output())) else {
+    pub fn show<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        pid: Pid,
+        item: Option<ItemId>,
+        output: Option<u8>,
+    ) -> bool {
+        let output = output.map_or_else(|| stage.active_output(), usize::from);
+        let (Some(ws), Some(view)) = (self.stage_of(pid), stage.canvas_view(output)) else {
             return false;
         };
+        if output != stage.active_output() {
+            return stage.restore_view_workspace(view, ws);
+        }
         if !stage.set_view_workspace(view, ws) {
             return false;
         }

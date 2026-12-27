@@ -679,10 +679,6 @@ fn component_kind(w: &mut World, kind: &str, settings: &[(Text, Value)]) -> Opti
     })
 }
 
-pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
-    declare_in(w, item, n, None);
-}
-
 pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     crate::areas::placed(w, item, n.placement.pid);
     if let Some(source) = crate::practice::item_source(w, n.placement.workspace, &n.settings) {
@@ -694,7 +690,7 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     crate::canvas_host::native_parts::decorate(w, item, n);
 }
 fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
-    let at = ws.unwrap_or(w.active_workspace);
+    let at = ws.unwrap_or(w.location.workspace);
     if crate::canvas_host::physical::declare(w, item, n)
         || crate::canvas_host::kanban::declare(w, item, n)
         || crate::canvas_host::balloon::declare(w, item, n)
@@ -1722,7 +1718,7 @@ mod tests {
             d.w(),
             Arc::new(Mutex::new(crate::adapter::rows::Interner::default())),
         );
-        declare(d.w(), 5, &restored[0]);
+        declare_in(d.w(), 5, &restored[0], None);
         assert!(
             d.w().items.contains_key(&5),
             "declared again as a Record view"

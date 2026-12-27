@@ -72,6 +72,7 @@ async fn an_unrecognized_workspace_never_dispatches_without_an_accepted_baseline
 pub(crate) fn receipts(scene: &Scene, home: Pid) -> Vec<api::KeptReceipt> {
     let index = snapshot::Index::new(scene).unwrap();
     let view = crate::canvas_host::View {
+        output: 0,
         active: Some(home),
         selected: Default::default(),
         locked: false,

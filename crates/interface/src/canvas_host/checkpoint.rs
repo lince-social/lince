@@ -910,6 +910,7 @@ mod tests {
         });
         let mut index = snapshot::Index::new(&scene).unwrap();
         let view = View {
+            output: 0,
             active: Some(ws),
             selected: Default::default(),
             locked: false,

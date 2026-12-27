@@ -511,7 +511,7 @@ fn add_model(
     );
     let spatial = w
         .peek(p.workspace.model().spatial)
-        .is_some_and(|shown| shown.get(&w.active_workspace).copied().unwrap_or(false));
+        .is_some_and(|shown| shown.get(&w.location.workspace).copied().unwrap_or(false));
     if !sent {
         return refuse(w);
     }

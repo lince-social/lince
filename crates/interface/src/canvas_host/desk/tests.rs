@@ -45,6 +45,7 @@ fn setup() -> (Desktop, Session) {
         })))
         .unwrap();
     let view = View {
+        output: 0,
         active: Some(ws),
         selected: BTreeSet::from([subject]),
         locked: false,

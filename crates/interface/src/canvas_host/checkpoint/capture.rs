@@ -252,6 +252,7 @@ pub(super) fn changed(
         scene,
         &index,
         &View {
+            output: 0,
             active: None,
             selected: BTreeSet::new(),
             locked: false,

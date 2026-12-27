@@ -6,6 +6,7 @@ use lince_content::reactive::RtExt;
 use lince_content::rows::Role;
 use lince_content::text::keys::keysym;
 use lince_content::vocab::CameraOp;
+use lince_content::world::Location;
 use lince_workspace::edit::{self, Tab};
 use lince_workspace::model::{
     Op, PlacedItem, Setting, StoreGroup, StoreKind, TrashRow, WorkspaceRow,
@@ -526,9 +527,13 @@ fn em_show_in_the_store_targets_the_sand_on_the_panels_workspace() {
     for (output, workspace) in [(0, 1), (1, 0)] {
         rig.d.send(UiEvent::WorkspaceShown { output, workspace });
     }
-    rig.d.send(UiEvent::WorkspaceActive { workspace: 1 });
+    rig.d.send(UiEvent::WorkspaceActive {
+        output: 0,
+        workspace: 1,
+    });
     rig.pump();
-    assert_eq!(rig.w().active_workspace, 1);
+    assert_eq!(rig.w().location.output, 0);
+    assert_eq!(rig.w().location.workspace, 1);
     rig.w().set(
         m.placed,
         [
@@ -541,9 +546,13 @@ fn em_show_in_the_store_targets_the_sand_on_the_panels_workspace() {
     rig.click(Role::Button, "Sand store");
     assert!(!rig.has(Role::Button, "Show Primary"));
     assert!(rig.has(Role::Button, "Show Fiote"));
-    rig.d.send(UiEvent::WorkspaceActive { workspace: 0 });
+    rig.d.send(UiEvent::WorkspaceActive {
+        output: 1,
+        workspace: 0,
+    });
     rig.pump();
-    assert_eq!(rig.w().active_workspace, 0);
+    assert_eq!(rig.w().location.output, 1);
+    assert_eq!(rig.w().location.workspace, 0);
     assert_eq!(
         rig.w().with(m.shown, |shown| shown.get(&0).copied()),
         Some(1)
@@ -562,12 +571,14 @@ fn em_workspaces_create_rename_remove_trash_and_restore() {
     let rows = vec![
         WorkspaceRow {
             id: 1,
+            stage: None,
             number: Some(1),
             name: "Home".into(),
             active: true,
         },
         WorkspaceRow {
             id: 2,
+            stage: None,
             number: Some(2),
             name: "Lab".into(),
             active: false,
@@ -691,7 +702,7 @@ fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
         m.take_routed_ops(),
         [
             (Op::OpenGallery, None),
-            (Op::AddItem { kind: "todo".into() }, Some(0)),
+            (Op::AddItem { kind: "todo".into() }, Some(Location::default())),
             (Op::AddItem { kind: "square".into() }, None),
         ]
     );

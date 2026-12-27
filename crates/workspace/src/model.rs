@@ -1,6 +1,6 @@
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::vocab::{ItemId, Placed, WindowId};
-use lince_content::world::World;
+use lince_content::world::{Location, World};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,6 +11,13 @@ pub struct WorkspaceRow {
     pub number: Option<u32>,
     pub name: Arc<str>,
     pub active: bool,
+    pub stage: Option<u8>,
+}
+
+impl WorkspaceRow {
+    pub fn current(&self, workspace: u8) -> bool {
+        self.stage.map_or(self.active, |ws| ws == workspace)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -299,7 +306,7 @@ pub struct Model {
     pub lesson_pages: Signal<Vec<crate::tutorial::LessonPage>>,
     pub overview_items: Signal<Vec<(u32, crate::overview::OverviewItem)>>,
     pub overview_spaces: Signal<Vec<crate::overview::OverviewSpace>>,
-    ops: RefCell<Vec<(Op, Option<u8>)>>,
+    ops: RefCell<Vec<(Op, Option<Location>)>>,
 }
 
 impl std::fmt::Debug for Model {
@@ -352,10 +359,8 @@ impl Model {
         self.ops.borrow_mut().push((op, None));
     }
 
-    pub(crate) fn add_from_store(&self, kind: Arc<str>, workspace: u8) {
-        self.ops
-            .borrow_mut()
-            .push((Op::AddItem { kind }, Some(workspace)));
+    pub(crate) fn push_on(&self, op: Op, origin: Location) {
+        self.ops.borrow_mut().push((op, Some(origin)));
     }
 
     pub fn ask_gallery(&self) {
@@ -379,7 +384,7 @@ impl Model {
         self.take_routed_ops().into_iter().map(|(op, _)| op).collect()
     }
 
-    pub fn take_routed_ops(&self) -> Vec<(Op, Option<u8>)> {
+    pub fn take_routed_ops(&self) -> Vec<(Op, Option<Location>)> {
         std::mem::take(&mut *self.ops.borrow_mut())
     }
 
@@ -390,7 +395,7 @@ impl Model {
     pub fn selected_workspace(&self, w: &World) -> u8 {
         w.peek(self.selection_workspace)
             .flatten()
-            .unwrap_or(w.active_workspace)
+            .unwrap_or(w.location.workspace)
     }
 
     pub(crate) fn store_selection(&self, w: &mut World, items: &[ItemId]) -> bool {

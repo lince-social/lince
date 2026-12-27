@@ -1056,7 +1056,7 @@
     {"source":"8d42572e0f52ee9c610f0c8a09e5d81f8ee098267d9f0bae4c2c3162fc8294c4","at":"interface/src/reconstruction_task.rs::open#1","targets":{"look::button":"look.button"}},
     {"source":"4431ca3724ea3a8648e702fa50aeefbab50b9a3cb0851dc4feb44996eb7e1e45","at":"interface/src/reconstruction_task.rs::open#2","targets":{"look::button":"look.button"}},
     {"source":"c50b208296efc93aae30b7b74bbead09cf8139a206a6e53529c2eca519c644cb","at":"interface/src/reconstruction_task.rs::open#3","targets":{"look::button":"look.button"}},
-    {"source":"e037d46e37881f2ace4c3bfdd80911ab5521492f57da65b5e0360fae3fef682a","at":"interface/src/records.rs::area_section#0","targets":{"lince_controls::look::button":"look.button"}},
+    {"source":"1aaa9425e32ccc905283e8296fcf3bf774cde2d73c0e246554444778e553aa37","at":"interface/src/records.rs::area_section#0","targets":{"lince_controls::look::button":"look.button"}},
     {"source":"e17e911a6f8624075e3d6c0ce37091334f6d2a994d50051b7946dc8208fc27ea","at":"interface/src/rendering.rs::page#0","targets":{"look::button":"look.button"}},
     {"source":"8fed0703480f4a06dcb1e050403bdbc267e66489363c6acf6e9132d376a6e53b","at":"interface/src/representations.rs::section#0","targets":{"look::button":"look.button"}},
     {"source":"e30bf37448550288d080d37515380aee91edf3ff1fd820a3d400800726ea700a","at":"interface/src/representations.rs::draw#1","targets":{"look::button":"look.button"}},
@@ -1728,6 +1728,10 @@
     {"at":"interface/src/driver/sensor_lamp/housing.rs::panel_body#7","source":"fd610c0ea5d8b24791d4c75bc00543b6af2f1b16c016db30e8ae1bfab6e57ad3","targets":{"look::button":"look.button"}},
     {"at":"interface/src/driver/sensor_lamp/housing.rs::panel_body#8","source":"829f673080ef020c4cb9015d9c9e95e5e496fd6f36e620181cb638e6e6cc8fcf","targets":{"look::button":"look.button"}},
     {"source":"58e48a7783807f27ba0b8273a8a9be2de08d41439413f1b32b06e9d973b70fd8","at":"interface/src/canvas_host/kanban/live.rs::data_source#1","targets":{"look::text_button":"look.text_button"}},
+    {"source":"f070ce6f405f3f14b082bac4d5eaf4e36e305156c396c6bd1823ed03c57dc002","at":"interface/src/workspace/temporary.rs::controls#0","targets":{"look::button":"look.button"}},
+    {"source":"3ef9592dca391c85fd1cefce8d347a56ce01724a6cd3e5698ebe31983e7917f1","at":"interface/src/workspace/temporary.rs::controls#1","targets":{"look::button":"look.button"}},
+    {"source":"9260f9fe7a1f4f86217790c6b5aa5c5f95f487c46e3ea2e84a58fd99dfe82dfd","at":"interface/src/workspace/temporary.rs::controls#2","targets":{"look::button":"look.button"}},
+    {"source":"7d8a99ba306b750b125daef956aae932f03e9673026ab122ee163752a989bfdc","at":"interface/src/workspace/temporary.rs::controls#3","targets":{"look::button":"look.button"}},
     {"source":"2c80f578ed9b063984ae2d2fd841f913bf47114a522bab8950e18e75ddbaa1c4","at":"interface/src/canvas_host/kanban/live.rs::spawn_controls#2","targets":{"look::make_button":"look.make_button"}}
   ],
   "supporting_types": [

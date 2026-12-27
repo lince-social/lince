@@ -148,6 +148,7 @@ fn measure_opening_overview_and_scrolling_its_list() {
         let rows: Vec<WorkspaceRow> = (1..=5u32)
             .map(|k| WorkspaceRow {
                 id: k,
+                stage: None,
                 number: Some(k),
                 name: format!("Workspace {k}").into(),
                 active: k == 1,

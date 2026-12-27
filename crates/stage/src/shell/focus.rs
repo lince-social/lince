@@ -13,8 +13,7 @@ pub(crate) struct FocusRules {
     pub policy: FocusPolicy,
     pub over: Option<Row>,
     pub warp: Option<Row>,
-    output: usize,
-    reported: Option<u8>,
+    active: Option<(usize, u8)>,
 }
 
 pub(crate) fn warp_point(pointer: [f64; 2], rect: [f64; 4]) -> Option<[f64; 2]> {
@@ -28,7 +27,7 @@ pub(crate) fn warp_point(pointer: [f64; 2], rect: [f64; 4]) -> Option<[f64; 2]> 
 
 impl<H: Host> Stage<H> {
     pub fn active_output(&self) -> usize {
-        self.shell.focus.output
+        self.shell.focus.active.map_or(0, |(o, _)| o)
     }
 
     pub fn active_workspace(&self) -> Option<u8> {
@@ -49,11 +48,14 @@ impl<H: Host> Stage<H> {
         else {
             return;
         };
-        self.shell.focus.output = o;
-        if let Some(workspace) = self.active_workspace()
-            && self.shell.focus.reported.replace(workspace) != Some(workspace)
+        if let Some(workspace) = self.shown_workspace(o)
+            && self.shell.focus.active != Some((o, workspace))
         {
-            self.send_ui(UiEvent::WorkspaceActive { workspace });
+            self.shell.focus.active = Some((o, workspace));
+            self.send_ui(UiEvent::WorkspaceActive {
+                output: o as u8,
+                workspace,
+            });
         }
     }
 
@@ -61,7 +63,6 @@ impl<H: Host> Stage<H> {
         if let Some(o) = self
             .target_row(target)
             .and_then(|r| self.output_for_row(r, None))
-            && (o != self.active_output() || self.shell.focus.reported.is_none())
         {
             self.activate_output(o);
         }

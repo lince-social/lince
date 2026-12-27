@@ -217,7 +217,7 @@ pub fn open(w: &mut World, target: ItemId) {
         w.notices.push(Arc::from(GONE));
         return;
     }
-    let workspace = w.active_workspace;
+    let workspace = w.location.workspace;
     if let Some(item) = st.item.get()
         && st.workspace.get() != workspace
     {

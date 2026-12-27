@@ -1457,6 +1457,7 @@ mod tests {
     fn check_canvas(s: &Scene, ws: Pid) {
         let index = snapshot::Index::new(s).unwrap();
         let view = View {
+            output: 0,
             active: Some(ws),
             selected: Default::default(),
             locked: false,

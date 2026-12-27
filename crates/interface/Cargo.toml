@@ -196,6 +196,7 @@ cap-primitives = "=4.0.3"
 rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "event", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+dirs.workspace = true
 lince-laboratory = { path = "../laboratory", features = ["cad"] }
 # The tray icon (`tray`): a StatusNotifierItem on the session bus.
 ksni = { version = "=0.3.7", default-features = false, features = ["async-io"] }
@@ -204,6 +205,7 @@ lince-compositor = { path = "../compositor" }
 # Each calibrated projector is an ordinary xdg-shell client with opaque shared-memory buffers.
 wayland-client = "=0.31.15"
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+wayland-protocols-wlr = { version = "=0.3.12", features = ["client"] }
 # The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.
 lince-host-drm = { path = "../host-drm" }
 # The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.

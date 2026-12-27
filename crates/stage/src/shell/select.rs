@@ -526,6 +526,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn bound_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> bool {
+        if pressed && keysym == KEY_ESCAPE && self.cancel_screenshot() {
+            return true;
+        }
         self.seat.bindings.held_cancel();
         if !pressed && self.camera_key_released(keysym) {
             return true;
@@ -567,6 +570,9 @@ impl<H: Host> Stage<H> {
             return pressed && self.camera_key_pressed(keysym, bit);
         }
         if pressed {
+            if self.screenshot_key(cmd) {
+                return true;
+            }
             self.shell.recent.chord = mods.0;
             let ran = self.run_command(cmd);
             self.shell.recent.chord = 0;

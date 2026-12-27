@@ -7746,6 +7746,7 @@ dependencies = [
  "cap-primitives",
  "cc",
  "chrono",
+ "dirs 7.0.0",
  "engine",
  "futures",
  "getrandom 0.4.3",
@@ -7838,6 +7839,7 @@ dependencies = [
  "transport",
  "wayland-client",
  "wayland-protocols",
+ "wayland-protocols-wlr",
  "xcursor",
  "zbus",
 ]

@@ -120,6 +120,8 @@ mod sands;
 mod saving;
 mod scale_route;
 mod scene_doc;
+#[cfg(target_os = "linux")]
+mod screenshot;
 mod shared_geometry;
 mod spaces;
 mod specialist_study;

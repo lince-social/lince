@@ -5555,6 +5555,7 @@ impl<H: Host> Stage<H> {
         let could = !self.seat.unpresentable[o];
         self.seat.unpresentable[o] = !presentable;
         if !presentable {
+            self.cancel_screenshot();
             if matches!(
                 self.outputs[o].clock.state,
                 crate::present::clock::ClockState::Armed { .. }
@@ -5615,6 +5616,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn host_output_changed(&mut self, o: usize) {
+        self.cancel_screenshot();
         let Some(desc) = self.host.outputs().get(o).cloned() else {
             return;
         };
@@ -5662,6 +5664,7 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn host_session(&mut self, active: bool) {
         if !active {
+            self.cancel_screenshot();
             self.cancel_kanban_drag();
         }
         self.seat.session_inactive = !active;
@@ -6305,6 +6308,17 @@ impl<H: Host> Stage<H> {
 
     pub fn cursor_pending(&self, o: usize) -> bool {
         self.cursor_wanted(o) != self.seat.cursor_sent.get(o).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn screenshot_pointer(&self, o: usize) -> Option<([i32; 2], CursorImage)> {
+        let want = self.cursor_wanted(o);
+        let [x, y] = want.pos?;
+        let image = match want.image {
+            Some((surface, _)) => self.surfaces.program_cursor_image(surface)?.1,
+            None => self.seat.cursor_images.get(&want.shape?)?,
+        };
+        let [hx, hy] = image.hotspot;
+        Some(([x.round() as i32 - hx, y.round() as i32 - hy], image.clone()))
     }
 
     pub fn take_cursor_update(&mut self, o: usize) -> CursorUpdate {

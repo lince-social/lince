@@ -1679,6 +1679,7 @@ impl<H: Host> Stage<H> {
                 std::mem::swap(&mut program_input, &mut self.seat.program);
                 ext.program_input(self, &program_input);
             }
+            self.screenshot_events();
             self.guest_capture_events();
             if !self.surfaces.captures.events.is_empty() {
                 let events = std::mem::take(&mut self.surfaces.captures.events);
@@ -1774,6 +1775,7 @@ impl<H: Host> Stage<H> {
     }
 
     fn on_resize(&mut self, output: usize, width: u32, height: u32) {
+        self.cancel_screenshot();
         let out = &mut self.outputs[output];
         out.desc.width = width;
         out.lock.reset();

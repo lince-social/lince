@@ -646,6 +646,25 @@ pub fn replace(w: &mut World, settings: Settings) {
         x_display: old.x_display,
         locked: old.locked.clone(),
     }));
+    #[cfg(target_os = "linux")]
+    if let Some(p) = w.ext::<crate::store::Placing>()
+        && let Some(adder) = &p.adder
+    {
+        screenshot_keys(w, adder);
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn screenshot_keys(w: &World, adder: &crate::adding::Adder) {
+    let Some(desktop) = w.ext::<Desktop>() else { return };
+    if let Some(socket) = &desktop.socket {
+        adder.screenshot_keys(crate::screenshot::keys(
+            &desktop.settings.external,
+            socket.clone(),
+            desktop.locked.clone(),
+            w.poster(),
+        ));
+    }
 }
 
 pub fn run(w: &mut World, id: &str) -> bool {

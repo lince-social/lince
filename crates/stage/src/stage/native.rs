@@ -102,6 +102,7 @@ impl<H: Host> Stage<H> {
                 events.clear();
                 self.seat.program = events;
             }
+            self.screenshot_events();
             self.guest_capture_events();
             if !self.surfaces.captures.events.is_empty() {
                 let events = std::mem::take(&mut self.surfaces.captures.events);

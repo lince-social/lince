@@ -1367,6 +1367,8 @@ fn run_window(
                 if let Some(flag) = crate::desktop::lock_flag(&c.w) {
                     adder.locked(flag);
                 }
+                #[cfg(target_os = "linux")]
+                crate::desktop::screenshot_keys(&c.w, &adder);
                 crate::drafts::keep(&mut c.w, saved_drafts, drafts_writer);
                 crate::saving::install(&mut c.w, Some(adder.clone()));
                 if crate::effects::mesh::shown() {

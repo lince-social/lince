@@ -85,6 +85,8 @@ struct UndoReview {
 }
 
 enum Job {
+    #[cfg(target_os = "linux")]
+    ScreenshotKeys(lince_stage::stage::capture::ScreenshotKeys),
     Locate {
         output: usize,
         item: ItemId,
@@ -237,6 +239,11 @@ pub struct Adder {
 }
 
 impl Adder {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn screenshot_keys(&self, keys: lince_stage::stage::capture::ScreenshotKeys) {
+        self.job(Job::ScreenshotKeys(keys));
+    }
+
     pub(crate) fn add_from(
         &self,
         request: Request,
@@ -1138,6 +1145,8 @@ impl Ext {
         while matches!(self.wake.read(&mut buf), Ok(n) if n > 0) {}
         while let Some(job) = self.next_request(stage) {
             match job {
+                #[cfg(target_os = "linux")]
+                Job::ScreenshotKeys(keys) => stage.set_screenshot_keys(keys),
                 Job::Locate {
                     output,
                     item,

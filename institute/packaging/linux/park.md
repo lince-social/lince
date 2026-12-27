@@ -72,13 +72,21 @@ A focused window receives right clicks, including on its title bar. To move a fl
 | Mod + D (Park) | Open the chosen application launcher |
 | Mod + Escape (Park) | Request the chosen screen locker |
 | Mod + Shift + E (Park) | Log out of Park |
-| Brightness, volume, microphone and media keys; Print, Ctrl + Print (Park) | The chosen external commands |
+| Print (Park) | Save and copy the active display |
+| Ctrl + Print (Park) | Freeze the displays and select a rectangle to save and copy |
+| Brightness, volume, microphone and media keys (Park) | The chosen external commands |
 | Ctrl + Alt + F1–F12 | Switch virtual terminal in a physical session |
 | Ctrl + Alt + Backspace | End the physical session |
 
 Change a chord in the edit panel's **Shortcuts** page (Alt + E opens edit mode). The bindings are saved in `interface.lingua` in Lince's data directory, and Park keeps them while a program has the keyboard. Commands without a default chord (the layouts, compact groups, scratch items, magnification and more) are in the same list and in Operation, where `/session/logout` logs out.
 
 In **Shortcuts**, change **Zoom in** or **Zoom out** to rebind canvas zoom. The extra Mod + Equal shortcut applies only with the default **Zoom in** binding. Free and tiled layouts keep separate zoom levels. Click the percentage in the bottom-left controls to reset the current layout to 100%.
+
+## Take a screenshot
+
+Press **Print** to capture the display with keyboard focus, or the pointer’s display when nothing has focus. Press **Ctrl + Print** and drag across the frozen image to capture only that rectangle. **Esc** cancels the selection.
+
+Park copies the PNG to the clipboard and saves it in Pictures by default. Paste into an application that accepts images. Park sends a standard desktop notification that a service such as Noctalia can display. Custom screenshot commands under **Park desktop → External programs** replace these defaults.
 
 ## Customize the workspace controls
 
@@ -87,6 +95,8 @@ Hover over the bottom-left triangle for 200 ms to reveal the controls. Click the
 The toolbar and edit panel stay usable while you edit other items. To move or resize them, open **Customization → Unlock workspace controls**. Right-drag to move, or drag a border to resize. **Ungroup toolbar buttons** lets you position the buttons separately. **Regroup toolbar buttons** puts them back together. The paintbrush stays available, and the controls lock again when you leave edit mode.
 
 To find an existing Sand or Castle, open **Sand store**, filter by name and choose **Show** under **In this workspace**. Park brings the item to the front and centers the view on it.
+
+Choose **Bring Sands here** in the bottom-left controls to gather the workspace’s items around the center of the visible canvas. Park packs their actual sizes closely together and preserves the layout inside each group. **Ctrl + Z** undoes the move.
 
 ## Choose external programs
 

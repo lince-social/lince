@@ -22,6 +22,9 @@ use crate::time::Ns;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
+mod screenshot;
+pub use screenshot::{ScreenshotKeys, ScreenshotOutput};
+
 const CAPTURE_ROOT: u32 = crate::shell::placements::ROW_CAPACITY;
 const MAX_SESSION_RECTS: usize = 16;
 const MAX_WRITES: usize = 8;
@@ -62,6 +65,7 @@ struct Request {
     carrier: usize,
     window: Option<WindowPass>,
     sketch: Option<std::collections::BTreeSet<u32>>,
+    screenshot: bool,
 }
 
 struct Recorded {
@@ -165,6 +169,7 @@ fn worker_main(wake: Arc<Wake>, mut rx: Receiver<WriteJob>, mut tx: Sender<Write
 
 #[derive(Default)]
 pub(crate) struct Captures {
+    screenshots: screenshot::Screenshots,
     buffers: HashMap<u64, Arc<CaptureImage>>,
     sessions: HashMap<u64, Session>,
     queued: Vec<Request>,
@@ -459,7 +464,7 @@ pub(super) fn record_captures(
                     .filter_map(|(k, v)| v.as_ref().map(|v| (k, v)))
                 {
                     let mut gpu = vf.gpu;
-                    if r.sketch.is_none() {
+                    if r.sketch.is_none() && !r.screenshot {
                         gpu.flags |= view_flags::CAPTURE;
                     }
                     let view_off = enc.staging().push_pod(std::slice::from_ref(&gpu), 256)?;
@@ -813,6 +818,7 @@ impl<H: Host> Stage<H> {
             carrier,
             window: None,
             sketch: None,
+            screenshot: false,
         });
         if ready && let Some(out) = self.outputs.get_mut(carrier) {
             out.dirty = true;

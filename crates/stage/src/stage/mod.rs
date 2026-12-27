@@ -3150,6 +3150,22 @@ impl<H: Host> Stage<H> {
     ) -> Option<TextPatched> {
         let wsi = self.shell.placements.workspace[row as usize] as usize;
         let item = &mut self.items[item_id as usize];
+        let mut patch_spans = |level, slot, range: ArenaRange, bounds| {
+            let cmd = DrawCmd::quads(range.block, range.first, range.count);
+            let mut applied = true;
+            item.spans.retain(|&span| {
+                let list = &mut self.lists[span.view as usize];
+                if list.owner.get(span.first as usize) != Some(&row) {
+                    return false;
+                }
+                if span.level == level {
+                    applied &= list.patch(span, slot, cmd, bounds);
+                    self.counters.chunk_patches += 1;
+                }
+                true
+            });
+            applied
+        };
         let (new_bounds, old_bounds);
         let mut old: Option<Chunk> = None;
         let rebuild;
@@ -3182,21 +3198,9 @@ impl<H: Host> Stage<H> {
                 if old.is_none() {
                     self.status.summaries.fetch_add(1, Ordering::Relaxed);
                 }
-                let mut patched_all = old.is_some() && !self.cfg.pack_summaries;
-                if patched_all {
-                    for &span in &item.spans {
-                        if span.level == Lod::Summary {
-                            patched_all &= self.lists[span.view as usize].patch(
-                                span,
-                                0,
-                                DrawCmd::quads(range.block, range.first, range.count),
-                                bounds,
-                            );
-                            self.counters.chunk_patches += 1;
-                        }
-                    }
-                }
-                rebuild = !patched_all;
+                rebuild = old.is_none()
+                    || self.cfg.pack_summaries
+                    || !patch_spans(Lod::Summary, 0, range, bounds);
             }
             ChunkPatch::Replace {
                 slot,
@@ -3223,19 +3227,7 @@ impl<H: Host> Stage<H> {
                             },
                         ));
                         old_bounds = old.as_ref().map(|c| c.bounds);
-                        let mut patched_all = true;
-                        for &span in &item.spans {
-                            if span.level == Lod::Live {
-                                patched_all &= self.lists[span.view as usize].patch(
-                                    span,
-                                    slot,
-                                    DrawCmd::quads(range.block, range.first, range.count),
-                                    bounds,
-                                );
-                                self.counters.chunk_patches += 1;
-                            }
-                        }
-                        rebuild = !patched_all
+                        rebuild = !patch_spans(Lod::Live, slot, range, bounds)
                             || old.as_ref().is_some_and(|o| {
                                 (o.flags ^ flags) & lince_wire::chunk_flags::OVER_EFFECT != 0
                             });

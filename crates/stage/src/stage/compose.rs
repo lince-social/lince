@@ -3599,11 +3599,15 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::host::headless::HeadlessOutput;
     use crate::host::null::NullHost;
     use crate::present::sampling::sample_pose;
 
     fn stream_stage(rows: u32) -> (Stage<NullHost>, u8, u32) {
-        use crate::host::headless::HeadlessOutput;
+        stream_stage_on(rows, &[HeadlessOutput::reference_e()])
+    }
+
+    fn stream_stage_on(rows: u32, outputs: &[HeadlessOutput]) -> (Stage<NullHost>, u8, u32) {
         use crate::stage::appearance::AppearanceSettings;
         use crate::stage::{StageConfig, StageLinks, StageStatus};
         use crate::sync::{ThreadStats, mailbox};
@@ -3614,7 +3618,7 @@ mod tests {
         let (_done, rx) = mailbox(16, None);
         let (_ctl, ctl) = mailbox(16, None);
         let (mut stage, _grants) = Stage::new_null(
-            NullHost::new(&[HeadlessOutput::reference_e()]).unwrap(),
+            NullHost::new(outputs).unwrap(),
             StageLinks::new(ends, tx, rx, ctl),
             StageConfig::default(),
             ThreadStats::new(),
@@ -3636,6 +3640,92 @@ mod tests {
                 .unwrap();
         }
         (stage, ws, vi)
+    }
+
+    #[test]
+    fn updating_an_item_after_a_workspace_switch_leaves_the_other_display_intact() {
+        use crate::geom::Rect;
+        use crate::scene::alloc::ArenaRange;
+        use crate::shell::view::VisRow;
+        use crate::stage::proto::ChunkPatch;
+
+        let mut external = HeadlessOutput::reference_e();
+        external.name = "External".into();
+        let (mut stage, a, left) = stream_stage_on(0, &[HeadlessOutput::reference_e(), external]);
+        let b = stage.add_workspace();
+        let right = stage.add_view(1, a);
+        let mut add = |ws| {
+            let id = stage
+                .add_item(ws, Pose::flat(0., 0.), [20.; 3], 0, Authority::Authored)
+                .unwrap();
+            (id, stage.item_row(id).unwrap())
+        };
+        let (item, row) = add(a);
+        let (other, other_row) = add(b);
+
+        for lod in [Lod::Live, Lod::Summary] {
+            let patch = |first| {
+                let range = ArenaRange {
+                    block: 0,
+                    first,
+                    count: 1,
+                };
+                let bounds = Rect::from_xywh(0., 0., first as f32, 10.);
+                if lod == Lod::Live {
+                    ChunkPatch::Replace {
+                        slot: 0,
+                        range,
+                        bounds,
+                        flags: 0,
+                        glyph_uses: None,
+                    }
+                } else {
+                    ChunkPatch::Summary {
+                        range,
+                        bounds,
+                        flags: 0,
+                        glyph_uses: None,
+                    }
+                }
+            };
+            let show = |s: &mut Stage<NullHost>, view: u32, row| {
+                s.shell.views[view as usize].visible = vec![VisRow {
+                    row,
+                    lod,
+                    occluded: false,
+                }];
+                s.rebuild_list(view);
+            };
+            assert!(stage.apply_chunk_patch(item, row, patch(1)).is_none());
+            assert!(
+                stage
+                    .apply_chunk_patch(other, other_row, patch(2))
+                    .is_none()
+            );
+            stage.point_view(right, a);
+            show(&mut stage, right, row);
+            show(&mut stage, left, row);
+            stage.point_view(right, b);
+            show(&mut stage, right, other_row);
+            let before = &stage.lists[right as usize];
+            let (cmds, bounds) = (before.cmds.clone(), before.bounds.clone());
+            for out in &mut stage.outputs {
+                out.damage.current.clear();
+            }
+
+            assert!(stage.apply_chunk_patch(item, row, patch(3)).is_some());
+            let content = &stage.items[item as usize];
+            let index = content.span_for(left).unwrap().first as usize;
+            assert_eq!(
+                stage.lists[left as usize].cmds[index],
+                DrawCmd::quads(0, 3, 1)
+            );
+            assert!(content.span_for(right).is_none());
+            assert_eq!(stage.lists[right as usize].cmds, cmds);
+            assert_eq!(stage.lists[right as usize].bounds, bounds);
+            assert!(!stage.outputs[0].damage.current.is_empty());
+            assert!(stage.outputs[1].damage.current.is_empty());
+        }
     }
 
     #[test]

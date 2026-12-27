@@ -1,3 +1,5 @@
+mod drawer;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -60,6 +62,7 @@ pub struct Installed {
     pub records: Records,
     uids: Arc<Mutex<Interner>>,
     saved: RefCell<HashMap<ItemId, (u64, Text)>>,
+    drawers: RefCell<HashMap<u8, drawer::Drawer>>,
     editors: RefCell<HashMap<Pid, ItemId>>,
     editing: RefCell<HashMap<ItemId, ItemId>>,
     rule_windows: RefCell<HashMap<Pid, ItemId>>,
@@ -72,7 +75,8 @@ pub struct Installed {
 }
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == RECORD_VIEW
+    is_default(kind)
+        || kind == RECORD_VIEW
         || kind == EXTENSIONS
         || kind == DROPDOWN
         || kind == CASTLE
@@ -81,12 +85,12 @@ pub fn is_kind(kind: &str) -> bool {
         || kind == WINDOW
 }
 
-pub fn is_default(_kind: &str) -> bool {
-    false
+pub fn is_default(kind: &str) -> bool {
+    matches!(kind, drawer::PANEL | drawer::HANDLE)
 }
 
-pub fn seed_ops(_workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
-    Vec::new()
+pub fn seed_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
+    drawer::seed(workspace)
 }
 
 pub fn starting_settings(_kind: &str) -> Settings {
@@ -132,6 +136,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         records,
         uids,
         saved: RefCell::default(),
+        drawers: RefCell::default(),
         editors: RefCell::default(),
         editing: RefCell::default(),
         rule_windows: RefCell::default(),
@@ -176,6 +181,12 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let open = w.rt.event_name(view::OPEN_RECORD);
     let extensions = w.rt.event_name(view::EDIT_EXTENSIONS);
     w.within(root, |w| {
+        let pick = w.rt.event_name(lince_components::protein::PICK_RECORD);
+        w.listen(pick, |w, msg| {
+            if let Some(&(area, record)) = msg.payload.downcast_ref::<(ItemId, u64)>() {
+                drawer::pick(w, area, record);
+            }
+        });
         w.listen(open, |w, msg| {
             if let Some(r) = msg.payload.downcast_ref::<u64>() {
                 add(w, RECORD_VIEW, *r, view::SIZE, "Record");
@@ -370,9 +381,14 @@ fn edit_query(w: &mut World, owner: ItemId) {
     let Some(i) = w.ext::<Installed>() else {
         return;
     };
-    if i.editing.borrow().values().any(|o| *o == owner)
-        || i.editors.borrow().values().any(|o| *o == owner)
-    {
+    let existing = i.editing.borrow().iter().find_map(|(&editor, &target)| {
+        (target == owner && w.items.contains_key(&editor)).then_some(editor)
+    });
+    if let Some(editor) = existing {
+        w.activate(lince_wire::Placed::Item(editor));
+        return;
+    }
+    if i.editors.borrow().values().any(|o| *o == owner) {
         return;
     }
     let title = w
@@ -650,11 +666,15 @@ fn edit_rules_of(w: &mut World, owner: ItemId) {
     let Some(i) = w.ext::<Installed>() else {
         return;
     };
-    let open = w
+    if let Some(&editor) = w
         .items
         .keys()
-        .any(|item| i.records.relations().owner(*item) == Some(owner));
-    if open || i.rule_windows.borrow().values().any(|o| *o == owner) {
+        .find(|item| i.records.relations().owner(**item) == Some(owner))
+    {
+        w.activate(lince_wire::Placed::Item(editor));
+        return;
+    }
+    if i.rule_windows.borrow().values().any(|o| *o == owner) {
         return;
     }
     let placement = crate::adding::new_placement(
@@ -721,8 +741,16 @@ fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: Item
     let drawn = w
         .ext::<lince_workspace::areas::Areas>()
         .is_some_and(|a| a.entry(area).is_some());
-    lince_components::protein::panel::section(w, section, area, drawn);
-    if drawn {
+    let relation = lince_components::protein::Areas::def(w, area)
+        .and_then(|sig| w.peek(sig))
+        .is_some_and(|def| def.view == lince_components::protein::View::Relation);
+    if relation {
+        lince_controls::look::button(w, section, rules::CONFIGURE_PROTEIN, move |w| {
+            edit_query(w, area)
+        });
+    }
+    lince_components::protein::panel::section(w, section, area, drawn && !relation);
+    if drawn && !relation {
         lince_controls::look::button(w, section, FILTER_EDITOR, move |w| {
             let (name, root) = (w.rt.event_name(protein::EDIT_QUERY), w.rt.root());
             w.emit(root, name, Rc::new(area));
@@ -814,7 +842,8 @@ pub fn declare_drawn_protein(
     ws: u8,
     sub: lince_content::bus::SubId,
 ) -> bool {
-    if !crate::areas::is_drawn(&n.settings) {
+    let relation = text(&n.settings, AREA_LAYOUT).is_some_and(|layout| &**layout == "relation");
+    if !relation && !crate::areas::is_drawn(&n.settings) {
         return false;
     }
     let title = n.placement.summary.title.to_string();
@@ -827,19 +856,13 @@ pub fn declare_drawn_protein(
         return false;
     };
     crate::areas::declare(w, item, n, ws);
+    if relation {
+        crate::boards::note_area(w, ws, item, n.placement.pid, &title, &def.query);
+        w.set_builder(item, lince_components::protein::protein_area(def.clone()));
+    }
     lince_components::protein::Areas::bind(w, item, &def);
     area_declared(w, item, &n.settings);
     true
-}
-
-pub fn area_rules(scene: &lince_scene::Scene, area: Pid) -> Option<Text> {
-    match scene.settings.get(&(area, Text::from(AREA_RULES))) {
-        Some(Value::Text(rules)) if !rules.is_empty() => Some(rules.clone()),
-        _ if matches!(scene.settings.get(&(area, Text::from(AREA_LAYOUT))), Some(Value::Text(layout)) if &**layout == "relation") => {
-            Some(Text::from(""))
-        }
-        _ => None,
-    }
 }
 
 pub fn restore_rules(w: &mut World, item: ItemId, rules: &Text) {
@@ -864,6 +887,9 @@ fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
     }
     if ran.is_some() && ran == area_sub {
         lince_components::protein::Areas::edit(w, run.owner, |d| d.query = run.query.clone());
+        if let Some(i) = w.ext::<Installed>() {
+            i.records.relations().refresh(w, run.owner);
+        }
     }
     let Some(placing) = w.ext::<crate::store::Placing>() else {
         return;
@@ -1093,6 +1119,10 @@ pub fn declare(
     let Some(i) = w.ext::<Installed>() else {
         return false;
     };
+    if is_default(kind) {
+        drawer::declare(w, &i, ws, item, kind, title);
+        return true;
+    }
     let record = if let Some(source) = w
         .cell_source(item)
         .cloned()
@@ -1289,6 +1319,10 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
         return;
     };
     for item in items {
+        i.editors.borrow_mut().retain(|_, owner| owner != item);
+        i.drawers
+            .borrow_mut()
+            .retain(|_, drawer| drawer.forget(*item));
         i.records.forget(w, *item);
         i.saved.borrow_mut().remove(item);
         i.followed.borrow_mut().remove(item);

@@ -161,6 +161,12 @@ impl RelationStore {
         colour(w, &st, area);
     }
 
+    pub fn refresh(&self, w: &mut World, area: ItemId) {
+        if let Some(st) = self.areas.borrow().get(&area).cloned() {
+            colour(w, &st, area);
+        }
+    }
+
     pub fn saved(&self, area: ItemId) -> Option<String> {
         let st = self.areas.borrow().get(&area).cloned()?;
         let any = !st.saved.borrow().is_empty();
@@ -227,7 +233,7 @@ pub fn colour_query(query: &Value, rules: &[Rule]) -> Option<Value> {
     if o.get("source")
         .and_then(Value::as_str)
         .is_some_and(|s| s != "record")
-        || o.contains_key("aggregate")
+        || o.get("aggregate").is_some_and(|value| !value.is_null())
     {
         return None;
     }

@@ -735,27 +735,28 @@ pub fn record_card_title(w: &mut World, root: NodeIdx, record: RecordId, area: I
         NodeKind::Box,
         LayoutStyle::column()
             .w(Sizing::Fill(1.0))
-            .h(Sizing::Fit)
-            .pad(CARD_PAD),
+            .h(Sizing::Fill(1.0))
+            .pad_xy(CARD_PAD, 8.0)
+            .clip(),
         card_visual(),
     );
     let Some(head) = w.schema.id("head") else {
         return frame;
     };
-    let title = editor(w, frame, "title", record, head, true);
-    let body = w.schema.id("body");
-    w.drag_out(
+    let title = w.bound_label(
         frame,
-        Rc::new(move |w: &mut World, _| {
-            Some(lince_content::drag::DragOffer::text(&card_text(
-                w,
-                record,
-                Some(head),
-                body,
-            )))
-        }),
-        None,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .clip(),
+        text(18.0, INK),
+        move |w| w.cell(record, head).display(),
     );
+    let name = w.store.peek(record, head).display();
+    lince_controls::look::make_button(w, frame, Some(name), move |w| {
+        crate::protein::pick_record(w, area, record);
+    });
+    w.rows.handlers.entry(frame).or_default().drag = true;
     let tints = lince_content::tint::Tints::of(w, area);
     let mut shown = lince_content::template::InstanceTint::default();
     w.effect(move |w| {
@@ -772,10 +773,11 @@ pub fn record_card_title(w: &mut World, root: NodeIdx, record: RecordId, area: I
                 v.border = v.border.max(1.0);
             }
             w.set_visual(frame, v);
-            if let Some(f) = w.fields.get_mut(&title) {
-                f.field.style.colour = tint.text.unwrap_or(INK);
-            }
-            w.field_changed(title);
+            let scope = w.styles.scope_of(w.rows.item[title as usize]);
+            let style = w
+                .styles
+                .intern_text_in(scope, text(18.0, tint.text.unwrap_or(INK)));
+            w.set_text_style(title, style);
         });
     });
     frame

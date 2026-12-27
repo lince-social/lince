@@ -131,6 +131,7 @@ fn dim_boxes(hole: [f32; 4], area: [f32; 4]) -> [[f32; 4]; 4] {
 impl Screen {
     fn layer_of(&self, row: Row) -> u8 {
         match self.controls.get(&row) {
+            Some(WorkspaceControl::Drawer) => layer::PANEL,
             Some(WorkspaceControl::Toolbar) => layer::CORNER + 1,
             Some(WorkspaceControl::Corner) => layer::CORNER,
             Some(_) => layer::CORNER - 1,
@@ -440,6 +441,7 @@ impl<H: Host> Stage<H> {
             _ => now,
         };
         let preferred = match self.screen.controls.get(&row) {
+            Some(WorkspaceControl::Drawer) => [own[0], area[3] / pin.scale],
             Some(WorkspaceControl::Panel { width, .. })
                 if same(own, lince_wire::screen::EDIT_PANEL_SIZE) =>
             {
@@ -968,7 +970,8 @@ impl<H: Host> Stage<H> {
             let keyboard = self.screen.controls.get(&row) != Some(&WorkspaceControl::Toolbar)
                 && focus.is_some()
                 && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger));
-            let shown = (self.screen.edit || keyboard || r.hovered)
+            let drawer = self.screen.controls.get(&row) == Some(&WorkspaceControl::Drawer);
+            let shown = ((!drawer && (self.screen.edit || keyboard)) || r.hovered)
                 && !self.hidden_with_window(row)
                 && !self.held_hidden(row);
             if (row as usize) < self.shell.placements.flags.len()
@@ -992,7 +995,10 @@ impl<H: Host> Stage<H> {
         if let Some(row) = self.item_row(item) {
             if self.screen.controls.insert(row, control) != Some(control) {
                 self.sync_strip(row);
-                if matches!(control, WorkspaceControl::Panel { .. }) {
+                if matches!(
+                    control,
+                    WorkspaceControl::Panel { .. } | WorkspaceControl::Drawer
+                ) {
                     self.place_pinned(row);
                     self.work_rect_changed();
                 }
@@ -2195,6 +2201,56 @@ mod tests {
             assert!(s.shell.placements.hidden(mark));
             assert!(!s.shell.placements.hidden(entry));
             assert!(!s.shell.placements.hidden(button));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_drawer_follows_the_right_edge_and_closes_even_when_focused() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            s.set_usable(0, Some([0., 0., 800., 470.]));
+            let mut add = || {
+                s.add_item(
+                    ws,
+                    Pose::flat(0., 0.),
+                    [225., 320., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap()
+            };
+            let handle = add();
+            let panel = add();
+            let mut pin = ScreenPin::at([0., 0.]);
+            pin.anchor = [1., 0.];
+            s.set_item_pin(panel, Some(pin));
+            s.set_workspace_control(panel, WorkspaceControl::Drawer);
+            s.set_reveal(panel, handle, 100);
+            let row = s.item_row(panel).unwrap();
+            assert!(s.shell.placements.hidden(row));
+            let start = now_ns();
+            s.reveal_hover(Some(handle), None, start);
+            s.update_reveals(start + 110_000_000);
+            assert!(!s.shell.placements.hidden(row));
+            s.reveal_hover(None, None, start + 120_000_000);
+            s.update_reveals(start + 230_000_000);
+            assert!(s.shell.placements.hidden(row));
+            s.set_visible(panel, Visible::Shown(true));
+            s.set_usable(0, Some([0., 0., 900., 750.]));
+            let bounds = s.shell.placements.bounds(row);
+            assert_eq!(
+                (bounds.x0, bounds.x1, bounds.y0, bounds.y1),
+                (450., 900., 0., 750.)
+            );
+            s.set_focus(Target::Native(panel), true);
+            s.set_reveal(panel, handle, 100);
+            assert!(s.shell.placements.hidden(row));
         })
         .unwrap();
         stage.stop().unwrap();

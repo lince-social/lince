@@ -49,6 +49,7 @@ pub enum WorkspaceControl {
     Corner,
     Toolbar,
     Panel { width: u16, reserve: u16 },
+    Drawer,
     Button,
 }
 

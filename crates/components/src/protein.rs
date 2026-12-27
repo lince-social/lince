@@ -42,6 +42,13 @@ pub struct ProteinDef {
     pub colour: Option<u32>,
 }
 
+pub const PICK_RECORD: &str = "pick-record";
+
+pub fn pick_record(w: &mut World, area: ItemId, record: RecordId) {
+    let name = w.rt.event_name(PICK_RECORD);
+    w.emit(w.rt.root(), name, Rc::new((area, record)));
+}
+
 pub const RECORD_SELECTED: &str = "Record selected";
 pub const UNSAVED_EDITS: &str =
     "Save the current Record edits before selecting another occurrence.";
@@ -758,6 +765,10 @@ pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
             return;
         };
         let frame = card::record_card_body(w, root, record, &views);
+        let owner = w.items.get(&item).and_then(|it| it.owner).unwrap_or(item);
+        action_button(w, frame, "Open Record", move |w| {
+            pick_record(w, owner, record)
+        });
         card_actions(w, frame, record, &actions);
     })
 }
@@ -902,7 +913,7 @@ fn run(
         w.unsubscribe(sub);
     }
     w.hold_query(item, sub, def.query.clone(), demand.clone());
-    if def.listen_record_selection {
+    if def.listen_record_selection && !title_only {
         let name = w.rt.event_name(RECORD_SELECTED);
         let mut edited = fields.clone();
         edited.extend(
@@ -1189,6 +1200,10 @@ fn run(
             w.track_theme();
             let tints = lince_content::tint::Tints::of(w, item);
             let tints = w.get(tints);
+            for &key in &keys {
+                let record = w.sub_record(sub, key).unwrap_or(key);
+                let _ = w.cell(record, lf);
+            }
             let (pairs, labels): (
                 Vec<(ItemId, ItemId, u32)>,
                 Vec<lince_content::vocab::OverlayShape>,

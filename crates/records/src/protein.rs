@@ -928,6 +928,14 @@ fn typed(
             let new = if list { query::list(text) } else { json!(text) };
             let old = {
                 let mut draft = st.draft.borrow_mut();
+                if path == "/include/trail_root" && draft["include"].is_null() {
+                    draft["include"] = json!({});
+                }
+                if path == "/include/trail_root"
+                    && let Some(include) = draft["include"].as_object_mut()
+                {
+                    include.entry("trail_root").or_insert(Value::Null);
+                }
                 let Some(slot) = draft.pointer_mut(path) else {
                     return;
                 };
@@ -1036,6 +1044,18 @@ fn ordering(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, index: usize) {
 }
 
 fn filters(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
+    if draft["source"] == "record" && cx.st.scope == Scope::Full {
+        caption(w, parent, "Trail root (slug or UID)", 14.0);
+        input(
+            w,
+            parent,
+            cx,
+            "/include/trail_root",
+            &query::text(&draft["include"]["trail_root"]),
+            false,
+            "Trail root",
+        );
+    }
     caption(w, parent, "Filters", 18.0);
     let source = draft["source"].as_str().unwrap_or("record");
     for (index, predicate) in draft["where"].as_array().into_iter().flatten().enumerate() {

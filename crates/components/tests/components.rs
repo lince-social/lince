@@ -244,6 +244,43 @@ fn the_record_card_hosts_the_assertion_editor_the_program_installed() {
 }
 
 #[test]
+fn a_relation_title_is_a_clipped_draggable_button_that_picks_its_record() {
+    use lince_content::reactive::RtExt;
+    use std::rc::Rc;
+    let (mut d, _) = setup();
+    let title = "Lince, the philosophy ".repeat(32);
+    d.w().store_patch(&Patch {
+        record: 7,
+        rev: 1,
+        field: 1,
+        value: Value::Text(title.clone().into()),
+    });
+    let picked = Rc::new(std::cell::Cell::new(None));
+    let read = picked.clone();
+    let name = d.w().rt.event_name(lince_components::protein::PICK_RECORD);
+    d.w().listen(name, move |_, msg| {
+        read.set(msg.payload.downcast_ref::<(u32, u64)>().copied())
+    });
+    d.w().add_item(
+        1,
+        "Trail",
+        Rc::new(|w, _, root| {
+            lince_components::card::record_card_title(w, root, 7, 3);
+        }),
+    );
+    d.place(1, [0., 0.], [320., 64.], Lod::Live);
+    d.pump();
+    d.attach();
+    let button = d.find(Role::Button, &title).unwrap();
+    assert!(d.c.w.rows.handlers[&button].drag);
+    assert!(d.c.w.fields.is_empty());
+    let [_, _, width, height] = d.node_rect(button).unwrap();
+    assert!(width <= 320. && height <= 64.);
+    d.click(Role::Button, &title).unwrap();
+    assert_eq!(picked.get(), Some((3, 7)));
+}
+
+#[test]
 fn a_relation_view_arranges_by_the_graph_and_links_its_members() {
     let (mut d, components) = setup();
     let mut def = ProteinDef::new("Tasks", "tasks", 7);

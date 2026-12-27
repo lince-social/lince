@@ -674,19 +674,16 @@ fn run_window(
         .as_ref()
         .map(|rel| crate::relation::relation_def(&scene, rel))
         .transpose()?;
-    let relation_rules = rel
-        .as_ref()
-        .and_then(|rel| crate::records::area_rules(&scene, rel.area));
-    let initial_appearance: Vec<_> = rel
-        .as_ref()
-        .map(|rel| {
-            scene
+    let initial_relation = rel.as_ref().and_then(|rel| {
+        Some(crate::adding::NewItem {
+            placement: scene.placements.get(&rel.area)?.clone(),
+            area: scene.areas.get(&rel.area).cloned(),
+            settings: scene
                 .settings_of(rel.area)
-                .filter(|(key, _)| key.starts_with("shader.appearance"))
-                .map(|(key, v)| (key.clone(), v.clone()))
-                .collect()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
         })
-        .unwrap_or_default();
+    });
     let workspace = match &rel {
         Some(rel) => scene
             .placements
@@ -1186,11 +1183,6 @@ fn run_window(
     let area_item = started.area_item;
     #[cfg(feature = "measure")]
     let echo_item = started.echo_item;
-    let area_title = rel
-        .as_ref()
-        .map(|rel| rel.title.clone())
-        .unwrap_or_default();
-    let map_area_pid = rel.as_ref().map_or(Pid::NIL, |rel| rel.area);
     let placed_elements = started.elements.clone();
     let canvas = started.canvas;
     #[cfg(feature = "measure")]
@@ -1404,74 +1396,7 @@ fn run_window(
                 );
                 crate::notice::install(&mut c.w, &workspace_elements);
                 let model = workspace_elements.model();
-                let components = if start_visible {
-                    if let (Some(item), Some(def)) = (area_item, &def) {
-                        crate::spaces::components::surface::register(
-                            &mut c.w,
-                            item,
-                            map_area_pid,
-                            workspace,
-                            &initial_appearance,
-                        );
-                        crate::boards::note_area(
-                            &mut c.w,
-                            canvas,
-                            item,
-                            map_area_pid,
-                            &area_title,
-                            &def.query,
-                        );
-                    }
-                    let components = match &def {
-                        Some(def) => crate::components::install_relation(
-                            &mut c,
-                            def,
-                            area_item.map(|i| (i, area_title.as_str())),
-                            &[],
-                        ),
-                        None => lince_components::Components::install(&mut c.w),
-                    };
-                    if let (Some(item), Some(rules)) = (area_item, &relation_rules) {
-                        crate::records::restore_rules(&mut c.w, item, rules);
-                    }
-                    components
-                } else {
-                    let components = lince_components::Components::install(&mut c.w);
-                    if let (Some(item), Some(def)) = (area_item, &def) {
-                        let (t, d, title, rules) = (
-                            components.clone(),
-                            def.clone(),
-                            area_title.clone(),
-                            relation_rules.clone(),
-                        );
-                        crate::spaces::later(
-                            &mut c.w,
-                            canvas,
-                            Box::new(move |w: &mut lince_content::world::World| {
-                                crate::spaces::components::surface::register(
-                                    w,
-                                    item,
-                                    map_area_pid,
-                                    workspace,
-                                    &initial_appearance,
-                                );
-                                crate::boards::note_area(
-                                    w,
-                                    canvas,
-                                    item,
-                                    map_area_pid,
-                                    &title,
-                                    &d.query,
-                                );
-                                t.declare(w, item, &title, lince_components::Kind::ProteinArea(d));
-                                if let Some(rules) = &rules {
-                                    crate::records::restore_rules(w, item, rules);
-                                }
-                            }),
-                        );
-                    }
-                    components
-                };
+                let components = lince_components::Components::install(&mut c.w);
                 crate::effect_editor::install(&mut c.w, components.docs.clone(), effect_uids);
                 components
                     .sessions
@@ -1493,6 +1418,27 @@ fn run_window(
                     adder: Some(adder.clone()),
                     sands: Default::default(),
                 }));
+                if let (Some(item), Some(initial), Some(def)) = (area_item, initial_relation, &def)
+                {
+                    let sub = def.sub;
+                    let declare = move |w: &mut lince_content::world::World| {
+                        let pid = initial.placement.pid;
+                        crate::areas::placed(w, item, pid);
+                        crate::spaces::components::surface::register(
+                            w,
+                            item,
+                            pid,
+                            workspace,
+                            &initial.settings,
+                        );
+                        crate::records::declare_drawn_protein(w, item, &initial, canvas, sub);
+                    };
+                    if start_visible {
+                        declare(&mut c.w);
+                    } else {
+                        crate::spaces::later(&mut c.w, canvas, Box::new(declare));
+                    }
+                }
                 c.w.set(model.store, crate::store::catalogue());
                 #[cfg(target_os = "linux")]
                 if let Some(link) = &automation {

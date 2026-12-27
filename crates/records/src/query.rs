@@ -543,6 +543,25 @@ pub fn compile(q: &Value) -> Result<Value, String> {
     }
     let mut q = q.clone();
     normalize(&mut q, "")?;
+    if let Some(root) = q["include"]["trail_root"].as_str() {
+        if root.trim().is_empty() {
+            if let Some(include) = q["include"].as_object_mut() {
+                include.remove("trail_root");
+            }
+        } else {
+            if !q["aggregate"].is_null() {
+                return Err("Remove aggregation to follow a trail".into());
+            }
+            if q["include"]["links"].is_null() {
+                q["include"]["links"] = json!({"kinds":["*"], "direction":"both", "depth":1});
+            }
+            if let Some(fields) = q["fields"].as_array_mut()
+                && !fields.iter().any(|field| field == "links")
+            {
+                fields.push(json!("links"));
+            }
+        }
+    }
     options(&q)?;
     if q["limit"].as_u64() == Some(0) {
         return Err("Limit must be positive; leave it blank for unlimited rows".into());
@@ -665,6 +684,21 @@ pub fn shown(v: &Value) -> (String, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_trail_adds_links_and_keeps_the_origin_and_limit() {
+        let mut q = default_query();
+        q["where"] = json!([{"all":[{"file_origin_eq":"institute"}]}]);
+        q["fields"] = json!(["head"]);
+        q["include"]["trail_root"] = json!("philosophy");
+        let trail = compile(&q).unwrap();
+        assert_eq!(trail["where"], q["where"]);
+        assert_eq!(trail["limit"], 100);
+        assert_eq!(trail["fields"], json!(["head", "links"]));
+        assert_eq!(trail["include"]["links"]["kinds"], json!(["*"]));
+        q["include"]["trail_root"] = json!(" ");
+        assert_eq!(compile(&q).unwrap()["include"], json!({}));
+    }
 
     #[test]
     fn a_new_protein_compiles_and_each_source_starts_as_it_offers() {

@@ -27,6 +27,7 @@ expect label "Solid properties" absent
 snapshot "open"
 click button "New part"
 wait for label "Part volume" value "no body yet"
+expect image "Part section" absent
 click field "Hole x"
 settle 0.4
 snapshot "holes"

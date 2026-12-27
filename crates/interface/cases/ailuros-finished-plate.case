@@ -28,6 +28,7 @@ type "8 mm"
 click button "Extrude" in "Ailuros Project"
 click button "Accept change" in "Ailuros Project"
 wait for label "Part volume" in "Ailuros Project" number 25600 within 0.01
+wait for image "Part section" in "Ailuros Project"
 click field "Hole diameter" in "Ailuros Project"
 key Ctrl+A
 type "4 mm"

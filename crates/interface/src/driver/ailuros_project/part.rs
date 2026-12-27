@@ -764,40 +764,51 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
 }
 
 fn part_details(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
-    let picture = w.image_canvas(SECTION);
-    let image = w.image(
-        section,
-        LayoutStyle::default().fixed(SECTION[0] as f32, SECTION[1] as f32),
-        Visual::NONE,
-        picture,
-        ImageFit::Fill,
-    );
-    w.semantics(
-        image,
-        Semantics {
-            role: Role::Image,
-            name: Some("Part section".into()),
-            ..Default::default()
+    let (v, e) = (view.clone(), editor.clone());
+    let pixels = w.memo(move |w| {
+        let _ = w.get(e.tick);
+        let shared = v.shared(w)?;
+        let _ = w.get(shared.turn);
+        let render = |built: &Built| (built.solid.volume_mm3 > 0.).then(|| section_pixels(built));
+        if let Some(proposal) = e.proposal.borrow().as_ref()
+            && proposal.owner.ptr_eq(&Rc::downgrade(&shared))
+            && let Ok(preview) = &proposal.preview.after
+        {
+            return render(preview);
+        }
+        let (_, history, _) = current(&shared, &e)?;
+        render(&cad::evaluate(&history).ok()?)
+    });
+    let host = look::column(w, section, 0.);
+    look::keyed(
+        w,
+        host,
+        move |w| w.read(pixels).map(|_| ()).into_iter().collect(),
+        move |w, parent, _| {
+            let picture = w.image_canvas(SECTION);
+            let image = w.image(
+                parent,
+                LayoutStyle::default().fixed(SECTION[0] as f32, SECTION[1] as f32),
+                Visual::NONE,
+                picture,
+                ImageFit::Fill,
+            );
+            w.semantics(
+                image,
+                Semantics {
+                    role: Role::Image,
+                    name: Some("Part section".into()),
+                    ..Default::default()
+                },
+            );
+            w.effect(move |w| {
+                if let Some(data) = w.read(pixels) {
+                    w.set_image_pixels(picture, SECTION, data);
+                }
+            });
+            image
         },
     );
-    {
-        let (v, e) = (view.clone(), editor.clone());
-        w.effect(move |w| {
-            let _ = w.get(e.tick);
-            let shown = v.shared(w).and_then(|shared| {
-                let _ = w.get(shared.turn);
-                let previewed = e
-                    .proposal
-                    .borrow()
-                    .as_ref()
-                    .and_then(|p| p.preview.after.as_ref().ok().cloned());
-                previewed.or_else(|| {
-                    current(&shared, &e).and_then(|(_, history, _)| cad::evaluate(&history).ok())
-                })
-            });
-            w.set_image_pixels(picture, SECTION, section_pixels(shown.as_ref()));
-        });
-    }
     status(
         w,
         section,
@@ -1849,40 +1860,83 @@ fn solid_text(built: &Built) -> String {
     )
 }
 
-fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
-    let [width, height] = [SECTION[0] as usize, SECTION[1] as usize];
-    let mut pixels = vec![0u8; width * height * 4];
-    let body = built.filter(|b| b.solid.volume_mm3 > 0.);
-    for y in 0..height {
-        for x in 0..width {
-            let mut colour = [32, 36, 40, 255];
-            if let Some(b) = body {
-                let [ex, ey, ez] = b.solid.extent_mm;
-                let (sx, sz) = (ex[1] - ex[0], ez[1] - ez[0]);
-                let scale = (232. / sx).min(82. / sz);
-                let cx = (ex[0] + ex[1]) / 2.;
-                let ys = b
-                    .solid
-                    .holes
-                    .first()
-                    .map_or((ey[0] + ey[1]) / 2., |h| h.centre_mm[1]);
-                let px = cx + (x as f64 - 127.5) / scale;
-                let pz = ez[0] + (89.5 - y as f64) / scale;
-                let inside = px >= ex[0] && px <= ex[1] && pz >= ez[0] && pz <= ez[1];
-                let drilled = b.solid.holes.iter().any(|h| {
-                    let r = h.diameter_mm / 2.;
-                    let dy = ys - h.centre_mm[1];
-                    dy.abs() < r
-                        && (px - h.centre_mm[0]).abs() < (r * r - dy * dy).sqrt()
-                        && pz >= h.span_mm[0]
-                        && pz <= h.span_mm[1]
-                });
-                if inside && !drilled {
-                    colour = [90, 173, 189, 255];
+fn section_pixels(b: &Built) -> Arc<[u8]> {
+    use lince_world::cad::solid::Step;
+
+    let [width, height] = SECTION.map(|v| v as usize);
+    let empty = [32u8, 36, 40, 255];
+    let mut pixels = empty.repeat(width * height);
+    let [ex, ey, ez] = b.solid.extent_mm;
+    let scale = (232. / (ex[1] - ex[0])).min(82. / (ez[1] - ez[0]));
+    let cx = (ex[0] + ex[1]) / 2.;
+    let ys = b
+        .solid
+        .holes
+        .first()
+        .map_or((ey[0] + ey[1]) / 2., |h| h.centre_mm[1]);
+    let at = |x: f64| ((x - cx) * scale + 127.5).ceil().clamp(0., width as f64) as usize;
+    let z = |y: usize| ez[0] + (89.5 - y as f64) / scale;
+    let mut paint = |row: usize, lo: f64, hi: f64, material: bool| {
+        let range = (row * width + at(lo)) * 4..(row * width + at(hi)) * 4;
+        let colour = if material { [90, 173, 189, 255] } else { empty };
+        for pixel in pixels[range].chunks_exact_mut(4) {
+            pixel.copy_from_slice(&colour);
+        }
+    };
+    let plate = b.bodies.first().copied().map(cad::body_key);
+    for step in &b.program.steps {
+        match step {
+            Step::Extrude {
+                body,
+                frame,
+                region,
+                height_mm,
+                top_scale,
+            } => {
+                let material = plate.as_ref() == Some(body);
+                let outline = region.outer.polyline();
+                let mut crossings = Vec::new();
+                for row in 0..height {
+                    let t = (z(row) - frame.origin[2]) / height_mm;
+                    if !(0. ..=1.).contains(&t) {
+                        continue;
+                    }
+                    let factor = 1. + (top_scale - 1.) * t;
+                    let y = (ys - frame.origin[1]) / factor;
+                    crossings.clear();
+                    for pair in outline.windows(2) {
+                        let (a, b) = (pair[0], pair[1]);
+                        if (a[1] > y) != (b[1] > y) {
+                            let x = a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+                            crossings.push(frame.origin[0] + x * factor);
+                        }
+                    }
+                    crossings.sort_by(f64::total_cmp);
+                    for pair in crossings.chunks_exact(2) {
+                        paint(row, pair[0], pair[1], material);
+                    }
                 }
             }
-            let start = 4 * (width * y + x);
-            pixels[start..start + 4].copy_from_slice(&colour);
+            Step::Hole {
+                origin,
+                direction,
+                diameter_mm,
+                depth_mm,
+                ..
+            } => {
+                let half = (diameter_mm / 2.).powi(2) - (ys - origin[1]).powi(2);
+                if half <= 0. {
+                    continue;
+                }
+                let dx = half.sqrt();
+                for row in 0..height {
+                    let distance = (z(row) - origin[2]) * direction[2];
+                    if distance >= 0. && depth_mm.is_none_or(|depth| distance <= depth) {
+                        paint(row, origin[0] - dx, origin[0] + dx, false);
+                    }
+                }
+            }
+            _ => {}
         }
     }
     pixels.into()
@@ -1891,6 +1945,33 @@ fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_section_shows_blind_drill_direction_and_the_remaining_pocket_floor() {
+        let mm = |v| Parameter::of(v, "mm").unwrap();
+        let mut part = cad::plate(80., 40., 8., 4.).unwrap();
+        let bottom = cad::Reference::new(FeatureId(3), "face", "bottom");
+        part.features[3].inputs = vec![bottom];
+        part.features[3]
+            .parameters
+            .insert("depth_mm".into(), mm(2.));
+        let visible = |part: &History, x: usize, y: usize| {
+            let pixels = section_pixels(&cad::rebuild(part).unwrap());
+            pixels[4 * (y * SECTION[0] as usize + x)] == 90
+        };
+        assert!(!visible(&part, 127, 86));
+        assert!(visible(&part, 127, 78));
+        part.push(
+            FeatureKind::Shell,
+            vec![cad::Reference::new(FeatureId(3), "face", "top")],
+            BTreeMap::from([("thickness_mm".into(), mm(2.))]),
+        )
+        .unwrap();
+        assert!(!visible(&part, 127, 86));
+        assert!(visible(&part, 160, 86));
+        assert!(!visible(&part, 160, 78));
+        assert!(visible(&part, 241, 78));
+    }
 
     fn part_edit(path: &str, history: &History) -> Edit {
         Edit::Part {

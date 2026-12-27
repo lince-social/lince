@@ -1386,6 +1386,9 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.drag || h.drag_out.is_some() || h.preview_drag.is_some() || h.held.is_some() {
                 flags |= hit_flags::DRAG;
             }
+            if h.drag && h.click.is_some() {
+                flags |= hit_flags::MOVE_ON_DRAG;
+            }
             if h.edit_body {
                 flags |= hit_flags::EDIT_BODY;
             }

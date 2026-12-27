@@ -280,6 +280,63 @@ fn context_click_opens_a_menu_but_a_right_drag_moves_the_item() {
 }
 
 #[test]
+fn a_card_click_opens_it_and_a_left_drag_only_moves_it() {
+    let (mut stage, mut content, item) = start();
+    send_txn(&mut content, 1, 0, |t| {
+        t.items.push(ItemUpdate {
+            item,
+            hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect(
+                [0., 0., 200., 100.],
+                NodeRef(7),
+                3,
+                hit_flags::CLICK | hit_flags::DRAG | hit_flags::MOVE_ON_DRAG,
+                CursorShape::Text,
+            )]))),
+            ..Default::default()
+        })
+    });
+    on_screen(&mut stage, item, 1);
+    let left = |stage: &mut StageHandle, end: [f64; 2]| {
+        for (pos, kind) in [
+            (
+                [400., 240.],
+                PointerCtl::Press {
+                    button: button::LEFT,
+                },
+            ),
+            (end, PointerCtl::Motion),
+            (
+                end,
+                PointerCtl::Release {
+                    button: button::LEFT,
+                },
+            ),
+        ] {
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos,
+                kind,
+            });
+        }
+    };
+    left(&mut stage, [401., 240.]);
+    let clicked = |event: &UiEvent| {
+        matches!(event, UiEvent::Pointer {
+        item: target, node: NodeRef(7), bind_gen: 3, kind: PointerKind::Release { button: button::LEFT }, ..
+    } if *target == item)
+    };
+    assert!(events(&mut content, PATIENCE, clicked).iter().any(clicked));
+    left(&mut stage, [430., 250.]);
+    wait(&mut stage, "drag moves the card", |stage| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::ItemBox { item, reply: tx });
+        rx.recv_timeout(PATIENCE).unwrap().unwrap().0 == [30., 10.]
+    });
+    assert!(!heard(&mut stage, &mut content).iter().any(clicked));
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn the_wheel_zooms_by_1_2_per_step_around_the_pointer_over_the_background() {
     let (mut stage, _content, _item) = start();
     let p0 = stage.probe(0).expect("probe");

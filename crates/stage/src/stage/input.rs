@@ -245,7 +245,8 @@ pub(crate) enum RoutedEv {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Grab {
     None,
-    Context {
+    PendingClick {
+        button: u32,
         hit: Hit,
         movable: bool,
     },
@@ -2993,7 +2994,12 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_motion(&mut self, o: usize, pos: [f64; 2], t_dev: Ns) {
-        if let Grab::Context { hit, movable } = self.seat.grab {
+        if let Grab::PendingClick {
+            hit,
+            movable,
+            button,
+        } = self.seat.grab
+        {
             if self.released_as_click(pos) {
                 return;
             }
@@ -3011,13 +3017,13 @@ impl<H: Host> Stage<H> {
                     Gesture::Move,
                     Some(row),
                     self.shell.views[view as usize].is_overlay(),
-                    button::RIGHT,
+                    button,
                 );
-                self.begin_item_move(o, hit, button::RIGHT);
+                self.begin_item_move(o, hit, button);
             }
         }
         match self.seat.grab {
-            Grab::Context { .. } => return,
+            Grab::PendingClick { .. } => return,
             Grab::Look { view, last } => {
                 self.camera_look(view, [pos[0] - last[0], pos[1] - last[1]]);
                 self.seat.grab = Grab::Look { view, last: pos };
@@ -3425,11 +3431,17 @@ impl<H: Host> Stage<H> {
         self.tooltips_pressed();
         self.seat.press_at = pos;
         self.seat.press_output = o;
-        if menu {
+        let move_card = btn == button::LEFT
+            && g == Gesture::Content
+            && matches!(hit, Hit::Item {row, region: Some((_, _, flags, ..)), ..}
+                if flags & hit_flags::MOVE_ON_DRAG != 0 && !self.tiled_member(row)
+                    && !self.workspace_control_locked(row));
+        if menu || move_card {
             self.input_seq += 1;
-            self.seat.grab = Grab::Context {
+            self.seat.grab = Grab::PendingClick {
                 hit,
-                movable: g == Gesture::Move,
+                button: btn,
+                movable: move_card || g == Gesture::Move,
             };
             return;
         }
@@ -3668,8 +3680,17 @@ impl<H: Host> Stage<H> {
         let seq = self.input_seq;
         let now = now_ns();
         match grab {
-            Grab::Context { hit, .. } if btn == button::RIGHT || btn == 0 => {
-                if btn == button::RIGHT
+            Grab::PendingClick {
+                hit,
+                button: pressed,
+                ..
+            } if btn == pressed || btn == 0 => {
+                let required = if pressed == button::LEFT {
+                    hit_flags::MOVE_ON_DRAG
+                } else {
+                    hit_flags::CONTEXT
+                };
+                if btn == pressed
                     && self.released_as_click(pos)
                     && let Hit::Item {
                         item,
@@ -3684,10 +3705,34 @@ impl<H: Host> Stage<H> {
                         },
                     ) = self.press_hit(o, pos)
                     && (item, node, generation) == (owner, target, bind_gen)
-                    && flags & hit_flags::CONTEXT != 0
+                    && flags & required != 0
                     && self.gate_allows(&current, Gesture::Content)
                 {
-                    self.send_pointer(item, node, bind_gen, PointerKind::Context, q, t_dev);
+                    if pressed == button::LEFT {
+                        self.set_focus(Target::Native(item), false);
+                        self.pick_released(item, node, true);
+                        self.send_pointer(
+                            item,
+                            node,
+                            bind_gen,
+                            PointerKind::Press {
+                                button: pressed,
+                                clicks: 1,
+                            },
+                            q,
+                            t_dev,
+                        );
+                        self.send_pointer(
+                            item,
+                            node,
+                            bind_gen,
+                            PointerKind::Release { button: pressed },
+                            q,
+                            t_dev,
+                        );
+                    } else {
+                        self.send_pointer(item, node, bind_gen, PointerKind::Context, q, t_dev);
+                    }
                 }
             }
             Grab::Content {
@@ -5725,7 +5770,7 @@ impl<H: Host> Stage<H> {
                 self.seat.grab = Grab::None;
             }
             Grab::PreviewDrag { .. } => self.end_preview_drag(None),
-            Grab::Context { .. } | Grab::Pan { .. } | Grab::Select { .. } | Grab::None => {
+            Grab::PendingClick { .. } | Grab::Pan { .. } | Grab::Select { .. } | Grab::None => {
                 self.seat.grab = Grab::None
             }
         }
@@ -5783,7 +5828,7 @@ impl<H: Host> Stage<H> {
             {
                 self.pointer_release(o, pos, 0, now)
             }
-            Grab::Context { hit, .. } if hit.view() == view => self.seat.grab = Grab::None,
+            Grab::PendingClick { hit, .. } if hit.view() == view => self.seat.grab = Grab::None,
             Grab::Pan { view: v, .. } if v == view => self.seat.grab = Grab::None,
             Grab::Look { view: v, .. } if v == view => {
                 self.camera_looking(v, false);
@@ -6685,6 +6730,7 @@ mod tests {
 
     #[test]
     fn going_inactive_cancels_a_hand_drag_back_to_its_start() {
+        use super::HandMotion::*;
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::shell::placements::{Authority, Pose};
 
@@ -6730,7 +6776,6 @@ mod tests {
     fn keyboard_focus_loss_rejects_a_projected_release_and_clears_the_hand_cursor() {
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::shell::placements::{Authority, Pose};
-        use super::HandMotion::*;
         let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
         let (stage, _grants, results) = spawn_null(NullStageConfig::default(), ends, |s| {
             let ws = s.add_workspace();

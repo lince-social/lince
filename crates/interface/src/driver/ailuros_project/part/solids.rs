@@ -6,7 +6,7 @@ use std::sync::Arc;
 use lince_content::image::ImageFit;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Visual};
 use lince_content::world::World;
 use lince_controls::look;
 use lince_laboratory::bracket::solids as evaluator;
@@ -16,8 +16,8 @@ use lince_world::cad::history::{self as cad, History, Reference, body_key};
 use lince_world::cad::solid::{Evaluation, FaceMatch};
 use lince_world::cad_history::Match;
 
-use super::super::{Castle, caption};
-use super::{DRAWING, Editor, current, propose, status, value_line};
+use super::super::Castle;
+use super::{DRAWING, Editor, current, propose, status, text_field, value_line};
 
 pub(super) struct Solids {
     result: Signal<Arc<str>>,
@@ -62,15 +62,7 @@ impl Solids {
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
     let solids = editor.solids.clone();
     let row = look::wrap_row(w, section);
-    caption(w, row, "Solid command");
-    let command = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(320.)),
-        "Solid command",
-        "",
-        256,
-    );
+    let command = text_field(w, row, "Solid command", 320., 256);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Add solid feature", move |w| {
@@ -123,24 +115,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Evaluated body");
-    let body_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(120.)),
-        "Evaluated body",
-        "",
-        64,
-    );
-    caption(w, row, "Evaluated section");
-    let section_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(120.)),
-        "Evaluated section",
-        "",
-        64,
-    );
+    let body_field = text_field(w, row, "Evaluated body", 120., 64);
+    let section_field = text_field(w, row, "Evaluated section", 120., 64);
     {
         let (s, v, e) = (solids.clone(), view.clone(), editor.clone());
         look::button(w, row, "Show body", move |w| {
@@ -175,15 +151,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Feature order");
-    let order = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(320.)),
-        "Feature order",
-        "",
-        256,
-    );
+    let order = text_field(w, row, "Feature order", 320., 256);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Change order", move |w| {
@@ -214,24 +182,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         Some((_, history, _)) => choices_text(&history),
     });
     let row = look::wrap_row(w, section);
-    caption(w, row, "Split face");
-    let face_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(160.)),
-        "Split face",
-        "",
-        128,
-    );
-    caption(w, row, "Descendant");
-    let descendant_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(60.)),
-        "Descendant",
-        "",
-        8,
-    );
+    let face_field = text_field(w, row, "Split face", 160., 128);
+    let descendant_field = text_field(w, row, "Descendant", 60., 8);
     {
         let (v, e, s) = (view.clone(), editor.clone(), solids.clone());
         look::button(w, row, "Show descendants", move |w| {

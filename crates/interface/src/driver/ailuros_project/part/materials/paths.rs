@@ -415,9 +415,7 @@ pub(super) fn controls(
         "Use the assigned electrical property at DC. Choose resistor R1 on the sheet or wire W1 in Power. Enter length mm, width mm, thickness µm and temperature °C.",
     );
     let row = look::wrap_row(w, section);
-    caption(w, row, "Electrical target");
     let target_field = field(w, row, "Electrical target", "", 115.);
-    caption(w, row, "Strip dimensions");
     let dims = field(w, row, "Strip dimensions", "", 160.);
     let (v, ed, m) = (view.clone(), editor.clone(), m.clone());
     look::button(w, row, "Use property", move |w| {

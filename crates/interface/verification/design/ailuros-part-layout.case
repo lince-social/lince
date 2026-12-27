@@ -30,3 +30,9 @@ wait for label "Part volume" value "no body yet"
 click field "Hole x"
 settle 0.4
 snapshot "holes"
+click field "Property unit"
+settle 0.4
+snapshot "material"
+click field "Observation metadata"
+settle 0.4
+snapshot "metadata"

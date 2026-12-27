@@ -23,7 +23,7 @@ use lince_world::cad::edit::{
 use lince_world::cad::history::{self as cad, Built, FeatureId, FeatureKind, History, Parameter};
 use lince_world::cad::sketch;
 
-use super::{Castle, Shared, caption, group, object_row, value};
+use super::{Castle, Shared, group, object_row, value};
 
 pub(super) mod exchange;
 pub(crate) mod materials;
@@ -172,15 +172,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Bracket IFC");
-    let ifc_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(220.)),
-        "Bracket IFC",
-        "",
-        1024,
-    );
+    let ifc_field = text_field(w, row, "Bracket IFC", 220., 1024);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Migrate bracket", move |w| {
@@ -720,15 +712,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "Part STEP");
-    let step_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(220.)),
-        "Part STEP",
-        "",
-        1024,
-    );
+    let step_field = text_field(w, row, "Part STEP", 220., 1024);
     {
         let (v, e) = (view.clone(), editor.clone());
         look::button(w, row, "Compare kernels", move |w| {
@@ -1516,6 +1500,11 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Edit
             }
         },
     );
+}
+
+fn text_field(w: &mut World, row: NodeIdx, name: &str, width: f32, limit: usize) -> NodeIdx {
+    let column = look::form_column(w, row, width.clamp(116., 260.));
+    look::field(w, column, name, "", limit)
 }
 
 fn labeled_field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {

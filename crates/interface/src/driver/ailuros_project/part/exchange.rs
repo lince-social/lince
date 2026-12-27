@@ -7,7 +7,6 @@ use std::sync::Arc;
 use lince_ailuros_project::session::{Session, sha256_hex};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
-use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
 use lince_laboratory::bracket::solids as evaluator;
@@ -20,8 +19,8 @@ use lince_world::cad::exchange::{
 use lince_world::cad::history::{self as cad, FeatureKind, History};
 use lince_world::cad::solid::{Axis, Frame, Program, Step};
 
-use super::super::{Castle, caption, value};
-use super::{Editor, Proposal, current, labeled_field, status};
+use super::super::{Castle, value};
+use super::{Editor, Proposal, current, labeled_field, status, text_field};
 
 const PRODUCER: &str = "Lince brepkit cad.exchange/1";
 
@@ -41,15 +40,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     });
 
     let row = look::wrap_row(w, section);
-    caption(w, row, "STEP file");
-    let file_field = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(220.)),
-        "STEP file",
-        "",
-        1024,
-    );
+    let file_field = text_field(w, row, "STEP file", 220., 1024);
     let name_field = labeled_field(w, row, "Import name", "foreign", 110.);
     {
         let (v, e, ex) = (view.clone(), editor.clone(), ex.clone());

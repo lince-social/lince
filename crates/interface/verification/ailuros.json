@@ -2648,6 +2648,21 @@
      "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
     },
     {
+     "claim": "Carry the remaining plate volume through STEP readback and assembly mass",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_finished_plate"
+     },
+     "positive": "Drill a 4 mm bore near a corner, chamfer the corner by 14 mm, export the part and assign a material",
+     "failure": "Subtract the removed bore a second time or keep it as a mount",
+     "expected": "The editor, evaluator and STEP readback report 24816 mm³ with no mount. One occurrence weighs 0.062040 kg",
+     "independent": "Multiply the remaining area of 80 × 40 − 14²/2 mm² by 8 mm and convert to mass at 2500 kg/m³",
+     "units": "mm³ and kg",
+     "tolerance": "Displayed volume and mass to six decimal places in kg",
+     "evidence": "Accepted volume, mount list, evaluation, STEP receipt, part mass and assembly subtotal",
+     "limits": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9"
+    },
+    {
      "claim": "Import, extend and invalidate exports",
      "kind": "authoring",
      "test": {

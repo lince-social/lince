@@ -55,7 +55,8 @@ jobs:
             -p lince-components -p lince-workspace -p lince-sands -p lince-life -p lince-fiote-castle -p lince-i18n -p lince-spaces \
             --test assertions --test components --test dynamics --test composition_stage --test null_stage --test controls --test create --test view --test protein --test edit_panel --test overlays \
             --test karma --test karma_panels --test karma_sim --test ext
-          cargo test --locked -p lince-stage --lib present::governor::tests
+          cargo test --locked -p lince-stage --lib -- present::governor::tests shell::screen::
+          cargo test --locked -p lince-cell-services --lib fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order
           cargo test --locked -p lince-laboratory --test workspace_references laminar_channel
           cargo test --locked --no-fail-fast -p engine -p lince-fiote --test area_transition --test transfer_agreement --test transfer_balances --test transfer_receipts --test karma_transfer_targets --test karma_transfer_states --test castle_ledger
   desktop:

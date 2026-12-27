@@ -3711,6 +3711,13 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
             "failed",
             "The canvas changed. Fiote needs to check your edits again.",
         ),
+        (
+            "new-turn-save",
+            true,
+            engine::canvas::WorkspaceCall::INSPECT_AGAIN,
+            "failed",
+            "Fiote needs to check your edits again in this turn.",
+        ),
     ] {
         timeline
             .native_activity(
@@ -3737,7 +3744,7 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
         assert_eq!(task["status"], status);
         assert_eq!(task["preview"], preview);
         assert!(task["workspace_reply"].is_null());
-        if matches!(id, "save" | "stale-save") {
+        if matches!(id, "save" | "stale-save" | "new-turn-save") {
             assert_eq!(task["workspace_recheck"], row.uid);
             rejected.push(row.uid.clone());
         } else {

@@ -8,13 +8,9 @@ on:
         type: boolean
         default: false
       publish_release:
-        description: Publish the built release on main or a version tag
+        description: Required for every release. Keep enabled so main updates the signed release and main-binary for lin.
         type: boolean
-        default: false
-      cached_lto:
-        description: Reuse ThinLTO objects for an unpublished Linux build
-        type: boolean
-        default: false
+        default: true
       expected_revision:
         description: Optional commit required by the ship command
         type: string
@@ -45,12 +41,16 @@ jobs:
     timeout-minutes: 180
     env:
       BUILD_TARGET: ${{ matrix.target }}
-      CACHED_LTO: ${{ inputs.cached_lto && !inputs.publish_release && matrix.target == 'x86_64-unknown-linux-gnu' }}
       RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('rolling-{0}-{1}', github.run_number, github.run_id) }}
     defaults:
       run:
         shell: bash
     steps:
+      - name: Require publication on main or a version tag
+        if: ${{ !inputs.publish_release || (github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v')) }}
+        run: |
+          echo "::error::Release Build always publishes. Select main or a version tag and keep publication enabled."
+          exit 1
       - name: Verify the requested commit
         if: inputs.expected_revision != '' && inputs.expected_revision != github.sha
         run: |
@@ -68,34 +68,14 @@ jobs:
           python-version: '3.12'
       - name: Identify the corresponding source
         run: |
-          if [[ "${{ inputs.publish_release }}" == true ]]; then
-            url="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/lince-source.tar.gz"
-          else
-            url="https://github.com/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz"
-          fi
-          echo "LINCE_SOURCE_URL=$url" >> "$GITHUB_ENV"
+          echo "LINCE_SOURCE_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/lince-source.tar.gz" >> "$GITHUB_ENV"
       - uses: ./.github/actions/rust-artifacts
         if: runner.os == 'Linux'
         with:
           scope: linux-release
           save: 'true'
-      - name: Restore optimized desktop objects
-        if: env.CACHED_LTO == 'true'
-        uses: actions/cache@v4
-        with:
-          path: target/${{ env.BUILD_TARGET }}/release/thinlto/llvmcache-*
-          key: lince-thinlto-${{ env.BUILD_TARGET }}-${{ hashFiles('rust-toolchain.toml', 'crates/xtask/src/park.rs') }}-${{ github.sha }}
-          restore-keys: lince-thinlto-${{ env.BUILD_TARGET }}-${{ hashFiles('rust-toolchain.toml', 'crates/xtask/src/park.rs') }}-
       - name: Build Lince
-        run: |
-          if [[ "$CACHED_LTO" == true ]]; then
-            cargo run --locked -p xtask -- release --desktop-only --cached --target "$BUILD_TARGET"
-            objects=$(find "target/$BUILD_TARGET/release/thinlto" -name 'llvmcache-*' -type f | wc -l)
-            (( objects > 0 ))
-            echo "Cached release link produced or retained $objects ThinLTO objects." >> "$GITHUB_STEP_SUMMARY"
-          else
-            cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --timings
-          fi
+        run: cargo build --locked --release --target "$BUILD_TARGET" -p lince --bin lince --timings
       - name: Package one executable and its notices
         run: python -B .github/scripts/desktop_release.py package
       - uses: actions/upload-artifact@v4
@@ -139,7 +119,6 @@ jobs:
 
   publish:
     needs: application
-    if: inputs.publish_release && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     permissions:
       contents: write
     uses: ./.github/workflows/release-publish.yml

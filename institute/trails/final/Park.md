@@ -1,8 +1,8 @@
 # Park
 
-## Already checked before login
+## Before login
 
-[Linux `9455d40f3`](https://github.com/lince-social/lince/actions/runs/52121853946) passed 111 steps covering layout, typing, clicks, Geist replay, rule installation and undo. Two virtual displays and a moving Wayland client worked on Iris Xe. Repeat the [release check](../../packaging/linux/park.md#checks-and-current-limits) only for a new binary. Allow about 30 seconds.
+Run the [release check](../../packaging/linux/park.md#checks-and-current-limits) once per published binary. Allow about 30 seconds for layout, typing, clicks, Geist replay, rule installation and undo, plus two virtual displays and a moving Wayland client. Reuse the results when the Park login package matches the tested revision in `target/park-check-*/build.json`.
 
 ## In Park · about 15 minutes unattended
 

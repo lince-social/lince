@@ -5,6 +5,7 @@ pub struct FocusPolicy {
     pub click: bool,
     pub pointer_follow: bool,
     pub warp: bool,
+    pub on_open: bool,
 }
 
 impl Default for FocusPolicy {
@@ -13,6 +14,7 @@ impl Default for FocusPolicy {
             click: true,
             pointer_follow: false,
             warp: false,
+            on_open: true,
         }
     }
 }
@@ -217,13 +219,14 @@ mod tests {
     }
 
     #[test]
-    fn the_default_policy_is_click_to_focus() {
+    fn windows_take_focus_on_open_and_on_click_by_default() {
         assert_eq!(
             FocusPolicy::default(),
             FocusPolicy {
                 click: true,
                 pointer_follow: false,
-                warp: false
+                warp: false,
+                on_open: true,
             }
         );
     }

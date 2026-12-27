@@ -3,6 +3,7 @@ use crate::input::gesture::Mode;
 use crate::input::route::Target;
 use crate::shell::placements::Row;
 use crate::stage::Stage;
+use lince_scene::PlacementFlags;
 use lince_wire::UiEvent;
 use lince_wire::input::FocusPolicy;
 use lince_wire::screen::command;
@@ -33,6 +34,24 @@ impl<H: Host> Stage<H> {
 
     pub fn focus_policy(&self) -> FocusPolicy {
         self.shell.focus.policy
+    }
+
+    pub fn focus_opened_window(&mut self, window: lince_wire::WindowId, rule: Option<bool>) {
+        let Some(row) = self.window_row(window) else {
+            return;
+        };
+        if !rule.unwrap_or(self.shell.focus.policy.on_open)
+            || self.key_owner().is_some()
+            || self.shell.recent.session.is_some()
+            || !self.row_shown(row)
+            || self.shell.placements.hidden(row)
+            || self.shell.tiling.bits(row) & PlacementFlags::NON_INTERACTIVE != 0
+        {
+            return;
+        }
+        self.tiling_look(self.shell.placements.workspace[row as usize]);
+        self.shell.focus.warp = None;
+        self.set_focus(Target::Program(window), false);
     }
 
     pub(crate) fn focus_toggle(&mut self) {
@@ -206,6 +225,103 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn opening_focus_respects_rules_visibility_and_keyboard_ownership() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::Pose;
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let other = s.add_workspace();
+            s.add_view(0, ws);
+            let mut map = |at| {
+                s.map_window(at, Pose::flat(0., 0.), [100., 100.], &[])
+                    .unwrap()
+            };
+            let a = map(ws);
+            let b = map(ws);
+            let background = map(other);
+            s.focus_opened_window(a, None);
+            assert_eq!(s.seat.router.focus(), Target::Program(a));
+            s.focus_opened_window(b, Some(false));
+            assert_eq!(s.seat.router.focus(), Target::Program(a));
+            s.focus_opened_window(b, None);
+            assert_eq!(s.seat.router.focus(), Target::Program(b));
+
+            s.set_focus_policy(FocusPolicy {
+                on_open: false,
+                ..FocusPolicy::default()
+            });
+            s.focus_opened_window(a, None);
+            assert_eq!(s.seat.router.focus(), Target::Program(b));
+            s.focus_opened_window(a, Some(true));
+            assert_eq!(s.seat.router.focus(), Target::Program(a));
+            s.focus_opened_window(background, Some(true));
+            assert_eq!(s.seat.router.focus(), Target::Program(a));
+            assert_eq!(s.shown_workspace(0), Some(ws));
+
+            s.screen.modal = Some(1);
+            s.focus_opened_window(b, Some(true));
+            assert_eq!(s.seat.router.focus(), Target::Program(a));
+            s.screen.modal = None;
+            s.set_window_flags(b, PlacementFlags(PlacementFlags::MINIMISED));
+            s.focus_opened_window(b, Some(true));
+            assert_eq!(s.seat.router.focus(), Target::Program(a));
+            s.set_window_flags(b, PlacementFlags(PlacementFlags::NON_INTERACTIVE));
+            s.focus_opened_window(b, Some(true));
+            assert_eq!(s.seat.router.focus(), Target::Program(a));
+            s.set_session_locked(true);
+            s.focus_opened_window(a, Some(true));
+            assert_eq!(s.seat.router.focus(), Target::None);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn focus_follows_new_tiles_maximised_windows_and_fullscreen_windows() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::Pose;
+        use lince_wire::screen::CoverRect;
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            s.tiling_command(command::LAYOUT_COLUMNS);
+            for _ in 0..3 {
+                let tile = s
+                    .map_window(ws, Pose::flat(0., 0.), [200., 100.], &[])
+                    .unwrap();
+                s.focus_opened_window(tile, None);
+                assert_eq!(s.seat.router.focus(), Target::Program(tile));
+                assert_eq!(s.shell.tiling.strips[&ws].focus, s.window_row(tile));
+            }
+            s.tiling_command(command::LAYOUT_FREE);
+            let maximised = s
+                .map_window(ws, Pose::flat(0., 0.), [400., 320.], &[])
+                .unwrap();
+            assert!(s.program_maximise(maximised, true));
+            s.focus_opened_window(maximised, None);
+            assert_eq!(s.seat.router.focus(), Target::Program(maximised));
+            let full = s
+                .map_window(ws, Pose::flat(0., 0.), [800., 480.], &[])
+                .unwrap();
+            s.fill_row_on(
+                s.window_row(full).unwrap(),
+                Some(CoverRect::Output),
+                Some(0),
+            );
+            s.focus_opened_window(full, None);
+            assert_eq!(s.seat.router.focus(), Target::Program(full));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[test]
     fn a_warp_goes_to_the_middle_of_the_box_unless_the_pointer_is_inside() {

@@ -456,16 +456,11 @@ fn carry_out(w: &mut World, change: Change) {
         Change::Arrangement(action) => return arrangement::carry_out(w, &me, action),
         Change::Focus(f) => {
             let said = if f.warp && !me.physical {
-                "Saved. Click and pointer focus apply now; cursor warping needs a physical Park session."
+                "Saved. Focus settings apply now. Cursor warping needs a physical Park session."
             } else {
                 "Saved. Applies now."
             };
-            (
-                interface(move |doc: &mut Doc| {
-                    drop(doc.insert("focus".into(), json!({ "click": f.click, "pointer_follow": f.pointer_follow, "warp": f.warp })))
-                }),
-                said,
-            )
+            (interface(move |doc| put_focus(doc, f)), said)
         }
         Change::Keyboard(k) => {
             let wire = KeyboardSettings {
@@ -651,6 +646,18 @@ fn tablets_said(physical: bool) -> &'static str {
     } else {
         "Saved. Applies in a physical Park session: this window host reads no touch screen or tablet."
     }
+}
+
+fn put_focus(doc: &mut Doc, f: model::Focus) {
+    doc.insert(
+        "focus".into(),
+        json!({
+            "click": f.click,
+            "pointer_follow": f.pointer_follow,
+            "warp": f.warp,
+            "on_open": f.on_open,
+        }),
+    );
 }
 
 fn set(doc: &mut Doc, key: &str, value: Option<Value>) {
@@ -1259,6 +1266,7 @@ impl Installed {
                 click: focus.click,
                 pointer_follow: focus.pointer_follow,
                 warp: focus.warp,
+                on_open: focus.on_open,
             },
         );
         let k = read.input.keyboard.clone().unwrap_or_default();
@@ -1411,6 +1419,23 @@ mod tests {
             Some((1280, 720, 60_000, 1.25))
         );
         assert_eq!(w.get(draft), "1280x720@60");
+    }
+
+    #[test]
+    fn focus_on_open_can_be_disabled_and_restored_in_interface_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crate::commands::bindings_path(dir.path());
+        assert!(read(dir.path()).input.focus.on_open);
+        for on_open in [false, true] {
+            let focus = model::Focus {
+                on_open,
+                ..model::Focus::default()
+            };
+            crate::commands::update_fields(&path, |doc| put_focus(doc, focus)).unwrap();
+            let saved = read(dir.path()).input.focus;
+            assert_eq!(saved.on_open, on_open);
+            assert!(saved.click);
+        }
     }
 
     #[test]

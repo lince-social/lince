@@ -96,7 +96,7 @@ pub fn preferences(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) {
     ui::note(
         w,
         parent,
-        "Blank sizes and Inherit leave the next preference source in control. A size is 1/2, 50% or 800px: a fraction of the display's usable area, or logical pixels. A workspace wins over an output. The focus choice is saved with the rule; a new window still takes the keyboard by the window focus settings.",
+        "Blank sizes and Inherit leave the next preference source in control. Use 1/2 or 50% for a fraction of the usable display area, or 800px for logical pixels. A workspace wins over an output. Initial focus overrides Focus new windows unless you choose Inherit.",
     );
     choice(
         w,

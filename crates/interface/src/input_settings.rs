@@ -42,6 +42,7 @@ pub fn decode(doc: &Map<String, Value>) -> InputSettings {
             click: flag("click", d.click),
             pointer_follow: flag("pointer_follow", d.pointer_follow),
             warp: flag("warp", d.warp),
+            on_open: flag("on_open", d.on_open),
         };
     }
     match doc.get("resize_step").and_then(Value::as_u64) {
@@ -234,7 +235,7 @@ mod tests {
     #[test]
     fn the_documents_fields_are_read_by_the_products_rules() {
         let doc = serde_json::json!({
-            "focus": { "click": false, "pointer_follow": true, "warp": true },
+            "focus": { "click": false, "pointer_follow": true, "warp": true, "on_open": false },
             "resize_step": 32,
             "overview": { "hover_delay_ms": 900 },
             "keyboard": { "layout": "us,br", "variant": ",abnt2", "options": "caps:escape", "repeat_rate": 35, "repeat_delay_ms": 300 },
@@ -246,7 +247,8 @@ mod tests {
             FocusPolicy {
                 click: false,
                 pointer_follow: true,
-                warp: true
+                warp: true,
+                on_open: false,
             }
         );
         assert_eq!(s.resize_step, Some(32.0));
@@ -264,7 +266,7 @@ mod tests {
         assert_eq!(decode(&Map::new()), InputSettings::default());
         let doc = serde_json::json!({ "focus": { "warp": true }, "resize_step": 0, "keyboard": { "layout": "../br" }, "absolute": { "pen": { "calibration": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] } } });
         let s = decode(doc.as_object().expect("an object"));
-        assert!(s.focus.warp && s.focus.click);
+        assert!(s.focus.warp && s.focus.click && s.focus.on_open);
         assert!(s.resize_step.is_none() && s.keyboard.is_none() && s.absolute.is_empty());
         assert_eq!(s.refused.len(), 3);
     }

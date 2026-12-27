@@ -128,6 +128,7 @@ pub struct Focus {
     pub click: bool,
     pub pointer_follow: bool,
     pub warp: bool,
+    pub on_open: bool,
 }
 
 impl Default for Focus {
@@ -136,6 +137,7 @@ impl Default for Focus {
             click: true,
             pointer_follow: false,
             warp: false,
+            on_open: true,
         }
     }
 }
@@ -143,7 +145,8 @@ impl Default for Focus {
 impl Focus {
     pub fn summary(&self) -> String {
         format!(
-            "Click: {} · pointer focus: {} · cursor warp: {}",
+            "New windows: {} · click: {} · pointer focus: {} · cursor warp: {}",
+            on(self.on_open),
             on(self.click),
             on(self.pointer_follow),
             on(self.warp)
@@ -159,6 +162,7 @@ impl Setting for Focus {
                 u8::from(self.click),
                 u8::from(self.pointer_follow),
                 u8::from(self.warp),
+                u8::from(self.on_open),
             ],
         }
     }
@@ -168,6 +172,7 @@ impl Setting for Focus {
             click: d.flag(0) == 1,
             pointer_follow: d.flag(1) == 1,
             warp: d.flag(2) == 1,
+            on_open: d.flag(3) == 1,
         })
     }
 }
@@ -846,8 +851,10 @@ mod tests {
             click: false,
             pointer_follow: true,
             warp: true,
+            on_open: false,
         };
         assert_eq!(Focus::of(&focus.draft()), Ok(focus));
+        assert!(Focus::of(&Focus::default().draft()).unwrap().on_open);
         let keyboard = Keyboard {
             layout: "us,br".into(),
             variant: ",abnt2".into(),

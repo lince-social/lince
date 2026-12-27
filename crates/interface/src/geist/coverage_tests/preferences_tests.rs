@@ -84,12 +84,12 @@ fn settings(d:&mut Desk,cases:&mut Cases) {
     d.bad(PREF,"tablet",json!({"device":"pad","buttons":[[331,332],[331,333]]}));
     d.bad(PREF,"display",json!({"name":"Display","scale":0.1}));
     d.bad(PREF,"display",json!({"name":"Removed","scale":1.5}));
-    let call=desktop("desktop-preferences/focus",json!({"click":true,"pointer_follow":true,"warp":false}));
+    let call=desktop("desktop-preferences/focus",json!({"click":true,"pointer_follow":true,"warp":false,"on_open":false}));
     let guard=handle(d.stage.w(),Intent::Check(call.clone()),true).unwrap()["guard"].clone();
     d.stage.w().set(d.page.shared().focus.form.flags[1],1);
     assert!(handle(d.stage.w(),apply(&call,guard),true).is_err());
     let settings=[
-        ("focus",call.args,Change::Focus(model::Focus{click:true,pointer_follow:true,warp:false})),
+        ("focus",call.args,Change::Focus(model::Focus{click:true,pointer_follow:true,warp:false,on_open:false})),
         ("keyboard",json!({"layout":"us","variant":"","options":"","repeat_rate":24,"repeat_delay_ms":400}),
             Change::Keyboard(model::Keyboard{layout:"us".into(),variant:"".into(),options:"".into(),repeat_rate:24,repeat_delay_ms:400})),
         ("pointer",json!({"natural_scroll":false,"tap":true,"acceleration":0.5}),

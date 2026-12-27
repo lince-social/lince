@@ -12,7 +12,7 @@ mod pending;
 #[derive(schemars::JsonSchema,serde::Deserialize)]
 #[serde(tag="op",rename_all="kebab-case",deny_unknown_fields)]
 enum Preferences {
-    Focus {click:bool,pointer_follow:bool,warp:bool},
+    Focus {click:bool,pointer_follow:bool,warp:bool,on_open:bool},
     Keyboard {layout:String,variant:String,options:String,repeat_rate:u32,repeat_delay_ms:u32},
     Pointer {tap:Option<bool>,natural_scroll:Option<bool>,left_handed:Option<bool>,acceleration:Option<f64>},
     Overview {hover_delay_ms:u32,edge_scroll:u32},

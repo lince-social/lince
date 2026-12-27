@@ -21,9 +21,16 @@ pub fn focus(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
             ui::note(
                 w,
                 body,
-                "Click focus, focus following pointer movement and cursor warping are independent. Explicit Unfocus pauses pointer focus until you focus an item again. Cursor warping applies only to accepted keyboard or management focus changes.",
+                "New windows can take keyboard focus as soon as they open. An application's Initial focus rule can override this setting. Unfocus pauses pointer focus until you focus an item again. Cursor warping applies only to keyboard or management focus changes.",
             );
             let form = &s.focus.form;
+            ui::flag(
+                w,
+                body,
+                form,
+                3,
+                &["Focus new windows: Off", "Focus new windows: On"],
+            );
             ui::flag(
                 w,
                 body,

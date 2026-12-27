@@ -1515,7 +1515,7 @@ impl Programs {
                             fullscreen: None,
                             constrained: None,
                             states: Default::default(),
-                            activated: true,
+                            activated: false,
                             configured: None,
                             acked: None,
                             asked: None,
@@ -1622,10 +1622,12 @@ impl Programs {
                 if let Some(d) = &opened {
                     self.opening_flags(stage, surface, &d.properties);
                 }
-                if self.maximised_first.remove(&surface)
-                    && let Some(id) = self.windows.get(&surface).and_then(|w| w.stage)
-                {
-                    stage.program_maximise(id, true);
+                let maximise = self.maximised_first.remove(&surface);
+                if let Some(id) = self.windows.get(&surface).and_then(|w| w.stage) {
+                    if maximise {
+                        stage.program_maximise(id, true);
+                    }
+                    stage.focus_opened_window(id, opened.as_ref().and_then(|d| d.properties.focus));
                 }
                 self.publish_windows();
             }
@@ -1636,6 +1638,7 @@ impl Programs {
                 if let Some(w) = self.windows.get_mut(&surface)
                     && let Some(id) = w.stage.take()
                 {
+                    w.activated = false;
                     if w.constrained.take().is_some() {
                         stage.set_pointer_constraint(id, None);
                     }
@@ -2733,8 +2736,8 @@ mod tests {
         use std::time::{Duration, Instant};
         use wayland_client::protocol::{
             wl_buffer, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer,
-            wl_data_source, wl_output, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm,
-            wl_shm_pool, wl_surface,
+            wl_data_source, wl_keyboard, wl_output, wl_pointer, wl_region, wl_registry, wl_seat,
+            wl_shm, wl_shm_pool, wl_surface,
         };
         use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop};
         use wayland_protocols::wp::pointer_constraints::zv1::client::{
@@ -2757,6 +2760,8 @@ mod tests {
             wm_base: Option<xdg_wm_base::XdgWmBase>,
             seat: Option<wl_seat::WlSeat>,
             configure: Option<u32>,
+            keyboard_focus: Option<wl_surface::WlSurface>,
+            keys: Vec<u32>,
             at: Option<(f64, f64)>,
             pressed: Vec<(u32, (f64, f64))>,
             relative_manager: Option<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1>,
@@ -2782,6 +2787,28 @@ mod tests {
                 Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
             primary: Option<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,
             primary_offered: Vec<String>,
+        }
+
+        impl Dispatch<wl_keyboard::WlKeyboard, ()> for Program {
+            fn event(
+                p: &mut Self,
+                _: &wl_keyboard::WlKeyboard,
+                event: wl_keyboard::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
+                match event {
+                    wl_keyboard::Event::Enter { surface, .. } => p.keyboard_focus = Some(surface),
+                    wl_keyboard::Event::Leave { .. } => p.keyboard_focus = None,
+                    wl_keyboard::Event::Key {
+                        key,
+                        state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                        ..
+                    } => p.keys.push(key),
+                    _ => {}
+                }
+            }
         }
 
         impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Program {
@@ -3296,6 +3323,7 @@ mod tests {
             let surface = compositor.create_surface(&qh, ());
             let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
             let toplevel = xdg.get_toplevel(&qh, ());
+            p.ignore_pings = not_responding_after.is_some();
             surface.commit();
             assert!(
                 until(&mut queue, &mut p, |p| p.configure.is_some()),
@@ -3332,6 +3360,33 @@ mod tests {
                 },
                 dropping,
             ))
+        }
+
+        #[test]
+        fn a_new_window_receives_keys_without_a_click() {
+            let Some(Opened {
+                mut stage,
+                mut queue,
+                mut p,
+                qh,
+                surface,
+                ..
+            }) = open_window()
+            else {
+                return;
+            };
+            let _keyboard = p.seat.as_ref().unwrap().get_keyboard(&qh, ());
+            assert!(until(&mut queue, &mut p, |p| {
+                p.keyboard_focus.as_ref() == Some(&surface)
+                    && p.states.last().is_some_and(|states| {
+                        states.contains(&(xdg_toplevel::State::Activated as u32))
+                    })
+            }));
+            ctrl_key(&mut stage, 0x61, 30);
+            assert!(until(&mut queue, &mut p, |p| p.keys == [30]));
+            assert!(p.pressed.is_empty());
+            drop(queue);
+            stage.stop().unwrap();
         }
 
         #[test]
@@ -3781,6 +3836,10 @@ mod tests {
             let (mut stage, _grants, (socket, notes)) =
                 spawn_null_with(cfg, stage_ends, move |stage| {
                     let graph = crate::window::start_canvas(stage, [3_000.0, 2_000.0], 1.0);
+                    stage.set_focus_policy(lince_wire::input::FocusPolicy {
+                        on_open: false,
+                        ..Default::default()
+                    });
                     let external = stage.add_workspace();
                     stage.set_workspace_camera(external, [-2_000.0, 500.0], 1.0);
                     assert!(stage.set_view_workspace(stage.canvas_view(1).unwrap(), external));
@@ -3908,8 +3967,17 @@ mod tests {
             xdg.destroy();
             surface.destroy();
 
-            let _first = open(&mut queue, &mut p, &mut stage, None, 0);
+            let _keyboard = seat.get_keyboard(&qh, ());
+            let first = open(&mut queue, &mut p, &mut stage, None, 0);
             let _pointer = seat.get_pointer(&qh, ());
+            queue.roundtrip(&mut p).unwrap();
+            assert!(p.keyboard_focus.is_none());
+            assert!(
+                !p.states
+                    .last()
+                    .unwrap()
+                    .contains(&(xdg_toplevel::State::Activated as u32))
+            );
             assert_eq!(
                 p.sizes.last(),
                 Some(&(900, 600)),
@@ -3920,6 +3988,9 @@ mod tests {
                 (lince_wire::button::LEFT, (126.0, 73.0)),
                 "centred on the view"
             );
+            assert!(until(&mut queue, &mut p, |p| {
+                p.keyboard_focus.as_ref() == Some(&first.0)
+            }));
             stage.send(StageCtl::Workspaces(WorkspacesCtl::Show {
                 view: 0,
                 workspace: notes,
@@ -4936,6 +5007,11 @@ mod tests {
                 stage.send(StageCtl::ItemBox { item, reply: tx });
                 rx.recv_timeout(Duration::from_secs(30)).ok().flatten()
             };
+            assert!(until(&mut queue, &mut p, |p| {
+                p.states
+                    .last()
+                    .is_some_and(|states| states.contains(&ACTIVATED))
+            }));
             let asked = p.sizes.len();
             d.content.txn_tx.send(Box::new(Txn {
                 turn: 1,
@@ -5090,11 +5166,9 @@ mod tests {
                     },
                 });
             };
-            p.ignore_pings = true;
-            click(&mut stage);
             assert!(
                 until(&mut queue, &mut p, |p| !p.pings.is_empty()),
-                "the click pinged the program"
+                "opening focus pinged the program"
             );
             assert!(
                 until(&mut queue, &mut p, |_| !last().is_empty()),

@@ -36,6 +36,8 @@ Compare snapshots from the same revision and PID. Divide the change in `stage.gp
 
 ## Default controls
 
+New windows take keyboard focus by default. To turn this off, open **Customization → Park desktop → Focus and application opening → Window focus**, switch **Focus new windows** off and save. An application opening rule can override this with **Initial focus**. Choose **Inherit** to use the global setting. A window on a hidden workspace does not take focus.
+
 `Mod` is Super (usually the Windows key) unless the shortcut editor sets it to Alt. Directional keys follow Vim: H left, J down, K up, L right. The table is the interface's command table (`crates/interface/src/commands.rs`); the keys marked Park run only in a Park session.
 
 | Keys | Action |

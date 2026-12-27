@@ -24,8 +24,8 @@ pub(super) fn resolve(w:&World,owner:&Owner,call:&Call,session:bool)->Result<(Ch
         return Err("Device and display settings require Park".into());
     }
     Ok(match input {
-        P::Focus{click,pointer_follow,warp}=>(
-            Change::Focus(checked(model::Focus{click,pointer_follow,warp})?),stamp(w,&shared.focus)?),
+        P::Focus{click,pointer_follow,warp,on_open}=>(
+            Change::Focus(checked(model::Focus{click,pointer_follow,warp,on_open})?),stamp(w,&shared.focus)?),
         P::Keyboard{layout,variant,options,repeat_rate,repeat_delay_ms}=>{
             let k=checked(model::Keyboard{layout,variant,options,repeat_rate,repeat_delay_ms})?;
             lince_wire::input::KeyboardSettings{layout:k.layout.clone(),variant:k.variant.clone(),

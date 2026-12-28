@@ -298,6 +298,7 @@ mod tests {
         d.place(1, [0., 0.], [1000., 800.], Lod::Live);
         d.place(3, [1100., 0.], [450., 900.], Lod::Live);
         d.pump();
+        d.attach();
         assert!(d.find(Role::TextInput, "Slug").is_some());
         assert!(d.find(Role::Button, "Create").is_some());
         assert!(d.c.w.focus.is_none_or(|(item, _)| item != 3));

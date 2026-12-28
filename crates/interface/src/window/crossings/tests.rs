@@ -436,6 +436,14 @@ async fn exercise(case: Case) {
     let mut events = Vec::new();
     let mut released = false;
     let mut receipt = None;
+    let check_card = |pos: WorldPos, expected_x: f64| {
+        let [x, y, z] = pos.to_units();
+        assert!(
+            (x - expected_x).abs() <= f64::EPSILON * expected_x.abs(),
+            "{case:?} expected x={expected_x}, got {x}"
+        );
+        assert_eq!([y, z], [0., 0.]);
+    };
     let deadline = std::time::Instant::now() + WAIT;
     while std::time::Instant::now() < deadline {
         while let Some(event) = ends.dyn_rx.recv() {
@@ -445,7 +453,7 @@ async fn exercise(case: Case) {
             if let DynContentEvent::ReviewedWrite { review, .. } = &event {
                 seen += 1;
                 let scene = reader.read_scene().recv_timeout(WAIT).unwrap();
-                assert_eq!(scene.placements[&card].pos.to_units(), [150., 0., 0.]);
+                check_card(scene.placements[&card].pos, 150.);
                 assert!(
                     scene
                         .settings_of(Pid::NIL)
@@ -560,9 +568,9 @@ async fn exercise(case: Case) {
         ui.w().notices,
         saved.placements[&card].pos.to_units()
     );
-    assert_eq!(
-        saved.placements[&card].pos.to_units()[0],
-        if refused { -150. } else { 150. }
+    check_card(
+        saved.placements[&card].pos,
+        if refused { -150. } else { 150. },
     );
     assert_eq!(seen, usize::from(!refused), "{case:?}");
     assert_eq!(

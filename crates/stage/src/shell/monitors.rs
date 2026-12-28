@@ -275,6 +275,13 @@ mod tests {
                 Some(CoverRect::Output),
                 Some(1),
             );
+            for input in std::mem::take(&mut s.seat.program) {
+                if let ProgramEv::Configure { serial, size, .. } = input.ev {
+                    s.set_window_tree(input.window, size, &[]);
+                    s.window_configured(input.window, serial);
+                }
+            }
+            s.seat.held.clear();
             for (output, id) in [(0, left), (1, right)] {
                 let row = s.window_row(id).unwrap();
                 let view = s.view_of_row(output, row).unwrap() as usize;
@@ -284,8 +291,13 @@ mod tests {
                     lod: Lod::Live,
                     occluded: false,
                 }];
+                let d = &s.outputs[output].desc;
+                let mid = [f64::from(d.width) * 0.5, f64::from(d.height) * 0.5];
+                assert!(matches!(
+                    s.hit_displayed(output, mid),
+                    Some(Hit::Window { window, .. }) if window == id
+                ));
             }
-            s.seat.held.clear();
             s.seat.keyboard.set_names("us", "", "").unwrap();
             let mods = Mods(Mods::SUPER);
             s.set_binding(mods, 0x6f, Some(command::FOCUS_MONITOR_RIGHT));

@@ -1,6 +1,6 @@
-use super::game::Face;
+use super::game::{Face, Phase};
 use lince_content::world::Stroke;
-use lince_controls::look::{DANGER, INK, SURFACE, mixed};
+use lince_controls::look::{DANGER, INK, SURFACE, mixed, token};
 use lince_controls::theme::Token;
 use std::rc::Rc;
 
@@ -107,10 +107,36 @@ pub(super) fn bulb(side: f32) -> Rc<[Stroke]> {
     icon.lines.into()
 }
 
-pub(super) fn reset(side: f32) -> Rc<[Stroke]> {
-    let mut icon = Icon::new(side, MUTED);
-    icon.arc([12., 12.], 8.5, 205., 515.);
-    icon.line([4., 3.5], [4., 9.]);
-    icon.line([4., 9.], [9.5, 9.]);
+pub(super) fn cat(side: f32, phase: Phase) -> Rc<[Stroke]> {
+    let ink = match phase {
+        Phase::Won(_) => token(Token::ClockEvent),
+        Phase::Lost(..) => DANGER,
+        _ => MUTED,
+    };
+    let mut icon = Icon::new(side, ink);
+    icon.arc([12., 12.], 9., 0., 180.);
+    icon.line([8.5, 6.], [15.5, 6.]);
+    for s in [-1., 1.] {
+        let ear = [12. + s * 8.7, 2.5];
+        icon.line([12. + s * 9., 12.], ear);
+        icon.line(ear, [12. + s * 3.5, 6.]);
+        icon.line([12. + s * 6.5, 13.5], [12. + s * 11., 12.5]);
+        icon.line([12. + s * 6., 15.5], [12. + s * 10.5, 17.]);
+        let x = 12. + s * 4.;
+        match phase {
+            Phase::Won(_) => {
+                icon.line([x - 1.5, 11.5], [x, 10.]);
+                icon.line([x, 10.], [x + 1.5, 11.5]);
+            }
+            Phase::Lost(..) => icon.line([x - s * 1.4, 10.], [x + s * 1.4, 11.5]),
+            _ => icon.line([x, 10.], [x, 11.5]),
+        }
+    }
+    icon.line([11.5, 13.], [12.5, 13.]);
+    match phase {
+        Phase::Won(_) => icon.arc([12., 14.], 3., 25., 155.),
+        Phase::Lost(..) => icon.arc([12., 18.5], 3., 205., 335.),
+        _ => icon.line([10., 16.], [14., 16.]),
+    }
     icon.lines.into()
 }

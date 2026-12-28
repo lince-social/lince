@@ -6,7 +6,7 @@ use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::theme::Theme;
 use lince_content::world::World;
-use lince_controls::look::{self, DANGER, INK, SURFACE, faded, mixed, token};
+use lince_controls::look::{self, INK, SURFACE, faded, mixed};
 use lince_controls::theme::Token;
 use std::rc::Rc;
 
@@ -253,37 +253,16 @@ impl Bar {
             wide: width >= h * (9. + spacing),
         }
     }
-
-    fn button_width(self) -> f32 {
-        self.h * if self.wide { 2.45 } else { 1.2 }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Tool {
-    Hint,
-    Reset,
 }
 
 fn button(
     w: &mut World,
-    bar: NodeIdx,
-    size: Signal<Bar>,
-    tool: Tool,
+    parent: NodeIdx,
+    name: &str,
+    tip: &str,
     action: impl Fn(&mut World) + 'static,
-) {
-    let button = w.node(bar, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
-    let (name, tip) = match tool {
-        Tool::Hint => ("Hint", "Reveal a safe square"),
-        Tool::Reset => ("Reset", "Reset"),
-    };
-    let glyph = w.node(button, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
-    let label = w.label(
-        button,
-        LayoutStyle::default(),
-        look::text(look::BODY, INK),
-        "",
-    );
+) -> NodeIdx {
+    let button = w.node(parent, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
     look::make_button(w, button, Some(name.into()), action);
     look::tip(w, button, tip, false);
     look::hover_visual(
@@ -295,25 +274,38 @@ fn button(
             ..Visual::NONE
         },
     );
+    button
+}
+
+fn hint_button(w: &mut World, slot: NodeIdx, size: Signal<Bar>, board: Rc<Board>) {
+    let hint = button(w, slot, "Hint", "Reveal a safe square", move |w| {
+        let i = board.game.borrow_mut().hint();
+        w.set_focus(Some(board.node));
+        w.set(board.cursor, i);
+        w.notify(board.changed.id);
+    });
+    let glyph = w.node(hint, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+    let label = w.label(
+        hint,
+        LayoutStyle::default(),
+        look::text(look::BODY, INK),
+        "",
+    );
     w.effect(move |w| {
         w.track_theme();
         let bar = w.get(size);
         let h = bar.h;
         w.set_layout(
-            button,
+            hint,
             LayoutStyle::row()
-                .fixed(bar.button_width(), h)
+                .fixed(h * if bar.wide { 2.45 } else { 1.2 }, h)
                 .gap(if bar.wide { h * 0.08 } else { 0. })
                 .align(Align::Centre, Align::Centre),
         );
         let side = h * 0.58;
         w.set_layout(glyph, LayoutStyle::default().fixed(side, side));
-        let strokes = match tool {
-            Tool::Hint => art::bulb(side),
-            Tool::Reset => art::reset(side),
-        };
-        w.set_strokes(glyph, strokes);
-        w.set_text(label, if bar.wide { name } else { "" }.into());
+        w.set_strokes(glyph, art::bulb(side));
+        w.set_text(label, if bar.wide { "Hint" } else { "" }.into());
         style(w, label, h * 0.44, look::MUTED);
     });
 }
@@ -367,55 +359,13 @@ pub(super) fn toolbar(
                 );
                 w.on_cleanup(move |w| w.cancel_timer(timer));
             }
-            let seconds = elapsed.as_secs();
-            format!("{:02}:{:02}", seconds / 60, seconds % 60).into()
+            elapsed.as_secs().to_string().into()
         },
     );
-    let actions = w.node(bar, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
-    let slot = w.node(
-        actions,
-        NodeKind::Box,
-        LayoutStyle::row().align(Align::Centre, Align::Centre),
-        Visual::NONE,
-    );
+    look::tip(w, time, "Elapsed seconds", false);
+    let slot = w.node(bar, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
     let hints = board.clone();
-    let result = w.memo(move |w| match w.read(phase) {
-        Phase::Won(_) => Some(("Won", token(Token::ClockEvent))),
-        Phase::Lost(..) => Some(("Lost", DANGER)),
-        _ => None,
-    });
-    w.effect(move |w| {
-        if let Some((status, ink)) = w.read(result) {
-            let label = w.label(
-                slot,
-                LayoutStyle::default(),
-                look::text(look::LEAD, ink),
-                status,
-            );
-            w.semantics(
-                label,
-                Semantics {
-                    role: Role::Label,
-                    live: Some(Live::Polite),
-                    ..Default::default()
-                },
-            );
-            w.effect(move |w| {
-                w.track_theme();
-                let h = w.get(size).h;
-                style(w, label, h * 0.5, ink);
-            });
-        } else {
-            let hints = hints.clone();
-            button(w, slot, size, Tool::Hint, move |w| {
-                let i = hints.game.borrow_mut().hint();
-                w.set_focus(Some(hints.node));
-                w.set(hints.cursor, i);
-                w.notify(hints.changed.id);
-            });
-        }
-    });
-    button(w, actions, size, Tool::Reset, move |w| {
+    let cat = button(w, bar, "Reset", "Reset match", move |w| {
         let grid = board.game.borrow().grid;
         *board.game.borrow_mut() = Game::new(grid);
         board.release();
@@ -424,12 +374,36 @@ pub(super) fn toolbar(
         w.notify(reset.id);
         w.notify(board.changed.id);
     });
+    let result = w.memo(move |w| match w.read(phase) {
+        Phase::Won(_) => Some("Won"),
+        Phase::Lost(..) => Some("Lost"),
+        _ => None,
+    });
+    w.effect(move |w| {
+        let status = w.read(result);
+        if let Some(sem) = w.rows.semantics.get_mut(&cat) {
+            sem.live = Some(Live::Polite);
+            sem.value = status.map(Into::into);
+            w.sem_dirty.insert(cat);
+        }
+        if status.is_none() {
+            hint_button(w, slot, size, hints.clone());
+        }
+    });
+    w.effect(move |w| {
+        let phase = w.read(phase);
+        let h = w.get(size).h;
+        w.set_strokes(cat, art::cat(h, phase));
+    });
     w.effect(move |w| {
         w.track_theme();
-        let dims = w.get(size);
-        let h = dims.h;
+        let h = w.get(size).h;
         let row = LayoutStyle::row().align(Align::Centre, Align::Centre);
-        w.set_layout(bar, row.w(Sizing::Fill(1.)).h(Sizing::Fixed(h)));
+        w.set_layout(
+            bar,
+            row.w(Sizing::Fill(1.)).h(Sizing::Fixed(h)).gap(h * 0.18),
+        );
+        w.set_layout(cat, row.fixed(h, h));
         w.set_layout(
             stats,
             row.w(Sizing::Fill(1.))
@@ -446,13 +420,6 @@ pub(super) fn toolbar(
         for n in [count, time] {
             style(w, n, h * 0.48, INK);
         }
-        w.set_layout(
-            actions,
-            row.w(Sizing::Fit)
-                .align(Align::End, Align::Centre)
-                .gap(h * 0.18),
-        );
-        w.set_layout(slot, row.fixed(dims.button_width(), h));
     });
 }
 

@@ -36,6 +36,11 @@ fn remaining(d: &StageDouble) -> i32 {
     d.c.w.text_of(count).unwrap().parse().unwrap()
 }
 
+fn result(d: &StageDouble) -> Option<&str> {
+    let cat = d.find(Role::Button, "Reset").unwrap();
+    d.c.w.rows.semantics[&cat].value.as_deref()
+}
+
 fn queue_space(d: &mut StageDouble, pressed: bool, repeat: bool) {
     d.send(UiEvent::Key {
         item: 1,
@@ -201,7 +206,7 @@ fn holding_space_clears_a_number_on_entry_once_its_flags_match() {
     assert_eq!(face(&d, corner), "Covered");
     d.hover(Some(point(&d, tile(&d, 2, 2))));
     assert_eq!(face(&d, corner), "1");
-    assert!(d.find(Role::Label, "Won").is_some());
+    assert_eq!(result(&d), Some("Won"));
 }
 
 #[test]
@@ -214,7 +219,29 @@ fn releasing_immediately_after_entering_a_number_preserves_the_clear() {
     space(&mut d, false, false);
     assert_eq!(face(&d, right), "Flagged");
     assert_eq!(face(&d, tile(&d, 1, 1)), "1");
-    assert!(d.find(Role::Label, "Won").is_some());
+    assert_eq!(result(&d), Some("Won"));
+}
+
+#[test]
+fn clicking_the_sad_cat_resets_the_match() {
+    let mut d = two_in_centre();
+    space(&mut d, false, false);
+    let cat = d.find(Role::Button, "Reset").unwrap();
+    let neutral = d.c.w.strokes[&cat].clone();
+    let mine = tile(&d, 2, 3);
+    assert!(d.click_at(point(&d, mine)));
+    assert_eq!(face(&d, mine), "Mine hit");
+    assert_eq!(result(&d), Some("Lost"));
+    assert_ne!(d.c.w.strokes[&cat], neutral);
+    assert!(d.find(Role::Label, "Lost").is_none());
+    assert!(d.find(Role::Button, "Hint").is_none());
+    assert!(d.c.w.next_timer().is_none());
+    d.click(Role::Button, "Reset").unwrap();
+    assert_eq!(result(&d), None);
+    assert_eq!(d.c.w.strokes[&cat], neutral);
+    assert_eq!(face(&d, mine), "Covered");
+    assert_eq!(remaining(&d), 2);
+    assert!(d.find(Role::Button, "Hint").is_some());
 }
 
 #[test]
@@ -316,15 +343,17 @@ fn hints_open_safe_squares_and_theme_switches_restyle_the_same_match() {
     d.click(Role::Button, "Reset").unwrap();
     assert_eq!(face(&d, tile(&d, 8, 10)), "Covered");
     let time = d.find(Role::Label, "Elapsed time").unwrap();
-    assert_eq!(&*d.c.w.text_of(time).unwrap(), "00:00");
+    assert_eq!(&*d.c.w.text_of(time).unwrap(), "0");
 }
 
 #[test]
-fn arrows_revisit_flags_and_winning_replaces_hint_until_reset() {
+fn arrows_revisit_flags_and_winning_changes_the_cat_until_reset() {
     let mut d = setup();
     d.resize(1, [256., 174.]);
     d.pump();
     d.click(Role::Button, "Reset").unwrap();
+    let cat = d.find(Role::Button, "Reset").unwrap();
+    let neutral = d.c.w.strokes[&cat].clone();
     let start = tile(&d, 1, 1);
     d.hover(Some(point(&d, start)));
     space(&mut d, true, false);
@@ -337,6 +366,7 @@ fn arrows_revisit_flags_and_winning_replaces_hint_until_reset() {
     space(&mut d, false, false);
     d.press(keysym::RETURN);
     assert_eq!(face(&d, start), "Empty");
+    assert_eq!(d.c.w.strokes[&cat], neutral);
     assert!(d.c.w.next_timer().is_some());
     for _ in 0..32 {
         if d.find(Role::Button, "Hint").is_none() {
@@ -344,10 +374,14 @@ fn arrows_revisit_flags_and_winning_replaces_hint_until_reset() {
         }
         d.click(Role::Button, "Hint").unwrap();
     }
-    assert!(d.find(Role::Label, "Won").is_some());
+    assert_eq!(result(&d), Some("Won"));
+    assert_ne!(d.c.w.strokes[&cat], neutral);
+    assert!(d.find(Role::Label, "Won").is_none());
     assert_eq!(remaining(&d), 0);
     assert!(d.c.w.next_timer().is_none());
     d.click(Role::Button, "Reset").unwrap();
+    assert_eq!(result(&d), None);
+    assert_eq!(d.c.w.strokes[&cat], neutral);
     assert!(d.find(Role::Button, "Hint").is_some());
     assert_eq!(face(&d, start), "Covered");
 }

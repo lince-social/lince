@@ -518,18 +518,19 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return;
         }
+        let local_row = |pid| {
+            self.saved
+                .row_of(pid)
+                .filter(|&r| self.row_workspace(r) == ws)
+        };
         let mut columns = Vec::with_capacity(a.columns.len());
         for col in &a.columns {
             let tiles: Vec<TileRec> = col
                 .tiles
                 .iter()
                 .filter_map(|t| {
-                    let members: Vec<Row> = t
-                        .members
-                        .iter()
-                        .filter_map(|&p| self.saved.row_of(p))
-                        .filter(|&r| self.row_workspace(r) == ws)
-                        .collect();
+                    let members: Vec<Row> =
+                        t.members.iter().filter_map(|&p| local_row(p)).collect();
                     (!members.is_empty()).then(|| TileRec {
                         active: usize::from(t.active).min(members.len() - 1),
                         members,
@@ -545,6 +546,7 @@ impl<H: Host> Stage<H> {
                 });
             }
         }
+        let focus = a.focus.and_then(local_row);
         let was = self
             .shell
             .tiling
@@ -573,7 +575,7 @@ impl<H: Host> Stage<H> {
             if was == TileMode::Off {
                 s.saved_camera = saved_camera.filter(|_| a.mode != TileMode::Off);
                 s.strip_x = a.strip_x.max(0.0);
-                s.focus = a.focus.and_then(|p| self.saved.row_of(p));
+                s.focus = focus;
             }
             let old: Vec<Row> = s.members().collect();
             s.columns = columns;

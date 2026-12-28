@@ -130,6 +130,38 @@ fn closing_a_fullscreen_tile_releases_the_slot_on_its_canvas() {
 }
 
 #[test]
+fn reopening_an_arrangement_drops_focus_that_moved_to_another_workspace() {
+    let mut cfg = NullStageConfig::default();
+    let mut external = cfg.outputs[0].clone();
+    external.name = "External".into();
+    cfg.outputs.push(external);
+    let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+    let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+        let (a, b) = (s.add_workspace(), s.add_workspace());
+        s.add_view(0, a);
+        s.add_view(1, b);
+        let [current, moved] = [-120., 120.].map(|x| {
+            s.map_window(b, Pose::flat(x, 0.), [200., 120.], &[])
+                .unwrap()
+        });
+        s.set_window_pid(current, Pid(1));
+        s.set_window_pid(moved, Pid(2));
+        s.set_focus(Target::Program(current), false);
+        s.set_tile_mode(b, TileMode::Columns);
+        let saved = Arrangement {
+            focus: Some(Pid(2)),
+            ..Arrangement::default()
+        };
+        s.set_arrangement(a, &saved);
+        s.set_tile_mode(a, TileMode::Columns);
+        assert_eq!(s.arrangement_of(a).unwrap().focus, None);
+        assert_eq!(s.arrangement_of(b).unwrap().focus, Some(Pid(1)));
+    })
+    .unwrap();
+    stage.stop().unwrap();
+}
+
+#[test]
 fn reopening_a_tiled_workspace_restores_its_free_camera_once() {
     let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
     let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {

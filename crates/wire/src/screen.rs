@@ -90,11 +90,12 @@ pub enum CameraOp {
 pub mod layer {
     pub const CORNER: u8 = 5;
     pub const PANEL: u8 = 7;
-    pub const MENU: u8 = 8;
-    pub const TOOLTIP: u8 = 9;
-    pub const TUTORIAL: u8 = 10;
-    pub const PICKER: u8 = 11;
-    pub const CALL: u8 = 12;
+    pub const FULLSCREEN: u8 = 8;
+    pub const MENU: u8 = 9;
+    pub const TOOLTIP: u8 = 10;
+    pub const TUTORIAL: u8 = 11;
+    pub const PICKER: u8 = 12;
+    pub const CALL: u8 = 13;
 }
 
 pub mod command {

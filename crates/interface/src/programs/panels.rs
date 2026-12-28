@@ -53,10 +53,10 @@ impl Programs {
         rect: Rect,
         keyboard: KeyboardInteractivity,
     ) {
-        let layer = match kind {
-            Layer::Top => layer::PANEL,
-            Layer::Overlay => layer::MENU,
-            Layer::Background | Layer::Bottom => return self.panel_destroy(stage, surface),
+        let layer = match (kind, keyboard) {
+            (Layer::Overlay, _) | (Layer::Top, KeyboardInteractivity::Exclusive) => layer::MENU,
+            (Layer::Top, _) => layer::PANEL,
+            (Layer::Background | Layer::Bottom, _) => return self.panel_destroy(stage, surface),
         };
         self.comp.set_surface_outputs(surface, &[output]);
         let panel = self.panels.entry(surface).or_insert(Panel {

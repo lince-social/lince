@@ -17,6 +17,84 @@ fn answer<H: Host>(s: &mut Stage<H>) {
 }
 
 #[test]
+fn fullscreen_covers_a_reserved_bar_but_yields_to_an_overlay_for_drawing_and_input() {
+    use crate::stage::input::Hit;
+    use crate::surfaces::TreeSurface;
+    use lince_wire::screen::layer;
+
+    fn check<H: Host>(s: &mut Stage<H>, expected: u32) {
+        answer(s);
+        let row = s.window_row(expected).unwrap();
+        let view = s.view_of_row(0, row).unwrap();
+        let v = &mut s.shell.views[view as usize];
+        let w = &s.shell.workspaces[v.workspace as usize];
+        v.update(
+            &s.shell.placements,
+            &w.members,
+            &w.z_list,
+            |_| None,
+            &mut Vec::new(),
+        );
+        assert_eq!(v.visible.last().unwrap().row, row);
+        assert!(
+            matches!(s.hit(0, [400., 466.]), Some(Hit::Window { window, .. }) if window == expected)
+        );
+    }
+
+    let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+    let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        s.add_view(0, ws);
+        let app = s
+            .map_window(ws, Pose::flat(20., 30.), [300., 200.], &[])
+            .unwrap();
+        let row = s.window_row(app).unwrap();
+        let target = Target::Program(app);
+        s.set_focus(target, false);
+        let overlay = s.panel_workspace(0).unwrap();
+        let part = TreeSurface {
+            surface: 1,
+            offset: [0.; 2],
+            size: [800., 28.],
+        };
+        let bar = s
+            .map_window(overlay, Pose::flat(0., 0.), part.size, &[part])
+            .unwrap();
+        s.place_panel(bar, overlay, [400., 466.], layer::PANEL, false);
+        s.set_usable(0, Some([0., 0., 800., 452.]));
+        s.tiling_command(F);
+        check(s, bar);
+        assert_eq!(s.wanted_box(row), ([400., 226.], [800., 452.]));
+        assert!(s.program_fullscreen(app, true));
+        check(s, app);
+        assert_eq!(s.wanted_box(row), ([400., 240.], [800., 480.]));
+        let menu = s
+            .map_window(overlay, Pose::flat(0., 0.), [200., 80.], &[])
+            .unwrap();
+        s.place_panel(menu, overlay, [400., 440.], layer::MENU, true);
+        s.set_focus(Target::Program(menu), false);
+        check(s, menu);
+        assert_eq!(s.keyboard_target(), Target::Program(menu));
+        s.remove_panel(menu, target);
+        s.place_panel(bar, overlay, [400., 466.], layer::PANEL, true);
+        check(s, app);
+        assert_eq!(s.keyboard_target(), target);
+        s.tiling_command(S);
+        check(s, bar);
+        assert_eq!(s.wanted_size(row), [800., 452.]);
+        s.tiling_command(S);
+        check(s, app);
+        assert!(s.program_fullscreen(app, false));
+        check(s, bar);
+        s.tiling_command(F);
+        check(s, bar);
+        assert_eq!(s.wanted_box(row), ([20., 30.], [300., 200.]));
+    })
+    .unwrap();
+    stage.stop().unwrap();
+}
+
+#[test]
 fn closing_a_fullscreen_tile_releases_the_slot_on_its_canvas() {
     let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
     let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {

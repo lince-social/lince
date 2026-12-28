@@ -138,7 +138,7 @@ impl Screen {
 
     fn layer_of(&self, row: Row, tiling: &crate::shell::tiling::Tiling) -> u8 {
         if tiling.bits(row) & lince_scene::PlacementFlags::FULLSCREEN != 0 {
-            return layer::CORNER + 1;
+            return layer::FULLSCREEN;
         }
         match self.controls.get(&row) {
             Some(WorkspaceControl::Drawer) => layer::PANEL,

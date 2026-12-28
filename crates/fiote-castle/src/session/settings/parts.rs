@@ -165,8 +165,7 @@ pub(in crate::session) fn scroll(w: &mut World, parent: NodeIdx) -> NodeIdx {
             .pad(16.)
             .gap(24.)
             .align(Align::Stretch, Align::Start)
-            .scroll_y()
-            .clip(),
+            .scroll_y(),
         Visual::NONE,
     )
 }

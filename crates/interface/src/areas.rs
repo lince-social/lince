@@ -300,6 +300,10 @@ pub fn is_drawn(settings: &[(Text, Value)]) -> bool {
     matches!(setting(settings, DRAWN), Some(Value::Bool(true)))
 }
 
+fn plain_relation(settings: &[(Text, Value)]) -> bool {
+    !is_drawn(settings) && text(settings, "area.layout") == Some("relation")
+}
+
 fn immunity_word(i: Immunity) -> &'static str {
     match i {
         Immunity::None => "none",
@@ -431,7 +435,8 @@ pub fn from_saved(
         spec.background = Some([r, g, b, a]);
     }
     spec.hole = matches!(setting(settings, HOLE), Some(Value::Bool(true)));
-    if let Some(Value::List(l)) = setting(settings, GRAPH)
+    if !plain_relation(settings)
+        && let Some(Value::List(l)) = setting(settings, GRAPH)
         && let [c, r, l, k, q] = &l[..]
         && let (Value::Float(c), Value::Float(r), Value::Float(l), Value::Float(k), Value::Float(q)) =
             (c, r, l, k, q)
@@ -460,11 +465,16 @@ pub fn from_saved(
 }
 
 pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
+    saved_settings(spec, false)
+}
+
+fn saved_settings(spec: &Spec, relation: bool) -> Vec<(Text, Value)> {
     let t = |s: &str| Value::Text(Text::from(s));
-    let mut out = vec![
-        (Text::from(DRAWN), Value::Bool(true)),
-        (Text::from(NAME), t(&spec.name)),
-    ];
+    let mut out = Vec::new();
+    if !relation || spec.graph.is_some() {
+        out.push((Text::from(DRAWN), Value::Bool(true)));
+    }
+    out.push((Text::from(NAME), t(&spec.name)));
     if let Some(p) = spec.pull {
         out.push((
             Text::from(FORCE),
@@ -1105,6 +1115,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         });
     });
     let spec_signal = entry.spec;
+    let relation = plain_relation(&n.settings);
     crate::media::areas::remember(w, item, &n.settings, spec_signal);
     crate::saving::watch(
         w,
@@ -1115,7 +1126,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
             let Some(spec) = w.peek(spec_signal) else {
                 return crate::media::areas::settings(w, item);
             };
-            let mut out = settings_of(&spec);
+            let mut out = saved_settings(&spec, relation);
             out.extend(refs_settings(&spec, &pending.borrow(), &|i| reg.pid_of(i)));
             out.extend(crate::media::areas::settings(w, item));
             out
@@ -1173,6 +1184,54 @@ mod tests {
             ..GraphLayout::default()
         });
         s
+    }
+
+    #[test]
+    fn the_default_relation_graph_leaves_fiote_sketches_out_of_the_layout() {
+        let mut relation = crate::fixtures::scene_batches(&[], 1)
+            .into_iter()
+            .flat_map(|batch| batch.ops)
+            .find_map(|op| match op {
+                SceneOp::AddPlacement(item)
+                    if text(&item.settings, "area.layout") == Some("relation") =>
+                {
+                    Some(item)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let p = &relation.placement;
+        let cards = crate::components::protein_def_of(
+            &p.summary.title,
+            |name| setting(&relation.settings, name),
+            1,
+            crate::fixtures::CARD,
+        )
+        .unwrap();
+        assert_eq!(cards.view, lince_components::protein::View::Relation);
+        let graph = |settings: &[(Text, Value)]| {
+            let spec = from_saved(
+                &p.summary.title,
+                p.natural,
+                relation.area.as_ref(),
+                settings,
+            );
+            def(&spec, p.natural, None).drawn.unwrap().graph
+        };
+        assert!(graph(&relation.settings).is_none());
+        let mut spec = from_saved(
+            &p.summary.title,
+            p.natural,
+            relation.area.as_ref(),
+            &relation.settings,
+        );
+        assert!(!is_drawn(&saved_settings(&spec, true)));
+        spec.graph = Some(GraphLayout::default());
+        assert!(is_drawn(&saved_settings(&spec, true)));
+        relation
+            .settings
+            .push((Text::from(DRAWN), Value::Bool(true)));
+        assert_eq!(graph(&relation.settings).unwrap().repulsion, 900.0);
     }
 
     #[test]

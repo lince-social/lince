@@ -30,11 +30,13 @@ This checklist covers the Fiote Development conversation with TAK, both screensh
 - [x] Group commands, tool calls and skill use under the intermediate update that preceded them. Hide raw previews until expanded. Keep failures, permission requests, retry actions and canvas change results reachable.
 - [x] Verify tool-only turns, interrupted replies, two consecutive turns, overlapping authors, long paginated histories and an external agent with several message boundaries.
 - [x] Distinguish configuration buttons, including the folder chooser, from their page background.
+- [x] Test scrolling to the last skill in tall lists. Preserve access to Save and Cancel in a narrow panel.
 - [x] Add a thin, clickable context meter the width of the composer. Update the draft segment while typing. Keep a readable breakdown for small screens and keyboard users.
 - [x] Show system, skills, tool definitions, tool calls and results, user and assistant history, summaries and draft. Inspect supplied content where available. Label estimates, hidden provider state and attachments accurately. Keep structured credentials and opaque provider replay data out of the inspector.
 - [x] Expose the context limit and automatic compaction point. Use a common harness threshold for native compaction, local summaries and supported external agents. Explain any capability gaps.
 - [x] Recover from oversized summaries without silently losing the request, instructions, tool receipts or history. Distinguish context capacity from the cumulative per-turn budget.
 - [x] Recover from a saved provider checkpoint that is larger than a newly selected context limit.
+- [ ] Verify that an ordinary Relation view leaves Fiote's sketch positions alone. Keep a sketch and the conversation visible together after Show on canvas, including on a second display.
 
 ## Streaming and verification
 
@@ -47,6 +49,7 @@ This checklist covers the Fiote Development conversation with TAK, both screensh
 - [ ] Verify a fresh install, an existing pinned thread, offline use, disabled skills, a project without Lince, a long tool conversation, concurrent typing, cancellation, restart and a failed compaction.
 - [x] Check the real signed-in ChatGPT adapter and an isolated Ollama server with small synthetic requests and one read-only tool. Exercise the full native service against a temporary project as a separate check.
 - [ ] Include the regression suites in manual CI. Record the result of each suite and any unresolved issues here.
+- [ ] Exercise the repaired connection with a configured startup skill and exactly one user question. Check the toolbar trigger, message focus, save feedback and both context-meter walkthroughs.
 
 ## Choosing what a Fiote receives
 
@@ -79,6 +82,10 @@ An external agent controls its own private instructions, connections and history
 - Ten projection tests passed, including overlapping writers, supersession, expiry, publication failure and matching memory and disk snapshots. The delay is bounded so a long turn can still refresh a forecast. No observation on the original database after installing the new code is required to run these tests.
 - The targeted runtime pass had 67 passing tests across streaming, native requests, compaction, context accounting, workspace access and command cancellation. Tests cover a model that exceeds the summary limit twice, a current message too large to fit, UTF-8 at truncation boundaries and a slow writer that receives 1,000 text changes.
 - The latest board pass had 27 library and 24 thread tests. It exercised a running turn that finishes, transcripts opened on demand, Unicode progress text, final-answer copying, a missing root on a long page, interrupted turns, interleaved messages, tools before the first external update and explicit ChatGPT commentary without tools. New native turns record the length and digest of text before each tool. If that prefix was edited or the original boundary is missing, Fiote keeps the unverified text visible.
-- All 53 Fiote interface library tests passed. These cover the draft meter, inspecting long Unicode text, paging the details panel, a 230-pixel-wide settings panel, cancelling edits and retaining changes typed while a save is pending.
+- All 55 Fiote interface library tests passed. These cover the draft meter, inspecting long Unicode text, paging the details panel, scrolling to the last skill, a 230-pixel-wide settings panel, cancelling edits, retaining changes typed while a save is pending and preventing a previous save timer from clearing a later confirmation.
 - The 22 follow-up tests passed for delayed and failed writes, interruption, permission ordering, Unicode streaming, resuming an agent and lowering the limit below a saved checkpoint. The repeat live Ollama check followed the removal of its extra buffering timer. Each of its two text replies delivered 80 updates in seven writes. It also completed the read-only lookup.
 - All 19 focused service checks passed. These include simultaneous human edits and stop, complete and interrupted 300,000-byte replies containing escaped Unicode text, the unchanged limits on model-initiated writes, disabled management from a delegated session, selecting a new external session when its tools change, the compaction command and bounded replay.
+
+## Integration history
+
+The [first Actions run](https://github.com/lince-social/lince/actions/runs/52394869574) passed the compilation, service, coverage, interface and Castle checks. The first walkthrough passed 19 of 36 cases. It caught an inaccessible part of the skills list, outdated expectations for the new meter and the repair fixture, plus moving or offscreen canvas controls. Six dependent reopen cases could not run after their setup failed. A separate run of the earlier desktop build also reproduced the moving composer and a sketch that slipped offscreen after being framed.

@@ -2245,9 +2245,10 @@ fn bring_into_view<H: Host>(
     if !(scale.is_finite() && scale > 0.0 && zoom.is_finite() && zoom > 0.0) {
         return;
     }
+    let margin = 16.;
     let room = [
-        (f64::from(v.target.x1 - v.target.x0) / scale - 32.).max(0.),
-        (f64::from(v.target.y1 - v.target.y0) / scale - 32.).max(0.),
+        (f64::from(v.target.x1 - v.target.x0) / scale - 2. * margin).max(0.),
+        (f64::from(v.target.y1 - v.target.y0) / scale - 2. * margin).max(0.),
     ];
     let pl = &stage.shell().placements;
     let bounds = |item: ItemId| -> Option<[f64; 4]> {
@@ -2298,7 +2299,19 @@ fn bring_into_view<H: Host>(
             to[axis] = hi - half[axis];
         }
     }
-    if (to != centre || next != zoom) && to.iter().all(|c| c.is_finite()) {
+    if !to.iter().all(|c| c.is_finite()) {
+        return;
+    }
+    if reveal == Reveal::FioteSketch {
+        stage.camera_op(
+            usize::from(v.output),
+            lince_wire::screen::CameraOp::Frame {
+                rect: [to[0] - half[0], to[1] - half[1], 2. * half[0], 2. * half[1]],
+                margin,
+                max_zoom: next,
+            },
+        );
+    } else if to != centre || next != zoom {
         stage.set_camera(view, to, next);
     }
 }
@@ -2752,6 +2765,62 @@ mod tests {
             assert!(visible.contains(&(row, lince_wire::Lod::Live)));
         }
         stage.stop().expect("stage stops");
+    }
+
+    #[test]
+    fn fiote_sketch_reveal_overrides_focus_follow_only_on_its_output() {
+        use lince_stage::harness::{NullStageConfig, spawn_null};
+        use lince_stage::input::route::Target;
+        use std::sync::atomic::Ordering;
+        use std::time::Duration;
+
+        let mut cfg = NullStageConfig::default();
+        let mut laptop = cfg.outputs[0].clone();
+        laptop.name = "Laptop".into();
+        laptop.width = 1152;
+        laptop.height = 768;
+        cfg.outputs.push(laptop);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (mut stage, _grants, (first, view)) = spawn_null(cfg, ends, |s| {
+            let other = s.add_workspace();
+            let first = s.add_view(0, other);
+            s.set_camera(first, [300., 200.], 1.);
+            let ws = s.add_workspace();
+            let view = s.add_view(1, ws);
+            let castle = s
+                .add_item(
+                    ws,
+                    Pose::flat(0., 0.),
+                    [440., 330., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap();
+            let card = s
+                .add_item(
+                    ws,
+                    Pose::flat(-738., 0.),
+                    [140., 120., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap();
+            s.set_focus(Target::Native(castle), true);
+            bring_into_view(s, view, castle, &[Some(card)], Reveal::FioteSketch);
+            (first, view)
+        })
+        .unwrap();
+        assert!(stage.wait_until(Duration::from_secs(5), |s| {
+            s.frames[1].load(Ordering::Relaxed) > 0
+        }));
+        let shown = stage.probe(view).unwrap();
+        let other = stage.probe(first).unwrap();
+        stage.stop().unwrap();
+        assert_eq!(other.centre, [300., 200.]);
+        assert_eq!(other.zoom, 1.);
+        assert!((shown.zoom - 1120. / 1318.).abs() < 1e-6);
+        assert!((shown.centre[0] + 219.).abs() < 1e-6);
+        assert_eq!(shown.centre[1], 0.);
     }
 
     #[test]

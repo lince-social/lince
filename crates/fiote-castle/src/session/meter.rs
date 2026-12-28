@@ -360,7 +360,6 @@ fn inspector(
     let layout = LayoutStyle::column()
         .w(Sizing::Fill(1.))
         .scroll_y()
-        .clip()
         .gap(6.)
         .pad(8.);
     let body = w.node(

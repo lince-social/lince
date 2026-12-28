@@ -1688,6 +1688,18 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
     let item = p.item;
     let narrow = w.memo(move |w| w.item_size(item)[0] < 480.);
     w.effect(move |w| {
+        let notice = w.get(saved);
+        if &*notice != "Saved" {
+            return;
+        }
+        let timer = w.after(3_000_000_000, move |w| {
+            if w.peek(saved).is_some_and(|s| Arc::ptr_eq(&s, &notice)) {
+                w.set(saved, "".into());
+            }
+        });
+        w.on_cleanup(move |w| w.cancel_timer(timer));
+    });
+    w.effect(move |w| {
         let changes = read(&panel, w, &rec, |d| d.changes()).unwrap_or_default();
         let line_now = w.get(saved);
         let leaving = w.get(leave_to);
@@ -2027,12 +2039,6 @@ fn done(job: &Job, w: &mut World, context: &Value) {
     } else if let Some(to) = job.then.clone() {
         go(&job.panel, w, to);
     }
-    let saved = st.saved;
-    w.after(3_000_000_000, move |w| {
-        if w.rt.signal_alive(saved.id) && w.peek(saved).is_some_and(|s| &*s == "Saved") {
-            w.set(saved, "".into());
-        }
-    });
 }
 
 fn fail(job: &Job, w: &mut World, reason: &str) {
@@ -2051,6 +2057,38 @@ fn fail(job: &Job, w: &mut World, reason: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previous_save_timeout_cannot_dismiss_a_later_confirmation() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let mut stage = crate::session::test_stage(
+            [640., 420.],
+            Rc::new(move |w, item, root| {
+                let panel = Panel::new(w, item, "design", "", "");
+                let reset = w.signal(0);
+                bar(&panel, w, root, "design", reset);
+                assert!(mounted.set(panel.settings.saved).is_ok());
+            }),
+        );
+        let saved = *host.get().unwrap();
+        stage.w().set(saved, "Saved".into());
+        stage.pump();
+        let first = stage.w().next_timer().unwrap();
+        stage.w().set(saved, "Saving…".into());
+        stage.pump();
+        assert!(stage.w().next_timer().is_none());
+        stage.w().set(saved, "Saved".into());
+        stage.pump();
+        stage.w().run_timers(first);
+        stage.pump();
+        assert_eq!(stage.w().peek(saved).as_deref(), Some("Saved"));
+        assert!(stage.find(Role::Label, "Save state").is_some());
+        let second = stage.w().next_timer().unwrap();
+        stage.w().run_timers(second);
+        stage.pump();
+        assert!(stage.find(Role::Label, "Save state").is_none());
+    }
 
     #[test]
     fn narrow_context_footer_keeps_cancel_and_save_within_the_panel() {
@@ -2073,6 +2111,61 @@ mod tests {
         }
         stage.click(Role::Button, "Cancel").unwrap();
         assert!(stage.find(Role::Button, "Save changes").is_none());
+    }
+
+    #[test]
+    fn tall_context_section_scrolls_to_last_skill_without_covering_the_next_section() {
+        for size in [[640., 660.], [260., 380.]] {
+            let mut stage = crate::session::test_stage(
+                size,
+                Rc::new(|w, item, root| {
+                    let panel = Panel::new(w, item, "design", "", "");
+                    let options = json!({
+                        "skills": true, "startup": ["using-skills"], "excluded": [],
+                        "directories": [], "disabled_tools": []
+                    });
+                    panel.settings.drafts.borrow_mut().insert(
+                        "design".into(),
+                        Draft::new(&json!({}), &json!({}), &options),
+                    );
+                    let mut catalogue = json!({});
+                    for i in 0..10 {
+                        catalogue[format!("skill-{i}")] = json!({"description": "More guidance"});
+                    }
+                    catalogue["using-skills"] = json!({"description": "Use skills"});
+                    let status = w.memo(move |_| {
+                        json!({"context_settings": {
+                            "settings": options, "inherited": true, "catalogue": catalogue
+                        }})
+                    });
+                    let reset = w.signal(0);
+                    let body = scroll(w, root);
+                    closed_named(
+                        w,
+                        body,
+                        "Context",
+                        "Context for this Fiote",
+                        move |w, body| context(&panel, w, body, "design", status, reset),
+                    );
+                    action(w, body, "After context", |_| {});
+                }),
+            );
+            stage.click(Role::Button, "Context for this Fiote").unwrap();
+            assert!(stage.wheel([12., 100.], 1.0e6));
+            stage.pump();
+            let after = stage.find(Role::Button, "After context").unwrap();
+            let [_, next, _, _] = stage.node_rect(after).unwrap();
+            for name in ["Exclude using-skills", "At startup using-skills"] {
+                let check = stage.find(Role::CheckBox, name).unwrap();
+                let [x, y, width, height] = stage.node_rect(check).unwrap();
+                assert!(x >= 0. && x + width <= size[0], "{size:?} {name} at {x}");
+                assert!(
+                    y >= 0. && y + height <= next && next < size[1],
+                    "{size:?} {name} at {y}, next {next}"
+                );
+                stage.click(Role::CheckBox, name).unwrap();
+            }
+        }
     }
 
     #[test]

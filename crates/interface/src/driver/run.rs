@@ -910,7 +910,7 @@ impl Run<'_> {
         });
     }
 
-    fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
+    fn point_at(&mut self, t: &Target, hover_only: bool) -> Result<(Seen, [f64; 2]), String> {
         self.stage_caught_up()?;
         let mut missed = None;
         let mut margin = 0.;
@@ -949,8 +949,10 @@ impl Run<'_> {
                 seen = displayed;
             }
             let p = self.middle(&seen);
-            self.pointer(p, PointerCtl::Motion);
-            thread::sleep(Duration::from_millis(40));
+            if !hover_only {
+                self.pointer(p, PointerCtl::Motion);
+                thread::sleep(Duration::from_millis(40));
+            }
             let again = self.one(t)?;
             if !seen.same_target(&again) {
                 continue;
@@ -975,6 +977,10 @@ impl Run<'_> {
                     self.send(StageCtl::Redraw { output: 0 });
                     continue;
                 }
+            }
+            if hover_only {
+                self.pointer(p, PointerCtl::Motion);
+                self.stage_caught_up()?;
             }
             return Ok((again, p));
         }
@@ -1010,7 +1016,7 @@ impl Run<'_> {
     }
 
     fn click(&mut self, t: &Target, right: bool) -> Told {
-        let (seen, p) = self.point_at(t)?;
+        let (seen, p) = self.point_at(t, false)?;
         if seen.found.disabled {
             return Err(format!("{t} is disabled"));
         }
@@ -1032,7 +1038,7 @@ impl Run<'_> {
         right: bool,
         seconds: Option<f64>,
     ) -> Told {
-        let (seen, centre) = self.point_at(t)?;
+        let (seen, centre) = self.point_at(t, false)?;
         if seen.found.disabled {
             return Err(format!("{t} is disabled"));
         }
@@ -2084,14 +2090,14 @@ impl Run<'_> {
         match step {
             Step::Click(t, right) => self.click(t, *right),
             Step::Hover(t) => self
-                .point_at(t)
+                .point_at(t, true)
                 .map(|(_, p)| Some(json!({ "at": [p[0], p[1]] }))),
             Step::Drag(t, from, path, right) => self.drag(t, *from, path, *right, None),
             Step::TimedDrag(t, from, path, right, seconds) => {
                 self.drag(t, *from, path, *right, Some(*seconds))
             }
             Step::Wheel(t, point, steps) => {
-                let (seen, centre) = self.point_at(t)?;
+                let (seen, centre) = self.point_at(t, false)?;
                 let b = seen.at.unwrap_or([0.0; 4]);
                 let scale = f64::from(self.r.output.1);
                 let p = point.map_or(centre, |q| {

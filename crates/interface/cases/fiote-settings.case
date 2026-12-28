@@ -126,6 +126,9 @@ wait for field "Context limit" in "Fiote Castle"
 wait for check "Use skills" in "Fiote Castle" checked
 expect check "At startup using-skills" in "Fiote Castle" checked
 expect check "Exclude using-skills" in "Fiote Castle" unchecked
+click check "Exclude using-skills" in "Fiote Castle"
+wait for check "Exclude using-skills" in "Fiote Castle" checked
+expect check "At startup using-skills" in "Fiote Castle" unchecked
 click check "Use skills" in "Fiote Castle"
 wait for check "Use skills" in "Fiote Castle" unchecked
 click field "Context limit" in "Fiote Castle"
@@ -136,6 +139,8 @@ wait gone button "Save changes" in "Fiote Castle"
 # A new Fiote has no context limit of its own, so the field is empty again.
 expect field "Context limit" in "Fiote Castle" value ""
 expect check "Use skills" in "Fiote Castle" checked
+expect check "At startup using-skills" in "Fiote Castle" checked
+expect check "Exclude using-skills" in "Fiote Castle" unchecked
 
 # 4. Threads: the defaults of a new thread, which open threads never take, and whether others
 #    see you writing.

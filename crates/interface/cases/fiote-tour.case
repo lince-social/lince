@@ -535,7 +535,8 @@ expect group "Fiote" width 880 within 1
 expect group "Fiote" height 660 within 1
 wait for list "Threads" in "Fiote" value "4 threads"
 expect button "Copy message" in "Fiote" absent
-expect button "*" in "Fiote" showing 11
+expect button "Inspect context" in "Fiote" collapsed
+expect button "*" in "Fiote" showing 12
 expect field "*" in "Fiote" showing 3
 expect combo "*" in "Fiote" absent
 expect check "*" in "Fiote" absent

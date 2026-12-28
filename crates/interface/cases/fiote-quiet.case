@@ -44,7 +44,8 @@ expect button "Send" in "Fiote Castle" shown
 wait for label "Lince Fiote can't answer" in "Fiote Castle"
 expect button "Connect a provider for Lince Fiote" in "Fiote Castle" shown
 expect button "Add to message" in "Fiote Castle" collapsed
-expect button "*" in "Fiote Castle" showing 7
+expect button "Inspect context" in "Fiote Castle" collapsed
+expect button "*" in "Fiote Castle" showing 8
 expect field "*" in "Fiote Castle" showing 2
 expect combo "*" in "Fiote Castle" showing 1
 expect check "*" in "Fiote Castle" absent
@@ -104,7 +105,8 @@ expect button "Connect a provider" in "Fiote Castle" shown
 # 6. Show the active access level alongside the source. Keep model and
 #    folder settings in Thread details.
 expect button "Lince tools" in "Fiote Castle" shown
-expect button "*" in "Fiote Castle" showing 10
+expect button "Inspect context" in "Fiote Castle" collapsed
+expect button "*" in "Fiote Castle" showing 11
 expect field "*" in "Fiote Castle" showing 3
 expect combo "*" in "Fiote Castle" absent
 expect check "*" in "Fiote Castle" absent

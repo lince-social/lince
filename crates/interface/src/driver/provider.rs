@@ -274,12 +274,14 @@ fn model_name(id: &str) -> &str {
 }
 
 fn last_user_text(body: &Value) -> String {
-    let Some(message) = body["messages"]
+    body["messages"]
         .as_array()
         .and_then(|all| all.iter().rev().find(|m| m["role"] == "user"))
-    else {
-        return String::new();
-    };
+        .map(user_text)
+        .unwrap_or_default()
+}
+
+fn user_text(message: &Value) -> String {
     match &message["content"] {
         Value::String(text) => text.clone(),
         Value::Array(parts) => parts
@@ -289,6 +291,24 @@ fn last_user_text(body: &Value) -> String {
             .join("\n"),
         _ => String::new(),
     }
+}
+
+fn repair_question(body: &Value) -> bool {
+    let Some(messages) = body["messages"].as_array() else {
+        return false;
+    };
+    let mut user = messages
+        .iter()
+        .filter(|m| m["role"] == "user")
+        .map(user_text);
+    let mut question = user.next();
+    if question
+        .as_deref()
+        .is_some_and(|text| text.starts_with("Skill using-skills\n"))
+    {
+        question = user.next();
+    }
+    question.as_deref() == Some("Which endpoint was used?") && user.next().is_none()
 }
 
 #[derive(Debug, PartialEq)]
@@ -774,14 +794,7 @@ fn chat(
     let said = last_user_text(body);
     let lower = said.to_ascii_lowercase();
     let truncated = lower == "reach the reply limit";
-    let response = if repair
-        && body["messages"].as_array().is_none_or(|messages| {
-            messages
-                .iter()
-                .filter(|message| message["role"] == "user")
-                .count()
-                != 1
-        }) {
+    let response = if repair && !repair_question(body) {
         Answer::Fail
     } else if truncated {
         Answer::Reply(vec!["Partial answer".into()], Duration::ZERO)
@@ -1020,6 +1033,17 @@ mod tests {
         let mut out = String::new();
         stream.read_to_string(&mut out).expect("an answer");
         out
+    }
+
+    #[test]
+    fn repair_accepts_startup_once_and_exactly_one_original_question() {
+        let startup = json!({"role":"user","content":"Skill using-skills\nRead when needed."});
+        let ask = json!({"role":"user","content":[{"text":"Which endpoint was used?"}]});
+        assert!(repair_question(&json!({"messages":[ask]})));
+        assert!(repair_question(&json!({"messages":[startup,ask]})));
+        assert!(!repair_question(&json!({"messages":[startup]})));
+        assert!(!repair_question(&json!({"messages":[startup,ask,ask]})));
+        assert!(!repair_question(&json!({"messages":[startup,startup,ask]})));
     }
 
     #[test]

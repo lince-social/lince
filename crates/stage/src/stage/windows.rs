@@ -1762,6 +1762,7 @@ impl<H: Host> Stage<H> {
             self.tables
                 .roots
                 .write(row, self.shell.placements.root(row));
+            self.selected_resized(row);
         }
         let ws = self.shell.placements.workspace[row as usize];
         self.shell.mark_placements_changed(ws);

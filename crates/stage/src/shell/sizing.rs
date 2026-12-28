@@ -548,6 +548,53 @@ mod tests {
         assert_eq!(whole([948.5, 1032.0]), [949.0, 1032.0]);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replay_restores_a_selected_window_in_either_order_before_its_next_commit() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::Pose;
+        use lince_scene::{Pid, PlacementValue, SceneOp, WorldPos};
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            let pid = Pid::generate();
+            let window = s
+                .map_window(ws, Pose::flat(0., 0.), [1434., 907.], &[])
+                .unwrap();
+            let row = s.window_row(window).unwrap();
+            s.set_window_pid(window, pid);
+            s.select_rows(&[row]);
+            for (reverse, size) in [(false, [900., 600.]), (true, [840., 490.])] {
+                s.resize_window_row(row, [1200., 750.], [-100., -83.]);
+                let mut edits = [
+                    SceneOp::SetPlacement {
+                        pid,
+                        value: PlacementValue::Natural(size),
+                    },
+                    SceneOp::SetPlacement {
+                        pid,
+                        value: PlacementValue::Pos(WorldPos::from_units([40., 25., 0.])),
+                    },
+                ];
+                if reverse {
+                    edits.reverse();
+                }
+                assert!(s.replay(&edits).skipped.is_empty());
+                assert_eq!(s.wanted_box(row), ([40., 25.], size));
+                let serial = s.shell.sizing.asks[&row].serial;
+                s.shell.workspaces[ws as usize].marks.dirty = false;
+                s.set_window_tree(window, size, &[]);
+                s.window_configured(window, serial);
+                assert!(s.shell.workspaces[ws as usize].marks.dirty);
+                assert_eq!(s.wanted_box(row), ([40., 25.], size));
+            }
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
     #[test]
     fn a_window_that_goes_ends_the_waits_it_was_the_last_of() {
         let mut s = Sizing::default();

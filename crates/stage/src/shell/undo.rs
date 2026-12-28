@@ -245,10 +245,12 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.replay_body(row, |s| {
-            if s.shell.placements.resolved[row as usize].pos[2] != p[2] {
+            let at = s.shell.placements.resolved[row as usize].pos;
+            if at[2] != p[2] {
                 s.repose_row(row, |pose, _| pose.pos[2] = p[2]);
             }
-            s.move_row(row, p[0], p[1]);
+            let (target, _) = s.wanted_box(row);
+            s.move_row(row, p[0] + (at[0] - target[0]), p[1] + (at[1] - target[1]));
         });
         self.owner_changed(row);
     }
@@ -257,9 +259,9 @@ impl<H: Host> Stage<H> {
         if self.set_tile_authored(row, None, Some(n)) {
             return;
         }
-        let p = self.shell.placements.resolved[row as usize].pos;
+        let (centre, _) = self.wanted_box(row);
         let pinned = self.is_screen_workspace(self.shell.placements.workspace[row as usize]);
-        self.replay_body(row, |s| s.resize_row(row, n, [p[0], p[1]]));
+        self.replay_body(row, |s| s.resize_row(row, n, centre));
         if pinned {
             self.place_resized_pin(row);
         }

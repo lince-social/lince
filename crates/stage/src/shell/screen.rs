@@ -540,10 +540,14 @@ impl<H: Host> Stage<H> {
         self.screen.pins.insert(row, pin);
     }
 
-    fn unpin_row(&mut self, row: Row) {
+    pub(crate) fn clear_pin(&mut self, row: Row) {
         self.screen.clamped.remove(&row);
         self.screen.pins.remove(&row);
         self.screen.fills.remove(&row);
+    }
+
+    fn unpin_row(&mut self, row: Row) {
+        self.clear_pin(row);
         let ws = self.shell.placements.workspace[row as usize];
         let Some(&canvas) = self.screen.canvas_of.get(&ws).filter(|&&c| c != ws) else {
             return;
@@ -1248,15 +1252,13 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn screen_forget(&mut self, row: Row, item: ItemId) -> Vec<Row> {
-        self.screen.clamped.remove(&row);
         self.trial_hud(item, None);
         self.screen.trial_huds.retain(|_, (_, r, _)| *r != row);
         self.close_file_picker(item);
         self.drop_window_pin(item);
         self.drop_previews_of(item);
         self.drop_holes_of(item);
-        self.screen.pins.remove(&row);
-        self.screen.fills.remove(&row);
+        self.clear_pin(row);
         self.screen.layers.remove(&row);
         self.screen.visible.remove(&row);
         self.screen.controls.remove(&row);
@@ -1852,9 +1854,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         self.drop_window_pin(item);
-        self.screen.pins.remove(&row);
-        self.screen.fills.remove(&row);
-        self.screen.clamped.remove(&row);
+        self.clear_pin(row);
         self.screen.popups.retain(|p| p.popup != item);
         self.screen.tooltips.retain(|t| t.tip != item);
         if !self

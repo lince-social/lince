@@ -17,6 +17,41 @@ fn answer<H: Host>(s: &mut Stage<H>) {
 }
 
 #[test]
+fn closing_a_fullscreen_tile_releases_the_slot_on_its_canvas() {
+    let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+    let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        s.add_view(0, ws);
+        let [app, other] = [-100., 100.].map(|x| {
+            s.map_window(ws, Pose::flat(x, 0.), [120., 80.], &[])
+                .unwrap()
+        });
+        let closed = s.window_row(app).unwrap();
+        let remaining = s.window_row(other).unwrap();
+        s.set_focus(Target::Program(app), false);
+        for command in [T, S] {
+            s.tiling_command(command);
+            answer(s);
+        }
+        assert_eq!(s.row_fill(closed), Some(CoverRect::Output));
+        assert_eq!(s.shell.tiling.strips[&ws].find(remaining), Some((1, 0)));
+        s.unmap_window(app);
+        s.tiling_tick();
+        answer(s);
+        let strip = &s.shell.tiling.strips[&ws];
+        assert_eq!(strip.find(remaining), Some((0, 0)));
+        assert_eq!(strip.slots[&remaining].0[0], 0.);
+        assert!(strip.find(closed).is_none());
+        assert!(!strip.authored.contains_key(&closed));
+        assert_eq!(s.row_fill(closed), None);
+        assert_eq!(s.row_pin(closed), None);
+        assert_ne!(s.keyboard_target(), Target::Program(app));
+    })
+    .unwrap();
+    stage.stop().unwrap();
+}
+
+#[test]
 fn consecutive_layout_commands_preserve_focus_and_restore_the_free_camera_and_geometry() {
     let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
     let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {

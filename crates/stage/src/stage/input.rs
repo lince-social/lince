@@ -2111,7 +2111,11 @@ impl<H: Host> Stage<H> {
     pub(crate) fn input_window_unmapped(&mut self, window: WindowId) {
         self.guest_window_gone(window);
         if let Some(row) = self.window_row(window) {
+            self.focus_away(row, Target::None);
+            self.stop_following(row);
             self.unselect_row(row);
+            self.clear_pin(row);
+            self.shell.tiling.forget_row(row);
             self.sizing_forget(row);
         }
         self.window_pins_unmapped(window);

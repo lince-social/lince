@@ -188,6 +188,10 @@ impl Tiling {
         self.flags.remove(&row);
         for s in self.strips.values_mut() {
             s.authored.remove(&row);
+            if s.take(row) {
+                s.slots.remove(&row);
+                s.dirty = true;
+            }
         }
         self.tab_hidden.remove(&row);
         if self.strip_rows.remove(&row) {

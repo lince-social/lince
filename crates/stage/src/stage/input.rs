@@ -3776,8 +3776,15 @@ impl<H: Host> Stage<H> {
             }
             Grab::Program { window, button } if button == btn => {
                 let (source, at) = self.grab_point(o, pos);
-                let local = self
-                    .window_local_at(source, at, window)
+                let over = match self.press_hit(o, pos) {
+                    Some(Hit::Window {
+                        window: id, local, ..
+                    }) if id == window => Some(local),
+                    _ => None,
+                };
+                let local = over
+                    .filter(|_| source == o)
+                    .or_else(|| self.window_local_at(source, at, window))
                     .unwrap_or([0.0, 0.0]);
                 let ev = Ordered {
                     seq,
@@ -3796,9 +3803,7 @@ impl<H: Host> Stage<H> {
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
-                if self.confining_window() != Some(window)
-                    && !matches!(self.hit(o, pos), Some(Hit::Window { window: w, .. }) if w == window)
-                {
+                if over.is_none() && self.confining_window() != Some(window) {
                     self.flush_deliveries();
                     self.pointer_motion(o, pos, t_dev);
                 }
@@ -4824,11 +4829,21 @@ impl<H: Host> Stage<H> {
             Target::Native(item) => Some(item),
             _ => None,
         };
-        let row = self.target_row(to);
-        let tiled = row.is_some_and(|r| self.tile_focus(r));
-        if (follow || tiled)
-            && let Some(row) = row
+        let Some(row) = self.target_row(to) else {
+            return;
+        };
+        if old == to
+            && !follow
+            && self
+                .shell
+                .tiling
+                .strips
+                .get(&self.row_workspace(row))
+                .is_some_and(|s| s.focus == Some(row))
         {
+            return;
+        }
+        if self.tile_focus(row) || follow {
             self.follow_row(row);
         }
     }
@@ -6737,6 +6752,77 @@ mod tests {
             assert!(native_press_focus(click, CLICK | FOCUSABLE));
             assert!(native_press_focus(click, TEXT));
         }
+    }
+
+    #[test]
+    fn clicking_an_already_focused_partial_tile_keeps_the_displayed_pointer_position() {
+        use super::{PointerCtl, ProgramEv, Target};
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::Pose;
+        use lince_wire::{button, screen::command};
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            let [left, middle, _] = [-200., 200., 600.].map(|x| {
+                s.map_window(ws, Pose::flat(x, 0.), [400., 480.], &[])
+                    .unwrap()
+            });
+            let target = Target::Program(left);
+            s.set_focus(target, false);
+            s.tiling_command(command::LAYOUT_COLUMNS);
+            for input in std::mem::take(&mut s.seat.program) {
+                if let ProgramEv::Configure { serial, size, .. } = input.ev {
+                    s.set_window_tree(input.window, size, &[]);
+                    s.window_configured(input.window, serial);
+                }
+            }
+            s.user_camera(view, [120., 0.], 1.);
+            s.seat.held.clear();
+            let w = &s.shell.workspaces[ws as usize];
+            s.shell.views[view as usize].update(
+                &s.shell.placements,
+                &w.members,
+                &w.z_list,
+                |_| None,
+                &mut Vec::new(),
+            );
+            let at = [120., 240.];
+            let button = button::LEFT;
+            s.pointer(0, at, PointerCtl::Motion, 1);
+            assert_eq!(s.seat.pointer_focus, Some(left));
+            for pending_pan in [false, true] {
+                s.seat.program.clear();
+                s.pointer(0, at, PointerCtl::Press { button }, 2);
+                assert!(
+                    s.slide_centre(view, crate::time::now_ns() + 1_000_000_000)
+                        .is_none()
+                );
+                assert_eq!(s.view_camera(view), Some(([120., 0.], 1.)));
+                if pending_pan {
+                    s.user_camera(view, [320., 0.], 1.);
+                }
+                s.pointer(0, at, PointerCtl::Release { button }, 3);
+                assert_eq!(s.keyboard_target(), target);
+                assert_eq!(s.seat.pointer_focus, Some(left));
+                assert_eq!(s.seat.program.len(), 2);
+                for (i, pressed) in s.seat.program.iter().zip([true, false]) {
+                    assert_eq!(i.window, left);
+                    assert!(matches!(
+                        i.ev,
+                        ProgramEv::Button { pressed: p, local, .. }
+                            if p == pressed && local == [240., 240.]
+                    ));
+                }
+            }
+            s.set_focus(target, true);
+            assert_eq!(s.shell.tiling.strips[&ws].strip_x, 0.);
+            s.set_focus(Target::Program(middle), false);
+            assert_eq!(s.shell.tiling.strips[&ws].focus, s.window_row(middle));
+        })
+        .unwrap();
+        stage.stop().unwrap();
     }
 
     #[test]

@@ -1,17 +1,25 @@
 use lince_stage::host::headless::HeadlessOutput;
-use lince_stage::proof::device::spawn_headless;
+use lince_stage::proof::device::{DeviceStage, spawn_headless};
 use lince_stage::proof::h2;
 use lince_stage::scene::types::premul_rgba8;
 use lince_stage::shell::placements::{Authority, Pose as StagePose};
 use lince_stage::stage::StageConfig;
+use lince_stage::stage::capture::ScreenshotKeys;
+use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
+use lince_stage::surfaces::{CaptureDst, CaptureTarget, drm_format};
+use lince_wire::Mods;
 use lince_world::camera::Camera;
 use lince_world::math::{DVec3, Quat, Vec3};
 use lince_world::mesh::Meshes;
 use lince_world::world::{Material, Object, ObjectKind, Pose, World};
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 const W: u32 = 480;
 const H: u32 = 270;
+const PRINT: u32 = 0xff61;
+const TIMEOUT: Duration = Duration::from_secs(30);
+const PANEL: [u8; 3] = [235, 190, 20];
 const FACE: [u8; 3] = [230, 40, 200];
 const SLAB: [u8; 3] = [40, 160, 60];
 const OCCLUDER: [u8; 3] = [50, 90, 220];
@@ -67,8 +75,30 @@ fn span(cam: &Camera, units: f32, distance: f32) -> f32 {
     units * cam.focal_px(H as f32) / distance
 }
 
+fn client_pixel(stage: &mut DeviceStage, frame: u64, output: usize, x: u32) -> [u8; 3] {
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::Capture {
+        frame,
+        session: frame,
+        target: CaptureTarget::Output {
+            output,
+            region: Some([x as i32, (H / 2) as i32, 1, 1]),
+        },
+        dst: CaptureDst::Shm {
+            width: 1,
+            height: 1,
+            stride: 4,
+            fourcc: drm_format::XRGB8888,
+            write: Arc::new(move |_, bytes, _| tx.send(px(bytes, 0, 0)).is_ok()),
+        },
+        damage: Vec::new(),
+        immediate: true,
+    }));
+    rx.recv_timeout(TIMEOUT).unwrap()
+}
+
 #[test]
-fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
+fn spatial_faces_and_occluders_agree_on_screen_and_in_print_and_ctrl_print_frames() {
     let out = Vec3::new(0.0, -1.0, 0.0);
     let right = Vec3::new(-1.0, 0.0, 0.0);
     let down = Vec3::new(0.0, 0.0, -1.0);
@@ -127,6 +157,7 @@ fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
         phase_offset_ns: 0,
     };
     let outputs = vec![output("near"), output("far"), output("h2")];
+    let (tx, shots) = mpsc::channel();
     let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
         let ws = s.add_workspace();
         let views = [s.add_view(0, ws), s.add_view(1, ws)];
@@ -135,14 +166,16 @@ fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
             rot: [rot.x, rot.y, rot.z, rot.w],
             scale: 1.0,
         };
-        s.add_item(
-            ws,
-            pose,
-            [FACE_HALF[0], FACE_HALF[1], 0.0],
-            premul_rgba8(FACE[0], FACE[1], FACE[2], 255),
-            Authority::Authored,
-        )
-        .unwrap();
+        let face = s
+            .add_item(
+                ws,
+                pose,
+                [FACE_HALF[0], FACE_HALF[1], 0.0],
+                premul_rgba8(FACE[0], FACE[1], FACE[2], 255),
+                Authority::Authored,
+            )
+            .unwrap();
+        s.set_capture_allowed(s.item_row(face).unwrap(), true);
         let w = s.add_world(world, meshes);
         s.set_spatial(views[0], w, near_cam);
         s.set_spatial(views[1], w, far_cam);
@@ -151,6 +184,24 @@ fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
             built.view,
             h2::facing(built.fronts[0], 500.0, W as f32 / H as f32),
         );
+        let panel = s.panel_workspace(0).unwrap();
+        s.add_item(
+            panel,
+            StagePose::flat(40.0, H as f64 / 2.0),
+            [20.0, 20.0, 0.0],
+            premul_rgba8(PANEL[0], PANEL[1], PANEL[2], 255),
+            Authority::Authored,
+        )
+        .unwrap();
+        s.set_screenshot_keys(ScreenshotKeys {
+            screen: Some(1901),
+            region: Some(1902),
+            start: Box::new(move |select, outputs, cancel| {
+                tx.send((select, outputs, cancel)).unwrap();
+            }),
+        });
+        s.set_binding(Mods(0), PRINT, Some(1901));
+        s.set_binding(Mods(Mods::CTRL), PRINT, Some(1902));
         built
     });
     let (mut stage, _grants, built) = match started {
@@ -162,15 +213,45 @@ fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
         Err(e) => panic!("{e}"),
     };
     assert!(
-        stage.settle(Duration::from_millis(250), Duration::from_secs(30)),
+        stage.settle(Duration::from_millis(250), TIMEOUT),
         "comes to rest"
     );
     let (cx, cy) = (W as f32 / 2.0, H as f32 / 2.0);
 
-    let img = stage.snapshot(0).unwrap();
-    dump("near", &img);
-    dump("far", &stage.snapshot(1).unwrap());
-    dump("h2", &stage.snapshot(2).unwrap());
+    let [img, far, h2] = [0, 1, 2].map(|o| stage.snapshot(o).unwrap());
+    let images = [("near", &img), ("far", &far), ("h2", &h2)];
+    for (name, image) in images {
+        dump(name, image);
+    }
+    assert!(near(px(&img, 40, H / 2), PANEL, 2));
+    for select in [false, true] {
+        for pressed in [true, false] {
+            stage.send(StageCtl::KeyEvent {
+                keysym: PRINT,
+                code: 99,
+                pressed,
+                repeat: false,
+                mods: Mods(if select { Mods::CTRL } else { 0 }),
+                text: None,
+                t_dev: lince_wire::now_ns(),
+            });
+        }
+        let (region, outputs, _cancel) = shots.recv_timeout(TIMEOUT).unwrap();
+        assert_eq!(region, select);
+        assert_eq!(outputs.len(), if select { images.len() } else { 1 });
+        for (output, (name, image)) in outputs.into_iter().zip(images) {
+            assert_eq!(output.desc.name, name);
+            let frozen = output.bgra.recv_timeout(TIMEOUT).unwrap();
+            for x in 0..W {
+                let expected = px(image, x, H / 2);
+                let got = px(&frozen, x, H / 2);
+                assert!(
+                    near(got, expected, 2),
+                    "{name} at x={x}: {got:?} vs {expected:?}"
+                );
+            }
+        }
+    }
     let (fx, fy) = (
         span(&near_cam, FACE_HALF[0], 150.0),
         span(&near_cam, FACE_HALF[1], 150.0),
@@ -198,7 +279,7 @@ fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
         );
     }
 
-    let img = stage.snapshot(1).unwrap();
+    let img = far;
     let ox = span(&far_cam, 12.0, 300.0);
     let fx = span(&far_cam, FACE_HALF[0], 600.0);
     let sx = span(&far_cam, SLAB_SIZE[0] * 0.5, 600.0);
@@ -223,13 +304,16 @@ fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
     }
 
     assert_eq!(built.faces.len(), 30);
-    let img = stage.snapshot(2).unwrap();
-    let centre = px(&img, cx as u32, cy as u32);
+    let centre = px(&h2, cx as u32, cy as u32);
     assert!(
         near(centre, built.colours[0], 2),
         "H2's first face: {centre:?}, its colour {:?}",
         built.colours[0]
     );
+    let face_x = (cx + (ox + fx) * 0.5) as u32;
+    assert!(near(client_pixel(&mut stage, 1, 1, face_x), FACE, 2));
+    assert_eq!(client_pixel(&mut stage, 2, 1, W / 2), [0; 3], "occluded");
+    assert_eq!(client_pixel(&mut stage, 3, 2, W / 2), [0; 3], "private");
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }

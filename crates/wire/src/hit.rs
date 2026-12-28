@@ -26,6 +26,7 @@ pub mod hit_flags {
     pub const KEEP_FOCUS: u32 = 1 << 19;
     pub const CONTEXT: u32 = 1 << 20;
     pub const MOVE_ON_DRAG: u32 = 1 << 21;
+    pub const DRAG_INTERIOR: u32 = 1 << 22;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

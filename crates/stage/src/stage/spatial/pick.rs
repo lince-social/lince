@@ -1,4 +1,4 @@
-use super::super::input::Hit;
+use super::super::input::{Hit, HitTest};
 use crate::host::Host;
 use crate::input::held::HeldBack;
 use crate::shell::placements::{ContentRef, Row, pl_flags};
@@ -104,12 +104,12 @@ impl<H: Host> Stage<H> {
         o: usize,
         v: u32,
         pos: [f64; 2],
-        wheel: bool,
+        test: HitTest,
         held: Option<&HeldBack>,
     ) -> Hit {
         #[cfg(feature = "measure")]
         let t0 = now_ns();
-        let hit = self.spatial_hit_inner(o, v, pos, wheel, held, None);
+        let hit = self.spatial_hit_inner(o, v, pos, test, held, None);
         let mut s = self.spatial.picks.get();
         s.n += 1;
         #[cfg(feature = "measure")]
@@ -126,7 +126,7 @@ impl<H: Host> Stage<H> {
         o: usize,
         v: u32,
         pos: [f64; 2],
-        wheel: bool,
+        test: HitTest,
         held: Option<&HeldBack>,
         skip: Option<Row>,
     ) -> Hit {
@@ -181,7 +181,7 @@ impl<H: Host> Stage<H> {
                 break;
             }
             let vr = view.visible[k];
-            if let Some(h) = self.hit_content(o, v, at(t), vr.row, local, vr.lod, wheel, held) {
+            if let Some(h) = self.hit_content(o, v, at(t), vr.row, local, vr.lod, test, held) {
                 return h;
             }
         }
@@ -190,7 +190,7 @@ impl<H: Host> Stage<H> {
             && let Some(row) = scene
                 .and_then(|w| w.records.as_deref())
                 .and_then(|r| r.row_of(lince_scene::Pid(tag)))
-            && let Some(h) = self.model_hit(v, row, at(b.t), wheel)
+            && let Some(h) = self.model_hit(v, row, at(b.t), test == HitTest::Wheel)
         {
             return h;
         }

@@ -573,6 +573,13 @@ pub enum HandMotion {
     Cancel,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HitTest {
+    Pointer,
+    Wheel,
+    Drag,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Hit {
     Background {
@@ -712,26 +719,16 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn hit(&self, o: usize, pos: [f64; 2]) -> Option<Hit> {
-        self.hit_for(o, pos, false)
-    }
-
-    pub(crate) fn hit_for(&self, o: usize, pos: [f64; 2], wheel: bool) -> Option<Hit> {
-        self.hit_with(o, pos, wheel, None)
+        self.hit_skipping(o, pos, HitTest::Pointer, None, None)
     }
 
     pub(crate) fn hit_displayed(&self, o: usize, pos: [f64; 2]) -> Option<Hit> {
-        let held = self.seat.held.get(o).filter(|h| !h.is_empty());
-        self.hit_with(o, pos, false, held)
+        self.hit_displayed_for(o, pos, HitTest::Pointer)
     }
 
-    fn hit_with(
-        &self,
-        o: usize,
-        pos: [f64; 2],
-        wheel: bool,
-        held: Option<&HeldBack>,
-    ) -> Option<Hit> {
-        self.hit_skipping(o, pos, wheel, held, None)
+    fn hit_displayed_for(&self, o: usize, pos: [f64; 2], test: HitTest) -> Option<Hit> {
+        let held = self.seat.held.get(o).filter(|h| !h.is_empty());
+        self.hit_skipping(o, pos, test, held, None)
     }
 
     pub(crate) fn card_drop_hit(
@@ -743,14 +740,14 @@ impl<H: Host> Stage<H> {
     ) -> Option<Hit> {
         let held = self.seat.held.get(o).filter(|h| !h.is_empty());
         self.confined_hit(o, pos)
-            .or_else(|| self.hit_skipping(o, pos, false, held, Some((view, card))))
+            .or_else(|| self.hit_skipping(o, pos, HitTest::Pointer, held, Some((view, card))))
     }
 
     fn hit_skipping(
         &self,
         o: usize,
         pos: [f64; 2],
-        wheel: bool,
+        test: HitTest,
         held: Option<&HeldBack>,
         skip: Option<(u32, Row)>,
     ) -> Option<Hit> {
@@ -774,23 +771,23 @@ impl<H: Host> Stage<H> {
             }
             if self.is_spatial(v) {
                 if let Some((_, row)) = skip.filter(|s| s.0 == v) {
-                    return Some(self.spatial_hit_inner(o, v, pos, wheel, held, Some(row)));
+                    return Some(self.spatial_hit_inner(o, v, pos, test, held, Some(row)));
                 }
-                return Some(self.spatial_hit(o, v, pos, wheel, held));
+                return Some(self.spatial_hit(o, v, pos, test, held));
             }
             let camera = match held.and_then(|h| h.get(HeldKey::Camera(v))) {
                 Some(HeldOld::Camera(c)) => c,
                 _ => view.camera,
             };
             let world = view_point_with(view, &camera, pos);
-            if let Some(h) = self.hit_in_view(o, v, world, wheel, held) {
+            if let Some(h) = self.hit_in_view(o, v, world, test, held) {
                 return Some(h);
             }
             if !view.is_overlay() {
                 if self.seat.mode == Mode::Normal
                     && let Some(hv) = self.hole_view_at(o, pos)
-                    && let Some(h) = self.hit_in_view(o, hv, self.view_point(hv, pos), wheel, held)
-                    && (!wheel
+                    && let Some(h) = self.hit_in_view(o, hv, self.view_point(hv, pos), test, held)
+                    && (test != HitTest::Wheel
                         || matches!(
                             h,
                             Hit::Item {
@@ -812,7 +809,7 @@ impl<H: Host> Stage<H> {
         o: usize,
         view: u32,
         world: [f64; 2],
-        wheel: bool,
+        test: HitTest,
         held: Option<&HeldBack>,
     ) -> Option<Hit> {
         let pl = &self.shell.placements;
@@ -874,7 +871,7 @@ impl<H: Host> Stage<H> {
                 row,
                 local,
                 self.shell.views[view as usize].level_of(row),
-                wheel,
+                test,
                 held,
             ) {
                 return Some(hit);
@@ -895,7 +892,7 @@ impl<H: Host> Stage<H> {
         row: Row,
         local: [f32; 2],
         lod: Lod,
-        wheel: bool,
+        test: HitTest,
         held: Option<&HeldBack>,
     ) -> Option<Hit> {
         if self.shell.placements.flags[row as usize]
@@ -919,12 +916,14 @@ impl<H: Host> Stage<H> {
                     .items
                     .get(item as usize)
                     .and_then(|it| it.hits.for_flipped(flipped));
+                let drag_interior = test == HitTest::Drag
+                    && map.is_some_and(|m| m.flags() & hit_flags::DRAG_INTERIOR != 0);
                 let below_live = lod < Lod::Live;
                 let picker = self.is_picker(item);
                 let map = match map {
                     Some(map) if !below_live => map,
                     _ => {
-                        if wheel && !picker {
+                        if test == HitTest::Wheel && !picker {
                             return None;
                         }
                         let body = match map {
@@ -933,7 +932,7 @@ impl<H: Host> Stage<H> {
                             }
                             _ => true,
                         };
-                        if !body {
+                        if !body && !drag_interior {
                             return None;
                         }
                         return Some(Hit::Item {
@@ -946,13 +945,13 @@ impl<H: Host> Stage<H> {
                         });
                     }
                 };
-                let region = if wheel {
+                let region = if test == HitTest::Wheel {
                     self.region_at(map, local, true, None)
                         .or_else(|| self.region_at(map, local, false, None))
                 } else {
                     self.region_at(map, local, false, held)
                 };
-                if region.is_none() && !picker {
+                if region.is_none() && !picker && !drag_interior {
                     return None;
                 }
                 Some(Hit::Item {
@@ -3333,8 +3332,12 @@ impl<H: Host> Stage<H> {
     }
 
     pub(super) fn press_hit(&self, o: usize, pos: [f64; 2]) -> Option<Hit> {
+        self.press_hit_for(o, pos, HitTest::Pointer)
+    }
+
+    fn press_hit_for(&self, o: usize, pos: [f64; 2], test: HitTest) -> Option<Hit> {
         self.confined_hit(o, pos)
-            .or_else(|| self.hit_displayed(o, pos))
+            .or_else(|| self.hit_displayed_for(o, pos, test))
     }
 
     fn pointer_press(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
@@ -3344,7 +3347,16 @@ impl<H: Host> Stage<H> {
         self.activate_output(o);
         self.cancel_kanban_drag();
         self.seat.drag_button = 0;
-        let Some(hit) = self.press_hit(o, pos) else {
+        let drag = self.seat.bindings.drag(self.seat.mods, btn);
+        let test = if (btn == button::RIGHT && self.seat.mods.0 & Mods::CTRL == 0)
+            || (btn == button::LEFT && self.seat.mode == Mode::Edit)
+            || drag.is_some()
+        {
+            HitTest::Drag
+        } else {
+            HitTest::Pointer
+        };
+        let Some(hit) = self.press_hit_for(o, pos, test) else {
             return;
         };
         let view = hit.view();
@@ -3385,7 +3397,6 @@ impl<H: Host> Stage<H> {
                 }
             }
         };
-        let drag = self.seat.bindings.drag(self.seat.mods, btn);
         let g = if matches!(hit, Hit::Item { row, .. } if self.workspace_control_locked(row)) {
             Gesture::Content
         } else {
@@ -4080,7 +4091,7 @@ impl<H: Host> Stage<H> {
         if frame.stop.iter().any(|&s| s) && frame.delta == [0.0; 2] {
             self.seat.wheel_keep = None;
         }
-        let hit = confined.or_else(|| self.hit_for(o, pos, true));
+        let hit = confined.or_else(|| self.hit_skipping(o, pos, HitTest::Wheel, None, None));
         let shift = self.seat.mods.0 & Mods::SHIFT != 0;
         if kept.is_none() {
             match hit {
@@ -6726,6 +6737,57 @@ mod tests {
             assert!(native_press_focus(click, CLICK | FOCUSABLE));
             assert!(native_press_focus(click, TEXT));
         }
+    }
+
+    #[test]
+    fn a_banded_area_passes_through_clicks_and_scrolls_but_moves_on_right_drag() {
+        use super::{Hit, HitTest, PointerCtl};
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::{Authority, Pose};
+        use crate::shell::view::{Lod, VisRow};
+        use lince_wire::{CursorShape, HitMap, HitRegion, NodeRef, button, hit_flags};
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            let start = [300., 200.];
+            let [x, y] = s.view_point(view, start);
+            let item = s
+                .add_item(ws, Pose::flat(x, y), [100., 50., 0.], 0, Authority::Authored)
+                .unwrap();
+            let row = s.item_row(item).unwrap();
+            s.shell.views[view as usize].visible.push(VisRow {
+                row,
+                lod: Lod::Live,
+                occluded: false,
+            });
+            let edge = HitRegion::rect(
+                [0., 0., 200., 8.],
+                NodeRef(0),
+                0,
+                hit_flags::DRAG | hit_flags::DRAG_INTERIOR,
+                CursorShape::Default,
+            );
+            s.push_hit_map(item, HitMap::new(vec![edge]).into(), 0);
+            for test in [HitTest::Pointer, HitTest::Wheel] {
+                assert!(matches!(
+                    s.press_hit_for(0, start, test),
+                    Some(Hit::Background { .. })
+                ));
+            }
+            let camera = s.view_camera(view).unwrap();
+            let end = [330., 220.];
+            let expected = s.view_point(view, end);
+            let button = button::RIGHT;
+            s.pointer(0, start, PointerCtl::Press { button }, 1);
+            s.pointer(0, end, PointerCtl::Motion, 2);
+            s.pointer(0, end, PointerCtl::Release { button }, 3);
+            assert_eq!(s.view_camera(view).unwrap(), camera);
+            assert_eq!(s.shell.placements.resolved[row as usize].pos[..2], expected);
+        })
+        .unwrap();
+        stage.stop().unwrap();
     }
 
     #[test]

@@ -1304,7 +1304,9 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
                 [0.0, t, t, b.h - 2.0 * t],
                 [b.w - t, t, t, b.h - 2.0 * t],
             ] {
-                regions.push(body(r));
+                let mut edge = body(r);
+                edge.flags |= hit_flags::DRAG_INTERIOR;
+                regions.push(edge);
             }
         }
         crate::world::BodyHit::None => {}

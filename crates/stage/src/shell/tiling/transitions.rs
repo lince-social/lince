@@ -130,6 +130,39 @@ fn closing_a_fullscreen_tile_releases_the_slot_on_its_canvas() {
 }
 
 #[test]
+fn reopening_a_tiled_workspace_restores_its_free_camera_once() {
+    let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+    let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        s.set_workspace_camera(ws, [420., 240.], 1.);
+        let saved = Arrangement {
+            mode: TileMode::Columns,
+            saved_camera: Some(lince_scene::FlatCamera {
+                centre: WorldPos::from_units([13., -25., 0.]),
+                zoom: 1.25,
+                rot: 0.25,
+            }),
+            ..Arrangement::default()
+        };
+        s.set_arrangement(ws, &saved);
+        assert_eq!(
+            s.arrangement_of(ws).unwrap().saved_camera,
+            saved.saved_camera
+        );
+        s.tiling_command(T);
+        assert_eq!(s.view_camera(view), Some(([13., -25.], 1.25)));
+        assert_eq!(s.shell.views[view as usize].camera.rot, 0.25);
+        s.set_camera(view, [-85., 20.], 0.75);
+        s.tiling_command(T);
+        s.tiling_command(T);
+        assert_eq!(s.view_camera(view), Some(([-85., 20.], 0.75)));
+    })
+    .unwrap();
+    stage.stop().unwrap();
+}
+
+#[test]
 fn consecutive_layout_commands_preserve_focus_and_restore_the_free_camera_and_geometry() {
     let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
     let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {

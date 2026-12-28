@@ -571,7 +571,7 @@ impl<H: Host> Stage<H> {
                 s.presets = a.width_presets.iter().copied().take(32).collect();
             }
             if was == TileMode::Off {
-                s.saved_camera = saved_camera.or(s.saved_camera);
+                s.saved_camera = saved_camera.filter(|_| a.mode != TileMode::Off);
                 s.strip_x = a.strip_x.max(0.0);
                 s.focus = a.focus.and_then(|p| self.saved.row_of(p));
             }
@@ -719,7 +719,7 @@ impl<H: Host> Stage<H> {
         s.last_tiled = mode;
         s.gap = gap.unwrap_or(s.gap);
         if let Some(c) = camera {
-            s.saved_camera = Some((c.centre, c.zoom, c.rot));
+            s.saved_camera.get_or_insert((c.centre, c.zoom, c.rot));
         }
         s.origin = None;
         s.arranged_for = None;

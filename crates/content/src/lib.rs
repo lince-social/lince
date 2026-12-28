@@ -56,7 +56,7 @@ pub mod vocab {
         CameraOp, CoverRect, EDIT_PANEL_SIZE, POPUP_GAP, POPUP_MARGIN, PopupSide, ScreenPin,
         Visible, WorkspaceControl, ZOOM_STEP, command, layer, place_popup,
     };
-    pub use lince_wire::{ItemId, Lod, Mods, WindowId};
+    pub use lince_wire::{CursorShape, ItemId, Lod, Mods, WindowId};
     pub use lince_wire::{Placed, SwitchEntry, SwitcherEvent};
     pub use lince_wire::{container, unvalidated};
 }

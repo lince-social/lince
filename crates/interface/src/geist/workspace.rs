@@ -277,6 +277,10 @@ fn resolve(w: &World, call: &Call) -> Result<Op, String> {
             }
             args = json!({"id":id()?,"name":name.trim()});
         }
+        "move-workspace" => {
+            let target = args["target"].as_str().ok_or("Choose a target workspace UID")?;
+            args = json!({"id":id()?,"target":workspace(w, target)?});
+        }
         "open-workspace" => {
             let selected = args
                 .get("item")
@@ -341,6 +345,12 @@ pub(super) fn invoke(
         return Ok(json!({"review":false,"queued":apply,"guard":guard}));
     }
     let op = resolve(w, call)?;
+    let workspace_order = || {
+        crate::workspace::named(w)
+            .into_iter()
+            .map(|(pid, _)| pid.ulid())
+            .collect::<Vec<_>>()
+    };
     let incarnation = |id: &ItemId| {
         w.items.get(id).map(|it| {
             let pid = Pid(*it.live_identity.get_or_init(|| Pid::generate().0));
@@ -370,8 +380,7 @@ pub(super) fn invoke(
             if id.starts_with("workspace.") || id.starts_with("item.workspace-")
                 || id.starts_with("item.move-to-workspace-")
             {
-                let order: Vec<_> = crate::workspace::named(w)
-                    .into_iter().map(|(uid, _)| uid.ulid()).collect();
+                let order = workspace_order();
                 if matches!(id, "workspace.move-earlier" | "workspace.move-later") {
                     let at = order.iter().position(|pid| Some(pid) == active.as_ref())
                         .ok_or("Choose a live workspace first")?;
@@ -401,6 +410,14 @@ pub(super) fn invoke(
         Op::DeleteItems(ids) => json!(ids.iter().map(incarnation).collect::<Vec<_>>()),
         Op::SetSpatial { workspace, .. } => {
             json!(w.peek(m.spatial).and_then(|v| v.get(workspace).copied()))
+        }
+        Op::MoveWorkspace { id, target } => {
+            let rows = w.peek(m.workspaces).unwrap_or_default();
+            let live = |id: u32| rows.iter().any(|r| r.id == id);
+            if id == target || !live(*id) || !live(*target) {
+                return Err("Choose two different live workspaces".into());
+            }
+            json!(workspace_order())
         }
         Op::RenameWorkspace { id, .. }
         | Op::TrashWorkspace(id)
@@ -475,6 +492,7 @@ pub(super) fn invoke(
         | Op::SetSpatial { .. } => false,
         Op::CreateWorkspace
         | Op::RenameWorkspace { .. }
+        | Op::MoveWorkspace { .. }
         | Op::DeleteItems(_)
         | Op::RemoveItem(_)
         | Op::TrashWorkspace(_)

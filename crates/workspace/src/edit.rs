@@ -1,3 +1,5 @@
+mod workspace_list;
+
 use crate::model::{Inspect, Model, Op, Setting, StoreGroup};
 use crate::toolbar;
 use lince_content::reactive::{RtExt, Signal};
@@ -1239,116 +1241,7 @@ fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, 
     look::button(w, page, look::tr(look::Tr::NewWorkspace), move |w| {
         m1.push_on(Op::CreateWorkspace, w.location)
     });
-    let list = look::column(w, page, 4.0);
-    w.semantics(
-        list,
-        Semantics {
-            role: Role::List,
-            name: Some(look::tr(look::Tr::Workspaces).into()),
-            ..Default::default()
-        },
-    );
-    let m1 = m.clone();
-    let (m2, st2) = (m.clone(), st.clone());
-    look::keyed(
-        w,
-        list,
-        move |w| {
-            let rows = w.get(m1.workspaces);
-            let many = rows.len() > 1;
-            rows.iter()
-                .map(|r| (r.id, r.current(workspace), many))
-                .collect::<Vec<_>>()
-        },
-        move |w, parent, &(id, active, many)| {
-            let row = w.owner_node(
-                parent,
-                NodeKind::Box,
-                LayoutStyle::row()
-                    .w(Sizing::Fill(1.0))
-                    .gap(8.0)
-                    .align(Align::Start, Align::Centre),
-                Visual::NONE,
-            );
-            w.semantics(
-                row,
-                Semantics {
-                    role: Role::ListItem,
-                    ..Default::default()
-                },
-            );
-            let m = m2.clone();
-            let lookup = move |w: &mut World| {
-                w.with(m.workspaces, |v| v.iter().find(|r| r.id == id).cloned())
-            };
-            let num = lookup.clone();
-            w.bound_label(
-                row,
-                LayoutStyle::default().w(Sizing::Fixed(24.0)),
-                look::text(BODY, MUTED),
-                move |w| {
-                    num(w)
-                        .and_then(|r| r.number)
-                        .map_or(Arc::from("·"), |n| n.to_string().into())
-                },
-            );
-            let name_now = lookup(w).map(|r| r.name).unwrap_or_default();
-            if active {
-                let f = look::input(
-                    w,
-                    row,
-                    LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
-                    "Workspace name",
-                    &name_now,
-                    MAX_NAME * 2,
-                );
-                let m = m2.clone();
-                let sent = RefCell::new(name_now.to_string());
-                w.effect(move |w| {
-                    let Some((text, _)) = w.field_value(f) else {
-                        return;
-                    };
-                    let composing = w.fields.get(&f).is_some_and(|fs| fs.field.is_composing());
-                    let name = text.trim();
-                    if composing
-                        || name.is_empty()
-                        || name.chars().count() > MAX_NAME
-                        || *sent.borrow() == name
-                    {
-                        return;
-                    }
-                    *sent.borrow_mut() = name.to_string();
-                    m.push(Op::RenameWorkspace {
-                        id,
-                        name: Arc::from(name),
-                    });
-                });
-            } else {
-                let m = m2.clone();
-                let label = lookup.clone();
-                let b = w.bound_label(
-                    row,
-                    LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
-                    look::text(BODY, ACCENT),
-                    move |w| label(w).map(|r| r.name).unwrap_or_default(),
-                );
-                look::make_button(w, b, None, move |w| {
-                    m.push_on(Op::SwitchWorkspace(id), w.location);
-                });
-            }
-            if many {
-                let st = st2.clone();
-                icon::icon_button(
-                    w,
-                    row,
-                    Icon::Close,
-                    &format!("Remove {name_now}"),
-                    move |w| w.set(st.removing, Some(id)),
-                );
-            }
-            row
-        },
-    );
+    workspace_list::build(w, page, m, st.removing, workspace);
     let holder = look::column(w, page, 4.0);
     let (m1, st1) = (m.clone(), st.clone());
     w.effect(move |w| {

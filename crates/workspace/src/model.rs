@@ -218,6 +218,10 @@ pub enum Op {
         id: u32,
         name: Arc<str>,
     },
+    MoveWorkspace {
+        id: u32,
+        target: u32,
+    },
     SwitchWorkspace(u32),
     TrashWorkspace(u32),
     RestoreWorkspace(u32),

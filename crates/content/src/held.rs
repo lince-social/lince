@@ -17,7 +17,7 @@ pub type HeldFn = Rc<dyn Fn(&mut World, NodeIdx, Held)>;
 pub(crate) struct HeldPress {
     item: ItemId,
     node: NodeIdx,
-    from: Option<[f32; 2]>,
+    from: [f32; 2],
     travel: [f32; 2],
 }
 
@@ -39,14 +39,16 @@ impl World {
         let Some(hear) = self.held_fn(n) else {
             return;
         };
-        let from = self.region_of(n).filter(|r| r.1 == 0).map(|_| local);
+        let point = self.node_local(n, local);
+        let Some((bounds, _)) = self.layout_bounds(n) else {
+            return;
+        };
         self.drags.held = Some(HeldPress {
             item,
             node: n,
-            from,
+            from: [bounds[0] + point[0], bounds[1] + point[1]],
             travel: [0.0, 0.0],
         });
-        let point = self.node_local(n, local);
         hear(self, n, Held::Begin { point });
     }
 
@@ -57,12 +59,7 @@ impl World {
         if (p.item, p.node) != (item, n) {
             return;
         }
-        let Some(from) = p.from else {
-            p.from = Some(local);
-            self.drags.held = Some(p);
-            return;
-        };
-        let travel = [local[0] - from[0], local[1] - from[1]];
+        let travel = [local[0] - p.from[0], local[1] - p.from[1]];
         if travel == p.travel {
             return;
         }

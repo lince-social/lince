@@ -60,6 +60,17 @@ fn program(rig: &mut Rig, ws: &Workspace) -> Vec<Op> {
                 }
                 rig.w().set(m.workspaces, rows);
             }
+            Op::MoveWorkspace { id, target } => {
+                let mut rows = rig.w().peek(m.workspaces).unwrap();
+                let from = rows.iter().position(|r| r.id == *id).unwrap();
+                let to = rows.iter().position(|r| r.id == *target).unwrap();
+                let moved = rows.remove(from);
+                rows.insert(to, moved);
+                for (i, row) in rows.iter_mut().enumerate() {
+                    row.number = Some(i as u32 + 1);
+                }
+                rig.w().set(m.workspaces, rows);
+            }
             Op::SwitchWorkspace(id) => {
                 let mut rows = rig.w().peek(m.workspaces).unwrap();
                 for r in rows.iter_mut() {
@@ -587,12 +598,21 @@ fn em_workspaces_create_rename_remove_trash_and_restore() {
     rig.w().set(m.workspaces, rows);
     rig.click(Role::Button, toolbar::EDIT_OFF);
     rig.click(Role::Button, "Workspaces");
-    assert_eq!(rig.value(Role::TextInput, "Workspace name"), "Home");
+    assert!(!rig.has(Role::TextInput, "Workspace name"));
+    for name in ["Home", "Lab"] {
+        let pencil = rect(&rig, Role::Button, &format!("Rename {name}"));
+        let close = rect(&rig, Role::Button, &format!("Remove {name}"));
+        assert_eq!(pencil[0] + pencil[2], close[0]);
+        assert_eq!(pencil[1], close[1]);
+    }
     rig.click(Role::Button, "New workspace");
     assert_eq!(program(&mut rig, &ws), [Op::CreateWorkspace]);
-    let f = rig.find(Role::TextInput, "Workspace name");
-    rig.focus(f);
-    rig.text(" Base");
+    rig.click(Role::Button, "Rename Home");
+    assert!(rig.focused_is(Role::TextInput, "Workspace name"));
+    assert_eq!(rig.value(Role::TextInput, "Workspace name"), "Home");
+    rig.text(" Home Base ");
+    assert!(program(&mut rig, &ws).is_empty());
+    rig.press(keysym::RETURN);
     assert_eq!(
         program(&mut rig, &ws),
         [Op::RenameWorkspace {
@@ -600,12 +620,21 @@ fn em_workspaces_create_rename_remove_trash_and_restore() {
             name: "Home Base".into()
         }]
     );
+    assert!(rig.has(Role::Button, "Rename Home Base"));
+    assert!(rig.has(Role::Button, "Remove Home Base"));
+    rig.click(Role::Button, "Rename Lab");
     assert!(rig.focused_is(Role::TextInput, "Workspace name"));
+    assert_eq!(rig.value(Role::TextInput, "Workspace name"), "Lab");
+    rig.text("Discard");
+    rig.press(keysym::ESCAPE);
+    assert!(program(&mut rig, &ws).is_empty());
+    rig.click(Role::Button, "Rename Lab");
     rig.set_value(Role::TextInput, "Workspace name", "   ");
+    rig.press(keysym::RETURN);
     assert!(program(&mut rig, &ws).is_empty());
     rig.click(Role::Button, "Lab");
     assert_eq!(program(&mut rig, &ws), [Op::SwitchWorkspace(2)]);
-    assert_eq!(rig.value(Role::TextInput, "Workspace name"), "Lab");
+    assert!(rig.has(Role::Label, "Lab"));
     rig.click(Role::Button, "Remove Lab");
     assert!(rig.has(
         Role::Label,
@@ -620,9 +649,16 @@ fn em_workspaces_create_rename_remove_trash_and_restore() {
     rig.click(Role::Button, "Move workspace to Trash");
     assert_eq!(program(&mut rig, &ws), [Op::TrashWorkspace(2)]);
     assert!(rig.has(Role::Label, "Lab · 10 days left"));
-    assert!(
-        !rig.has(Role::Button, "Remove   "),
-        "one workspace left: no removal"
+    assert!(!rig.has(Role::Button, "Remove Home Base"));
+    rig.click(Role::Button, "Rename Home Base");
+    rig.text("Home");
+    rig.click(Role::Button, "Save Home Base");
+    assert_eq!(
+        program(&mut rig, &ws),
+        [Op::RenameWorkspace {
+            id: 1,
+            name: "Home".into()
+        }]
     );
     rig.click(Role::Button, "Restore Lab");
     assert_eq!(program(&mut rig, &ws), [Op::RestoreWorkspace(2)]);
@@ -637,6 +673,119 @@ fn em_workspaces_create_rename_remove_trash_and_restore() {
     rig.w().set(m.settings, s);
     rig.pump();
     assert!(!rig.has(Role::Button, "Keep 1 day less"));
+}
+
+#[test]
+fn workspaces_rename_another_row_without_opening_it() {
+    let (mut rig, ws) = workspace_list();
+    rig.click(Role::Button, "Rename Lab");
+    rig.text("Café");
+    rig.click(Role::Button, "Save Lab");
+    assert_eq!(
+        program(&mut rig, &ws),
+        [Op::RenameWorkspace {
+            id: 7,
+            name: "Café".into()
+        }]
+    );
+    assert!(rig.has(Role::Button, "Café"));
+    assert!(rig.has(Role::Button, "Remove Café"));
+    assert!(rig.has(Role::Label, "Home"));
+    assert!(!rig.has(Role::TextInput, "Workspace name"));
+}
+
+fn workspace_list() -> (Rig, Workspace) {
+    let (mut rig, ws, _) = start([1280., 590.], 1.);
+    let rows = [(4, "Home"), (7, "Lab"), (2, "Reading"), (9, "Notes")]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (id, name))| WorkspaceRow {
+            id,
+            stage: None,
+            number: Some(i as u32 + 1),
+            name: name.into(),
+            active: i == 0,
+        })
+        .collect();
+    rig.w().set(ws.model().workspaces, rows);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Workspaces");
+    (rig, ws)
+}
+
+#[test]
+fn workspaces_drag_the_whole_row_and_only_commit_on_release() {
+    use lince_wire::{Mods, PointerKind, PointerSource, UiEvent, button};
+
+    let (mut rig, ws) = workspace_list();
+    let centre = |r: [f32; 4]| [r[0] + r[2] / 2., r[1] + r[3] / 2.];
+    let row = |rig: &Rig, name: &str| rect(rig, Role::ListItem, name);
+    let drag = |rig: &mut Rig, at: [f32; 2], y: f32, cancel: bool, name: &str| {
+        let (item, node, bind_gen, press, _) = rig.d.hit(at).unwrap();
+        let [x0, y0] = rig.d.items[&item].pos;
+        let pointer = |rig: &mut Rig, kind, local| {
+            rig.d.send(UiEvent::Pointer {
+                seq: 0,
+                source: PointerSource::Mouse,
+                item,
+                node,
+                bind_gen,
+                kind,
+                local,
+                mods: Mods(0),
+                pen: None,
+                time: 0,
+            });
+            rig.pump();
+        };
+        let button = button::LEFT;
+        pointer(rig, PointerKind::Press { button, clicks: 1 }, press);
+        let local = [at[0] - x0, y - y0];
+        pointer(rig, PointerKind::Motion, local);
+        assert!(ws.model().take_ops().is_empty());
+        let moved = centre(row(rig, name))[1];
+        assert!((moved - y).abs() < 1., "{name} at {moved}, expected {y}");
+        let end = if cancel {
+            PointerKind::Cancel
+        } else {
+            PointerKind::Release { button }
+        };
+        pointer(rig, end, local);
+    };
+    let home = centre(row(&rig, "Home"));
+    assert!(rig.d.wheel(home, 32.));
+    rig.pump();
+    let lab = centre(rect(&rig, Role::Button, "Lab"));
+    let bottom = centre(row(&rig, "Notes"))[1];
+    let top = centre(row(&rig, "Home"))[1];
+    assert!(top < home[1]);
+    drag(&mut rig, lab, bottom, false, "Lab");
+    assert_eq!(
+        program(&mut rig, &ws),
+        [Op::MoveWorkspace { id: 7, target: 9 }]
+    );
+    assert_eq!(centre(row(&rig, "Lab"))[1], bottom);
+    assert!(rig.has(Role::Label, "Home"));
+
+    let number = [row(&rig, "Home")[0] + 3., top];
+    drag(&mut rig, number, bottom, true, "Home");
+    assert!(program(&mut rig, &ws).is_empty());
+    assert_eq!(centre(row(&rig, "Home"))[1], top);
+    drag(&mut rig, number, bottom, false, "Home");
+    assert_eq!(
+        program(&mut rig, &ws),
+        [Op::MoveWorkspace { id: 4, target: 7 }]
+    );
+    let close = centre(rect(&rig, Role::Button, "Remove Lab"));
+    drag(&mut rig, close, top, false, "Lab");
+    assert_eq!(
+        program(&mut rig, &ws),
+        [Op::MoveWorkspace { id: 7, target: 2 }]
+    );
+    assert!(!rig.has(Role::Button, "Move workspace to Trash"));
+    let at = centre(rect(&rig, Role::Button, "Lab"));
+    drag(&mut rig, [at[0], at[1] + 2.], top, false, "Lab");
+    assert_eq!(program(&mut rig, &ws), [Op::SwitchWorkspace(7)]);
 }
 
 #[test]

@@ -1341,7 +1341,7 @@ impl World {
         }
     }
 
-    pub(crate) fn cancel_press(&mut self) {
+    pub fn cancel_press(&mut self) {
         self.repaint_press();
         if let Some((_, node)) = self.pressed.take() {
             self.native_event(node, crate::NativeEvent::Cancelled);

@@ -134,6 +134,12 @@ impl OutputRec {
     }
 }
 
+enum WorkspaceMove {
+    Earlier,
+    Later,
+    Onto { id: u32, target: u32 },
+}
+
 #[derive(Clone, Debug)]
 pub struct Feed {
     pub outputs: Vec<OutputRec>,
@@ -335,30 +341,44 @@ impl Feed {
             .map(|(_, w)| w.pid)
     }
 
-    fn move_active(
+    fn move_workspace(
         &mut self,
-        earlier: bool,
+        movement: WorkspaceMove,
         save: impl FnOnce(Vec<SceneOp>) -> bool,
     ) -> Result<bool, &'static str> {
         let mut rows = self.ordered();
-        let Some(at) = rows
-            .iter()
-            .position(|(_, w)| w.pid == self.active && w.trashed.is_none())
-        else {
-            return Ok(false);
+        let mut live: Vec<_> = (0..rows.len())
+            .filter(|&i| rows[i].1.trashed.is_none())
+            .collect();
+        let (from, to) = match movement {
+            WorkspaceMove::Onto { id, target } => {
+                let position = |id: u32| live.iter().position(|&i| rows[i].0 == id as usize);
+                let (Some(from), Some(to)) = (position(id), position(target)) else {
+                    return Ok(false);
+                };
+                (from, to)
+            }
+            WorkspaceMove::Earlier | WorkspaceMove::Later => {
+                let Some(from) = live.iter().position(|&i| rows[i].1.pid == self.active) else {
+                    return Ok(false);
+                };
+                let to = match movement {
+                    WorkspaceMove::Earlier => from.saturating_sub(1),
+                    _ => (from + 1).min(live.len() - 1),
+                };
+                (from, to)
+            }
         };
-        let next = if earlier {
-            (0..at).rev().find(|&i| rows[i].1.trashed.is_none())
-        } else {
-            (at + 1..rows.len()).find(|&i| rows[i].1.trashed.is_none())
-        };
-        let Some(next) = next else {
-            return Ok(false);
-        };
-        if rows[at].1.temporary || rows[next].1.temporary {
+        let path = &mut live[from.min(to)..=from.max(to)];
+        if from == to || path.iter().any(|&i| rows[i].1.temporary) {
             return Ok(false);
         }
-        rows.swap(at, next);
+        if from > to {
+            path.reverse();
+        }
+        for pair in path.windows(2) {
+            rows.swap(pair[0], pair[1]);
+        }
         let changes: Vec<_> = rows.into_iter().enumerate()
             .filter_map(|(rank, (slot, w))| {
                 if w.temporary {
@@ -1139,6 +1159,9 @@ pub fn install(
         Op::SurfaceEffect(item) => crate::spaces::components::surface::open(w, item),
         Op::EditComponent(item) => lince_workspace::component::open(w, item),
         Op::SaveBindings(b) => save_bindings(w, &shared, b, adder.clone()),
+        Op::MoveWorkspace { id, target } => {
+            move_workspace(w, &shared, WorkspaceMove::Onto { id, target });
+        }
         Op::SwitchWorkspace(id) | Op::OpenWorkspace { workspace: id, .. } => {
             let item = if let Op::OpenWorkspace { item, .. } = op {
                 item
@@ -1345,6 +1368,21 @@ fn set_spatial(w: &mut World, shared: &Shared, adder: &Adder, ws: u8, spatial: b
     }
 }
 
+fn move_workspace(w: &mut World, sh: &Shared, movement: WorkspaceMove) {
+    let result = sh
+        .feed
+        .borrow_mut()
+        .move_workspace(movement, |ops| sh.adder.save(ops));
+    match result {
+        Ok(true) => {
+            sh.adder.order(sh.feed.borrow().order());
+            set_workspaces(w, sh);
+        }
+        Ok(false) => {}
+        Err(why) => w.notices.push(Arc::from(why)),
+    }
+}
+
 fn run_command(w: &mut World, components: &Workspace, path: &str) {
     let Some(id) = crate::commands::id_of(path) else {
         return;
@@ -1356,17 +1394,12 @@ fn run_command(w: &mut World, components: &Workspace, path: &str) {
     match id {
         "workspace.move-earlier" | "workspace.move-later" => {
             let Some(sh) = w.ext::<Shared>() else { return };
-            let result = sh.feed.borrow_mut().move_active(
-                id == "workspace.move-earlier", |ops| sh.adder.save(ops),
-            );
-            match result {
-                Ok(true) => {
-                    sh.adder.order(sh.feed.borrow().order());
-                    set_workspaces(w, &sh);
-                }
-                Ok(false) => {}
-                Err(why) => w.notices.push(Arc::from(why)),
-            }
+            let movement = if id == "workspace.move-earlier" {
+                WorkspaceMove::Earlier
+            } else {
+                WorkspaceMove::Later
+            };
+            move_workspace(w, &sh, movement);
         }
         "edit.toggle" | "edit.toggle-native" => {
             let on = components.edit_mode(w);
@@ -1545,6 +1578,8 @@ mod tests {
             d.pump();
             d.attach();
             d.click(Role::Button, "Workspaces").unwrap();
+            assert!(d.find(Role::Label, "Daily").is_some());
+            d.click(Role::Button, "Rename Daily").unwrap();
             let name = d.find(Role::TextInput, "Workspace name").unwrap();
             assert_eq!(&*d.w().field_value(name).unwrap().0, "Daily");
             assert!(d.find(Role::Button, "Graph").is_some());
@@ -1578,20 +1613,56 @@ mod tests {
         let (s, a, b) = scene();
         let mut f = feed(&s, a);
         let no_save = |_| panic!("blocked move attempted a save");
-        assert_eq!(f.move_active(true, no_save), Ok(false));
+        assert_eq!(f.move_workspace(WorkspaceMove::Earlier, no_save), Ok(false));
         f.workspaces[1].temporary = true;
-        assert_eq!(f.move_active(false, no_save), Ok(false));
+        assert_eq!(f.move_workspace(WorkspaceMove::Later, no_save), Ok(false));
         f.workspaces[1].temporary = false;
         f.active = Pid::NIL;
-        assert_eq!(f.move_active(false, no_save), Ok(false));
+        assert_eq!(f.move_workspace(WorkspaceMove::Later, no_save), Ok(false));
         f.active = a;
         assert_eq!(
-            f.move_active(false, |_| false),
+            f.move_workspace(WorkspaceMove::Later, |_| false),
             Err("The new workspace order could not be saved.")
         );
         assert_eq!(f.order(), [a, b]);
-        assert_eq!(f.move_active(false, |_| true), Ok(true));
+        assert_eq!(f.move_workspace(WorkspaceMove::Later, |_| true), Ok(true));
         assert_eq!(f.order(), [b, a]);
+    }
+
+    #[test]
+    fn a_drop_reorders_live_workspaces_without_switching_or_changing_their_ids() {
+        let (mut s, a, b) = scene();
+        let mut f = feed(&s, a);
+        let (c, notes) = f.create("Notes").unwrap();
+        let (d, lab) = f.create("Lab").unwrap();
+        let trash = f.carry_out(&Op::TrashWorkspace(1), DAY_MS).unwrap();
+        for op in notes.into_iter().chain(lab).chain(trash) {
+            s.apply(&op).unwrap();
+        }
+        let drop = |id, target| WorkspaceMove::Onto { id, target };
+        for movement in [drop(1, 2), drop(0, 1), drop(2, 2), drop(99, 0)] {
+            assert_eq!(
+                f.move_workspace(movement, |_| panic!("invalid drop")),
+                Ok(false)
+            );
+        }
+        let mut save = |ops: Vec<SceneOp>| {
+            for op in ops {
+                s.apply(&op).unwrap();
+            }
+            true
+        };
+        assert_eq!(f.move_workspace(drop(3, 0), &mut save), Ok(true));
+        assert_eq!(f.order(), [d, a, c]);
+        assert_eq!(f.active, a);
+        assert_eq!(f.workspaces[1].order, 1);
+        assert_eq!(f.rows().iter().map(|r| r.id).collect::<Vec<_>>(), [3, 0, 2]);
+        assert_eq!(f.move_workspace(drop(3, 2), &mut save), Ok(true));
+        assert_eq!(f.order(), [a, c, d]);
+        assert_eq!(f.move_workspace(drop(2, 0), save), Ok(true));
+        assert_eq!(feed(&s, a).order(), [c, a, d]);
+        assert_eq!(s.workspaces[&b].order, 1);
+        s.check().unwrap();
     }
 
     #[test]

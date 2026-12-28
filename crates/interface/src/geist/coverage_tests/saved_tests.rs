@@ -45,6 +45,7 @@ pub(super) fn exercise(cases: &mut Cases) {
 
     for (slot, args, op) in [
         (2, json!({"name":"Renamed"}), Op::RenameWorkspace { id:2, name:"Renamed".into() }),
+        (2, json!({"target":spaces[0].ulid()}), Op::MoveWorkspace { id:2, target:0 }),
         (2, Value::Null, Op::SwitchWorkspace(2)),
         (2, Value::Null, Op::TrashWorkspace(2)),
         (9, Value::Null, Op::RestoreWorkspace(9)),

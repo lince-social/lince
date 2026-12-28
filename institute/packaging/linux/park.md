@@ -157,6 +157,8 @@ The [personal integration reference](park-personal-rollout.md) records the modul
 
 ## Checks and current limits
 
+**Laboratory → Edit checks** repeats move and resize gestures at 58% zoom on a Square and both parts of a Fiote Castle. It checks the bounds after each drag and again after reopening the workspace. To run just these cases against an installed build, use `lince drive --suite workspace`. To check a Wayland window that changes its requested size, run `cargo test -p lince-interface programs::tests::end_to_end::edit_resizes_use_the_saved_window_box_and_follow_the_client` in the interface Nix shell.
+
 From the repository root, check a packaged Linux release with its full build commit and the usual graphics libraries available.
 
 ```sh

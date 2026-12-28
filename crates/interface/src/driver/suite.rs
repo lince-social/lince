@@ -362,6 +362,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/edit-panel-narrow.case"),
     ),
     (
+        "workspace-gestures.case",
+        include_str!("../../cases/workspace-gestures.case"),
+    ),
+    (
+        "workspace-gestures-reopen.case",
+        include_str!("../../cases/workspace-gestures-reopen.case"),
+    ),
+    (
         "lingua-command.case",
         include_str!("../../cases/lingua-command.case"),
     ),
@@ -2775,6 +2783,11 @@ mod tests {
         );
         let (edit, _) = select(&all, "edit").expect("edit");
         assert!(edit.iter().any(|c| c.name == "edit_panel_usable_bounds"));
+        let (workspace, _) = select(&all, "workspace").expect("workspace");
+        for name in ["workspace_gestures", "workspace_gestures_reopen"] {
+            assert!(workspace.iter().any(|c| c.name == name));
+            assert!(edit.iter().any(|c| c.name == name));
+        }
         assert!(select(&all, "nothing-tagged-so").is_err());
         let (_, rules) = select(&all, "all").expect("the whole suite");
         for tied in rules.values().flatten() {

@@ -1,5 +1,5 @@
 use super::{Clipboard, State, lock};
-use crate::state::caps_of;
+use crate::state::{ClientState, caps_of};
 use crate::types::Automation;
 use smithay::reexports::wayland_protocols::ext::data_control::v1::server::{
     ext_data_control_device_v1 as device, ext_data_control_manager_v1 as manager,
@@ -21,13 +21,101 @@ pub(crate) fn register(dh: &DisplayHandle) {
     dh.create_global::<State, Manager, _>(1, ());
 }
 
+fn controller(client: &Client) -> bool {
+    caps_of(client).automation.contains(Automation::CLIPBOARD)
+}
+
+fn snapshot(client: &Client) -> Option<u64> {
+    client.get_data::<ClientState>()?.clipboard_snapshot
+}
+
+fn process_groups(pid: i32) -> Option<(i32, i32, i32)> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let mut fields = stat.rsplit_once(") ")?.1.split_ascii_whitespace();
+    let parent = fields.nth(1)?.parse().ok()?;
+    let group = fields.next()?.parse().ok()?;
+    let foreground = fields.nth(2)?.parse().ok()?;
+    Some((parent, group, foreground))
+}
+
+fn foreground_child(
+    mut pid: i32,
+    owner: i32,
+    lookup: impl Fn(i32) -> Option<(i32, i32, i32)>,
+) -> bool {
+    if owner <= 1 || owner == std::process::id() as i32 || owner == pid {
+        return false;
+    }
+    for depth in 0..32 {
+        if pid <= 1 {
+            return false;
+        }
+        let Some((parent, group, foreground)) = lookup(pid) else {
+            return false;
+        };
+        if depth == 0 && (group <= 0 || group != foreground) {
+            return false;
+        }
+        if parent == owner {
+            return true;
+        }
+        pid = parent;
+    }
+    false
+}
+
 impl State {
+    fn terminal_reader(&self, pid: i32, uid: u32) -> bool {
+        let Some(id) = self.effective_keyboard_focus() else {
+            return false;
+        };
+        if self.is_x11_surface(id) || !self.toplevels.contains_key(&id) {
+            return false;
+        }
+        let Some(owner) = self.wl(id).and_then(|s| s.client()) else {
+            return false;
+        };
+        self.dd.focus.as_ref() == Some(&owner.id())
+            && owner
+                .get_credentials(&self.dh)
+                .is_ok_and(|c| c.uid == uid && foreground_child(pid, c.pid, process_groups))
+    }
+
+    pub(crate) fn clipboard_snapshot(
+        &self,
+        stream: &std::os::unix::net::UnixStream,
+    ) -> Option<u64> {
+        if self.is_locked() || matches!(self.dd.clipboard, Clipboard::Empty) {
+            return None;
+        }
+        let peer = rustix::net::sockopt::socket_peercred(stream).ok()?;
+        self.terminal_reader(peer.pid.as_raw_pid(), peer.uid.as_raw())
+            .then_some(self.dd.read_epoch)
+    }
+
+    fn current_snapshot(&self, epoch: Option<u64>) -> bool {
+        !self.is_locked() && epoch == Some(self.dd.read_epoch)
+    }
+
+    fn can_read_control(&self, client: &Client) -> bool {
+        if controller(client) {
+            return !self.is_locked();
+        }
+        self.current_snapshot(snapshot(client))
+            && client
+                .get_credentials(&self.dh)
+                .is_ok_and(|c| self.terminal_reader(c.pid, c.uid))
+    }
+
     fn offer_control_selection(&self, device: &Device) {
-        let Some(types) = self.clipboard_types().filter(|_| !self.is_locked()) else {
-            device.selection(None);
+        let Some(client) = device.client() else {
             return;
         };
-        let Some(client) = device.client() else {
+        let Some(types) = self
+            .clipboard_types()
+            .filter(|_| self.can_read_control(&client))
+        else {
+            device.selection(None);
             return;
         };
         let Ok(offer) =
@@ -53,7 +141,7 @@ impl State {
 
 impl GlobalDispatch<Manager, ()> for State {
     fn can_view(client: Client, _: &()) -> bool {
-        caps_of(&client).automation.contains(Automation::CLIPBOARD)
+        controller(&client) || snapshot(&client).is_some()
     }
 
     fn bind(
@@ -71,7 +159,7 @@ impl GlobalDispatch<Manager, ()> for State {
 impl Dispatch<Manager, ()> for State {
     fn request(
         state: &mut Self,
-        _: &Client,
+        client: &Client,
         _: &Manager,
         request: manager::Request,
         _: &(),
@@ -85,7 +173,9 @@ impl Dispatch<Manager, ()> for State {
             manager::Request::GetDataDevice { id, .. } => {
                 let device = init.init(id, ());
                 state.offer_control_selection(&device);
-                state.dd.controllers.push(device);
+                if controller(client) {
+                    state.dd.controllers.push(device);
+                }
             }
             _ => {}
         }
@@ -95,7 +185,7 @@ impl Dispatch<Manager, ()> for State {
 impl Dispatch<Device, ()> for State {
     fn request(
         state: &mut Self,
-        _: &Client,
+        client: &Client,
         device: &Device,
         request: device::Request,
         _: &(),
@@ -105,7 +195,7 @@ impl Dispatch<Device, ()> for State {
         let device::Request::SetSelection { source } = request else {
             return;
         };
-        if state.is_locked() {
+        if state.is_locked() || !controller(client) {
             if let Some(source) = source {
                 source.cancelled();
             }
@@ -161,7 +251,7 @@ impl Dispatch<Source, MimeTypes> for State {
 impl Dispatch<Offer, u64> for State {
     fn request(
         state: &mut Self,
-        _: &Client,
+        client: &Client,
         _: &Offer,
         request: offer::Request,
         generation: &u64,
@@ -169,9 +259,54 @@ impl Dispatch<Offer, u64> for State {
         _: &mut DataInit<'_, Self>,
     ) {
         if let offer::Request::Receive { mime_type, fd } = request
-            && !state.is_locked()
+            && state.can_read_control(client)
         {
             state.clipboard_offer_receive(*generation, mime_type, fd);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::LockState;
+    use crate::{Compositor, Config};
+
+    #[test]
+    fn only_a_foreground_terminal_job_can_read_for_its_own_window() {
+        let terminal = i32::MAX;
+        let processes = |pid| match pid {
+            10 => Some((terminal, 10, 11)),
+            11 => Some((10, 11, 11)),
+            12 => Some((11, 11, 11)),
+            13 => Some((10, 13, -1)),
+            14 => Some((1, 14, 14)),
+            _ => None,
+        };
+        assert!(foreground_child(11, terminal, processes));
+        assert!(foreground_child(12, terminal, processes));
+        for unrelated in [10, 13, 14, 15, terminal] {
+            assert!(!foreground_child(unrelated, terminal, processes));
+        }
+        assert!(!foreground_child(11, 1, processes));
+        assert!(!foreground_child(11, std::process::id() as i32, processes));
+    }
+
+    #[test]
+    fn a_terminal_connection_cannot_follow_new_selections_focus_or_lock() {
+        let mut comp = Compositor::new(Config::default()).unwrap();
+        let state = &mut comp.state;
+        state.set_clipboard(Clipboard::Native(vec!["image/png".into()]), false);
+        let snapshot = Some(state.dd.read_epoch);
+        assert!(state.current_snapshot(snapshot));
+        assert!(!state.current_snapshot(None));
+        state.set_clipboard(Clipboard::Native(vec!["text/plain".into()]), false);
+        assert!(!state.current_snapshot(snapshot));
+        let next = Some(state.dd.read_epoch);
+        state.clipboard_focus_changed(None);
+        assert!(!state.current_snapshot(next));
+        let last = Some(state.dd.read_epoch);
+        state.lock = LockState::Locked;
+        assert!(!state.current_snapshot(last));
     }
 }

@@ -37,6 +37,7 @@ pub(crate) struct ClientState {
     pub compositor: CompositorClientState,
     pub id: ClientId,
     pub caps: ClientCaps,
+    pub clipboard_snapshot: Option<u64>,
     disconnected: Arc<Mutex<Vec<ClientId>>>,
 }
 
@@ -426,12 +427,17 @@ impl State {
         self.next_id
     }
 
-    pub(crate) fn new_client_state(&mut self, caps: ClientCaps) -> ClientState {
+    pub(crate) fn new_client_state(
+        &mut self,
+        caps: ClientCaps,
+        clipboard_snapshot: Option<u64>,
+    ) -> ClientState {
         let id = ClientId(self.next_id());
         ClientState {
             compositor: CompositorClientState::default(),
             id,
             caps,
+            clipboard_snapshot,
             disconnected: self.disconnected.clone(),
         }
     }

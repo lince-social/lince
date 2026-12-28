@@ -176,7 +176,8 @@ impl Compositor {
             }
             let caps = self.state.config.socket_caps;
             for stream in accepted {
-                self.insert_client(stream, caps)?;
+                let snapshot = self.state.clipboard_snapshot(&stream);
+                self.connect_client(stream, caps, snapshot)?;
                 display_ready = true;
             }
         }
@@ -323,7 +324,16 @@ impl Compositor {
         stream: UnixStream,
         caps: ClientCaps,
     ) -> Result<ClientId, Error> {
-        let data = self.state.new_client_state(caps);
+        self.connect_client(stream, caps, None)
+    }
+
+    fn connect_client(
+        &mut self,
+        stream: UnixStream,
+        caps: ClientCaps,
+        snapshot: Option<u64>,
+    ) -> Result<ClientId, Error> {
+        let data = self.state.new_client_state(caps, snapshot);
         let id = data.id;
         let client = self
             .display

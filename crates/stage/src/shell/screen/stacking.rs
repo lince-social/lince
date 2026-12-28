@@ -55,13 +55,13 @@ pub(crate) fn restacked<T: Copy>(rows: &[T], chosen: &[bool], up: bool, all: boo
 
 impl Screen {
     pub(crate) fn order_layers(&self, shell: &mut crate::shell::Shell, ws: u8) {
-        if self.layers.is_empty() {
+        if self.layers.is_empty() && self.fills.is_empty() {
             return;
         }
         let Some(workspace) = shell.workspaces.get_mut(ws as usize) else {
             return;
         };
-        let layer = |row: &Row| self.layer_of(*row);
+        let layer = |row: &Row| self.layer_of(*row, &shell.tiling);
         if workspace.z_list.iter().map(layer).is_sorted() {
             return;
         }

@@ -34,16 +34,8 @@ pub struct PortalLanding {
 
 impl<H: Host> Stage<H> {
     pub(crate) fn move_targets(&self) -> Vec<Row> {
-        if let Some(row) = self.acted_row() {
-            return vec![row];
-        }
-        self.seat
-            .selection
-            .rows()
-            .iter()
-            .copied()
-            .filter(|&r| self.output_for_row(r, None) == Some(self.active_output()))
-            .collect()
+        self.acted_row()
+            .map_or_else(|| self.active_selection().to_vec(), |row| vec![row])
     }
 
     pub(crate) fn move_command(&mut self, cmd: u32) -> bool {
@@ -164,6 +156,7 @@ impl<H: Host> Stage<H> {
             return;
         }
         let mut selection_moved = false;
+        let mut focused = None;
         for p in &m.placements {
             let row = match p.what {
                 Moved::Item(i) => self.item_row(i),
@@ -188,15 +181,20 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             selection_moved |= self.seat.selection.contains(row);
-            self.leave_tiles(row);
+            if self.focus_row() == Some(row) {
+                focused = Some(row);
+            }
             self.move_row_to_workspace(row, dest);
-            if pinned {
-                self.place_pinned(row);
-            } else if let Some(landing) = m.landing {
+            if !pinned && let Some(landing) = m.landing {
                 let [x, y, _] = landing.position.units_from([0; 3]);
                 self.move_row(row, x, y);
             }
             self.restack(row);
+        }
+        if let Some(row) = focused
+            && self.output_of_workspace(m.to).is_some()
+        {
+            self.activate_row(row);
         }
         self.unshown_focus_and_selection(selection_moved);
         self.screen_unshown();

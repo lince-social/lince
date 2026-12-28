@@ -136,7 +136,10 @@ impl Screen {
             .map_or(item, |p| p.anchor)
     }
 
-    fn layer_of(&self, row: Row) -> u8 {
+    fn layer_of(&self, row: Row, tiling: &crate::shell::tiling::Tiling) -> u8 {
+        if tiling.bits(row) & lince_scene::PlacementFlags::FULLSCREEN != 0 {
+            return layer::CORNER + 1;
+        }
         match self.controls.get(&row) {
             Some(WorkspaceControl::Drawer) => layer::PANEL,
             Some(WorkspaceControl::Toolbar) => layer::CORNER + 1,
@@ -405,10 +408,9 @@ impl<H: Host> Stage<H> {
     }
 
     fn set_row_box(&mut self, row: Row, r: [f32; 4]) {
-        let h = self.shell.placements.half_ext[row as usize];
         let size = [r[2].max(1.0), r[3].max(1.0)];
         let centre = [f64::from(r[0] + r[2] * 0.5), f64::from(r[1] + r[3] * 0.5)];
-        if (2.0 * h[0] - size[0]).abs() > 0.01 || (2.0 * h[1] - size[1]).abs() > 0.01 {
+        if self.wanted_size(row) != size {
             self.resize_row(row, size, centre);
         } else {
             self.move_row(row, centre[0], centre[1]);
@@ -517,12 +519,7 @@ impl<H: Host> Stage<H> {
         }
         match pin {
             Some(pin) if pin.is_valid() => {
-                self.unpin_from_window(row);
-                let s = self.screen_for(row);
-                if self.shell.placements.workspace[row as usize] != s {
-                    self.move_row_to_workspace(row, s);
-                }
-                self.screen.pins.insert(row, pin);
+                self.attach_pin(row, pin);
                 self.place_pinned(row);
                 self.restack(row);
             }
@@ -532,6 +529,15 @@ impl<H: Host> Stage<H> {
                 self.unpin_row(row);
             }
         }
+    }
+
+    fn attach_pin(&mut self, row: Row, pin: ScreenPin) {
+        self.unpin_from_window(row);
+        let s = self.screen_for(row);
+        if self.shell.placements.workspace[row as usize] != s {
+            self.move_row_to_workspace(row, s);
+        }
+        self.screen.pins.insert(row, pin);
     }
 
     fn unpin_row(&mut self, row: Row) {
@@ -614,19 +620,25 @@ impl<H: Host> Stage<H> {
         self.fill_row_on(row, fill, None);
     }
 
+    pub(crate) fn row_fill(&self, row: Row) -> Option<CoverRect> {
+        self.screen.fills.get(&row).map(|f| f.0)
+    }
+
     pub fn fill_row_on(&mut self, row: Row, fill: Option<CoverRect>, output: Option<usize>) {
         if row as usize >= self.shell.placements.workspace.len() {
             return;
         }
         match fill {
             Some(rect) => {
-                self.unpin_from_window(row);
                 let ws = self.shell.placements.workspace[row as usize];
                 if !self.is_screen_workspace(ws) {
-                    self.pin_row(row, Some(ScreenPin::at([0.0, 0.0])));
+                    self.attach_pin(row, ScreenPin::at([0.0, 0.0]));
+                } else {
+                    self.unpin_from_window(row);
                 }
                 self.screen.fills.insert(row, (rect, output));
                 self.place_pinned(row);
+                self.restack(row);
             }
             None => {
                 if self.screen.fills.remove(&row).is_some() {
@@ -739,7 +751,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn row_layer(&self, row: Row) -> u8 {
-        self.screen.layer_of(row)
+        self.screen.layer_of(row, &self.shell.tiling)
     }
 
     pub(crate) fn restack(&mut self, row: Row) {
@@ -1099,8 +1111,7 @@ impl<H: Host> Stage<H> {
         if !self.workspace_control(row) {
             return false;
         }
-        let ws = self.shell.placements.workspace[row as usize];
-        self.screen.editing_controls != Some(self.screen_canvas(ws).unwrap_or(ws))
+        self.screen.editing_controls != Some(self.row_workspace(row))
     }
 
     pub(crate) fn edit_workspace_controls(&mut self, workspace: Option<u8>) {

@@ -62,9 +62,8 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn active_selection(&self) -> &[Row] {
         let selected = self.seat.selection.rows();
-        if selected
-            .iter()
-            .all(|&r| self.output_for_row(r, None) == Some(self.active_output()))
+        if let Some(ws) = self.active_workspace()
+            && selected.iter().all(|&r| self.row_workspace(r) == ws)
         {
             selected
         } else {
@@ -73,9 +72,8 @@ impl<H: Host> Stage<H> {
     }
 
     fn command_target(&self, edit_size: bool) -> Option<Row> {
-        let focus = self
-            .focus_row()
-            .filter(|&r| self.output_for_row(r, None) == Some(self.active_output()));
+        let ws = self.active_workspace()?;
+        let focus = self.focus_row().filter(|&r| self.row_workspace(r) == ws);
         command_row(focus, self.active_selection(), edit_size).filter(|&r| {
             !self.workspace_control_locked(r)
                 && self

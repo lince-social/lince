@@ -145,9 +145,8 @@ impl<H: Host> Stage<H> {
 
     fn seen(&self, row: Row) -> (u8, bool) {
         let ws = self.shell.placements.workspace[row as usize];
-        let canvas = self.screen_canvas(ws).unwrap_or(ws);
         (
-            canvas,
+            self.row_workspace(row),
             !self.shell.placements.hidden(row) && self.output_of_workspace(ws).is_some(),
         )
     }
@@ -240,8 +239,8 @@ impl<H: Host> Stage<H> {
     }
 
     fn replay_pos(&mut self, row: Row, p: [f64; 3]) {
-        if self.is_screen_workspace(self.shell.placements.workspace[row as usize])
-            || self.set_tile_authored(row, Some(p), None)
+        if self.set_tile_authored(row, Some(p), None)
+            || self.is_screen_workspace(self.shell.placements.workspace[row as usize])
         {
             return;
         }
@@ -351,8 +350,7 @@ impl<H: Host> Stage<H> {
         to_pid: Pid,
         at: &ZAt,
     ) -> Result<(), ReplaySkip> {
-        let ws = self.shell.placements.workspace[row as usize];
-        if self.screen_canvas(ws).unwrap_or(ws) != to {
+        if self.row_workspace(row) != to {
             let what = match self.shell.placements.content[row as usize] {
                 ContentRef::Native(item) => Moved::Item(item),
                 ContentRef::Window(window) => Moved::Window(window),

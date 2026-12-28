@@ -456,6 +456,115 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn direction_keys_reveal_the_keyboard_target_from_a_cover_or_full_width_column() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::Pose;
+        use crate::stage::ProgramEv;
+        use crate::stage::input::Hit;
+        use lince_wire::Mods;
+
+        fn shortcut<H: Host>(s: &mut Stage<H>, code: u32, ws: u8, window: u32) {
+            for (key, down) in [(125, true), (code, true), (code, false), (125, false)] {
+                s.raw_key(key, down, crate::time::now_ns());
+            }
+            s.tiling_tick();
+            for input in std::mem::take(&mut s.seat.program) {
+                if let ProgramEv::Configure { serial, size, .. } = input.ev {
+                    s.set_window_tree(input.window, size, &[]);
+                    s.window_configured(input.window, serial);
+                }
+            }
+            let row = s.window_row(window).unwrap();
+            assert_eq!(s.keyboard_target(), Target::Program(window));
+            assert_eq!(s.active_workspace(), Some(ws));
+            assert_eq!(s.row_workspace(row), ws);
+            let canvas = s.canvas_view(0).unwrap();
+            if let Some(c) = s.slide_centre(canvas, crate::time::now_ns() + 1_000_000_000) {
+                s.set_camera(canvas, c, s.view_camera(canvas).unwrap().1);
+            }
+            let pl = &s.shell.placements;
+            for view in &mut s.shell.views {
+                let w = &s.shell.workspaces[view.workspace as usize];
+                view.update(pl, &w.members, &w.z_list, |_| None, &mut Vec::new());
+            }
+            let p = pl.resolved[row as usize].pos;
+            let at = s.world_to_device(s.view_of_row(0, row).unwrap(), [p[0], p[1]]);
+            assert!(matches!(s.hit(0, at), Some(Hit::Window { window: id, .. }) if id == window));
+            for down in [true, false] {
+                s.raw_key(57, down, crate::time::now_ns());
+                assert!(s.seat.program.iter().any(|i| {
+                    i.window == window
+                        && matches!(i.ev, ProgramEv::Key { code: 57, pressed, .. } if pressed == down)
+                }));
+            }
+        }
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            s.set_camera(view, [3000., 900.], 0.75);
+            let mut app = |x, y| {
+                s.map_window(ws, Pose::flat(x, y), [240., 180.], &[])
+                    .unwrap()
+            };
+            let left = app(-1200., -340.);
+            let blocked = app(-1120., -340.);
+            let right = app(-1040., -340.);
+            let below = app(-1040., -180.);
+            s.set_window_flags(blocked, PlacementFlags(PlacementFlags::NON_INTERACTIVE));
+            s.set_focus(Target::Program(left), false);
+            s.seat.keyboard.set_names("us", "", "").unwrap();
+            for (symbol, cmd) in [
+                (b'f', command::TOGGLE_MAXIMISED),
+                (b't', command::TOGGLE_TILING),
+                (b'h', command::FOCUS_LEFT),
+                (b'j', command::FOCUS_DOWN),
+                (b'k', command::FOCUS_UP),
+                (b'l', command::FOCUS_RIGHT),
+            ] {
+                s.set_binding(Mods(Mods::SUPER), u32::from(symbol), Some(cmd));
+            }
+            let row = s.window_row(left).unwrap();
+            let free = s.wanted_box(row);
+            shortcut(s, 33, ws, left);
+            assert_eq!(s.wanted_size(row), [800., 480.]);
+            shortcut(s, 35, ws, left);
+            shortcut(s, 38, ws, right);
+            assert_eq!(s.wanted_box(row), free);
+            assert!(s.workspace_covers(ws).is_empty());
+            shortcut(s, 36, ws, below);
+            shortcut(s, 37, ws, right);
+            shortcut(s, 35, ws, left);
+            let camera = s.view_camera(view).unwrap();
+            shortcut(s, 20, ws, left);
+            shortcut(s, 33, ws, left);
+            assert_eq!(s.wanted_size(row), [800., 480.]);
+            assert!(s.workspace_covers(ws).is_empty());
+            shortcut(s, 38, ws, right);
+            assert_eq!(s.wanted_size(row), [800., 480.]);
+            shortcut(s, 35, ws, left);
+            shortcut(s, 20, ws, left);
+            assert_eq!(s.wanted_box(row), free);
+            assert_eq!(s.view_camera(view).unwrap(), camera);
+
+            assert!(s.program_maximise(below, true));
+            assert!(s.program_minimise(below));
+            assert!(s.program_maximise(right, true));
+            assert!(s.program_fullscreen(left, true));
+            shortcut(s, 38, ws, right);
+            assert_eq!(s.wanted_box(row), free);
+            assert_eq!(s.workspace_covers(ws), [s.window_row(right).unwrap()]);
+            let hidden = s.window_row(below).unwrap();
+            assert!(s.shell.placements.hidden(hidden));
+            assert_ne!(s.shell.tiling.bits(hidden) & PlacementFlags::MAXIMISED, 0);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn focus_follows_new_tiles_maximised_windows_and_fullscreen_windows() {
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::shell::placements::Pose;

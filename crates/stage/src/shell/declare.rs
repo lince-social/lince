@@ -138,6 +138,16 @@ impl<H: Host> Stage<H> {
         row: crate::shell::placements::Row,
         workspace: u8,
     ) {
+        let canvas = self.screen_canvas(workspace).unwrap_or(workspace);
+        let transfer = self.row_workspace(row) != canvas;
+        if transfer {
+            self.transfer_layout(row, canvas);
+        }
+        let workspace = if self.row_fill(row).is_some() && !self.is_screen_workspace(workspace) {
+            self.ensure_companion(canvas)
+        } else {
+            workspace
+        };
         let h = self.shell.placements.half_ext[row as usize];
         let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
         self.area_body_leave(row);
@@ -147,13 +157,17 @@ impl<H: Host> Stage<H> {
             self.stop_following(row);
             self.damage_row(row, &b);
             self.shell.area_bodies.touch(from);
-            if let ContentRef::Window(window) = self.shell.placements.content[row as usize]
+            if transfer
+                && let ContentRef::Window(window) = self.shell.placements.content[row as usize]
                 && self.window_mounted(window)
             {
                 self.send_ui(UiEvent::MountedWindow {
                     window,
-                    workspace: Some(workspace),
+                    workspace: Some(canvas),
                 });
+            }
+            if transfer && self.row_pin(row).is_some() {
+                self.place_pinned(row);
             }
             match self.shell.placements.content[row as usize] {
                 ContentRef::Native(item) if self.is_owner(item) => {

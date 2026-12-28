@@ -1,7 +1,7 @@
 use crate::host::Host;
 use crate::shell::placements::{Authority, Row, pl_flags};
 use crate::stage::Stage;
-use lince_scene::PlacementFlags;
+use lince_scene::{PlacementFlags, TileMode};
 use lince_wire::{Keysym, Mods, Placed, SwitchEntry, SwitcherEvent, UiEvent};
 use std::collections::HashSet;
 
@@ -93,14 +93,19 @@ impl<H: Host> Stage<H> {
         let target = self.placed(row)?;
         match target {
             Placed::Window(id) if self.panel_focus(id).is_some() => return None,
-            Placed::Item(id) if self.is_screen_workspace(ws) || self.cards.is_card(id) => {
+            Placed::Item(id)
+                if self.cards.is_card(id)
+                    || (self.is_screen_workspace(ws)
+                        && bits & (PlacementFlags::MAXIMISED | PlacementFlags::FULLSCREEN)
+                            == 0) =>
+            {
                 return None;
             }
             _ => {}
         }
         Some(SwitchEntry {
             target,
-            workspace: self.screen_canvas(ws).unwrap_or(ws),
+            workspace: self.row_workspace(row),
         })
     }
 
@@ -303,12 +308,27 @@ impl<H: Host> Stage<H> {
             self.scratch_show(row);
             return;
         }
-        let ws = self.shell.placements.workspace[row as usize];
-        let canvas = self.screen_canvas(ws).unwrap_or(ws);
+        let canvas = self.row_workspace(row);
         if self.output_of_workspace(canvas).is_none()
             && let Some(view) = self.canvas_view(self.active_output())
         {
             self.set_view_workspace(view, canvas);
+        }
+        if self.switch_entry(row).is_some()
+            && (self.shell.placements.workspace[row as usize] == canvas
+                || self.row_fill(row).is_some())
+        {
+            for cover in self.workspace_covers(canvas) {
+                if cover == row {
+                    continue;
+                }
+                let mut bits = self.shell.tiling.bits(cover) & !PlacementFlags::FULLSCREEN;
+                if self.layout_mode(cover) != TileMode::Columns {
+                    bits &= !PlacementFlags::MAXIMISED;
+                }
+                self.user_flags(cover, bits);
+            }
+            self.restack(row);
         }
         self.tiling_look(canvas);
         self.set_focus(to, true);

@@ -298,8 +298,7 @@ impl<H: Host> Stage<H> {
         a.answered = true;
         a.got = whole(got);
         let corner = a.corner;
-        let ws = self.shell.placements.workspace[row as usize];
-        let canvas = self.screen_canvas(ws).unwrap_or(ws);
+        let canvas = self.row_workspace(row);
         let resizing = self.window_states(row).resizing;
         let waited = self.shell.sizing.held.get_mut(&canvas).and_then(|h| {
             let n = h.waiting.len();
@@ -312,7 +311,7 @@ impl<H: Host> Stage<H> {
                 self.place_members(canvas);
             }
             Some(false) => {}
-            None if self.tiled_member(row) && !resizing && !self.shell.sizing.holds(canvas) => {
+            None if self.tiled_member(row) && self.row_fill(row).is_none() && !resizing && !self.shell.sizing.holds(canvas) => {
                 self.place_members(canvas)
             }
             None => self.window_to_corner(row, corner),

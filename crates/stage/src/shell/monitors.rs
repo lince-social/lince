@@ -159,6 +159,63 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn a_maximised_window_carries_only_its_free_geometry_to_the_other_strip() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::input::route::Target;
+        use crate::shell::placements::Pose;
+        use lince_wire::screen::command::{TOGGLE_MAXIMISED as F, TOGGLE_TILING as T};
+
+        let mut cfg = NullStageConfig::default();
+        let mut external = cfg.outputs[0].clone();
+        external.name = "External".into();
+        external.width = 1920;
+        external.height = 1080;
+        cfg.outputs.push(external);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+            let (a, b) = (s.add_workspace(), s.add_workspace());
+            s.add_view(0, a);
+            s.add_view(1, b);
+            s.set_usable(1, Some([0., 36., 1920., 1044.]));
+            let app = s
+                .map_window(a, Pose::flat(52., -16.), [260., 180.], &[])
+                .unwrap();
+            let row = s.window_row(app).unwrap();
+            s.set_focus(Target::Program(app), false);
+            s.tiling_command(F);
+            answer_configures(s);
+            assert!(s.monitor_command(command::ITEM_MONITOR_RIGHT));
+            let moves = s.take_workspace_moves();
+            s.carry_out_workspace_move(&moves[0]);
+            for (cmd, size) in [
+                (None, [1920., 1044.]),
+                (Some(T), [1920., 1044.]),
+                (Some(F), [960., 1044.]),
+                (Some(T), [260., 180.]),
+            ] {
+                if let Some(cmd) = cmd {
+                    s.tiling_command(cmd);
+                }
+                s.tiling_tick();
+                answer_configures(s);
+                assert_eq!(s.wanted_size(row), size);
+                assert_eq!(s.keyboard_target(), Target::Program(app));
+                assert_eq!(s.active_workspace(), Some(b));
+                assert_eq!(
+                    s.window_placement(app),
+                    Some((b, [52., -16.], [260., 180.]))
+                );
+                let old = &s.shell.tiling.strips[&a];
+                assert!(old.find(row).is_none() && !old.authored.contains_key(&row));
+            }
+            assert_eq!(s.wanted_box(row), ([52., -16.], [260., 180.]));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn moving_a_window_keeps_maximise_and_tiling_on_its_destination() {
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::input::route::Target;

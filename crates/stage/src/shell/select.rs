@@ -347,10 +347,7 @@ impl<H: Host> Stage<H> {
         let (items, windows) = (self.selection(), self.selected_windows());
         let workspace = items.first().and_then(|&item| self.item_row(item))
             .or_else(|| windows.first().and_then(|&window| self.window_row(window)))
-            .map(|row| {
-                let ws = self.shell.placements.workspace[row as usize];
-                self.screen_canvas(ws).unwrap_or(ws)
-            });
+            .map(|row| self.row_workspace(row));
         self.send_ui(UiEvent::Selection { items, windows, workspace });
         self.area_watch_follow();
     }

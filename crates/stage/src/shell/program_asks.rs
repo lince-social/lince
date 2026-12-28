@@ -381,6 +381,10 @@ impl<H: Host> Stage<H> {
         self.program_flag(window, PlacementFlags::MAXIMISED, on)
     }
 
+    pub fn program_fullscreen(&mut self, window: WindowId, on: bool) -> bool {
+        self.program_flag(window, PlacementFlags::FULLSCREEN, on)
+    }
+
     pub fn program_minimise(&mut self, window: WindowId) -> bool {
         self.program_flag(window, PlacementFlags::MINIMISED, true)
     }

@@ -530,6 +530,12 @@ impl Compositor {
         self.state.configure_toplevel(surface, configure)
     }
 
+    pub fn repeat_toplevel_configure(&self, surface: SurfaceId) -> Option<ConfigureSerial> {
+        let top = &self.state.toplevels.get(&surface)?.toplevel;
+        top.is_initial_configure_sent()
+            .then(|| ConfigureSerial(top.send_configure().into()))
+    }
+
     pub fn close_toplevel(&mut self, surface: SurfaceId) {
         if self.state.close_x11(surface) {
             return;

@@ -21,12 +21,18 @@ pub struct WindowStates {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+enum Reply {
+    Pending,
+    Restoring,
+    Committed([f32; 2]),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Ask {
     serial: u32,
     size: [f32; 2],
     states: WindowStates,
-    answered: bool,
-    got: [f32; 2],
+    reply: Reply,
     corner: [f64; 2],
 }
 
@@ -134,12 +140,21 @@ impl<H: Host> Stage<H> {
                 .get(&window)
                 .map_or([2.0 * h[0], 2.0 * h[1]], |t| t.1),
         );
-        match sizing.asks.get_mut(&row) {
-            Some(a) if a.size == size && a.states == states && (!a.answered || a.got == own) => {
+        let reply = match sizing.asks.get_mut(&row) {
+            Some(a)
+                if a.size == size
+                    && a.states == states
+                    && !matches!(a.reply, Reply::Committed(got) if got != own) =>
+            {
                 a.corner = corner;
-                return (!a.answered).then_some(a.serial);
+                return (!matches!(a.reply, Reply::Committed(_))).then_some(a.serial);
             }
-            Some(_) => {}
+            Some(a)
+                if states == WindowStates::default()
+                    && (a.states.tiled || a.states.maximised || a.states.fullscreen) =>
+            {
+                Reply::Restoring
+            }
             None if states == WindowStates::default() && own == size => {
                 sizing.asks.insert(
                     row,
@@ -147,15 +162,14 @@ impl<H: Host> Stage<H> {
                         serial: 0,
                         size,
                         states,
-                        answered: true,
-                        got: own,
+                        reply: Reply::Committed(own),
                         corner,
                     },
                 );
                 return None;
             }
-            None => {}
-        }
+            _ => Reply::Pending,
+        };
         sizing.next_serial = sizing.next_serial.wrapping_add(1).max(1);
         let serial = sizing.next_serial;
         sizing.asks.insert(
@@ -164,8 +178,7 @@ impl<H: Host> Stage<H> {
                 serial,
                 size,
                 states,
-                answered: false,
-                got: own,
+                reply,
                 corner,
             },
         );
@@ -245,7 +258,7 @@ impl<H: Host> Stage<H> {
             return from(d.1, d.2);
         }
         match self.shell.sizing.asks.get(&row) {
-            Some(a) if !a.answered => from(a.size, a.corner),
+            Some(a) if !matches!(a.reply, Reply::Committed(_)) => from(a.size, a.corner),
             _ => own,
         }
     }
@@ -296,9 +309,9 @@ impl<H: Host> Stage<H> {
         self.ask_window(row, size, corner);
     }
 
-    pub fn window_configured(&mut self, window: WindowId, serial: u32) {
+    pub fn window_configured(&mut self, window: WindowId, serial: u32) -> bool {
         let Some(row) = self.window_row(window) else {
-            return;
+            return false;
         };
         let h = self.shell.placements.half_ext[row as usize];
         let got = self
@@ -314,10 +327,15 @@ impl<H: Host> Stage<H> {
             .get_mut(&row)
             .filter(|a| a.serial == serial)
         else {
-            return;
+            return false;
         };
-        a.answered = true;
-        a.got = whole(got);
+        if a.reply == Reply::Restoring {
+            let (centre, size) = self.wanted_box(row);
+            self.shell.sizing.asks.remove(&row);
+            self.move_row(row, centre[0], centre[1]);
+            return whole(got) != size;
+        }
+        a.reply = Reply::Committed(whole(got));
         let corner = a.corner;
         let canvas = self.row_workspace(row);
         let resizing = self.window_states(row).resizing;
@@ -341,6 +359,7 @@ impl<H: Host> Stage<H> {
             }
             None => self.window_to_corner(row, corner),
         }
+        false
     }
 
     pub(crate) fn hold_layout(&mut self, ws: u8, waiting: Vec<(Row, u32)>) -> bool {

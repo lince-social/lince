@@ -285,7 +285,7 @@ pub struct Programs {
     canvas_drops: Vec<(String, Vec<u8>)>,
     drag_over: Option<bool>,
     pastes: (mpsc::Sender<SelectionRead>, mpsc::Receiver<SelectionRead>),
-    answered: Vec<(u32, u32)>,
+    answered: Vec<(u32, u32, bool)>,
     titles: HashMap<SurfaceId, Arc<str>>,
     window_list: WindowList,
     pinged: HashMap<SurfaceId, u64>,
@@ -989,11 +989,15 @@ impl Programs {
                 }
             }
         };
+        let mut reframed = false;
         if let Some(w) = self.windows.get_mut(&sc.surface)
-            && sc.window_geometry.is_some()
-            && sc.window_geometry != w.geometry
+            && let Some(frame) = sc.window_geometry
+            && Some(frame) != w.geometry
         {
-            w.geometry = sc.window_geometry;
+            reframed = w
+                .geometry
+                .replace(frame)
+                .is_some_and(|old| (old.x, old.y) != (frame.x, frame.y));
             if let Some(id) = w.stage {
                 let (size, tree) = window_tree(&w.entries, w.geometry);
                 stage.set_window_tree(id, size, &tree);
@@ -1083,7 +1087,7 @@ impl Programs {
                 && let Some(id) = w.stage
             {
                 w.asked = None;
-                self.answered.push((id, serial));
+                self.answered.push((id, serial, reframed));
             }
         }
     }
@@ -1440,8 +1444,16 @@ impl Programs {
             self.event(stage, ev);
         }
         self.events = events;
-        for (window, serial) in std::mem::take(&mut self.answered) {
-            stage.window_configured(window, serial);
+        for (window, serial, reframed) in std::mem::take(&mut self.answered) {
+            if stage.window_configured(window, serial)
+                && reframed
+                && let Some(&root) = self.by_stage.get(&window)
+                && let Some(w) = self.windows.get_mut(&root)
+                && w.configured <= w.acked
+                && let Some(sent) = self.comp.repeat_toplevel_configure(root)
+            {
+                w.configured = Some(sent);
+            }
         }
     }
 
@@ -3487,6 +3499,67 @@ mod tests {
             click_at(&mut stage, [400., 250.]);
             assert!(until(&mut queue, &mut p, |p| p.pressed.len() == 2));
             assert_eq!(p.keyboard_leaves, 0);
+            drop(queue);
+            stage.stop().unwrap();
+        }
+
+        #[test]
+        fn restoring_across_a_frame_change_offers_the_size_once_more_and_keeps_the_centre() {
+            let Some(Opened {
+                mut stage,
+                mut queue,
+                mut p,
+                qh,
+                surface,
+                _keep: (xdg, _top, pool, _buffer, file),
+                ..
+            }) = open_window()
+            else {
+                return;
+            };
+            let bytes = 1280 * 720 * 4;
+            file.set_len(bytes as u64).unwrap();
+            pool.resize(bytes);
+            let commit = |p: &mut Program, (w, h), margin| {
+                let (width, height) = (w + 2 * margin, h + 2 * margin);
+                let buffer = pool.create_buffer(
+                    0,
+                    width,
+                    height,
+                    width * 4,
+                    wl_shm::Format::Argb8888,
+                    &qh,
+                    (),
+                );
+                xdg.ack_configure(p.configure.take().unwrap());
+                xdg.set_window_geometry(margin, margin, w, h);
+                surface.attach(Some(&buffer), 0, 0);
+                surface.damage_buffer(0, 0, width, height);
+                surface.commit();
+            };
+            let free = (900, 600);
+            let chosen = (780, 510);
+            for (symbol, code, managed, final_size) in [
+                (0x74, 20, (640, 720), free),
+                (0x66, 33, (1280, 720), chosen),
+            ] {
+                key(&mut stage, lince_wire::Mods::SUPER, symbol, code);
+                assert!(until(&mut queue, &mut p, |p| p.sizes.last() == Some(&managed)));
+                commit(&mut p, managed, 0);
+                queue.roundtrip(&mut p).unwrap();
+                key(&mut stage, lince_wire::Mods::SUPER, symbol, code);
+                assert!(until(&mut queue, &mut p, |p| p.sizes.last() == Some(&free)));
+                commit(&mut p, (540, 610), 20);
+                assert!(until(&mut queue, &mut p, |p| p.configure.is_some()));
+                assert_eq!(p.sizes.last(), Some(&free));
+                commit(&mut p, final_size, 16);
+                queue.roundtrip(&mut p).unwrap();
+                queue.roundtrip(&mut p).unwrap();
+                assert!(p.configure.is_none(), "respect the second answer");
+            }
+            click_at(&mut stage, [640., 360.]);
+            assert!(until(&mut queue, &mut p, |p| !p.pressed.is_empty()));
+            assert_eq!(p.pressed[0].1, (406., 271.));
             drop(queue);
             stage.stop().unwrap();
         }

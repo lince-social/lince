@@ -2859,7 +2859,7 @@ impl<H: Host> Stage<H> {
             if !win.mapped {
                 continue;
             }
-            let (mut on, mut scale) = (0u32, 0.0f32);
+            let (mut on, mut scale) = (0u32, 1.0f32);
             let mut bits = win.shown_in;
             while bits != 0 {
                 let v = bits.trailing_zeros() as usize;
@@ -2878,20 +2878,21 @@ impl<H: Host> Stage<H> {
                     continue;
                 }
                 on |= 1 << o;
-                let h = self.shell.placements.half_ext[win.row as usize];
-                let extent = (2.0 * h[0].max(h[1])).max(1.0);
                 let pose = &self.shell.placements.resolved[win.row as usize];
                 let projected = if let Some(room) = self.spatial.view(v as u32) {
                     room_density(&room.camera, view.target.height() as f32, pose)
                 } else {
                     view.camera.zoom as f32 * pose.scale * outputs[o].desc.scale
                 };
-                scale = scale.max(projected.min(16384.0 / extent));
+                scale = scale.max(projected);
             }
             let scale_120 = if on == 0 {
                 win.told.1
             } else {
-                (scale * 120.0).round().max(1.0) as u32
+                let h = self.shell.placements.half_ext[win.row as usize];
+                let extent = (2.0 * h[0].max(h[1])).max(1.0);
+                let limit = (16_384.0 * 120.0 / extent).floor();
+                (scale * 120.0).round().min(limit).max(1.0) as u32
             };
             if (on, scale_120) != win.told {
                 win.told = (on, scale_120);
@@ -3156,7 +3157,7 @@ mod tests {
     }
 
     #[test]
-    fn previews_and_transient_view_rebuilds_do_not_change_client_density() {
+    fn previews_view_rebuilds_and_zooming_out_keep_native_density_within_buffer_limits() {
         let (ends, _content, _dynamics) = lince_wire::channels().expect("channels");
         let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
             let ws = s.add_workspace();
@@ -3184,11 +3185,20 @@ mod tests {
             s.note_window_visibility(preview, &[]);
             s.note_window_visibility(view, &visible);
             s.take_surface_events(&mut events);
+            for zoom in [1.0 / 1.2, 1.0 / 1.44, 0.25, 1.0] {
+                s.set_camera(view, [0.0; 2], zoom);
+                s.note_window_visibility(view, &visible);
+                s.take_surface_events(&mut events);
+            }
             assert!(
                 !events
                     .iter()
                     .any(|e| matches!(e, SurfaceEvent::WindowOutputs { .. }))
             );
+            s.set_window_tree(window, [16_385.0, 500.0], &[]);
+            s.note_window_visibility(view, &visible);
+            s.take_surface_events(&mut events);
+            assert_eq!(s.surfaces.windows[window as usize].told, (1, 119));
         })
         .expect("stage");
         stage.stop().expect("clean stop");

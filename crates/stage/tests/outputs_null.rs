@@ -337,7 +337,7 @@ fn a_mounted_window_tracks_flat_scale_on_approach_and_sleeps_when_turned_away() 
             zoom: scale / 4.0,
         });
         look(&mut stage, 0.0, 150.0 / scale);
-        let expected = (120.0 * scale).round() as u32;
+        let expected = (120.0 * scale.max(1.0)).round() as u32;
         wait_offers(&stage, flat, mounted, expected, expected);
     }
     look(&mut stage, 120.0, 150.0);

@@ -249,6 +249,7 @@ impl Options {
 }
 
 pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options, String> {
+    let mut host_explicit = false;
     let mut o = Options {
         cases: Vec::new(),
         suite: None,
@@ -273,8 +274,9 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--suite" => o.suite = Some(args.next().ok_or("--suite needs all, protein, edit, input, ailuros or a tag")?),
+            "--suite" => o.suite = Some(args.next().ok_or("--suite needs all, protein, edit, 3d, input, ailuros or a tag")?),
             "--host" => {
+                host_explicit = true;
                 o.host = match args.next().as_deref() {
                     Some("null") => DriveHost::Null,
                     Some("headless") => DriveHost::Headless,
@@ -339,6 +341,12 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
             file => o.cases.push(PathBuf::from(file)),
         }
     }
+    if o.suite.as_deref().is_some_and(|s| s.split(',').any(|t| t.trim() == "3d")) {
+        if host_explicit && o.host == DriveHost::Null {
+            return Err("3D checks require --host headless".into());
+        }
+        o.host = DriveHost::Headless;
+    }
     if o.cases.is_empty() && o.suite.is_none() {
         return Err("drive needs a case file or --suite".into());
     }
@@ -368,6 +376,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-gestures-reopen.case",
         include_str!("../../cases/workspace-gestures-reopen.case"),
+    ),
+    (
+        "workspace-3d.case",
+        include_str!("../../cases/workspace-3d.case"),
     ),
     (
         "lingua-command.case",
@@ -2586,6 +2598,9 @@ mod tests {
         let args = |a: &[&str]| parse_options(&mut a.iter().map(|s| s.to_string()));
         assert!(args(&["--one", "/home/someone/.config/lince", "x.case"]).is_err());
         assert!(args(&[]).is_err() && args(&["--host", "window", "x.case"]).is_err());
+        assert_eq!(args(&["--suite", "3d"]).unwrap().host, DriveHost::Headless);
+        assert!(args(&["--suite", "3d", "--host", "null"]).is_err());
+        assert_eq!(args(&["--suite", "edit"]).unwrap().host, DriveHost::Null);
         let o =
             args(&["--suite", "edit", "--host", "headless", "--keep", "a.case"]).expect("options");
         assert_eq!(

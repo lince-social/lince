@@ -18,6 +18,9 @@ use super::case::{Case, Line, Payload, State, Step, Target};
 use super::find::{self, Found};
 use super::input;
 
+#[cfg(target_os = "linux")]
+mod workspace_3d;
+
 fn starter_labels(
     w: &mut World,
     store: &lince_components::composition::CompositionStore,
@@ -2218,6 +2221,10 @@ impl Run<'_> {
                 });
                 Ok(None)
             }
+            #[cfg(target_os = "linux")]
+            Step::Check3d => self.check_3d(),
+            #[cfg(not(target_os = "linux"))]
+            Step::Check3d => Err("Park's 3D checks require a Linux headless display".into()),
             Step::Snapshot(name) => {
                 if !self.r.picture {
                     return Ok(Some(

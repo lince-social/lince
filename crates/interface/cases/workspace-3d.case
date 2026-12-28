@@ -1,0 +1,14 @@
+case workspace_3d
+tags 3d
+output 960x540
+timeout 15
+limit 60
+
+wait rest
+command "/view/spatial"
+wait rest
+snapshot "overhead"
+check-3d
+snapshot "window"
+command "/view/flat"
+wait rest

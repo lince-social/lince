@@ -11,7 +11,7 @@ const LETTERS: [u32; 26] = [
     21, 44,
 ];
 
-const NAMED: [(&str, u32, u32); 30] = [
+const NAMED: [(&str, u32, u32); 31] = [
     ("Tab", 0xff09, 15),
     ("Enter", 0xff0d, 28),
     ("Return", 0xff0d, 28),
@@ -28,6 +28,7 @@ const NAMED: [(&str, u32, u32); 30] = [
     ("End", 0xff57, 107),
     ("PageUp", 0xff55, 104),
     ("PageDown", 0xff56, 109),
+    ("Print", 0xff61, 99),
     ("F1", 0xffbe, 59),
     ("F2", 0xffbf, 60),
     ("F3", 0xffc0, 61),
@@ -115,7 +116,7 @@ pub fn chord(text: &str) -> Result<Key, String> {
             })
         }
         _ => Err(format!(
-            "{key} is not a key the driver knows: use a letter, a digit, F1–F12, Tab, Enter, Escape, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Minus, Equal or an arrow"
+            "{key} is not a key the driver knows: use a letter, a digit, F1–F12, Tab, Enter, Escape, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Print, Minus, Equal or an arrow"
         )),
     }
 }

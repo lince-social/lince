@@ -9,7 +9,7 @@ use std::time::Duration;
 mod delivery;
 mod selector;
 
-fn builtin(settings: &External, action: Action) -> Option<(u32, String, bool)> {
+pub(crate) fn builtin(settings: &External, action: Action) -> Option<(u32, String, bool)> {
     let command = settings.command(action, false).ok()?;
     let directory = command.arguments.get(4)?;
     let pointer = command.arguments.get(5)?.parse().ok()?;
@@ -48,7 +48,9 @@ pub(crate) fn keys(
                 .spawn(move || {
                     let stopped =
                         || cancelled.load(Ordering::Acquire) || locked.load(Ordering::Acquire);
-                    let result = capture(outputs, select, show_pointer, &socket, stopped);
+                    let result = capture(outputs, select, show_pointer, stopped, |frames| {
+                        selector::select(&socket, frames, stopped)
+                    });
                     if stopped() {
                         return;
                     }
@@ -67,18 +69,18 @@ pub(crate) fn keys(
     }
 }
 
-struct Frame {
+pub(crate) struct Frame {
     name: String,
-    logical: [i32; 4],
+    pub(crate) logical: [i32; 4],
     bgra: RgbaImage,
 }
 
-fn capture(
+pub(crate) fn capture(
     outputs: Vec<ScreenshotOutput>,
     select: bool,
     show_pointer: bool,
-    socket: &str,
     stopped: impl Fn() -> bool,
+    choose: impl FnOnce(&mut [Frame]) -> Result<Option<[i32; 4]>, String>,
 ) -> Result<Option<RgbaImage>, String> {
     let mut frames = Vec::with_capacity(outputs.len());
     for output in outputs {
@@ -105,7 +107,7 @@ fn capture(
         return Ok(None);
     }
     let image = if select {
-        let Some(rect) = selector::select(socket, &mut frames, stopped)? else {
+        let Some(rect) = choose(&mut frames)? else {
             return Ok(None);
         };
         crop(&frames, rect)
@@ -260,7 +262,7 @@ mod tests {
         };
         tx.send(vec![3, 2, 1, 0, 6, 5, 4, 0]).unwrap();
         tx.send(vec![0; 8]).unwrap();
-        let full = capture(vec![source], false, false, "", || false)
+        let full = capture(vec![source], false, false, || false, |_| unreachable!())
             .unwrap()
             .unwrap();
         assert_eq!(full.into_raw(), [1, 2, 3, 255, 4, 5, 6, 255]);

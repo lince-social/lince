@@ -134,6 +134,7 @@ pub enum Step {
     Usable(Option<[f32; 4]>),
     Edit(bool),
     Camera([f64; 2], f64),
+    Check3d,
     Snapshot(String),
     Tree,
     Resources,
@@ -1148,6 +1149,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 }
                 Some(Step::Camera(centre, zoom))
             }
+            "check-3d" => Some(Step::Check3d),
             "snapshot" => {
                 let name = r.text("the picture's name").map_err(at)?;
                 if name.is_empty()

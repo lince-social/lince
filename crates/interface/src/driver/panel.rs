@@ -129,6 +129,7 @@ pub enum Selection {
     Interface,
     Protein,
     Edit,
+    Spatial,
     Input,
     Lifecycle,
     Components,
@@ -143,6 +144,7 @@ impl Selection {
             Selection::Interface => "Interface checks",
             Selection::Protein => "Protein checks",
             Selection::Edit => "Edit checks",
+            Selection::Spatial => "3D checks",
             Selection::Input => "Input checks",
             Selection::Lifecycle => "Lifecycle checks",
             Selection::Components => "Components",
@@ -164,6 +166,7 @@ impl Selection {
             Selection::Interface => Some("all"),
             Selection::Protein => Some("protein"),
             Selection::Edit => Some("edit"),
+            Selection::Spatial => Some("3d"),
             Selection::Input => Some("input"),
             Selection::Lifecycle => Some("lifecycle"),
             Selection::Components => Some("components"),
@@ -173,11 +176,12 @@ impl Selection {
     }
 }
 
-const SELECTIONS: [Selection; 9] = [
+const SELECTIONS: [Selection; 10] = [
     Selection::All,
     Selection::Interface,
     Selection::Protein,
     Selection::Edit,
+    Selection::Spatial,
     Selection::Input,
     Selection::Lifecycle,
     Selection::Components,

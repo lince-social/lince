@@ -266,11 +266,11 @@ impl Router {
                     review.answer(Err("The held Record is no longer available."));
                 }
             }
-            DynCmd::Release { row } => self.by_row(
+            DynCmd::Release { row } | DynCmd::DropAtRest { row } => self.by_row(
                 row,
                 WorldCmd::Release {
                     row,
-                    vel: None,
+                    vel: matches!(cmd, DynCmd::DropAtRest { .. }).then_some([0.0; 3]),
                     cancel: false,
                 },
             ),

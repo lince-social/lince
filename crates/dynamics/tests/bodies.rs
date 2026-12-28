@@ -169,6 +169,26 @@ fn a_release_keeps_the_drag_velocity_and_escape_returns_the_card() {
 }
 
 #[test]
+fn a_stationary_drop_uses_the_final_target_even_before_the_next_physics_step() {
+    let mut w = world();
+    card(&mut w, 1, 0.0, 0.0);
+    hold(&mut w, 1, 40.0, 10.0);
+    steps(&mut w, 1);
+    hold(&mut w, 1, 85.0, 24.0);
+    apply(
+        &mut w,
+        WorldCmd::Release {
+            row: 1,
+            vel: Some([0.0; 3]),
+            cancel: false,
+        },
+    );
+    steps(&mut w, 30);
+    assert_eq!(pos(&w, 1), [85.0, 24.0, 0.0]);
+    assert_eq!(w.vel(1).unwrap().lin, [0.0; 3]);
+}
+
+#[test]
 fn a_pointer_that_stopped_drops_the_card_without_a_throw() {
     let mut w = world();
     card(&mut w, 1, 0.0, 0.0);

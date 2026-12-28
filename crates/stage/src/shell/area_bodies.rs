@@ -173,7 +173,10 @@ impl<H: Host> Stage<H> {
             self.area_body_enrol(row);
         }
         if self.is_graph_body(row) {
-            self.hold_body(row);
+            let placing = self.shell.area_bodies.is_body(row)
+                && (self.seat.mode == crate::input::gesture::Mode::Edit
+                    || matches!(self.seat.grab, Grab::Resize { .. }));
+            self.hold_body(row, placing);
         }
     }
 
@@ -449,6 +452,44 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_edit_drop_stays_put_even_if_edit_mode_closes_before_the_receipt() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::input::gesture::Mode;
+        use lince_wire::DynCmd;
+
+        let (ends, _content, mut dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, row) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let item = s
+                .add_item(
+                    ws,
+                    Pose::flat(0., 0.),
+                    [120., 80., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap();
+            let row = s.item_row(item).unwrap();
+            s.area_body_enrol(row);
+            s.set_mode(Mode::Edit);
+            s.hold_drag_body(row);
+            s.set_mode(Mode::Normal);
+            s.finish_body(row, true);
+            s.hold_drag_body(row);
+            s.finish_body(row, true);
+            s.flush_links();
+            row
+        })
+        .unwrap();
+        let drops: Vec<_> = std::iter::from_fn(|| dynamics.cmd_rx.recv())
+            .filter(|cmd| matches!(cmd, DynCmd::DropAtRest { .. } | DynCmd::Release { .. }))
+            .collect();
+        assert_eq!(drops, [DynCmd::DropAtRest { row }, DynCmd::Release { row }]);
+        stage.stop().unwrap();
+    }
 
     #[test]
     fn a_reach_is_the_rectangle_grown_by_its_radius_in_world_units() {

@@ -695,6 +695,9 @@ pub enum DynCmd {
     Release {
         row: Row,
     },
+    DropAtRest {
+        row: Row,
+    },
     Cancel {
         row: Row,
     },

@@ -71,7 +71,7 @@ pub(crate) struct Cards {
     next_area: AreaId,
     next_batch: BatchId,
     batches: HashMap<BatchId, ItemId>,
-    held: HashMap<Row, Authority>,
+    held: HashMap<Row, (Authority, bool)>,
     hold_targets: HashMap<Row, Pose>,
     resize_targets: Vec<Row>,
     pub(crate) watch: super::area_watch::AreaWatch,
@@ -981,7 +981,7 @@ impl<H: Host> Stage<H> {
     pub(crate) fn body_dismissed(&mut self, row: Row) {
         self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
         match self.cards.held.get_mut(&row) {
-            Some(was) => {
+            Some((was, _)) => {
                 *was = Authority::Authored;
                 self.cards.hold_targets.remove(&row);
                 self.cards.resize_targets.retain(|&r| r != row);
@@ -1020,8 +1020,9 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn hold_body(&mut self, row: Row) {
-        if self.cards.held.contains_key(&row) {
+    pub(crate) fn hold_body(&mut self, row: Row, drop_at_rest: bool) {
+        if let Some((_, prior)) = self.cards.held.get_mut(&row) {
+            *prior = drop_at_rest;
             return;
         }
         let pose = self.shell.placements.resolved[row as usize];
@@ -1029,7 +1030,7 @@ impl<H: Host> Stage<H> {
             &mut self.shell.placements.authority[row as usize],
             Authority::Held,
         );
-        self.cards.held.insert(row, was);
+        self.cards.held.insert(row, (was, drop_at_rest));
         self.links.dyn_cmd.send(DynCmd::Hold { row, target: pose });
     }
 
@@ -1097,12 +1098,14 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn finish_body(&mut self, row: Row, accepted: bool) {
         self.flush_hold();
-        if let Some(was) = self.cards.held.remove(&row) {
+        if let Some((was, drop_at_rest)) = self.cards.held.remove(&row) {
             self.shell.placements.authority[row as usize] = was;
-            self.links.dyn_cmd.send(if accepted {
-                DynCmd::Release { row }
-            } else {
+            self.links.dyn_cmd.send(if !accepted {
                 DynCmd::Cancel { row }
+            } else if drop_at_rest {
+                DynCmd::DropAtRest { row }
+            } else {
+                DynCmd::Release { row }
             });
         }
     }

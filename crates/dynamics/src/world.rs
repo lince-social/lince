@@ -1693,8 +1693,8 @@ impl World {
         };
         let spatial = self.settings.spatial;
         self.eng.set_motion(h, m);
-        if !cancel && held.review.is_some() {
-            let mut pose = self.pose(row).expect("reviewed body");
+        if !cancel && (held.review.is_some() || vel == Some([0.0; 3])) {
+            let mut pose = self.pose(row).expect("held body");
             pose.pos = held.target;
             self.eng.set_pose(h, &pose, true);
         }

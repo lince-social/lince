@@ -70,8 +70,7 @@ A focused window receives right clicks, including on its title bar. To move a fl
 | Alt + E | Edit mode |
 | Ctrl + Z, Ctrl + Shift + Z | Undo, redo |
 | Mod + Y/U/I/O (Park) | Focus the monitor left, below, above, right |
-| Mod + Ctrl + Y/U/I/O (Park) | Move the focused item to that monitor |
-| Mod + Shift + Y/U/I/O (Park) | Move the row to that monitor |
+| Mod + Shift + Y/U/I/O (Park) | Move the focused item to that monitor, including in tiling mode |
 | Mod + N (Park) | Open the chosen terminal |
 | Mod + D (Park) | Open the chosen application launcher |
 | Mod + Escape (Park) | Request the chosen screen locker |
@@ -91,6 +90,10 @@ In **Shortcuts**, change **Zoom in** or **Zoom out** to rebind canvas zoom. The 
 Press **Print** to capture the active display. Press **Ctrl + Print** and drag across the frozen image to capture only that rectangle. **Esc** cancels the selection.
 
 Park copies the PNG to the clipboard and saves it in Pictures by default. Paste into an application that accepts images. Park sends a standard desktop notification that a service such as Noctalia can display. Custom screenshot commands under **Park desktop → External programs** replace these defaults.
+
+In Codex CLI inside Ghostty, press **Ctrl + V** to attach the screenshot. Ghostty uses **Ctrl + Shift + V** to paste text. Noctalia’s **Auto** paste mode chooses the shortcut based on the clipboard entry you select.
+
+A foreground command in the focused Wayland terminal can open a new connection to read the current clipboard entry. This access is read-only and expires when you change focus, copy another entry or lock Park.
 
 ## Customize the workspace controls
 

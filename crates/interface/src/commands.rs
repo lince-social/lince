@@ -825,56 +825,56 @@ const TABLE: [(&str, &str, Scope, &str, bool); 160] = [
         "item.monitor-left",
         "Move the focused item to the left monitor",
         Scope::Park,
-        "Mod+Ctrl+Y",
+        "Mod+Shift+Y",
         false,
     ),
     (
         "item.monitor-down",
         "Move the focused item to the monitor below",
         Scope::Park,
-        "Mod+Ctrl+U",
+        "Mod+Shift+U",
         false,
     ),
     (
         "item.monitor-up",
         "Move the focused item to the monitor above",
         Scope::Park,
-        "Mod+Ctrl+I",
+        "Mod+Shift+I",
         false,
     ),
     (
         "item.monitor-right",
         "Move the focused item to the right monitor",
         Scope::Park,
-        "Mod+Ctrl+O",
+        "Mod+Shift+O",
         false,
     ),
     (
         "row.monitor-left",
         "Move row to the left monitor",
         Scope::Park,
-        "Mod+Shift+Y",
+        "",
         false,
     ),
     (
         "row.monitor-down",
         "Move row to the monitor below",
         Scope::Park,
-        "Mod+Shift+U",
+        "",
         false,
     ),
     (
         "row.monitor-up",
         "Move row to the monitor above",
         Scope::Park,
-        "Mod+Shift+I",
+        "",
         false,
     ),
     (
         "row.monitor-right",
         "Move row to the right monitor",
         Scope::Park,
-        "Mod+Shift+O",
+        "",
         false,
     ),
     (
@@ -1896,6 +1896,35 @@ mod tests {
         ] {
             assert!(!g.contains(&not), "{not:#x}");
         }
+    }
+
+    #[test]
+    fn only_shift_moves_the_focused_item_between_monitors_by_default() {
+        use lince_wire::screen::command;
+        let table = table();
+        let mut bindings = Bindings::default();
+        let bound = stage_bindings(&table, &bindings, true);
+        for (direction, letter) in b"YOIU".iter().enumerate() {
+            let key = u32::from(*letter);
+            let step = direction as u32;
+            assert!(bound.contains(&(8, key, command::FOCUS_MONITOR_LEFT + step)));
+            assert!(bound.contains(&(9, key, command::ITEM_MONITOR_LEFT + step)));
+            assert!(!bound.iter().any(|&(mods, k, _)| mods == 10 && k == key));
+            assert!(
+                !bound
+                    .iter()
+                    .any(|&(_, _, id)| id == command::COLUMN_MONITOR_LEFT + step)
+            );
+        }
+        bindings.set.insert(
+            Arc::from("row.monitor-right"),
+            Some(Chord::new(keys::m::MOD | keys::m::CTRL, "O")),
+        );
+        assert!(stage_bindings(&table, &bindings, true).contains(&(
+            10,
+            0x4f,
+            command::COLUMN_MONITOR_RIGHT
+        )));
     }
 
     #[test]

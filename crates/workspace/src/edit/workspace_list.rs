@@ -2,6 +2,7 @@ use super::*;
 use lince_content::drag::DRAG_TRAVEL;
 use lince_content::held::{Held, HeldFn};
 use lince_content::vocab::CursorShape;
+use std::collections::BTreeMap;
 
 type Preview = Option<(u32, u32)>;
 
@@ -24,28 +25,31 @@ pub(super) fn build(
     let editing = w.signal(None);
     let preview = w.signal(Preview::None);
     let spaces = m.workspaces;
-    let order = w.memo(move |w| {
-        let mut rows = w.get(spaces);
-        if let Some((id, target)) = w.get(preview)
-            && let Some(from) = rows.iter().position(|r| r.id == id)
-            && let Some(to) = rows.iter().position(|r| r.id == target)
-        {
-            let moved = rows.remove(from);
-            rows.insert(to, moved);
-            for (i, r) in rows.iter_mut().enumerate() {
-                if r.number.is_some() {
-                    r.number = Some(i as u32 + 1);
-                }
-            }
-        }
-        Rc::new(rows)
-    });
+    let numbers = w.signal(BTreeMap::<u32, u32>::new());
     let m = m.clone();
     look::keyed(
         w,
         list,
         move |w| {
-            let rows = w.read(order);
+            let mut rows = w.get(spaces);
+            if let Some((id, target)) = w.get(preview)
+                && let Some(from) = rows.iter().position(|r| r.id == id)
+                && let Some(to) = rows.iter().position(|r| r.id == target)
+            {
+                let moved = rows.remove(from);
+                rows.insert(to, moved);
+                for (i, r) in rows.iter_mut().enumerate() {
+                    if r.number.is_some() {
+                        r.number = Some(i as u32 + 1);
+                    }
+                }
+            }
+            w.set(
+                numbers,
+                rows.iter()
+                    .filter_map(|r| Some((r.id, r.number?)))
+                    .collect(),
+            );
             let edit = w.get(editing);
             let many = rows.len() > 1;
             rows.iter()
@@ -99,10 +103,7 @@ pub(super) fn build(
                 LayoutStyle::default().w(Sizing::Fixed(24.0)),
                 look::text(BODY, MUTED),
                 move |w| {
-                    w.read(order)
-                        .iter()
-                        .find(|r| r.id == id)
-                        .and_then(|r| r.number)
+                    w.with(numbers, |map| map.get(&id).copied())
                         .map_or(Arc::from("·"), |n| n.to_string().into())
                 },
             );

@@ -877,6 +877,6 @@
     {"source":"8231ea142fdc5e149c1213e935cd9e07995ec283877e2dfedcdc35d6ea51a6f2","at":"workspace/src/edit.rs::store#18","targets":{"look::make_button":"look.make_button"}},
     {"source":"4300a70eaddec2fc05b2ca6044178cfc52b2439fcbc68c4180ac5ed5a3f9845f","at":"workspace/src/edit.rs::store#19","targets":{"look::make_button":"look.make_button"}},
     {"source":"85003dd17912131b965a545d9cdbafd03652bae930da14b304763b4f1de8d99a","at":"workspace/src/edit.rs::licences#20","targets":{"look::make_button":"look.make_button"}},
-    {"source":"e865b06d87c7c3292171c8ad11f5b2fddcd955e03944c78edcbdba66cd070f99","at":"workspace/src/edit/workspace_list.rs::build#0","targets":{"look::make_button":"look.make_button"}}
+    {"source":"f0875416aba68277e4660b1114248e3ef3332b90da2b20e468534bca7a259f56","at":"workspace/src/edit/workspace_list.rs::build#0","targets":{"look::make_button":"look.make_button"}}
   ]
 }

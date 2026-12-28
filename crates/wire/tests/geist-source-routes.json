@@ -98,7 +98,7 @@
     }
   },
   "sources": [
-    {"source":"dc9dcaf48a731d509e3524e72f3f17980937d98cfb18c06f115a68822474ec8f","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
+    {"source":"6be2ca0f9c1e9abbe18e210ff4863451c72af7e6803ab1ac0442467084fab415","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
   ],
   "supporting_types": [
     {
@@ -389,7 +389,7 @@
       "parents": []
     },
     {
-      "source": "d1111e03dc55fabdba2bd0b2b99df88eaf713a7e3561d3aa55290d67c324e236",
+      "source": "40d60390a96d052e1731651373c20a09f8598ea15ce90eccc4a84b763cfc1eb0",
       "at": "wire/src/screen.rs::WorkspaceControl",
       "role": "payload",
       "members": [

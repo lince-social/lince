@@ -1286,6 +1286,11 @@ impl Dispatch<WlDataDevice, ()> for State {
                 state.start_drag(device, source, origin, icon, Serial::from(serial));
             }
             wl_data_device::Request::SetSelection { source, .. } => {
+                if let Clipboard::Program(current) = &state.dd.clipboard
+                    && source.as_ref() == Some(current)
+                {
+                    return;
+                }
                 if state.dd.focus.as_ref() != Some(&client.id()) {
                     if let Some(s) = source {
                         s.cancelled();

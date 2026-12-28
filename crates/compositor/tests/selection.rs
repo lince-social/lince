@@ -83,15 +83,22 @@ fn a_background_clipboard_helper_can_read_app_text_and_screenshots_and_restore_a
     h.roundtrip(&mut [&mut app, &mut helper]);
     let text = helper.state.control_selection.clone().unwrap();
     assert_eq!(helper.state.offers[&text.id()], [TEXT]);
+    device.set_selection(Some(&src), serial);
     let (r, w) = pipe();
     text.receive(TEXT.into(), w.as_fd());
     drop(w);
     h.roundtrip(&mut [&mut helper, &mut app]);
+    assert_eq!(
+        helper.state.control_selection.as_ref().unwrap().id(),
+        text.id()
+    );
+    assert!(app.state.source_events.is_empty());
     assert_eq!(read_all(r), b"earlier text");
 
     h.comp
         .set_selection(SelectionKind::Clipboard, vec!["image/png".into()]);
     h.deliver(&mut [&mut app, &mut helper]);
+    assert_eq!(app.state.source_events, ["cancelled"]);
     let png = helper.state.control_selection.clone().unwrap();
     assert_eq!(helper.state.offers[&png.id()], ["image/png"]);
     assert_eq!(
@@ -210,8 +217,10 @@ fn clipboard_round_trips() {
     src.offer("UTF8_STRING".into());
     a.state.source_data = b"hello from A".to_vec();
     dda.set_selection(Some(&src), serial);
+    src.offer("SAVE_TARGETS".into());
+    dda.set_selection(Some(&src), serial);
     h.roundtrip(&mut [&mut a, &mut b]);
-    let changed = h.take().into_iter().find_map(|e| match e {
+    let mut changes = h.take().into_iter().filter_map(|e| match e {
         Event::SelectionChanged {
             kind: SelectionKind::Clipboard,
             mime_types,
@@ -219,23 +228,27 @@ fn clipboard_round_trips() {
         _ => None,
     });
     assert_eq!(
-        changed,
+        changes.next(),
         Some(Some(vec![TEXT.to_string(), "UTF8_STRING".to_string()]))
     );
+    assert_eq!(changes.next(), None);
+    assert!(a.state.source_events.is_empty());
 
     h.comp.set_keyboard_focus(Some(idb));
     h.deliver(&mut [&mut a, &mut b]);
     let offer = b.state.selection.clone().expect("selection offer");
     use wayland_client::Proxy;
     assert_eq!(
-        b.state.offers.get(&offer.id()),
-        Some(&vec![TEXT.to_string(), "UTF8_STRING".to_string()])
+        b.state.offers[&offer.id()],
+        [TEXT, "UTF8_STRING", "SAVE_TARGETS"]
     );
+    dda.set_selection(Some(&src), serial);
     let (r, w) = pipe();
     offer.receive(TEXT.into(), w.as_fd());
     drop(w);
     h.roundtrip(&mut [&mut b, &mut a]);
     assert_eq!(a.state.source_sends, vec![TEXT.to_string()]);
+    assert!(a.state.source_events.is_empty());
     assert_eq!(read_all(r), b"hello from A");
 
     h.comp

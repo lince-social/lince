@@ -567,7 +567,6 @@ impl<H: Host> Stage<H> {
         if focus != Target::None
             && !crate::input::bindings::desktop_chord(mods, keysym)
             && !self.camera_key_passes(focus, mods, keysym)
-            && !self.editing_chord_passes(focus, mods)
             && !(matches!(focus, Target::Native(_)) && self.seat.bindings.global(mods, keysym))
         {
             return false;
@@ -611,16 +610,6 @@ impl<H: Host> Stage<H> {
             }
         }
         true
-    }
-
-    fn editing_chord_passes(&self, focus: Target, mods: Mods) -> bool {
-        if mods.0 & Mods::SUPER == 0 {
-            return false;
-        }
-        match focus {
-            Target::Native(item) => self.seat.ime.as_ref().is_none_or(|s| s.item != item),
-            Target::Program(_) | Target::None => true,
-        }
     }
 
     fn camera_key_passes(&self, focus: Target, mods: Mods, keysym: Keysym) -> bool {

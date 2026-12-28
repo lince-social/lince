@@ -216,6 +216,105 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn monitor_shortcuts_move_a_native_group_both_ways_while_its_text_field_keeps_typing() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::input::route::Target;
+        use crate::shell::placements::{Authority, Pose};
+        use lince_wire::{ImeState, Mods, UiEvent};
+
+        let mut cfg = NullStageConfig::default();
+        let mut other = cfg.outputs[0].clone();
+        other.name = "External".into();
+        cfg.outputs.push(other);
+        let (ends, mut content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, field) = spawn_null(cfg, ends, |s| {
+            let (a, b) = (s.add_workspace(), s.add_workspace());
+            s.add_view(0, a);
+            s.add_view(1, b);
+            let mut add = || {
+                s.add_item(
+                    a,
+                    Pose::flat(0., 0.),
+                    [100., 80., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap()
+            };
+            let (area, field) = (add(), add());
+            let rows = [area, field].map(|i| s.item_row(i).unwrap());
+            s.group_rows(&rows, None);
+            s.set_focus(Target::Native(field), false);
+            s.seat.ime = Some(ImeState {
+                item: field,
+                node: 0,
+                caret: [0., 0., 1., 16.],
+                surrounding: Some(("".into(), 0, 0)),
+                multiline: false,
+                secret: false,
+            });
+            s.seat.keyboard.set_names("br", "", "").unwrap();
+            let shift = Mods(Mods::SUPER | Mods::SHIFT);
+            s.set_binding(shift, 0x4f, Some(command::ITEM_MONITOR_RIGHT));
+            s.set_binding(shift, 0x59, Some(command::ITEM_MONITOR_LEFT));
+            s.set_global_commands(&[command::ITEM_MONITOR_LEFT, command::ITEM_MONITOR_RIGHT]);
+            assert!(!s.bound_key(0x63, true, Mods(Mods::SUPER)));
+            assert!(!s.bound_key(0x7a, true, Mods(Mods::CTRL)));
+            assert!(!s.bound_key(0x5a, true, Mods(Mods::CTRL | Mods::SHIFT)));
+            for (key, to, letter) in [(24, b, 16), (21, a, 19)] {
+                for code in [125, 42, key] {
+                    s.raw_key(code, true, crate::time::now_ns());
+                }
+                for code in [key, 42, 125] {
+                    s.raw_key(code, false, crate::time::now_ns());
+                }
+                let moves = s.take_workspace_moves();
+                assert_eq!(moves.len(), 1);
+                assert_eq!(moves[0].to, to);
+                s.carry_out_workspace_move(&moves[0]);
+                assert!(rows.iter().all(|&r| s.row_workspace(r) == to));
+                assert_eq!(s.active_workspace(), Some(to));
+                assert_eq!(s.keyboard_target(), Target::Native(field));
+                assert_eq!(s.seat.ime.as_ref().unwrap().item, field);
+                s.raw_key(letter, true, crate::time::now_ns());
+                s.raw_key(letter, false, crate::time::now_ns());
+            }
+            for modifier in [29, 42] {
+                s.raw_key(modifier, true, crate::time::now_ns());
+                s.raw_key(21, true, crate::time::now_ns());
+                s.raw_key(21, false, crate::time::now_ns());
+                s.raw_key(modifier, false, crate::time::now_ns());
+            }
+            field
+        })
+        .unwrap();
+        stage.stop().unwrap();
+        let mut typed = Vec::new();
+        while let Some(event) = content.ui_rx.recv() {
+            if let UiEvent::Key {
+                item,
+                code,
+                pressed,
+                mods,
+                ..
+            } = event
+                && matches!(code, 16 | 19 | 21 | 24)
+            {
+                assert_eq!(item, field);
+                assert!(!mods.has(Mods::SUPER));
+                if pressed {
+                    typed.push((code, mods.0));
+                }
+            }
+        }
+        assert_eq!(
+            typed,
+            [(16, 0), (19, 0), (21, Mods::CTRL), (21, Mods::SHIFT)]
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn moving_a_window_keeps_maximise_and_tiling_on_its_destination() {
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::input::route::Target;

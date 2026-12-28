@@ -33,6 +33,19 @@ pub struct PortalLanding {
 }
 
 impl<H: Host> Stage<H> {
+    pub(crate) fn move_targets(&self) -> Vec<Row> {
+        if let Some(row) = self.acted_row() {
+            return vec![row];
+        }
+        self.seat
+            .selection
+            .rows()
+            .iter()
+            .copied()
+            .filter(|&r| self.output_for_row(r, None) == Some(self.active_output()))
+            .collect()
+    }
+
     pub(crate) fn move_command(&mut self, cmd: u32) -> bool {
         let k = cmd.wrapping_sub(command::MOVE_TO_WORKSPACE);
         if k >= 256 {
@@ -41,11 +54,11 @@ impl<H: Host> Stage<H> {
         let Some(to) = self.shell.switching.order.get(k as usize).copied() else {
             return true;
         };
-        let mut rows: Vec<Row> = self.seat.selection.rows().to_vec();
-        if rows.is_empty() {
-            rows.extend(self.acted_row());
+        if self.ask_workspace_move(cmd, to, &self.move_targets())
+            && let Some(output) = self.output_of_workspace(to)
+        {
+            self.activate_output(output);
         }
-        self.ask_workspace_move(cmd, to, rows);
         true
     }
 
@@ -54,32 +67,39 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return false;
         }
-        let rows: Vec<Row> = self.window_row(window).into_iter().collect();
-        self.ask_workspace_move(cmd, to, rows)
+        self.window_row(window)
+            .is_some_and(|row| self.ask_workspace_move(cmd, to, &[row]))
     }
 
-    pub(crate) fn ask_workspace_move(&mut self, cmd: u32, to: u8, mut rows: Vec<Row>) -> bool {
+    pub(crate) fn ask_workspace_move(&mut self, cmd: u32, to: u8, rows: &[Row]) -> bool {
+        let rows = self.shell.groups.expand(rows, |_| true);
+        self.queue_workspace_move(cmd, to, rows, None)
+    }
+
+    fn queue_workspace_move(
+        &mut self,
+        cmd: u32,
+        to: u8,
+        mut rows: Vec<Row>,
+        landing: Option<PortalLanding>,
+    ) -> bool {
         let pl = &self.shell.placements;
         rows.retain(|&r| {
-            !self.workspace_control(r)
-                && pl
-                    .flags
-                    .get(r as usize)
-                    .is_some_and(|f| f & pl_flags::REMOVED == 0)
+            pl.flags
+                .get(r as usize)
+                .is_some_and(|f| f & pl_flags::REMOVED == 0)
         });
-        if rows.iter().any(|&r| self.is_graph_card(r)) {
+        if rows
+            .iter()
+            .any(|&r| self.workspace_control(r) || self.is_graph_card(r))
+        {
             return false;
         }
-        let canvas_of = |s: &Self, r: Row| {
-            let w = s.shell.placements.workspace[r as usize];
-            s.screen_canvas(w).unwrap_or(w)
-        };
-        rows.retain(|&r| canvas_of(self, r) != to);
+        rows.retain(|&r| self.row_workspace(r) != to);
         if rows.is_empty() {
             return false;
         }
-        let pl = &self.shell.placements;
-        rows.sort_by_key(|&r| (pl.workspace[r as usize], pl.z_rank[r as usize]));
+        rows.sort_by_key(|&r| (self.row_workspace(r), pl.z_rank[r as usize]));
         let placements = rows
             .iter()
             .filter_map(|&r| {
@@ -100,18 +120,14 @@ impl<H: Host> Stage<H> {
             to,
             to_pid,
             placements,
-            landing: None,
+            landing,
         });
         true
     }
 
     pub(crate) fn ask_portal_move(&mut self, row: Row, to: u8, position: WorldPos) {
         let from = self.shell.placements.workspace[row as usize];
-        if self.ask_workspace_move(0, to, vec![row])
-            && let Some(workspace_move) = self.shell.moves.last_mut()
-        {
-            workspace_move.landing = Some(PortalLanding { from, position });
-        }
+        self.queue_workspace_move(0, to, vec![row], Some(PortalLanding { from, position }));
     }
 
     pub fn portal_move_current(&self, m: &WorkspaceMove) -> bool {

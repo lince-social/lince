@@ -242,6 +242,77 @@ fn selection_follows_a_sand_between_visible_workspaces_and_clears_when_hidden() 
 }
 
 #[test]
+fn monitor_and_numbered_moves_keep_the_focused_or_selected_group_together() {
+    use lince_scene::{SceneOp, ZAt};
+    use lince_stage::shell::LayoutEdit;
+
+    let mut cfg = NullStageConfig::default();
+    let mut external = cfg.outputs[0].clone();
+    external.name = "External".into();
+    cfg.outputs.push(external);
+    let (mut r, [area, other, sand], [a, b, _], [b_pid, area_pid, sand_pid]) = start_with(cfg);
+    let group = Pid::generate();
+    let (tx, rx) = mpsc::channel();
+    r.call(move |s| {
+        s.add_view(1, b);
+        s.restore_item_group(area, group);
+        s.restore_item_group(sand, group);
+        s.set_hidden(s.item_row(area).unwrap(), true);
+        s.set_gesture_sink(move |g| tx.send(g.edit).unwrap());
+    });
+    r.focus(sand);
+    r.command(command::ITEM_MONITOR_RIGHT);
+    let movement = r.take_move();
+    let expected = [
+        MovedPlacement {
+            what: Moved::Item(area),
+            pid: Some(area_pid),
+        },
+        MovedPlacement {
+            what: Moved::Item(sand),
+            pid: Some(sand_pid),
+        },
+    ];
+    assert_eq!(movement.placements, expected);
+    r.call(move |s| assert!(s.submit_workspace_move(&movement)));
+    let LayoutEdit::Transfer { source, movement } = rx.recv_timeout(PATIENCE).unwrap() else {
+        panic!("expected one group transfer")
+    };
+    assert_eq!(source.len(), 2);
+    let from = source[0].1;
+    assert_eq!(source, [(area_pid, from), (sand_pid, from)]);
+    assert_eq!(movement.to_pid, Some(b_pid));
+    r.call(move |s| {
+        assert_eq!(s.workspace_of_pid(from), Some(a));
+        let ops = [area_pid, sand_pid].map(|pid| SceneOp::Stack {
+            pid,
+            workspace: b_pid,
+            at: ZAt::Top,
+        });
+        assert!(s.replay(&ops).skipped.is_empty());
+        assert_eq!(s.active_workspace(), Some(b));
+        assert_eq!(s.item_workspace(area), Some(b));
+        assert_eq!(s.item_workspace(sand), Some(b));
+        assert_eq!(s.item_workspace(other), Some(a));
+        s.set_hidden(s.item_row(area).unwrap(), false);
+    });
+    r.send(ShellRequest::Select {
+        items: vec![sand, area],
+    });
+    r.command(command::move_to_workspace(0));
+    let movement = r.take_move();
+    assert_eq!(movement.placements, expected);
+    r.call(move |s| {
+        s.carry_out_workspace_move(&movement);
+        assert_eq!(s.active_workspace(), Some(a));
+        assert_eq!(s.item_workspace(area), Some(a));
+        assert_eq!(s.item_workspace(sand), Some(a));
+        assert_eq!(s.selection(), [sand, area]);
+    });
+    r.stage.stop().expect("clean stop");
+}
+
+#[test]
 fn moving_a_mounted_window_updates_its_room_before_the_next_key() {
     use lince_world::{camera::Camera, math::DVec3, mesh::Meshes, world::World};
 

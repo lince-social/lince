@@ -94,6 +94,7 @@ pub(super) fn plan(
     changes: &mut apply::Changes,
 ) -> Result<(), String> {
     let mut stacked = BTreeSet::new();
+    let mut arrivals = BTreeMap::new();
     for command in mutation.operations() {
         match command {
             Mutation::Stack { placement, above } => {
@@ -105,16 +106,20 @@ pub(super) fn plan(
                 if !stacked.insert(pid) {
                     return Err("Move each item in the stack only once.".into());
                 }
-                let workspace = scene.placements[&pid].workspace;
+                let workspace = arrivals
+                    .get(&pid)
+                    .copied()
+                    .unwrap_or(scene.placements[&pid].workspace);
                 let at = if let Some(anchor) = above {
                     let other = *index
                         .items
                         .get(anchor)
                         .ok_or("Choose an existing stacking anchor.")?;
-                    if scene
-                        .placements
+                    if arrivals
                         .get(&other)
-                        .is_none_or(|p| p.workspace != workspace)
+                        .copied()
+                        .or_else(|| scene.placements.get(&other).map(|p| p.workspace))
+                        != Some(workspace)
                     {
                         return Err("Stack the placement in its own workspace.".into());
                     }
@@ -147,9 +152,13 @@ pub(super) fn plan(
             } => {
                 if let Some(&pid) = index.items.get(placement)
                     && let Some(p) = scene.placements.get(&pid)
-                    && index.spaces.get(workspace) != Some(&p.workspace)
+                    && let Some(&to) = index.spaces.get(workspace)
+                    && to != p.workspace
                 {
                     editable(scene, pid, native)?;
+                    if native {
+                        arrivals.insert(pid, to);
+                    }
                 }
             }
             Mutation::Undo { .. } | Mutation::UndoChanges { .. } => {
@@ -169,7 +178,9 @@ pub(super) fn plan(
         && changes.ops.iter().any(|op| match op {
             SceneOp::RemovePlacement(pid) => stacked.contains(pid),
             SceneOp::Stack { pid, workspace, .. } => {
-                stacked.contains(pid) && scene.placements[pid].workspace != *workspace
+                stacked.contains(pid)
+                    && scene.placements[pid].workspace != *workspace
+                    && arrivals.get(pid) != Some(workspace)
             }
             _ => false,
         })

@@ -385,10 +385,7 @@ impl<H: Host> Stage<H> {
             };
             let Some(from) = row
                 .filter(|&r| self.saved.pid(r) == Some(pid))
-                .and_then(|r| {
-                    let ws = self.shell.placements.workspace[r as usize];
-                    self.saved.ws_pid(self.screen_canvas(ws).unwrap_or(ws))
-                })
+                .and_then(|r| self.saved.ws_pid(self.row_workspace(r)))
             else {
                 self.refuse_command(m.command, "A moving placement is no longer available.");
                 return true;

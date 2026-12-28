@@ -103,6 +103,25 @@ impl Groups {
         self.members.get(&g).map_or(&[], |m| m.as_slice())
     }
 
+    pub(crate) fn expand(&self, rows: &[Row], include: impl Fn(Row) -> bool) -> Vec<Row> {
+        let mut out = Vec::with_capacity(rows.len());
+        let mut seen = std::collections::HashSet::with_capacity(rows.len());
+        for &r in rows {
+            if !seen.insert(r) {
+                continue;
+            }
+            out.push(r);
+            if let Some(g) = self.of(r) {
+                for &m in self.members(g) {
+                    if include(m) && seen.insert(m) {
+                        out.push(m);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     pub(crate) fn pid(&self, g: GroupId) -> Option<Pid> {
         self.pids.get(&g).copied()
     }
@@ -394,22 +413,9 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn with_groups(&self, rows: &[Row]) -> Vec<Row> {
         let pl = &self.shell.placements;
-        let mut out: Vec<Row> = Vec::with_capacity(rows.len());
-        let mut seen = std::collections::HashSet::with_capacity(rows.len());
-        for &r in rows {
-            if !seen.insert(r) {
-                continue;
-            }
-            out.push(r);
-            if let Some(g) = self.shell.groups.of(r) {
-                for &m in self.shell.groups.members(g) {
-                    if (m as usize) < pl.flags.len() && !pl.hidden(m) && seen.insert(m) {
-                        out.push(m);
-                    }
-                }
-            }
-        }
-        out
+        self.shell
+            .groups
+            .expand(rows, |m| (m as usize) < pl.flags.len() && !pl.hidden(m))
     }
 
     fn group_selection(&mut self) {

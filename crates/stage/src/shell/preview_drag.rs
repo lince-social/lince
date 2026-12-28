@@ -1,7 +1,6 @@
 use crate::host::Host;
 use crate::input::route::Target;
-use crate::shell::moves::{Moved, MovedPlacement, WorkspaceMove};
-use crate::shell::placements::{Row, pl_flags};
+use crate::shell::placements::pl_flags;
 use crate::stage::Stage;
 use crate::stage::input::Grab;
 use lince_wire::screen::{CoverRect, ScreenPin, Visible, command};
@@ -275,27 +274,8 @@ impl<H: Host> Stage<H> {
         let Some(row) = self.item_row(d.carry) else {
             return false;
         };
-        let w = self.shell.placements.workspace[row as usize];
-        if self.screen_canvas(w).unwrap_or(w) == p.workspace
-            || self.is_screen_workspace(p.workspace)
-        {
-            return false;
-        }
-        if self.is_graph_card(row) {
-            return false;
-        }
-        let placements = vec![MovedPlacement {
-            what: Moved::Item(d.carry),
-            pid: self.saved.pid(row as Row),
-        }];
-        self.shell.moves.push(WorkspaceMove {
-            command: command::PREVIEW_MOVE,
-            to: p.workspace,
-            to_pid: self.saved.ws_pid(p.workspace),
-            placements,
-            landing: None,
-        });
-        true
+        !self.is_screen_workspace(p.workspace)
+            && self.ask_workspace_move(command::PREVIEW_MOVE, p.workspace, &[row])
     }
 
     pub(crate) fn end_preview_drag(&mut self, moved: Option<PreviewAt>) {

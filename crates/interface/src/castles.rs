@@ -34,7 +34,7 @@ pub struct Captured {
     pub left_out: usize,
 }
 
-fn root_group(scene: &Scene, mut g: Pid) -> Pid {
+pub(crate) fn root_group(scene: &Scene, mut g: Pid) -> Pid {
     for _ in 0..64 {
         match scene.groups.get(&g).and_then(|x| x.parent) {
             Some(p) if p != g => g = p,

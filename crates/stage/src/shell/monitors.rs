@@ -91,9 +91,7 @@ impl<H: Host> Stage<H> {
                 }
             }
             1 | 2 => {
-                let mut rows = self
-                    .acted_row()
-                    .map_or_else(|| self.active_selection().to_vec(), |row| vec![row]);
+                let mut rows = self.move_targets();
                 if cmd >= command::COLUMN_MONITOR_LEFT
                     && let [row] = *rows
                     && let Some(s) = self
@@ -110,7 +108,7 @@ impl<H: Host> Stage<H> {
                         .flat_map(|t| t.members.iter().copied())
                         .collect();
                 }
-                if self.ask_workspace_move(cmd, ws_there, rows) {
+                if self.ask_workspace_move(cmd, ws_there, &rows) {
                     self.pointer_to_output(to);
                 }
             }
@@ -242,8 +240,35 @@ mod tests {
                 s.pointer(1 - output, p, PointerCtl::Motion, 1);
                 s.pointer(1 - output, p, PointerCtl::Wheel { steps: [0., 1.] }, 2);
                 assert_eq!(s.active_workspace(), Some(to));
+                assert_eq!(s.row_workspace(row), to);
+                assert_eq!(s.keyboard_target(), Target::Program(app));
+                assert!(!s.shell.placements.hidden(row));
+                let view = s.view_of_row(output, row).unwrap();
+                let [x, y, _] = s.shell.placements.resolved[row as usize].pos;
+                let [x, y] = s.world_to_device(view, [x, y]);
+                let d = &s.outputs[output].desc;
+                assert!(
+                    (0.0..f64::from(d.width)).contains(&x)
+                        && (0.0..f64::from(d.height)).contains(&y)
+                );
+                s.raw_key(125, false, crate::time::now_ns());
+                let start = s.seat.program.len();
+                for pressed in [true, false] {
+                    s.raw_key(30, pressed, crate::time::now_ns());
+                }
+                assert!(s.seat.program[start..].iter().any(|e| e.window == app
+                    && matches!(
+                        e.ev,
+                        crate::stage::ProgramEv::Key {
+                            code: 30,
+                            pressed: true,
+                            ..
+                        }
+                    )));
+                if output == 1 {
+                    s.raw_key(125, true, crate::time::now_ns());
+                }
             }
-            s.raw_key(125, false, crate::time::now_ns());
         })
         .unwrap();
         stage.stop().unwrap();

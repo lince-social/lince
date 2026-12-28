@@ -771,6 +771,55 @@ fn set_pin(p: &api::Placement, pin: Option<lince_scene::Pin>, changes: &mut Vec<
     }
 }
 
+fn split_backing_area(scene: &Scene, group: Pid, members: &[Pid]) -> Option<(Pid, Pid)> {
+    let &[a, b] = members else { return None };
+    let (area, host) = if scene.areas.contains_key(&a) {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let (under, over) = (&scene.placements[&area], &scene.placements[&host]);
+    let (Content::Area, Content::Native { kind }) = (&under.content, &over.content) else {
+        return None;
+    };
+    let name = scene.groups.get(&group)?.name.as_deref()?;
+    (under.workspace != over.workspace
+        && under.natural == over.natural
+        && under.pin.is_none()
+        && over.pin.is_none()
+        && setting(scene, area, crate::areas::NAME) == Some(name)
+        && crate::store::KINDS.iter().any(|entry| {
+            entry.kind == kind.as_ref()
+                && entry.name == name
+                && entry.group == lince_workspace::model::StoreGroup::Castles
+        }))
+    .then_some((area, host))
+}
+
+fn transfer_groups(scene: &Scene, moving: &mut BTreeSet<Pid>) -> BTreeMap<Pid, Pid> {
+    let roots: BTreeSet<_> = moving
+        .iter()
+        .filter_map(|pid| scene.placements.get(pid)?.group)
+        .map(|g| crate::castles::root_group(scene, g))
+        .collect();
+    if roots.is_empty() {
+        return BTreeMap::new();
+    }
+    let mut groups = BTreeMap::<Pid, Vec<Pid>>::new();
+    for p in scene.placements.values() {
+        if let Some(g) = p.group
+            && roots.contains(&crate::castles::root_group(scene, g))
+        {
+            moving.insert(p.pid);
+            groups.entry(g).or_default().push(p.pid);
+        }
+    }
+    groups
+        .into_iter()
+        .filter_map(|(g, members)| split_backing_area(scene, g, &members))
+        .collect()
+}
+
 fn layout(
     scene: &Scene,
     index: &snapshot::Index,
@@ -785,9 +834,33 @@ fn layout(
             if index.spaces.get(&workspace) != Some(&to) {
                 return Err("The destination workspace closed.".into());
             }
-            for &(pid, from) in source {
+            if source.iter().any(|&(pid, from)| {
+                from == to
+                    || scene
+                        .placements
+                        .get(&pid)
+                        .is_none_or(|p| p.workspace != from)
+            }) {
+                return Err("A moving item changed workspaces.".into());
+            }
+            let mut moving: BTreeSet<_> = source.iter().map(|&(pid, _)| pid).collect();
+            let pairs = if movement.landing.is_none() {
+                transfer_groups(scene, &mut moving)
+            } else {
+                BTreeMap::new()
+            };
+            for pid in scene
+                .workspaces_in_order()
+                .into_iter()
+                .flat_map(|w| w.z_order.iter().copied())
+                .filter(|pid| moving.contains(pid))
+            {
+                let from = scene.placements[&pid].workspace;
+                if from == to && !pairs.contains_key(&pid) {
+                    continue;
+                }
                 let p = placement(scene, snapshot, pid)?;
-                if index.spaces.get(&p.workspace) != Some(&from) || from == to {
+                if index.spaces.get(&p.workspace) != Some(&from) {
                     return Err("A moving item changed workspaces.".into());
                 }
                 if lince_journal::temporary::is(scene, to)
@@ -795,9 +868,15 @@ fn layout(
                 {
                     return Err("Keep temporary workspaces before moving their contents.".into());
                 }
-                scene.can_move(pid, to).map_err(|e| e.to_string())?;
-                let position = movement.landing.map_or(p.geometry.position, |landing| {
-                    let [x, y, elevation] = landing.position.to_units();
+                if from != to {
+                    scene.can_move(pid, to).map_err(|e| e.to_string())?;
+                }
+                let target = movement
+                    .landing
+                    .map(|l| l.position)
+                    .or_else(|| pairs.get(&pid).map(|host| scene.placements[host].pos));
+                let position = target.map_or(p.geometry.position, |pos| {
+                    let [x, y, elevation] = pos.to_units();
                     if elevation != p.metadata.spatial.elevation {
                         let mut metadata = p.metadata.clone();
                         metadata.spatial.elevation = elevation;
@@ -813,6 +892,14 @@ fn layout(
                     workspace,
                     position,
                 });
+            }
+            for (area, host) in pairs {
+                if scene.placements[&area].workspace != to {
+                    changes.push(Mutation::Stack {
+                        placement: placement_id(scene, host),
+                        above: Some(placement_id(scene, area)),
+                    });
+                }
             }
         }
         LayoutEdit::Stack(items) => {

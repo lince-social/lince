@@ -290,6 +290,11 @@ impl<H: Host> Stage<H> {
             .filter(|&c| c != workspace)
     }
 
+    pub(crate) fn row_workspace(&self, row: Row) -> u8 {
+        let ws = self.shell.placements.workspace[row as usize];
+        self.screen_canvas(ws).unwrap_or(ws)
+    }
+
     pub(crate) fn note_screen_workspace(&mut self, output: usize, screen: u8) {
         let canvas = self.shown_workspace(output);
         match canvas {

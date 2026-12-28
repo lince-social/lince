@@ -61,8 +61,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         let tiled = s.mode != TileMode::Off;
-        let mut hide: Vec<(Row, Row)> = Vec::new();
-        let mut show: Vec<Row> = Vec::new();
+        let mut members = Vec::new();
         let mut now: Vec<(u32, Vec<Row>, usize)> = Vec::new();
         for col in s.columns.iter_mut() {
             for tile in col.tiles.iter_mut() {
@@ -73,18 +72,35 @@ impl<H: Host> Stage<H> {
                     tiling.next_group += 1;
                     tile.group = tiling.next_group;
                 }
-                let shown = tile.members.get(tile.active).copied();
-                for (k, &m) in tile.members.iter().enumerate() {
-                    match shown {
-                        Some(a) if several && k != tile.active => hide.push((m, a)),
-                        _ => show.push(m),
-                    }
+                if tiled
+                    && let Some(&active) = tile.members.get(tile.active)
+                {
+                    members.extend(tile.members.iter().map(|&m| (m, active)));
                 }
                 if several {
                     now.push((tile.group, tile.members.clone(), tile.active));
                 }
             }
         }
+        let mut hide = std::collections::HashMap::new();
+        for (m, shown) in members {
+            if m != shown {
+                hide.insert(m, shown);
+            }
+            if let Some((area, owner)) = self.backing_pair(m)
+                && m == owner
+            {
+                hide.insert(area, shown);
+            }
+        }
+        let show: Vec<_> = self
+            .shell
+            .tiling
+            .tab_hidden
+            .iter()
+            .copied()
+            .filter(|r| self.row_workspace(*r) == ws && !hide.contains_key(r))
+            .collect();
         for m in show {
             self.tab_show(m);
         }

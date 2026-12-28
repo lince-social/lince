@@ -95,6 +95,101 @@ fn fullscreen_covers_a_reserved_bar_but_yields_to_an_overlay_for_drawing_and_inp
 }
 
 #[test]
+fn a_grouped_area_and_its_matching_sand_share_a_single_tile_and_keyboard_target() {
+    use lince_wire::{AreaDef, DrawnArea, Reach, Shape};
+
+    let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+    let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let other = s.add_workspace();
+        s.add_view(0, ws);
+        let [area, sand] = [10., 10. + 1e-13].map(|x| {
+            s.add_item(
+                ws,
+                Pose::flat(x, -20.),
+                [130., 85., 0.],
+                0,
+                Authority::Authored,
+            )
+            .unwrap()
+        });
+        let [under, over] = [area, sand].map(|i| s.item_row(i).unwrap());
+        s.set_item_pid(area, Pid(1));
+        s.set_item_pid(sand, Pid(2));
+        let def = AreaDef {
+            rect: [0., 0., 260., 170.],
+            drawn: Some(Box::new(DrawnArea {
+                navigation: None,
+                shape: Shape::Rect { half: [130., 85.] },
+                reach: Reach::Unlimited,
+                forces: Vec::new(),
+                scale: 1.,
+                depth: 170.,
+                selector: None,
+                active: true,
+                graph: None,
+                binding: None,
+                members: Default::default(),
+                immune: Default::default(),
+            })),
+            ..Default::default()
+        };
+        s.set_owner_areas(area, &[def]);
+        assert!(s.tile_eligible(under));
+        assert!(s.switch_entry(under).is_some());
+        assert!(s.area_body_eligible(over, false));
+        s.restore_item_group(sand, Pid(3));
+        s.restore_item_group(area, Pid(3));
+        assert!(!s.area_body_eligible(over, false));
+        assert!(s.switch_entry(under).is_none());
+        assert!(s.switch_entry(over).is_some());
+        let original = [under, over].map(|r| s.wanted_box(r));
+        for focused in [area, sand] {
+            s.set_focus(Target::Native(focused), false);
+            s.tiling_command(T);
+            s.tiling_tick();
+            assert_eq!(s.keyboard_target(), Target::Native(sand));
+            let strip = &s.shell.tiling.strips[&ws];
+            assert_eq!(strip.focus, Some(over));
+            assert_eq!(strip.members().collect::<Vec<_>>(), [over]);
+            assert!(s.shell.placements.hidden(under));
+            assert!(!s.shell.placements.hidden(over));
+            assert!(s.switch_entry(under).is_none());
+            s.tiling_command(T);
+            assert!(!s.shell.placements.hidden(under));
+            assert_eq!([under, over].map(|r| s.wanted_box(r)), original);
+        }
+        s.tiling_command(T);
+        s.select_items(&[sand]);
+        s.run_command(command::UNGROUP);
+        s.tiling_tick();
+        assert!(s.tiled_member(under));
+        assert!(!s.shell.placements.hidden(under));
+        s.restore_item_group(area, Pid(4));
+        s.restore_item_group(sand, Pid(4));
+        s.tiling_tick();
+        assert!(s.shell.placements.hidden(under));
+        s.move_row_to_workspace(under, other);
+        assert!(!s.shell.placements.hidden(under));
+        assert!(s.switch_entry(under).is_some());
+        s.move_row_to_workspace(under, ws);
+        s.tiling_tick();
+        assert!(s.shell.placements.hidden(under));
+        s.remove_items(&[sand]);
+        s.tiling_tick();
+        assert!(!s.shell.placements.hidden(under));
+        assert!(s.switch_entry(under).is_some());
+        assert!(s.tiled_member(under));
+        s.tiling_command(T);
+        s.set_edit_mode(true);
+        s.select_items(&[area]);
+        assert_eq!(s.selection(), [area]);
+    })
+    .unwrap();
+    stage.stop().unwrap();
+}
+
+#[test]
 fn closing_a_fullscreen_tile_releases_the_slot_on_its_canvas() {
     let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
     let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {

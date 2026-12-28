@@ -81,6 +81,7 @@ impl<H: Host> Stage<H> {
         let bits = self.shell.tiling.bits(row);
         if bits & PlacementFlags::NON_INTERACTIVE != 0
             || self.shell.tiling.strip_rows.contains(&row)
+            || self.backing_owner(row).is_some()
         {
             return None;
         }

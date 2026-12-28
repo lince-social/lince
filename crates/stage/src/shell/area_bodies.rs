@@ -156,6 +156,7 @@ impl<H: Host> Stage<H> {
             && self.row_layer(row) == 0
             && !self.cards.is_card(item)
             && !self.is_owner(item)
+            && self.backing_pair(row).is_none()
     }
 
     pub(crate) fn hold_drag_body(&mut self, row: Row) {

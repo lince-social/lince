@@ -408,6 +408,7 @@ impl<H: Host> Stage<H> {
             & (PlacementFlags::FLOATING | PlacementFlags::MINIMISED | PlacementFlags::SCRATCH)
             != 0
             || self.shell.tiling.strip_rows.contains(&row)
+            || self.backing_owner(row).is_some()
         {
             return false;
         }
@@ -445,6 +446,58 @@ impl<H: Host> Stage<H> {
             .get(&self.row_workspace(row))?
             .authored
             .get(&row)
+    }
+
+    fn canvas_geometry(&self, row: Row) -> Authored {
+        if let Some(a) = self.authored(row) {
+            return *a;
+        }
+        let pl = &self.shell.placements;
+        let p = pl.resolved[row as usize];
+        let ([x, y], [w, h]) = self.wanted_box(row);
+        Authored {
+            pos: [x, y, p.pos[2]],
+            half: [w * 0.5, h * 0.5, pl.half_ext[row as usize][2]],
+            scale: p.scale,
+            rot: p.rot,
+            pin: self.row_pin(row),
+        }
+    }
+
+    pub(crate) fn backing_pair(&self, row: Row) -> Option<(Row, Row)> {
+        let groups = &self.shell.groups;
+        let &[a, b] = groups.members(groups.of(row)?) else {
+            return None;
+        };
+        let drawn = |r: Row| {
+            let pl = &self.shell.placements;
+            let ContentRef::Native(item) = pl.content[r as usize] else {
+                return None;
+            };
+            (pl.flags[r as usize] & pl_flags::REMOVED == 0)
+                .then(|| self.cards.drawn_area_of(item).is_some())
+        };
+        let pair = match (drawn(a)?, drawn(b)?) {
+            (true, false) => (a, b),
+            (false, true) => (b, a),
+            _ => return None,
+        };
+        if self.row_workspace(a) != self.row_workspace(b) {
+            return None;
+        }
+        let (x, y) = (self.canvas_geometry(a), self.canvas_geometry(b));
+        (x.pin.is_none()
+            && y.pin.is_none()
+            && x.rot == y.rot
+            && (x.scale - y.scale).abs() < 1e-5
+            && (0..3).all(|k| (x.pos[k] - y.pos[k]).abs() < 0.001)
+            && (0..2).all(|k| (x.half[k] - y.half[k]).abs() < 0.001))
+            .then_some(pair)
+    }
+
+    pub(crate) fn backing_owner(&self, row: Row) -> Option<Row> {
+        let (area, owner) = self.backing_pair(row)?;
+        (row == area).then_some(owner)
     }
 
     pub fn window_placement(
@@ -714,6 +767,7 @@ impl<H: Host> Stage<H> {
             });
         let focus = self
             .focus_row()
+            .map(|r| self.backing_owner(r).unwrap_or(r))
             .filter(|&r| self.row_workspace(r) == ws && self.tile_eligible(r));
         let gap = self.shell.tiling.gap;
         let s = self.shell.tiling.strips.entry(ws).or_default();
@@ -869,6 +923,7 @@ impl<H: Host> Stage<H> {
             self.shell.tiling.touch(to);
         }
         self.leave_tiles(row);
+        self.tab_show(row);
     }
 
     pub(crate) fn tiling_tick(&mut self) {
@@ -1181,16 +1236,7 @@ impl<H: Host> Stage<H> {
             if restore {
                 return;
             }
-            let pl = &self.shell.placements;
-            let p = pl.resolved[row as usize];
-            let ([x, y], [w, h]) = self.wanted_box(row);
-            let a = Authored {
-                pos: [x, y, p.pos[2]],
-                half: [w * 0.5, h * 0.5, pl.half_ext[row as usize][2]],
-                scale: p.scale,
-                rot: p.rot,
-                pin: self.row_pin(row),
-            };
+            let a = self.canvas_geometry(row);
             self.shell
                 .tiling
                 .strips

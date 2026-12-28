@@ -545,11 +545,16 @@ impl<H: Host> Stage<H> {
         if in_areas {
             self.place_cards(owner);
         }
-        if areas.iter().any(|d| d.drawn.is_some()) || old.iter().any(|(_, _, d)| d.drawn.is_some())
-        {
+        let drawn = areas.iter().any(|d| d.drawn.is_some());
+        let was_drawn = old.iter().any(|(_, _, d)| d.drawn.is_some());
+        if drawn || was_drawn {
             self.shell
                 .area_bodies
                 .mark(self.shell.placements.workspace[owner_row as usize]);
+        }
+        if drawn != was_drawn && self.shell.groups.of(owner_row).is_some() {
+            let ws = self.row_workspace(owner_row);
+            self.shell.tiling.touch(ws);
         }
     }
 
@@ -1012,6 +1017,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn set_body_group(&mut self, row: Row, group: Option<lince_wire::GroupId>) {
+        let ws = self.row_workspace(row);
+        self.shell.tiling.touch(ws);
+        self.shell.area_bodies.touch(ws);
         if self.is_graph_body(row) {
             self.links.dyn_cmd.send(DynCmd::SetBody {
                 row,

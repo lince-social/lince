@@ -1311,15 +1311,10 @@ impl<'a> FrameEncoder<'a> {
         let family = self.pool.shared.queue_family;
         let mut barriers: Vec<vk::ImageMemoryBarrier2> = Vec::with_capacity(texs.len());
         for &t in texs {
-            let Some((image, super::textures::TexKind::Foreign, initialised)) =
+            let Some((image, super::textures::TexKind::Foreign, _)) =
                 self.bindings.textures.image(t)
             else {
                 continue;
-            };
-            let old = if initialised {
-                vk::ImageLayout::GENERAL
-            } else {
-                vk::ImageLayout::PREINITIALIZED
             };
             barriers.push(
                 vk::ImageMemoryBarrier2::default()
@@ -1327,7 +1322,7 @@ impl<'a> FrameEncoder<'a> {
                     .src_access_mask(vk::AccessFlags2::NONE)
                     .dst_stage_mask(vk::PipelineStageFlags2::FRAGMENT_SHADER)
                     .dst_access_mask(vk::AccessFlags2::SHADER_SAMPLED_READ)
-                    .old_layout(old)
+                    .old_layout(vk::ImageLayout::GENERAL)
                     .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
                     .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
                     .dst_queue_family_index(family)
